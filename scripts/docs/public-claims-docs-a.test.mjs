@@ -297,7 +297,7 @@ test("README uses honest sealed Dec-2026 single-model benchmarks with per-row la
   }
 });
 
-test("& OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
+test("README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const install = page("get-started/installation");
   for (const [label, text] of [["README.md", readme], ["installation.md", install]]) {
