@@ -12,7 +12,11 @@ import {
   formatPriorTrajectoriesHint,
   MAX_PRIOR_TRAJECTORIES_CHARS,
   rankTrajectoriesBm25,
-  type ChatTrajectoryRecord
+  TRAJECTDB_TURN_INGEST_COOLDOWN_MS,
+  TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS,
+  type ChatTrajectoryRecord,
+  type TrajectDbIngestOptions,
+  type TrajectDbRemoteTransport
 } from "./trajectdb-bridge.js";
 
 const tempDirs: string[] = [];
@@ -414,7 +418,8 @@ describe("TrajectDB bridge chat-turn delivery under load (OME-2462)", () => {
     const ws = makeTempDir("omega-tdb-drop-ws-");
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
     const stub = await startFlakyTrajectServer({ spanFailures: Number.POSITIVE_INFINITY });
-    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, url: stub.url });
+    let clock = 1_000_000;
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, url: stub.url, now: () => clock });
     expect(await bridge.warmupAutoDetect()).toBe(true);
 
     const first = await bridge.recordTurn(turn(ws, "First turn hits an overloaded server"));
@@ -423,21 +428,98 @@ describe("TrajectDB bridge chat-turn delivery under load (OME-2462)", () => {
     expect(bridge.getStatus()).toMatchObject({ connected: false, droppedRemoteRecords: 1 });
     expect(bridge.getStatus().lastRemoteError).toContain(first.id);
 
-    await bridge.recordTurn(turn(ws, "Second turn is still sent to the configured server"));
-    expect(stub.spanRequests()).toBe(6);
-    expect(bridge.getStatus().droppedRemoteRecords).toBe(2);
+    // Inside the cooldown the turn does not wait on the server, but the loss is still counted.
+    await bridge.recordTurn(turn(ws, "Second turn lands during the cooldown"));
+    expect(stub.spanRequests()).toBe(3);
+    expect(bridge.getStatus().lastRemoteError).toContain(first.id);
+
+    // After the cooldown the configured server is tried again, once, without retries.
+    clock += TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+    await bridge.recordTurn(turn(ws, "Third turn rechecks the configured server"));
+    expect(stub.spanRequests()).toBe(4);
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(3);
     // Local store stays authoritative.
-    expect(bridge.getStatus().totalTrajectories).toBe(2);
+    expect(bridge.getStatus().totalTrajectories).toBe(3);
 
     const out = captureIo();
     const registry = new ChatSlashRegistry<undefined>();
     registry.register(createTrajectDbSlashCommand({ bridge, io: { stdout: out.stdout }, json: false }));
     await registry.dispatch("/trajectdb status", undefined);
-    expect(out.text()).toContain("dropped records  : 2 chat turn(s) not sent to the server");
+    expect(out.text()).toContain("dropped records  : 3 chat turn(s) not sent to the server");
     const p = out.text().length;
     await registry.dispatch("/trajectdb status --json", undefined);
     const json = JSON.parse(out.text().slice(p).trim()) as { trajectdb: { droppedRemoteRecords: number } };
-    expect(json.trajectdb.droppedRemoteRecords).toBe(2);
+    expect(json.trajectdb.droppedRemoteRecords).toBe(3);
+  });
+
+  it("does not spend the full retry budget again on every turn after a dropped send", async () => {
+    const home = makeTempDir("omega-tdb-cool-home-");
+    const ws = makeTempDir("omega-tdb-cool-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    let clock = 5_000_000;
+    let healthy = false;
+    let failIngest = true;
+    const calls: (TrajectDbIngestOptions | undefined)[] = [];
+    const transport: TrajectDbRemoteTransport = {
+      health: async () => healthy,
+      ingest: async (_url, _record, _apiKey, opts) => {
+        calls.push(opts);
+        if (failIngest) throw new Error("request timed out");
+      },
+      searchHybrid: async () => []
+    };
+    // An explicitly configured server that hangs: the start-up probe fails too.
+    const bridge = createTrajectDbBridge({
+      workspaceRoot: ws,
+      env,
+      url: "http://10.255.255.1:8090",
+      transport,
+      now: () => clock
+    });
+    expect(await bridge.warmupAutoDetect()).toBe(false);
+
+    // First send keeps the full retry policy (transport defaults).
+    await bridge.recordTurn(turn(ws, "First turn uses the full retry policy"));
+    expect(calls).toEqual([undefined]);
+
+    // Every later turn inside the cooldown skips the server entirely.
+    for (let i = 0; i < 5; i += 1) {
+      clock += 5_000;
+      await bridge.recordTurn(turn(ws, `Turn ${i + 2} during the cooldown`));
+    }
+    expect(calls).toHaveLength(1);
+    expect(bridge.getStatus()).toMatchObject({ connected: false, droppedRemoteRecords: 6 });
+
+    // After the cooldown: one fast attempt with no retries; it fails, so the cooldown starts again.
+    clock += TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+    await bridge.recordTurn(turn(ws, "Recheck after the cooldown"));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual({ timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 });
+    await bridge.recordTurn(turn(ws, "Back in the cooldown"));
+    expect(calls).toHaveLength(2);
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(8);
+
+    // The server recovers: the next recheck succeeds and the full retry policy returns.
+    failIngest = false;
+    clock += TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+    await bridge.recordTurn(turn(ws, "Recheck succeeds"));
+    expect(calls[2]).toEqual({ timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 });
+    expect(bridge.getStatus()).toMatchObject({ connected: true, droppedRemoteRecords: 8 });
+    await bridge.recordTurn(turn(ws, "Full policy again"));
+    expect(calls).toHaveLength(4);
+    expect(calls[3]).toBeUndefined();
+
+    // A failed send followed by a successful /trajectdb connect probe ends the cooldown at once.
+    failIngest = true;
+    await bridge.recordTurn(turn(ws, "Drops again"));
+    expect(calls).toHaveLength(5);
+    healthy = true;
+    expect((await bridge.probeAndConnect("http://10.255.255.1:8090")).connected).toBe(true);
+    failIngest = false;
+    await bridge.recordTurn(turn(ws, "Sent right after reconnect"));
+    expect(calls).toHaveLength(6);
+    expect(calls[5]).toBeUndefined();
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(9);
   });
 
   it("does not show a dropped-records line when nothing was dropped", async () => {

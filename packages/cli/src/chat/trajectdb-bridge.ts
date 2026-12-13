@@ -39,6 +39,10 @@ export const MAX_PRIOR_TRAJECTORIES_K = 3;
 export const MAX_PRIOR_TRAJECTORIES_CHARS = 1_500;
 export const TRAJECTDB_TURN_INGEST_TIMEOUT_MS = 15_000;
 export const TRAJECTDB_TURN_INGEST_MAX_RETRIES = 2;
+/** After a dropped chat-turn record, later turns skip the server for this long (still counted as dropped). */
+export const TRAJECTDB_TURN_INGEST_COOLDOWN_MS = 60_000;
+/** Once the cooldown ends, one fast attempt (no retries) checks the server before the full policy comes back. */
+export const TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS = 2_500;
 const MAX_LOCAL_JSONL_READ_BYTES = 8 * 1024 * 1024;
 const MAX_IN_MEMORY_TRAJECTORY_CACHE = 200;
 
@@ -123,9 +127,14 @@ export interface TrajectDbBridgeStatus {
   readonly lastRemoteError?: string;
 }
 
+export interface TrajectDbIngestOptions {
+  readonly timeoutMs?: number;
+  readonly maxRetries?: number;
+}
+
 export interface TrajectDbRemoteTransport {
   health(url: string, timeoutMs: number): Promise<boolean>;
-  ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void>;
+  ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string, options?: TrajectDbIngestOptions): Promise<void>;
   searchHybrid(url: string, query: string, limit: number, apiKey?: string): Promise<readonly TrajectHybridSearchHit[]>;
 }
 
@@ -143,6 +152,8 @@ export interface CreateTrajectDbBridgeOptions {
   readonly persistConfig?: boolean;
   readonly probeTimeoutMs?: number;
   readonly transport?: TrajectDbRemoteTransport;
+  /** Clock for the post-drop cooldown (tests). */
+  readonly now?: () => number;
 }
 
 export interface TrajectDbBridge {
@@ -497,15 +508,15 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
         client.close();
       }
     },
-    async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void> {
+    async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string, options?: TrajectDbIngestOptions): Promise<void> {
       // Same retry policy as the runtime trace sink (TrajectClient defaults: 15 s timeout, retries on
       // timeouts, network errors and 429/502/503/504 with backoff). A 2.5 s single attempt dropped about
       // half of the chat-turn records with 500 concurrent agents (OME-2462).
       const client = new TrajectClient({
         baseUrl: url,
         ...(apiKey !== undefined ? { apiKey } : {}),
-        timeoutMs: TRAJECTDB_TURN_INGEST_TIMEOUT_MS,
-        maxRetries: TRAJECTDB_TURN_INGEST_MAX_RETRIES
+        timeoutMs: options?.timeoutMs ?? TRAJECTDB_TURN_INGEST_TIMEOUT_MS,
+        maxRetries: options?.maxRetries ?? TRAJECTDB_TURN_INGEST_MAX_RETRIES
       });
       try {
         const traceId = deriveTrajectTraceId(record.id);
@@ -685,6 +696,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   let lastProbeError: string | undefined;
   let droppedRemoteRecords = 0;
   let lastRemoteError: string | undefined;
+  const now = options.now ?? Date.now;
+  // Set after a dropped send: until then later turns do not wait on the server at all, and the first
+  // send after it is a single fast attempt. Cleared by any successful send or health probe.
+  let remoteRetryAt: number | undefined;
 
   const probeAndConnect = async (
     targetUrl?: string,
@@ -708,6 +723,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       activeUrl = normalized;
       connected = true;
       lastProbeError = undefined;
+      remoteRetryAt = undefined;
       let persisted = false;
       if ((opts?.persist ?? options.persistConfig) === true && targetUrl !== undefined) {
         persisted = persistUserChatTrajectDbConfig({ url: normalized }, env).saved;
@@ -786,15 +802,28 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       const sendUrl = activeUrl !== undefined && (connected || activeUrl === explicitUrl)
         ? activeUrl
         : undefined;
-      if (sendUrl !== undefined) {
+      // recordTurn is awaited in the turn path, so after a drop later turns must not each pay the full
+      // retry budget again (about 45 s against a server that hangs): skip the server during a cooldown,
+      // then recheck it with one fast attempt; the full retry policy returns after a successful send.
+      if (sendUrl !== undefined && remoteRetryAt !== undefined && now() < remoteRetryAt) {
+        droppedRemoteRecords += 1;
+      } else if (sendUrl !== undefined) {
+        const recheck = remoteRetryAt !== undefined;
         try {
-          await transport.ingest(sendUrl, record, apiKey);
+          await transport.ingest(
+            sendUrl,
+            record,
+            apiKey,
+            recheck ? { timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 } : undefined
+          );
           connected = true;
           lastProbeError = undefined;
+          remoteRetryAt = undefined;
         } catch (err) {
           // Keep the local JSONL store authoritative without disrupting chat, but count the loss.
           connected = false;
           droppedRemoteRecords += 1;
+          remoteRetryAt = now() + TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
           const reason = err instanceof Error ? err.message : String(err);
           lastRemoteError = `chat-turn record ${record.id} not sent to ${sendUrl}: ${redactSensitiveText(reason).slice(0, 160)}`;
         }
