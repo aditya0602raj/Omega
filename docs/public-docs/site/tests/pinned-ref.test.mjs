@@ -92,7 +92,7 @@ test("mode B with an explicit --repo-ref keeps that ref", async (t) => {
   for (const [page, href] of await repositoryFileHrefs(dev.out)) assert.ok(href.includes("/dev/"), `an explicit --repo-ref dev is kept: ${page}: ${href}`);
 });
 
-// OME-2586: `pnpm docs:site` (mode A, no --repo-ref) linked 12,042 files at `blob/dev/`, a branch
+// `pnpm docs:site` (mode A, no --repo-ref) linked 12,042 files at `blob/dev/`, a branch
 // the public repository does not have. The default never names `dev`.
 test("mode A from a git checkout with no --repo-ref: repository file links carry the built commit's sha, none dev", async (t) => {
   const fixture = await makeFixture(t, { "docs/public-docs/guides/agents.md": PAGE });

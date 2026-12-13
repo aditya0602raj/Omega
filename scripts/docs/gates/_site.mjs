@@ -18,7 +18,7 @@
  *   - `keepGoing`: a broken link does not stop the build. The link gate is `docs:site`'s job.
  *   - `repoPublic`: from OMEGA_DOCS_REPO_PUBLIC (A4-CR3.6: no gate makes a network call). The
  *     repository is public (github.com/future-agi/omega), so the flag defaults to public; `0`,
- *     `false` or `no` declares it private (OME-2586). Builders that do not read the flag ignore it.
+ *     `false` or `no` declares it private. Builders that do not read the flag ignore it.
  *
  * A build that throws (a page another packet is half-way through, a directive the renderer
  * refuses) gives `{ ok: false, error }`; each gate then reports one warning-severity
@@ -51,7 +51,7 @@ const cache = new WeakMap();
 
 /**
  * Whether the repository is public (A4-CR3.6: the flag only, no probe). It is, so an unset or
- * unrecognised flag means public; only `0`, `false` or `no` declares it private (OME-2586).
+ * unrecognised flag means public; only `0`, `false` or `no` declares it private.
  */
 export function repoPublicFlag(env = process.env) {
   return !/^(?:0|false|no)$/i.test(String(env[REPO_PUBLIC_ENV] ?? "").trim());

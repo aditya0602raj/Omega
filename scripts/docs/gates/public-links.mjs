@@ -20,7 +20,7 @@
  *
  * The flag, not a probe (A4-CR3.6): the repository is public, so unless OMEGA_DOCS_REPO_PUBLIC
  * is `0`, `false` or `no` (gates/_site.mjs repoPublicFlag) the links are allowed and the gate
- * checks nothing (OME-2586). The gate never makes a network call.
+ * checks nothing. The gate never makes a network call.
  */
 
 import { REPO_PUBLIC_ENV, anchors, pagesInScope, siteOrReport } from "./_site.mjs";

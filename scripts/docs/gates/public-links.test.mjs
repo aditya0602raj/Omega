@@ -48,7 +48,7 @@ test("public-links: with OMEGA_DOCS_REPO_PUBLIC=1 the links are allowed and noth
   assert.ok(result.json.gates.notes.some((note) => note.includes("OMEGA_DOCS_REPO_PUBLIC")), JSON.stringify(result.json.gates.notes));
 });
 
-test("public-links: an unset OMEGA_DOCS_REPO_PUBLIC means public, so a link into the repository is allowed (OME-2586)", (t) => {
+test("public-links: an unset OMEGA_DOCS_REPO_PUBLIC means public, so a link into the repository is allowed", (t) => {
   const root = a4Tree(t, {
     "docs/public-docs/how-to/source.md": `# Read the source\n\nThe retry code is [on GitHub](${REPO_URL}/blob/main/examples/docs/how-to/retry.ts).\n`
   });
@@ -57,7 +57,7 @@ test("public-links: an unset OMEGA_DOCS_REPO_PUBLIC means public, so a link into
   assert.ok(release.json.gates.notes.some((note) => note.includes("OMEGA_DOCS_REPO_PUBLIC")), JSON.stringify(release.json.gates.notes));
 });
 
-test("public-links: repoPublicFlag is public unless the flag says 0, false or no (OME-2586)", () => {
+test("public-links: repoPublicFlag is public unless the flag says 0, false or no", () => {
   assert.equal(repoPublicFlag({}), true);
   assert.equal(repoPublicFlag({ OMEGA_DOCS_REPO_PUBLIC: "" }), true);
   for (const value of ["1", "true", "YES"]) assert.equal(repoPublicFlag({ OMEGA_DOCS_REPO_PUBLIC: value }), true, value);

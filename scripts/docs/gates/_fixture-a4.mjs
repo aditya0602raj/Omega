@@ -37,7 +37,7 @@ export function a4Tree(t, changes = {}) {
 /** Run the checker on `root` with JSON output and extra environment variables. */
 export function checkEnv(root, args = [], env = {}) {
   // The fixtures model a private repository unless a test says otherwise; an `undefined` value
-  // leaves the flag unset (the default: public, OME-2586).
+  // leaves the flag unset (the default: public).
   const merged = { ...process.env, NODE_NO_WARNINGS: "1", OMEGA_DOCS_REPO_PUBLIC: "0", ...env };
   for (const [name, value] of Object.entries(merged)) if (value === undefined) delete merged[name];
   const result = spawnSync(process.execPath, [CHECKER, "--root", root, "--json", ...args], { encoding: "utf8", env: merged });

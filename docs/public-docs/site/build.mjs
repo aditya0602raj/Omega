@@ -45,7 +45,7 @@ const SITE_TITLE = "Omega Developer Docs";
 const REPO_URL = "https://github.com/future-agi/omega";
 /**
  * The branch repository links fall back to when the build is not run from a git checkout, and the
- * branch edit links target. It must exist on the public repository: `dev` does not (OME-2586).
+ * branch edit links target. It must exist on the public repository: `dev` does not.
  */
 const DEFAULT_REPO_REF = "main";
 
@@ -171,7 +171,7 @@ async function treeRedirects(repoRoot) {
  */
 /**
  * Whether code citations link to their lines: yes in internal and preview builds and when the
- * repository is public (--repo-public); no in a --release build of a private repository (OME-994).
+ * repository is public (--repo-public); no in a --release build of a private repository.
  * `citeLinks` overrides either way.
  */
 export function citeLinksEnabled({ citeLinks, release, repoPublic } = {}) {
@@ -225,7 +225,7 @@ export async function buildSite(options = {}) {
   config.repoUrl = config.repoUrl.replace(/\/+$/, "");
   // A build from a git checkout with the default ref, in either mode: repository links pin to the
   // built commit, so a `#L10-L23` range keeps pointing at the lines the page shows after the branch
-  // moves on, and no link names a branch the public repository lacks (OME-2586). Outside a checkout
+  // moves on, and no link names a branch the public repository lacks. Outside a checkout
   // they use DEFAULT_REPO_REF. The edit link keeps the branch (`editRef`): a host's editor commits
   // to a branch, not to a sha. A --repo-ref, even one equal to the default, is used as given.
   const editRef = config.repoRef;
@@ -255,7 +255,7 @@ export async function buildSite(options = {}) {
   const terms = createTermIndex(pages);
   // Each "Tested" chip says what the build's test evidence says about its test (`--evidence`,
   // docs-evidence.json from scripts/docs/evidence/collect.mjs; lib/evidence.mjs; docs spec A4.6 item 10).
-  // A chip whose result was recorded at a commit other than the one the links pin says so (OME-994).
+  // A chip whose result was recorded at a commit other than the one the links pin says so.
   const stamp = createStamp(resolveEvidence(config.evidence), { pinned: config.repoRef });
   const unrendered = [];
   for (const page of pages) {
