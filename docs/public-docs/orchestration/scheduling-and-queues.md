@@ -430,10 +430,13 @@ A schedule file holds one schedule, a list, or `{ "schedules": [...] }`, with th
 
 `due-run` keeps its state in the run store. A schedule with no `lastRunAt`, from `--last-run-at` or its file, takes the time the latest run the store holds for it fell due, whatever that run's status. So a second check inside one interval queues nothing, and the next epoch is that time plus the interval. A failed run is not queued again; `--force` queues a new epoch.
 
-To decide yourself when a night counts as done, keep `lastRunAt` in the schedule file and move it forward after each successful run: a `lastRunAt` you give takes precedence over the stored value. The due run's metadata carries the time it fell due (`durableTaskScheduleDueState.nextRunAt`). Set `lastRunAt` to that time, and the schedule stays anchored at 02:00 however late the run finished. [Cookbook 41](../../../examples/cookbook/41-nightly-scheduled-agent/README.md) does this in its `tick` command, which is ready to call from cron. A crontab line for it (not run by CI):
+To decide yourself when a night counts as done, keep `lastRunAt` in the schedule file and move it forward after each successful run: a `lastRunAt` you give takes precedence over the stored value. The due run's metadata carries the time it fell due (`durableTaskScheduleDueState.nextRunAt`). Set `lastRunAt` to that time, and the schedule stays anchored at 02:00 however late the run finished. [Cookbook 41](../../../examples/cookbook/41-nightly-scheduled-agent/README.md) does this in its `tick` command, which is ready to call from cron, after its `init` command has set up the project directory.
 
+A crontab line for it; the line itself is not run by CI, the recipe's test runs the tick it calls:
+
+<!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
 ```text
-*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest
+*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick "$HOME/digest"
 ```
 
 <details><summary>Source</summary>
