@@ -17,7 +17,7 @@
       "packages/cli/src/memory-command.ts:249-312": [{ "text": "", "sha": "767addaaf9b9" }],
       "packages/cli/src/memory-command.ts:2734-2739": [{ "text": "}", "sha": "b5cc339476fe" }],
       "packages/cli/src/memory-command.ts:2821-2841": [{ "text": "return parsed;", "sha": "3b7f92697030" }],
-      "packages/cli/src/memory-command.ts:424-444": [{ "text": "const listed = await store.list(scopeOptionalFromArgs(args)), marks = memorySupersessionMarks(listed), records = listed.filter((record) => { // OME-1160: marks over every listed record, one tenant per link", "sha": "bc5f8ac4460c" }],
+      "packages/cli/src/memory-command.ts:424-444": [{ "text": "const listed = await store.list(scopeOptionalFromArgs(args)), marks = memorySupersessionMarks(listed), records = listed.filter((record) => { // marks over every listed record, one tenant per link", "sha": "bc5f8ac4460c" }],
       "packages/cli/src/memory-portable-command.ts:166-179": [{ "text": "async function idsAlreadyInStore(bundle: PortableMemoryBundle, storePath: string): Promise<string[]> {", "sha": "84b0eaeb6b67" }],
       "packages/cli/src/memory-portable-command.ts:181-189": [{ "text": "function sealKeyFromArgs(args: string[]): string | undefined {", "sha": "fe713b3eaf9f" }],
       "packages/cli/src/memory-portable-command.ts:61-65": [{ "text": "export async function memoryPortableCommand(command: string, args: string[], io: MemoryCommandIo, storePath: string): Promise<number> {", "sha": "8a7ee74cf55b" }],

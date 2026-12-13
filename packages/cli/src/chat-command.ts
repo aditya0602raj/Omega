@@ -437,7 +437,7 @@ export type {
  * is fully testable without a TTY, a network, or a real model: tests pass a scripted line `stdin`,
  * an in-memory `stdout`, `isTty: false`, a fixture streaming `provider`, and a temp `workspace`.
  */
-/** How long a piped session waits, once its input ends, for background lanes still running (OME-74). */
+/** How long a piped session waits, once its input ends, for background lanes still running. */
 const CHAT_LANE_SETTLE_ON_INPUT_END_MS = 60_000;
 
 export async function chatCommand(
@@ -883,7 +883,7 @@ async function runChatCommand(
   );
   sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });
   const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
-  // OME-1160: the one resolved `--user` value for every run, tool and session call of this chat.
+  // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
   let activeToolSessionId = "chat-session";
   const memoryTools = createChatMemoryTools({
@@ -1166,7 +1166,7 @@ async function runChatCommand(
   // has no /trust, so it names the flag that re-decides; on stderr, so a --json stream stays one record per line.
   const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "omega chat --trust-directory trusted (at a terminal)");
   if (withheldLine !== undefined) process.stderr.write(`omega chat: ${withheldLine}\n`);
-  // OME-2174 — an invalid .omega/hooks.json entry is skipped (valid hooks still run); say so once per error
+  // an invalid .omega/hooks.json entry is skipped (valid hooks still run); say so once per error
   // set, instead of the old silent fail-open that dropped every hook. The hooks middleware reports it on its
   const warnLifecycleHookConfig = createLifecycleHookConfigWarner((line) => {
     const text = `omega chat: ${line}\n`;
@@ -1360,7 +1360,7 @@ async function runChatCommand(
   const initialChatAgent = chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment());
   let memberBaseAgentSpec: AgentSpec = initialChatAgent.spec;
   let lastLineBaseInstructions: string = initialChatAgent.spec.instructions;
-  let refreshMemberToolBridge = (): void => {}; let memoryBlockSection = ""; // OME-1160: the project memory-block section the composed prompt ends with ("" sends none)
+  let refreshMemberToolBridge = (): void => {}; let memoryBlockSection = ""; // the project memory-block section the composed prompt ends with ("" sends none)
   const composeChatAgent = (next: ReturnType<typeof chatAgent>): ReturnType<typeof chatAgent> => ({
     ...next,
     spec: {
@@ -1412,7 +1412,7 @@ async function runChatCommand(
     history,
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     restoredInputHistory
-  } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary (OME-989)
+  } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
   instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
@@ -1437,7 +1437,7 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}),
     });
   };
-  refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // OME-1160 + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
+  refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
   // Phase 2B control switch: lifelong-learning capture/promotion is ON by default and disabled by
   // `--no-learning` (alias `--learning off`). With it OFF, a correction is NOT captured/promoted, so
   // no convention record is written and later sessions recall nothing — the falsifiable control that
@@ -1652,7 +1652,7 @@ async function runChatCommand(
     editUndoStack, learnedSkillRows: () => learnedSkillRows(learnedSkills), // SW-TOOLS-11: line-mode /skills lists the learned set
     editRedoStack,
     backgroundRuntime,
-    getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // OME-74 — /scripts
+    getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
     backgroundTasks,
     taskTreeReceipts,
     pinnedContexts,
@@ -1665,8 +1665,7 @@ async function runChatCommand(
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
-    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend, // OME-1160
-    setAgent: (next) => {
+    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend, // setAgent: (next) => {
       memberBaseAgentSpec = next.spec;
       agent = composeChatAgent(next);
       app.registerAgent(agent);
@@ -1834,7 +1833,7 @@ async function runChatCommand(
   })[Symbol.asyncIterator](), () => bufferedLineQueue.dequeue());
   // A turn's loop pass ends when the loop asks for the next line; after a signal, no line is read.
   const operatorLines = assembleMultilineInputLines(inputCoordinator.activeLineIterable())[Symbol.asyncIterator]();
-  // OME-74 step 4: piped input (a script, a heredoc, `omega chat < steps.txt`) ends as soon as its last line
+  // step 4: piped input (a script, a heredoc, `omega chat < steps.txt`) ends as soon as its last line
   // is read. A lane started by one of those lines is usually still waiting on its first model reply then,
   // and detaching at once aborted it there: `/task` last showed "in progress · 0 tool results" and a
   // `/continue-task` steer was lost. Let running lanes settle first, bounded so a lane whose provider
@@ -1855,7 +1854,7 @@ async function runChatCommand(
     const summary = `  lanes after input ended: ${settled.join(" · ")}\n`;
     if (json) process.stderr.write(summary); else writeOut(io, summary);
   };
-  // OME-74: set when the operator's input ends (end of piped stdin), not on /exit or a signal.
+  // set when the operator's input ends (end of piped stdin), not on /exit or a signal.
   let operatorInputEnded = false;
   const chatTurnLines = (async function* endTurnPasses(): AsyncGenerator<{
     rawLine: string; origin: "schedule" | "operator";
@@ -2033,7 +2032,7 @@ async function runChatCommand(
     turn += 1;
     // A trust decision recorded since the instructions were read (another process, `omega permissions
     // trust-directory`, or a trust log that stopped verifying) applies to this turn's prompt: read them again.
-    if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // OME-1160: this turn sends the blocks as stored at its start
+    if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
 
     // W1-12: after a `/resume`/`/fork` switch, THIS turn belongs to the LIVE session — display,
     // memory scoping, and checkpoints all use the switched id (record writes are redirected by the
@@ -2222,7 +2221,7 @@ async function runChatCommand(
           ...(oneShot ? { completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, io.env ?? process.env), provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
           ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
-          signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // OME-1368: the model input is the line the owner typed (no extension prompt, file context or frame added)
+          signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
@@ -2906,7 +2905,7 @@ async function resolveContinueSessionArgs(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
-// OME-1160 (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
+// (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";
 import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves

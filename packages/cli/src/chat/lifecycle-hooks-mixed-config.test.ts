@@ -1,4 +1,4 @@
-// OME-2174 — one invalid `.omega/hooks.json` entry must never silently disable the valid hooks
+// one invalid `.omega/hooks.json` entry must never silently disable the valid hooks
 // (including a PreToolUse guard). The runtime skips only the invalid entries and reports them;
 // doctor, the trust inventory and the self-awareness status use the same validator.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -62,7 +62,7 @@ function isolatedEnv(): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: tmpdir(), OMEGA_HOME: home };
 }
 
-describe("OME-2174 mixed valid/invalid hooks.json", () => {
+describe("mixed valid/invalid hooks.json", () => {
   it.each(MIXED_SHAPES)("keeps the valid guard and names the unsupported entry (%s)", async (_shape, config, expectedError) => {
     const parsed = parseLifecycleHooksConfig(config);
     expect(parsed.ok).toBe(false);
@@ -140,7 +140,7 @@ describe("OME-2174 mixed valid/invalid hooks.json", () => {
     expect(hooksGroup?.items).toContain(".omega/hooks.json (1 error, entries skipped)");
     expect(hooksGroup?.note).toContain("valid hooks still run");
 
-    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "ome-2174-sa", env });
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "hooks-mixed-sa", env });
     const status = inspectTuiSelfAwarenessHooks(workspace, env);
     expect(status).toMatchObject({ status: "active", totalHooks: 1, events: ["PreToolUse"], invalidEntries: 1 });
   });
@@ -149,7 +149,7 @@ describe("OME-2174 mixed valid/invalid hooks.json", () => {
     const workspace = makeTempDir("omega-hooks-mixed-e2e-");
     writeHooks(workspace, MIXED_SHAPES[0]![1]);
     const env = isolatedEnv();
-    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "ome-2174-e2e", env });
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "hooks-mixed-e2e", env });
 
     let executions = 0;
     const runCommand: ToolDefinition = {
