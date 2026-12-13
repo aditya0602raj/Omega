@@ -1,5 +1,5 @@
 /**
- * OME-2595 — the terminal-agent tutorial's trust-card keys, pressed on the launch card the page describes.
+ * the terminal-agent tutorial's trust-card keys, pressed on the launch card the page describes.
  *
  * At 8344da3f, step 1 of docs/public-docs/tutorials/terminal-agent.md said "Press Space to tick remember, then Enter to
  * trust this project; Enter alone trusts it for this session only." The launch card opens on "run reduced", so those
