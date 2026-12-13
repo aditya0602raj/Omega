@@ -142,7 +142,7 @@ test("one omega chat turn on echo answers offline, and keeps its state in the wo
   const turn = lines.find((line) => line.turn === 1);
   assert.equal(turn?.content, "Echo: hello there", chat.stdout);
   // `.gitignore` keeps the directory out of git: it ignores every entry except the shareable ones.
-  // OME-1037 (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
+  // host sandbox warning (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
   assert.deepEqual(readdirSync(join(project, ".omega")).sort(), [".gitignore", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-sessions.v2"]);
   assert.deepEqual(readdirSync(home), [], "nothing under ~/.omega");
 });

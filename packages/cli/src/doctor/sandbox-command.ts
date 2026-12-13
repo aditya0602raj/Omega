@@ -151,7 +151,7 @@ export async function runDoctorSandboxCommand(
   return 0;
 }
 
-// The host sandbox row plain `omega doctor` shows (OME-2558), after the code above so the lines the docs cite stay where they are.
+// The host sandbox row plain `omega doctor` shows, after the code above so the lines the docs cite stay where they are.
 
 /** The id of the host sandbox row in `omega doctor` and its `--json` report. */
 export const DOCTOR_HOST_SANDBOX_ID = "host-sandbox";

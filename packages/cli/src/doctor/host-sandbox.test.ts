@@ -1,4 +1,4 @@
-// OME-2558: on stock Ubuntu 24.04 (kernel.apparmor_restrict_unprivileged_userns=1, no Docker) plain `omega doctor`
+// on stock Ubuntu 24.04 (kernel.apparmor_restrict_unprivileged_userns=1, no Docker) plain `omega doctor`
 // printed "✓ all good" while chat's shell ran without filesystem isolation; only `omega doctor sandbox` said so.
 // The host is simulated through the probes' seams (as sandbox-start-line.test.ts does); the real host is not changed.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -41,7 +41,7 @@ const SYSCTL_FIX =
   "allow unprivileged user namespaces host-wide with sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 (lowers a kernel protection for the whole machine); omega doctor sandbox lists every fix";
 const SHELL_CLAUSE = "chat's shell runs without filesystem isolation (no user namespaces), so the home directory's credential stores stay readable";
 
-describe("plain omega doctor reports this host's sandbox when it is not enforced (OME-2558)", () => {
+describe("plain omega doctor reports this host's sandbox when it is not enforced", () => {
   let workspace: string;
   let home: string;
 
