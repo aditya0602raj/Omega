@@ -172,6 +172,12 @@ import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
+/** OME-2080 — the live route a chat surface is serving: backend and provider name. */
+export interface ChatActiveRoute {
+  readonly backend: string;
+  readonly provider: string;
+}
+
 export interface ChatSlashCompositionInput {
   readonly args: readonly string[];
   readonly cfgArgs: readonly string[];
@@ -194,6 +200,12 @@ export interface ChatSlashCompositionInput {
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
+  /**
+   * OME-2080 — the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
+   * the model id). A live `/model` switch changes it; `/status`, `/config`, `/doctor`, `/model` and `/login`
+   * read it. Absent ⇒ the startup `--backend` (line mode, whose vendor never changes mid-session).
+   */
+  readonly getActiveRoute?: () => ChatActiveRoute;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
@@ -327,6 +339,14 @@ export function createChatSlashComposition(
   // names — and resumes — the conversation the user just forked away from. `input.sessionId` itself stays the startup
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+  // OME-2080 — one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
+  // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
+  const liveRouteBackend = (): string | undefined => {
+    const route = input.getActiveRoute?.();
+    return route !== undefined ? chatProviderBackendId(route.backend) : undefined;
+  };
+  const liveRouteProvider = (): string =>
+    input.getActiveRoute?.().provider ?? input.getActiveProviderId();
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
@@ -346,6 +366,7 @@ export function createChatSlashComposition(
     preactionDeny: input.preactionDeny,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
+    getBackend: liveRouteBackend,
     getTurn: input.getTurn,
     getHistoryMessages: () => input.history.length,
     getCost: () => input.sessionCost,
@@ -410,6 +431,8 @@ export function createChatSlashComposition(
     getProviderId: input.getActiveProviderId,
     getModel: input.getModel,
     getBackend: () => {
+      const live = liveRouteBackend();
+      if (live !== undefined) return live;
       const backend = valueAfter(input.cfgArgs, "--backend");
       return backend !== undefined ? chatProviderBackendId(backend) : undefined;
     },
@@ -421,7 +444,7 @@ export function createChatSlashComposition(
     json: input.json,
     getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
     getProviderId: input.getActiveProviderId,
-    getBackend: () => chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
@@ -462,8 +485,8 @@ export function createChatSlashComposition(
     buildConfigStatus: () => ({
       json: input.json,
       model: input.getModel(),
-      providerId: input.getActiveProviderId(),
-      backend: chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+      providerId: liveRouteProvider(),
+      backend: liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
       workspaceRoot: input.workspaceRoot,
       projectId: input.projectId,
       rich: chatRichEnabled(input.rich, input.operatorState),
@@ -1652,7 +1675,7 @@ export function createChatSlashComposition(
           sessionId: liveSessionId(),
           agentId: input.getAgent().spec.id,
           model: input.getModel(), requestedModel: input.requestedModel?.get(),
-          provider: input.getActiveProviderId(),
+          provider: liveRouteProvider(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           turns: countTurns(input.history), // OME-1102: a `/compact` summary row stands for the turns it folded, a steering row is not a turn

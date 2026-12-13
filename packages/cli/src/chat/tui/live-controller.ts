@@ -7379,6 +7379,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           clearActiveTurnQueue: () => turnQueue.clear(),
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
+          // OME-2080 — /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
+          getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
           prepareProvider: prepareLiveProvider,
           getProvider: () => committedLiveProvider ?? startupProvider,
           setProvider: (next) => {
