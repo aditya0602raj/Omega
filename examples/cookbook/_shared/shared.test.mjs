@@ -4,7 +4,7 @@
 // them, and how they behave inside the cookbook runner (node --test, child processes).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -106,36 +106,42 @@ test("isMain is true for the entry script and false for a module it imported", (
 });
 
 test("a live recipe over its call cap stops with one line, not a stack trace", () => {
-  // A recipe in a temp folder: it imports the cookbook helpers by URL and runs two agent turns on a
-  // model capped at one call, the way a live model that calls a tool overruns a recipe's cap.
-  const recipe = join(tempDir("cookbook-budget-"), "99-over-budget", "index.mjs");
-  mkdirSync(dirname(recipe));
-  writeFileSync(recipe, [
-    `import { runAgent } from ${JSON.stringify(import.meta.resolve("@omega/core"))};`,
-    `import { isMain } from ${JSON.stringify(new URL("./fixtures.mjs", import.meta.url).href)};`,
-    `import { scriptedModel, withCallBudget } from ${JSON.stringify(new URL("./model.mjs", import.meta.url).href)};`,
-    `if (isMain(import.meta.url)) {`,
-    `  const model = withCallBudget(scriptedModel({ id: "capped", turns: ["one", "two"] }), { maxCalls: 1 });`,
-    `  const agent = { id: "a", name: "A", instructions: "Answer.", model: model.id };`,
-    `  for (const input of ["first", "second"]) console.log((await runAgent(agent, input, { providers: [model] })).content);`,
-    `}`
-  ].join("\n"));
-  const run = (extra) => {
-    const env = { ...process.env, ...extra };
-    delete env.NODE_TEST_CONTEXT;
-    return spawnSync(process.execPath, [recipe], { env, encoding: "utf8" });
-  };
-  // Live: the overrun is one line on stderr, exit 1, and turn 1's answer is still printed.
-  const live = run({ OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" });
-  assert.equal(live.status, 1, live.stderr);
-  assert.equal(live.stdout, "one\n");
-  assert.deepEqual(live.stderr.trimEnd().split("\n"), [
-    'Live call budget: "99-over-budget" may make at most 1 model call(s); refusing call 2. The model took more calls than the recipe allows (the maxCalls of its liveOrScripted call).'
-  ]);
-  // Keyless runs keep Node's own report: the handler is installed only on a live run.
-  const keyless = run({});
-  assert.equal(keyless.status, 1);
-  assert.match(keyless.stderr, /Live call budget: .*refusing call 2\.\n\s+at /);
+  // A recipe that runs two agent turns on a model capped at one call, the way a live model that calls
+  // a tool overruns a recipe's cap. It sits in a scratch folder next to this file, so it imports
+  // @omega/core and the cookbook helpers the way a recipe does; the folder is removed afterwards.
+  const scratch = mkdtempSync(join(dirname(fileURLToPath(import.meta.url)), ".over-budget-"));
+  try {
+    const recipe = join(scratch, "99-over-budget", "index.mjs");
+    mkdirSync(dirname(recipe));
+    writeFileSync(recipe, [
+      `import { runAgent } from "@omega/core";`,
+      `import { isMain } from "../../fixtures.mjs";`,
+      `import { scriptedModel, withCallBudget } from "../../model.mjs";`,
+      `if (isMain(import.meta.url)) {`,
+      `  const model = withCallBudget(scriptedModel({ id: "capped", turns: ["one", "two"] }), { maxCalls: 1 });`,
+      `  const agent = { id: "a", name: "A", instructions: "Answer.", model: model.id };`,
+      `  for (const input of ["first", "second"]) console.log((await runAgent(agent, input, { providers: [model] })).content);`,
+      `}`
+    ].join("\n"));
+    const run = (extra) => {
+      const env = { ...process.env, ...extra };
+      delete env.NODE_TEST_CONTEXT;
+      return spawnSync(process.execPath, [recipe], { env, encoding: "utf8" });
+    };
+    // Live: the overrun is one line on stderr, exit 1, and turn 1's answer is still printed.
+    const live = run({ OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" });
+    assert.equal(live.status, 1, live.stderr);
+    assert.equal(live.stdout, "one\n");
+    assert.deepEqual(live.stderr.trimEnd().split("\n"), [
+      'Live call budget: "99-over-budget" may make at most 1 model call(s); refusing call 2. The model took more calls than the recipe allows (the maxCalls of its liveOrScripted call).'
+    ]);
+    // Keyless runs keep Node's own report: the handler is installed only on a live run.
+    const keyless = run({});
+    assert.equal(keyless.status, 1);
+    assert.match(keyless.stderr, /Live call budget: .*refusing call 2\.\n\s+at /);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
 
 test("run-all --live runs on the model OMEGA_LIVE_MODEL names, else needs Vertex AI credentials", () => {
