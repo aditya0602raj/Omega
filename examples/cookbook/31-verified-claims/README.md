@@ -66,7 +66,7 @@ The auditor usually makes two model calls: one turn to record claims and one to 
 
 <details><summary>Source</summary>
 
-The answer-turn retry is at `packages/core/src/runtime.ts:6098-6110`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:76`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:92`).
+The answer-turn retry is at `packages/core/src/runtime.ts:6098-6110`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
 
 </details>
 
@@ -78,19 +78,18 @@ Claims live on the [memory event log](../../../docs/public-docs/reference/glossa
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L14-L19 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L14-L18 -->
 ```js
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runAgent, tool } from "@omega/core";
-import { defineHarness } from "../../../packages/sdk/dist/index.js";
+import { defineHarness, runAgent, tool } from "@omega/core";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted, toolOutputs } from "@omega/core/testing";
 ```
 
 </details>
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L21-L33 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L20-L32 -->
 ```js
 // The service the claims are about. In production the config file already exists; here the recipe
 // writes it to a temp dir. The runbook is out of date about the region.
@@ -107,7 +106,7 @@ export async function startHarness(rootDir) {
 }
 ```
 
-With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`. The recipe imports the built `@omega/sdk` by relative path. In your app, import `defineHarness` from `@omega/sdk`; `@omega/core` exports the same function.
+With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`.
 
 <details><summary>Source</summary>
 
@@ -117,7 +116,7 @@ With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `prom
 
 ### 2. The agent writes claims, and claims start unverified
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L35-L56 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L34-L55 -->
 ```js
 // 2. The agent's only tool writes a `claim` event. A claim is unverified until promoted, and a memory
 //    view hides unverified claims, so nothing the agent writes here is trusted yet.
@@ -158,7 +157,7 @@ The tiers are declared at `packages/memory/src/event-log/types.ts:34`. `effectiv
 
 ### 3. The check reads the file as it is now
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L96-L106 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L95-L105 -->
 ```js
 // 4. The check. It runs as its own process and reads the file as it is NOW, so a claim is judged by
 //    the config, not by the agent or by this process. Exit 0 means the claim is true.
@@ -183,7 +182,7 @@ The oracle is registered at `packages/core/src/harness-os/runtime/create-harness
 
 ### 4. Verify, decide, promote
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L108-L151 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L107-L150 -->
 ```js
 // 5. Verify every unverified claim: the reality harness runs the check under a ground-truth contract
 //    and returns a receipt; the promotion kernel decides over the receipt (and records the decision in
@@ -249,7 +248,7 @@ The receipt rules are at `packages/core/src/harness-os/promotion/rules.ts:147` (
 
 ### 5. What the next session sees
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L153-L157 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L152-L156 -->
 ```js
 // 6. What the next session is told: a memory view over the scope. Views hide unverified claims by
 //    default (includeUnverified: false), so only promoted facts appear.
@@ -268,7 +267,7 @@ The default is at `packages/core/src/harness-os/sdk/define-memory-view.ts:79`, a
 
 ### 6. Take a fact back when the file changes
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L159-L180 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L158-L179 -->
 ```js
 // 7. Re-check durable facts when the config changes. A fact whose check now fails has its promotion
 //    rolled back in the ledger, and the memory log derives `unverified` again at once.

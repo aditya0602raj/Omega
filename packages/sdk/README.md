@@ -63,7 +63,7 @@ package root and `./agents` subpath, not by core or this SDK facade.
 The excerpts below are parts of a larger runnable program, not standalone files.
 From [cookbook 31](../../examples/cookbook/31-verified-claims/README.md), which runs without an API key: a durable harness whose `rootDir` keeps the memory event log and the promotion ledger across restarts.
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L29-L33 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L28-L32 -->
 ```js
 // 1. A durable harness. `rootDir` holds the memory event log (memory/events.jsonl) and the promotion
 //    ledger (promotion/decisions.jsonl), so tiers survive a restart.
@@ -74,7 +74,7 @@ export async function startHarness(rootDir) {
 
 The same cookbook asks the harness for a read-only memory view. Views hide unverified claims by default, so only facts that passed a check reach the next session:
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L153-L157 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L152-L156 -->
 ```js
 // 6. What the next session is told: a memory view over the scope. Views hide unverified claims by
 //    default (includeUnverified: false), so only promoted facts appear.

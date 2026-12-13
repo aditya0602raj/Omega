@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/31-verified-claims/README.md": {
-      "examples/cookbook/31-verified-claims/index.mjs:76": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
-      "examples/cookbook/31-verified-claims/index.mjs:92": [{ "text": "{ providers: [model], maxTurns: 1 }", "sha": "3e6195b393b6" }],
+      "examples/cookbook/31-verified-claims/index.mjs:75": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
+      "examples/cookbook/31-verified-claims/index.mjs:91": [{ "text": "{ providers: [model], maxTurns: 1 }", "sha": "3e6195b393b6" }],
       "packages/core/src/harness-os/promotion/rules.ts:147": [{ "text": "code: \"no_receipt\",", "sha": "95c28e4543bf" }],
       "packages/core/src/harness-os/promotion/rules.ts:178": [{ "text": "code: \"failed_receipt\",", "sha": "613ef100af0a" }],
       "packages/core/src/harness-os/promotion/rules.ts:346": [{ "text": "code: \"self_authored_grader\",", "sha": "eba275f5539e" }],
