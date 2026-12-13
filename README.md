@@ -82,7 +82,7 @@ Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vert
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
-omega setup          # guided provider & model setup
+omega setup          # guided provider setup (names the default model; change it with /model)
 omega chat           # launch the interactive TUI chat
 ```
 

@@ -42,7 +42,9 @@ omega provider catalog --json
 
 ## Unreleased
 
-No unreleased changes yet.
+### Changed
+
+- A successful `omega setup` ends with one line naming the model the chat uses and the command to start it: `Ready. Model: <model> (change with /model). Next: omega chat`. It names `omega chat --backend <vendor>` when no saved config picks that vendor yet, as with a key found only in the environment. It no longer says project setup "still needs onboarding" or "is not complete yet", and no longer prints the chat setup contract sheet or the vendor list a second time. The sheet is printed with `omega setup --verbose`, and `omega setup --json` still returns it as `setupOnboarding`.
 
 ## v1.0.0 (2026-12-09)
 
