@@ -42,7 +42,7 @@ stranger's first message -> 202 {"ok":true,"status":"accepted"}
 bot sent: "👋 You're not linked to an Omega account yet.\nYour one-time pairing code is:  JKRPED\nAsk the owner to approve it (it expires soon). Once linked, just message me normally."
 telegram retry -> 202 {"ok":true,"status":"accepted"}
 omega gateway approve JKRPED --account acct-ana -> exit 0: ✓ linked telegram user ana (777) → account acct-ana. They can message the bot now.
-paired user's message -> 202; bot sent: "You are on the Team plan: 5 seats, renews on 1 October."
+paired user's message -> 202; bot sent: "I can't see your plan details from this chat."
 metered: [{"accountId":"acct-ana","sessionKey":"telegram:dm:777","totalTokens":138}]
 approve the same code again -> exit 1: ✗ unknown code — check it and try again.
 ```
