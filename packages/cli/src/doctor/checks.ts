@@ -10,7 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
-import { parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
+import { lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -502,8 +502,7 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
   }
   const validated = parseLifecycleHooksConfig(file.parsed);
   if (!validated.ok) {
-    const shown = validated.errors.filter((_error, index) => index < 5).join("; ") || "invalid lifecycle hooks schema";
-    const more = validated.errors.length > 5 ? ` (+${validated.errors.length - 5} more)` : "";
+    const shown = lifecycleHookErrorSummary(validated.errors) || "invalid lifecycle hooks schema";
     const loaded = validated.totalHooks ?? 0;
     // Same rule as the runtime loader: entry-scoped errors skip only those entries.
     const effect = validated.hooksByEvent !== undefined && loaded > 0
@@ -512,7 +511,7 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     return {
       ...base,
       status: "fail",
-      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown}${more} — ${effect}`
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect}`
     };
   }
   const count = validated.totalHooks;

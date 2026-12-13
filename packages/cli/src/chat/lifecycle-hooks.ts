@@ -1451,6 +1451,13 @@ export function createChatLifecycleHooksMiddleware(
 
 const HOOK_CONFIG_WARNING_MAX_ERRORS = 5;
 
+/** The first few hooks.json validation errors joined for one line, with a "(+N more)" tail. */
+export function lifecycleHookErrorSummary(errors: readonly string[]): string {
+  const shown = errors.slice(0, HOOK_CONFIG_WARNING_MAX_ERRORS).join("; ");
+  const more = errors.length > HOOK_CONFIG_WARNING_MAX_ERRORS ? ` (+${errors.length - HOOK_CONFIG_WARNING_MAX_ERRORS} more)` : "";
+  return `${shown}${more}`;
+}
+
 /**
  * The one-line warning for a `.omega/hooks.json` that failed validation, or `undefined` when the
  * record carries no config errors. Names the skipped entries and whether the valid hooks still run.
@@ -1463,12 +1470,11 @@ export function lifecycleHookConfigWarning(record: {
   if (errors.length === 0 || record.skipped === "untrusted_workspace" || record.skipped === "not_configured") {
     return undefined;
   }
-  const shown = errors.slice(0, HOOK_CONFIG_WARNING_MAX_ERRORS).join("; ");
-  const more = errors.length > HOOK_CONFIG_WARNING_MAX_ERRORS ? ` (+${errors.length - HOOK_CONFIG_WARNING_MAX_ERRORS} more)` : "";
+  const summary = lifecycleHookErrorSummary(errors);
   if (record.skipped !== undefined) {
-    return `.omega/hooks.json is invalid, so NO workspace hooks will run: ${shown}${more}. Run \`omega doctor\` for details.`;
+    return `.omega/hooks.json is invalid, so NO workspace hooks will run: ${summary}. Run \`omega doctor\` for details.`;
   }
-  return `.omega/hooks.json has ${errors.length} validation error${errors.length === 1 ? "" : "s"}; those entries are skipped and the valid hooks still run: ${shown}${more}. Run \`omega doctor\` for details.`;
+  return `.omega/hooks.json has ${errors.length} validation error${errors.length === 1 ? "" : "s"}; those entries are skipped and the valid hooks still run: ${summary}. Run \`omega doctor\` for details.`;
 }
 
 /**

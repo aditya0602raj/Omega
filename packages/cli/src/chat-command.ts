@@ -13,7 +13,7 @@ import {
 } from "./chat/auto-compaction.js";
 import { contextWindowForModel } from "./chat/tui/context-ledger.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { createLifecycleHookConfigWarner, loadWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js";
+import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
@@ -1166,13 +1166,13 @@ async function runChatCommand(
   // has no /trust, so it names the flag that re-decides; on stderr, so a --json stream stays one record per line.
   const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "omega chat --trust-directory trusted (at a terminal)");
   if (withheldLine !== undefined) process.stderr.write(`omega chat: ${withheldLine}\n`);
-  // OME-2174 — an invalid .omega/hooks.json entry is skipped (valid hooks still run); say so at launch and
-  // again if the file changes mid-session, instead of the old silent fail-open that dropped every hook.
+  // OME-2174 — an invalid .omega/hooks.json entry is skipped (valid hooks still run); say so once per error
+  // set, instead of the old silent fail-open that dropped every hook. The hooks middleware reports it on its
   const warnLifecycleHookConfig = createLifecycleHookConfigWarner((line) => {
     const text = `omega chat: ${line}\n`;
     if (json) process.stderr.write(text); else writeOut(io, text);
   });
-  warnLifecycleHookConfig(loadWorkspaceLifecycleHooks({ workspaceRoot, env: io.env ?? process.env }));
+  // first audit, before a guarded tool runs; a benchmark assembly installs no hooks and so never warns.
   const {
     app,
     preActionAuthorizer,

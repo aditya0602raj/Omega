@@ -137,7 +137,7 @@ describe("OME-2174 mixed valid/invalid hooks.json", () => {
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
     const hooksGroup = inventory.groups.find((group) => group.kind === "hooks");
     expect(hooksGroup?.items).toContain(".omega/hooks.json PreToolUse (1)");
-    expect(hooksGroup?.items).toContain(".omega/hooks.json (1 invalid, skipped)");
+    expect(hooksGroup?.items).toContain(".omega/hooks.json (1 error, entries skipped)");
     expect(hooksGroup?.note).toContain("valid hooks still run");
 
     recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "ome-2174-sa", env });

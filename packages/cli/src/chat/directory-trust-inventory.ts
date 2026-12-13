@@ -104,7 +104,7 @@ function inspectProjectHooksForTrustInventory(workspaceRoot: string): { readonly
       for (const [eventName, entries] of parsed.hooksByEvent!.entries()) {
         if (entries.length > 0) items.push(`.omega/hooks.json ${eventName} (${entries.length})`);
       }
-      items.push(`.omega/hooks.json (${parsed.errors.length} invalid, skipped)`);
+      items.push(`.omega/hooks.json (${parsed.errors.length} error${parsed.errors.length === 1 ? "" : "s"}, entries skipped)`);
       return {
         items,
         note: `workspace .omega/hooks.json has validation errors; invalid entries are skipped and the valid hooks still run (${parsed.errors[0] ?? "invalid config"})`
