@@ -1656,7 +1656,8 @@ async function runChatCommand(
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
-    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend, // setAgent: (next) => {
+    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend,
+    setAgent: (next) => {
       memberBaseAgentSpec = next.spec;
       agent = composeChatAgent(next);
       app.registerAgent(agent);
