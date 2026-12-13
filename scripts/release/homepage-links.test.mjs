@@ -1,6 +1,6 @@
 // Every public "homepage" / "documentation" link for Omega opens the Omega docs, not the
 // futureagi.com home page, the docs-site root or a GitHub folder; the README names the docs site
-// and the community channels (OME-2550).
+// and the community channels.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -30,8 +30,9 @@ test("workspace manifests that declare a homepage point at the Omega docs", () =
 test("the PyPI client's Homepage and Documentation URLs point at the Omega docs", () => {
   const text = read("sdks/python/omega_client/pyproject.toml");
   const urls = text.slice(text.indexOf("[project.urls]")).split(/\n\[/)[0];
-  assert.match(urls, new RegExp(`^Homepage = "${OMEGA_DOCS}"$`, "m"));
-  assert.match(urls, new RegExp(`^Documentation = "${OMEGA_DOCS}"$`, "m"));
+  const urlLines = urls.split(/\r?\n/);
+  assert.ok(urlLines.includes(`Homepage = "${OMEGA_DOCS}"`));
+  assert.ok(urlLines.includes(`Documentation = "${OMEGA_DOCS}"`));
 });
 
 test("both Homebrew formula sources set homepage to the Omega docs", () => {
