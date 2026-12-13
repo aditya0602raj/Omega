@@ -17,7 +17,7 @@
  * `server.mjs build`.
  *
  * In a git checkout the site is current when its doc-version is the checkout's HEAD. A copy
- * with no `.git` (the Claude Code plugin cache, a GitHub ZIP, a release tarball) has no HEAD, and
+ * with no `.git` (an installed plugin cache, a GitHub ZIP, a release tarball) has no HEAD, and
  * the site builder then stamps its repo ref ("dev"), so that comparison could never succeed. There
  * the site is current when the `source` its stamp records (see `sourceVersion`) is this copy's:
  * the version in the workspace `package.json`. `--auto-build` therefore leaves a git-less copy

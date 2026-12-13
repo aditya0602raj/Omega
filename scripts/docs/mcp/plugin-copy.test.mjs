@@ -1,5 +1,5 @@
 /**
- * The docs MCP server from a copy with no `.git` (OME-2574): the Claude Code plugin cache
+ * The docs MCP server from a copy with no `.git`: an installed plugin cache
  * (`claude plugin install omega@omega` copies the tree to ~/.claude/plugins/cache/omega/omega/<version>
  * without `.git`), a GitHub "Download ZIP" or a release tarball. Copy this checkout's tracked files
  * into a plugin-cache-shaped temporary directory, start the server there exactly as
