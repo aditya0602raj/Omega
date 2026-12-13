@@ -43,6 +43,7 @@ const TIMEOUT_MS = 60_000;
  *   says      text the combined stdout+stderr must contain, or a RegExp it must match (shown on the page)
  *   note      what the row means; file:line citations are checked by scripts/check-public-docs.mjs
  *   env       extra environment for this case only
+ *   input     text piped to stdin (shown as `printf '<text>' |` before the command); empty by default
  *   json      a predicate over the parsed stdout, for cases whose verdict is in the JSON
  *   errorClass  for a Harbor case, the code expected in the result file
  *   hidden    run it (it sets up a later case) but do not show it
@@ -417,6 +418,14 @@ export const SECTIONS = [
         says: "Echo: hello",
         json: (value) => value?.turn === 1 && value?.input === "hello",
         note: "A prompt given as an argument is one turn: chat prints one JSON turn record and exits. With no model connected, the offline echo model answers, and the record's `content` says so and names `omega login`."
+      },
+      {
+        args: ["chat", "--json", "--backend", "ollama", "--model", "qwen2.5:3b"],
+        input: "hello\n",
+        env: { OLLAMA_HOST: "127.0.0.1:9" },
+        expect: 1,
+        says: "omega-chat-turn-failure-recovery/v0",
+        note: "Prompts piped to `omega chat --json` run one turn per line. A turn that fails (here no model server answers; a rejected key or a provider outage ends the same way) writes its JSON record with `error` and `recovery.status: \"failed\"`, the later lines still run, and the command exits 1 once input ends. A piped run whose every turn answers exits 0."
       },
       {
         args: ["chat", "--json", "--model", "openai:gpt-4o-mini", "hello"],
@@ -835,7 +844,7 @@ export async function runCases(sections = SECTIONS) {
           env: { ...baseEnv(home, tmp), ...(testCase.env ?? {}) },
           encoding: "utf8",
           timeout: TIMEOUT_MS,
-          input: ""
+          input: testCase.input ?? ""
         });
         const output = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
         const observed = { status: run.status, signal: run.signal };
@@ -877,7 +886,7 @@ function renderPage(sections) {
   out.push("## The convention", "");
   out.push(
     "- **0**: the command did what you asked. For a gate (`eval`, `contract`, `release promote`, `bench … gate`), the gate passed.",
-    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`).",
+    "- **1**: the command failed, refused, or its gate did not pass. Any error thrown out of a command also ends here: the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). `omega chat --json` with prompts piped to it exits 1 when any of its turns failed, after it has run every line.",
     "- **2**: a usage or input error for `learn`, `attribute`, `account`, `bench self-improvement-gate` and the `agent-harness` bin, or a usage or configuration error for `eval` and `eval runs compare` with `--fail-on-regression`. `worker` uses 2 for a failed run or an invalid `--max-turns`. `run`, `release`, `memory list` and `memory erase` use 2 for an unknown flag or a flag missing its value; `memory erase` also for no selector. Any command uses 2 for an unknown provider, backend or vendor name; `a2a` also uses it for a flag given with its alias or a card URL beside a card file. [Harbor](#harbor-route-switches) uses it for invalid or conflicting route switches. Most other usage errors exit 1.",
     "- **3**: `omega deploy stop` or `omega deploy start` with `--local-docker`, when the live revision's container is missing (removed by hand with `docker rm`, for example). Nothing changed; the message gives the redeploy command, then the start command to run after it. Also an errored run for `eval` and `eval runs compare` with `--fail-on-regression`, if no case failed or regressed, respectively. For `omega memory erase` (with `--blocks`, its blocks too), `omega memory delete <id> --erase` (alias `--verify`) and `omega memory block delete`, the records, record or block were erased and at least one receipt reads verified=false.",
     "",
@@ -898,9 +907,10 @@ function renderPage(sections) {
         .replace("{deleteCopyId}", "<memory-id>")
         .replace("{deleteSharedId}", "<memory-id>");
       const envPrefix = testCase.env ? Object.entries(testCase.env).map(([key, value]) => `${key}=${value} `).join("") : "";
+      const pipedPrefix = testCase.input ? `printf '${testCase.input.replace(/\n/g, "\\n")}' | ` : "";
       const printed = testCase.says instanceof RegExp ? `matches ${inlineCode(testCase.says.source)}` : inlineCode(testCase.says);
       const note = testCase.errorClass ? `${inlineCode(testCase.errorClass)}: ${testCase.note}` : testCase.note ?? "";
-      out.push(`| ${tableCell(inlineCode(envPrefix + shown))} | ${testCase.expect} | ${tableCell(printed)} | ${tableCell(note)} |`);
+      out.push(`| ${tableCell(inlineCode(pipedPrefix + envPrefix + shown))} | ${testCase.expect} | ${tableCell(printed)} | ${tableCell(note)} |`);
     }
     out.push("");
   }

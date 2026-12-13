@@ -749,7 +749,7 @@ async function runChatCommand(
   // On shutdown, stop the MCP children before exiting. Without a listener Node terminates
   // immediately, and a stdio server that ignores stdin EOF can be orphaned.
   // During an interactive line-mode turn the per-turn trigger owns the first SIGINT.
-  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined;
+  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined; let pipedJsonTurnFailed = false; // OME-2552: a failed turn of a piped --json session; the session runs on, and the command exits 1
   // Loaded before the signals are taken over, so a turn creates its stream with no await in the shutdown window.
   const eventStreamModule = eventsOutput === undefined ? undefined : await import("./event-stream.js");
   const recordToolArguments = !hasFlag(args, "--no-record-tool-arguments") && process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0";
@@ -2475,7 +2475,7 @@ async function runChatCommand(
         responseDetail: "failed",
         readiness: "blocked"
       });
-      oneShotFailed = oneShot || reducedStop !== undefined; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1.
+      oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1 (OME-2552).
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
         break;
@@ -2853,7 +2853,7 @@ async function runChatCommand(
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
-  return oneShotFailed ? 1 : 0;
+  return oneShotFailed || pipedJsonTurnFailed ? 1 : 0;
 }
 
 /**
