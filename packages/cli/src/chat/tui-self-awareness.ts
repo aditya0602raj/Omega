@@ -14,6 +14,8 @@ export interface OmegaTuiSelfAwarenessHooks {
   readonly status: "active" | "untrusted" | "none" | "invalid";
   readonly totalHooks: number;
   readonly events: readonly string[];
+  /** Count of validation errors for entries the loader skipped while the valid hooks stay active. */
+  readonly invalidEntries?: number;
 }
 
 /**
@@ -213,7 +215,7 @@ export function inspectTuiSelfAwarenessHooks(
   if (loaded.skipped === "not_configured") {
     return { status: "none", totalHooks: 0, events: [] };
   }
-  if (!loaded.ok) {
+  if (!loaded.ok && loaded.partial !== true) {
     return { status: "invalid", totalHooks: 0, events: [] };
   }
   if (loaded.totalHooks === 0 || loaded.hooksByEvent === undefined) {
@@ -226,6 +228,7 @@ export function inspectTuiSelfAwarenessHooks(
     status: "active",
     totalHooks: loaded.totalHooks,
     events,
+    ...(loaded.partial === true ? { invalidEntries: loaded.errors?.length ?? 0 } : {}),
   };
 }
 
@@ -381,7 +384,8 @@ function formatHooksCompact(hooks: OmegaTuiSelfAwarenessHooks | undefined): stri
   if (hooks === undefined || hooks.status === "none") return "hooks=none";
   if (hooks.status === "untrusted") return "hooks=untrusted";
   if (hooks.status === "invalid") return "hooks=invalid";
-  return `hooks=${hooks.totalHooks}(${hooks.events.join("/")})`;
+  const skipped = hooks.invalidEntries !== undefined && hooks.invalidEntries > 0 ? `+${hooks.invalidEntries}invalid` : "";
+  return `hooks=${hooks.totalHooks}(${hooks.events.join("/")})${skipped}`;
 }
 
 function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasHooksCmd: boolean): string {
@@ -395,7 +399,10 @@ function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasH
   if (hooks.status === "invalid") {
     return `invalid config in \`.omega/hooks.json\`${cmdHint}`;
   }
-  return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${cmdHint}`;
+  const skipped = hooks.invalidEntries !== undefined && hooks.invalidEntries > 0
+    ? `; ${hooks.invalidEntries} validation error${hooks.invalidEntries === 1 ? "" : "s"}, those entries skipped`
+    : "";
+  return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${skipped}${cmdHint}`;
 }
 
 function formatSkillsCompact(input: OmegaTuiSelfAwarenessInput): string {
