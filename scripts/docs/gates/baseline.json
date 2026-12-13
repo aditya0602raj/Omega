@@ -1190,11 +1190,6 @@
         "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
       }
     },
-    "docs/public-docs/orchestration/scheduling-and-queues.md": {
-      "untested-code/untested-command": {
-        "text: */15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest": 1
-      }
-    },
     "docs/public-docs/orchestration/shared-state.md": {
       "untested-code/untested-command": {
         "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
@@ -1677,11 +1672,6 @@
     "examples/cookbook/40-background-job-queue/README.md": {
       "untested-code/untested-command": {
         "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/40-background-job-queue/index.mjs": 1
-      }
-    },
-    "examples/cookbook/41-nightly-scheduled-agent/README.md": {
-      "untested-code/untested-command": {
-        "text: */15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest >> /var/log/digest.log 2>&1": 1
       }
     },
     "examples/cookbook/42-payment-saga/README.md": {
