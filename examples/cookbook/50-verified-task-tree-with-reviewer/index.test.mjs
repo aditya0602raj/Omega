@@ -185,3 +185,24 @@ test("node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs print
   assert.match(child.stdout, /^verified=true total=106\.5 \(order total recomputed = 106\.50; got 106\.5\)$/m);
   assert.match(child.stdout, /^reviewer judged 7 verdicts; audit saw 14 lifecycle points$/m);
 });
+
+// Runs `body` in a child node process that has imported this recipe as `recipe` and scriptedModel, so a
+// test sees the exit code the script itself would end with. Keyless: the live switches are removed.
+function runScript(body) {
+  const env = { ...process.env };
+  delete env.OMEGA_LIVE_VERTEX;
+  delete env.OMEGA_LIVE_MODEL;
+  const script = [
+    `import * as recipe from ${JSON.stringify(new URL("./index.mjs", import.meta.url).href)};`,
+    `import { scriptedModel } from ${JSON.stringify(import.meta.resolve("@omega/core/testing"))};`,
+    body
+  ].join("\n");
+  return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { env, encoding: "utf8" });
+}
+
+test("the script exits 1 when the root is not verified, and prints why on stderr", () => {
+  const run = runScript(`await recipe.main({ reviewerLineage: ["team-pricing"] });`);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /^verified=false /m);
+  assert.match(run.stderr, /^not verified: /m);
+});

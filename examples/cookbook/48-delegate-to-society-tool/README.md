@@ -54,7 +54,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/48
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/48-delegate-to-society-tool/index.mjs
 ```
 
-The `PRICES:` and `LIMITS:` lines are then the live model's. The lead stays scripted, because a live lead needs two more calls, and so does the admission drill, which is about which proposals run rather than what members write.
+The `PRICES:` and `LIMITS:` lines are then the live model's. The lead stays scripted, because a live lead needs two more calls, and so does the admission drill, which is about which proposals run rather than what members write. If the delegation does not succeed, the recipe prints why on stderr and exits 1.
 <!-- /tabs -->
 
 ## How it works

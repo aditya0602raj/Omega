@@ -59,7 +59,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/50
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs
 ```
 
-If the model gets 106.50 right on its first try, the root is verified at once and nothing is decomposed. If it is wrong twice, the tree decomposes as it does keyless. The line pricer, the certificates and the organs are plain functions and make no model calls.
+If the model gets 106.50 right on its first try, the root is verified at once and nothing is decomposed. If it is wrong twice, the tree decomposes as it does keyless. The line pricer, the certificates and the organs are plain functions and make no model calls. If the root is not verified, the recipe prints the reason on stderr and exits 1.
 <!-- /tabs -->
 
 ## How it works
