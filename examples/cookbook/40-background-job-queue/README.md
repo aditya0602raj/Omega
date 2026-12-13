@@ -46,6 +46,8 @@ in-process worker: succeeded; tools called: lookup_order; answer: Order 88 was c
 ```
 
 Every `omega` step is a real CLI process in a temporary project directory with its own `HOME`, deleted when the recipe exits. The CLI workers use the built-in `echo` model or a local fake OpenAI-compatible server. Which pool worker takes which ticket changes from run to run; the totals do not.
+
+On Node <!-- n: node-tested -->22<!-- /n --> your terminal also prints two lines on stderr: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them whenever a program loads `node:sqlite`, as the run store `.omega/runs.sqlite` does. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

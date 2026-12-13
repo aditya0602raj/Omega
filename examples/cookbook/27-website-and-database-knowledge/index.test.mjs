@@ -15,6 +15,7 @@ import {
   syncWebsite,
   withSources
 } from "./index.mjs";
+import { envShowingWarnings, unexplainedWarnings } from "../_shared/warnings.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -176,10 +177,10 @@ test("current behaviour: a page that disappears from the site keeps its record a
 });
 
 test("node examples/cookbook/27-website-and-database-knowledge/index.mjs prints the crawl, the sync and a cited answer", () => {
-  const env = { ...process.env };
-  delete env.OMEGA_LIVE_VERTEX;
+  const env = envShowingWarnings(); // what a reader sees: run-all.mjs sets NODE_NO_WARNINGS
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(unexplainedWarnings(run.stderr, new URL("./README.md", import.meta.url)), [], "README.md names every warning the run prints on stderr");
   assert.match(run.stdout, /^website: 3 pages -> 3 records; fetched 5 URLs$/m);
   assert.match(run.stdout, /^ {2}skipped https:\/\/acme\.test\/internal\/roadmap: robots\.txt disallows it for "\*"$/m);
   assert.match(run.stdout, /^ {2}template removed \(3 pages\): Questions about an order\?/m);

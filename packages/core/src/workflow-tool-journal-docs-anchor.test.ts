@@ -15,5 +15,7 @@ describe("the tool journal warning's docs link", () => {
     const anchors = text.split("\n").filter((line) => /^#{1,6} /.test(line)).map((line) => anchorOf(line.replace(/^#+ /, "")));
     expect(anchors).toContain(anchor);
     expect(text).toContain("OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT");
+    // The page quotes the warning's link as the warning prints it.
+    expect(text).toContain(`see ${WORKFLOW_TOOL_JOURNAL_DOCS}`);
   });
 });

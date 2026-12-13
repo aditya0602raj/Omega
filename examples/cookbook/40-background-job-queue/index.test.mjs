@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
 import { DurableRunController, InMemoryDurableRunStore, OmegaRuntime, ProviderRegistry } from "@omega/core";
 import { RUN_STORE, TICKETS, createModel, createProject, omega, readRuns, runJobQueue } from "./index.mjs";
+import { envShowingWarnings, unexplainedWarnings } from "../_shared/warnings.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -125,10 +126,10 @@ test("pause on a run a worker is running records a request, waitForInput refuses
 });
 
 test("node examples/cookbook/40-background-job-queue/index.mjs prints the queue, the drill and the in-process run", () => {
-  const env = { ...process.env };
-  delete env.OMEGA_LIVE_VERTEX;
+  const env = envShowingWarnings(); // what a reader sees: run-all.mjs sets NODE_NO_WARNINGS
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 90_000 });
   assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(unexplainedWarnings(run.stderr, new URL("./README.md", import.meta.url)), [], "README.md names every warning the run prints on stderr");
   assert.match(run.stdout, /^3 workers drained 6 runs, 6 distinct; worker exit codes 0,0,0; stopped: idle-timeout$/m);
   assert.match(run.stdout, /^store: 6 of 6 succeeded; every run answered its own ticket: yes$/m);
   assert.match(run.stdout, /^drill: worker-a killed by SIGKILL mid model call; run left running \(assigned to worker-a\)$/m);
