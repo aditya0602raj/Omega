@@ -13,8 +13,7 @@ import {
 } from "./chat/auto-compaction.js";
 import { contextWindowForModel } from "./chat/tui/context-ledger.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js";
-import { durableTurnRunId } from "./chat/durable-turn.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
+import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
@@ -1166,13 +1165,6 @@ async function runChatCommand(
   // has no /trust, so it names the flag that re-decides; on stderr, so a --json stream stays one record per line.
   const withheldLine = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "omega chat --trust-directory trusted (at a terminal)");
   if (withheldLine !== undefined) process.stderr.write(`omega chat: ${withheldLine}\n`);
-  // an invalid .omega/hooks.json entry is skipped (valid hooks still run); say so once per error
-  // set, instead of the old silent fail-open that dropped every hook. The hooks middleware reports it on its
-  const warnLifecycleHookConfig = createLifecycleHookConfigWarner((line) => {
-    const text = `omega chat: ${line}\n`;
-    if (json) process.stderr.write(text); else writeOut(io, text);
-  });
-  // first audit, before a guarded tool runs; a benchmark assembly installs no hooks and so never warns.
   const {
     app,
     preActionAuthorizer,
@@ -1211,8 +1203,7 @@ async function runChatCommand(
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
     isTty,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
-    onLifecycleHookAudit: warnLifecycleHookConfig,
-    io
+    onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
   });
   runtimeFlagshipOrgans = flagshipOrgans;
   runtimeForgeEnabled = forgeEnabled;
@@ -1665,7 +1656,8 @@ async function runChatCommand(
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
-    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend, // setAgent: (next) => {
+    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend,
+    setAgent: (next) => {
       memberBaseAgentSpec = next.spec;
       agent = composeChatAgent(next);
       app.registerAgent(agent);

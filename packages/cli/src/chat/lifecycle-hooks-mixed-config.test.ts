@@ -138,7 +138,7 @@ describe("mixed valid/invalid hooks.json", () => {
     const hooksGroup = inventory.groups.find((group) => group.kind === "hooks");
     expect(hooksGroup?.items).toContain(".omega/hooks.json PreToolUse (1)");
     expect(hooksGroup?.items).toContain(".omega/hooks.json (1 error, entries skipped)");
-    expect(hooksGroup?.note).toContain("valid hooks still run");
+    expect(hooksGroup?.note).toContain("valid hooks execute after you trust this folder");
 
     recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "hooks-mixed-sa", env });
     const status = inspectTuiSelfAwarenessHooks(workspace, env);

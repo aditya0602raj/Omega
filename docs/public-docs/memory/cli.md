@@ -123,7 +123,7 @@ Every public command: omega help --all
 
 <details><summary>Source</summary>
 
-The default store paths are `packages/cli/src/memory-command.ts:142-144`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:1987-1993`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2734-2739`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:855-864`.
+The default store paths are `packages/cli/src/memory-command.ts:142-144`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:1987-1993`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2734-2739`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:854-863`.
 
 </details>
 
