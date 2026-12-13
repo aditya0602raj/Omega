@@ -124,7 +124,10 @@ test("type-checked means the ends fit the ontology, not that the text states the
   // Both ends are typed systems, so "requires" fits the ontology, but neither note says the database
   // requires the job. The label must claim the type check and nothing more.
   const turns = [
-    JSON.stringify({ entities: [], relations: [{ subject: "Billing Ledger database", predicate: "requires", object: "Nightly ETL job" }] }),
+    JSON.stringify({ entities: [], relations: [
+      { subject: "Billing Ledger database", predicate: "requires", object: "Nightly ETL job" },
+      { subject: "Dana Reyes", predicate: "co_occurs_with", object: "Nightly ETL job" }
+    ] }),
     JSON.stringify({ entities: [], relations: [] })
   ];
   const { records } = await ingested(scriptedModel({ id: "scripted-unsupported", turns }));
@@ -132,6 +135,16 @@ test("type-checked means the ends fit the ontology, not that the text states the
   const invented = edges.find((edge) => edge.subject === "Billing Ledger database" && edge.predicate === "requires");
   assert.deepEqual([invented.object, invented.stage, invented.status], ["Nightly ETL job", "model", "type-checked"]);
   assert.equal(NOTES.some((note) => /database requires/i.test(note.text)), false);
+
+  // co_occurs_with admits any entity, so the library verifies it with Dana untyped (no claimedPredicate,
+  // no demotedReason). Its ends are not both typed, so the recipe must not call it type-checked.
+  const stored = records.flatMap((record) => record.metadata.extraction.relations)
+    .find((relation) => relation.predicate === "co_occurs_with" && relation.stage === "model" && relation.claimedPredicate === undefined);
+  assert.ok(stored, "the model's co_occurs_with is kept");
+  assert.equal(stored.demotedReason, undefined, "the library admits an untyped end of co_occurs_with");
+  const loose = edges.find((edge) => edge.subject === "Dana Reyes" && edge.predicate === "co_occurs_with" && edge.object === "Nightly ETL job");
+  assert.deepEqual([loose.stage, loose.status], ["model", "untyped"]);
+  assert.equal(edges.some((edge) => edge.status === "type-checked" && (edge.subject === "Dana Reyes" || edge.object === "Dana Reyes")), false);
   assert.deepEqual([...new Set(edges.map((edge) => edge.status))].sort(), ["type-checked", "untyped"]);
 
   // The recipe page and the cookbook gallery give the label the same meaning.
@@ -214,7 +227,7 @@ test("node examples/cookbook/28-knowledge-graph-extraction/index.mjs prints the 
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^ingested inc-2291: 9 entities, 3 typed relations, 2 demoted$/m);
   assert.match(run.stdout, /^ {2}inc-2291: model proposed 2 entities, refused 1 not in the text; modelAcceptedEntities 2 \(entities admitted plus types filled\)$/m);
-  assert.match(run.stdout, /^graph \(type-checked = both ends fit the ontology's types; the text is not checked\):$/m);
+  assert.match(run.stdout, /^graph \(type-checked = both ends are typed and fit the ontology; the text is not checked\):$/m);
   assert.match(run.stdout, /^ {2}Nightly ETL job -requires-> Billing Ledger database {2}\[model, type-checked\]$/m);
   assert.match(run.stdout, /^ {2}Dana Reyes -owns-> Nightly ETL job {2}\[ontology, untyped\]$/m);
   assert.doesNotMatch(run.stdout, /[[ ]verified\]/);

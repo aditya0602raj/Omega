@@ -40,7 +40,7 @@ ingested inc-2291: 9 entities, 3 typed relations, 2 demoted
 ingested oncall-week-39: 5 entities, 3 typed relations, 0 demoted
   inc-2291: model proposed 2 entities, refused 1 not in the text; modelAcceptedEntities 2 (entities admitted plus types filled)
   oncall-week-39: model proposed 0 entities, refused 0 not in the text; modelAcceptedEntities 0 (entities admitted plus types filled)
-graph (type-checked = both ends fit the ontology's types; the text is not checked):
+graph (type-checked = both ends are typed and fit the ontology; the text is not checked):
   Dana Reyes -owns-> Nightly ETL  [ontology, untyped]
   Dana Reyes -owns-> Nightly ETL job  [ontology, untyped]
   Nightly ETL job -requires-> Billing Ledger database  [model, type-checked]
@@ -171,7 +171,7 @@ The model stage reaches the cascade: `packages/memory/src/ingest/pipeline.ts:315
 
 // 3. Read the graph back. Relations name entities by id (`ent:<kind>:<folded name>`); only typed
 //    entities are listed with their name and type, so an untyped endpoint's name is read off its id
-//    and its casing recovered from the text. The status is the ontology's type check; it never asks whether the text states the edge.
+//    and its casing recovered from the text. An edge is type-checked only when both ends are typed and fit; the text is never asked.
 const nameFromId = (id) => id.split(":").slice(2).join(":");
 
 function displayName(id, names, text) {
@@ -194,7 +194,7 @@ export function knowledgeGraph(records) {
         object: displayName(relation.objectId, names, record.content),
         stage: relation.stage,
         confidence: relation.confidence,
-        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "untyped" : "type-checked",
+        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined || !names.has(relation.subjectId) || !names.has(relation.objectId) ? "untyped" : "type-checked",
         ...(relation.claimedPredicate !== undefined ? { claimed: relation.claimedPredicate } : {}),
         ...(relation.demotedReason !== undefined ? { reason: relation.demotedReason } : {}),
         document: record.metadata.ingest.documentId
@@ -204,7 +204,7 @@ export function knowledgeGraph(records) {
   return edges;
 ```
 
-Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extraction.entities` lists only the typed ones, so the recipe reads an untyped endpoint's name off its id and recovers its casing from the text. The stored relation has no conformance field: `claimedPredicate` means demoted, `demotedReason` alone means an end is untyped (the library's `unverified`), and neither means type-checked (the library's `verified`).
+Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extraction.entities` lists only the typed ones, so the recipe reads an untyped endpoint's name off its id and recovers its casing from the text. The stored relation has no conformance field: `claimedPredicate` means demoted, and `demotedReason` alone means an end is untyped (the library's `unverified`). Neither means the library's `verified`, which the recipe prints as `type-checked` only when both ends are in the typed-entities list. `co_occurs_with` admits any entity, typed or not, so the library verifies it even with an untyped end; the recipe prints that edge as `untyped`.
 
 `type-checked` means both ends of the relation are typed and fit the ontology's domain and range. It does not mean the text states the relation. The cascade never compares a relation with the text, so check a model relation against its source before you rely on it.
 
