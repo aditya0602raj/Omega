@@ -131,7 +131,7 @@ Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22
 ```bash
 git clone https://github.com/future-agi/omega.git
 cd omega
-pnpm install && pnpm build
+# install.sh installs dependencies and builds the CLI itself; run no pnpm build before it
 ./install.sh   # links standalone omega into ~/.local/bin/omega (ensure ~/.local/bin is on PATH)
 ```
 
