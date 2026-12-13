@@ -3881,7 +3881,7 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                     sys.stderr.flush()
                 except Exception:
                     pass
-                result = {"kind": "error", "message": f"Adapter execution failed: {detail}", "code": "adapter_failed"}
+                result = {"kind": "error", "message": "Adapter execution failed", "code": "adapter_failed"}
             finally:
                 try:
                     await events.aclose()
