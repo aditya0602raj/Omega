@@ -291,7 +291,7 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` | Nothing: it checks that Claude Code (`claude`) is installed and names the route that uses your Claude subscription through it, `omega code-worker chat --provider claude-code` |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `anthropic`, `github-copilot`, `xai`, `google`, `openrouter`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `github-copilot`, `xai`, `google`, `openrouter`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`, including `anthropic`, which takes an API key only (Omega does not sign in to Claude plans). |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 

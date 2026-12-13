@@ -347,3 +347,14 @@ test("OME-1637: checkout workspace-resolve preload resolves published @future-ag
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
+
+test("OME-2576: login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
+  const text = page("chat/setup-and-login");
+  const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
+  assert.ok(row, "the `omega login <vendor> --oauth` row exists");
+  const vendors = row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "";
+  assert.match(vendors, /`openai`/);
+  assert.doesNotMatch(vendors, /anthropic|claude/i);
+  assert.match(row, /`anthropic`, which takes an API key only/);
+  assert.match(text, /Omega does not sign in to Claude plans/);
+});
