@@ -111,7 +111,7 @@ test("claims generator: the cookbook runner's TIMEOUT_MS is read in whole second
   assert.throws(() => cookbookTimeoutSeconds("const TIMEOUT_MS = 1_500;"), /not a whole number of seconds/);
 });
 
-// OME-2532: the cookbook README said 120 s while run-all.mjs kills a test file after 240 s.
+// The cookbook README said 120 s while run-all.mjs kills a test file after 240 s.
 test("cookbook README states the runner's per-file limit through the cookbook-timeout-seconds token", () => {
   const seconds = String(cookbookTimeoutSeconds(readFileSync(path.join(REPO_ROOT, "examples/cookbook/run-all.mjs"), "utf8")));
   const readme = readFileSync(path.join(REPO_ROOT, "examples/cookbook/README.md"), "utf8");
