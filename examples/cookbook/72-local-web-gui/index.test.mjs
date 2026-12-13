@@ -270,7 +270,7 @@ test("node examples/cookbook/72-local-web-gui/index.mjs prints the tour", () => 
   assert.ok(notes !== undefined, run.stdout);
   assert.equal(notes.split("; ").some((note) => note.startsWith("browser: unavailable")), offered[2] === "0", `notes "${notes}" with ${offered[2]} browser tools`);
 
-  // OME-2591: the README's output block, through its own masking filter, is what this machine printed, with or without a browser.
+  // the README's output block, through its own masking filter, is what this machine printed, with or without a browser.
   const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8").split("\n");
   const marker = readme.findIndex((line) => line.startsWith("<!-- output-of: node examples/cookbook/72-local-web-gui/index.mjs"));
   assert.notEqual(marker, -1, "README has the output-of block");
