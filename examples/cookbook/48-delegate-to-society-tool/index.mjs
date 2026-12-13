@@ -37,9 +37,11 @@ export function createWorker() {
 
 // 2. The tool. The plan is fixed here (two independent lanes); leave decompositionProvider out and
 //    the tool plans the task itself. defaultDepth 0 and maxPeerRounds 0 keep it to one call per lane.
+//    Members have no tools, so each objective carries the catalog the member answers from.
+export const CATALOG = "Starter $10/month, 3 seats; Team $25/month, 20 seats; Business $60/month, unlimited seats";
 export const LANES = [
-  { id: "prices", objective: "List the monthly price of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
-  { id: "limits", objective: "List the seat limit of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
+  { id: "prices", objective: `List the monthly price of each plan tier, using only this catalog: ${CATALOG}`, role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
+  { id: "limits", objective: `List the seat limit of each plan tier, using only this catalog: ${CATALOG}`, role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
 ];
 
 export function createSocietyTool({ worker = createWorker() } = {}) {
