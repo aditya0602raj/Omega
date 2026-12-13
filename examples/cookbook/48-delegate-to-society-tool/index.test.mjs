@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createDelegateSocietyTool } from "@omega/core";
 import { scriptedModel, withCallBudget } from "@omega/core/testing";
-import { createSocietyTool, createWorker, LANE_ANSWERS, laneTurn, leadTurns, PROPOSALS, runAdmissionDrill, runLead } from "./index.mjs";
+import { CATALOG, createSocietyTool, createWorker, LANE_ANSWERS, laneTurn, leadTurns, PROPOSALS, runAdmissionDrill, runLead } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -51,6 +51,27 @@ test("the lead delegates once; one member per lane runs, and the lead answers fr
   const shown = JSON.parse(lead.requests[1].messages.find((message) => message.role === "tool").content);
   assert.equal(shown.mergedArtifact, MERGED);
   assert.equal(result.content, `From 2 specialists:\n${MERGED}`);
+});
+
+test("each member is given the plan catalog in its prompt, so a live model answers from it", async () => {
+  // Members run with no tools: their system prompt is all they know about the product. Without the
+  // catalog a live model invents tiers and prices; the prompt keeps only the first 200 characters of
+  // the objective, so every catalog fact must survive that cut.
+  const worker = createWorker();
+  await runLead({ tool: createSocietyTool({ worker }) });
+  assert.equal(worker.calls, 2);
+  const facts = ["Starter $10/month", "Team $25/month", "Business $60/month", "3 seats", "20 seats", "unlimited seats"];
+  for (const request of worker.requests) {
+    const system = systemOf(request);
+    assert.ok(system.includes(`${CATALOG}.`), `catalog missing or cut from: ${system}`);
+    for (const fact of facts) assert.ok(system.includes(fact), `${fact} missing from: ${system}`);
+  }
+  // The scripted answers say only what the catalog says.
+  for (const fact of ["$10/month", "$25/month", "$60/month"]) assert.ok(LANE_ANSWERS.prices.includes(fact) && CATALOG.includes(fact));
+  for (const [tier, seats] of [["Starter", "3"], ["Team", "20"], ["Business", "unlimited"]]) {
+    assert.ok(LANE_ANSWERS.limits.includes(`${tier} ${seats} seats`));
+    assert.match(CATALOG, new RegExp(`${tier} \\$\\d+/month, ${seats} seats`));
+  }
 });
 
 test("a failed member fails the delegation, and the runtime prefixes the lead's answer with a notice", async () => {

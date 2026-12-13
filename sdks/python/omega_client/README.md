@@ -4,10 +4,14 @@ A zero-dependency Python 3.10+ client for an Omega deployment (`omega serve` / `
 
 ## 5-Line Quickstart
 
-Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`; on Debian/Ubuntu, create a virtualenv first if `pip` is not installed globally, e.g. `python3 -m venv .venv && . .venv/bin/activate`):
+Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`). On minimal Debian/Ubuntu images where `venv` or `pip` is not preinstalled, install `python3-venv` (or the package matching your interpreter, such as `python3.12-venv`) before creating a virtual environment:
 
 ```bash
-pip install omega-client
+# Minimal Debian/Ubuntu prerequisite (if `python3 -m venv` is unavailable):
+# sudo apt-get update && sudo apt-get install -y python3-venv
+python3 -m venv .venv && . .venv/bin/activate
+
+python3 -m pip install omega-client
 # Or install directly from a source checkout:
 # python3 -m pip install ./sdks/python/omega_client
 ```
@@ -16,11 +20,23 @@ pip install omega-client
 from omega_client import connect
 
 client = connect("http://127.0.0.1:4100", "YOUR_BEARER_TOKEN", timeout=45)
-thread = client.threads.create({"entryId": client.entries()["entries"][0]["id"]})
-# The bundled Docker `support-desk` sample (`support` entry) expects `{"message": "..."}`;
-# plain string-input entries (e.g. `omega init` greeter's `agent` entry) accept `{"input": "Hello"}`.
-run = client.runs.wait({"input": {"message": "Where is my order A-1001?"}}, thread_id=thread["id"])
-print(run["output"])
+# Run the bundled Docker `support-desk` sample's `support` entry, which expects {"message": "..."}.
+# For an `omega init` project, use entry_id = "agent" and user_input = "Hello" instead.
+entry_id, user_input = "support", {"message": "Where is my order A-1001?"}
+thread = client.threads.create({"entryId": entry_id})
+run = client.runs.wait({"input": user_input}, thread_id=thread["id"])
+print(run["status"], run["output"])
+```
+
+For your own `omega serve` project, also use the URL `omega serve` prints and the token in its `--token-file`. Pick the entry by its id: `client.entries()["entries"]` lists them, and their order is not the order to run them in (an `omega init` project lists its `workflow` entry first). A finished run has `status` `succeeded` and the reply in `output`. A run that stops for a person, such as an approval in the `workflow` entry of an `omega init` project, has `status` `waiting`. Decide each pending interrupt with `interrupts.resolve`, then wait for the run again:
+
+```python
+while run["status"] == "waiting":
+    for pause in client.interrupts.list(run_id=run["id"], status="pending")["interrupts"]:
+        print("waiting on", pause["kind"], pause["label"], pause["decisions"])
+        client.interrupts.resolve(pause["id"], {"decision": "approve"})  # or "reject"; a question takes {"decision": "answer", "answer": ...}
+    run = client.runs.join(run["id"])
+print(run["status"], run["output"])
 ```
 
 > `omega-client` is published on PyPI (`pip install omega-client`) and also installs cleanly from a source checkout via `python3 -m pip install ./sdks/python/omega_client` (or `python3 -m pip install .` inside this directory).
