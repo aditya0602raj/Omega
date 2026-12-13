@@ -1,6 +1,7 @@
 // Keyless test for cookbook 29. Run: node --test examples/cookbook/29-explainable-recall/index.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { InMemoryMemoryStore, MEMORY_EXPLAIN_ARITHMETIC_EPSILON, createExplainableMemoryStore, formatMemoryRecallExplanation } from "@omega/memory";
@@ -167,4 +168,19 @@ test("node examples/cookbook/29-explainable-recall/index.mjs prints the answer a
   assert.equal(full.status, 0, full.stderr);
   assert.match(full.stdout, /^memory\.explain omega-memory-explain\/v1$/m);
   assert.match(full.stdout, /^ {4}chain: record\.put at \S+ by sre-lead$/m);
+
+  // The README's --full block is this output up to the first memory; only ids and times may differ.
+  const normalise = (text) => text.replace(/mem_[0-9a-f-]{36}/g, "mem_<id>").replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, "<time>").split("\n").map((line) => line.trimEnd());
+  const shown = normalise(readmeFence("Example output, up to the first memory"));
+  assert.deepEqual(normalise(full.stdout).slice(0, shown.length), shown);
 });
+
+/** The body of the first fence after the line that starts with `lead` in this recipe's README. */
+function readmeFence(lead) {
+  const lines = readFileSync(new URL("./README.md", import.meta.url), "utf8").split("\n");
+  const at = lines.findIndex((line) => line.startsWith(lead));
+  assert.notEqual(at, -1, `README has a line starting ${JSON.stringify(lead)}`);
+  const open = lines.findIndex((line, index) => index > at && line.startsWith("```"));
+  const close = lines.findIndex((line, index) => index > open && line === "```");
+  return lines.slice(open + 1, close).join("\n");
+}
