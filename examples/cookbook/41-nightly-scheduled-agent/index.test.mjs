@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
 import { SqliteDurableRunStore } from "@omega/core";
-import { RUN_STORE, createProject, drain, omega, readSchedule, replayTwoNights, schedule } from "./index.mjs";
+import { tempDir } from "../_shared/fixtures.mjs";
+import { RUN_STORE, createProject, drain, initProject, omega, readSchedule, replayTwoNights, schedule } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -138,6 +139,35 @@ test("node index.mjs tick <dir> runs one cron tick and exits with the worker's c
   assert.match(run.stdout, /^schedule: interval_elapsed digest-20260923T020000Z queued=1 alreadyQueued=0$/m);
   assert.match(run.stdout, /^drain: exit 0, ran 1; lastRunAt 2026-09-23T02:00:00.000Z$/m);
   assert.equal(readSchedule(dir).lastRunAt, "2026-09-23T02:00:00.000Z");
+});
+
+test("node index.mjs init <dir> starts a real job at the latest 02:00 that has passed, so no past night is replayed", async () => {
+  // A directory that does not exist yet, as ~/digest does on a fresh machine.
+  const dir = join(tempDir("omega-cookbook-41-init-"), "home", "digest");
+  const init = spawnSync(process.execPath, [RECIPE, "init", dir, "--now", "2026-12-13T15:00:00Z"], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(init.status, 0, init.stderr);
+  assert.match(init.stdout, /lastRunAt 2026-12-13T02:00:00.000Z; next run due 2026-12-14T02:00:00.000Z$/m);
+  assert.deepEqual(readSchedule(dir), { scheduleId: "nightly-digest", taskId: "digest", cadence: "daily", lastRunAt: "2026-12-13T02:00:00.000Z" });
+
+  // The first tick reports not_due instead of queueing 23 September.
+  const first = spawnSync(process.execPath, [RECIPE, "tick", dir, "--now", "2026-12-13T15:15:00Z"], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /^schedule: not_due \S+ queued=0 alreadyQueued=0$/m);
+  assert.match(first.stdout, /^drain: exit 0, ran 0; lastRunAt 2026-12-13T02:00:00.000Z$/m);
+
+  // Tonight's 02:00 tick queues and runs tonight's digest.
+  const tonight = spawnSync(process.execPath, [RECIPE, "tick", dir, "--now", "2026-12-14T02:00:07Z"], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(tonight.status, 0, tonight.stderr);
+  assert.match(tonight.stdout, /^schedule: interval_elapsed digest-20261214T020000Z queued=1 alreadyQueued=0$/m);
+  assert.match(tonight.stdout, /^drain: exit 0, ran 1; lastRunAt 2026-12-14T02:00:00.000Z$/m);
+  const runs = await storeRuns(dir);
+  assert.deepEqual(runs.map((r) => r.metadata.durableTaskEpochId), ["digest-20261214T020000Z"]);
+
+  // Before 02:00 the latest due time is the previous night's, so the next run is due at 02:00 that morning.
+  assert.equal(initProject(join(dir, "..", "early"), { now: "2026-12-13T01:59:59Z" }).lastRunAt, "2026-12-12T02:00:00.000Z");
+  // init never overwrites a schedule file, so it cannot reset a running job's lastRunAt.
+  assert.throws(() => initProject(dir, { now: "2026-12-20T00:00:00Z" }), /already exists/);
+  assert.equal(readSchedule(dir).lastRunAt, "2026-12-14T02:00:00.000Z");
 });
 
 test("node examples/cookbook/41-nightly-scheduled-agent/index.mjs prints the two-night timeline", () => {
