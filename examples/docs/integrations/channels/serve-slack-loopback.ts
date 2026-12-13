@@ -62,6 +62,12 @@ export async function startSlackStandIn(botToken: string) {
         return reply({ ok: true, upload_url: "https://files.slack.com/upload/report", file_id: "FLOOPREPORT" });
       }
       const body = JSON.parse(raw.toString());
+      if (req.url === "/api/chat.startStream") {
+        // Streaming previews are opportunistic; throttle above the preview budget so slow runners keep deterministic chat.postMessage calls.
+        res.writeHead(429, { "content-type": "application/json", "retry-after": "31" })
+          .end(JSON.stringify({ ok: false, error: "ratelimited" }));
+        return;
+      }
       if (req.url === "/api/chat.postMessage") {
         const { channel, thread_ts, text } = body;
         calls.push(`Slack chat.postMessage ${JSON.stringify({ channel, thread_ts, text })}`);
