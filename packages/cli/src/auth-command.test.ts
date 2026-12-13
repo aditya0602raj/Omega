@@ -426,7 +426,7 @@ describe("omega setup (frictionless detection)", () => {
     expect(code).toBe(0);
     expect(out.text()).toMatch(/Credentials ready for: anthropic/);
     expect(out.text()).toContain(`Ready. Model: ${DEFAULT_MODELS.anthropic} (change with /model). Next: omega chat --backend anthropic\n`);
-    // --verbose keeps the chat setup contract sheet the default output no longer prints (OME-2556).
+    // --verbose keeps the chat setup contract sheet the default output no longer prints.
     expect(out.text()).toContain("chat setup contract:");
     expect(out.text()).toContain("project setup not-complete");
     expect(out.text()).toContain("first run:");
@@ -594,7 +594,7 @@ describe("omega setup (frictionless detection)", () => {
       geminiKey
     );
     expect(out.text()).toContain("Stored google API key.\n");
-    // The store saved google as the default backend, so a bare `omega chat` uses it (OME-2556).
+    // The store saved google as the default backend, so a bare `omega chat` uses it.
     expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat\n");
   });
 

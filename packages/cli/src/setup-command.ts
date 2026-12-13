@@ -88,7 +88,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const store = io.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
   const json = args.includes("--json");
-  const verbose = args.includes("--verbose"); // the chat setup contract sheet, also in --json (OME-2556)
+  const verbose = args.includes("--verbose"); // the chat setup contract sheet, also in --json
   const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
   const projectId = path.basename(workspaceRoot) || "workspace";
 
@@ -271,7 +271,7 @@ async function saveLocalServerChoice(
 }
 
 /**
- * The closing line of a successful `omega setup` (OME-2556): the model the next chat uses, how to change it,
+ * The closing line of a successful `omega setup`: the model the next chat uses, how to change it,
  * and the one command to run. A bare `omega chat` is named only when the chat config (project, then user)
  * already picks this vendor; otherwise `omega chat` would fall back to the offline echo model, so the
  * command names `--backend`. The saved model counts only while the saved backend is this vendor, as in

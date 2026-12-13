@@ -67,7 +67,7 @@ describe("omega setup (non-interactive pointer)", () => {
   });
 });
 
-describe("omega setup ends with the model and the one next command (OME-2556)", () => {
+describe("omega setup ends with the model and the one next command", () => {
   let home: string;
   let workspace: string;
   beforeEach(() => {
@@ -442,7 +442,7 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
   });
 });
 
-describe("OME-1556 AC3: setup then plain chat from a second directory with a clean HOME", () => {
+describe("AC3: setup then plain chat from a second directory with a clean HOME", () => {
   let cleanHome: string;
   let firstDir: string;
   let secondDir: string;
