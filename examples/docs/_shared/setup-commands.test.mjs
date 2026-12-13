@@ -94,7 +94,7 @@ if (process.env[CHILD] !== "1") {
 
   test("both browser pages give the Linux system-library step next to the Chromium install", () => {
     // A fresh Ubuntu machine has Chromium's binary after `playwright install chromium` but not its
-    // shared libraries, and the launch error does not name them (OME-2566).
+    // shared libraries, and the launch error does not name them.
     for (const file of ["docs/public-docs/integrations/tools/browser.md", "docs/public-docs/tutorials/browse-the-web.md"]) {
       const lead = readFileSync(path.join(ROOT, file), "utf8").split(MARKER)[0].trimEnd();
       const intro = lead.slice(lead.lastIndexOf("\n\n"));
