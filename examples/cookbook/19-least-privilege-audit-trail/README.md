@@ -251,7 +251,7 @@ export function listDenialsWithCli(ledgerFile) {
 }
 ```
 
-To read the ledger yourself, keep it: run the recipe with `--store <file>`, then point `omega audit logs` at that file. `verify` needs the HMAC key the ledger was written with, so give the recipe a key you hold in `OMEGA_COOKBOOK_AUDIT_KEY` and name that variable with `--key-env`:
+To read the ledger yourself, keep it: run the recipe with `--store <file>`, then point `omega audit logs` at that file. `verify` needs the HMAC key the ledger was written with. Give the recipe a key you hold in `OMEGA_COOKBOOK_AUDIT_KEY`, and name that variable with `--key-env`:
 
 <!-- include: examples/cookbook/19-least-privilege-audit-trail/index.mjs#L204-L224 -->
 ```js
@@ -287,7 +287,9 @@ node packages/cli/dist/index.js audit logs list --store /tmp/audit-log.json
 node packages/cli/dist/index.js audit logs verify --store /tmp/audit-log.json --key-env OMEGA_COOKBOOK_AUDIT_KEY
 ```
 
-The recipe leaves the ledger at `/tmp/audit-log.json` and its signed height anchor at `/tmp/audit-log.json.anchor`, and prints the path and the two commands that read it. The first `list` returns the `post_webhook` denial, and `verify` prints `chain ok: 3 entries`. Without `OMEGA_COOKBOOK_AUDIT_KEY` the recipe makes a key and prints the `export` line that sets it. Run it again with the same file and key, and it appends three entries to the same chain. With no key or a different key it leaves an existing file alone and exits 2, because appending under another key would break the chain.
+The recipe leaves the ledger at `/tmp/audit-log.json` and its signed height anchor at `/tmp/audit-log.json.anchor`, and prints the path and the two commands that read it. The first `list` returns the `post_webhook` denial, and `verify` prints `chain ok: 3 entries`. Without `OMEGA_COOKBOOK_AUDIT_KEY` the recipe makes a key and prints the `export` line that sets it.
+
+Run it again with the same file and key, and it appends three entries to the same chain. With no key or a different key it leaves an existing file alone and exits 2, because appending under another key would break the chain.
 
 Without `--json`, `list` prints one line per entry, newest first. `get <entryId>` prints one entry. Both only read. `list` warns on stderr when the chain does not verify, and `omega audit logs verify --store <file> --key-env <VAR>` checks a keyed chain and exits 1 when it is broken.
 
