@@ -11,7 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const bin = path.resolve(here, "..", "..", "dist", "index.js");
 
 /**
- * OME-2552: prompts piped into `omega chat --json` (`echo 'say hi' | omega chat --json`). A turn the provider refuses
+ * prompts piped into `omega chat --json` (`echo 'say hi' | omega chat --json`). A turn the provider refuses
  * (a 401 for a bad key) writes its failure record and the session goes on to the next piped line, but the command
  * exits 1, as the one-shot form does, so a script can gate on the exit code. A run where every turn answers exits 0.
  * A local stub stands in for Ollama: a request whose latest user message is `fail` gets a 401, any other a reply.
