@@ -123,7 +123,7 @@ describe("omega init --template langgraph-python", () => {
     expect(sha(await readFile(path.join(target, ".env")))).toBe(before);
   }));
 
-  it("gives a first step that works without uv, in the starter README and in both receipts (OME-2568)", async () => tmp(async (dir) => {
+  it("gives a first step that works without uv, in the starter README and in both receipts", async () => tmp(async (dir) => {
     const fallback = "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt";
     const target = path.join(dir, "starter");
     const json = await run([target, "--template", "langgraph-python", "--json"]);
