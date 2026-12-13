@@ -9,7 +9,7 @@
  *
  * The recipe replays two nights on a simulated clock (`--now`), so every epoch id is deterministic.
  * The agent runs on the CLI's built-in echo model, so no key and no network are needed. There is no
- * live mode: the CLI worker drains with echo, chat-completions or anthropic providers only.
+ * live mode (OMEGA_LIVE_MODEL is ignored): the CLI worker drains with echo, chat-completions or anthropic providers only.
  *
  *     node examples/cookbook/41-nightly-scheduled-agent/index.mjs
  */

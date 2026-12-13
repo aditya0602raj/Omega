@@ -8,8 +8,8 @@
  * domain and range, or it is demoted to a plain co-occurrence with the reason kept. Nothing a model
  * says can delete or re-type what the deterministic stages found.
  *
- * Keyless by default: a scripted model plays the extractor. With OMEGA_LIVE_VERTEX=1 Gemini on
- * Vertex AI proposes the entities and relations instead: one model call per note, two in total.
+ * Keyless by default: a scripted model plays the extractor. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
+ * for Gemini on Vertex AI) that model proposes the entities and relations instead: one model call per note, two in total.
  *
  *     node examples/cookbook/28-knowledge-graph-extraction/index.mjs
  */

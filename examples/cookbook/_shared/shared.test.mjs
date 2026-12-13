@@ -4,7 +4,7 @@
 // them, and how they behave inside the cookbook runner (node --test, child processes).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -116,4 +116,22 @@ test("run-all --live runs on the model OMEGA_LIVE_MODEL names, else needs Vertex
   const named = spawnSync(process.execPath, [runAll, "--live"], { env: { ...env, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }, encoding: "utf8" });
   assert.equal(named.status, 2);
   assert.match(named.stderr, /--live must log every call/);
+});
+
+test("every recipe header that describes live mode names OMEGA_LIVE_MODEL, before OMEGA_LIVE_VERTEX", () => {
+  // The READMEs and the cookbook index give OMEGA_LIVE_MODEL=<vendor>:<model> as the live switch, with
+  // OMEGA_LIVE_VERTEX=1 as the Gemini-on-Vertex option. A header that names only OMEGA_LIVE_VERTEX tells a
+  // reader of the source that live mode needs Google Cloud.
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const recipes = readdirSync(root).filter((name) => /^\d{2}-/.test(name) && existsSync(join(root, name, "index.mjs")));
+  assert.ok(recipes.length > 0);
+  const stale = [];
+  for (const name of recipes) {
+    const header = /^\/\*\*[\s\S]*?\*\//.exec(readFileSync(join(root, name, "index.mjs"), "utf8"))?.[0] ?? "";
+    if (!/OMEGA_LIVE_|live mode/i.test(header)) continue;
+    const model = header.indexOf("OMEGA_LIVE_MODEL");
+    const vertex = header.indexOf("OMEGA_LIVE_VERTEX");
+    if (model < 0 || (vertex >= 0 && vertex < model)) stale.push(name);
+  }
+  assert.deepEqual(stale, [], "these index.mjs headers describe live mode without naming OMEGA_LIVE_MODEL first");
 });

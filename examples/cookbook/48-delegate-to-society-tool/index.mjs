@@ -7,9 +7,9 @@
  * fanOutAdmission: true makes the model name the lanes itself, and admits or refuses the proposal
  * before any member runs.
  *
- * Keyless by default: the lead, the plan and the members are scripted. With OMEGA_LIVE_VERTEX=1 the
- * two members of the first delegation run on Gemini through Vertex AI (two model calls); the lead
- * stays scripted, and so does the admission drill, which would need more calls.
+ * Keyless by default: the lead, the plan and the members are scripted. With OMEGA_LIVE_MODEL=<vendor>:<model>
+ * (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the two members of the first delegation run on that model
+ * (two model calls); the lead stays scripted, and so does the admission drill, which would need more calls.
  *
  *     node examples/cookbook/48-delegate-to-society-tool/index.mjs
  */

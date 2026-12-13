@@ -4,8 +4,8 @@
  *
  * Keyless by default: a scripted model plays the LLM. It has no memory of its own, so its second
  * answer can only come from the memory the runtime recalled into its system prompt. With
- * OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the same two turns run on Gemini through Vertex AI:
- * two model calls.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini
+ * on Vertex AI) the same two turns run on that model: two model calls.
  *
  *     node examples/cookbook/23-session-memory-assistant/index.mjs
  */

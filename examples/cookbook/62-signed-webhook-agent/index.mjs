@@ -8,8 +8,8 @@
  * server; the open-source CLI does not serve this endpoint.
  *
  * Keyless by default: a scripted model plays the LLM, and the demo POSTs to 127.0.0.1 only. With
- * OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the agent runs on Gemini through Vertex AI: one call,
- * because only one of the demo's requests is allowed through to the agent.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the agent runs
+ * on that model: one call, because only one of the demo's requests is allowed through to the agent.
  *
  *     node examples/cookbook/62-signed-webhook-agent/index.mjs
  */

@@ -12,8 +12,8 @@
  * grants, and hands the admitted tool to an agent.
  *
  * Keyless by default: admission runs real `node` subprocesses and needs no model, and the agent step
- * uses a scripted model. With OMEGA_LIVE_VERTEX=1 the agent step runs on Gemini through Vertex AI,
- * capped at three model calls.
+ * uses a scripted model. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
+ * for Gemini on Vertex AI) the agent step runs on that model, capped at three model calls.
  *
  *     node examples/cookbook/20-measure-before-trust-tools/index.mjs
  */

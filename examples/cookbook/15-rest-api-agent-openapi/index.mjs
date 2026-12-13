@@ -8,8 +8,8 @@
  * handler first. An admin operation is left out of the import entirely.
  *
  * Keyless by default: the API is a local stand-in on 127.0.0.1 (random port) and a scripted model
- * plays the LLM. With OMEGA_LIVE_VERTEX=1 Gemini drives the same local API through Vertex AI,
- * capped at three model calls: a tool turn, an answer turn and one answer retry.
+ * plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) that
+ * model drives the same local API, capped at three model calls: a tool turn, an answer turn and one answer retry.
  *
  *     node examples/cookbook/15-rest-api-agent-openapi/index.mjs
  */

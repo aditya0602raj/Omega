@@ -10,8 +10,8 @@
  *
  * This recipe resumes from the SDK; `omega workflow resume <runId> --value-json` answers a wait too.
  *
- * Keyless by default. With OMEGA_LIVE_VERTEX=1 both agents run on Gemini through Vertex AI: one
- * model call in each process, two in total.
+ * Keyless by default. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini
+ * on Vertex AI) both agents run on that model: one model call in each process, two in total.
  *
  *     node examples/cookbook/38-wait-for-customer-reply/index.mjs                        # both steps, reply in a child process
  *     node examples/cookbook/38-wait-for-customer-reply/index.mjs start <dir>            # step 1: prints the run id and the question

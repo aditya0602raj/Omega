@@ -9,8 +9,8 @@
  *   - projectResultForModel: the model sees a compact view of a big result, the caller keeps it all;
  *   - repeatPolicy "reuse-until-mutation": an identical read with no write since is not run again.
  *
- * Keyless by default (a scripted model plays the LLM and the library is in-memory). With
- * OMEGA_LIVE_VERTEX=1 it runs on Gemini through Vertex AI, capped at three model calls.
+ * Keyless by default (a scripted model plays the LLM and the library is in-memory). With OMEGA_LIVE_MODEL=<vendor>:<model>
+ * (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at three model calls.
  *
  *     node examples/cookbook/21-parallel-readonly-research/index.mjs
  */

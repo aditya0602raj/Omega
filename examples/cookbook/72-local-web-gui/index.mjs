@@ -12,8 +12,8 @@
  * website or a DNS-rebinding page would send, and a request with no session, and shows that they are refused
  * before any turn runs.
  *
- * With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the endpoint answers with Gemini on Vertex AI,
- * capped at 24 model calls (two turns, and the steps a model takes in them).
+ * With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the endpoint
+ * answers with that model, capped at 24 model calls (two turns, and the steps a model takes in them).
  *
  *     node examples/cookbook/72-local-web-gui/index.mjs
  */

@@ -6,8 +6,8 @@
  * depends on the research subtask, so the reviewer runs second and is handed the researcher's
  * artifact. The result is one merged artifact, the plan the society actually ran, and who ran what.
  *
- * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_VERTEX=1 the two
- * members run on Gemini through Vertex AI: two model calls. The plan stays fixed in both modes.
+ * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the two members run on that model: two calls. The plan stays fixed in both modes.
  *
  *     node examples/cookbook/47-research-review-society/index.mjs
  */

@@ -8,7 +8,7 @@
  * more with a stricter suite to show where a failing eval stops it.
  *
  * Keyless: every command runs on the CLI's built-in echo model, and the "deployment" is a local HTTP
- * server. There is no live mode (see the README).
+ * server. There is no live mode: OMEGA_LIVE_MODEL is ignored (see the README).
  *
  *     node examples/cookbook/54-ci-release-gate/index.mjs                                   # the demo
  *     node examples/cookbook/54-ci-release-gate/index.mjs gate <project-dir> --health-url <url>   # one gate run
