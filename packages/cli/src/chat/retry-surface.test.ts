@@ -163,10 +163,10 @@ describe("retry slash command", () => {
     });
   });
 
-  // OME-2077: the completion gate is stored as a user-role row; it is not the user's request.
+  // the completion gate is stored as a user-role row; it is not the user's request.
   const GATE_TEXT = "[implementation completion gate]\nThe first successful workspace mutation followed 4 completed tool results.";
 
-  it("skips a tagged completion-gate row and numbers the target as /history does (OME-2077)", () => {
+  it("skips a tagged completion-gate row and numbers the target as /history does", () => {
     const h = harness([
       { role: "user", content: "first request" },
       { role: "assistant", content: "first answer" },
@@ -188,7 +188,7 @@ describe("retry slash command", () => {
     expect(h.output()).not.toContain("implementation completion gate");
   });
 
-  it("skips an untagged gate row restored from an older transcript (OME-2077)", () => {
+  it("skips an untagged gate row restored from an older transcript", () => {
     const h = harness([
       { role: "user", content: "add a --strict flag to the parser" },
       { role: "assistant", content: "editing parser.ts" },
@@ -202,7 +202,7 @@ describe("retry slash command", () => {
     expect(h.output()).toContain("queued fresh attempt from turn 1");
   });
 
-  it("skips a row tagged as synthetic even when its header is not a known steering header (OME-2077)", () => {
+  it("skips a row tagged as synthetic even when its header is not a known steering header", () => {
     const h = harness([
       { role: "user", content: "summarise the log" },
       { role: "assistant", content: "summary" },
@@ -214,7 +214,7 @@ describe("retry slash command", () => {
     expect(jsonLine(h.output(), "retry").retry).toMatchObject({ replay: { historyIndex: 1, turn: 1 } });
   });
 
-  it("does not replay a lone gate row (OME-2077)", () => {
+  it("does not replay a lone gate row", () => {
     const h = harness([
       { role: "user", content: GATE_TEXT, metadata: { omegaSyntheticTurn: "steering" } },
       { role: "assistant", content: "ok" }

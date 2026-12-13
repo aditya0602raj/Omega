@@ -168,7 +168,7 @@ interface RetryTarget {
 }
 
 /**
- * The latest request the user typed (OME-2077). Controller rows stored as `role: "user"` (completion
+ * The latest request the user typed. Controller rows stored as `role: "user"` (completion
  * and progress gates, other steering notes, `/compact` summaries) are not requests, so they are never
  * replayed; the turn number is the one `/history` shows for that row.
  */
