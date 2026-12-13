@@ -1191,7 +1191,7 @@ The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/s
 
 <details><summary>Source</summary>
 
-`packages/bench/package.json:1-5`, `release/distribution.json:31`, `scripts/release/coordinates.mjs:178-182`, `packages/core/src/sandbox.ts:34-41`, `packages/bench/src/official-results.ts:2689-2698`, `packages/bench/src/score-loop.ts:1361-1368`, `packages/cli/src/model-resolver.ts:68-107`, `packages/core/src/held-out-answer-verifier.ts:115-131`.
+`packages/bench/package.json:1-5`, `release/distribution.json:32`, `scripts/release/coordinates.mjs:178-182`, `packages/core/src/sandbox.ts:34-41`, `packages/bench/src/official-results.ts:2689-2698`, `packages/bench/src/score-loop.ts:1361-1368`, `packages/cli/src/model-resolver.ts:68-107`, `packages/core/src/held-out-answer-verifier.ts:115-131`.
 
 </details>
 
