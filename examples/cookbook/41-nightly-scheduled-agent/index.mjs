@@ -14,7 +14,7 @@
  *     node examples/cookbook/41-nightly-scheduled-agent/index.mjs
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
@@ -92,6 +92,23 @@ export function tick(dir, { now } = {}) {
   return { due: schedule(dir, { now }), drained: drain(dir) };
 }
 
+// 5. Set up a real job. The shipped schedule file starts the simulated replay on 22 September 2026,
+//    and a lastRunAt in the past is caught up one night per tick, so init moves lastRunAt to the
+//    latest due time (02:00 UTC) at or before now. The first tick then waits for tonight's run.
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export function initProject(dir, { now = new Date().toISOString() } = {}) {
+  if (existsSync(join(dir, SCHEDULE_FILE))) throw new Error(`${join(dir, SCHEDULE_FILE)} already exists; edit its lastRunAt instead`);
+  const nowMs = Date.parse(now);
+  if (Number.isNaN(nowMs)) throw new Error(`--now ${now} is not a date`);
+  mkdirSync(dir, { recursive: true });
+  createProject(dir);
+  const shipped = readSchedule(dir);
+  const anchor = Date.parse(shipped.lastRunAt);
+  const lastDue = new Date(anchor + Math.floor((nowMs - anchor) / DAY_MS) * DAY_MS).toISOString();
+  writeFileSync(join(dir, SCHEDULE_FILE), `${JSON.stringify({ ...shipped, lastRunAt: lastDue }, null, 2)}\n`);
+  return readSchedule(dir);
+}
+
 // Two nights on a simulated clock. Night 2's first firing finds the worker host down, so its run
 // waits in the queue; cron fires again and due-run does not queue the night twice.
 export function replayTwoNights(dir = createProject()) {
@@ -114,7 +131,17 @@ export function replayTwoNights(dir = createProject()) {
   return { dir, timeline };
 }
 
-if (isMain(import.meta.url) && process.argv[2] === "tick") {
+if (isMain(import.meta.url) && process.argv[2] === "init") {
+  // Set up a real job: node index.mjs init <project dir> [--now <iso>]
+  const nowAt = process.argv.indexOf("--now");
+  const dir = process.argv[3];
+  if (dir === undefined || dir.startsWith("--")) {
+    console.error("usage: node index.mjs init <project dir> [--now <iso>]");
+    process.exit(1);
+  }
+  const { lastRunAt } = initProject(dir, nowAt === -1 ? {} : { now: process.argv[nowAt + 1] });
+  console.log(`init: ${dir}; lastRunAt ${lastRunAt}; next run due ${new Date(Date.parse(lastRunAt) + DAY_MS).toISOString()}`);
+} else if (isMain(import.meta.url) && process.argv[2] === "tick") {
   // The cron entry point: node index.mjs tick <project dir> [--now <iso>]
   const nowAt = process.argv.indexOf("--now");
   const { due, drained } = tick(process.argv[3] ?? process.cwd(), nowAt === -1 ? {} : { now: process.argv[nowAt + 1] });
