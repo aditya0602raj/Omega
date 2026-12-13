@@ -127,6 +127,9 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=6144"
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
 
+      - name: Smoke-test the langgraph-python starter with the packaged CLI
+        run: node scripts/release/langgraph-python-starter-smoke.mjs --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/langgraph-starter-smoke"
+
       - name: Write the publish plan (names, versions, digests)
         env:
           VERSION: ${{ inputs.version }}

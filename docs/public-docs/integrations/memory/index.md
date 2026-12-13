@@ -22,7 +22,7 @@ A memory backend stores records and, when you give it an embedder, their vectors
 
 <details><summary>Source</summary>
 
-The shared ranking function is `packages/memory/src/stores/memory.ts:10085-10127`; each driver's `search` calls it, for example `packages/memory/src/backends/memory-redis.ts:234-252`. The kit is `packages/memory/src/memory-store-conformance.ts:386-633`.
+The shared ranking function is `packages/memory/src/stores/memory.ts:10085-10127`; each driver's `search` calls it, for example `packages/memory/src/backends/memory-redis.ts:288-306`. The kit is `packages/memory/src/memory-store-conformance.ts:386-633`.
 
 </details>
 
@@ -52,7 +52,7 @@ What a backend does not change is the cost of a search. Each search reads the re
 
 <details><summary>Source</summary>
 
-The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1702-1703`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10045-10051` and the ranking function `packages/memory/src/stores/memory.ts:10085-10127`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
+The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1702-1703`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:84`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10045-10051` and the ranking function `packages/memory/src/stores/memory.ts:10085-10127`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
 
 </details>
 
@@ -414,7 +414,7 @@ Every backend supports the four retrieval legs. In the default exact mode, a sto
 
 <details><summary>Source</summary>
 
-`retrievalMode` with `"ann"` is declared in the options of `packages/memory/src/backends/memory-pgvector.ts:109-177`, `packages/memory/src/backends/memory-elastic.ts:142-179` and the other ANN drivers. Database-assigned order is `bigserial` (`packages/memory/src/backends/memory-pgvector.ts:258-263`), `AUTO_INCREMENT` (`packages/memory/src/backends/memory-mysql.ts:199-207`) and the SQLite insert (`packages/memory/src/backends/memory-sqlite-vector.ts:245-253`); the others keep a process-local counter, for example `packages/memory/src/backends/memory-redis.ts:101-103`.
+`retrievalMode` with `"ann"` is declared in the options of `packages/memory/src/backends/memory-pgvector.ts:109-177`, `packages/memory/src/backends/memory-elastic.ts:142-179` and the other ANN drivers. Database-assigned order is `bigserial` (`packages/memory/src/backends/memory-pgvector.ts:258-263`), `AUTO_INCREMENT` (`packages/memory/src/backends/memory-mysql.ts:199-207`) and the SQLite insert (`packages/memory/src/backends/memory-sqlite-vector.ts:245-253`); the others keep a process-local counter, for example `packages/memory/src/backends/memory-redis.ts:102-104`.
 
 </details>
 

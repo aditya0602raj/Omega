@@ -16,6 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { closeSync, constants as fsConstants, lstatSync, mkdirSync, openSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
 
 /** How long a default queue file may go unwritten before a later run removes it: seven days. */
@@ -44,7 +45,7 @@ export function openSocietyDurableQueueFile(input: {
 }): { readonly queueFilePath: string } | { readonly error: string } {
   try {
     const root = input.root ?? process.cwd();
-    pruneSocietyDurableQueueFiles(root);
+    scheduleThrottledSocietyQueuePrune(root);
     const directory = societyDurableQueueDirectory(root, input.societyId);
     mkdirSync(directory, { recursive: true });
     const latest = input.resume
@@ -121,6 +122,95 @@ export function pruneSocietyDurableQueueFiles(root: string, now: number = Date.n
       if (readdirSync(full).length === 0) rmdirSync(full);
     } catch {
       // Another run may be writing or removing the same directory; the next run tries again.
+    }
+  }
+}
+
+const SOCIETY_PRUNE_MIN_INTERVAL_MS = 10 * 60 * 1000;
+const societyPrunedRootsAt = new Map<string, number>();
+const activeSocietyPrunes = new Map<string, Promise<void>>();
+
+/** Wait (bounded) for an already-scheduled background prune of `root`, if one is still running. */
+export async function waitForScheduledSocietyQueuePrune(root: string, maxWaitMs = 250): Promise<void> {
+  const key = path.resolve(root);
+  const active = activeSocietyPrunes.get(key);
+  if (active === undefined) return;
+  await Promise.race([
+    active,
+    new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, maxWaitMs);
+      if (typeof t.unref === "function") t.unref();
+    })
+  ]);
+}
+
+/** Throttled async background prune so starting a society never synchronously scans other societies' directories. */
+function scheduleThrottledSocietyQueuePrune(root: string): void {
+  const key = path.resolve(root);
+  const now = Date.now();
+  const last = societyPrunedRootsAt.get(key);
+  if (last !== undefined && now - last < SOCIETY_PRUNE_MIN_INTERVAL_MS) return;
+  societyPrunedRootsAt.set(key, now);
+  const pending = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      void pruneSocietyDurableQueueFilesAsync(root, SOCIETY_DURABLE_QUEUE_MAX_AGE_MS)
+        .catch(() => undefined)
+        .finally(() => {
+          if (activeSocietyPrunes.get(key) === pending) activeSocietyPrunes.delete(key);
+          resolve();
+        });
+    }, 0);
+    if (typeof timer.unref === "function") timer.unref();
+  });
+  activeSocietyPrunes.set(key, pending);
+}
+
+async function pruneSocietyDurableQueueFilesAsync(root: string, maxAgeMs: number): Promise<void> {
+  const base = path.join(root, ".omega", "societies");
+  let dirs: string[];
+  try {
+    dirs = await readdir(base);
+  } catch {
+    return;
+  }
+  const cutoff = Date.now() - maxAgeMs;
+  let visited = 0;
+  for (const dirName of dirs) {
+    visited += 1;
+    if (visited % 50 === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    const dirPath = path.join(base, dirName);
+    let dirStat;
+    try {
+      dirStat = await lstat(dirPath);
+    } catch {
+      continue;
+    }
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) continue;
+    let files: string[];
+    try {
+      files = await readdir(dirPath);
+    } catch {
+      continue;
+    }
+    for (const fileName of files) {
+      if (!RUN_FILE.test(fileName)) continue;
+      const filePath = path.join(dirPath, fileName);
+      try {
+        const st = await lstat(filePath);
+        if (!st.isSymbolicLink() && st.isFile() && st.mtimeMs < cutoff) {
+          await unlink(filePath);
+        }
+      } catch {
+        // Ignore race with concurrent cleanup.
+      }
+    }
+    try {
+      const remaining = await readdir(dirPath);
+      if (remaining.length === 0) await rmdir(dirPath);
+    } catch {
+      // Ignore non-empty or concurrently removed dir.
     }
   }
 }

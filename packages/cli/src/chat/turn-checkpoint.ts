@@ -54,6 +54,12 @@ export interface CompletedTurnCheckpointResult {
    * turn's own write when cleanup retires it: the notice reports what was written and masked, not what remains.
    */
   readonly record?: MemoryRecord;
+  /** Human-readable warning surfaced on the turn when project memory could not be saved. */
+  readonly memoryWarning?: string;
+  /** Whether the session transcript copy was persisted to the session store. */
+  readonly sessionRecorded?: boolean;
+  /** Human-readable warning surfaced on the turn when the session transcript copy could not be saved. */
+  readonly sessionWarning?: string;
 }
 
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
@@ -74,10 +80,14 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")),
     { role: "assistant", content: input.assistantContent }
   );
-  await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  const transcriptResult = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  const sessionFields = {
+    sessionRecorded: transcriptResult.saved,
+    ...(transcriptResult.warning !== undefined ? { sessionWarning: transcriptResult.warning } : {})
+  };
 
   if (input.correction !== undefined || input.userId !== undefined) {
-    return { memoryRecorded: false, memorySkipped: true };
+    return { memoryRecorded: false, memorySkipped: true, ...sessionFields };
   }
 
   try {
@@ -100,11 +110,29 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
       }
     };
     assertHeldSecretAdmission();
-    const record = await input.memory.put(entry);
-    await deleteOlderCheckpointCopies(input.memory, record);
-    return { memoryRecorded: true, memorySkipped: false, record };
-  } catch {
-    return { memoryRecorded: false, memorySkipped: false };
+    let record: MemoryRecord | undefined;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      try {
+        record = await input.memory.put(entry);
+        break;
+      } catch (err) {
+        lastError = err;
+        const code = err && typeof err === "object" ? Object.getOwnPropertyDescriptor(err, "code")?.value : undefined;
+        if (code !== "MEMORY_LOCK_TIMEOUT" || attempt >= 5) throw err;
+        const backoffMs = Math.floor((100 * (attempt + 1)) * (0.5 + Math.random()));
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      }
+    }
+    if (record === undefined) throw lastError ?? new Error("project memory write failed");
+    await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
+    return { memoryRecorded: true, memorySkipped: false, record, ...sessionFields };
+  } catch (error) {
+    const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+    const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
+      ? "not saved to project memory: the project is busy"
+      : "not saved to project memory: write failed";
+    return { memoryRecorded: false, memorySkipped: false, memoryWarning, ...sessionFields };
   }
 }
 

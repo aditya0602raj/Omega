@@ -165,6 +165,25 @@ export async function main(argv, { env = process.env, cwd = env.INIT_CWD || proc
   }
   // npm pack --silent prints the file name it wrote; the bundle's package.json gives the version it really has.
   const bundlePkg = JSON.parse(readFileSync(path.join(plan.bundleDir, "package.json"), "utf8"));
+  for (const requiredDir of ["node_runtime", "python-bridge"]) {
+    if (!Array.isArray(bundlePkg.files) || !bundlePkg.files.includes(requiredDir)) {
+      console.error(`pack-cli: bundle package.json is missing ${requiredDir} in files`);
+      return 1;
+    }
+  }
+  for (const requiredBridgeFile of [
+    "node_runtime/runtime.mjs",
+    "node_runtime/adapters/langgraph-js.js",
+    "node_runtime/adapters/vercel-ai.js",
+    "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/_orjson_compat.py",
+    "python-bridge/omega_bridge/adapters/langgraph.py"
+  ]) {
+    if (!existsSync(path.join(plan.bundleDir, requiredBridgeFile))) {
+      console.error(`pack-cli: bundle is missing required bridge runtime file: ${requiredBridgeFile}`);
+      return 1;
+    }
+  }
   const expected = tarballFileName(bundlePkg.name, bundlePkg.version);
   const name = packed || expected;
   const tarball = path.join(options.out, name);

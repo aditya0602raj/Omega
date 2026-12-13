@@ -147,7 +147,7 @@ describe("MongoDbMemoryStore.putExact", () => {
     expect(update?.command.update).toBe("tenant_a_records");
     const statement = (update?.command.updates as Record<string, unknown>[])[0]!;
     expect(statement.q).toEqual({ _id: RECORD.id });
-    expect(statement.u).toEqual({ _id: RECORD.id, record: JSON.stringify(RECORD), seq: 1 });
+    expect(statement.u).toEqual({ _id: RECORD.id, record: JSON.stringify(RECORD), seq: 1, bucket: "agent:agent-a" });
     expect(statement.upsert).toBe(true);
   });
 

@@ -9,6 +9,6 @@ test("the store sends every command through the injected client", async (t) => {
   const server = await startRedisStandIn();
   t.after(() => server.close());
   const { sent, hits } = await main(server.port);
-  assert.deepEqual(sent, ["HGETALL", "HSET", "HSET", "HGETALL"]);
+  assert.deepEqual(sent, ["HGETALL", "HGET", "HSET", "HSET", "HSET", "SADD", "SMEMBERS", "HMGET"]);
   assert.equal(hits[0]?.record.content, "Staging restarts at 02:00 UTC.");
 });

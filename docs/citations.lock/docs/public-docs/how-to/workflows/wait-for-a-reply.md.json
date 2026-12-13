@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/wait-for-a-reply.md": {
-      "packages/cli/src/workflow-run-store-command.ts:44-53": [{ "text": "async function workflowList(args: string[]): Promise<number> {", "sha": "3ea1e87cb449" }],
+      "packages/cli/src/workflow-run-store-command.ts:44-53": [{ "text": "async function workflowList(args: string[]): Promise<number> {", "sha": "cdf127f155d4" }],
       "packages/core/src/framework.ts:4201-4215": [{ "text": "}", "sha": "d45fa8548292" }],
       "packages/core/src/framework.ts:4238-4247": [{ "text": "return {", "sha": "5f4736457a7b" }],
       "packages/core/src/sqlite.ts:1721-1795": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "2799c9db31b1" }],

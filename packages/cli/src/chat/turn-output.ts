@@ -150,6 +150,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly refused?: readonly ReducedRunRefusal[]; /** This turn's trace events: the secret-masked line of each tool result reads its `tool.result.redacted` (OME-1160). */ readonly traceEvents?: readonly ToolSecretTraceEvent[];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured. */
   readonly fusion?: ClthFusionTelemetry;
+  readonly memoryWarning?: string;
+  readonly sessionWarning?: string;
 }
 
 export function buildTurnFailureRecovery(input: {
@@ -285,6 +287,19 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
 
 export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
   const memoriesMasked = turnMemoriesMasked(input);
+  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed");
+  const failedSessionWrite = failedMemoryWrites.some((event) => {
+    const data = event.data;
+    return data !== null && typeof data === "object" && Object.hasOwn(data, "scope") && Object.getOwnPropertyDescriptor(data, "scope")?.value === "session";
+  });
+  const failedProjectWrite = failedMemoryWrites.some((event) => {
+    const data = event.data;
+    return data !== null && typeof data === "object" && Object.hasOwn(data, "scope") && Object.getOwnPropertyDescriptor(data, "scope")?.value !== "session";
+  });
+  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrite ? "not saved to project memory: the project is busy" : undefined);
+  const effectiveSessionWarning = input.sessionWarning !== undefined && failedSessionWrite
+    ? `${input.sessionWarning}; not saved to session memory: the project is busy`
+    : input.sessionWarning ?? (failedSessionWrite ? "not saved to session memory: the project is busy" : undefined);
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -302,7 +317,9 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),
       ...(input.refused !== undefined && input.refused.length > 0 ? { refused: input.refused } : {}),
       ...(memoriesMasked !== undefined && memoriesMasked.length > 0 ? { memoriesMasked } : {}),
-      ...(input.fusion !== undefined ? { fusion: input.fusion } : {})
+      ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
+      ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
+      ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);
     return;
@@ -313,6 +330,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`); // OME-1160
+  if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);
+  if (effectiveSessionWarning !== undefined) writeOut(input.io, `  ${effectiveSessionWarning}\n`);
   renderRecallCards(input);
   renderRecoveryCard(input);
   renderContextRotCards(input);

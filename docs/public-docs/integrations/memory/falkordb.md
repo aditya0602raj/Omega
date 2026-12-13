@@ -126,7 +126,7 @@ FalkorDB cuts a result set off at its `RESULTSET_SIZE` setting. The store reads 
 
 <details><summary>Source</summary>
 
-Values are encoded into the query prefix at `packages/memory/src/backends/memory-falkordb.ts:127-147`, and every statement goes to `GRAPH.QUERY` with the graph key as its own argument at `packages/memory/src/backends/memory-falkordb.ts:228-230`. `open` is `packages/memory/src/backends/memory-falkordb.ts:201-226`; the `RESULTSET_SIZE` read and the truncation guard are `packages/memory/src/backends/memory-falkordb.ts:232-247`. `putExact` is `packages/memory/src/backends/memory-falkordb.ts:291-301`, `delete` is `packages/memory/src/backends/memory-falkordb.ts:308-320`, and the vector node is written at `packages/memory/src/backends/memory-falkordb.ts:403-406` and read back at `packages/memory/src/backends/memory-falkordb.ts:427-431`. The stored form of each property is described at `packages/memory/src/backends/memory-falkordb.ts:58-64`, and records are decoded as they load at `packages/memory/src/backends/memory-falkordb.ts:347-368`.
+Values are encoded into the query prefix at `packages/memory/src/backends/memory-falkordb.ts:128-148`, and every statement goes to `GRAPH.QUERY` with the graph key as its own argument at `packages/memory/src/backends/memory-falkordb.ts:234-236`. `open` is `packages/memory/src/backends/memory-falkordb.ts:202-232`; the `RESULTSET_SIZE` read and the truncation guard are `packages/memory/src/backends/memory-falkordb.ts:238-253`. `putExact` is `packages/memory/src/backends/memory-falkordb.ts:327-338`, `delete` is `packages/memory/src/backends/memory-falkordb.ts:345-357`, and the vector node is written at `packages/memory/src/backends/memory-falkordb.ts:460-463` and read back at `packages/memory/src/backends/memory-falkordb.ts:484-488`. The stored form of each property is described at `packages/memory/src/backends/memory-falkordb.ts:59-65`, and records are decoded as they load at `packages/memory/src/backends/memory-falkordb.ts:404-425`.
 
 </details>
 
@@ -171,7 +171,7 @@ Filters such as `tags` and `kinds` run in your process, as on every store ([How 
 
 <details><summary>Source</summary>
 
-`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-falkordb.ts:324-342`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:1097-1101`.
+`search` loads the records, admits them and ranks them in your process at `packages/memory/src/backends/memory-falkordb.ts:361-379`, and `tags` admits a record that carries any of the given tags at `packages/memory/src/types.ts:1097-1101`.
 
 </details>
 
@@ -223,7 +223,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-falkordb.ts:284-286`, and `putExact` is `packages/memory/src/backends/memory-falkordb.ts:291-301`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-falkordb.ts:320-322`, and `putExact` is `packages/memory/src/backends/memory-falkordb.ts:327-338`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
 
 </details>
 
@@ -266,7 +266,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-falkordb.ts:284-286`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-falkordb.ts:320-322`.
 
 </details>
 
@@ -445,7 +445,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-falkordb.ts:87-103`, and `open` uses `client` before `redis` at `packages/memory/src/backends/memory-falkordb.ts:201-202`. The client options are `packages/memory/src/backends/memory-redis-client.ts:44-79`; the connection defaults are `packages/memory/src/backends/memory-redis-client.ts:189`, and `AUTH` and `SELECT` are sent before the first command at `packages/memory/src/backends/memory-redis-client.ts:321-346`. The constructor reads `graphName`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate` from the shared options (`packages/memory/src/backends/memory-falkordb.ts:177-199`). `dropGraph` is `packages/memory/src/backends/memory-falkordb.ts:460-468`, `close` calls the client's `close` at `packages/memory/src/backends/memory-falkordb.ts:470-472`, and `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-falkordb.ts:399-402`.
+The store options are `packages/memory/src/backends/memory-falkordb.ts:88-104`, and `open` uses `client` before `redis` at `packages/memory/src/backends/memory-falkordb.ts:202-203`. The client options are `packages/memory/src/backends/memory-redis-client.ts:44-79`; the connection defaults are `packages/memory/src/backends/memory-redis-client.ts:189`, and `AUTH` and `SELECT` are sent before the first command at `packages/memory/src/backends/memory-redis-client.ts:321-346`. The constructor reads `graphName`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector`, `tenancy` and `writeGate` from the shared options (`packages/memory/src/backends/memory-falkordb.ts:178-200`). `dropGraph` is `packages/memory/src/backends/memory-falkordb.ts:517-525`, `close` calls the client's `close` at `packages/memory/src/backends/memory-falkordb.ts:527-529`, and `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-falkordb.ts:456-459`.
 
 </details>
 
@@ -476,7 +476,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-falkordb.doc
 
 <details><summary>Source</summary>
 
-Every record load matches all `Record` nodes in the store's graph, decodes their `rec` property and skips a node that does not decode to a record at `packages/memory/src/backends/memory-falkordb.ts:347-368`; the graph key is `graphName` at `packages/memory/src/backends/memory-falkordb.ts:180` and `packages/memory/src/backends/memory-falkordb.ts:228-230`. The client opens a plain `node:net` socket at `packages/memory/src/backends/memory-redis-client.ts:1` and `packages/memory/src/backends/memory-redis-client.ts:189`, and a dropped connection stays down at `packages/memory/src/backends/memory-redis-client.ts:28-31`.
+Every record load matches all `Record` nodes in the store's graph, decodes their `rec` property and skips a node that does not decode to a record at `packages/memory/src/backends/memory-falkordb.ts:404-425`; the graph key is `graphName` at `packages/memory/src/backends/memory-falkordb.ts:181` and `packages/memory/src/backends/memory-falkordb.ts:234-236`. The client opens a plain `node:net` socket at `packages/memory/src/backends/memory-redis-client.ts:1` and `packages/memory/src/backends/memory-redis-client.ts:189`, and a dropped connection stays down at `packages/memory/src/backends/memory-redis-client.ts:28-31`.
 
 </details>
 

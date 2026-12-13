@@ -622,6 +622,36 @@ export interface ProviderTextPiece {
 }
 const providerMaskSnapshots = new WeakMap<object, ProviderMaskSnapshot>();
 
+const sensitiveEnvNameCache = new Map<string, boolean>();
+function isSensitiveEnvNameCached(name: string): boolean {
+  const cached = sensitiveEnvNameCache.get(name);
+  if (cached !== undefined) return cached;
+  const result = isSensitiveSecretFieldName(name, [], { passphrase: true });
+  if (sensitiveEnvNameCache.size >= 4096) sensitiveEnvNameCache.clear();
+  sensitiveEnvNameCache.set(name, result);
+  return result;
+}
+
+let cachedEnvSnapshot: { readonly fingerprint: string; readonly collection: { values: string[]; complete: boolean }; readonly snapshot: ProviderMaskSnapshot } | undefined;
+
+function computeEnvSecretFingerprint(): string | undefined {
+  if (sources.size > 0) return undefined;
+  try {
+    const parts: string[] = [];
+    for (const key in process.env) {
+      if (!Object.hasOwn(process.env, key)) continue;
+      if (!isSensitiveEnvNameCached(key)) continue;
+      const val = process.env[key];
+      if (typeof val === "string" && val.length >= KNOWN_SECRET_ENV_MIN_LENGTH) {
+        parts.push(`${key}=${val}`);
+      }
+    }
+    return parts.join("\0");
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * CLASS INVARIANT: protected provider text contains no known spelling from this collected snapshot AFTER
  * every event render, part/tool join, system-prompt assembly and media-placeholder composition. A leaf mask
@@ -633,8 +663,15 @@ const providerMaskSnapshots = new WeakMap<object, ProviderMaskSnapshot>();
 export function maskModelRequestForProvider(request: ModelRequest): ModelRequest {
   // Delegating providers retain the outer dispatch's snapshot rather than recollecting between stages.
   const existing = providerMaskSnapshots.get(request); if (existing !== undefined) return remaskProviderRequest(request, existing);
+  const fingerprint = computeEnvSecretFingerprint();
+  if (fingerprint !== undefined && cachedEnvSnapshot !== undefined && cachedEnvSnapshot.fingerprint === fingerprint) {
+    return bindProviderRequest(maskRequestFromCollection(request, cachedEnvSnapshot.collection, cachedEnvSnapshot.snapshot.spellings), cachedEnvSnapshot.snapshot);
+  }
   const collection = collectKnownSecretValues();
   const snapshot: ProviderMaskSnapshot = { spellings: secretValueSpellings(collection.values), complete: collection.complete, values: new Set(collection.values) };
+  if (fingerprint !== undefined && collection.complete) {
+    cachedEnvSnapshot = { fingerprint, collection, snapshot };
+  }
   return bindProviderRequest(maskRequestFromCollection(request, collection, snapshot.spellings), snapshot);
 }
 

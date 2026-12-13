@@ -242,3 +242,36 @@ test("the MCP client configurations the coding-agents page shows start the local
     }
   }
 });
+
+test("skills use published @future-agi/omega-* package names, trigger on them, and plugin.json matches the release version", () => {
+  const plugin = JSON.parse(read(".claude-plugin/plugin.json"));
+  const cliPkg = JSON.parse(read("packages/cli/package.json"));
+  assert.equal(plugin.version, cliPkg.version, "plugin.json version must match packages/cli/package.json");
+  assert.notEqual(plugin.version, "0.0.1", "plugin.json must not stay at placeholder 0.0.1");
+
+  const coreSkill = read("skills/omega-core/SKILL.md");
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(coreSkill);
+  assert.ok(front, "omega-core SKILL.md has YAML frontmatter");
+  const desc = /^description: (.+)$/m.exec(front[1]!)?.[1] ?? "";
+  assert.ok(desc.includes("@future-agi/omega-core"), "omega-core skill triggers on @future-agi/omega-core");
+  assert.ok(desc.includes("@future-agi/omega-sdk"), "omega-core skill triggers on @future-agi/omega-sdk");
+  assert.doesNotMatch(coreSkill, /Until the packages are published|Its packages are not on npm/i, "omega-core skill must not claim packages are unpublished");
+
+  for (const file of skillFiles) {
+    const text = read(file);
+    for (const fence of fences(text)) {
+      const joined = fence.body.join("\n");
+      const isCheckoutOnly = fence.markers.some((m) => m.includes("checkout-only"));
+      if (!isCheckoutOnly) {
+        assert.doesNotMatch(
+          joined,
+          /from\s+["']@omega\//,
+          `${file}:${fence.line}: user-facing skill example imports @omega/* instead of @future-agi/omega-*`
+        );
+      }
+    }
+    if (file.startsWith("skills/omega-core/references/")) {
+      assert.doesNotMatch(text, /Import from `@omega\//, `${file}: reference tells agents to import @omega/*`);
+    }
+  }
+});

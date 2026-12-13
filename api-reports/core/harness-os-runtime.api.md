@@ -3873,6 +3873,7 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
+    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];

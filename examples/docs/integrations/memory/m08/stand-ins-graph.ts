@@ -22,7 +22,7 @@ interface RecordNode {
   prefix: string;
   rid: string;
   rec: string;
-  seq: number;
+  seq: number; bucket?: string;
 }
 
 interface VectorNode {
@@ -65,15 +65,20 @@ export function createCypherGraphStandIn(): CypherGraphStandIn {
         const own = records.filter((r) => r.prefix === p.prefix);
         return rows(["rid", "seq"], own.map((r) => [r.rid, r.seq]));
       }
-      if (statement === "MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq") {
+      if (statement === "MATCH (r:OmegaRecord {prefix:$prefix}) RETURN r.rid AS rid, r.seq AS seq, r.bucket AS bucket") {
+        const own = records.filter((r) => r.prefix === p.prefix);
+        return rows(["rid", "seq", "bucket"], own.map((r) => [r.rid, r.seq, r.bucket ?? null]));
+      }
+      if (statement === "MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq" || statement === "MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket") {
         const prefix = str(p.prefix, "prefix");
         const rid = str(p.rid, "rid");
         const node = findRecord(prefix, rid);
         if (node) {
           node.rec = str(p.rec, "rec");
           node.seq = Number(p.seq);
+          if (p.bucket !== undefined) node.bucket = str(p.bucket, "bucket");
         } else {
-          records.push({ prefix, rid, rec: str(p.rec, "rec"), seq: Number(p.seq) });
+          records.push({ prefix, rid, rec: str(p.rec, "rec"), seq: Number(p.seq), ...(p.bucket !== undefined ? { bucket: str(p.bucket, "bucket") } : {}) });
         }
         return rows([], []);
       }
@@ -92,6 +97,15 @@ export function createCypherGraphStandIn(): CypherGraphStandIn {
       }
       if (statement === "MATCH (r:OmegaRecord {prefix:$prefix}) RETURN r.rec AS rec ORDER BY r.seq") {
         const own = records.filter((r) => r.prefix === p.prefix).sort((a, b) => a.seq - b.seq);
+        return rows(["rec"], own.map((r) => [r.rec]));
+      }
+      if ((statement === "MATCH (r:OmegaRecord {prefix:$prefix, bucket:$bucket}) RETURN r.rec AS rec ORDER BY r.seq" || statement === "MATCH (r:OmegaRecord {bucket:$bucket}) WHERE r.prefix = $prefix RETURN r.rec AS rec ORDER BY r.seq")) {
+        const own = records.filter((r) => r.prefix === p.prefix && r.bucket === p.bucket).sort((a, b) => a.seq - b.seq);
+        return rows(["rec"], own.map((r) => [r.rec]));
+      }
+      if ((statement === "MATCH (r:OmegaRecord {prefix:$prefix}) WHERE r.bucket IN $buckets RETURN r.rec AS rec ORDER BY r.seq" || statement === "MATCH (r:OmegaRecord) WHERE r.bucket IN $buckets AND r.prefix = $prefix RETURN r.rec AS rec ORDER BY r.seq")) {
+        const buckets = Array.isArray(p.buckets) ? p.buckets : [];
+        const own = records.filter((r) => r.prefix === p.prefix && r.bucket !== undefined && buckets.includes(r.bucket)).sort((a, b) => a.seq - b.seq);
         return rows(["rec"], own.map((r) => [r.rec]));
       }
       if (

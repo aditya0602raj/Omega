@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6519-6590`
+- `packages/core/src/sandbox.ts:6652-6723`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2262`
-- `packages/core/src/mcp.ts:2313-2319`
+- `packages/core/src/mcp.ts:2312`
+- `packages/core/src/mcp.ts:2363-2369`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3168-3172`
-- `packages/core/src/mcp.ts:3932-3948`
+- `packages/core/src/mcp.ts:3295-3299`
+- `packages/core/src/mcp.ts:4059-4075`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

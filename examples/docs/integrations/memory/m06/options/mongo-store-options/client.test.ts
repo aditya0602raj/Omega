@@ -8,6 +8,6 @@ test("the store sends every command through the injected client", async (t) => {
   const server = await startMongoStandIn();
   t.after(() => server.close());
   const { sent, hits } = await main(server.port);
-  assert.deepEqual(sent, ["omega_memory.find", "omega_memory.update", "omega_memory.find"]);
+  assert.deepEqual(sent, ["omega_memory.createIndexes", "omega_memory.find", "omega_memory.update", "omega_memory.find"]);
   assert.equal(hits[0]?.record.content, "The VPN rotates keys every 90 days.");
 });

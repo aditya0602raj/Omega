@@ -1,3 +1,4 @@
+import { queryTenantBuckets, recordTenantBucket } from "./tenant-buckets.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
   createMemoryRecord,
@@ -145,6 +146,7 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
     const client = ownField(options, "client") ?? createMongoWireClient(ownField(options, "mongo") ?? {});
     try {
       const store = new MongoDbMemoryStore(client, options);
+      await store.ensureIndexes();
       await store.learnSequence();
       return store;
     } catch (error) {
@@ -155,6 +157,13 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
       }
       throw error;
     }
+  }
+
+  private async ensureIndexes(): Promise<void> {
+    await this.client.command(this.database, {
+      createIndexes: this.recordsCollection(),
+      indexes: [{ key: { bucket: 1, seq: 1 }, name: "bucket_seq_idx" }]
+    });
   }
 
   private recordsCollection(): string {
@@ -204,13 +213,52 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
   }
 
   private async learnSequence(): Promise<void> {
-    const rows = await this.findAll(this.recordsCollection(), {}, { seq: 1 });
+    const rows = await this.findAll(this.recordsCollection(), {}, { seq: 1, bucket: 1 });
+    const missingIds: string[] = [];
     for (const row of rows) {
-      const id = row._id;
-      const seq = Number(row.seq);
+      const id = ownField(row, "_id");
+      const seq = Number(ownField(row, "seq"));
       if (typeof id === "string" && Number.isFinite(seq)) {
         this.seqById.set(id, seq);
         this.nextSeq = Math.max(this.nextSeq, seq + 1);
+      }
+      const bucket = ownField(row, "bucket");
+      if (typeof id === "string" && (typeof bucket !== "string" || bucket.length === 0)) {
+        missingIds.push(id);
+      }
+    }
+    if (missingIds.length > 0) {
+      await this.backfillTenantBuckets(missingIds);
+    }
+  }
+
+  /** Migrate pre-bucket documents on open so upgraded stores retain full search recall without extra commands on empty/migrated stores. */
+  private async backfillTenantBuckets(missingIds: readonly string[]): Promise<void> {
+    const chunkSize = 500;
+    for (let offset = 0; offset < missingIds.length; offset += chunkSize) {
+      const chunk = missingIds.slice(offset, offset + chunkSize);
+      const docs = await this.findAll(this.recordsCollection(), { _id: { $in: chunk } });
+      const updates: BsonDocument[] = [];
+      for (const doc of docs) {
+        const id = ownField(doc, "_id");
+        const value = ownField(doc, "record");
+        if (typeof id !== "string" || typeof value !== "string") continue;
+        let parsed: unknown;
+        try { parsed = JSON.parse(value); } catch { continue; }
+        const record = parsed as Partial<MemoryRecord>;
+        if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+        const rawSeq = ownField(doc, "seq");
+        const seq = typeof rawSeq === "number" && Number.isFinite(rawSeq) ? rawSeq : (this.seqById.get(record.id) ?? this.nextSeq++);
+        this.seqById.set(record.id, seq);
+        const bucket = recordTenantBucket(record as MemoryRecord);
+        updates.push({ q: { _id: id }, u: { _id: id, record: value, seq, bucket }, upsert: true });
+      }
+      if (updates.length > 0) {
+        const reply = await this.client.command(this.database, {
+          update: this.recordsCollection(),
+          updates
+        });
+        this.assertWriteClean(reply, "backfillTenantBuckets");
       }
     }
   }
@@ -245,9 +293,10 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
     // A replaced record keeps its seq; a new one is next — same rule as the other four drivers.
     const seq = this.seqById.get(record.id) ?? this.nextSeq++;
     this.seqById.set(record.id, seq);
+    const bucket = recordTenantBucket(record);
     const reply = await this.client.command(this.database, {
       update: this.recordsCollection(),
-      updates: [{ q: { _id: record.id }, u: { _id: record.id, record: JSON.stringify(record), seq }, upsert: true }]
+      updates: [{ q: { _id: record.id }, u: { _id: record.id, record: JSON.stringify(record), seq, bucket }, upsert: true }]
     });
     this.assertWriteClean(reply, "putExact");
     return record;
@@ -283,7 +332,7 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
   /** The identical retrieval law, over records that happen to live in MongoDB — the same body as
    * the pgvector, Qdrant, Chroma and Redis drivers, which is the seam's whole claim. */
   async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {
-    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAll(); // multi-tenant: the query is checked first
+    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAdmissible(query); // multi-tenant: the query is checked first
     const admitted = admittedMemoryRecords(records, query);
     const embedding = await resolveMemoryVectorSearchOptions(this, query, admitted, this.embeddingWeight);
     const plan = resolveMemoryRetrievalPlan(query);
@@ -298,8 +347,32 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
       lexical,
       embedder: this.embedder,
       gistCache: this.gistCache,
-      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAll()
+      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAdmissible(query)
     });
+  }
+
+  private async loadAdmissible(query: MemoryQuery): Promise<MemoryRecord[]> {
+    admittedMemoryRecords([], query);
+    const buckets = queryTenantBuckets(query);
+    if (buckets.length === 0) return [];
+    const filter = buckets.length === 1 ? { bucket: buckets[0] } : { bucket: { $in: buckets } };
+    return this.decodeRecordDocs(await this.findAll(this.recordsCollection(), filter));
+  }
+
+  private decodeRecordDocs(docs: readonly BsonDocument[]): MemoryRecord[] {
+    const rows: { seq: number; record: MemoryRecord }[] = [];
+    for (const doc of docs) {
+      const value = doc.record;
+      if (typeof value !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(value); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      const docSeq = typeof doc.seq === "number" && Number.isFinite(doc.seq) ? doc.seq : undefined;
+      rows.push({ seq: docSeq ?? this.seqById.get(record.id) ?? Number.MAX_SAFE_INTEGER, record: record as MemoryRecord });
+    }
+    rows.sort((a, b) => a.seq - b.seq);
+    return rows.map((row) => row.record);
   }
 
   private async loadAll(): Promise<MemoryRecord[]> {

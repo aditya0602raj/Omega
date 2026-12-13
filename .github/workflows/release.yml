@@ -129,6 +129,9 @@ jobs:
           node scripts/pack-studio-e2e-kit.mjs --check "$RUNNER_TEMP/studio-kit"
           node scripts/publish-studio-ui.mjs --release "$RUNNER_TEMP/release/npm"
 
+      - name: Packaged CLI langgraph-python starter smoke test
+        run: node scripts/release/langgraph-python-starter-smoke.mjs --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/langgraph-starter-smoke"
+
       - name: Private-registry install proof (runner and Linux container)
         run: node scripts/release/registry-proof.mjs --release "$RUNNER_TEMP/release/npm" --work "$RUNNER_TEMP/proof" --receipt "$RUNNER_TEMP/release/registry-proof.json"
 

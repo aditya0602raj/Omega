@@ -3,7 +3,12 @@
 
 Demonstrates: [Workflows](../../../docs/public-docs/orchestration/workflows.md) · [Wait for a reply](../../../docs/public-docs/how-to/workflows/wait-for-a-reply.md) · [Inspect a workflow run](../../../docs/public-docs/how-to/workflows/inspect-a-workflow-run.md) · [Durability](../../../docs/public-docs/concepts/durability.md)
 
-A support workflow asks the customer a question and then waits, for minutes or for days, until the answer arrives in another process. The recipe answers the wait node from the SDK. The `omega` CLI can list the waiting run and answer it too: `omega workflow resume <runId> --value-json` with the reply, and a `--spec` for the agent that runs after the wait.
+A support workflow asks the customer a question and then waits, for minutes or for days, until the answer arrives in another process. The recipe answers the wait node from the SDK. The `omega` CLI can list the waiting run and answer it too using the shipped [`resolver.agent.json`](resolver.agent.json) spec:
+
+<!-- verified-by: examples/cookbook/38-wait-for-customer-reply/index.test.mjs -->
+```bash
+omega workflow resume <runId> --resume-key customer-reply --value-json '{"text":"Sure, it is order 7731, shipped to Lisbon."}' --spec examples/cookbook/38-wait-for-customer-reply/resolver.agent.json --run-store <dir>/.omega/workflow-runs.json
+```
 
 The recipe runs two processes against one run store:
 

@@ -163,7 +163,7 @@ let { blueprintCommand } = {} as typeof import("./blueprint-command.js");
 import { studioDevUsage } from "./studio-dev-usage.js"; // dev-command itself (@omega/studio) is imported by the `dev` branch
 // @omega/agent-harness/agents: imported by the `agents` branch of main() (startup slice 2, #12848).
 import { workflowDispatchPolicyReceiptCommand } from "./workflow-dispatch-policy-receipt-command.js";
-import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs } from "./workflow-resume-claim.js";
+import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableAgents, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs, workflowWaitStates } from "./workflow-resume-claim.js";
 import {
   isWorkflowRunStoreSubcommand,
   workflowRunStoreCommand
@@ -5243,9 +5243,9 @@ async function workflowResume(args: string[]): Promise<number> {
     return 1;
   }
   const checkpointId = valueAfter(args, "--checkpoint") ?? "latest";
-  workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool the CLI lacks fails before the claim: the run stays waiting
-  // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before the tools.
-  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools);
+  const targetCheckpoint = workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool/agent the CLI lacks fails before the claim: the run stays waiting
+  // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before tools and agents.
+  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools); const loadedAgents = await precheckCliWorkflowResumeAgents(args, record, targetCheckpoint, resumeValue);
   const provider = createProvider(args);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
@@ -5287,7 +5287,7 @@ async function workflowResume(args: string[]): Promise<number> {
     };
     const result = await new AgentWorkflowRunner({
       runtime,
-      agents: await loadWorkflowAgents(args),
+      agents: loadedAgents,
       onEvent: (event) => {
         streamEvents.push(agentWorkflowStreamEventToJson(event));
       }
@@ -11689,4 +11689,23 @@ export async function embeddedMain(args?: string[]): Promise<void> {
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
   }
+}
+
+async function precheckCliWorkflowResumeAgents(
+  args: string[],
+  record: WorkflowRunRecord,
+  targetCheckpoint: ReturnType<typeof workflowRunCheckpoint>,
+  resumeValue: ReturnType<typeof workflowResumeValueFromArgs>
+): Promise<Awaited<ReturnType<typeof loadWorkflowAgents>>> {
+  const loadedAgents = await loadWorkflowAgents(args);
+  const waitStates = workflowWaitStates(record);
+  const storedResumes = isJsonObject(record.input.metadata?.workflowResumes) ? record.input.metadata.workflowResumes : undefined;
+  const hasStoredWaitAnswer = storedResumes !== undefined && waitStates.some((state) =>
+    (typeof state.resumeKey === "string" && Object.hasOwn(storedResumes, state.resumeKey)) ||
+    (typeof state.nodeId === "string" && Object.hasOwn(storedResumes, state.nodeId))
+  );
+  if (waitStates.length === 0 || resumeValue !== undefined || hasStoredWaitAnswer) {
+    refuseUnavailableAgents(record, loadedAgents, targetCheckpoint);
+  }
+  return loadedAgents;
 }

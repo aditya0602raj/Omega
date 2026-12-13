@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { FileMemoryStore, InMemoryMemoryStore, createMemoryRecord, summarizeMemoryDeletionReceipt, verifiablyDeleteMemory } from "@omega/memory";
 import { readJsonLines, tempDir } from "../_shared/fixtures.mjs";
+import { liveOrScripted } from "@omega/core/testing";
 import { PHONE, REQUEST, chat, createModel, eraseSubject, eraseWithCli, openStore, seedStore, storeText, writeBackup } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
@@ -205,4 +206,49 @@ test("node examples/cookbook/30-gdpr-erasure/index.mjs erases, reviews, and show
   assert.match(run.stdout, /^cli: erased workspace record, found true, verified true$/m);
   assert.match(run.stdout, /^after: I don't have a phone number on file for you\.$/m);
   assert.match(run.stdout, /^phone number in \.omega\/memory\.json: false; in backup\.json: true$/m);
+});
+
+test("working-memory blocks written via update_working_memory are erased verifiably and cannot be recalled", async () => {
+  const dir = tempDir("omega-gdpr-block-");
+  const store = openStore(dir);
+  const model = liveOrScripted({
+    scripted: {
+      id: "scripted-shop-wm",
+      turns: [
+        { content: "", toolCalls: [{ id: "wm-1", name: "update_working_memory", arguments: { content: `Customer phone number is ${PHONE}.` } }] },
+        "Noted. I saved your phone number and will text you when order 5521 ships.",
+        (request) => {
+          const allText = request.messages.map((m) => String(m.content ?? "")).join("\n");
+          const match = allText.match(/\+\d{3} \d{3} \d{3} \d{3}/);
+          return { content: match ? `I have ${match[0]} on file for you.` : "I don't have a phone number on file for you." };
+        }
+      ]
+    },
+    maxCalls: 6
+  });
+
+  await chat(store, model, TELL);
+  const blocksBefore = (await store.listBlocks()).filter((block) => block.ownerId === "alice");
+  assert.equal(blocksBefore.length, 1);
+  assert.ok(blocksBefore[0].content.includes(PHONE));
+  assert.equal((await storeText(dir)).includes(PHONE), true);
+
+  const logFile = join(dir, "erasure-log.jsonl");
+  const { receipts, blockReceipts } = await eraseSubject(store, REQUEST, { logFile });
+  assert.equal(receipts.length, 1);
+  assert.equal(blockReceipts.length, 1);
+  assert.deepEqual(
+    [blockReceipts[0].found, blockReceipts[0].verified, blockReceipts[0].auditContentResidual],
+    [true, true, false]
+  );
+
+  const reopened = openStore(dir);
+  assert.deepEqual((await reopened.listBlocks()).filter((block) => block.ownerId === "alice"), []);
+  assert.equal((await storeText(dir)).includes(PHONE), false);
+  assert.equal(readFileSync(logFile, "utf8").includes(PHONE), false);
+
+  const after = await chat(reopened, model, ASK);
+  const afterPrompt = model.requests[2].messages.map((m) => String(m.content ?? "")).join("\n");
+  assert.equal(afterPrompt.includes(PHONE), false);
+  assert.equal(after.content, "I don't have a phone number on file for you.");
 });

@@ -1,6 +1,6 @@
 /**
  * Cookbook 30: GDPR erasure. A customer asks a shop to delete what it holds about her. You find
- * every memory record she owns, erase each one verifiably, keep a receipt that proves what was
+ * every memory record and working-memory block she owns, erase each one verifiably, keep a receipt that proves what was
  * removed without keeping the data, send records that only mention her to a person for review,
  * erase a reviewed record from the command line, and show that the agent can no longer recall it.
  *
@@ -19,7 +19,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAgent } from "@omega/core";
-import { FileMemoryStore, createMemoryRecord, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory } from "@omega/memory";
+import { FileMemoryStore, createMemoryRecord, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory, verifiablyEraseMemoryBlock } from "@omega/memory";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted } from "@omega/core/testing";
 
@@ -35,10 +35,10 @@ export const ASSISTANT = {
   memory: { enabled: true, scopes: ["session", "user"], writeUserMessages: true, topK: 5 }
 };
 
-/** Everything the store holds for `dir` (records, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
+/** Everything the store holds for `dir` (records, blocks, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
 export async function storeText(dir) {
   const store = openStore(dir);
-  return JSON.stringify({ records: await store.list(), operations: await store.listOperations(), links: await store.listLinks() });
+  return JSON.stringify({ records: await store.list(), blocks: await store.listBlocks(), operations: await store.listOperations(), links: await store.listLinks() });
 }
 
 export function openStore(dir) {
@@ -53,7 +53,7 @@ function answerFromMemory(request) {
 
 export function createModel() {
   const turns = ["Noted. I will text you when order 5521 ships.", answerFromMemory];
-  return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 2 });
+  return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 6 });
 }
 
 export async function chat(store, model, input, { userId = "alice", sessionId = "chat-1" } = {}) {
@@ -74,20 +74,23 @@ export async function writeBackup(store, file) {
   writeFileSync(file, JSON.stringify(memorySnapshotBundleToJson(await store.exportSnapshot({ label: "nightly" }))));
 }
 
-// 3. Find her data. `list()` with no scope or identity is an admin read across every tenant, which is what an
-//    erasure needs. Records she owns are erased. A record owned by someone else that names her is
-//    returned for review: deleting it would also delete other people's information.
+// 3. Find her data. `list()` and `listBlocks()` with no scope or identity are admin reads across every tenant,
+//    which is what an erasure needs. Records and working-memory blocks she owns are erased. A record owned by
+//    someone else that names her is returned for review: deleting it would also delete other people's information.
 export async function findSubjectData(store, { ownerId, names }) {
   const records = await store.list();
   const owned = records.filter((record) => record.ownerId === ownerId);
   const review = records.filter((record) => record.ownerId !== ownerId && names.some((name) => record.content.includes(name)));
-  return { owned, review };
+  const allBlocks = typeof store.listBlocks === "function" ? await store.listBlocks() : [];
+  const blocks = allBlocks.filter((block) => block.ownerId === ownerId);
+  return { owned, blocks, review };
 }
 
 // 4. Erase and keep receipts. A receipt holds a keyed digest of the content, not the content, so the
 //    log proves what was erased without keeping it. Check `found`: a wrong id also reads verified.
+//    Working-memory blocks live separately from records and are erased with `verifiablyEraseMemoryBlock`.
 export async function eraseSubject(store, request, { logFile }) {
-  const { owned, review } = await findSubjectData(store, request);
+  const { owned, blocks, review } = await findSubjectData(store, request);
   const receipts = [];
   for (const record of owned) {
     const receipt = await verifiablyDeleteMemory(store, record.id, { reason: request.reason, requestedBy: request.requestedBy });
@@ -97,7 +100,16 @@ export async function eraseSubject(store, request, { logFile }) {
     appendFileSync(logFile, `${JSON.stringify(memoryDeletionReceiptToJson(receipt))}\n`);
     receipts.push(receipt);
   }
-  return { receipts, review };
+  const blockReceipts = [];
+  for (const block of blocks) {
+    const receipt = await verifiablyEraseMemoryBlock(store, block.id, { reason: request.reason, requestedBy: request.requestedBy });
+    if (!receipt.found || !receipt.verified || receipt.auditContentResidual) {
+      throw new Error(`Erasure of block ${block.id} is incomplete: ${JSON.stringify(receipt)}`);
+    }
+    appendFileSync(logFile, `${JSON.stringify(receipt)}\n`);
+    blockReceipts.push(receipt);
+  }
+  return { receipts, blockReceipts, review };
 }
 
 // 5. A person reviews the support note and erases it from the command line. The CLI opens the same
@@ -125,9 +137,12 @@ if (isMain(import.meta.url)) {
   await seedStore(store);
   await writeBackup(store, join(dir, "backup.json"));
 
-  const { receipts, review } = await eraseSubject(store, REQUEST, { logFile: join(dir, "erasure-log.jsonl") });
+  const { receipts, blockReceipts, review } = await eraseSubject(store, REQUEST, { logFile: join(dir, "erasure-log.jsonl") });
   for (const receipt of receipts) {
     console.log(`erased ${receipt.scope} record: keyed digest ${receipt.contentSha256?.length} hex, links cascaded ${receipt.cascadedLinkIds.length}, audit entries redacted ${receipt.auditEntriesRedacted}, verified ${receipt.verified}`);
+  }
+  for (const receipt of blockReceipts) {
+    console.log(`erased working-memory block: audit entries redacted ${receipt.auditEntriesRedacted}, verified ${receipt.verified}`);
   }
   for (const record of review) console.log(`for review (${record.scope} record, not hers): ${record.content}`);
 

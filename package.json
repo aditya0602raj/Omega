@@ -12,7 +12,7 @@
     "test:python-client": "node sdks/python/omega_client/tests/run-ci.mjs",
     "test:python-fixtures": "node --test scripts/python-fixtures/run-fixtures.test.mjs scripts/python-fixtures/goto-oracle.test.mjs",
     "test:demo-rsi-e": "pnpm --filter @omega/core exec vitest run ../../examples/demos/rsi-e/demo.test.ts",
-    "build": "pnpm -r --sort build",
+    "build": "pnpm -r --sort build && node scripts/link-published-workspace-aliases.mjs",
     "build:computer-use": "sh scripts/build-computer-use.sh",
     "pack:cli": "node scripts/pack-cli.mjs",
     "check:workspace-bins": "node --test scripts/workspace-bins.test.mjs scripts/workspace-bins-built.test.mjs scripts/workspace-bins-stage.test.mjs",

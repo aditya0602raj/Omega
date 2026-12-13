@@ -72,7 +72,19 @@ async function fixture(root) {
   await write(root, "packages/core/src/published-names.ts", names);
   await write(root, "packages/core/dist/published-names.js", names);
   const bundle = "packages/cli/dist-bundle";
-  await write(root, `${bundle}/package.json`, { name: dist.ship.cli, version, type: "module", bin: { omega: "./omega.mjs" }, files: ["omega.mjs", "chunks", "THIRD-PARTY-NOTICES"] });
+  await write(root, `${bundle}/package.json`, { name: dist.ship.cli, version, type: "module", bin: { omega: "./omega.mjs" }, files: ["omega.mjs", "chunks", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"] });
+  for (const rel of [
+    "node_runtime/runtime.mjs",
+    "node_runtime/registry.mjs",
+    "node_runtime/adapters/langgraph-js.js",
+    "node_runtime/adapters/vercel-ai.js",
+    "node_runtime/adapters/mastra.js",
+    "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/_orjson_compat.py",
+    "python-bridge/omega_bridge/adapters/langgraph.py"
+  ]) {
+    await write(root, `${bundle}/${rel}`, "// bridge fixture\n");
+  }
   await write(root, `${bundle}/omega.mjs`, `#!/usr/bin/env node\n// ${RESOLVER_MODULE}\nfunction loadUserModule(u) { return import(u); }\n`);
   const owed = HELD_TEXT_OWED.filter((entry) => entry.package === dist.ship.cli)
     .flatMap((entry) => Array.from({ length: entry.count ?? 1 }, () => `console.log(${JSON.stringify(entry.text)});`));

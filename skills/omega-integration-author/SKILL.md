@@ -14,11 +14,11 @@ Each kind of integration has a kit that grades it against the reference behaviou
 
 | Integration | Kit | From | A recipe that runs it |
 | --- | --- | --- | --- |
-| Model provider | `runOmegaModelProviderConformanceKit`, or the `omega-model-provider-kit` command | `@omega/model-provider-adapter` | [cookbook 11](../../examples/cookbook/11-byo-provider-adapter/README.md) |
-| Memory backend | `runMemoryStoreConformance` | `@omega/memory` | [cookbook 34](../../examples/cookbook/34-portable-memory-and-byo-backend/README.md) |
-| Realtime provider | `runOmegaRealtimeProviderConformanceKit`, or `omega-realtime-provider-kit` | `@omega/realtime-adapter` | [cookbook 67](../../examples/cookbook/67-realtime-room-agent/README.md) |
-| Robotics provider | `runOmegaRoboticsProviderConformanceKit`, or `omega-robotics-provider-kit` | `@omega/robotics-adapter` | [cookbook 68](../../examples/cookbook/68-ros2-robot-safe-conformance/README.md) |
-| Workflow runtime provider | `runOmegaWorkflowRuntimeProviderConformanceKit`, or `omega-workflow-runtime-provider-kit` | `@omega/workflow-runtime-adapter` | none; the package's own tests run it |
+| Model provider | `runOmegaModelProviderConformanceKit`, or the `omega-model-provider-kit` command | `@future-agi/omega-model-provider-adapter` | [cookbook 11](../../examples/cookbook/11-byo-provider-adapter/README.md) |
+| Memory backend | `runMemoryStoreConformance` | `@future-agi/omega-memory` | [cookbook 34](../../examples/cookbook/34-portable-memory-and-byo-backend/README.md) |
+| Realtime provider | `runOmegaRealtimeProviderConformanceKit`, or `omega-realtime-provider-kit` | `@future-agi/omega-realtime-adapter` | [cookbook 67](../../examples/cookbook/67-realtime-room-agent/README.md) |
+| Robotics provider | `runOmegaRoboticsProviderConformanceKit`, or `omega-robotics-provider-kit` | `@future-agi/omega-robotics-adapter` | [cookbook 68](../../examples/cookbook/68-ros2-robot-safe-conformance/README.md) |
+| Workflow runtime provider | `runOmegaWorkflowRuntimeProviderConformanceKit`, or `omega-workflow-runtime-provider-kit` | `@future-agi/omega-workflow-runtime-adapter` | none; the package's own tests run it |
 
 A model provider is certified with a one-time challenge phrase; `live` is your statement that a real model answered, and the kit takes it on trust:
 
@@ -65,11 +65,11 @@ export async function proveBackend(dir, StoreClass = JsonlMemoryStore) {
 
 ## 2. Write the tested example
 
-The page's Minimal example is included from `examples/docs/integrations/<area>/<name>.ts`, and a test beside it runs it with no key and no network. For a vendor CI has no key for, the test replays the vendor's recorded responses through `fetch` with `withReplay` from `@omega/core/testing`, so the real provider code runs. A test that names a recorded fixture under `examples/docs/_fixtures/` imports `withReplay` from `examples/docs/_shared/replay-fetch.ts` instead, which loads fixtures by name. The template:
+The page's Minimal example is included from `examples/docs/integrations/<area>/<name>.ts`, and a test beside it runs it with no key and no network. For a vendor CI has no key for, the test replays the vendor's recorded responses through `fetch` with `withReplay` from `@future-agi/omega-core/testing`, so the real provider code runs. A test that names a recorded fixture under `examples/docs/_fixtures/` imports `withReplay` from `examples/docs/_shared/replay-fetch.ts` instead, which loads fixtures by name. The template:
 
 <!-- include: examples/docs/_templates/integration/anthropic.ts#L4-L25 -->
 ```ts
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({

@@ -112,6 +112,9 @@ export async function startRedisStandIn(auth: { username?: string; password?: st
               reply = added;
               break;
             }
+            case "HGET":
+              reply = peekHash(keys, key).get(more[0]!) ?? null;
+              break;
             case "HGETALL":
               reply = [...peekHash(keys, key)].flat();
               break;
@@ -127,6 +130,24 @@ export async function startRedisStandIn(auth: { username?: string; password?: st
             case "SADD": {
               const target = set(keys, key);
               reply = more.filter((member) => !target.has(member) && Boolean(target.add(member))).length;
+              break;
+            }
+            case "SREM": {
+              const found = keys.get(key);
+              reply = found instanceof Set ? more.filter((member) => found.delete(member)).length : 0;
+              break;
+            }
+            case "DEL": {
+              reply = [key, ...more].filter((k) => keys.delete(k)).length;
+              break;
+            }
+            case "SUNION": {
+              const out = new Set<string>();
+              for (const k of [key, ...more]) {
+                const found = keys.get(k);
+                if (found instanceof Set) for (const m of found) out.add(m);
+              }
+              reply = [...out];
               break;
             }
             case "SMEMBERS": {

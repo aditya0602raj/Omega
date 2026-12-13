@@ -10,6 +10,7 @@ interface RecordNode {
   rid: string;
   rec: string;
   seq: number;
+  bucket?: string;
 }
 
 interface VectorNode {
@@ -23,6 +24,7 @@ export interface FalkorGraph {
   readonly vectors: VectorNode[];
   readonly queries: string[];
   indexed: boolean;
+  bucketIndexed?: boolean;
 }
 
 type Param = string | number | string[];
@@ -55,15 +57,23 @@ function runQuery(graph: FalkorGraph, text: string): RedisReply {
       if (graph.indexed) throw new Error("Attribute 'rid' is already indexed");
       graph.indexed = true;
       return done;
+    case "CREATE INDEX FOR (r:Record) ON (r.bucket)":
+      if (graph.bucketIndexed) throw new Error("Attribute 'bucket' is already indexed");
+      graph.bucketIndexed = true;
+      return done;
     case "MATCH (r:Record) RETURN r.rid, r.seq":
       return rows(["r.rid", "r.seq"], graph.records.map((r) => [r.rid, r.seq]));
+    case "MATCH (r:Record) RETURN r.rid, r.seq, r.bucket":
+      return rows(["r.rid", "r.seq", "r.bucket"], graph.records.map((r) => [r.rid, r.seq, r.bucket ?? null]));
+    case "MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket":
     case "MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq": {
       const node = graph.records.find((r) => r.rid === p.rid);
       if (node) {
         node.rec = String(p.rec);
         node.seq = Number(p.seq);
+        if (p.bucket !== undefined) node.bucket = String(p.bucket);
       } else {
-        graph.records.push({ rid: String(p.rid), rec: String(p.rec), seq: Number(p.seq) });
+        graph.records.push({ rid: String(p.rid), rec: String(p.rec), seq: Number(p.seq), ...(p.bucket !== undefined ? { bucket: String(p.bucket) } : {}) });
       }
       return done;
     }
@@ -75,6 +85,12 @@ function runQuery(graph: FalkorGraph, text: string): RedisReply {
       return done;
     case "MATCH (r:Record) RETURN r.rec ORDER BY r.seq":
       return rows(["r.rec"], [...graph.records].sort((a, b) => a.seq - b.seq).map((r) => [r.rec]));
+    case "MATCH (r:Record {bucket:$bucket}) RETURN r.rec ORDER BY r.seq":
+      return rows(["r.rec"], graph.records.filter((r) => r.bucket === String(p.bucket)).sort((a, b) => a.seq - b.seq).map((r) => [r.rec]));
+    case "MATCH (r:Record) WHERE r.bucket IN $buckets RETURN r.rec ORDER BY r.seq": {
+      const buckets = Array.isArray(p.buckets) ? p.buckets : [];
+      return rows(["r.rec"], graph.records.filter((r) => r.bucket !== undefined && buckets.includes(r.bucket)).sort((a, b) => a.seq - b.seq).map((r) => [r.rec]));
+    }
     case "MATCH (v:Vector {space:$space})-[:VECTOR_OF]->(r:Record) RETURN r.rid":
       return rows(["r.rid"], graph.vectors.filter((v) => v.space === p.space).map((v) => [v.rid]));
     case "MATCH (r:Record {rid:$rid}) MERGE (v:Vector {space:$space})-[:VECTOR_OF]->(r) SET v.vec=$vec": {

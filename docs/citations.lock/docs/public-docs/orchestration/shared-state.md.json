@@ -35,7 +35,7 @@
       "packages/core/src/society-runtime.ts:2972-2977": [{ "text": "const durableResume = durableOptions?.resume === true;", "sha": "a2f520018e14" }],
       "packages/core/src/society-runtime.ts:3794-3823": [{ "text": "if (options.sharedMemory !== false) {", "sha": "f6cbc32e5556" }, { "text": "if (options.sharedMemory !== false) {", "sha": "f6cbc32e5556" }],
       "packages/core/src/society-runtime.ts:4215-4225": [{ "text": "// Recall context from shared memory", "sha": "3c3f78f7b766" }],
-      "packages/core/src/society-runtime.ts:5856-6114": [{ "text": "// --- DURABLE DISPATCH PLANE (on by default) --------------------------------", "sha": "c907d38e0119" }],
+      "packages/core/src/society-runtime.ts:5856-6114": [{ "text": "// --- DURABLE DISPATCH PLANE (on by default) --------------------------------", "sha": "9ed03be77811" }],
       "packages/core/src/society-runtime.ts:5898-5918": [{ "text": "try {", "sha": "96ab7b8aaeca" }],
       "packages/core/src/society-runtime.ts:5929-5935": [{ "text": "/**", "sha": "9dde585cd348" }],
       "packages/core/src/society-runtime.ts:5970-5982": [{ "text": "/** The done item a work item id names, when the queue holds one. */", "sha": "95c364f0006e" }],

@@ -37,16 +37,27 @@ function interruptQuestion(payload: unknown): string | undefined {
  * "Answer it from your code: AgentWorkflowRunner.resume (see Pause inside a tool step)" instead. Every line goes through the
  * display sanitizer.
  */
-export function workflowWaitingLines(record: WorkflowRunRecord, indent: string, runStorePath?: string, cliCanResume = true): string[] {
+export function workflowWaitingLines(
+  record: WorkflowRunRecord,
+  indent: string,
+  runStorePath?: string,
+  cliCanResume = true,
+  missingAgents: readonly string[] = []
+): string[] {
   const store = runStorePath === undefined || runStorePath === DEFAULT_WORKFLOW_RUN_STORE_PATH ? undefined : runStorePath;
   const seen = new Set<string>();
+  const sanitizedMissingAgents = missingAgents.map((name) => workflowApprovalDisplayText(name));
   return workflowWaitStates(record).flatMap((state) => {
     if (typeof state.resumeKey !== "string" || seen.has(state.resumeKey)) return [];
     seen.add(state.resumeKey);
     // An ordinary wait's reason already reads "Waiting for ...", and get prints it in the output: the key alone says what to answer.
     const detail = /:interrupt:\d+$/.test(state.resumeKey) ? interruptQuestion(state.input) : undefined;
     const head = `${indent}Waiting for an answer to ${workflowApprovalDisplayText(state.resumeKey)}`;
-    const answer = cliCanResume ? `${indent}Answer it: ${workflowResumeCommand(String(record.id), state.resumeKey, store)}` : `${indent}${ANSWER_FROM_CODE}`;
+    const answer = !cliCanResume
+      ? `${indent}${ANSWER_FROM_CODE}`
+      : sanitizedMissingAgents.length > 0
+        ? `${indent}Answer it from your code (AgentWorkflowRunner.resume), or pass --spec for ${sanitizedMissingAgents.join(", ")}: ${workflowResumeCommand(String(record.id), state.resumeKey, store)} ${sanitizedMissingAgents.map((name) => `--spec <${name}.agent.json>`).join(" ")}`
+        : `${indent}Answer it: ${workflowResumeCommand(String(record.id), state.resumeKey, store)}`;
     if (detail === undefined) return [head, answer];
     const [first = "", ...rest] = detail.split("\n").map((line) => workflowApprovalDisplayText(line.replace(/\r$/, "")));
     return [`${head}: ${first}`, ...rest.map((line) => `${indent}  ${line}`), answer];

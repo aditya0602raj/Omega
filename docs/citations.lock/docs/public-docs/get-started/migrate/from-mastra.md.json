@@ -39,7 +39,7 @@
       "packages/core/src/society-runtime.ts:4272-4302": [{ "text": "dependencyContext.length > 0 ? `PRIOR SUBTASK HANDOFF:\\n${dependencyContext}` : \"\",", "sha": "63d423730c4d" }],
       "packages/core/src/society-runtime.ts:4450-4476": [{ "text": "let criterionReceipt: SocietyCriterionVerificationReceipt | undefined;", "sha": "152fa3ebfab8" }],
       "packages/core/src/society-runtime.ts:4477-4503": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
-      "packages/core/src/society-runtime.ts:5869-5906": [{ "text": "// The queue file: the caller's, else a file of this run's own under .omega/societies/<societyId>/ (resume reopens", "sha": "9f945062328c" }],
+      "packages/core/src/society-runtime.ts:5869-5906": [{ "text": "// The queue file: the caller's, else a file of this run's own under .omega/societies/<societyId>/ (resume reopens", "sha": "9fb18671ffa9" }],
       "packages/core/src/society-runtime.ts:5975-5981": [{ "text": "/** The done item's recorded artifact, when it is a string whose recorded SHA-256 digest matches it. */", "sha": "4f3d6eb058fd" }],
       "packages/core/src/society-runtime.ts:6070-6083": [{ "text": "// Lease THIS subtask's item, never \"whatever is next\": on a re-run over the same queue, an expired item", "sha": "1871ed33d257" }],
       "packages/core/src/society-runtime.ts:6234-6258": [{ "text": "// DURABLE RESUME (opt-in): a subtask the queue file shows completed by an earlier run of this society,", "sha": "8b0ae215cd9c" }],

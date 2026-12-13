@@ -9629,9 +9629,9 @@ export class OmegaRuntime {
         } catch {
           return;
         }
-        // A store that throws is not the run's failure: the answer already exists. Trace it and go on.
+        // A store that throws is not the run's failure: the answer already exists. Retry transient lock timeouts, then trace.
         try {
-          const saved = await persistAutomaticConversationMemoryRecord({
+          const saved = await persistAutomaticConversationMemoryRecordWithRetry({
             memory: this.memory,
             trace: this.trace,
             traceId,
@@ -13104,4 +13104,20 @@ function preActionRunContext(
     toolResults: [...toolResults],
     ...(hasPriorHistory ? { hasPriorHistory: true } : {})
   };
+}
+
+async function persistAutomaticConversationMemoryRecordWithRetry(
+  input: Parameters<typeof persistAutomaticConversationMemoryRecord>[0]
+): Promise<MemoryRecord | undefined> {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      return await persistAutomaticConversationMemoryRecord(input);
+    } catch (error) {
+      const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+      if (code !== "MEMORY_LOCK_TIMEOUT" || attempt >= 5) throw error;
+      const backoffMs = Math.floor((100 * (attempt + 1)) * (0.5 + Math.random()));
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+    }
+  }
+  return undefined;
 }

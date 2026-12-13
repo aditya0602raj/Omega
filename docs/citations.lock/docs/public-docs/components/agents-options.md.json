@@ -226,7 +226,7 @@
       "packages/core/src/runtime.ts:9341-9348": [{ "text": ".filter((o) => o.toolResult !== undefined && o.toolResult.ok)", "sha": "a9dc966a55eb" }],
       "packages/core/src/runtime.ts:943-963": [{ "text": "providerFinishReason?: string", "sha": "f90b26abd28c" }],
       "packages/core/src/runtime.ts:9545-9558": [{ "text": "continuations: completionContractReceipt.continuations,", "sha": "1a5cb565486a" }, { "text": "continuations: completionContractReceipt.continuations,", "sha": "1a5cb565486a" }],
-      "packages/core/src/runtime.ts:9607-9635": [{ "text": "let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // OME-1346: without a fact writer the index is per session", "sha": "92453b6e2875" }],
+      "packages/core/src/runtime.ts:9607-9635": [{ "text": "let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // OME-1346: without a fact writer the index is per session", "sha": "ce61653bacf1" }],
       "packages/core/src/runtime.ts:9661-9663": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
       "packages/core/src/runtime.ts:9964-9968": [{ "text": "audio: step.audio,", "sha": "6cd3b3e56408" }],
       "packages/core/src/sandbox.ts:2431-2441": [{ "text": "async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {", "sha": "0439194a8558" }],

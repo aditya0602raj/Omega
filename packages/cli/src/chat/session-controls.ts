@@ -310,30 +310,58 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
   return messages;
 }
 
-export async function persistTranscript(store: DurableRunStore, recordId: string, history: readonly Message[]): Promise<void> {
-  // W1-12: persistence follows the LIVE session — a pre-switch record id redirects to it, so a
+export interface TranscriptPersistResult {
+  readonly saved: boolean;
+  readonly warning?: string;
+}
+
+function isTransientTranscriptStoreError(error: unknown): boolean {
+  if (error && typeof error === "object") {
+    const code = Object.getOwnPropertyDescriptor(error, "code")?.value;
+    if (code === "MEMORY_LOCK_TIMEOUT" || code === "ELOCKED" || code === "EBUSY" || code === "EAGAIN") {
+      return true;
+    }
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /lock.*time.*out|timed out.*lock|session store.*lock|busy/i.test(message);
+}
+
+export async function persistTranscript(store: DurableRunStore, recordId: string, history: readonly Message[]): Promise<TranscriptPersistResult> {
+  // Persistence follows the LIVE session — a pre-switch record id redirects to it, so a
   // call site still holding the startup record keeps writing to the record `/resume`/`/fork`
   // switched to ("new turns save there" stays true without re-threading every seam).
-  await persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history);
+  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history);
 }
 
 /**
  * Write `history` to EXACTLY `recordId` — no live-session redirect at write time.
- *
- * For a checkpoint captured now and written later (the TUI's post-turn lane writes after the
- * settle frame): resolve the target with `resolveLiveChatSessionRecordId` when the snapshot is
- * taken, then write here. Resolving at write time instead would follow a `/resume` or `/fork` made
- * in between and put the previous conversation over the session the user just switched to.
+ * Retries transient lock/contention failures with jittered backoff and reports any final failure
+ * via `{ saved: false, warning }` so callers never silently drop a session transcript copy.
  */
-export async function persistTranscriptToRecord(store: DurableRunStore, recordId: string, history: readonly Message[]): Promise<void> {
+export async function persistTranscriptToRecord(store: DurableRunStore, recordId: string, history: readonly Message[]): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
-  try {
-    await store.update(recordId, {
-      metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue }
-    });
-  } catch {
-    // Durability is best-effort per turn; a completed turn should not be failed by a checkpoint write.
+  const maxAttempts = 5;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      await store.update(recordId, {
+        metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue }
+      });
+      return { saved: true };
+    } catch (error) {
+      if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
+        const backoffMs = Math.floor((60 * (attempt + 1)) * (0.5 + Math.random()));
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+        continue;
+      }
+      return {
+        saved: false,
+        warning: isTransientTranscriptStoreError(error)
+          ? "not saved to session transcript: the session store is busy"
+          : "not saved to session transcript: failed to persist session copy"
+      };
+    }
   }
+  return { saved: false, warning: "not saved to session transcript: the session store is busy" };
 }
 
 export function restoreBackgroundArtifacts(record: DurableRunRecord): ChatSessionBackgroundArtifact[] {

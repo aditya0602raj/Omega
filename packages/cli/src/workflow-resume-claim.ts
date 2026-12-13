@@ -14,6 +14,8 @@ import {
   saveClaimedWorkflowRun,
   workflowRunApprovalRequests,
   workflowRunClaimId,
+  type AgentSpec,
+  type AgentWorkflow,
   type JsonObject,
   type WorkflowApprovalRequest,
   type JsonValue,
@@ -242,6 +244,115 @@ export function unavailableTools(record: WorkflowRunRecord, tools: ToolRegistry)
     if (named !== undefined && tools.get(named) === undefined) names.add(named);
   }
   return [...names];
+}
+
+function ownRecordField(obj: object, key: string): unknown {
+  return Object.hasOwn(obj, key) ? Object.getOwnPropertyDescriptor(obj, key)?.value : undefined;
+}
+
+function reachableNodeIds(workflow: AgentWorkflow, roots: readonly string[]): Set<string> {
+  const adj = new Map<string, string[]>();
+  for (const edge of workflow.edges) {
+    let list = adj.get(edge.source);
+    if (list === undefined) {
+      list = [];
+      adj.set(edge.source, list);
+    }
+    list.push(edge.target);
+  }
+  const visited = new Set<string>();
+  const queue = [...roots];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const next of adj.get(current) ?? []) {
+      if (!visited.has(next)) queue.push(next);
+    }
+  }
+  return visited;
+}
+
+function collectRequiredAgentIds(workflow: AgentWorkflow, candidateIds: ReadonlySet<string> | undefined, out: Set<string>): void {
+  for (const node of workflow.nodes) {
+    if (candidateIds !== undefined && !candidateIds.has(node.id)) continue;
+    const config = node.config !== undefined && typeof node.config === "object" && node.config !== null ? node.config : undefined;
+    if (node.kind === "agent") {
+      const inline = config !== undefined ? ownRecordField(config, "agent") : undefined;
+      if (inline !== undefined) continue;
+      const agentId = config !== undefined ? ownRecordField(config, "agentId") : undefined;
+      if (typeof agentId === "string" && agentId.trim() !== "") {
+        out.add(agentId.trim());
+      } else {
+        out.add(`(node ${node.id})`);
+      }
+      continue;
+    }
+    if ((node.kind === "workflow" || node.kind === "map") && config !== undefined) {
+      const child = ownRecordField(config, "workflow");
+      if (child !== undefined && typeof child === "object" && child !== null && Array.isArray(ownRecordField(child, "nodes"))) {
+        collectRequiredAgentIds(child as AgentWorkflow, undefined, out);
+      }
+    }
+  }
+}
+
+/**
+ * The agent ids a stored run's remaining (not-yet-completed) agent steps require that `agents` does not include.
+ * Checked before claiming a resume so a missing `--spec` refuses cleanly and leaves the run waiting.
+ */
+export function unavailableAgents(
+  record: WorkflowRunRecord,
+  agents: readonly AgentSpec[],
+  checkpoint: WorkflowRunRecord["run"]["checkpoints"][number] | undefined = record.run.checkpoints.at(-1)
+): string[] {
+  const roots = checkpoint !== undefined && checkpoint.nextNodeIds.length > 0
+    ? checkpoint.nextNodeIds
+    : checkpoint !== undefined && checkpoint.scheduledNodeIds.length > 0
+      ? checkpoint.scheduledNodeIds
+      : undefined;
+  let candidateIds: Set<string> | undefined;
+  if (roots !== undefined) {
+    candidateIds = reachableNodeIds(record.workflow, roots);
+  } else {
+    const maxStep = checkpoint?.superstep ?? Number.POSITIVE_INFINITY;
+    const succeeded = new Set(
+      record.run.steps.filter((step) => step.status === "succeeded" && step.superstep <= maxStep).map((step) => step.nodeId)
+    );
+    candidateIds = new Set(record.workflow.nodes.map((node) => node.id).filter((id) => !succeeded.has(id)));
+  }
+  const required = new Set<string>();
+  collectRequiredAgentIds(record.workflow, candidateIds, required);
+  if (required.size === 0) return [];
+  const available = new Set(agents.map((agent) => agent.id));
+  const missing: string[] = [];
+  for (const id of required) {
+    if (id.startsWith("(node ")) {
+      if (available.size !== 1) missing.push(id);
+    } else if (!available.has(id)) {
+      missing.push(id);
+    }
+  }
+  return missing;
+}
+
+/**
+ * Refuse a CLI resume whose remaining workflow steps reference agents that were not supplied via `--spec`.
+ * Runs before claiming the waiting run so the run stays `waiting` instead of failing irreversibly.
+ */
+export function refuseUnavailableAgents(
+  record: WorkflowRunRecord,
+  agents: readonly AgentSpec[],
+  checkpoint: WorkflowRunRecord["run"]["checkpoints"][number] | undefined = record.run.checkpoints.at(-1)
+): void {
+  const names = unavailableAgents(record, agents, checkpoint);
+  if (names.length === 0) return;
+  const list = names.map((name) => workflowApprovalDisplayText(name));
+  throw new Error(
+    `Agent ${list.join(", ")} ${list.length === 1 ? "is" : "are"} not loaded for the CLI resume. ` +
+    `Pass --spec <agent.json> for each required agent, or resume from your code with AgentWorkflowRunner.resume. ` +
+    `Run ${workflowApprovalDisplayText(record.id)} is still waiting.`
+  );
 }
 
 /**

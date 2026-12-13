@@ -3,7 +3,7 @@
 
 Demonstrates: [Erasure and retention](../../../docs/public-docs/memory/erasure-and-retention.md) · [Erase a user's data](../../../docs/public-docs/how-to/memory/erase-a-users-data.md) · [Memory CLI: erase a record](../../../docs/public-docs/memory/cli.md#erase-a-record) · [Memory in agents](../../../docs/public-docs/memory/in-agents.md)
 
-A shop assistant remembers what customers tell it. When a customer, Alice, asks to be forgotten, you erase every memory record she owns and keep proof of it:
+A shop assistant remembers what customers tell it. When a customer, Alice, asks to be forgotten, you erase every memory record and working-memory block she owns and keep proof of it:
 
 - each erasure returns a receipt with a keyed digest of what was removed, and the receipts go into an erasure log that holds none of her data;
 - a support note that names her, but is not hers, goes to a person for review and is then erased from the command line;
@@ -45,7 +45,7 @@ after: I don't have a phone number on file for you.
 phone number in .omega/memory.json: false; in backup.json: true
 ```
 
-`.omega/memory.json` is sealed at rest by default with AES-256-GCM. The 32-byte data key comes from `OMEGA_MEMORY_FILE_KEY` when it is set, else from the keyfile beside the store, `.omega/memory.json.key` (one base64 line, created on the first write). The recipe therefore checks the store through its API (records, operation log, links), not by searching the file. `backup.json` is a plain export, which is why it still holds her data.
+`.omega/memory.json` is AES-256-GCM encrypted at rest using `OMEGA_MEMORY_FILE_KEY` or `.omega/memory.json.key`, so the recipe checks it via store APIs (records, working-memory blocks, operation log, links). `backup.json` is a plain export and still holds her data.
 
 Everything happens in a temporary directory that is deleted when the process exits. The command-line step runs the repository's built CLI in that directory, with a temporary `HOME`.
 <!-- tab: Your provider -->
@@ -61,7 +61,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/30
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/30-gdpr-erasure/index.mjs
 ```
 
-The live run makes two model calls, one before and one after the erasure, and refuses a third. The live model writes its own replies. The erasure lines are the same as in the keyless run, because nothing after the first reply depends on the model.
+Live mode caps calls at six so `update_working_memory` fits before the post-erasure check; owned working-memory blocks are erased with her records.
 <!-- /tabs -->
 
 ## How it works
@@ -75,7 +75,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAgent } from "@omega/core";
-import { FileMemoryStore, createMemoryRecord, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory } from "@omega/memory";
+import { FileMemoryStore, createMemoryRecord, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory, verifiablyEraseMemoryBlock } from "@omega/memory";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted } from "@omega/core/testing";
 ```
@@ -95,10 +95,10 @@ export const ASSISTANT = {
   memory: { enabled: true, scopes: ["session", "user"], writeUserMessages: true, topK: 5 }
 };
 
-/** Everything the store holds for `dir` (records, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
+/** Everything the store holds for `dir` (records, blocks, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
 export async function storeText(dir) {
   const store = openStore(dir);
-  return JSON.stringify({ records: await store.list(), operations: await store.listOperations(), links: await store.listLinks() });
+  return JSON.stringify({ records: await store.list(), blocks: await store.listBlocks(), operations: await store.listOperations(), links: await store.listLinks() });
 }
 
 export function openStore(dir) {
@@ -113,7 +113,7 @@ function answerFromMemory(request) {
 
 export function createModel() {
   const turns = ["Noted. I will text you when order 5521 ships.", answerFromMemory];
-  return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 2 });
+  return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 6 });
 }
 
 export async function chat(store, model, input, { userId = "alice", sessionId = "chat-1" } = {}) {
@@ -154,20 +154,22 @@ Alice owns three records: her chat message and two profile notes, joined by a `c
 
 ### 3. Find her data
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L77-L85 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L77-L87 -->
 ```js
-// 3. Find her data. `list()` with no scope or identity is an admin read across every tenant, which is what an
-//    erasure needs. Records she owns are erased. A record owned by someone else that names her is
-//    returned for review: deleting it would also delete other people's information.
+// 3. Find her data. `list()` and `listBlocks()` with no scope or identity are admin reads across every tenant,
+//    which is what an erasure needs. Records and working-memory blocks she owns are erased. A record owned by
+//    someone else that names her is returned for review: deleting it would also delete other people's information.
 export async function findSubjectData(store, { ownerId, names }) {
   const records = await store.list();
   const owned = records.filter((record) => record.ownerId === ownerId);
   const review = records.filter((record) => record.ownerId !== ownerId && names.some((name) => record.content.includes(name)));
-  return { owned, review };
+  const allBlocks = typeof store.listBlocks === "function" ? await store.listBlocks() : [];
+  const blocks = allBlocks.filter((block) => block.ownerId === ownerId);
+  return { owned, blocks, review };
 }
 ```
 
-`list()` with no scope and no identity returns every record of every tenant, with no tenant rule. That is wrong for a screen a tenant sees, and right for an erasure job, which must see everything.
+Unscoped `list()` and `listBlocks()` return every tenant's records and working-memory blocks — right for an erasure job, wrong for tenant views. Because a live model can store customer details via `update_working_memory`, finding owned blocks by `ownerId` is required alongside records.
 
 Records whose `ownerId` is hers are erased. A record owned by someone else that contains her name is only reported. The support note also records a bug report, so whether to delete, edit or keep it is a decision for a person. Matching by name is a floor, not a guarantee: it misses a nickname, an email address written elsewhere, or a misspelling.
 
@@ -179,12 +181,13 @@ Records whose `ownerId` is hers are erased. A record owned by someone else that 
 
 ### 4. Erase and keep receipts
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L87-L101 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L89-L113 -->
 ```js
 // 4. Erase and keep receipts. A receipt holds a keyed digest of the content, not the content, so the
 //    log proves what was erased without keeping it. Check `found`: a wrong id also reads verified.
+//    Working-memory blocks live separately from records and are erased with `verifiablyEraseMemoryBlock`.
 export async function eraseSubject(store, request, { logFile }) {
-  const { owned, review } = await findSubjectData(store, request);
+  const { owned, blocks, review } = await findSubjectData(store, request);
   const receipts = [];
   for (const record of owned) {
     const receipt = await verifiablyDeleteMemory(store, record.id, { reason: request.reason, requestedBy: request.requestedBy });
@@ -194,7 +197,16 @@ export async function eraseSubject(store, request, { logFile }) {
     appendFileSync(logFile, `${JSON.stringify(memoryDeletionReceiptToJson(receipt))}\n`);
     receipts.push(receipt);
   }
-  return { receipts, review };
+  const blockReceipts = [];
+  for (const block of blocks) {
+    const receipt = await verifiablyEraseMemoryBlock(store, block.id, { reason: request.reason, requestedBy: request.requestedBy });
+    if (!receipt.found || !receipt.verified || receipt.auditContentResidual) {
+      throw new Error(`Erasure of block ${block.id} is incomplete: ${JSON.stringify(receipt)}`);
+    }
+    appendFileSync(logFile, `${JSON.stringify(receipt)}\n`);
+    blockReceipts.push(receipt);
+  }
+  return { receipts, blockReceipts, review };
 }
 ```
 
@@ -220,7 +232,7 @@ A holder of the data key can check `contentSha256` against a candidate text: der
 
 Check `found`, not only `verified`. For an id that does not exist, the receipt reads `found: false`; it can still read `verified: true` if the record and its links are absent, with no retained or unverifiable audit content and no reported physical residue.
 
-The file store here supports operation-log scrubbing. A store without `redactMemoryOperations` never reads `verified: true`, and a tenant view over this file store does not verify an id it may not delete. The function `eraseSubject` refuses a receipt that is not found, not verified, or reports content left in the log, so a mistake stops the job instead of being logged as done.
+Stores without `redactMemoryOperations` never return `verified: true`, and tenant views will not verify ids they cannot delete. Owned blocks are erased via `verifiablyEraseMemoryBlock(store, block.id, options)` (removing the block, scrubbing its audit log, and re-verifying). `eraseSubject` rejects any unverified or residual receipt.
 
 <details><summary>Source</summary>
 
@@ -236,7 +248,7 @@ With the file cipher on, the file store keeps keyed digests. The rewrite resolve
 
 ### 5. Review, then erase from the command line
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L103-L116 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L115-L128 -->
 ```js
 // 5. A person reviews the support note and erases it from the command line. The CLI opens the same
 //    .omega/memory.json in its working directory and prints the receipt as JSON.
@@ -285,12 +297,14 @@ The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:
 - the support note is left for review, and the CLI then erases it with a matching keyed digest;
 - after the erasure the model is shown no memory about her, and `backup.json` still holds her phone number and email;
 - a wrong id reads `found: false` and `verified: true` from the SDK and the CLI, and `eraseSubject` refuses it;
-- a plain `delete(id)`, `redactAuditContent: false` and `cascadeLinks: false` each leave something behind, and the receipts of the last two say so.
+- a plain `delete(id)`, `redactAuditContent: false` and `cascadeLinks: false` each leave something behind, and the receipts of the last two say so;
+- a working-memory block written via `update_working_memory` is verifiably erased by `eraseSubject`, leaving no block, phone number, or recall.
 
 ## Limits
 
 > [!WARNING]
 > **Limits.**
+> - Memory blocks (including `update_working_memory` blocks) are stored separately from records; erase them too with `verifiablyEraseMemoryBlock` or `omega memory erase --user <id> --blocks`.
 > - Backups, exports and snapshots taken before an erasure still hold the data, and restoring one brings it back ([known issue](../../../docs/public-docs/help/known-issues.md#erasure-stops-at-the-store)).
 > - Erasure covers the memory store only. Trace sinks record each recall's query, which is the user's own words. Your logs, stored `result.messages`, a separate learning store and anything sent to a model provider are outside it too.
 > - `verified` covers the record, its links, audit residue and reported physical residue. Content left in the operation log produces both `auditContentResidual: true` and `verified: false`. Check all three of `found`, `verified` and `auditContentResidual`.

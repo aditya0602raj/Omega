@@ -84,7 +84,7 @@ describe("turn checkpoint", () => {
     });
 
     // The stored note comes back too, so the chat's masked-write line can read what the store's write gate masked.
-    expect(result).toEqual({ memoryRecorded: true, memorySkipped: false, record: (await memory.list("workspace"))[0] });
+    expect(result).toEqual({ memoryRecorded: true, memorySkipped: false, record: (await memory.list("workspace"))[0], sessionRecorded: true });
     expect(history).toEqual([
       { role: "user", content: "prompt seen by transcript" },
       { role: "assistant", content: "assistant answer" }
@@ -128,7 +128,7 @@ describe("turn checkpoint", () => {
       correction: { convention: "always use terse summaries" }
     });
 
-    expect(result).toEqual({ memoryRecorded: false, memorySkipped: true });
+    expect(result).toMatchObject({ memoryRecorded: false, memorySkipped: true, sessionRecorded: true });
     expect(await memory.list("workspace")).toEqual([]);
     await expectLoadedTranscript(store, "session-correction", history);
   });
@@ -151,7 +151,7 @@ describe("turn checkpoint", () => {
       assistantContent: "done"
     });
 
-    expect(result).toEqual({ memoryRecorded: false, memorySkipped: false });
+    expect(result).toEqual({ memoryRecorded: false, memorySkipped: false, memoryWarning: "not saved to project memory: write failed", sessionRecorded: true });
     await expectLoadedTranscript(store, "session-memory-failure", history);
   });
 });

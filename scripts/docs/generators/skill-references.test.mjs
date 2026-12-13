@@ -66,10 +66,10 @@ test("sdk-exports.md marks the names that need a hosted server and sends the bar
     },
     { exports: { HostedThing: "hosted" } }
   );
-  assert.match(page, /\| `HostedThing` \| class \| `@omega\/sdk` \| hosted server \| No doc comment yet\. \|/);
+  assert.match(page, /\| `HostedThing` \| class \| `@future-agi\/omega-sdk` \| hosted server \| No doc comment yet\. \|/);
   // The internal product name is never what a reader sees.
   assert.doesNotMatch(page, /omega-e{2}/);
-  assert.match(page, /\| `runAgent` \| function \| `@omega\/core` \|  \| Run one agent\. \|/);
+  assert.match(page, /\| `runAgent` \| function \| `@future-agi\/omega-core` \|  \| Run one agent\. \|/);
   assert.match(page, /`harness\.defineSociety\(\.\.\.\)`/);
   assert.equal(HANDLE_METHODS.size, 4);
 });
@@ -87,14 +87,14 @@ test("sdk-exports.md has no Needs column and no badge note when no name needs a 
     assert.doesNotMatch(page, /hosted server/);
     assert.doesNotMatch(page, /\| Needs \|/);
     assert.match(page, /^\| Name \| Kind \| Defined in \| Summary \|$/m);
-    assert.match(page, /^\| `runAgent` \| function \| `@omega\/core` \| Run one agent\. \|$/m);
+    assert.match(page, /^\| `runAgent` \| function \| `@future-agi\/omega-core` \| Run one agent\. \|$/m);
     assert.match(page, /^\| Import path \| Summary \|$/m);
-    assert.match(page, /^\| `@omega\/sdk\/testing` \| Fixtures\. \|$/m);
+    assert.match(page, /^\| `@future-agi\/omega-sdk\/testing` \| Fixtures\. \|$/m);
   }
   // One badged subpath is enough to bring the column and the note back.
   const badged = sdkExportsPage(exportsJson, { exports: {}, subpaths: { "./testing": "hosted" } });
-  assert.match(badged, /^\| `@omega\/sdk\/testing` \| hosted server \| Fixtures\. \|$/m);
-  assert.match(badged, /^\| `runAgent` \| function \| `@omega\/core` \|  \| Run one agent\. \|$/m);
+  assert.match(badged, /^\| `@future-agi\/omega-sdk\/testing` \| hosted server \| Fixtures\. \|$/m);
+  assert.match(badged, /^\| `runAgent` \| function \| `@future-agi\/omega-core` \|  \| Run one agent\. \|$/m);
   assert.match(badged, /^A name marked "hosted server" talks to a hosted Omega server/m);
 });
 

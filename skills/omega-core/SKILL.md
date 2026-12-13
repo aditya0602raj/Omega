@@ -1,18 +1,18 @@
 ---
 name: omega-core
-description: Build, run and test agents with Omega, the TypeScript agent framework in this repository (@omega/sdk, @omega/core and the omega CLI). Use it when writing or changing code that imports @omega/sdk or @omega/core, or when choosing how to run an agent (runAgent, createOmega, omega run, a governed agent process). Also use it to switch model providers with vendor:model strings, or to test an agent with no API key.
+description: Build, run and test agents with Omega, the TypeScript agent framework (@future-agi/omega-sdk, @future-agi/omega-core, @future-agi/omega CLI; workspace names @omega/sdk and @omega/core inside a monorepo checkout). Use it when writing or changing code that imports @future-agi/omega-sdk, @future-agi/omega-core, @future-agi/omega-*, @omega/sdk, or @omega/core, or when choosing how to run an agent (runAgent, createOmega, omega run, a governed agent process). Also use it to switch model providers with vendor:model strings, or to test an agent with no API key.
 license: Apache-2.0
 ---
 
 # Omega core
 
-Omega is pre-release. Its packages are not on npm: they build from a clone of the repository, and your training data probably knows little or nothing about them. Read the local docs before you write Omega code, and trust them over memory.
+Omega's published npm packages live under the `@future-agi` scope (`@future-agi/omega` CLI, `@future-agi/omega-sdk`, `@future-agi/omega-core`, `@future-agi/omega-memory`, and `@future-agi/omega-*`). Do NOT install `@omega/*` from public npm: the `@omega` npm scope belongs to an unrelated third party and Omega's CLI refuses to load it. Read the local docs before you write Omega code, and trust them over memory.
 
 ## Read in this order
 
 1. The local docs server, `omega-docs`, when your client has it: its `search_docs`, `get_page` and `get_options` tools answer from the docs of this checkout's commit. [Use these docs from a coding agent](../../docs/public-docs/get-started/coding-agents.md) shows how to add it.
 2. The agent rules: [`docs/public-docs/_agents/rules.md`](../../docs/public-docs/_agents/rules.md). One line per rule, each with the page and the tested file that prove it. The built site copies them into `OMEGA-RULES.md` with the most-used signatures.
-3. This skill, then its references: [SDK exports](references/sdk-exports.md), [model prefixes and keys](references/providers.md), and the option types of [`@omega/core`](references/options-core.md) and [`@omega/memory`](references/options-memory.md). For multi-agent errors see [Mixture troubleshooting](../../docs/public-docs/orchestration/mixture-of-agents.md#troubleshooting) (quorum, timeout, incomplete answers and abort) and [Swarm router troubleshooting](../../docs/public-docs/orchestration/swarm-router.md#troubleshooting) (`onFallback`, strategy failures and abort).
+3. This skill, then its references: [SDK exports](references/sdk-exports.md), [model prefixes and keys](references/providers.md), and the option types of [`@future-agi/omega-core`](references/options-core.md) and [`@future-agi/omega-memory`](references/options-memory.md). For multi-agent errors see [Mixture troubleshooting](../../docs/public-docs/orchestration/mixture-of-agents.md#troubleshooting) (quorum, timeout, incomplete answers and abort) and [Swarm router troubleshooting](../../docs/public-docs/orchestration/swarm-router.md#troubleshooting) (`onFallback`, strategy failures and abort).
 4. The docs pages. To read them as an agent would, build the site; every page gets a `.md` twin next to its HTML, and the build writes `llms.txt` (an index) and `llms-full.txt` (every twin in sidebar order):
 
 <!-- verified-by: docs/public-docs/site/tests/discovery.test.mjs -->
@@ -25,9 +25,9 @@ node docs/public-docs/site/build.mjs --out .omega/docs-site
 
 ## Set up
 
-Build the checkout once: `pnpm install && pnpm build` at the repository root ([Installation](../../docs/public-docs/get-started/installation.md) has the Node requirement). In these docs `omega` means `node packages/cli/dist/index.js`, run from the repository root ([Check your setup](../../docs/public-docs/get-started/installation.md)).
+In a user project, install the published packages from npm: `npm install @future-agi/omega-sdk` (or `@future-agi/omega-core` / `@future-agi/omega-memory`) and `npm install -g @future-agi/omega` for the CLI ([Installation](../../docs/public-docs/get-started/installation.md) has the Node requirement). Never install `@omega/*` from npm — that scope belongs to an unrelated third party.
 
-The examples below import `@omega/sdk`, the public package name. Until the packages are published, `@omega/sdk` does not resolve by name in the checkout. In a file inside the checkout, import the same names from `@omega/core`, which does resolve there, or import `<checkout>/packages/sdk/dist/index.js` by path ([Your own agent file](../../docs/public-docs/get-started/installation.md)).
+Inside a source checkout of this repository, build once with `pnpm install && pnpm build` at the repository root. After building, both the published `@future-agi/omega-*` names and the internal checkout-only workspace names (`@omega/*`) resolve in Node; `omega` runs from `node packages/cli/dist/index.js` ([Check your setup](../../docs/public-docs/get-started/installation.md)).
 
 ## Pick one way to run an agent
 
@@ -46,7 +46,7 @@ A tool is a name, a description the model reads, an input schema and the code th
 
 <!-- include: examples/docs/skills/omega-core/run-agent.ts#L3-L19 -->
 ```ts
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({
@@ -73,8 +73,8 @@ The runtime checks every tool call against `inputSchema` before `execute` runs. 
 
 <!-- include: examples/docs/skills/omega-core/create-omega.ts#L3-L31 -->
 ```ts
-import { createProviderFromModel } from "@omega/core";
-import { agent, createOmega } from "@omega/sdk";
+import { createProviderFromModel } from "@future-agi/omega-core";
+import { agent, createOmega } from "@future-agi/omega-sdk";
 
 export async function main() {
   const assistant = agent({
@@ -124,7 +124,7 @@ See [cookbook 03](../../examples/cookbook/03-cli-spec-agent/README.md) for the s
 
 <!-- include: examples/docs/skills/omega-core/agent-process.ts#L3-L29 -->
 ```ts
-import { defineHarness, runAgent } from "@omega/sdk";
+import { defineHarness, runAgent } from "@future-agi/omega-sdk";
 
 export async function main() {
   const harness = await defineHarness({ name: "report-desk" }).start();
@@ -186,12 +186,12 @@ export async function main() {
 
 ## Test with no API key
 
-`scriptedModel` from `@omega/core/testing` plays the model. It answers each call from a list of turns and records a snapshot of what the runtime sent, so a test runs the real tool loop and asserts on what the model was shown. Import it; do not write your own:
+`scriptedModel` from `@future-agi/omega-core/testing` plays the model. It answers each call from a list of turns and records a snapshot of what the runtime sent, so a test runs the real tool loop and asserts on what the model was shown. Import it; do not write your own:
 
 <!-- include: examples/docs/skills/omega-core/keyless.ts#L3-L26 -->
 ```ts
-import { scriptedModel } from "@omega/core/testing";
-import { runAgent, tool } from "@omega/sdk";
+import { scriptedModel } from "@future-agi/omega-core/testing";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({
@@ -218,7 +218,7 @@ export async function main() {
 
 - Assert on behaviour: which tools ran, what they returned, what the model saw. A test that only checks for exit 0 proves nothing.
 - For the CLI, use the built-in `echo` model.
-- To test real provider code with no network, replay recorded vendor responses through `fetch` with `withReplay` and `replyExchange` from `@omega/core/testing`. `liveOrScripted` switches a test to a real model when `OMEGA_LIVE_MODEL` is set. Every helper: [Testing API](../../docs/public-docs/reference/core/testing.md).
+- To test real provider code with no network, replay recorded vendor responses through `fetch` with `withReplay` and `replyExchange` from `@future-agi/omega-core/testing`. `liveOrScripted` switches a test to a real model when `OMEGA_LIVE_MODEL` is set. Every helper: [Testing API](../../docs/public-docs/reference/core/testing.md).
 - [Testing agents without a key](../../docs/public-docs/production/testing.md) lists every stand-in the recipes use.
 
 ## Before you finish

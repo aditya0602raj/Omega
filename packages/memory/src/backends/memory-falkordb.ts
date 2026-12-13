@@ -1,3 +1,4 @@
+import { queryTenantBuckets, recordTenantBucket } from "./tenant-buckets.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
   createMemoryRecord,
@@ -206,11 +207,16 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
       // An index on the id makes every by-id statement a lookup rather than a label scan. FalkorDB
       // has no `IF NOT EXISTS` for indices and errors on a duplicate, so the second open swallows
       // exactly that error and nothing else.
-      try {
-        await store.query("CREATE INDEX FOR (r:Record) ON (r.rid)");
-      } catch (error) {
-        if (!/already indexed/i.test(error instanceof Error ? error.message : String(error))) {
-          throw error;
+      for (const ddl of [
+        "CREATE INDEX FOR (r:Record) ON (r.rid)",
+        "CREATE INDEX FOR (r:Record) ON (r.bucket)"
+      ]) {
+        try {
+          await store.query(ddl);
+        } catch (error) {
+          if (!/already indexed/i.test(error instanceof Error ? error.message : String(error))) {
+            throw error;
+          }
         }
       }
       await store.learnSequence();
@@ -251,14 +257,44 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
   }
 
   private async learnSequence(): Promise<void> {
-    const rows = await this.query("MATCH (r:Record) RETURN r.rid, r.seq");
+    const rows = await this.query("MATCH (r:Record) RETURN r.rid, r.seq, r.bucket");
     this.guardTruncation(rows, "the sequence load");
-    for (const [rid, seq] of rows) {
-      if (typeof rid !== "string" || typeof seq !== "number" || !Number.isFinite(seq)) {
-        continue;
+    const missingRids = new Set<string>();
+    for (const [rid, seq, bucket] of rows) {
+      if (typeof rid !== "string") continue;
+      const decodedRid = falkorDecode(rid);
+      if (typeof seq === "number" && Number.isFinite(seq)) {
+        this.seqById.set(decodedRid, seq);
+        this.nextSeq = Math.max(this.nextSeq, seq + 1);
       }
-      this.seqById.set(falkorDecode(rid), seq);
-      this.nextSeq = Math.max(this.nextSeq, seq + 1);
+      if (typeof bucket !== "string" || bucket.length === 0) {
+        missingRids.add(decodedRid);
+      }
+    }
+    if (missingRids.size > 0) {
+      await this.backfillTenantBuckets(missingRids);
+    }
+  }
+
+  /** Migrate pre-bucket graph nodes on open so upgraded stores retain full search recall without extra queries on empty/migrated stores. */
+  private async backfillTenantBuckets(missingRids: ReadonlySet<string>): Promise<void> {
+    const allRows = await this.query("MATCH (r:Record) RETURN r.rec ORDER BY r.seq");
+    this.guardTruncation(allRows, "the tenant bucket backfill load");
+    for (const [encoded] of allRows) {
+      if (typeof encoded !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(falkorDecode(encoded)); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      if (!missingRids.has(record.id)) continue;
+      const seq = this.seqById.get(record.id) ?? this.nextSeq++;
+      this.seqById.set(record.id, seq);
+      await this.query("MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket", {
+        rid: record.id,
+        rec: JSON.stringify(record),
+        seq,
+        bucket: recordTenantBucket(record as MemoryRecord)
+      });
     }
   }
 
@@ -292,10 +328,11 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
     // A replaced record keeps its seq; a new one is next — same rule as every sibling driver.
     const seq = this.seqById.get(record.id) ?? this.nextSeq++;
     this.seqById.set(record.id, seq);
-    await this.query("MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq", {
+    await this.query("MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket", {
       rid: record.id,
       rec: JSON.stringify(record),
-      seq
+      seq,
+      bucket: recordTenantBucket(record)
     });
     return record;
   }
@@ -322,7 +359,7 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
   /** The identical retrieval law, over records that happen to live in FalkorDB — the same body as
    * every sibling driver, which is the seam's whole claim. */
   async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {
-    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAll(); // multi-tenant: the query is checked first
+    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAdmissible(query); // multi-tenant: the query is checked first
     const admitted = admittedMemoryRecords(records, query);
     const embedding = await resolveMemoryVectorSearchOptions(this, query, admitted, this.embeddingWeight);
     const plan = resolveMemoryRetrievalPlan(query);
@@ -337,8 +374,28 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
       lexical,
       embedder: this.embedder,
       gistCache: this.gistCache,
-      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAll()
+      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAdmissible(query)
     });
+  }
+
+  private async loadAdmissible(query: MemoryQuery): Promise<MemoryRecord[]> {
+    admittedMemoryRecords([], query);
+    const buckets = queryTenantBuckets(query);
+    if (buckets.length === 0) return [];
+    const rows = buckets.length === 1
+      ? await this.query("MATCH (r:Record {bucket:$bucket}) RETURN r.rec ORDER BY r.seq", { bucket: buckets[0]! })
+      : await this.query("MATCH (r:Record) WHERE r.bucket IN $buckets RETURN r.rec ORDER BY r.seq", { buckets });
+    this.guardTruncation(rows, "the scoped record load");
+    const out: MemoryRecord[] = [];
+    for (const [encoded] of rows) {
+      if (typeof encoded !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(falkorDecode(encoded)); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      out.push(record as MemoryRecord);
+    }
+    return out;
   }
 
   /** The insertion order is the DATABASE's — `ORDER BY r.seq`, with a never-sequenced record

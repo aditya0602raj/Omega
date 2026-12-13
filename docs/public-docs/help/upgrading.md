@@ -311,7 +311,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:610-614`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-280`); the read-only restore (`packages/core/src/sandbox.ts:6783-6828`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:610-614`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-280`); the read-only restore (`packages/core/src/sandbox.ts:6916-6961`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
 
 </details>
 
@@ -361,7 +361,7 @@ The override changes only the tools you hold, such as those `importMcpTools` and
 
 <details><summary>Source</summary>
 
-The defaults and how each hint is read: `packages/core/src/mcp.ts:4825-4855`. The annotations made from them: `packages/core/src/mcp.ts:4071-4114`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4116-4145`.
+The defaults and how each hint is read: `packages/core/src/mcp.ts:4952-4982`. The annotations made from them: `packages/core/src/mcp.ts:4198-4241`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4243-4272`.
 
 </details>
 
@@ -387,7 +387,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:4857-4880`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:110-155`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:4984-5007`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:110-155`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 

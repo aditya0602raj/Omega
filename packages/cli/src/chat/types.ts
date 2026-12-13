@@ -264,6 +264,10 @@ export interface ChatTurnRecord {
   readonly verifyGate?: RunOutput["verifyGate"];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
+  /** Warning surfaced when project memory could not be saved for this turn. */
+  readonly memoryWarning?: string;
+  /** Warning surfaced when the session transcript or automatic session memory copy could not be saved for this turn. */
+  readonly sessionWarning?: string;
 }
 
 export interface ChatEditDelta {

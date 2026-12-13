@@ -180,7 +180,7 @@ import { renderMeshInbox } from "./society-mesh-bus.js";
 import { recordInteractionTraceToTraceSink } from "./a2a-client.js";
 import type { TraceSink } from "./types.js";
 import { startSocietyLeaseRenewal, type SocietyLeaseRenewal } from "./society-lease-renewal.js";
-import { openSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
+import { openSocietyDurableQueueFile, removeSocietyDurableQueueFile, waitForScheduledSocietyQueuePrune } from "./society-durable-queue-file.js";
 import type { SocietyMeshBus } from "./society-mesh-bus.js";
 import type {
   SocietyMemberTaskLifecycleInput,
@@ -5893,7 +5893,7 @@ export async function runSociety(
       members: society.members.map((m) => ({ id: m.endpoint.id, role: m.role })),
       nowIso: nowIsoFn,
       now: clock,
-      ...(queueFilePath !== undefined ? { queueFilePath } : {}),
+      ...(queueFilePath !== undefined ? { queueFilePath, durable: false } : {}),
     });
     try {
       durablePlane = createDurablePlane(durableQueueFilePath);
@@ -7228,7 +7228,7 @@ export async function runSociety(
     // without a declared societyId can never be named by one.
     if (durableDefaultQueueFile && durableQueueFilePath !== undefined && (status === "completed" || declaredSocietyId === undefined)) {
       removeSocietyDurableQueueFile(durableQueueFilePath);
-    }
+    } if (durableDefaultQueueFile) await waitForScheduledSocietyQueuePrune(process.cwd(), 250);
   }
 
   const societySpend = societyOwnSpendOf(spendRun);

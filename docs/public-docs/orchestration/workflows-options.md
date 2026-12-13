@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:251-264`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:4954-4981`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:362-375`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:4954-4981`.
 
 </details>
 

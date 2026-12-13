@@ -28,7 +28,7 @@ test("every command goes through the driver, and closing the store closes it", a
   assert.deepEqual(records.map((record) => record.content), [
     "Access reviews are due in the first week of each quarter."
   ]);
-  assert.deepEqual(calls, ["omega_memory.find", "omega_memory.update", "omega_memory.find"]);
+  assert.deepEqual(calls, ["omega_memory.createIndexes", "omega_memory.find", "omega_memory.update", "omega_memory.find"]);
   assert.equal(closed, true);
 });
 

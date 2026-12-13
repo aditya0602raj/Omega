@@ -1,3 +1,4 @@
+import { queryTenantBuckets, recordTenantBucket } from "./tenant-buckets.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
   createMemoryRecord,
@@ -121,6 +122,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
   private readonly gistCache = new MemoryGistCache();
   /** id -> seq, learned at `open` and maintained by this process. See the module header. */
   private readonly seqById = new Map<string, number>();
+  private readonly bucketById = new Map<string, string>();
   private nextSeq = 1;
 
   private constructor(client: CassandraCqlClient, private readonly options: CassandraStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {
@@ -164,6 +166,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
         `CREATE TABLE IF NOT EXISTS ${ks}.omega_vectors (prefix text, space text, id text, vec text, PRIMARY KEY ((prefix, space), id))`
       );
       await client.execute(`CREATE TABLE IF NOT EXISTS ${ks}.omega_spaces (prefix text, space text, PRIMARY KEY (prefix, space))`);
+      await client.execute(`CREATE TABLE IF NOT EXISTS ${ks}.omega_bucket_records (prefix text, bucket text, id text, record text, PRIMARY KEY ((prefix, bucket), id))`);
       await store.learnSequence();
       return store;
     } catch (error) {
@@ -176,7 +179,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
     }
   }
 
-  private table(name: "omega_records" | "omega_vectors" | "omega_spaces"): string {
+  private table(name: "omega_records" | "omega_vectors" | "omega_spaces" | "omega_bucket_records"): string {
     return `${this.keyspace}.${name}`;
   }
   private space(): string {
@@ -193,6 +196,47 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
       if (typeof id === "string" && Number.isFinite(seq)) {
         this.seqById.set(id, seq);
         this.nextSeq = Math.max(this.nextSeq, seq + 1);
+      }
+    }
+    if (this.seqById.size > 0) {
+      await this.backfillTenantBuckets();
+    }
+  }
+
+  /** Migrate pre-bucket rows into omega_bucket_records on open so upgraded stores retain full search recall. */
+  private async backfillTenantBuckets(): Promise<void> {
+    const allRows = await this.client.execute(`SELECT id, record FROM ${this.table("omega_records")} WHERE prefix = ?`, [this.prefix]);
+    if (allRows.kind !== "rows" || allRows.rows.length === 0) return;
+    const byBucket = new Map<string, Array<{ readonly id: string; readonly serialized: string }>>();
+    for (const [id, value] of allRows.rows) {
+      if (typeof id !== "string" || typeof value !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(value); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      const bucket = recordTenantBucket(record as MemoryRecord);
+      this.bucketById.set(record.id, bucket);
+      const list = byBucket.get(bucket);
+      if (list) list.push({ id: record.id, serialized: value });
+      else byBucket.set(bucket, [{ id: record.id, serialized: value }]);
+    }
+    for (const [bucket, items] of byBucket) {
+      const existing = await this.client.execute(
+        `SELECT id FROM ${this.table("omega_bucket_records")} WHERE prefix = ? AND bucket = ?`,
+        [this.prefix, bucket]
+      );
+      const presentIds = new Set<string>();
+      if (existing.kind === "rows") {
+        for (const [id] of existing.rows) {
+          if (typeof id === "string") presentIds.add(id);
+        }
+      }
+      for (const item of items) {
+        if (presentIds.has(item.id)) continue;
+        await this.client.execute(
+          `INSERT INTO ${this.table("omega_bucket_records")} (prefix, bucket, id, record) VALUES (?, ?, ?, ?)`,
+          [this.prefix, bucket, item.id, item.serialized]
+        );
       }
     }
   }
@@ -228,12 +272,26 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
     // A replaced record keeps its seq; a new one is next — same rule as the sibling drivers.
     const seq = this.seqById.get(record.id) ?? this.nextSeq++;
     this.seqById.set(record.id, seq);
+    const serialized = JSON.stringify(record);
+    const bucket = recordTenantBucket(record);
+    const previousBucket = this.bucketById.get(record.id);
+    if (previousBucket !== undefined && previousBucket !== bucket) {
+      await this.client.execute(
+        `DELETE FROM ${this.table("omega_bucket_records")} WHERE prefix = ? AND bucket = ? AND id = ?`,
+        [this.prefix, previousBucket, record.id]
+      );
+    }
     await this.client.execute(`INSERT INTO ${this.table("omega_records")} (prefix, id, record, seq) VALUES (?, ?, ?, ?)`, [
       this.prefix,
       record.id,
-      JSON.stringify(record),
+      serialized,
       String(seq)
     ]);
+    await this.client.execute(
+      `INSERT INTO ${this.table("omega_bucket_records")} (prefix, bucket, id, record) VALUES (?, ?, ?, ?)`,
+      [this.prefix, bucket, record.id, serialized]
+    );
+    this.bucketById.set(record.id, bucket);
     return record;
   }
 
@@ -248,9 +306,23 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
     }
     // Cassandra's DELETE reports nothing, so existence is read first — the one extra round trip
     // that keeps this driver's contract identical to the siblings'.
-    const existing = await this.client.execute(`SELECT id FROM ${this.table("omega_records")} WHERE prefix = ? AND id = ?`, [this.prefix, id]);
+    const existing = await this.client.execute(`SELECT id, record FROM ${this.table("omega_records")} WHERE prefix = ? AND id = ?`, [this.prefix, id]);
     const existed = existing.kind === "rows" && existing.rows.length > 0;
+    let bucketToDelete = this.bucketById.get(id);
+    if (bucketToDelete === undefined && existed) {
+      const rawRecord = existing.rows[0]?.[1];
+      if (typeof rawRecord === "string") {
+        try { bucketToDelete = recordTenantBucket(JSON.parse(rawRecord) as MemoryRecord); } catch { /* ignore */ }
+      }
+    }
     await this.client.execute(`DELETE FROM ${this.table("omega_records")} WHERE prefix = ? AND id = ?`, [this.prefix, id]);
+    if (bucketToDelete !== undefined) {
+      await this.client.execute(
+        `DELETE FROM ${this.table("omega_bucket_records")} WHERE prefix = ? AND bucket = ? AND id = ?`,
+        [this.prefix, bucketToDelete, id]
+      );
+      this.bucketById.delete(id);
+    }
     // Every embedder space that ever indexed under this prefix is registered in omega_spaces;
     // delete cleans the id out of ALL of them. The composite partition key (prefix, space) makes
     // the enumeration mandatory, not stylistic: a single unscoped DELETE cannot exist. Cleaning
@@ -273,7 +345,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
   /** The identical retrieval law, over records that happen to live in Cassandra — the same body as
    * every sibling driver, which is the seam's whole claim. */
   async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {
-    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAll(); // multi-tenant: the query is checked first
+    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAdmissible(query); // multi-tenant: the query is checked first
     const admitted = admittedMemoryRecords(records, query);
     const embedding = await resolveMemoryVectorSearchOptions(this, query, admitted, this.embeddingWeight);
     const plan = resolveMemoryRetrievalPlan(query);
@@ -288,8 +360,37 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
       lexical,
       embedder: this.embedder,
       gistCache: this.gistCache,
-      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAll()
+      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAdmissible(query)
     });
+  }
+
+  private async loadAdmissible(query: MemoryQuery): Promise<MemoryRecord[]> {
+    admittedMemoryRecords([], query);
+    const buckets = queryTenantBuckets(query);
+    if (buckets.length === 0) return [];
+    const results = await Promise.all(
+      buckets.map((bucket) =>
+        this.client.execute(
+          `SELECT id, record FROM ${this.table("omega_bucket_records")} WHERE prefix = ? AND bucket = ?`,
+          [this.prefix, bucket]
+        )
+      )
+    );
+    const seen = new Set<string>();
+    const rows: { seq: number; record: MemoryRecord }[] = [];
+    for (const result of results) {
+      for (const [id, value] of result.kind === "rows" ? result.rows : []) {
+        if (typeof id !== "string" || typeof value !== "string" || seen.has(id)) continue;
+        seen.add(id);
+        let parsed: unknown;
+        try { parsed = JSON.parse(value); } catch { continue; }
+        const record = parsed as Partial<MemoryRecord>;
+        if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+        rows.push({ seq: this.seqById.get(record.id) ?? Number.MAX_SAFE_INTEGER, record: record as MemoryRecord });
+      }
+    }
+    rows.sort((a, b) => a.seq - b.seq);
+    return rows.map((row) => row.record);
   }
 
   private async loadAll(): Promise<MemoryRecord[]> {
