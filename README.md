@@ -17,7 +17,7 @@
 
 <br>
 
-[Docs](docs/public-docs/index.md) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
@@ -483,6 +483,8 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## Documentation & Community
 
+- **Docs site**: [docs.futureagi.com/docs/omega](https://docs.futureagi.com/docs/omega/) · in-tree sources: [docs/public-docs](docs/public-docs/index.md)
+- **Community**: [Discord](https://discord.com/invite/n2tCUKBkAw) for questions and discussion · [Future AGI blog](https://futureagi.com/blog/) · [GitHub Issues](https://github.com/future-agi/omega/issues/new/choose) for bugs
 - **Start here**: [Docs home](docs/public-docs/index.md) · [Learning path](docs/public-docs/get-started/learning-path.md) · [Multi-agent patterns](docs/public-docs/concepts/multi-agent-patterns.md) · [Concepts](docs/public-docs/concepts/index.md) · [Self-hosting](docs/public-docs/deploy/self-hosting.md) · [CLI reference](docs/public-docs/reference/cli.md)
 - **Step-by-step tutorials (<!-- n: tutorial-pages -->22<!-- /n -->)**:
   - *Multi-agent*: [supervisor team](docs/public-docs/tutorials/supervisor-team.md) · [plan and execute](docs/public-docs/tutorials/plan-and-execute.md) · [support desk](docs/public-docs/tutorials/support-desk.md) · [research assistant](docs/public-docs/tutorials/research-assistant.md) · [coding agent](docs/public-docs/tutorials/coding-agent.md) · [terminal agent](docs/public-docs/tutorials/terminal-agent.md)

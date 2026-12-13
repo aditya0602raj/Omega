@@ -26,7 +26,7 @@ async function write(file, text) {
 
 test("published links come only from the config, including the declared public repository", async () => {
   const fields = linkFields(dist, "/repo/packages/core", "/repo");
-  assert.deepEqual(fields, { homepage: dist.links.docs, repository: { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" } });
+  assert.deepEqual(fields, { homepage: dist.links.homepage, repository: { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" } });
   const withoutRepo = { ...dist, links: { docs: dist.links.docs } };
   assert.deepEqual(linkFields(withoutRepo, "/repo/packages/core", "/repo"), { homepage: dist.links.docs });
   const withRepo = linkFields({ ...dist, links: { ...dist.links, repository: "https://github.com/example/omega", issues: "https://support.futureagi.com/omega" } }, "/repo/packages/core", "/repo");
@@ -109,7 +109,7 @@ test("a library is staged under its published name with exact versions and no wo
     assert.equal(manifest.devDependencies, undefined);
     assert.deepEqual(manifest.publishConfig, { registry: dist.channel.placeholderRegistry });
     assert.deepEqual(manifest.repository, { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" });
-    assert.equal(manifest.homepage, dist.links.docs);
+    assert.equal(manifest.homepage, dist.links.homepage);
     assert.equal(manifest.bugs, undefined);
     // npm view and the registry page show the description; the README repeats it.
     assert.equal(manifest.description, "Core, over the stores in @future-agi/omega-memory.");

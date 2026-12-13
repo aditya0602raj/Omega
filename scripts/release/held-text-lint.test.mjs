@@ -103,7 +103,7 @@ test("ruling-711 CLI coordinates in a staged manifest and README are not reposit
   const files = {
     "package.json": JSON.stringify({ name: dist.names.npm, omegaRelease: releaseIdentityField(dist) }),
     "README.md": stagedReadme(dist, {
-      published: dist.names.npm, description: "Omega command-line tools.", kind: "cli", homepage: dist.links.docs
+      published: dist.names.npm, description: "Omega command-line tools.", kind: "cli", homepage: dist.links.homepage
     })
   };
   for (const [file, text] of Object.entries(files)) {

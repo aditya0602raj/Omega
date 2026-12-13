@@ -67,6 +67,6 @@
     "url": "git+https://github.com/future-agi/omega.git",
     "directory": "packages/sdk"
   },
-  "homepage": "https://github.com/future-agi/omega/tree/main/packages/sdk",
+  "homepage": "https://docs.futureagi.com/docs/omega/",
   "bugs": "https://github.com/future-agi/omega/issues"
 }
