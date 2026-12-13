@@ -1,4 +1,4 @@
-// The build-from-source route builds the workspace once (OME-2557). install.sh installs the
+// The build-from-source route builds the workspace once. install.sh installs the
 // dependencies and builds the CLI by itself, so README Option C runs it straight after the clone,
 // with no `pnpm install` or `pnpm build` before it, and the installation page's One-command
 // install gives the same steps.
