@@ -37,6 +37,8 @@ export const DEFAULT_TRAJECTDB_LOOPBACK_URL = "http://127.0.0.1:8090";
 export const TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS = 300;
 export const MAX_PRIOR_TRAJECTORIES_K = 3;
 export const MAX_PRIOR_TRAJECTORIES_CHARS = 1_500;
+export const TRAJECTDB_TURN_INGEST_TIMEOUT_MS = 15_000;
+export const TRAJECTDB_TURN_INGEST_MAX_RETRIES = 2;
 const MAX_LOCAL_JSONL_READ_BYTES = 8 * 1024 * 1024;
 const MAX_IN_MEMORY_TRAJECTORY_CACHE = 200;
 
@@ -115,6 +117,10 @@ export interface TrajectDbBridgeStatus {
   readonly workspaceTrajectories: number;
   readonly lastRecordedId?: string;
   readonly lastProbeError?: string;
+  /** Chat-turn records that could not be sent to the TrajectDB server in this process (kept only in the local JSONL store). */
+  readonly droppedRemoteRecords: number;
+  /** Redacted reason for the most recent dropped chat-turn record. */
+  readonly lastRemoteError?: string;
 }
 
 export interface TrajectDbRemoteTransport {
@@ -492,11 +498,14 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
       }
     },
     async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void> {
+      // Same retry policy as the runtime trace sink (TrajectClient defaults: 15 s timeout, retries on
+      // timeouts, network errors and 429/502/503/504 with backoff). A 2.5 s single attempt dropped about
+      // half of the chat-turn records with 500 concurrent agents (OME-2462).
       const client = new TrajectClient({
         baseUrl: url,
         ...(apiKey !== undefined ? { apiKey } : {}),
-        timeoutMs: 2_500,
-        maxRetries: 0
+        timeoutMs: TRAJECTDB_TURN_INGEST_TIMEOUT_MS,
+        maxRetries: TRAJECTDB_TURN_INGEST_MAX_RETRIES
       });
       try {
         const traceId = deriveTrajectTraceId(record.id);
@@ -674,6 +683,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   let connected = false;
   let lastRecordedId: string | undefined;
   let lastProbeError: string | undefined;
+  let droppedRemoteRecords = 0;
+  let lastRemoteError: string | undefined;
 
   const probeAndConnect = async (
     targetUrl?: string,
@@ -734,7 +745,9 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         ...(lastRecordedId !== undefined
           ? { lastRecordedId }
           : all.length > 0 ? { lastRecordedId: all[all.length - 1]!.id } : {}),
-        ...(lastProbeError !== undefined ? { lastProbeError } : {})
+        ...(lastProbeError !== undefined ? { lastProbeError } : {}),
+        droppedRemoteRecords,
+        ...(lastRemoteError !== undefined ? { lastRemoteError } : {})
       };
     },
     isRecallEnabled: () => recallEnabled,
@@ -767,12 +780,23 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       } catch {
         // Local persistence is best-effort and must never break a chat turn.
       }
-      if (connected && activeUrl !== undefined) {
+      // An explicitly configured server (option, env or config) is always tried: the 300 ms start-up
+      // probe can miss a busy server, and one failed send must not silently stop every later turn
+      // from reaching TrajectDB (OME-2462). Auto-detected loopback servers still need a healthy probe.
+      const sendUrl = activeUrl !== undefined && (connected || activeUrl === explicitUrl)
+        ? activeUrl
+        : undefined;
+      if (sendUrl !== undefined) {
         try {
-          await transport.ingest(activeUrl, record, apiKey);
-        } catch {
-          // Remote server dropped; keep local JSONL store authoritative without disrupting chat.
+          await transport.ingest(sendUrl, record, apiKey);
+          connected = true;
+          lastProbeError = undefined;
+        } catch (err) {
+          // Keep the local JSONL store authoritative without disrupting chat, but count the loss.
           connected = false;
+          droppedRemoteRecords += 1;
+          const reason = err instanceof Error ? err.message : String(err);
+          lastRemoteError = `chat-turn record ${record.id} not sent to ${sendUrl}: ${redactSensitiveText(reason).slice(0, 160)}`;
         }
       }
       return record;
@@ -879,6 +903,7 @@ export interface TrajectDbSlashCommandInput {
 
 function formatStatusHuman(status: TrajectDbBridgeStatus): string {
   const statusUrl = ownField(status, "url");
+  const lastRemoteError = ownField(status, "lastRemoteError");
   const conn = status.connected && statusUrl !== undefined
     ? `connected (${statusUrl})`
     : `local-fallback${statusUrl !== undefined ? ` (server unreachable: ${statusUrl})` : ""}`;
@@ -889,6 +914,9 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
     `  trajectories     : ${status.totalTrajectories} total (${status.workspaceTrajectories} in this workspace)`,
     `  pre-turn recall  : ${status.recallEnabled ? "on" : "off"}  (toggle: /trajectdb recall on|off)`,
     ...(status.lastRecordedId !== undefined ? [`  latest trace     : ${status.lastRecordedId}  (inspect: /trajectdb inspect ${status.lastRecordedId})`] : []),
+    ...(status.droppedRemoteRecords > 0
+      ? [`  dropped records  : ${status.droppedRemoteRecords} chat turn(s) not sent to the server (kept in the local store)${lastRemoteError !== undefined ? `; last: ${lastRemoteError}` : ""}`]
+      : []),
     "  commands         : /trajectdb status | recent [n] | search <query> | inspect <id> | connect <url> | recall on|off",
     ""
   ].join("\n") + "\n";
