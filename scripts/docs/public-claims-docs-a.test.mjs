@@ -347,3 +347,27 @@ test("OME-1637: checkout workspace-resolve preload resolves published @future-ag
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
+
+test("OME-2570: the coding-agents page calls Omega generally available and names its npm packages", () => {
+  const text = page("get-started/coding-agents");
+  assert.doesNotMatch(text, /pre-release/i);
+  assert.doesNotMatch(text, /`0\.\d+\.\d+`/);
+  const lead = text.split("\n## ")[0];
+  assert.match(lead, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(lead.includes(name), `the lead names ${name}`);
+  const prompt = text.split("<!-- prompt: Build the Omega quickstart with your coding agent -->")[1]?.split("\n```\n")[0] ?? "";
+  assert.match(prompt, /generally available on npm/);
+  for (const name of ["@future-agi/omega ", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(prompt.includes(name), `the prompt names ${name.trim()}`);
+  assert.match(prompt, /Read its docs\s+before writing code, not your memory\./);
+});
+
+test("OME-2570: the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
+  const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
+  assert.doesNotMatch(skill, /pre-release|not on npm/i);
+  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);
+  for (const file of ["scripts/docs/mcp/prompts.mjs", "scripts/docs/mcp/protocol.mjs"]) {
+    const source = readFileSync(join(root, file), "utf8");
+    assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);
+    assert.match(source, /Omega changes quickly/, `${file} keeps the prefer-the-docs instruction`);
+  }
+});
