@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadChatConfig } from "../chat/config.js";
 import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorCheckResult } from "./checks.js";
+import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 
 /**
  * Findings 7/26 — the doctor must measure the SAME config shape the chat loader prefers:
@@ -111,6 +112,7 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
   const run = async (args: string[], extra: Record<string, string> = {}): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, {
+      ...CONFINING_HOST,
       env: { OMEGA_HOME: home, PATH: "", ...extra } as NodeJS.ProcessEnv,
       workspace,
       stdout: { write(value: string) { out += value; return true; } }

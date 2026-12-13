@@ -38,7 +38,7 @@ omega doctor — checking your setup
   ▲ 1 warning: AI connection. Next: omega login
 ```
 
-Each row reads: status, check, what it measured, and the command that fixes it when one does. A failing or warning row with no such command ends with what a healthy setup looks like, in parentheses; `--json` carries that for every check. The last line counts the warnings, names them and gives the first fix command. The `▲ AI connection` warning is expected before you connect a vendor; the keyless examples need none.
+Each row reads: status, check, what it measured, and the command that fixes it when one does. A failing or warning row with no such command ends with what a healthy setup looks like, in parentheses; `--json` carries that for every check. The last line counts the warnings, names them and gives the first fix command. The `▲ AI connection` warning is expected before you connect a vendor; the keyless examples need none. On Linux without unprivileged user namespaces, as on stock Ubuntu 24.04, a `▲ shell sandbox` row in `core` adds a second warning; the table below says what it means.
 
 **What it checks.** Without `--fix` it only reads. It exits 1 when any check fails (`✗`), and 0 otherwise, warnings included:
 
@@ -46,6 +46,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
+| shell sandbox | ▲ this host cannot give chat's shell its Linux mount namespace, so the home folder's credential stores stay readable, or cannot hold a local sandbox with `network: "none"`; the row appears only then | the host-wide `sysctl` where a kernel setting is the cause; [`omega doctor sandbox`](../../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
 | chat default model | ▲ project chat is pinned to the offline `echo` model | `omega doctor --fix` or `omega login` |
 | backend vendor | ▲ the project chat backend is not a vendor the CLI knows | `omega login` |
