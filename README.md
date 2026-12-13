@@ -66,7 +66,7 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory libraries (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
+# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx; on Debian/Ubuntu first run sudo apt install python3-venv python3-pip)
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)

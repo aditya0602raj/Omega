@@ -316,6 +316,23 @@ test("OME-1624 & OME-1637: README and installation docs consistently list live p
   }
 });
 
+test("OME-2568: the Python setup steps name python3-venv, python3-pip and uv, and install omega-client from PyPI", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const install = page("get-started/installation");
+  const before = install.slice(install.indexOf("## Before you start"), install.indexOf("## Steps"));
+  assert.match(before, /^\| Python 3\.10 or later with `venv` and `pip`.*python3-venv python3-pip/mu, "installation.md Before you start must list a Python row naming python3-venv and python3-pip");
+  assert.match(before, /^\| \[uv\]\(https:\/\/docs\.astral\.sh\/uv\/\).*python3 -m venv \.venv && \.venv\/bin\/pip install -r requirements\.txt/mu, "installation.md Before you start must list uv with a stdlib fallback");
+  const quick = install.slice(install.indexOf("## Quick install"), install.indexOf("## Before you start"));
+  assert.ok(quick.includes("python3 -m venv .venv && .venv/bin/pip install omega-client"), "installation.md quick install must carry the venv note");
+  assert.match(readme, /python3 -m venv \.venv && \.venv\/bin\/pip install omega-client.*python3-venv/u, "README.md venv hint must name python3-venv");
+  const connect = page("deploy/connect-from-python");
+  const prereq = connect.slice(connect.indexOf("## Before you start"), connect.indexOf("## Steps"));
+  assert.ok(prereq.includes("`pip install omega-client`"), "connect-from-python.md must install the client from PyPI");
+  assert.doesNotMatch(prereq, /^Install `sdks\/python\/omega_client`/mu, "connect-from-python.md must not lead with a source install");
+  const init = page("reference/cli/init");
+  assert.ok(init.includes("python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"), "init.md must give a stdlib fallback for the LangGraph Python starter");
+});
+
 test("OME-1637: checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
   const ok = spawnSync(
     process.execPath,
