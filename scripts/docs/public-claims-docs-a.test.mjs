@@ -240,7 +240,7 @@ test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citatio
   assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
 });
 
-test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with per-row labels and zero unverified ranking claims", () => {
+test("README uses honest sealed Dec-2026 single-model benchmarks with per-row labels and zero unverified ranking claims", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   // Reject any bare ranking / superhuman claim anywhere in README.md unless paired on the same line with a public URL AND explicit unverified disclaimer
   const rankingPattern = /\b(?:14\s+full-suite|no\.?\s*1\b|number\s+1\b|ranks?\s+(?:first|#1|no\.?\s*1)|statistically\s+superhuman)\b|#1\b/i;
@@ -297,7 +297,7 @@ test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with 
   }
 });
 
-test("OME-1624 & OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
+test("& OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const install = page("get-started/installation");
   for (const [label, text] of [["README.md", readme], ["installation.md", install]]) {
@@ -316,7 +316,7 @@ test("OME-1624 & OME-1637: README and installation docs consistently list live p
   }
 });
 
-test("OME-1637: checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
+test("checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
   const ok = spawnSync(
     process.execPath,
     [
@@ -348,7 +348,7 @@ test("OME-1637: checkout workspace-resolve preload resolves published @future-ag
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
 
-test("OME-2570: the coding-agents page calls Omega generally available and names its npm packages", () => {
+test("the coding-agents page calls Omega generally available and names its npm packages", () => {
   const text = page("get-started/coding-agents");
   assert.doesNotMatch(text, /pre-release/i);
   assert.doesNotMatch(text, /`0\.\d+\.\d+`/);
@@ -361,7 +361,7 @@ test("OME-2570: the coding-agents page calls Omega generally available and names
   assert.match(prompt, /Read its docs\s+before writing code, not your memory\./);
 });
 
-test("OME-2570: the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
+test("the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
   const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
   assert.doesNotMatch(skill, /pre-release|not on npm/i);
   assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);

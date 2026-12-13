@@ -1,5 +1,5 @@
 /**
- * When the agent-facing outputs say "Omega is pre-release" (OME-2570).
+ * When the agent-facing outputs say "Omega is pre-release".
  *
  * The root package.json of a pnpm workspace is `"private": true` even when its packages are
  * published, so the flag follows the version alone: 0.x or a pre-release suffix says
