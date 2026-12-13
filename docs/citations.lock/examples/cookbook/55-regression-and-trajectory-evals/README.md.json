@@ -7,7 +7,7 @@
       "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74": [{ "text": "import { readFileSync, writeFileSync } from \"node:fs\";", "sha": "cfe291ef9106" }],
       "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:153-183": [{ "text": "if (isMain(import.meta.url)) {", "sha": "389cbd767827" }],
       "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175": [{ "text": "const file = join(tempDir(\"omega-cookbook-55-\"), \"regressions.json\");", "sha": "aabff29c6620" }],
-      "examples/cookbook/_shared/fixtures.mjs:30-44": [{ "text": "const tempDirs = new Set();", "sha": "6267effafcdb" }],
+      "examples/cookbook/_shared/fixtures.mjs:35-49": [{ "text": "const tempDirs = new Set();", "sha": "6267effafcdb" }],
       "examples/cookbook/run-all.mjs:113-128": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "9982d9b98801" }],
       "examples/cookbook/run-all.mjs:65-89": [{ "text": "const entryFile = live ? \"index.mjs\" : \"index.test.mjs\";", "sha": "e53b40f1fb28" }],
       "packages/core/src/default-trace-sink.ts:229-232": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "2946c9e284e4" }],
