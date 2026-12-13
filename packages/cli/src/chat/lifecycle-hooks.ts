@@ -1455,7 +1455,8 @@ const HOOK_CONFIG_WARNING_MAX_ERRORS = 5;
 export function lifecycleHookErrorSummary(errors: readonly string[]): string {
   const shown = errors.slice(0, HOOK_CONFIG_WARNING_MAX_ERRORS).join("; ");
   const more = errors.length > HOOK_CONFIG_WARNING_MAX_ERRORS ? ` (+${errors.length - HOOK_CONFIG_WARNING_MAX_ERRORS} more)` : "";
-  return `${shown}${more}`;
+  const summary = `${shown}${more}`;
+  return summary.endsWith(".") ? summary.slice(0, -1) : summary;
 }
 
 /**

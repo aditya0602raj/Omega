@@ -75,7 +75,7 @@ describe("mixed valid/invalid hooks.json", () => {
     const doctor = checkProjectHooksConfig({ exists: true, parsed: config as Record<string, unknown> });
     expect(doctor?.status).toBe("fail");
     expect(doctor?.measured).toContain(expectedError);
-    expect(doctor?.measured).toContain("1 valid hook entry still load");
+    expect(doctor?.measured).toContain("1 valid hook entry still loads");
     expect(doctor?.measured).not.toContain("ALL workspace hooks");
 
     // runtime guard: the PreToolUse hook still blocks, and the audit carries the config errors.
