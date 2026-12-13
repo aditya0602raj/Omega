@@ -316,7 +316,7 @@ test("README presents Omega as a TypeScript framework with a Python client and f
   assert.match(below, /defined in TypeScript/);
 });
 
-test("& OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
+test("README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const install = page("get-started/installation");
   for (const [label, text] of [["README.md", readme], ["installation.md", install]]) {
