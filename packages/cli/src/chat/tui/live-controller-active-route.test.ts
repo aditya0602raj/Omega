@@ -1,5 +1,5 @@
 /**
- * OME-2080: after a live `/model` switch to a real provider, the next turn ran on the new route, but `/config`
+ * after a live `/model` switch to a real provider, the next turn ran on the new route, but `/config`
  * still said `backend : echo` and `/doctor` said `provider echo / …`, because both read the startup `--backend`
  * argument. `/status` also printed the model id where the provider belongs. The TUI controller now hands the
  * slash composition the route it committed (backend + provider name), and every diagnostic reads that.
@@ -113,7 +113,7 @@ afterEach(async () => {
   }
 });
 
-describe("/config, /doctor and /status read the live route after a /model switch (OME-2080)", () => {
+describe("/config, /doctor and /status read the live route after a /model switch", () => {
   it("names the switched backend and provider without a restart, and keeps them after a failed switch", async () => {
     const { controller, c } = await createController();
     await controller.start(c.handlers);

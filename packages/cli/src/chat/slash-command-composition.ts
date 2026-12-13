@@ -172,7 +172,7 @@ import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
-/** OME-2080 — the live route a chat surface is serving: backend and provider name. */
+/** the live route a chat surface is serving: backend and provider name. */
 export interface ChatActiveRoute {
   readonly backend: string;
   readonly provider: string;
@@ -201,7 +201,7 @@ export interface ChatSlashCompositionInput {
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
   /**
-   * OME-2080 — the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
+   * the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
    * the model id). A live `/model` switch changes it; `/status`, `/config`, `/doctor`, `/model` and `/login`
    * read it. Absent ⇒ the startup `--backend` (line mode, whose vendor never changes mid-session).
    */
@@ -220,9 +220,9 @@ export interface ChatSlashCompositionInput {
   readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
   /** Native OMEGA-VERIFY-TREE controller for `/verify [off|fast|deep|status]` and `/status`. */
   readonly verifyTree?: VerifyTreeController;
-  /** Session-granted or contacted `web_fetch` egress hosts shown by `/permissions` (OME-1577 AC3). */
+  /** Session-granted or contacted `web_fetch` egress hosts shown by `/permissions` (active route AC3). */
   readonly getEgressHosts?: () => readonly string[];
-  /** Source-tagged egress host entries shown by `/permissions` and `/permissions --json` (OME-1577 AC3). */
+  /** Source-tagged egress host entries shown by `/permissions` and `/permissions --json` (active route AC3). */
   readonly getEgressHostEntries?: () => readonly import("./status-formatters.js").EgressHostEntry[];
   /** Native TrajectDB closed-loop bridge for `/trajectdb` (`/traces`) and `/status`. */
   readonly trajectDb?: TrajectDbBridge;
@@ -257,7 +257,7 @@ export interface ChatSlashCompositionInput {
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
-  /** OME-74 — the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
+  /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
   readonly backgroundTasks: readonly ChatBackgroundTask[];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
@@ -278,7 +278,7 @@ export interface ChatSlashCompositionInput {
   readonly setProvider?: (provider: ModelProvider) => void;
   /** Live controllers route model mutation through their revision-owned provider binder. */
   readonly switchModel?: (target: string) => Promise<ChatModelSwitchResult>;
-  readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // OME-1160: whether each turn sends the project blocks, and the cap
+  readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // whether each turn sends the project blocks, and the cap
   readonly setAgent: (agent: OmegaAgent) => void;
   readonly getProjectInstructionText: () => string | undefined;
   /** The tool surface the runtime sends, so a `/model` rebuild keeps the prompt in agreement with it. */
@@ -339,7 +339,7 @@ export function createChatSlashComposition(
   // names — and resumes — the conversation the user just forked away from. `input.sessionId` itself stays the startup
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
-  // OME-2080 — one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
+  // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
     const route = input.getActiveRoute?.();
@@ -1079,7 +1079,7 @@ export function createChatSlashComposition(
     startBackgroundTask: input.backgroundRuntime.startBackgroundTask,
     resumeBackgroundTask: input.backgroundRuntime.resumeBackgroundTask,
     cancelBackgroundTask: input.backgroundRuntime.cancelBackgroundTask,
-    // OME-74 — `/continue-task`; absent on runtime doubles that predate it, so the command is not registered there.
+    // `/continue-task`; absent on runtime doubles that predate it, so the command is not registered there.
     ...(input.backgroundRuntime.continueBackgroundTask !== undefined
       ? { continueBackgroundTask: input.backgroundRuntime.continueBackgroundTask }
       : {}),
@@ -1510,7 +1510,7 @@ export function createChatSlashComposition(
       compact: async (compactArgs, ctx) => {
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
-        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // OME-1281: --keep-recent <n> keeps the last n turns
+        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
         if (plan.toSummarize.length === 0) {
           return buildCompactReceipt({
             args: compactArgs,
@@ -1537,7 +1537,7 @@ export function createChatSlashComposition(
             totalMessages: input.history.length
           });
         }
-        const foldedTurns = turnsFoldedBy(plan.toSummarize) ?? plan.toSummarize.filter((message) => message.role === "user").length, foldedTokens = estimateContextTokens(plan.toSummarize); // OME-1135 S5: a span below the floor (the summary request's own overhead) keeps its turns with no model call
+        const foldedTurns = turnsFoldedBy(plan.toSummarize) ?? plan.toSummarize.filter((message) => message.role === "user").length, foldedTokens = estimateContextTokens(plan.toSummarize); // active route S5: a span below the floor (the summary request's own overhead) keeps its turns with no model call
         if (compactSpanTooShort(foldedTokens)) return compactTooShortReceipt(buildCompactReceipt({ args: compactArgs, plan, status: "refused", reason: COMPACT_TOO_SHORT_REASON, sessionId: liveSessionId(), projectId: input.projectId, workspaceRoot: input.workspaceRoot, model: input.getModel(), providerId: input.getActiveProviderId(), totalMessages: snapshot.length }), foldedTurns, foldedTokens);
         if (!input.json && !compactArgs.json) writeOut(io, `\n  Compacting ${compactFoldedTurnsText(plan.toSummarize)} (~${plan.estimatedTokens} tokens)...\n`);
         const signal = ctx.autoCompactionSignal ?? input.getSignal?.();
@@ -1626,7 +1626,7 @@ export function createChatSlashComposition(
         // something REWROTE the transcript meanwhile (/clear, /new, a rewind), the plan no longer
         // describes it, and folding would resurrect or drop the wrong messages: fold nothing.
         const messagesBefore = input.history.length;
-        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true); // OME-1135 S5: manual and automatic folds land only when the transcript gets smaller
+        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true); // active route S5: manual and automatic folds land only when the transcript gets smaller
         if (adoption === "no-savings") {
           return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep) } };
         }
@@ -1678,7 +1678,7 @@ export function createChatSlashComposition(
           provider: liveRouteProvider(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
-          turns: countTurns(input.history), // OME-1102: a `/compact` summary row stands for the turns it folded, a steering row is not a turn
+          turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn
           cost: input.sessionCost,
           operator: operatorSnapshot(input.operatorState),
           ...(vtStats !== undefined ? {
@@ -1810,7 +1810,7 @@ export function createChatSlashComposition(
     newChat: newChatSlashCommand,
     rewind: rewindSlashCommand,
     retry: retrySlashCommand,
-    // OME-74 — `/scripts` rides the background-lane family; it answers on every surface, scripts on or off.
+    // `/scripts` rides the background-lane family; it answers on every surface, scripts on or off.
     backgroundLane: [
       ...backgroundLaneSlashCommands,
       ...createOrchestrationScriptSlashCommands<ChatSlashContext>({
@@ -1848,7 +1848,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     builtins,
-    // OME-74 — saved workflows (`.omega/workflows/*.workflow.json`) as chat commands, run as background lanes.
+    // saved workflows (`.omega/workflows/*.workflow.json`) as chat commands, run as background lanes.
     savedWorkflows: {
       workspaceRoot: input.workspaceRoot,
       env: io.env ?? process.env,
@@ -2322,7 +2322,7 @@ function createCapturableSlashCommandIo(base: ChatCommandIo, isTty?: boolean): {
   };
 }
 
-// At the end so that no cited line above moves (OME-1135). The folded turns travel to the summarizer as ONE message, so
+// At the end so that no cited line above moves. The folded turns travel to the summarizer as ONE message, so
 // the request names their count the way transcript-turns.ts counts them; a summary then reports turns, not one message.
 // Left out when an earlier summary in the span has no recorded count.
 function foldedTurnsLine(toSummarize: readonly Message[]): string {

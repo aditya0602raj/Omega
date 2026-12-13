@@ -47,7 +47,7 @@ export interface ChatHealthSlashCommandInput {
   readonly preactionDeny: boolean;
   readonly getModel: () => string;
   readonly getProviderId: () => string;
-  /** OME-2080 — the backend serving the next turn NOW (after a live `/model` switch); absent ⇒ the startup `--backend`. */
+  /** the backend serving the next turn NOW (after a live `/model` switch); absent ⇒ the startup `--backend`. */
   readonly getBackend?: () => string | undefined;
   readonly getTurn: () => number;
   readonly getHistoryMessages: () => number;
