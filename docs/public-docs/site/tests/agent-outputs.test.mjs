@@ -330,7 +330,7 @@ test("OMEGA-RULES.md: the keyless command, the rules from _agents/rules.md and t
   const rules = await output(fixture, "OMEGA-RULES.md");
   assert.match(rules, /^# Omega rules for coding agents\n\nIndex: llms\.txt · doc-version \S+\nOmega is pre-release;/);
   assert.ok(rules.includes("No API key? Omega runs keyless: `node index.mjs` ([Quickstart](quickstart.md))."), rules);
-  assert.ok(rules.includes("## Rules\n\n- Run one agent with `runAgent`. [Installation](installation.md) · [tested](https://github.com/future-agi/omega/blob/dev/examples/cookbook/01-hello/index.test.mjs)\n- Keep examples keyless.\n"), rules);
+  assert.ok(rules.includes("## Rules\n\n- Run one agent with `runAgent`. [Installation](installation.md) · [tested](https://github.com/future-agi/omega/blob/main/examples/cookbook/01-hello/index.test.mjs)\n- Keep examples keyless.\n"), rules);
   assert.ok(rules.includes("### `runAgent` ([reference](reference/cli.md#runagent))\n\n```ts\nrunAgent(agent: AgentSpec, input: string): Promise<RunOutput>\n```"), rules);
   assert.ok(rules.includes("### `tool`\n\nfunction, from `@omega/core`: Define a tool."), rules);
   assert.doesNotMatch(rules, /missingName/);

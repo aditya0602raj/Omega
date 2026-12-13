@@ -43,7 +43,11 @@ const SITE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SITE_DIR, "..", "..", "..");
 const SITE_TITLE = "Omega Developer Docs";
 const REPO_URL = "https://github.com/future-agi/omega";
-const DEFAULT_REPO_REF = "dev";
+/**
+ * The branch repository links fall back to when the build is not run from a git checkout, and the
+ * branch edit links target. It must exist on the public repository: `dev` does not (OME-2586).
+ */
+const DEFAULT_REPO_REF = "main";
 
 /**
  * Sources rendered in place, so the CI gates that read them keep reading the same
@@ -219,12 +223,13 @@ export async function buildSite(options = {}) {
   };
   if (!/^[\w.][\w./-]*$/.test(config.repoRef)) throw new Error(`--repo-ref ${config.repoRef} is not a branch, tag or commit name`);
   config.repoUrl = config.repoUrl.replace(/\/+$/, "");
-  // Mode B from a git checkout with the default ref: repository links pin to the built commit, so
-  // a `#L10-L23` range keeps pointing at the lines the page shows after the branch moves on. The
-  // edit link keeps the branch (`editRef`): a host's editor commits to a branch, not to a sha. A
-  // --repo-ref, even one equal to the default, is used as given.
+  // A build from a git checkout with the default ref, in either mode: repository links pin to the
+  // built commit, so a `#L10-L23` range keeps pointing at the lines the page shows after the branch
+  // moves on, and no link names a branch the public repository lacks (OME-2586). Outside a checkout
+  // they use DEFAULT_REPO_REF. The edit link keeps the branch (`editRef`): a host's editor commits
+  // to a branch, not to a sha. A --repo-ref, even one equal to the default, is used as given.
   const editRef = config.repoRef;
-  if (config.repoPublic === true && options.repoRef === undefined) config.repoRef = headCommit(repoRoot) || config.repoRef;
+  if (options.repoRef === undefined) config.repoRef = headCommit(repoRoot) || config.repoRef;
 
   const excludePatterns = config.exclude.map(globToRegExp);
   const isExcluded = (source) => excludePatterns.some((pattern) => pattern.test(source.slug) || pattern.test(source.sourcePath));
