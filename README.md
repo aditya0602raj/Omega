@@ -160,7 +160,7 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 >
 > **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers. From the checkout root, run a snippet live with `node --import tsx` and no preload, for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder OPENROUTER_API_KEY=<your key> node --import tsx examples/docs/orchestration/crew/crew.ts`.
 >
-> **The docs preload is offline only:** `./examples/docs/_shared/preload.ts`, which the keyless incident-team proof above and every docs test load, resolves both `@future-agi/omega*` and `@omega/*`, but it also installs the docs network guard, a test stand-in for model calls. With the preload, real providers are never called: Omega prints `OMEGA_MODEL_FETCH_TEST_STAND_IN` and a live run fails with `NetworkBlockedError`. Use it for keyless offline checks, not for live runs.
+> **The docs preload is offline only:** the keyless incident-team proof above and every docs test load `./examples/docs/_shared/preload.ts`. It resolves both `@future-agi/omega*` and `@omega/*`, but it also replaces `fetch` with the docs network guard, which Omega treats as a test stand-in for model calls. With the preload, real providers are never called: Omega prints `OMEGA_MODEL_FETCH_TEST_STAND_IN` and a live run fails with `NetworkBlockedError`. Use it for keyless offline checks, not for live runs.
 
 ### 1. Run a multi-agent team (`defineCrew`)
 
