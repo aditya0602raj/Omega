@@ -1,0 +1,26 @@
+import { deriveToolResultState, type StructuredToolResultStatus } from "./tool-result-status.js";
+
+/** Receipts come from this turn's runtime results, never tool-shaped text in a reply. */
+export function answerEvidence(prompt: string, answer: string, results: readonly StructuredToolResultStatus[], changed: readonly string[]): string {
+  const notes: string[] = [];
+  const request = /\b(?:use|run|call|invoke)\s+(?:the\s+)?`?([\w.-]+)/iu.exec(prompt);
+  const named = request?.[1]?.toLowerCase();
+  const mcp = /\bmcp\b/iu.test(prompt);
+  const explicit = /\b(?:tools?|mcp|web_fetch|web_search|shell|browser)\b/iu.test(prompt);
+  if ((request && (explicit || named?.includes("_") || named === "fetch")) || /\b(?:fetch|browse)\s+https?:/iu.test(prompt)) {
+    const specific = named && !/^(?:a|an|tools?|mcp|your)$/u.test(named) ? named : undefined;
+    const relevant = results.filter(({ name }) => {
+      const tool = name.toLowerCase();
+      if (specific === "fetch") return tool === "fetch" || tool === "web_fetch" || tool === "fetch_url";
+      if (specific) return tool.split(/[.:/]/u).includes(specific) || tool.endsWith("_" + specific) || tool.startsWith(specific + "_");
+      if (mcp) return tool.includes("mcp");
+      return explicit || /fetch|browser/iu.test(tool);
+    });
+    const ran = relevant.some((result) => deriveToolResultState(result) === "ok");
+    notes.push(ran ? "Tool ran · result received" : relevant.length ? "Tool ran but failed · no tool result" : "Tool not run · no tool result");
+  }
+  if (/^\s*(?:```|~~~|diff --git )/mu.test(answer)) {
+    notes.push("Displayed code is a suggestion." + (changed.length ? ` Applied changes recorded in ${changed.length} file(s).` : " No applied edits recorded."));
+  }
+  return notes.join("\n");
+}
