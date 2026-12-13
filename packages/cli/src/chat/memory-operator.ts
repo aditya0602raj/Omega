@@ -6,6 +6,7 @@
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
+import { ownField } from "../own-fields.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -196,12 +197,16 @@ export async function restoreForgottenRecords(
   const failed: ForgetFailure[] = [];
   for (const record of snapshots) {
     try {
+      const workspaceId = ownField(record, "workspaceId");
+      const agentId = ownField(record, "agentId");
+      const sessionId = ownField(record, "sessionId");
+      const ownerId = ownField(record, "ownerId");
       const putResult = await store.put({
         scope: record.scope,
-        workspaceId: record.workspaceId ?? ctx.projectId,
-        ...(record.agentId !== undefined ? { agentId: record.agentId } : {}),
-        ...(record.sessionId !== undefined ? { sessionId: record.sessionId } : {}),
-        ...(record.ownerId !== undefined ? { ownerId: record.ownerId } : {}),
+        workspaceId: workspaceId ?? ctx.projectId,
+        ...(agentId !== undefined ? { agentId } : {}),
+        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(ownerId !== undefined ? { ownerId } : {}),
         ...(record.kind !== undefined ? { kind: record.kind } : {}),
         content: record.content,
         tags: [...(record.tags ?? [])],
