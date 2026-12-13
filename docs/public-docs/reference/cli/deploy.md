@@ -1215,6 +1215,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 
 | Flag | Used by | Description |
 | --- | --- | --- |
+| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
 | `--image-uri <ref@sha256:digest>` | deploy with `--local-docker` or `--control-plane` | Start a new deployment from a digest-pinned Omega serving image. Requires `--name`; `--project` is then a state directory, not a project to inspect. |
 | `--image-credential <NAME>` | deploy with `--image-uri` and `--control-plane` | Name of the registry credential configured by the control-plane operator. Pass its name, not its value. |
 | `--project <dir\|omega.studio.json>`, `-p` | deploy, bundle, local status, teardown and rollback, rotate-token, build, dockerfile | The project (default: this directory). `build` and `dockerfile` also take it as a path, without the flag. |
