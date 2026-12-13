@@ -477,7 +477,7 @@ In your README, paste the `integrity` line that `omega plugins inspect` prints f
 
 <!-- verified-by: examples/docs/tutorials/share-your-agent/checkpoints.test.ts -->
 ```bash
-mkdir notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/
+mkdir -p notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/
 omega plugins add ./notes-plugin --disabled --yes
 omega plugins inspect acme.notes
 ```
@@ -493,7 +493,7 @@ $ omega plugins inspect acme.notes   # a downloader, in <dir>/downloader/downloa
 same fingerprint in both folders: true
 ```
 
-A downloader runs the same two commands and compares the line with your README, which confirms the files are the ones you describe, before `omega plugins enable`. Build output and installed dependencies are included, so a downloader whose `node_modules` differs from yours (another install, another package manager) gets another line: see [Install a plugin](../how-to/tools/install-a-plugin.md#limits).
+A downloader runs the same `plugins add` and `plugins inspect` commands on their copy and compares the line with your README, which confirms the files are the ones you describe, before `omega plugins enable`. Build output and installed dependencies are included, so a downloader whose `node_modules` differs from yours (another install, another package manager) gets another line: see [Install a plugin](../how-to/tools/install-a-plugin.md#limits).
 
 <details><summary>Source</summary>
 
