@@ -5828,6 +5828,72 @@ describe("chat slash-command composition", () => {
     expect(framework).toContain(fork.sessionId);
     expect(framework).not.toContain('"qa-parent"');
   });
+
+  it("/fork + /rewind + /retry replays the user's gated request, not the completion gate, at the /history turn (OME-2077)", async () => {
+    const out = capture();
+    const store = new InMemoryDurableRunStore();
+    const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "test", model: "fixture", sandbox: { mode: "none" } };
+    const gatedRequest = "add a --strict flag to parser.ts and test it";
+    const gate = "[implementation completion gate]\nThe first successful workspace mutation followed 4 completed tool results. Perform a deliberate completion audit before a final answer.";
+    // Six turns; turn 3 is a file edit the completion gate fired on (stored as a tagged user row).
+    const transcript: Message[] = [
+      { role: "user", content: "what does parser.ts do?" },
+      { role: "assistant", content: "it parses flags" },
+      { role: "user", content: "list its exports" },
+      { role: "assistant", content: "parse, format" },
+      { role: "user", content: gatedRequest },
+      { role: "assistant", content: "edited parser.ts" },
+      { role: "user", content: gate, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "audited the diff; done" },
+      { role: "user", content: "now explain the change" },
+      { role: "assistant", content: "it adds --strict" },
+      { role: "user", content: "any risks?" },
+      { role: "assistant", content: "none known" },
+      { role: "user", content: "thanks" },
+      { role: "assistant", content: "welcome" }
+    ];
+    const parent = await store.create({
+      agent,
+      input: { input: "", sessionId: "qa-parent", workspaceId: "project-fixture" },
+      metadata: { chatSessionId: "qa-parent", transcript: transcript as unknown as JsonObject[], projectId: "project-fixture" }
+    });
+    const runtime = createChatSlashComposition({
+      ...fixtureInput({ out }),
+      sessionId: "qa-parent",
+      sessionStore: store,
+      sessionRecord: parent,
+      history: transcript.map((message) => ({ ...message }))
+    } as ChatSlashCompositionInput);
+
+    await expect(runtime.registry.dispatch("/fork replay-trial", runtime.context)).resolves.toBe(true);
+    await expect(runtime.registry.dispatch("/rewind 3", runtime.context)).resolves.toBe(true);
+
+    let mark = out.text().length;
+    await expect(runtime.registry.dispatch("/history --json", runtime.context)).resolves.toBe(true);
+    const history = (jsonLine(out.text().slice(mark), "history") as {
+      history: { turns: number; messages: number; results: { index: number; turn?: number; role: string }[] };
+    }).history;
+    expect(history.turns).toBe(3);
+    expect(history.messages).toBe(8);
+    const requestRow = history.results.find((row) => row.index === 5);
+    expect(requestRow).toMatchObject({ role: "user", turn: 3 });
+
+    mark = out.text().length;
+    await expect(runtime.registry.dispatch("/retry --json", runtime.context)).resolves.toBe(true);
+    const preview = (jsonLine(out.text().slice(mark), "retry") as {
+      retry: { status: string; replay: { historyIndex: number; turn: number; chars: number; excerpt: string } };
+    }).retry;
+    expect(preview.status).toBe("preview");
+    expect(preview.replay).toMatchObject({ historyIndex: 5, turn: history.turns, chars: gatedRequest.length, excerpt: gatedRequest });
+    expect(runtime.context.pendingTurnInput).toBeUndefined();
+
+    mark = out.text().length;
+    await expect(runtime.registry.dispatch("/retry", runtime.context)).resolves.toBe(true);
+    expect(runtime.context.pendingTurnInput).toBe(gatedRequest);
+    const queued = out.text().slice(mark);
+    expect(queued).toContain("queued fresh attempt from turn 3");
+    expect(queued).not.toContain("implementation completion gate");
+  });
 });
 
 describe("/task-tree run and drive hand a tool's memory record on as core does (lead ruling 408, PPOLL-DECLARED-c)", () => {
