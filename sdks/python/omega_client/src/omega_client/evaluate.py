@@ -7,7 +7,7 @@ example whose target or evaluator raises records the error and the run goes on.
 An example is a dict with an ``input`` and, optionally, a ``reference``, an ``id`` and ``metadata``. The target is
 called with the input, or with the input and the example when it takes two positional arguments. An evaluator is called
 with the keyword arguments among ``input``, ``output``, ``reference`` and ``example`` that it declares (all four for
-``**kwargs``), and returns a number or a bool (keyed by ``evaluator.key``, the function's name, or ``score``), one
+``**kwargs``), and returns a number or a bool (keyed by ``evaluator.key``, the function's name, or unique fallback keys ``score``, ``score_2``, ...), one
 ``{"key", "score", "comment"}`` dict, or a list of them.
 """
 from __future__ import annotations
@@ -127,6 +127,25 @@ def _static_key(evaluator) -> Optional[str]:
     return None if not isinstance(name, str) or name in ("", "<lambda>") else name
 
 
+def _fallback_labels(static_keys: Sequence[Optional[str]]) -> List[str]:
+    """Assign each unnamed evaluator a unique default key (``score``, ``score_2``, ...)."""
+    used = {key for key in static_keys if key is not None}
+    labels: List[str] = []
+    unnamed_index = 0
+    for key in static_keys:
+        if key is not None:
+            labels.append(key)
+            continue
+        while True:
+            unnamed_index += 1
+            candidate = "score" if unnamed_index == 1 else f"score_{unnamed_index}"
+            if candidate not in used:
+                used.add(candidate)
+                labels.append(candidate)
+                break
+    return labels
+
+
 def _finalize_rows(entries, static_keys) -> List[Dict[str, Any]]:
     observed: Dict[int, set] = {}
     for _row_item, _failures, slot_keys in entries:
@@ -196,6 +215,7 @@ def evaluate(target: Callable[..., Any], data: Union[Sequence[Dict[str, Any]], s
         examples = list(data)
     started, clock = _stamp(), perf_counter()
     static_keys = [_static_key(evaluator) for evaluator in evaluators]
+    fallback_labels = _fallback_labels(static_keys)
 
     def run_one(index):
         example, began = examples[index], perf_counter()
@@ -205,7 +225,7 @@ def evaluate(target: Callable[..., Any], data: Union[Sequence[Dict[str, Any]], s
             return (_row(index, example, began, error=_error_of(error)), [], {})
         scores, failures, slot_keys = [], [], {}
         for slot, evaluator in enumerate(evaluators):
-            label = static_keys[slot] if static_keys[slot] is not None else "score"
+            label = fallback_labels[slot]
             try:
                 produced = _scores_of(_awaited_in_sync(_call_evaluator(evaluator, example, output), f"evaluator {label}"), label)
                 scores.extend(produced)
@@ -238,6 +258,7 @@ async def aevaluate(target: Callable[..., Any], data: Union[Sequence[Dict[str, A
         examples = list(data)
     started, clock = _stamp(), perf_counter()
     static_keys = [_static_key(evaluator) for evaluator in evaluators]
+    fallback_labels = _fallback_labels(static_keys)
     gate = asyncio.Semaphore(max_concurrency)
 
     async def settled(value):
@@ -260,7 +281,7 @@ async def aevaluate(target: Callable[..., Any], data: Union[Sequence[Dict[str, A
                 return (_row(index, example, began, error=_error_of(error)), [], {})
             scores, failures, slot_keys = [], [], {}
             for slot, evaluator in enumerate(evaluators):
-                label = static_keys[slot] if static_keys[slot] is not None else "score"
+                label = fallback_labels[slot]
                 try:
                     produced = _scores_of(await settled(_call_evaluator(evaluator, example, output)), label)
                     scores.extend(produced)
