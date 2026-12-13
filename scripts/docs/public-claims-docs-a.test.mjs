@@ -240,7 +240,7 @@ test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citatio
   assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
 });
 
-test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with per-row labels and zero unverified ranking claims", () => {
+test("README uses honest sealed Dec-2026 single-model benchmarks with per-row labels and zero unverified ranking claims", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   // Reject any bare ranking / superhuman claim anywhere in README.md unless paired on the same line with a public URL AND explicit unverified disclaimer
   const rankingPattern = /\b(?:14\s+full-suite|no\.?\s*1\b|number\s+1\b|ranks?\s+(?:first|#1|no\.?\s*1)|statistically\s+superhuman)\b|#1\b/i;
@@ -297,7 +297,7 @@ test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with 
   }
 });
 
-test("OME-1624 & OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
+test("& OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const install = page("get-started/installation");
   for (const [label, text] of [["README.md", readme], ["installation.md", install]]) {
@@ -316,7 +316,7 @@ test("OME-1624 & OME-1637: README and installation docs consistently list live p
   }
 });
 
-test("OME-1637: checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
+test("checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
   const ok = spawnSync(
     process.execPath,
     [
@@ -348,7 +348,7 @@ test("OME-1637: checkout workspace-resolve preload resolves published @future-ag
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
 
-test("OME-2576: login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
+test("login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
   const text = page("chat/setup-and-login");
   const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
   assert.ok(row, "the `omega login <vendor> --oauth` row exists");
