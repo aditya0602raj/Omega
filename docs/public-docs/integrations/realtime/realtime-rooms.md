@@ -20,7 +20,7 @@ Put an agent in a live room or call: a realtime session runs the agent one turn 
 | Certify a provider for a release | yes | `runOmegaRealtimeProviderConformanceKit` and `omega-realtime-provider-kit` |
 | Speaking the answer into the room | partial | The session answers in text; [synthesize each answer](voice.md#speak-the-answers-in-a-room) and play it with your room SDK. On LiveKit, `createLiveKitSpeaker` plays it on an audio track of the agent's: [LiveKit voice](livekit-voice.md) |
 | Access control per participant | yes | The adapter needs `allowedParticipantIdentities` or `authorizeParticipant`, and answers only the participants they admit; an open room is the explicit `allowAnyParticipant: true` |
-| A session server for remote clients | no | `omega realtime` talks to a server that is part of the managed Future AGI product, not available in this release |
+| A session server for remote clients | no | `omega realtime` talks to a server that is part of the managed Future AGI product, not included in the open-source packages |
 
 - **Import:** `import { OmegaRealtimeSession, createRealtimeRoomDataChannelAdapter } from "@omega/core"`. The provider packages are `@omega/realtime-adapter`, `@omega/realtime-room-provider`, `@omega/realtime-web-provider` and `@omega/realtime-telephony-provider`, all in the Omega repository.
 - **Credentials:** the room vendor's, read by name from a secret provider when you bind a provider package. The session reads no environment variables.

@@ -4,8 +4,7 @@
     "os": "Operates the Omega OS daemon over `--url` or `OMEGA_OS_URL`. The daemon is part of the hosted Future AGI product (`omega os serve` refuses in the public CLI).",
     "realtime": "Every subcommand talks to a realtime session server through `--server`. That server is part of the hosted Future AGI product.",
     "runtime-session": "Every subcommand reads runtime sessions from an Omega server through `--server`. That server is part of the hosted Future AGI product.",
-    "account": "Signs in to, and runs against, a hosted Omega server.",
-    "team": "Stops one agent's reply in an agent-team room through your `omega account` session. Team rooms are served by the Future AGI product's Omega server, which the open-source packages do not include."
+    "account": "Signs in to, and runs against, a hosted Omega server."
   },
   "subcommands": {
     "permissions": {
@@ -16,6 +15,9 @@
       "approve": "Links a pairing code for the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).",
       "status": "Shows the configuration of the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).",
       "disconnect": "Removes a platform from the gateway hosted by the Omega server daemon (part of the hosted Future AGI product)."
+    },
+    "team": {
+      "stop-reply": "Stops one agent's reply in an agent-team room through your `omega account` session. Team rooms are served by the Future AGI product's Omega server, which the open-source packages do not include. `omega team add|list` against a Studio server are open source."
     }
   },
   "flags": {

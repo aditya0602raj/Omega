@@ -3876,11 +3876,14 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
             except Exception as error:
                 edit_frame = None
                 try:
+                    # The class name only: the exception text can carry a deployed variable's value, and the
+                    # declared-variable list never reaches this child, so it cannot be masked here.
                     sys.stderr.write(f"omega-bridge: langgraph run failed: {type(error).__name__}\n")
                     sys.stderr.flush()
                 except Exception:
                     pass
-                result = {"kind": "error", "message": "Adapter execution failed", "code": "adapter_failed"}
+                frame_message = f"Adapter execution failed ({type(error).__name__})"
+                result = {"kind": "error", "message": frame_message, "code": "adapter_failed"}
             finally:
                 try:
                     await events.aclose()

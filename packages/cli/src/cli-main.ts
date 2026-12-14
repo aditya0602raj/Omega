@@ -2,6 +2,7 @@ let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand 
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
+import { cliVersion } from "./cli-version.js";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -778,7 +779,7 @@ interface RemoteWorkerResult {
 }
 
 function localServerCommandUnavailable(command: string): void {
-  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.\n`);
+  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`);
   process.exitCode = 1;
 }
 
@@ -1716,7 +1717,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         enabled: true,
         task: input,
         agentId: ranAgent.id,
-        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events),
+        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events, answer),
         summary: answer,
         traceEvents: trace.events,
         toolResults: output.toolResults
@@ -5653,7 +5654,7 @@ function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): Personal
             kind: action.kind,
             mode: "manual",
             reason:
-              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which is not available in this release; this public CLI cannot start " +
+              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which the open-source packages do not include; this public CLI cannot start " +
               "or restart it."
           }
         : action
@@ -9734,26 +9735,6 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
 function omegaProcess(): { readonly nodePath: string; readonly cliPath: string } {
   const again = currentProcessCommand([]);
   return { nodePath: again.command, cliPath: again.args[0]! };
-}
-
-/**
- * This build's version, read from its own package.json — resolves correctly for both the workspace
- * checkout (dist/../package.json) and the published bundle (whose package.json is release-stamped).
- * Falls back to "0.0.0-dev" if the manifest can't be located.
- */
-function cliVersion(): string {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.join(here, "..", "package.json"), path.join(here, "package.json")]) {
-    try {
-      const parsed = JSON.parse(readFileSync(candidate, "utf8")) as { version?: unknown };
-      if (typeof parsed.version === "string" && parsed.version.length > 0) {
-        return parsed.version;
-      }
-    } catch {
-      // try the next candidate
-    }
-  }
-  return "0.0.0-dev";
 }
 
 function printWelcome(): void {

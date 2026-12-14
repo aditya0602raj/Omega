@@ -42,7 +42,42 @@ omega provider catalog --json
 
 ## Unreleased
 
-No unreleased changes yet.
+### Added
+
+- Anonymous product analytics and scrubbed crash reporting in Omega Studio, the Agent Server, the TypeScript SDK, the Python client and the VS Code extension. Studio has an opt-out toggle; `OMEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off everywhere, and the preference is kept in `~/.omega/telemetry.json`.
+- `@omega/core` exports `resolveEnvProxyUrl`, `isBypassedByNoProxy` and `envProxyFetch`, which honour `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`. Remote `omega runs` commands, the server checks of `omega doctor` and the deploy client use them, so they work behind an HTTP proxy.
+- Spend tracking counts paid calls that have no price: `unpricedCalls` on `OmegaSpend`, `unpriced` on `OmegaSpendBudgetSettlement`, `OmegaSpendReservation` and `OmegaSpendAttemptSettlement`, and `billing` on the input of `settleSpendBudgetCall`, so a token-only budget no longer reports such a call as $0. Judge suite summaries report `unpricedCalls` and `partialPricing`.
+- Studio keeps a durable receipt for each run steer (the message length and its SHA-256, never the text) and shows the steers of a run in run inspection and in Chat.
+- `runElasticSociety` takes per-round deadlines, passes `ctx.signal` and accepts `circuitBreakerFailureRatio`. `remoteA2aAgent` takes `followTimeoutMs` and `returnImmediately: true`, and cancels the remote task when it fails.
+- Workflow run claims have leases, renewed with `renewWorkflowRunClaim` and released by an operator with `forceReleaseWorkflowRunClaim`. Workflow stores add `prune()`, `appendCheckpoint()`, `findByMetadata()`, `listWaitingExpiryCandidates()`, `maxCheckpoints` and `maxCachedRuns`. Every new option and method is optional.
+- `validateAgentSpec`, `parseAgentSpec` and `assertAgentSpec` take an optional `baseDir` that the sandbox policy's paths are resolved against.
+- The CLI signs in with more model providers, including headless sign-in flows.
+- The CLI backs up `~/.omega` before it upgrades your user data to a new format.
+- `omega doctor` warns when the host sandbox is not enforced.
+
+### Changed
+
+- `createWorkflowCheckpointer` keeps a bounded number of checkpoints per run by default and saves changes as deltas; pass `maxCheckpoints: Infinity` to keep every checkpoint. `FileOmegaDurableTaskJournalStore` writes an append-only JSONL journal. Existing JSON journals, full checkpoints and run claims without a lease are read and migrated with no data loss.
+- The curl installer stops with an error, and exits non-zero, when Node.js is missing or older than 22.18; it used to warn and finish, so a scripted install no longer reports a false success.
+- Releases are versioned and published automatically when a change merges to `main`. The version is the one the release dry-run plans (`pnpm release:plan`) from the last recorded release and the pending changesets, and the tag `v<version>` is created before anything is published. A publish started by hand is refused unless its version is the planned one.
+- Package homepages and the README point at the Omega docs, and the README samples import `@future-agi/omega-core`.
+
+### Fixed
+
+- A piped `omega chat --json` turn that fails exits 1.
+- An invalid lifecycle hook entry is skipped on its own; the other hooks still load.
+- `/status`, `/config` and `/doctor` show the route chosen with `/model`.
+- `omega setup` ends by naming the model and the next command to run.
+- Line-mode `/why` keeps the trace of each turn, including turns evicted from the buffer.
+- The default Docker verifier passes `inspectCommand` through for JavaScript and Python snippets.
+- A retry sends your request again, not an internal follow-up turn.
+- TUI fixes: `/login`, keeping the default backend, recovery after a failed start, turn feedback, diff totals and update channels.
+- Causal attribution in memory recall uses the relevance score from before rank fusion.
+- Reliability under load: telemetry, retry jitter, handoff idempotency, the Postgres and Python bridges, MCP over HTTP, chat persistence, and starting processes when file descriptors run out.
+- Hardening of `connect.json` loading, the memory secret gate, approval gates in web and chat, sandbox confinement, HTTP body timeouts and the redaction of MCP errors in JSON output.
+- The Python client exposes `__version__` and gives each unnamed evaluator its own key.
+- The docs MCP server runs in a copy of the repository with no `.git`.
+- Cookbook recipes exit 1 when their run fails, stay within their live-model budgets, and print the outputs their pages show.
 
 ## v1.0.0 (2026-12-09)
 

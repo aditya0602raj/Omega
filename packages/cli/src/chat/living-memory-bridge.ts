@@ -17,6 +17,7 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { isQuestionOnlyUserInput } from "./question-only.js";
 import type { TrajectDbBridge } from "./trajectdb-bridge.js";
 
 export const DEFAULT_DREAM_READY_THRESHOLD = 5;
@@ -81,14 +82,23 @@ export interface LivingMemoryCoordinator {
   telemetry(): LivingMemoryTelemetry;
 }
 
+/** Tools that only read memory: a turn that used nothing else did no task work worth an episode. */
+const MEMORY_LOOKUP_ONLY_TOOLS: ReadonlySet<string> = new Set(["recall", "memory_search", "memory_recall", "memory_list"]);
+/** Tools that only read (memory or files). A question answered with these alone was a lookup, not a task. */
+const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([...MEMORY_LOOKUP_ONLY_TOOLS, "grep", "find_files", "file_list", "file_read", "glob"]);
+
 function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
-  const hasTools = (input.toolsUsed?.length ?? 0) > 0;
+  const hasWorkTools = (input.toolsUsed ?? []).some((name) => !MEMORY_LOOKUP_ONLY_TOOLS.has(name));
   const hasFiles = (input.filesChanged?.length ?? 0) > 0;
   const hasLessons = (input.lessons?.length ?? 0) > 0;
   const hasVerifiedOutcome = input.verifyVerdict === "pass"
     || input.verifyVerdict === "warn"
     || input.verifyVerdict === "fail";
-  return hasFiles || hasLessons || hasVerifiedOutcome || (hasTools && input.goal.trim().length >= 16);
+  if (hasFiles || hasLessons || hasVerifiedOutcome) return true;
+  // OME-2453: a question ("What is the vault code for agent a00911?") answered by reading alone is not a task. Its
+  // "Task [completed|verify:skipped]: <question>" episode would outrank the fact that answers the next question.
+  if ((input.toolsUsed ?? []).every((name) => READ_ONLY_TOOLS.has(name)) && isQuestionOnlyUserInput(input.goal)) return false;
+  return hasWorkTools && input.goal.trim().length >= 16;
 }
 
 function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
@@ -200,7 +210,8 @@ export function createLivingMemoryCoordinator(
           workspaceId: options.projectId,
           content,
           tags,
-          importance: input.verifyVerdict === "pass" ? 0.6 : 0.5,
+          // OME-2453: an episode is not a user fact. Keep it below the 0.4 of a stated fact unless it was verified.
+          importance: input.verifyVerdict === "pass" ? 0.45 : 0.3,
           metadata: {
             via: "living-memory",
             sessionId: input.sessionId,

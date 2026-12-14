@@ -152,7 +152,7 @@ export interface AgentServerOptions {
   readonly threadTtl?: ThreadTtlTiming;
   /** Scheduled & idle-time Memory Dreaming runner options (starts DreamScheduler when enabled or configured). */
   readonly memoryDreaming?: ServeMemoryDreamingOptions;
-  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS or 32). */
+  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS, else twice the CPU count bounded to 4..32). */
   readonly maxConcurrentRuns?: number | false;
   /** Whole seconds sent in `Retry-After` on overload 503 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
   readonly overloadRetryAfterSeconds?: number;

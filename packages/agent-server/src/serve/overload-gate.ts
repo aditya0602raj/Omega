@@ -1,18 +1,20 @@
-// Bounded in-flight concurrency admission control for `omega serve` (C1272 / C1192).
+// Bounded in-flight concurrency admission control for `omega serve`.
 // Protects single-replica and containerized deployments from unbounded queueing / collapse
-// under bursts by immediately shedding excess run-starting requests with `503 Service Unavailable`
+// under bursts by immediately shedding excess run-starting requests with `429 Too Many Requests`
 // and a `Retry-After` header while keeping `/health` and read endpoints fast and responsive.
 
-/** Default bounded concurrent run cap per `omega serve` replica when unset. */
-export const DEFAULT_SERVE_MAX_CONCURRENT_RUNS = 32;
+import { availableParallelism } from "node:os";
 
-/** Default `Retry-After` header (in whole seconds) emitted on overload `503` responses. */
+/** Default bounded concurrent run cap per `omega serve` replica when unset (CPU-sized, bounded 4..32). */
+export const DEFAULT_SERVE_MAX_CONCURRENT_RUNS = Math.max(4, Math.min(32, availableParallelism() * 2));
+
+/** Default `Retry-After` header (in whole seconds) emitted on overload `429` responses. */
 export const DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS = 1;
 
 /** Environment variable overriding the per-replica concurrent run admission cap (`1..100000`, or `0`/`off`/`false`). */
 export const SERVE_MAX_CONCURRENT_RUNS_ENV = "OMEGA_SERVE_MAX_CONCURRENT_RUNS";
 
-/** Environment variable overriding the `Retry-After` seconds header on overload `503` responses (`1..3600`). */
+/** Environment variable overriding the `Retry-After` seconds header on overload `429` responses (`1..3600`). */
 export const SERVE_OVERLOAD_RETRY_AFTER_ENV = "OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS";
 
 const MAX_CONFIGURABLE_CONCURRENCY = 100_000;

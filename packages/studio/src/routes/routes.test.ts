@@ -1,9 +1,10 @@
 // The /studio/v1 routes in-process: the route table and the OpenAPI document agree one to one, the shape
 // suite passes against a live server, env values never leave in any body, and route groups can be turned
 // off. The workflows here have no agent nodes, so no model is involved.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { InMemoryWorkflowRunStore, type AgentWorkflow } from "@omega/core";
 import { checkResponse, runStudioShapeSuite, studioOpenApiDocument, STUDIO_OPERATIONS } from "@omega/studio-protocol";
@@ -11,7 +12,7 @@ import { startStudioServer, type StudioServerHandle } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import type { StudioProject } from "../project/types.js";
 import { STUDIO_ROUTES } from "./index.js";
-import { STUDIO_SERVER_VERSION } from "./info.js";
+import { STUDIO_SERVER_VERSION, studioPackageVersion } from "./info.js";
 import { withStudioToken } from "@omega/studio-protocol";
 
 // The server refuses API requests without its start token; tests start it with this one and send it.
@@ -74,6 +75,19 @@ describe("Studio /studio/v1 routes", () => {
     expect(STUDIO_ROUTES.filter((route) => route.group === "ui").every((route) => route.operationId === undefined)).toBe(true);
     const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
     expect(STUDIO_SERVER_VERSION).toBe(version);
+    // `omega serve`/`omega dev` report the CLI's release, the version `omega --version` prints and the ~/.omega upgrade stamps.
+    const cliVersion = JSON.parse(readFileSync(new URL("../../../cli/package.json", import.meta.url), "utf8")).version;
+    expect(STUDIO_SERVER_VERSION).toBe(cliVersion);
+  });
+
+  it("read the server version from the nearest package.json, as the CLI bundle's release-stamped one", () => {
+    const bundle = mkdtempSync(path.join(ROOT, "bundle-"));
+    mkdirSync(path.join(bundle, "chunks"), { recursive: true });
+    writeFileSync(path.join(bundle, "package.json"), JSON.stringify({ name: "@future-agi/omega", version: "9.8.7" }));
+    expect(studioPackageVersion(pathToFileURL(path.join(bundle, "chunks", "chunk-abc.js")).href)).toBe("9.8.7");
+    expect(studioPackageVersion(pathToFileURL(path.join(bundle, "omega.mjs")).href)).toBe("9.8.7");
+    writeFileSync(path.join(bundle, "package.json"), JSON.stringify({ name: "no-version" }));
+    expect(studioPackageVersion(pathToFileURL(path.join(bundle, "chunks", "chunk-abc.js")).href)).toBe("0.0.0-dev");
   });
 
   it("pass the shape suite: every response checked against the OpenAPI document", async () => {
