@@ -29,8 +29,8 @@ export type PickerAction =
  * Pure key dispatch for the model picker — exported for deterministic testing of
  * the keystroke matrix without a fake stdin. Digits 1-9 quick-pick the n-th row;
  * Enter selects the highlighted row; arrows (and vim `j`/`k`) move within bounds; Esc cancels.
- * (`j`/`k` are safe here because this picker has no text filter; the session picker, which does,
- * intercepts printable characters before this machine ever sees them.)
+ * (`j`/`k` are safe here: the model list's `/` filter intercepts printable characters before this
+ * machine ever sees them, as the session picker does.)
  */
 export function modelPickerAction(ch: string, key: PickerKey, sel: number, count: number): PickerAction {
   if (key.escape || (key.ctrl === true && ch === "c")) {
@@ -58,6 +58,16 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
   }
 
   return { kind: "noop" };
+}
+
+/**
+ * OME-2198 — the rows a model-list filter keeps: a case-insensitive substring match on the model id.
+ * The custom-id row always stays, so an id the catalog lacks can still be typed. No filter = every row.
+ */
+export function filterModelRows<T extends { readonly id: string; readonly custom?: boolean }>(rows: readonly T[], filter: string | undefined): readonly T[] {
+  const needle = (filter ?? "").trim().toLowerCase();
+  if (needle.length === 0) return rows;
+  return rows.filter((row) => row.custom === true || row.id.toLowerCase().includes(needle));
 }
 
 export interface ModelPickerRowProps extends WithTheme {
@@ -165,10 +175,16 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
+  // OME-2198 — `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
+  // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
+  const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
 
-  const modelRows = vendorForModels !== undefined
+  const allModelRows = vendorForModels !== undefined
     ? modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode)
     : [];
+  const modelRows = filterModelRows(allModelRows, modelFilter);
+  const catalogCount = allModelRows.filter((r) => !r.custom).length;
+  const shownCount = modelRows.filter((r) => !r.custom).length;
   const models = modelRows.map((r) => r.id);
   const anyProvisional = modelRows.some((r) => r.cost?.provisional === true);
   // Borders (2), heading (1), gaps (2), keys (1), plus pinned login / cost note.
@@ -187,6 +203,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   function openVendor(picked: TuiModelOption): void {
     const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode);
     setVendorForModels(picked);
+    setModelFilter(undefined);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
     setConfirm(undefined);
   }
@@ -205,7 +222,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       targetModelId: modelId,
       currentModelId: currentModel,
       volume: usageVolume,
-      candidates: models.filter((m) => !isCustomModelEntry(m)),
+      // The whole catalog, not just the rows an active `/` filter shows, so the cheaper suggestion
+      // can name a model the filter hides.
+      candidates: allModelRows.map((r) => r.id).filter((m) => !isCustomModelEntry(m)),
       rates: modelRates
     });
     if (assessment.expensive) { setConfirm({ modelId, assessment }); return; }
@@ -262,6 +281,26 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
     }
     if (vendorForModels !== undefined) {
       // Level 2 — model list for the chosen vendor.
+      if (modelFilter !== undefined) {
+        // Filter mode: printable characters edit the query; arrows / Enter still drive the list;
+        // Esc clears the filter (a second Esc backs out to the vendor list).
+        if (key.escape) { setModelFilter(undefined); setModelSel(0); return; }
+        if (key.backspace || key.delete) { setModelFilter(modelFilter.slice(0, -1)); setModelSel(0); return; }
+        if (!key.return && !key.upArrow && !key.downArrow && !key.ctrl && !key.meta && !key.tab && ch.length > 0) {
+          setModelFilter(modelFilter + ch);
+          setModelSel(0);
+          return;
+        }
+        if (key.return) {
+          const picked = models[modelSel];
+          if (picked !== undefined) { pickModel(vendorForModels.vendor, picked); }
+          return;
+        }
+        if (key.upArrow) { setModelSel((s) => Math.max(0, s - 1)); return; }
+        if (key.downArrow) { setModelSel((s) => Math.min(Math.max(0, models.length - 1), s + 1)); return; }
+        return;
+      }
+      if (ch === "/" && !key.ctrl && !key.meta) { setModelFilter(""); setModelSel(0); return; }
       const action = modelPickerAction(ch, key, modelSel, models.length);
       if (action.kind === "select") {
         const picked = models[action.index];
@@ -311,7 +350,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   if (vendorForModels !== undefined) {
     return (
       <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-        <Text bold color={theme.accent} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>{`${vendorForModels.label} — pick a model`}</Text>
+        <Text bold color={theme.accent} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>
+          {modelFilter !== undefined
+            ? `${vendorForModels.label} — pick a model · showing ${shownCount} of ${catalogCount}`
+            : `${vendorForModels.label} — pick a model · ${catalogCount} ${catalogCount === 1 ? "model" : "models"}`}
+        </Text>
         <Box flexDirection="column" marginTop={1}>
           {modelRows.slice(modelWindow.start, modelWindow.start + modelWindow.count).map((row, offset) => {
             const i = modelWindow.start + offset;
@@ -333,7 +376,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
           })}
         </Box>
         <Box marginTop={1} flexDirection="column">
-          <Text color={theme.dim}>{"↑/↓ select · 1-9 quick · enter use · esc back"}</Text>
+          {modelFilter !== undefined ? (
+            <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ↑/↓ select · enter use · esc clear filter`}</Text>
+          ) : (
+            <Text color={theme.dim}>{"↑/↓ select · 1-9 quick · / filter · enter use · esc back"}</Text>
+          )}
           {anyProvisional ? (
             <Text color={theme.dim}>{"≈ = projected at your last-7-day volume · provisional rates"}</Text>
           ) : null}

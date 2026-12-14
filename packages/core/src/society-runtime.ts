@@ -7724,12 +7724,17 @@ function bindSocietySpend(run: SocietySpendRun, options: SocietyRuntimeOptions):
     const tally = societySpendTallyOf(run);
     if (tally === undefined) return; // an attempt made outside this run
     const charged = event.settlement.chargedSpend;
+    // An unpriced paid call settles at a placeholder $0: count its tokens but not as a priced call,
+    // so the run's cost reads "unknown" rather than an understated figure.
+    const unpriced = event.settlement.unpriced === true;
     tally.modelCalls += 1;
     addSocietySpend(tally, {
-      inputTokens: charged.inputTokens, outputTokens: charged.outputTokens, totalTokens: charged.totalTokens, costUsd: charged.usd,
+      inputTokens: charged.inputTokens, outputTokens: charged.outputTokens, totalTokens: charged.totalTokens,
+      ...(unpriced ? {} : { costUsd: charged.usd }),
     });
     if (event.settlement.conservative) tally.estimated = true;
-    tally.inputCalls += 1; tally.outputCalls += 1; tally.pricedCalls += 1; tally.pricedUsd += charged.usd; tally.ledgerCalls += 1;
+    tally.inputCalls += 1; tally.outputCalls += 1; tally.ledgerCalls += 1;
+    if (!unpriced) { tally.pricedCalls += 1; tally.pricedUsd += charged.usd; }
   });
   return (provider) => provider;
 }

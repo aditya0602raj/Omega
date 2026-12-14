@@ -16,14 +16,14 @@ export function ProjectChoice({ value, onChange }: { readonly value: string; rea
   const kept = value !== "" && !shown.includes(value) ? [value] : [];
   return (
     <>
-      <label className="preset-label" htmlFor="project-choice">Project</label>
+      <label className="preset-label" htmlFor="project-choice">Tracing project</label>
       <select id="project-choice" className="preset-select" data-testid="project-choice" value={value} onChange={(event) => onChange(event.target.value)}
         title={value === "" ? "New runs are recorded in no project." : `New runs go to ${value}.`}>
         <option value="">No project</option>
         {[...kept, ...shown].map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
-      {names !== undefined && shown.length === 0 && kept.length === 0 && (createRefused === null ? <a className="link-button" href="#/projects" data-testid="project-choice-create">No projects yet: create one</a>
-        : <span className="quiet" data-testid="project-choice-create-refused">No projects yet<RefusedNote reason={createRefused} /></span>)}
+      {names !== undefined && shown.length === 0 && kept.length === 0 && (createRefused === null ? <a className="link-button" href="#/projects" data-testid="project-choice-create">No tracing projects yet: create one</a>
+        : <span className="quiet" data-testid="project-choice-create-refused">No tracing projects yet<RefusedNote reason={createRefused} /></span>)}
     </>
   );
 }

@@ -960,7 +960,7 @@ export async function scoreOnSociety(protocol: OmegaTeamProtocolInput, input: Co
 
 <details><summary>Source</summary>
 
-The five checks (`packages/core/src/workflow-evals.ts:978-1110`) and the trace events they read (`packages/core/src/workflow-evals.ts:4667-4805`); the builders (`packages/core/src/agent-communication.ts:436-493`) and the consolidation warning (`packages/core/src/agent-society-session.ts:837-850`).
+The five checks (`packages/core/src/workflow-evals.ts:978-1110`) and the trace events they read (`packages/core/src/workflow-evals.ts:4683-4821`); the builders (`packages/core/src/agent-communication.ts:436-493`) and the consolidation warning (`packages/core/src/agent-society-session.ts:844-857`).
 
 </details>
 
@@ -1270,7 +1270,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Which fields feed which judge (`packages/core/src/workflow-optimization.ts:952-1233`), and what each judge checks (`packages/core/src/workflow-evals.ts:677-1118`). The communication-policy fields are passed through in `communicationPolicyParams` (`packages/core/src/workflow-optimization.ts:1633-1644`). A team's edges record the messages, tasks and leases in `recordWorkflowInteraction` (`packages/core/src/workflow.ts:3210-3317`).
+Which fields feed which judge (`packages/core/src/workflow-optimization.ts:952-1233`), and what each judge checks (`packages/core/src/workflow-evals.ts:678-1134`). The communication-policy fields are passed through in `communicationPolicyParams` (`packages/core/src/workflow-optimization.ts:1633-1644`). A team's edges record the messages, tasks and leases in `recordWorkflowInteraction` (`packages/core/src/workflow.ts:3210-3317`).
 
 </details>
 
@@ -1769,7 +1769,7 @@ The quorum of the `society_quorum` check comes from the protocol's own `quorum`,
 
 <details><summary>Source</summary>
 
-The builders (`packages/core/src/agent-communication.ts:436-493`); what the checks read (`packages/core/src/workflow-evals.ts:978-1110`, `:4821-4868`, `:5074-5076`); the resolution plan and its quorum (`packages/core/src/agent-society-session.ts:326-356`, `:640-656`, `:1126-1143`), its issues (`packages/core/src/agent-society-session.ts:716-850`) and the dissent roles (`packages/core/src/agent-society-session.ts:1145-1152`). The stances, rules and statuses (`packages/core/src/agent-communication.ts:21-23`).
+The builders (`packages/core/src/agent-communication.ts:436-493`); what the checks read (`packages/core/src/workflow-evals.ts:978-1110`, `:4821-4868`, `:5074-5076`); the resolution plan and its quorum (`packages/core/src/agent-society-session.ts:327-357`, `:640-656`, `:1126-1143`), its issues (`packages/core/src/agent-society-session.ts:723-857`) and the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`). The stances, rules and statuses (`packages/core/src/agent-communication.ts:21-23`).
 
 </details>
 
@@ -2012,7 +2012,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input and the plan (`packages/core/src/agent-society-session.ts:98-172`, `:326-367`), the receipt (`packages/core/src/agent-society-session.ts:375-409`), what counts for a session (`packages/core/src/agent-society-session.ts:616-705`, `:1078-1087`), the resolution check's own plans (`packages/core/src/workflow-evals.ts:4898-4907`), the gates (`packages/core/src/agent-society-session.ts:854-930`) and the remote peers' evidence (`packages/core/src/agent-society-session.ts:1115-1124`).
+The input and the plan (`packages/core/src/agent-society-session.ts:99-173`, `:326-367`), the receipt (`packages/core/src/agent-society-session.ts:376-410`), what counts for a session (`packages/core/src/agent-society-session.ts:616-705`, `:1078-1087`), the resolution check's own plans (`packages/core/src/workflow-evals.ts:4919-4928`), the gates (`packages/core/src/agent-society-session.ts:861-937`) and the remote peers' evidence (`packages/core/src/agent-society-session.ts:1122-1131`).
 
 </details>
 
@@ -2114,7 +2114,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/agent-society-session.ts:268-282`), the receipt (`packages/core/src/agent-society-session.ts:369-409`), what it reads from the trace (`packages/core/src/agent-society-session.ts:616-705`), and when a context lease is invalid (`packages/core/src/agent-society-session.ts:657-659`, `:813-820`).
+The input (`packages/core/src/agent-society-session.ts:269-283`), the receipt (`packages/core/src/agent-society-session.ts:370-410`), what it reads from the trace (`packages/core/src/agent-society-session.ts:616-705`), and when a context lease is invalid (`packages/core/src/agent-society-session.ts:664-666`, `:813-820`).
 
 </details>
 
@@ -2179,7 +2179,7 @@ council.talk: score 0.67, passed=false, weight 2, required=false
 
 <details><summary>Source</summary>
 
-`WorkflowEvalJudgeSpec` (`packages/core/src/workflow-evals.ts:91-117`) and `evaluateWorkflowJudge` (`packages/core/src/workflow-evals.ts:525-548`).
+`WorkflowEvalJudgeSpec` (`packages/core/src/workflow-evals.ts:92-118`) and `evaluateWorkflowJudge` (`packages/core/src/workflow-evals.ts:526-549`).
 
 </details>
 

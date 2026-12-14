@@ -9,8 +9,8 @@
  * returns, kills the child, and resumes from the saved checkpoint in this process: the stock check
  * and the charge are not run again, the courier booking is, and the agent writes the confirmation.
  *
- * Keyless by default: a scripted model plays the confirmation writer. With OMEGA_LIVE_VERTEX=1 it
- * runs on Gemini through Vertex AI (one call, made after the resume; the killed run never gets there).
+ * Keyless by default: a scripted model plays the confirmation writer. With OMEGA_LIVE_MODEL=<vendor>:<model>
+ * (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model: one call, after the resume, never in the killed run.
  *
  *     node examples/cookbook/39-crash-safe-workflow/index.mjs
  */

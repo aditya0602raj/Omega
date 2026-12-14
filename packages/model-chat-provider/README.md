@@ -2,7 +2,7 @@
 
 A ready Omega model provider for any OpenAI-compatible Chat Completions endpoint (vLLM, LM Studio, Ollama's `/v1`, a gateway, or a hosted API). It wraps core's `ChatCompletionsCompatibleProvider` (the class behind `chatCompletionsModel`) in [`@omega/model-provider-adapter`](../model-provider-adapter/README.md), so the provider carries a descriptor (provider kind, model, credential reference) for conformance kits and the `omega model` tooling.
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.
+Published on npm under Apache-2.0 as `@future-agi/omega-model-chat-provider` (`npm install @future-agi/omega-model-chat-provider`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 

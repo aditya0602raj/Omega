@@ -209,7 +209,7 @@ async function ingestWebArm(
   if (arm === "connector") {
     const puller = crawlPuller({
       seeds: [`${origin}${LIVESOURCE_SEED_PATH}`],
-      fetch: httpCrawlFetch({ userAgent: "omega-memory-crawler" }),
+      fetch: httpCrawlFetch({ userAgent: "omega-memory-crawler", allowPrivateNetwork: true }),
       delayMs: 0,
       maxDepth: 2,
       maxPages: 20

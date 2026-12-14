@@ -179,7 +179,29 @@ export function createOmegaWorkerRecoveryPlan(input: CreateOmegaWorkerRecoveryPl
     reasons,
     ...(input.metadata !== undefined ? { metadata: input.metadata } : {})
   });
-  const fingerprint = stableFingerprint(shape as JsonValue);
+  // Compute fingerprint without time-varying idleMs / reason text so repeated recovery passes at different
+  // timestamps produce the same planId and fingerprint for the same recovery decisions.
+  const fingerprintShape = cleanObject({
+    protocol: OMEGA_WORKER_RECOVERY_PLAN_PROTOCOL,
+    totalSessions: ordered.length,
+    recoveryStatus,
+    resume: [...resume].sort(),
+    restart: [...restart].sort(),
+    needsInput: [...needsInput].sort(),
+    terminal: [...terminal].sort(),
+    redeliver: uniqueRedeliver,
+    byDecision,
+    decisions: decisions.map((d) =>
+      cleanObject({
+        sessionId: d.sessionId,
+        ...(d.workerId !== undefined ? { workerId: d.workerId } : {}),
+        decision: d.decision
+      })
+    ),
+    reasons,
+    ...(input.metadata !== undefined ? { metadata: input.metadata } : {})
+  });
+  const fingerprint = stableFingerprint(fingerprintShape as JsonValue);
 
   return cleanObject<OmegaWorkerRecoveryPlan>({
     ...(shape as JsonObject),

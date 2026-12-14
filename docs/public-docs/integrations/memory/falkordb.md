@@ -466,7 +466,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-falkordb.doc
 > [!WARNING]
 > **Limits.**
 > - The `falkordb/falkordb` image sets `RESULTSET_SIZE` to 10,000: `open` refuses a graph of 10,000 or more records unless you raise the limit with `GRAPH.CONFIG SET RESULTSET_SIZE`.
-> - The built-in client opens a plain TCP connection, with no TLS, and does not reconnect: after the connection drops, open a new store. For a server that accepts only TLS connections, pass your own `client`.
+> - The built-in client supports certificate-verifying TLS (`rediss://` or `tls: true` / custom `ca` / `servername`) via the shared Redis TLS transport. It does not reconnect automatically after a connection drop: open a new store or pass a pooled `client`.
 > - `search` reads every record in the graph on each call before it filters, so its cost grows with the whole graph, not with the query's scope.
 > - Retrieval is exact only; FalkorDB's own vector index is not used.
 > - Insertion order is assigned by the process that holds the store. Two processes writing one graph can give two records the same position.
