@@ -20,12 +20,21 @@ export function isCompactionSummaryMessage(message: Message): boolean {
   return message.role === "user" && typeof message.content === "string" && message.content.trimStart().startsWith(COMPACT_SUMMARY_HEADER);
 }
 
+/** Message-metadata key the controller tags its own user-role rows with (`steering`, `compact-summary`). */
+const SYNTHETIC_TURN_METADATA_KEY = "omegaSyntheticTurn";
+
+/** True for a user row the controller wrote itself and tagged as such. */
+function isTaggedSyntheticTurn(message: Message): boolean {
+  return message.metadata !== undefined && typeof ownField(message.metadata, SYNTHETIC_TURN_METADATA_KEY) === "string";
+}
+
 /**
  * True for a row that opens a turn: a user row that is neither a `/compact` summary nor a note the
  * controller wrote to the model as a user row (a steering row, which a resume hides from the user).
+ * A steering row is known by its origin tag first, and by its exact header for rows saved untagged.
  */
 export function opensTranscriptTurn(message: Message): boolean {
-  if (message.role !== "user" || isCompactionSummaryMessage(message)) return false;
+  if (message.role !== "user" || isCompactionSummaryMessage(message) || isTaggedSyntheticTurn(message)) return false;
   return typeof message.content !== "string" || !isRuntimeSteeringText(message.content);
 }
 
@@ -143,7 +152,7 @@ export function transcriptRowTurns(history: readonly Message[]): TranscriptRowTu
 }
 
 /**
- * A persisted conversation as the full-screen TUI repaints it (OME-1102): each `/compact` summary row
+ * A persisted conversation as the full-screen TUI repaints it: each `/compact` summary row
  * is labelled by the turns it folded and carries their count, so every resume notice counts turns.
  */
 export function resumedTranscriptMessages(messages: readonly Message[]): ReturnType<typeof resumedConversationMessages> {
@@ -156,7 +165,7 @@ export function resumedTranscriptMessages(messages: readonly Message[]): ReturnT
 
 /**
  * The turns a repainted transcript holds, counted the way `--no-tui` and `/history` count them
- * (OME-1102): each user row is a turn, a summary row adds the turns its fold recorded, and a summary
+ *: each user row is a turn, a summary row adds the turns its fold recorded, and a summary
  * saved without that count is named apart. A summary row is not a turn of its own.
  */
 export function resumedTurnCount(messages: readonly import("./tui/types.js").TuiMessage[]): TranscriptTurnCount {

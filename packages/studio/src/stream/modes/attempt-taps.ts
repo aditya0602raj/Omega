@@ -14,6 +14,7 @@ import { studioRunNamespace, tapStudioSubgraphs, trackStudioRun } from "./subgra
 import { tapStudioHandoffs } from "../../handoffs/delegation-tap.js";
 import { tapStudioSubagents } from "../../subagents/subagent-tap.js";
 import { tapStudioAgentRuns } from "../../runs/agent-run-tap.js";
+import { tapStudioRunSteers } from "../../runs/steer-tap.js";
 
 const MAX_CUSTOM_NAME = 200;
 
@@ -50,6 +51,7 @@ export async function runWithStudioTaps<T>(options: StudioAttemptTapOptions, bod
     tapStudioHandoffs(options.runtime.trace, emitStudioRunEvent);
     tapStudioSubagents(options.runtime.trace, emitStudioRunEvent);
     tapStudioAgentRuns(options.runtime.trace, emitStudioRunEvent);
+    tapStudioRunSteers(options.runtime.trace, emitStudioRunEvent);
   }
   let order: Promise<unknown> = Promise.resolve();
   let started: Pick<AgentWorkflowStreamEvent, "workflowId" | "workflowRunId" | "traceId"> | undefined;

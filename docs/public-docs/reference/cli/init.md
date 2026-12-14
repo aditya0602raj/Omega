@@ -50,7 +50,7 @@ The command takes `--dir`, `--force` and `--json`. The options that configure th
 
 The command refuses to replace an existing file unless you pass `--force`, and with `--force` it replaces only these six paths. It does not create or read `.env`.
 
-To run it, create the Python environment in the new folder, then start Studio there: `uv venv --python 3.12 && uv pip install -r requirements.txt`, then `omega dev`. Pick the `agent` graph and send `{"changeme": "hello"}`. The run ends with `{"changeme": "output from call_model for: hello"}`.
+To run it, create the Python environment in the new folder, then start Studio there: `uv venv --python 3.12 && uv pip install -r requirements.txt`, then `omega dev`. Without [uv](https://docs.astral.sh/uv/), use the standard library instead: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` with Python 3.12 (on Debian/Ubuntu, `sudo apt install python3-venv python3-pip` first). Pick the `agent` graph and send `{"changeme": "hello"}`. The run ends with `{"changeme": "output from call_model for: hello"}`.
 
 <details><summary>Source</summary>
 

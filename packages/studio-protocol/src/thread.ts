@@ -13,6 +13,7 @@ import type { RunOutputFile } from "@omega/core/run-output-files";
 import type { StudioInterrupt } from "./interrupt.js";
 import type { StudioRunLineage, StudioRunRelation } from "./fork.js";
 import type { RunRecordV1 } from "./run-record.js";
+import type { StudioRunSteer } from "./run-steer.js";
 import { parseStudioRunRequest, type StudioRun, type StudioRunRequest, type StudioRunStatus } from "./run.js";
 import {
   parseStudioRunPolicy, parseStudioRunStreamOptions, STUDIO_RUN_POLICY_KEYS, STUDIO_RUN_STREAM_KEYS, type StudioRunPolicy, type StudioRunPolicyView, type StudioRunStreamOptions
@@ -309,6 +310,8 @@ export interface StudioRunView extends StudioRun {
   readonly askCalls?: readonly StudioRunAskCall[];
   /** Started sending calls awaiting their outcomes in the active execution, if any. */
   readonly pendingAsks?: readonly StudioRunPendingAsk[];
+  /** Steers sent to this run or its asked runs, in chronological order. Absent when none were sent. */
+  readonly steers?: readonly StudioRunSteer[];
   /** Frozen selection; absent for historical runs and entries without one changeable agent. */
   readonly model?: { readonly requested?: string; readonly effective: string; readonly source: "run" | "thread" | "preset" | "agent" };
   /** The policy the run was started with (absent for runs started before Studio kept one). */

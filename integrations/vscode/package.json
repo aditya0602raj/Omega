@@ -76,15 +76,27 @@
         },
         "omega.acp.args": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "description": "Optional arguments passed to omega.acp.command. Leave empty to use the bundled Omega ACP server."
         },
         "omega.acp.mode": {
           "type": "string",
-          "enum": ["default", "auto-edit", "plan", "read-only"],
+          "enum": [
+            "default",
+            "auto-edit",
+            "plan",
+            "read-only"
+          ],
           "default": "default",
           "description": "Default ACP permission mode for new sessions."
+        },
+        "omega.telemetry.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable anonymous Omega extension usage analytics and scrubbed crash reports. Also respects VS Code's global telemetry setting, OMEGA_TELEMETRY=0, DO_NOT_TRACK=1, and ~/.omega/telemetry.json."
         }
       }
     }

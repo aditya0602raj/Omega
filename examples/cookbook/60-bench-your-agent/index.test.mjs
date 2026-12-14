@@ -149,3 +149,20 @@ test("node examples/cookbook/60-bench-your-agent/index.mjs prints the four score
   assert.match(run.stdout, /^gate: mine 100\.0% vs best adversary 42\.9% -> pass$/m);
   assert.match(run.stdout, /^agent-harness bench run smoke --model echo -> exit 0, smoke: 3\/7 passed$/m);
 });
+
+// Node 22 prints an ExperimentalWarning when node:sqlite loads (Node 26 does not). run-all.mjs hides it
+// with NODE_NO_WARNINGS; a reader running the README's command does not, so the page names it.
+const NODE_SQLITE_WARNING = /^\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature.*\n(\(Use `node --trace-warnings \.\.\.`.*\n)?/gm;
+
+test("run as the README shows, the recipe prints on stderr only the SQLite warning the page explains", () => {
+  const env = { ...process.env };
+  delete env.OMEGA_LIVE_VERTEX;
+  delete env.NODE_NO_WARNINGS;
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 90_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr.replace(NODE_SQLITE_WARNING, ""), "");
+  const readme = readFileSync(fileURLToPath(new URL("./README.md", import.meta.url)), "utf8");
+  if (/ExperimentalWarning: SQLite/.test(run.stderr)) {
+    assert.ok(readme.includes("`ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`"), "the README names the warning");
+  }
+});

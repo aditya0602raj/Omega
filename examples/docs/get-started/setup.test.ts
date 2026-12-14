@@ -1,7 +1,7 @@
 // The setup checks the Installation and CLI pages tell a new user to run, run the same way: the
 // checkout's built CLI, in an empty home directory, with no model credential.
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -42,9 +42,24 @@ function pageBlock(page: string, heading: string): string {
   return lines.slice(open + 1, close).join("\n");
 }
 
-test("a script cannot see the omega shell function: bash script.sh fails with command not found (known positive)", (t) => {
-  const elsewhere = freshDir();
-  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+/** The bash on this machine, as an absolute path. */
+const BASH = ["/bin/bash", "/usr/bin/bash", ...(process.env.PATH ?? "").split(":").filter(Boolean).map((dir) => join(dir, "bash"))].find((path) => existsSync(path));
+
+/**
+ * A directory holding only links to `node` and `bash`, to use as the whole PATH. A global `omega` installed next to
+ * Node (Node's tarball plus `npm i -g`, or a distro Node in /usr/bin) is then out of sight, as it is for a user who
+ * has only the shell function.
+ */
+function bareBin(dir: string): string {
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  symlinkSync(BASH!, join(bin, "bash"));
+  return bin;
+}
+
+/** Runs the Installation page's shell function, then `bash script.sh` (which calls `omega --version`), with `path` as PATH. */
+function functionThenScript(elsewhere: string, path: string) {
   const repo = new URL("../../../", import.meta.url).pathname;
   writeFileSync(join(elsewhere, "script.sh"), "omega --version\n");
   const script = [
@@ -52,10 +67,29 @@ test("a script cannot see the omega shell function: bash script.sh fails with co
     'omega() { node "$omega_checkout/packages/cli/dist/index.js" "$@"; }',
     `bash ${JSON.stringify(join(elsewhere, "script.sh"))}`
   ].join("\n");
-  const path = `${dirname(process.execPath)}:/usr/bin:/bin`;
-  const run = spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf8", env: { PATH: path, HOME: elsewhere, NODE_NO_WARNINGS: "1" } });
+  return spawnSync(BASH!, ["-c", script], { cwd: repo, encoding: "utf8", env: { PATH: path, HOME: elsewhere, NODE_NO_WARNINGS: "1" } });
+}
+
+test("a script cannot see the omega shell function: bash script.sh fails with command not found (known positive)", (t) => {
+  assert.ok(BASH, "bash is installed");
+  const elsewhere = freshDir();
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  const run = functionThenScript(elsewhere, bareBin(elsewhere));
   assert.equal(run.status, 127, run.stdout + run.stderr);
   assert.match(run.stderr, /omega: command not found/);
+});
+
+test("the known positive above is not a false pass: an omega on PATH beside node would answer the script", (t) => {
+  assert.ok(BASH, "bash is installed");
+  const elsewhere = freshDir();
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  // A global install next to Node, as `npm i -g` leaves it beside a tarball Node.
+  const bin = bareBin(elsewhere);
+  writeFileSync(join(bin, "omega"), "#!/bin/sh\necho global-omega\n");
+  chmodSync(join(bin, "omega"), 0o755);
+  const run = functionThenScript(elsewhere, bin);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.equal(run.stdout.trim(), "global-omega");
 });
 
 test("the omega command from the CLI page's scripts-and-CI block runs in a child bash, from any directory", (t) => {

@@ -66,7 +66,7 @@ test("stacked snippet markers each get a caption, and a bad one fails even when 
   const html = await read(fixture, "cookbook/02-two");
   assert.deepEqual(
     [...html.matchAll(/class="code-source">([^:]+): <a href="([^"]+)"/g)].map((match) => `${match[1]} ${match[2]}`),
-    [`Source ${REPO}/blob/dev/examples/cookbook/01-hello/index.mjs#L1-L1`, `Verified by ${REPO}/blob/dev/examples/cookbook/01-hello/index.test.mjs`]
+    [`Source ${REPO}/blob/main/examples/cookbook/01-hello/index.mjs#L1-L1`, `Verified by ${REPO}/blob/main/examples/cookbook/01-hello/index.test.mjs`]
   );
 });
 

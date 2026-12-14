@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "./chat-command.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
+import { DEFAULT_MODELS } from "./connect/backend.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { setupCommand } from "./setup-command.js";
 
@@ -63,6 +64,87 @@ describe("omega setup (non-interactive pointer)", () => {
     const parsed = JSON.parse(out.text()) as { setupOnboarding: { protocol: string; supportedVendors: unknown[] } };
     expect(parsed.setupOnboarding.protocol).toBe("omega-setup-chat-onboarding/v0");
     expect(parsed.setupOnboarding.supportedVendors.length).toBeGreaterThan(0);
+  });
+});
+
+describe("omega setup ends with the model and the one next command", () => {
+  let home: string;
+  let workspace: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-setup-ready-"));
+    workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-ready-ws-"));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  const internals = ["still needs onboarding", "not complete yet", "chat setup contract:", "/setup wizard", "/now --json", "boundary", "Headless:"];
+
+  it("after a stored key: a confirmation, the model and how to change it, then omega chat", async () => {
+    const answers = ["openrouter", "sk-or-v1-fake-setup-key"];
+    let i = 0;
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      prompt: async () => answers[i++] ?? ""
+    });
+    expect(code).toBe(0);
+    const text = out.text();
+    const tail = text.slice(text.indexOf("✓ Stored openrouter API key."));
+    // Nothing after the store but the ready line: no contract sheet and no second vendor list.
+    expect(tail).toBe(`✓ Stored openrouter API key.\nReady. Model: ${DEFAULT_MODELS.openrouter} (change with /model). Next: omega chat\n`);
+    for (const internal of internals) expect(text).not.toContain(internal);
+    expect(text.match(/\bgroq\b/gu)?.length).toBe(1); // the vendor list once, in the intro
+    expect(text).not.toContain("sk-or-v1-fake-setup-key");
+  });
+
+  it("with a key in the environment: the same ready line, naming --backend because nothing picks the vendor yet", async () => {
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      prompt: async () => { throw new Error("a ready backend must not prompt"); }
+    });
+    expect(code).toBe(0);
+    const text = out.text();
+    expect(text).toContain("✓ Credentials ready for: openrouter (apiKey via OPENROUTER_API_KEY).\n");
+    expect(text.endsWith(`Ready. Model: ${DEFAULT_MODELS.openrouter} (change with /model). Next: omega chat --backend openrouter\n`)).toBe(true);
+    for (const internal of internals) expect(text).not.toContain(internal);
+    expect(text).not.toContain("sk-or-v1-fake-env-key");
+  });
+
+  it("with a key in the environment and the vendor saved as the default: the saved model and a bare omega chat", async () => {
+    writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "openrouter", model: "meta-llama/llama-3.3-70b-instruct" }));
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: false
+    });
+    expect(code).toBe(0);
+    expect(out.text().endsWith("Ready. Model: meta-llama/llama-3.3-70b-instruct (change with /model). Next: omega chat\n")).toBe(true);
+  });
+
+  it("keeps the setup contract behind --verbose and --json", async () => {
+    const env = { OMEGA_HOME: home, OPENROUTER_API_KEY: "sk-or-v1-fake-env-key" } as NodeJS.ProcessEnv;
+    const verbose = capture();
+    expect(await setupCommand(["--verbose"], { stdout: verbose.stdout, env, store: new OmegaConnectStore({ dir: home }), workspaceRoot: workspace, isTty: false })).toBe(0);
+    expect(verbose.text()).toContain("Ready. Model: ");
+    expect(verbose.text()).toContain("chat setup contract:");
+    const json = capture();
+    expect(await setupCommand(["--json"], { stdout: json.stdout, env, store: new OmegaConnectStore({ dir: home }), workspaceRoot: workspace, isTty: false })).toBe(0);
+    const parsed = JSON.parse(json.text()) as { setupOnboarding: { setupContract: { sequence: string[] } } };
+    expect(parsed.setupOnboarding.setupContract.sequence).toContain("/now --json");
   });
 });
 
@@ -360,7 +442,7 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
   });
 });
 
-describe("OME-1556 AC3: setup then plain chat from a second directory with a clean HOME", () => {
+describe("AC3: setup then plain chat from a second directory with a clean HOME", () => {
   let cleanHome: string;
   let firstDir: string;
   let secondDir: string;
