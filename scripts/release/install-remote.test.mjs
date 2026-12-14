@@ -186,14 +186,15 @@ test("stamping writes exactly one line and refuses what a shell line cannot hold
 
 test("the release build writes the stamped installer from the config, or an unstamped one that refuses", async () => {
   await withTemp(async (dir) => {
-    const dist = loadDistribution();
+    const dist = validateDistribution({ ...JSON.parse(JSON.stringify(loadDistribution())), releaseServer: { baseUrl: "https://releases.futureagi.com" } });
     const written = await writeReleaseInstaller(dist, { repoRoot: REPO_ROOT, outDir: dir });
     assert.deepEqual({ file: written.file, baseUrl: written.baseUrl, stamped: written.stamped }, { file: "release-server/install.sh", baseUrl: "https://releases.futureagi.com", stamped: true });
     const text = await readFile(path.join(dir, written.file), "utf8");
     assert.equal(createHash("sha256").update(text).digest("hex"), written.sha256);
     assert.match(text, /^DEFAULT_BASE_URL="https:\/\/releases\.futureagi\.com" /m);
     assert.equal((await stat(path.join(dir, written.file))).mode & 0o111, 0o111);
-    const unset = validateDistribution({ ...JSON.parse(JSON.stringify(dist)), releaseServer: { baseUrl: "" } });
+    // The shipped config names no release server (OME-2541), so a release build writes the unstamped copy.
+    const unset = loadDistribution();
     const plain = await writeReleaseInstaller(unset, { repoRoot: REPO_ROOT, outDir: path.join(dir, "unset") });
     assert.equal(plain.stamped, false);
     assert.ok((await readFile(path.join(dir, "unset", plain.file), "utf8")).includes(STAMP_LINE));
