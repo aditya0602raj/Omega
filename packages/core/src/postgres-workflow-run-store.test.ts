@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { AgentWorkflowRunner, EchoModelProvider, OmegaRuntime, ProviderRegistry, type AgentWorkflow } from "./index.js";
 import { PostgresWorkflowRunStore, PostgresWorkflowRunStoreError, type PostgresQueryable } from "./postgres-workflow-run-store.js";
-import { workflowRunRecord, type WorkflowRunCreate } from "./workflow-runs.js";
+import { workflowRunRecord, type WorkflowRunCreate, type WorkflowRunRecord } from "./workflow-runs.js";
+import { compressWorkflowCheckpoints, decodeWorkflowCheckpoints } from "./workflow-checkpoint-delta.js";
+
+function compressRecordForStorage(record: WorkflowRunRecord): WorkflowRunRecord {
+  return { ...record, run: { ...record.run, checkpoints: compressWorkflowCheckpoints(record.run.checkpoints) } };
+}
+function expandRecordFromStorage(record: WorkflowRunRecord): WorkflowRunRecord {
+  return { ...record, run: { ...record.run, checkpoints: decodeWorkflowCheckpoints(record.run.checkpoints) } };
+}
 
 const table = '"public"."omega_workflow_runs"';
 const earlier = "2026-01-01T00:00:00.000Z";
@@ -36,7 +44,7 @@ class FakeQuery implements PostgresQueryable {
       throw this.failure;
     }
     if (text.startsWith(`CREATE TABLE IF NOT EXISTS ${this.tableName} (`)) return { rows: [] };
-    if (text.startsWith('CREATE INDEX IF NOT EXISTS "') && text.endsWith(` ON ${this.tableName} (status, created_at)`)) return { rows: [] };
+    if (text.startsWith('CREATE INDEX IF NOT EXISTS "') && text.includes(` ON ${this.tableName} `)) return { rows: [] };
     if (text === "BEGIN") {
       if (this.snapshot !== undefined) throw new Error("overlapping transactions");
       this.snapshot = new Map(this.rows);
@@ -117,7 +125,7 @@ describe("PostgresWorkflowRunStore", () => {
     expect(client.calls).toEqual([]);
     await Promise.all([store.list(), store.get("missing"), store.list()]);
     const creates = client.calls.filter(({ text }) => text.startsWith("CREATE "));
-    expect(creates).toHaveLength(2);
+    expect(creates).toHaveLength(5);
     expect(creates[0]?.text).toBe('CREATE TABLE IF NOT EXISTS "RunSchema"."RunTable" (id text PRIMARY KEY, status text NOT NULL, created_at text NOT NULL, record jsonb NOT NULL)');
     expect(creates[1]?.text).toMatch(/^CREATE INDEX IF NOT EXISTS "[A-Za-z_][A-Za-z0-9_]{0,62}" ON "RunSchema"\."RunTable" \(status, created_at\)$/);
     expect(creates.every(({ values }) => values.length === 0)).toBe(true);
@@ -143,7 +151,7 @@ describe("PostgresWorkflowRunStore", () => {
     await store.saveIf(id, () => undefined);
     const insert = client.calls.find(({ text }) => text.startsWith("INSERT "))!;
     expect(insert.text).toContain("VALUES ($1, $2, $3, $4");
-    expect(insert.values).toEqual([id, "waiting", earlier, JSON.stringify(saved)]);
+    expect(insert.values).toEqual([id, "waiting", earlier, JSON.stringify(compressRecordForStorage(saved))]);
     expect(client.calls.find(({ text }) => text.includes("WHERE id"))?.values).toEqual([id]);
     expect(client.calls.find(({ text }) => text.includes("WHERE status"))?.values).toEqual(["waiting"]);
     const lock = client.calls.find(({ text }) => text.includes("pg_advisory_xact_lock"))!;
@@ -185,7 +193,7 @@ describe("PostgresWorkflowRunStore", () => {
       return input;
     });
     expect(saved?.id).toBe(input.run.id);
-    expect(connection.rows.get(input.run.id)?.record).toEqual(saved);
+    expect(expandRecordFromStorage(connection.rows.get(input.run.id)?.record as WorkflowRunRecord)).toEqual(saved);
     expect(transactionCalls(connection)).toEqual(["BEGIN", "SELECT", "SELECT", "INSERT", "COMMIT"]);
     expect(connection.releases).toBe(1);
     expect(transactionCalls(client)).toEqual([]);
@@ -201,7 +209,7 @@ describe("PostgresWorkflowRunStore", () => {
       return undefined;
     })).toBeUndefined();
     expect(transactionCalls(client)).toEqual(["BEGIN", "SELECT", "SELECT", "COMMIT"]);
-    expect(client.rows.get(saved.id)?.record).toEqual(saved);
+    expect(expandRecordFromStorage(client.rows.get(saved.id)?.record as WorkflowRunRecord)).toEqual(saved);
     expect(client.releases).toBe(0);
   });
 
@@ -232,7 +240,7 @@ describe("PostgresWorkflowRunStore", () => {
     await expectDatabaseFailure(() => store.list(), "initialize", undefined);
     expect(await store.list()).toEqual([]);
     await store.list();
-    expect(client.calls.filter(({ text }) => text.startsWith("CREATE INDEX"))).toHaveLength(2);
+    expect(client.calls.filter(({ text }) => text.startsWith("CREATE INDEX"))).toHaveLength(5);
     expect(client.calls.filter(({ text }) => text.startsWith("CREATE TABLE"))).toHaveLength(2);
   });
 
@@ -311,7 +319,7 @@ describe("PostgresWorkflowRunStore", () => {
     expect(connection.calls[1]).toEqual({
       text: "SELECT pg_advisory_xact_lock(hashtext($1))", values: [`omega:workflow-run:${input.run.id}`]
     });
-    expect(connection.rows.get(input.run.id)?.record).toEqual(saved);
+    expect(expandRecordFromStorage(connection.rows.get(input.run.id)?.record as WorkflowRunRecord)).toEqual(saved);
     expect(connection.releases).toBe(1);
   });
 
@@ -412,7 +420,7 @@ describe("PostgresWorkflowRunStore", () => {
       const store = new PostgresWorkflowRunStore({ client });
       await expectDatabaseFailure(() => store.get(input.run.id), "initialize", "22P02");
       expect(await store.list()).toEqual([]);
-      expect(client.calls.filter(({ text }) => text.startsWith(phase))).toHaveLength(2);
+      expect(client.calls.filter(({ text }) => text.startsWith(phase))).toHaveLength(phase === "CREATE INDEX" ? 5 : 2);
     }
     for (const operation of ["save", "saveIf"] as const) {
       for (const phase of ["BEGIN", "SELECT pg_advisory", "SELECT record", "INSERT", "COMMIT", "connect", "release"]) {

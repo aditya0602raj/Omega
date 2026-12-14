@@ -38,8 +38,22 @@ async function startTrajectCaptureServer(): Promise<{
       const parsed = raw.length > 0 ? (JSON.parse(raw) as Record<string, unknown>) : {};
       if (req.url === "/api/v1/spans") {
         captured.spans.push(parsed);
+      } else if (req.url === "/api/v1/spans/batch" && Array.isArray(parsed["spans"])) {
+        for (const span of parsed["spans"]) {
+          if (span && typeof span === "object") {
+            captured.spans.push(span as Record<string, unknown>);
+          }
+        }
       } else if (req.url === "/api/v1/scores") {
-        captured.scores.push(parsed);
+        if (Array.isArray(parsed["scores"])) {
+          for (const score of parsed["scores"]) {
+            if (score && typeof score === "object") {
+              captured.scores.push(score as Record<string, unknown>);
+            }
+          }
+        } else {
+          captured.scores.push(parsed);
+        }
       } else if (req.url === "/api/v1/admin/flush") {
         captured.flushes += 1;
       }

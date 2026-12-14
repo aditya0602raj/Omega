@@ -148,7 +148,11 @@ export function secretValueSpellingsWithPercentForm(value: string, percentForm: 
 export function secretValueSpellings(values: readonly string[]): string[] {
   const variants = values.map(secretValueSpellingsOf);
   const spellings = [...new Set(variants.flat())].filter((spelling) => spelling.length >= 8).sort((a, b) => b.length - a.length);
-  return rememberPercentSpellings(spellings, variants.flatMap((items) => percentSpellings.get(items) ?? []).filter((spelling) => spelling.length >= 8));
+  const percent = variants.flatMap((items) => percentSpellings.get(items) ?? []).filter((spelling) => spelling.length >= 8);
+  rememberPercentSpellings(spellings, percent);
+  const key = JSON.stringify([spellings, [...new Set(percent)].sort()]);
+  spellingCacheKeys.set(spellings, key);
+  return spellings;
 }
 
 /**
@@ -182,7 +186,8 @@ export function maskKnownSecretSpellingsInJson(value: JsonValue, spellings: read
  */
 export function maskKnownCredentialValues(text: string): string {
   const { values, complete } = collectKnownSecretValues();
-  return !complete ? withheldContent(secretValueSpellings(values)) : values.length === 0 ? text : maskKnownSecretSpellingsUnion(text, secretValueSpellings(values));
+  if (!complete) return withheldContent(cachedSpellingsForValues(values).spellings);
+  return values.length === 0 ? text : maskKnownSecretSpellingsUnion(text, cachedSpellingsForValues(values).spellings);
 }
 
 /**
@@ -198,11 +203,14 @@ export function maskKnownSecretSpellingsUnion(text: string, spellings: readonly 
 
 /** Reversed Aho-Corasick finds the longest match per start without enumerating overlapping outputs. */
 function maskWithCompiledSpellings(text: string, spellings: readonly string[], union = false): string {
-  const { exact, percent } = compiledSpellings(spellings);
+  const compiled = compiledSpellings(spellings);
+  const { exact, percent } = compiled;
   if (exact.next.size === 0 && percent.next.size === 0) return text;
+  const may = textMayMatchCompiled(text, compiled);
+  if (!may.exact && !may.percent) return checkedMaskedText(text, spellings, true);
   const longest = new Uint32Array(text.length);
-  collectSpellingStarts(exact, text, longest);
-  collectPercentSpellingStarts(percent, text, longest);
+  if (may.exact) collectSpellingStarts(exact, text, longest);
+  if (may.percent) collectPercentSpellingStarts(percent, text, longest);
   let out = "";
   let from = 0;
   let at = 0;
@@ -223,7 +231,7 @@ function maskWithCompiledSpellings(text: string, spellings: readonly string[], u
     at = end;
     from = at;
   }
-  return checkedMaskedText(from === 0 ? text : out + maskSlice(text, from), spellings);
+  return checkedMaskedText(from === 0 ? text : out + maskSlice(text, from), spellings, from === 0);
 }
 
 /** `text` with the two hex digits of every `%XX` escape lower-cased; the length and every other character unchanged. */
@@ -280,7 +288,7 @@ function maskMessage(message: Message, spellings: readonly string[]): Message {
  * `request` with tool, system and developer messages masked against the credential values known now. The same
  * object comes back when complete sources find no match; an incomplete source withholds whole protected content.
  */
-function maskRequestFromCollection(request: ModelRequest, collection: ReturnType<typeof collectKnownSecretValues>, spellings: readonly string[] = secretValueSpellings(collection.values)): ModelRequest {
+function maskRequestFromCollection(request: ModelRequest, collection: ReturnType<typeof collectKnownSecretValues>, spellings: readonly string[] = cachedSpellingsForValues(collection.values).spellings): ModelRequest {
   const { values, complete } = collection;
   if (!complete) return withholdProtectedMessages(request, spellings); if (values.length === 0) return request;
   // Dispatch callers reuse the snapshot's array, preserving percent provenance and its compiled matcher.
@@ -304,6 +312,9 @@ interface SpellingTrie extends SpellingAutomatonLinks {
 interface CompiledSpellings {
   readonly exact: SpellingTrie;
   readonly percent: SpellingTrie;
+  readonly exactPatterns: readonly string[];
+  readonly prefilterExact: boolean;
+  readonly hasPercent: boolean;
 }
 
 // A literal percent sign is not proof of URI encoding. Keep that provenance on the generated array,
@@ -319,10 +330,27 @@ function rememberPercentSpellings(spellings: string[], percent: readonly string[
 export function compiledSpellings(spellings: readonly string[]): CompiledSpellings {
   const cached = spellingMatchers.get(spellings);
   if (cached !== undefined) return cached;
+  const key = spellingCacheKeys.get(spellings);
+  if (key !== undefined) {
+    const byKey = compiledSpellingsByKey.get(key);
+    if (byKey !== undefined) {
+      spellingMatchers.set(spellings, byKey);
+      return byKey;
+    }
+  }
   assertPlaceholderSafe(spellings); const exact = spellingTrie(spellings);
   const percent = spellingTrie((percentSpellings.get(spellings) ?? []).filter((spelling) => maskIncludes(spelling, "%")).map(foldEscapes), true);
-  const compiled = { exact, percent };
+  const exactPatterns = spellings.filter((spelling) => spelling.length > 0);
+  const prefilterExact = exactPatterns.length <= EXACT_PREFILTER_MAX_PATTERNS && exactPatterns.every((spelling) => spelling.length <= EXACT_PREFILTER_MAX_LENGTH);
+  const compiled: CompiledSpellings = { exact, percent, exactPatterns, prefilterExact, hasPercent: percent.next.size > 0 };
   spellingMatchers.set(spellings, compiled);
+  if (key !== undefined) {
+    if (compiledSpellingsByKey.size >= MAX_SPELLINGS_CACHE_ENTRIES) {
+      const oldest = compiledSpellingsByKey.keys().next().value;
+      if (oldest !== undefined) compiledSpellingsByKey.delete(oldest);
+    }
+    compiledSpellingsByKey.set(key, compiled);
+  }
   return compiled;
 }
 
@@ -552,20 +580,28 @@ function refuseProtectedContent(): never {
 }
 
 function spellingStarts(text: string, spellings: readonly string[]): Uint32Array {
-  const { exact, percent } = compiledSpellings(spellings);
+  const compiled = compiledSpellings(spellings);
   const longest = new Uint32Array(text.length);
-  collectSpellingStarts(exact, text, longest);
-  collectPercentSpellingStarts(percent, text, longest);
+  const may = textMayMatchCompiled(text, compiled);
+  if (may.exact) collectSpellingStarts(compiled.exact, text, longest);
+  if (may.percent) collectPercentSpellingStarts(compiled.percent, text, longest);
   return longest;
 }
 
 function containsSpelling(text: string, spellings: readonly string[]): boolean {
-  return spellingStarts(text, spellings).some((length) => length !== 0);
+  const compiled = compiledSpellings(spellings);
+  const may = textMayMatchCompiled(text, compiled);
+  if (!may.exact && !may.percent) return false;
+  if (may.exact && compiled.prefilterExact) return true;
+  const longest = new Uint32Array(text.length);
+  if (may.exact) collectSpellingStarts(compiled.exact, text, longest);
+  if (may.percent) collectPercentSpellingStarts(compiled.percent, text, longest);
+  return longest.some((length) => length !== 0);
 }
 
 /** Replacing again is not a repair: a surviving or synthesized credential refuses before anything is returned. */
-function checkedMaskedText(text: string, spellings: readonly string[]): string {
-  if (containsSpelling(text, spellings) || containsSpelling(JSON.stringify(text), spellings)) refuseProtectedContent();
+function checkedMaskedText(text: string, spellings: readonly string[], rawAlreadyClean = false): string {
+  if ((!rawAlreadyClean && containsSpelling(text, spellings)) || containsSpelling(JSON.stringify(text), spellings)) refuseProtectedContent();
   return text;
 }
 
@@ -634,7 +670,7 @@ export function maskModelRequestForProvider(request: ModelRequest): ModelRequest
   // Delegating providers retain the outer dispatch's snapshot rather than recollecting between stages.
   const existing = providerMaskSnapshots.get(request); if (existing !== undefined) return remaskProviderRequest(request, existing);
   const collection = collectKnownSecretValues();
-  const snapshot: ProviderMaskSnapshot = { spellings: secretValueSpellings(collection.values), complete: collection.complete, values: new Set(collection.values) };
+  const snapshot: ProviderMaskSnapshot = { spellings: cachedSpellingsForValues(collection.values).spellings, complete: collection.complete, values: new Set(collection.values) };
   return bindProviderRequest(maskRequestFromCollection(request, collection, snapshot.spellings), snapshot);
 }
 
@@ -653,6 +689,9 @@ function bindProviderMessage(message: Message, snapshot: ProviderMaskSnapshot): 
   if (whole) {
     providerProtectedOrigins.add(copy);
     providerMaskSnapshots.set(copy, snapshot);
+    if (typeof content === "string" && providerTextMasters.get(copy) === undefined && snapshot.complete) {
+      boundCleanText.set(copy, { spellings: snapshot.spellings, complete: snapshot.complete, text: content });
+    }
   }
   return copy;
 }
@@ -685,6 +724,13 @@ function bindProviderRequest(request: ModelRequest, snapshot: ProviderMaskSnapsh
   providerMaskSnapshots.set(messages, snapshot);
   const copy = copyRequestWithMessages(request, messages);
   providerMaskSnapshots.set(copy, snapshot);
+  providerBoundState.set(copy, {
+    snapshot,
+    spellings: snapshot.spellings,
+    complete: snapshot.complete,
+    messages,
+    messageRefs: messages.slice()
+  });
   return copy;
 }
 /** Carry the SAME snapshot through structural projection/retry; do not collect again. */
@@ -702,6 +748,19 @@ export function carryProviderRequestMask(source: ModelRequest, target: ModelRequ
   if (snapshot === undefined) {
     carryMcpApproverDescriptor(source, target);
     return target;
+  }
+  if (source !== target && isRequestBoundClean(source, snapshot) && targetHasSameMessages(source, target)) {
+    const copy = copyRequestWithMessages(target, target.messages);
+    providerMaskSnapshots.set(copy, snapshot);
+    providerBoundState.set(copy, {
+      snapshot,
+      spellings: snapshot.spellings,
+      complete: snapshot.complete,
+      messages: copy.messages,
+      messageRefs: copy.messages.slice()
+    });
+    carryMcpApproverDescriptor(source, copy);
+    return copy;
   }
   const carried = remaskProviderRequest(target, snapshot, source !== target);
   carryMcpApproverDescriptor(source, carried);
@@ -787,9 +846,16 @@ export function joinProviderText(pieces: readonly (string | ProviderTextPiece)[]
  * A new serializer must pass its bound request/message/part, and carry provenance through any clone.
  */
 export function composeProviderText(origin: object, pieces: readonly (string | ProviderTextPiece)[], separator = ""): string {
-  if (pieces.length === 0) return ""; let piece = joinProviderText(pieces, separator);
+  if (pieces.length === 0) return "";
   const snapshot = providerMaskSnapshots.get(origin);
-  if (snapshot === undefined) return piece.text;
+  if (snapshot === undefined) return pieces.length === 1 && typeof pieces[0] === "string" ? pieces[0] : joinProviderText(pieces, separator).text;
+  if (pieces.length === 1 && typeof pieces[0] === "string") {
+    const clean = boundCleanText.get(origin);
+    if (clean !== undefined && clean.spellings === snapshot.spellings && clean.complete === snapshot.complete && clean.text === pieces[0] && providerTextMasters.get(origin) === undefined) {
+      return pieces[0];
+    }
+  }
+  let piece = joinProviderText(pieces, separator);
   const master = providerTextMasters.get(origin);
   if (master !== undefined && piece.text === ownField(origin, "content")) piece = master;
   return renderProviderTextMaster(piece, snapshot.spellings, snapshot.complete).text;
@@ -798,28 +864,45 @@ export function composeProviderText(origin: object, pieces: readonly (string | P
 /** Render an immutable fragment master, retaining exclusions after replacements change offsets. */
 function renderProviderTextMaster(master: ProviderTextPiece, spellings: readonly string[], complete: boolean): ProviderTextPiece {
   const piece = complete ? master : withholdProviderTextMaster(master, spellings);
-  const longest = spellingStarts(piece.text, spellings);
-  const output: (string | ProviderTextPiece)[] = [];
-  let from = 0;
-  for (let at = 0; at < piece.text.length;) {
-    const length = longest[at]!;
-    if (length === 0 || providerRangeExcluded(piece, at, length)) { at += 1; continue; }
-    output.push(sliceProviderText(piece, from, at), REDACTED_PLACEHOLDER);
-    at += length;
-    from = at;
+  const compiled = compiledSpellings(spellings);
+  const may = textMayMatchCompiled(piece.text, compiled);
+  let masked: ProviderTextPiece;
+  if (!may.exact && !may.percent) {
+    masked = piece;
+  } else {
+    const longest = new Uint32Array(piece.text.length);
+    if (may.exact) collectSpellingStarts(compiled.exact, piece.text, longest);
+    if (may.percent) collectPercentSpellingStarts(compiled.percent, piece.text, longest);
+    const output: (string | ProviderTextPiece)[] = [];
+    let from = 0;
+    for (let at = 0; at < piece.text.length;) {
+      const length = longest[at]!;
+      if (length === 0 || providerRangeExcluded(piece, at, length)) { at += 1; continue; }
+      output.push(sliceProviderText(piece, from, at), REDACTED_PLACEHOLDER);
+      at += length;
+      from = at;
+    }
+    if (from === 0) {
+      masked = piece;
+    } else {
+      output.push(sliceProviderText(piece, from, piece.text.length));
+      masked = joinProviderText(output, "");
+      assertProviderTextSafe(masked, spellings);
+    }
   }
-  output.push(sliceProviderText(piece, from, piece.text.length));
-  const masked = joinProviderText(output, "");
-  assertProviderTextSafe(masked, spellings);
   // JSON string escaping changes the offsets of exempt tokens; carry those offsets, not a schema-key heuristic.
-  const serialized: ProviderTextPiece = {
-    text: JSON.stringify(masked.text),
-    excluded: masked.excluded.map((range) => ({
-      start: JSON.stringify(maskSlice(masked.text, 0, range.start)).length - 1,
-      end: JSON.stringify(maskSlice(masked.text, 0, range.end)).length - 1
-    }))
-  };
-  assertProviderTextSafe(serialized, spellings);
+  const jsonText = JSON.stringify(masked.text);
+  const jsonMay = textMayMatchCompiled(jsonText, compiled);
+  if (jsonMay.exact || jsonMay.percent) {
+    const serialized: ProviderTextPiece = {
+      text: jsonText,
+      excluded: masked.excluded.map((range) => ({
+        start: JSON.stringify(maskSlice(masked.text, 0, range.start)).length - 1,
+        end: JSON.stringify(maskSlice(masked.text, 0, range.end)).length - 1
+      }))
+    };
+    assertProviderTextSafe(serialized, spellings);
+  }
   return masked;
 }
 function providerRangeExcluded(piece: ProviderTextPiece, at: number, length: number): boolean {
@@ -853,11 +936,12 @@ export function refreshProviderRequestMask(request: ModelRequest): ModelRequest 
     if (!snapshot.values.has(value)) { snapshot.values.add(value); changed = true; }
   }
   snapshot.complete = snapshot.complete && collected.complete;
-  if (changed) snapshot.spellings = secretValueSpellings([...snapshot.values]);
+  if (changed) snapshot.spellings = cachedSpellingsForValues([...snapshot.values]).spellings;
   return remaskProviderRequest(request, snapshot);
 }
 
 function remaskProviderRequest(request: ModelRequest, snapshot: ProviderMaskSnapshot, bind = false): ModelRequest {
+  if (!bind && isRequestBoundClean(request, snapshot)) return request;
   const masked = maskRequestFromCollection(request, { values: [...snapshot.values], complete: snapshot.complete }, snapshot.spellings);
   return bind || masked !== request ? bindProviderRequest(masked, snapshot) : request;
 }
@@ -932,23 +1016,38 @@ function maskProtectedProviderPart(part: ContentPart, spellings: readonly string
   return masked === part ? part : copyProviderOrigin(part, masked);
 }
 function maskProtectedProviderMessage(message: Message, spellings: readonly string[], complete: boolean): Message {
+  const sKey = spellingCacheKeys.get(spellings);
+  const memoKey = sKey === undefined ? undefined : `${sKey}:${complete ? "1" : "0"}`;
+  const role = ownField(message, "role");
+  const originalContent = ownField(message, "content");
   const master = providerTextMasters.get(message);
+  const whole = wholeProtectedProviderMessage(message);
+  if (memoKey !== undefined) {
+    const hit = lookupMessageMaskMemo(message, memoKey, role, originalContent, master, whole);
+    if (hit !== undefined) return hit;
+  }
+  let result: Message;
   if (master !== undefined) {
     const content = renderProviderTextMaster(master, spellings, complete).text;
-    return content === ownField(message, "content") ? message : copyProviderOrigin(message, { ...message, content });
-  }
-  if (wholeProtectedProviderMessage(message)) {
+    result = content === originalContent ? message : copyProviderOrigin(message, { ...message, content });
+  } else if (whole) {
     if (!complete) {
       const content = withheldContent(spellings);
-      return content === ownField(message, "content") ? message : copyProviderOrigin(message, { ...message, content });
+      result = content === originalContent ? message : copyProviderOrigin(message, { ...message, content });
+    } else {
+      const masked = maskMessage(message, spellings);
+      result = masked === message ? message : copyProviderOrigin(message, masked);
     }
-    const masked = maskMessage(message, spellings);
-    return masked === message ? message : copyProviderOrigin(message, masked);
+  } else if (!Array.isArray(originalContent)) {
+    result = message;
+  } else {
+    const content = originalContent.map((part) => providerProtectedOrigins.has(part) ? maskProtectedProviderPart(part, spellings, complete) : part);
+    result = content.every((part, index) => part === originalContent[index]) ? message : copyProviderOrigin(message, { ...message, content });
   }
-  const original = ownField(message, "content");
-  if (!Array.isArray(original)) return message;
-  const content = original.map((part) => providerProtectedOrigins.has(part) ? maskProtectedProviderPart(part, spellings, complete) : part);
-  return content.every((part, index) => part === original[index]) ? message : copyProviderOrigin(message, { ...message, content });
+  if (memoKey !== undefined) {
+    storeMessageMaskMemo(message, result, memoKey, role, originalContent, master, whole);
+  }
+  return result;
 }
 
 /**
@@ -1002,5 +1101,184 @@ function withholdProviderTextMaster(master: ProviderTextPiece, spellings: readon
 export function maskModelSkepticPromptForProvider(prompt: string): string {
   const { values, complete } = collectKnownSecretValues();
   if (!complete) refuseProtectedContent();
-  return values.length === 0 ? prompt : maskKnownSecretSpellings(prompt, secretValueSpellings(values));
+  return values.length === 0 ? prompt : maskKnownSecretSpellings(prompt, cachedSpellingsForValues(values).spellings);
+}
+
+
+// ── Incremental memoization and fast prefilter caches ────────────────────────────────────────────────────────────────
+
+const EXACT_PREFILTER_MAX_PATTERNS = 128;
+const EXACT_PREFILTER_MAX_LENGTH = 512;
+const MAX_SPELLINGS_CACHE_ENTRIES = 64;
+const maskingIndexOf = String.prototype.indexOf;
+
+function maskIndexOf(text: string, part: string): number {
+  return maskingApply(maskingIndexOf, text, [part]) as number;
+}
+
+interface CachedSpellingsEntry {
+  readonly spellings: readonly string[];
+  readonly key: string;
+}
+
+const compiledSpellingsByKey = new Map<string, CompiledSpellings>();
+const spellingCacheKeys = new WeakMap<readonly string[], string>();
+
+function cachedSpellingsForValues(values: readonly string[]): CachedSpellingsEntry {
+  const spellings = secretValueSpellings(values);
+  return { spellings, key: spellingCacheKeys.get(spellings) ?? "" };
+}
+
+function textMayMatchCompiled(text: string, compiled: CompiledSpellings): { readonly exact: boolean; readonly percent: boolean } {
+  const percent = compiled.hasPercent && maskIndexOf(text, "%") !== -1;
+  if (compiled.exact.next.size === 0) return { exact: false, percent };
+  if (!compiled.prefilterExact) return { exact: true, percent };
+  const patterns = compiled.exactPatterns;
+  for (let index = 0; index < patterns.length; index += 1) {
+    if (maskIndexOf(text, patterns[index]!) !== -1) return { exact: true, percent };
+  }
+  return { exact: false, percent };
+}
+
+interface ProviderBoundState {
+  readonly snapshot: ProviderMaskSnapshot;
+  readonly spellings: readonly string[];
+  readonly complete: boolean;
+  readonly messages: readonly Message[];
+  readonly messageRefs: readonly Message[];
+}
+
+const providerBoundState = new WeakMap<ModelRequest, ProviderBoundState>();
+const boundCleanText = new WeakMap<object, { readonly spellings: readonly string[]; readonly complete: boolean; readonly text: string }>();
+
+function sameMessageRefs(a: readonly Message[], b: readonly Message[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+}
+
+function isRequestBoundClean(request: ModelRequest, snapshot: ProviderMaskSnapshot): boolean {
+  const bound = providerBoundState.get(request);
+  if (bound === undefined) return false;
+  return bound.snapshot === snapshot
+    && bound.spellings === snapshot.spellings
+    && bound.complete === snapshot.complete
+    && request.messages === bound.messages
+    && sameMessageRefs(request.messages, bound.messageRefs);
+}
+
+function targetHasSameMessages(source: ModelRequest, target: ModelRequest): boolean {
+  const bound = providerBoundState.get(source);
+  if (bound === undefined) return false;
+  return sameMessageRefs(target.messages, bound.messageRefs);
+}
+
+interface MessageMaskMemo {
+  readonly key: string;
+  readonly role: unknown;
+  readonly content: unknown;
+  readonly master: ProviderTextPiece | undefined;
+  readonly whole: boolean;
+  readonly partRefs: readonly ContentPart[] | undefined;
+  readonly partTexts: readonly string[] | undefined;
+  readonly partProtected: readonly boolean[] | undefined;
+  readonly masked: Message;
+}
+
+const messageMaskMemo = new WeakMap<Message, MessageMaskMemo>();
+
+function captureMemoizableParts(content: unknown): {
+  readonly partRefs: readonly ContentPart[];
+  readonly partTexts: readonly string[];
+  readonly partProtected: readonly boolean[];
+} | undefined {
+  if (!Array.isArray(content)) return undefined;
+  const partRefs: ContentPart[] = [];
+  const partTexts: string[] = [];
+  const partProtected: boolean[] = [];
+  for (let index = 0; index < content.length; index += 1) {
+    const part = content[index] as ContentPart;
+    if (part === null || typeof part !== "object" || ownField(part, "type") !== "text") return undefined;
+    const text = ownField(part, "text");
+    if (typeof text !== "string") return undefined;
+    partRefs.push(part);
+    partTexts.push(text);
+    partProtected.push(providerProtectedOrigins.has(part));
+  }
+  return { partRefs, partTexts, partProtected };
+}
+
+function lookupMessageMaskMemo(
+  message: Message,
+  key: string,
+  role: unknown,
+  content: unknown,
+  master: ProviderTextPiece | undefined,
+  whole: boolean
+): Message | undefined {
+  const memo = messageMaskMemo.get(message);
+  if (memo === undefined || memo.key !== key || memo.role !== role || memo.content !== content || memo.master !== master || memo.whole !== whole) {
+    return undefined;
+  }
+  if (memo.partRefs !== undefined) {
+    if (!Array.isArray(content) || content.length !== memo.partRefs.length) return undefined;
+    for (let index = 0; index < content.length; index += 1) {
+      const part = content[index] as ContentPart;
+      if (part !== memo.partRefs[index]) return undefined;
+      if (ownField(part, "type") !== "text" || ownField(part, "text") !== memo.partTexts![index]) return undefined;
+      if (providerProtectedOrigins.has(part) !== memo.partProtected![index]) return undefined;
+    }
+  }
+  return memo.masked;
+}
+
+function storeMessageMaskMemo(
+  message: Message,
+  masked: Message,
+  key: string,
+  role: unknown,
+  content: unknown,
+  master: ProviderTextPiece | undefined,
+  whole: boolean
+): void {
+  if (typeof content === "string") {
+    messageMaskMemo.set(message, { key, role, content, master, whole, partRefs: undefined, partTexts: undefined, partProtected: undefined, masked });
+    if (masked !== message) {
+      const maskedContent = ownField(masked, "content");
+      if (typeof maskedContent === "string") {
+        messageMaskMemo.set(masked, {
+          key,
+          role: ownField(masked, "role"),
+          content: maskedContent,
+          master: providerTextMasters.get(masked),
+          whole: wholeProtectedProviderMessage(masked),
+          partRefs: undefined,
+          partTexts: undefined,
+          partProtected: undefined,
+          masked
+        });
+      }
+    }
+    return;
+  }
+  const captured = captureMemoizableParts(content);
+  if (captured === undefined) return;
+  messageMaskMemo.set(message, { key, role, content, master, whole, ...captured, masked });
+  if (masked !== message) {
+    const maskedContent = ownField(masked, "content");
+    const maskedCaptured = captureMemoizableParts(maskedContent);
+    if (maskedCaptured !== undefined) {
+      messageMaskMemo.set(masked, {
+        key,
+        role: ownField(masked, "role"),
+        content: maskedContent,
+        master: providerTextMasters.get(masked),
+        whole: wholeProtectedProviderMessage(masked),
+        ...maskedCaptured,
+        masked
+      });
+    }
+  }
 }

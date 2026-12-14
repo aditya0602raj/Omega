@@ -23,6 +23,12 @@ export interface RemoteA2aAgentOptions {
    * spec, the run output or the trace.
    */
   readonly requestOptions?: () => A2AClientRequestOptions | Promise<A2AClientRequestOptions>;
+  /**
+   * Maximum total wall-clock time in milliseconds to follow a working remote task via `GetTask`,
+   * independent of the per-request `timeoutMs`. When unset, falls back to the shorter of
+   * `clientOptions.timeoutMs` and `requestOptions().timeoutMs` (default 120000 ms).
+   */
+  readonly followTimeoutMs?: number;
 }
 
 /** What a remote run records in `RunOutput.metadata.remoteA2a` and its `run.finished` trace event. */
@@ -116,6 +122,7 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
         const calls: A2AClientRequestOptions = { ...host, traceId, runId };
         // The remote task this run may leave running: the continued one, then the one the peer is still working on.
         let running = slot.taskId;
+        let workingTaskId: string | undefined;
         let followed: string | undefined;
         let raw: JsonValue;
         try {
@@ -125,19 +132,36 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
               ...(slot.contextId !== undefined ? { contextId: slot.contextId } : {}),
               ...(slot.taskId !== undefined ? { taskId: slot.taskId } : {})
             },
-            configuration: { returnImmediately: false, acceptedOutputModes: ["text/plain", "application/json"] }
+            configuration: { returnImmediately: true, acceptedOutputModes: ["text/plain", "application/json"] }
           }, { ...calls, ...(signal !== undefined ? { signal } : {}) });
           const work = workingTask(raw);
           if (work !== undefined) {
             running = work.id;
+            workingTaskId = work.id;
             followed = work.contextId;
-            raw = await followTask(client, spec.id, work, calls, signal, followWindow(options.clientOptions, host));
+            raw = await followTask(
+              client,
+              spec.id,
+              work,
+              calls,
+              signal,
+              followWindow(options, host),
+              perRequestTimeout(options.clientOptions, host)
+            );
           }
         } catch (error) {
-          // An aborted run cancels its remote task (best effort, on its own short deadline) and rejects with the abort reason.
-          if (signal?.aborted === true && running !== undefined) {
-            await cancelTask(client, running, calls);
-            throw signal.reason;
+          // Once a remote task is actively working, any failure (abort, follow-window expiry, or transport error)
+          // sends a best-effort CancelTask so the remote task is not left running orphaned.
+          // An aborted run also cancels a continued task if one was in flight.
+          const toCancel = workingTaskId ?? (signal?.aborted === true ? running : undefined);
+          if (toCancel !== undefined) {
+            await cancelTask(client, toCancel, calls);
+            if (signal?.aborted === true) {
+              throw signal.reason;
+            }
+            if (error instanceof Error && !Object.hasOwn(error, "taskId")) {
+              Object.defineProperty(error, "taskId", { value: toCancel, enumerable: true, configurable: true });
+            }
           }
           throw error;
         }
@@ -339,12 +363,19 @@ function workingTask(raw: JsonValue): WorkingTask | undefined {
   return { id, state, ...(contextId !== undefined ? { contextId } : {}) };
 }
 
-/** The follow window: the shorter of the client's `timeoutMs` (default 120000 ms) and the host's per-call one. */
-function followWindow(clientOptions: A2AHttpClientOptions | undefined, host: A2AClientRequestOptions): number {
+/** The per-request timeout: the shorter of the client's `timeoutMs` (default 120000 ms) and the host's per-call one. */
+function perRequestTimeout(clientOptions: A2AHttpClientOptions | undefined, host: A2AClientRequestOptions): number {
   const own = clientOptions === undefined ? undefined : ownField(clientOptions, "timeoutMs");
   const call = ownField(host, "timeoutMs");
   const window = Math.min(typeof own === "number" ? own : FOLLOW_DEFAULT_MS, typeof call === "number" ? call : Infinity);
   return Number.isFinite(window) && window > 0 ? window : FOLLOW_DEFAULT_MS;
+}
+
+/** The follow window: `followTimeoutMs` when configured, else the per-request timeout (default 120000 ms). */
+function followWindow(options: RemoteA2aAgentOptions, host: A2AClientRequestOptions): number {
+  const explicit = ownField(options, "followTimeoutMs");
+  if (typeof explicit === "number" && Number.isFinite(explicit) && explicit > 0) return explicit;
+  return perRequestTimeout(options.clientOptions, host);
 }
 
 /** Waits `ms`, or rejects with the signal's reason once it aborts. */
@@ -377,7 +408,7 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Pro
  */
 async function followTask(
   client: RemoteA2aAgentClient, agentId: AgentId, work: WorkingTask, calls: A2AClientRequestOptions,
-  signal: AbortSignal | undefined, windowMs: number
+  signal: AbortSignal | undefined, windowMs: number, requestTimeoutMs: number
 ): Promise<JsonValue> {
   const deadline = Date.now() + windowMs;
   let wait = FOLLOW_FIRST_WAIT_MS;
@@ -387,7 +418,7 @@ async function followTask(
     if (left <= 0) throw new Error(`Remote A2A agent ${agentId}: task ${work.id} still ${state} after ${windowMs} ms.`);
     await pause(Math.min(wait, left), signal);
     wait = Math.min(wait * 2, FOLLOW_MAX_WAIT_MS);
-    const timeoutMs = Math.max(1, Math.ceil(deadline - Date.now()));
+    const timeoutMs = Math.min(requestTimeoutMs, Math.max(1, Math.ceil(deadline - Date.now())));
     const task = record(await untilAborted(
       client.requestV1("GetTask", { id: work.id }, { ...calls, timeoutMs, ...(signal !== undefined ? { signal } : {}) }), signal));
     const polled = stringField(record(field(task, "status")), "state");

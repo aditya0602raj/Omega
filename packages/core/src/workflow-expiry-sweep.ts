@@ -8,7 +8,7 @@ import { ownField } from "./own-fields.js";
 import type { JsonObject, JsonValue } from "./types.js";
 import type { AgentWorkflowRunStatus } from "./workflow.js";
 import type { AgentWorkflowCheckpoint, AgentWorkflowRunOutput } from "./workflow.js";
-import { claimWaitingWorkflowRun, releaseWorkflowRunClaim, saveClaimedWorkflowRun, workflowRunClaimId, WorkflowRunClaimError } from "./workflow-run-claim.js";
+import { claimWaitingWorkflowRun, releaseWorkflowRunClaim, saveClaimedWorkflowRun, workflowRunHasActiveClaim, WorkflowRunClaimError } from "./workflow-run-claim.js";
 import { continueWorkflowRunRecord } from "./workflow-run-lineage.js";
 import {
   workflowRunCheckpoint,
@@ -49,6 +49,33 @@ export async function expireWorkflowRunWaits(store: WorkflowRunStore, now: Date 
     return [];
   }
   const marked: string[] = [];
+  const pageFn = ownField(store, "listWaitingExpiryCandidates");
+  if (typeof pageFn === "function") {
+    const nowMs = now.getTime();
+    const pageSize = 200;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await (pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>).call(store, {
+        limit: pageSize,
+        offset
+      });
+      for (const stub of page) {
+        if (stub.expiresAt !== undefined) {
+          const due = Date.parse(stub.expiresAt);
+          if (!Number.isFinite(due) || due > nowMs) continue;
+        }
+        const saved = await saveIf.call(store, stub.id, (current) => {
+          if (current === undefined) return undefined;
+          const expiresAt = dueExpiresAt(current, now);
+          return expiresAt !== undefined ? withExpiryMark(current, expiryMark(expiresAt, now)) : undefined;
+        });
+        if (saved !== undefined) {
+          marked.push(saved.id);
+        }
+      }
+      if (page.length < pageSize) break;
+    }
+    return marked;
+  }
   for (const candidate of await store.list("waiting")) {
     const expiresAt = dueExpiresAt(candidate, now);
     if (expiresAt === undefined) {
@@ -100,7 +127,7 @@ export function workflowRunDisplayStatus(record: WorkflowRunRecord, at: Date = n
   if (record.status !== "waiting") {
     return record.status;
   }
-  if (workflowRunClaimId(record) === undefined && workflowRunsPastExpiry([record], at).length > 0) {
+  if (!workflowRunHasActiveClaim(record, at.getTime()) && workflowRunsPastExpiry([record], at).length > 0) {
     return "expired";
   }
   return workflowRunExpiryMark(record) !== undefined ? "expired" : record.status;
@@ -140,14 +167,39 @@ export async function expireDueWorkflowRuns(
   const source = options.source ?? "omega-expiry-sweep";
   const resumed: { id: string; status: AgentWorkflowRunStatus }[] = [];
   const skipped: { id: string; reason: string }[] = [];
-  for (const candidate of workflowRunsPastExpiry(await store.list("waiting"), at)) {
-    if (workflowRunClaimId(candidate) !== undefined) {
+  const candidates: WorkflowRunRecord[] = [];
+  const pageFn = ownField(store, "listWaitingExpiryCandidates");
+  if (typeof pageFn === "function") {
+    const atMs = at.getTime();
+    const pageSize = 200;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await (pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>).call(store, {
+        limit: pageSize,
+        offset
+      });
+      for (const stub of page) {
+        if (stub.expiresAt !== undefined) {
+          const due = Date.parse(stub.expiresAt);
+          if (!Number.isFinite(due) || due > atMs) continue;
+        }
+        const record = await store.get(stub.id);
+        if (record !== undefined && workflowRunsPastExpiry([record], at).length > 0) {
+          candidates.push(record);
+        }
+      }
+      if (page.length < pageSize) break;
+    }
+  } else {
+    candidates.push(...workflowRunsPastExpiry(await store.list("waiting"), at));
+  }
+  for (const candidate of candidates) {
+    if (workflowRunHasActiveClaim(candidate, at.getTime())) {
       skipped.push({ id: candidate.id, reason: "claimed" });
       continue;
     }
     let claim;
     try {
-      claim = await claimWaitingWorkflowRun(store, candidate.id, { source, ...optionalCheckpointId(candidate) });
+      claim = await claimWaitingWorkflowRun(store, candidate.id, { source, now: () => at.getTime(), ...optionalCheckpointId(candidate) });
     } catch (error) {
       if (!(error instanceof WorkflowRunClaimError)) {
         throw error;
@@ -185,7 +237,7 @@ function optionalCheckpointId(record: WorkflowRunRecord): { expectedCheckpointId
 
 /** The deadline a sweep at `now` marks this run for, or undefined when it marks nothing. */
 function dueExpiresAt(record: WorkflowRunRecord, now: Date): string | undefined {
-  if (record.status !== "waiting" || workflowRunClaimId(record) !== undefined || workflowRunExpiryMark(record) !== undefined) {
+  if (record.status !== "waiting" || workflowRunHasActiveClaim(record, now.getTime()) || workflowRunExpiryMark(record) !== undefined) {
     return undefined;
   }
   const expiresAt = workflowRunExpiresAt(record);

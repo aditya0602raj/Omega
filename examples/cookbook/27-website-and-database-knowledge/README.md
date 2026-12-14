@@ -44,6 +44,8 @@ answer: Dana Reyes owns the Tejo Pulp contract, which renews on 2027-03-31 [1]. 
 ```
 
 Nothing touches the network: the "website" is a fake transport that serves six URLs from a map in `index.mjs`, and the database is an in-memory `node:sqlite` database.
+
+On Node <!-- n: node-tested -->22<!-- /n --> your terminal also prints two lines on stderr: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them whenever a program loads `node:sqlite`, as this database does. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

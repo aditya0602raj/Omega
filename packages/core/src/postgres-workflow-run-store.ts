@@ -1,3 +1,4 @@
+import { compressWorkflowCheckpoints } from "./workflow-checkpoint-delta.js";
 import { createHash } from "node:crypto";
 import { assertSerializableWorkflowReducers } from "./workflow-validation.js";
 import { checkedWorkflowThreadId, workflowThreadQuery } from "./workflow-thread-index.js";
@@ -8,6 +9,7 @@ import {
   type WorkflowRunCandidate, type WorkflowRunCreate, type WorkflowRunListQuery,
   type WorkflowRunRecord, type WorkflowRunStore, type WorkflowThreadDeletion, type WorkflowThreadPruneQuery
 } from "./workflow-runs.js";
+import type { WorkflowRunExpiryCandidate, WorkflowRunMetadataIndexKey } from "./workflow-runs.js";
 
 /** Minimal asynchronous query interface supported by node-postgres and PGlite. */
 export interface PostgresQueryable {
@@ -47,6 +49,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   private readonly tableName: string;
   private readonly index: string;
   private readonly threadIndex: string;
+  private readonly resumedCheckpointIndex: string;
+  private readonly invocationIndex: string;
+  private readonly conversationIndex: string;
   private ready: Promise<void> | undefined;
   private threadReady: Promise<void> | undefined;
   private tail: Promise<unknown> = Promise.resolve();
@@ -81,6 +86,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     const suffix = `${table.slice(0, 20)}_${createHash("sha256").update(table).digest("hex").slice(0, 16)}`;
     this.index = `"${suffix}_status_created_idx"`;
     this.threadIndex = `"${suffix}_thread_created_idx"`;
+    this.resumedCheckpointIndex = `"${suffix}_resumed_cp_idx"`;
+    this.invocationIndex = `"${suffix}_invocation_idx"`;
+    this.conversationIndex = `"${suffix}_conversation_idx"`;
   }
   private queries(operation: Operation, client = this.options.client): PostgresQueryable {
     return { query: (text, values) => database(operation, () => client.query(text, values)) };
@@ -92,6 +100,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         const client = this.queries("initialize");
         await client.query(`CREATE TABLE IF NOT EXISTS ${this.table} (id text PRIMARY KEY, status text NOT NULL, created_at text NOT NULL, record jsonb NOT NULL)`);
         await client.query(`CREATE INDEX IF NOT EXISTS ${this.index} ON ${this.table} (status, created_at)`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.resumedCheckpointIndex} ON ${this.table} ((record->'metadata'->>'resumedFromCheckpointId')) WHERE record->'metadata'->>'resumedFromCheckpointId' IS NOT NULL`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.invocationIndex} ON ${this.table} ((record->'metadata'->>'adapterInvocationId')) WHERE record->'metadata'->>'adapterInvocationId' IS NOT NULL`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.conversationIndex} ON ${this.table} ((record->'metadata'->>'conversationId')) WHERE record->'metadata'->>'conversationId' IS NOT NULL`);
       })().catch((error: unknown) => { this.ready = undefined; throw error; });
     }
     return this.ready;
@@ -175,9 +186,13 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   private async write(client: PostgresQueryable, input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
     const record = workflowRunRecord(input);
     assertSerializableWorkflowReducers(record.workflow);
+    const storedRecord: WorkflowRunRecord = {
+      ...record,
+      run: { ...record.run, checkpoints: compressWorkflowCheckpoints(record.run.checkpoints) }
+    };
     await client.query(
       `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
-      [record.id, record.status, record.createdAt, JSON.stringify(record)]
+      [record.id, record.status, record.createdAt, JSON.stringify(storedRecord)]
     );
     return record;
   }
@@ -196,6 +211,48 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         status === undefined ? [] : [status]
       );
       return rows.map((row) => row.record).filter(isWorkflowRunRecord).map(normalizeWorkflowRunRecord);
+    });
+  }
+
+  async findByMetadata(
+    key: WorkflowRunMetadataIndexKey,
+    value: string,
+    options?: { readonly limit?: number }
+  ): Promise<WorkflowRunRecord[]> {
+    if (key !== "resumedFromCheckpointId" && key !== "adapterInvocationId" && key !== "conversationId") {
+      throw new RangeError(`Unsupported metadata index key: ${String(key)}`);
+    }
+    const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : 100;
+    return this.execute("list", async (client) => {
+      const { rows } = await client.query(
+        `SELECT record FROM ${this.table} WHERE record->'metadata'->>'${key}' = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
+        [value, limit]
+      );
+      return rows.map((row) => row.record).filter(isWorkflowRunRecord).map(normalizeWorkflowRunRecord);
+    });
+  }
+
+  async listWaitingExpiryCandidates(options?: {
+    readonly limit?: number;
+    readonly offset?: number;
+  }): Promise<readonly WorkflowRunExpiryCandidate[]> {
+    const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : 200;
+    const offset = options?.offset !== undefined && Number.isSafeInteger(options.offset) && options.offset >= 0
+      ? options.offset
+      : 0;
+    return this.execute("list", async (client) => {
+      const { rows } = await client.query(
+        `SELECT id FROM ${this.table} WHERE status = 'waiting' ORDER BY created_at, id LIMIT $1 OFFSET $2`,
+        [limit, offset]
+      );
+      return rows
+        .map((row) => row.id)
+        .filter((id): id is string => typeof id === "string")
+        .map((id) => ({ id }));
     });
   }
   /**

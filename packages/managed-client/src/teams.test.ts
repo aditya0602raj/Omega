@@ -21,7 +21,7 @@ const RECORD = {
   scope: "thread",
   target: "conv_seat_planner",
   action: "stop_reply",
-  actor: { kind: "user", display: "Nikhil" },
+  actor: { kind: "user", display: "Alex" },
   reason: "wrong file",
   at: "2026-11-30T12:00:00.000Z",
   result: { status: "applied", affected: ["task_turn_1"] }
@@ -31,7 +31,7 @@ const REPLY = {
   id: "msg_reply_1",
   pending: false,
   text: "This run stopped before it answered.",
-  stopped: { by: "Nikhil", reason: "wrong file", at: "2026-11-30T12:00:00.000Z" }
+  stopped: { by: "Alex", reason: "wrong file", at: "2026-11-30T12:00:00.000Z" }
 };
 
 function header(call: FetchCall, name: string): string | undefined {

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { createWorkQueue } from "@omega/core";
 import { tempDir } from "../_shared/fixtures.mjs";
 import { JOBS, START, createClock, createHandler, drain, openQueue, runDesk, submitAll } from "./index.mjs";
+import { envShowingWarnings, unexplainedWarnings } from "../_shared/warnings.mjs";
 
 // The recipe calls no model; this keeps the test keyless even if the shell exported the flag.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -193,14 +194,22 @@ test("two queue objects on one SQLite log: a write catches up and dedupes, a rea
 });
 
 test("node examples/cookbook/43-fair-work-queue/index.mjs prints the drain, the dead letter and the replay", () => {
-  const env = { ...process.env };
-  delete env.OMEGA_LIVE_VERTEX;
+  const env = envShowingWarnings(); // what a reader sees: run-all.mjs sets NODE_NO_WARNINGS
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(unexplainedWarnings(run.stderr, new URL("./README.md", import.meta.url)), [], "README.md names every warning the run prints on stderr");
   assert.match(run.stdout, /^submitted: 9 submissions, 8 jobs \(deduped: acme\/ticket-101\)$/m);
   assert.match(run.stdout, /^crash: worker-1 leased globex\/incident-900 and was killed \(SIGKILL\)$/m);
   assert.match(run.stdout, /^ {2}09:00:30\.001 {2}globex\/incident-900 {2}attempt 2 -> done$/m);
   assert.match(run.stdout, /^dead letter: globex\/ticket-202 after 2 attempts \(upstream CRM returned 503\)$/m);
   assert.match(run.stdout, /^zombie ack from worker-1: WorkQueueStaleLeaseError \(stale_lease\)$/m);
+  assert.match(run.stdout, /^replay: 31 of 31 events, same state=true$/m);
+});
+
+test("node examples/cookbook/43-fair-work-queue/index.mjs --sqlite prints the same drain, and its README names every warning it prints", () => {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url)), "--sqlite"], { env: envShowingWarnings(), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(unexplainedWarnings(run.stderr, new URL("./README.md", import.meta.url)), [], "README.md names every warning the run prints on stderr");
+  assert.match(run.stdout, /^store: sqlite$/m);
   assert.match(run.stdout, /^replay: 31 of 31 events, same state=true$/m);
 });

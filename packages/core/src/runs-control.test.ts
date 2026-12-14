@@ -21,7 +21,7 @@ import {
 } from "./index.js";
 
 const agent: AgentSpec = { id: "runctl-agent", name: "Run control fixture", instructions: "Synthetic work.", model: "echo" };
-const nikhil: RunControlActor = { kind: "user", display: "Nikhil", id: "user_1" };
+const alex: RunControlActor = { kind: "user", display: "Alex", id: "user_1" };
 const OPERATOR: RunControlActor = { kind: "operator", display: "operator" };
 
 function controller(trace = new InMemoryTraceSink()): DurableRunController {
@@ -77,16 +77,16 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const runs = controller(trace);
     const queued = await runs.submit(agent, { input: "cancel me" });
 
-    const cancelled = await runs.cancel(queued.id, "Superseded by a newer task", { ticket: "t-1" }, { actor: nikhil });
+    const cancelled = await runs.cancel(queued.id, "Superseded by a newer task", { ticket: "t-1" }, { actor: alex });
 
     expect(cancelled.status).toBe("cancelled");
     expect(kinds(trace.events, queued.id)).toEqual(["run.queued", "run.checkpointed", "run.cancelled", "run.control"]);
     const cancelledEvent = trace.events.find((event) => event.kind === "run.cancelled");
-    expect(cancelledEvent?.data).toEqual({ reason: "Superseded by a newer task", ticket: "t-1", actor: nikhil });
+    expect(cancelledEvent?.data).toEqual({ reason: "Superseded by a newer task", ticket: "t-1", actor: alex });
     const [event] = controls(trace.events, queued.id);
     expect(event?.data).toEqual({
       control: {
-        schema: RUN_CONTROL_SCHEMA, scope: "run", target: queued.id, action: "cancel", actor: nikhil,
+        schema: RUN_CONTROL_SCHEMA, scope: "run", target: queued.id, action: "cancel", actor: alex,
         reason: "Superseded by a newer task", at: expect.any(String),
         result: { status: "applied", affected: [{ runId: queued.id, from: "queued", to: "cancelled" }] }
       }
@@ -111,10 +111,10 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const trace = new InMemoryTraceSink();
     const runs = controller(trace);
     const queued = await runs.submit(agent, { input: "cancel me twice" });
-    const first = await runs.cancel(queued.id, "first", undefined, { actor: nikhil });
+    const first = await runs.cancel(queued.id, "first", undefined, { actor: alex });
     const before = trace.events.length;
 
-    const second = await runs.cancel(queued.id, "second", undefined, { actor: nikhil });
+    const second = await runs.cancel(queued.id, "second", undefined, { actor: alex });
 
     expect(second).toEqual(first);
     expect(trace.events.length).toBe(before);
@@ -127,7 +127,7 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const done = await runs.start(agent, { input: "finish" });
     const before = trace.events.length;
 
-    expect((await runs.cancel(done.id, undefined, undefined, { actor: nikhil })).status).toBe("succeeded");
+    expect((await runs.cancel(done.id, undefined, undefined, { actor: alex })).status).toBe("succeeded");
     expect(trace.events.length).toBe(before);
   });
 
@@ -136,13 +136,13 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const runs = controller(trace);
     const queued = await runs.submit(agent, { input: "pause me" });
 
-    const paused = await runs.pause(queued.id, "hold for review", undefined, { actor: nikhil });
+    const paused = await runs.pause(queued.id, "hold for review", undefined, { actor: alex });
 
     expect(paused.status).toBe("paused");
     expect(kinds(trace.events, queued.id)).toEqual(["run.queued", "run.checkpointed", "run.paused", "run.control"]);
-    expect(trace.events.find((event) => event.kind === "run.paused")?.data).toEqual({ reason: "hold for review", actor: nikhil });
+    expect(trace.events.find((event) => event.kind === "run.paused")?.data).toEqual({ reason: "hold for review", actor: alex });
     expect(durableRunControlFromTraceEvent(controls(trace.events, queued.id)[0]!)).toMatchObject({
-      scope: "run", target: queued.id, action: "pause", actor: nikhil, reason: "hold for review",
+      scope: "run", target: queued.id, action: "pause", actor: alex, reason: "hold for review",
       result: { status: "applied", affected: [{ runId: queued.id, from: "queued", to: "paused" }] }
     });
   });
@@ -151,9 +151,9 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const trace = new InMemoryTraceSink();
     const runs = controller(trace);
     const queued = await runs.submit(agent, { input: "pause me twice" });
-    await runs.pause(queued.id, "first", undefined, { actor: nikhil });
+    await runs.pause(queued.id, "first", undefined, { actor: alex });
 
-    await runs.pause(queued.id, "second", undefined, { actor: nikhil });
+    await runs.pause(queued.id, "second", undefined, { actor: alex });
 
     expect(kinds(trace.events, queued.id)).toEqual([
       "run.queued", "run.checkpointed", "run.paused", "run.control", "run.checkpointed", "run.paused"
@@ -168,14 +168,14 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const dispatching = runs.dispatch(queued.id);
     await stepped.started.promise;
 
-    const requested = await runs.pause(queued.id, "hold for review", undefined, { actor: nikhil });
+    const requested = await runs.pause(queued.id, "hold for review", undefined, { actor: alex });
 
     expect(requested.status).toBe("running");
-    expect(requested.metadata).toMatchObject({ pauseRequest: { reason: "hold for review", actor: nikhil } });
+    expect(requested.metadata).toMatchObject({ pauseRequest: { reason: "hold for review", actor: alex } });
     const recorded = controls(trace.events, queued.id);
     expect(recorded).toHaveLength(1);
     expect(durableRunControlFromTraceEvent(recorded[0]!)).toMatchObject({
-      action: "pause", actor: nikhil, reason: "hold for review",
+      action: "pause", actor: alex, reason: "hold for review",
       result: { status: "applied", affected: [{ runId: queued.id, from: "running", to: "paused" }] }
     });
 
@@ -183,7 +183,7 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const parked = await dispatching;
     expect(parked.status).toBe("paused");
     expect(trace.events.filter((event) => event.kind === "run.paused").map((event) => event.data)).toEqual([
-      { reason: "hold for review", actor: nikhil }
+      { reason: "hold for review", actor: alex }
     ]);
     expect(controls(trace.events, queued.id)).toHaveLength(1);
   });
@@ -192,7 +192,7 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const trace = new InMemoryTraceSink();
     const runs = controller(trace);
     const submitted = await runs.submit(agent, { input: "resume me" }, { paused: true, reason: "Needs review" });
-    const options: DurableRunResumeOptions = { actor: nikhil, metadata: { ticket: "t-2" } };
+    const options: DurableRunResumeOptions = { actor: alex, metadata: { ticket: "t-2" } };
 
     const finished = await runs.resume(submitted.id, options);
 
@@ -203,11 +203,11 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     ]);
     expect(sequence.filter((kind) => kind === "run.resumed")).toHaveLength(1);
     expect(sequence.filter((kind) => kind === "run.control")).toHaveLength(1);
-    expect(trace.events.find((event) => event.kind === "run.resumed")?.data).toMatchObject({ previousStatus: "paused", actor: nikhil });
+    expect(trace.events.find((event) => event.kind === "run.resumed")?.data).toMatchObject({ previousStatus: "paused", actor: alex });
     expect(trace.events.find((event) => event.kind === "run.checkpointed" && event.data["status"] === "queued")?.data)
       .toEqual({ status: "queued", reason: "Resumed by operator.", ticket: "t-2" });
     expect(durableRunControlFromTraceEvent(controls(trace.events, submitted.id)[0]!)).toMatchObject({
-      action: "resume", actor: nikhil, result: { status: "applied", affected: [{ runId: submitted.id, from: "paused", to: "running" }] }
+      action: "resume", actor: alex, result: { status: "applied", affected: [{ runId: submitted.id, from: "paused", to: "running" }] }
     });
   });
 
@@ -262,7 +262,7 @@ describe("DurableRunController run control records (omega.run-control/v1)", () =
     const runs = controller(trace);
     const queued = await runs.submit(agent, { input: "proto" });
 
-    Object.defineProperty(Object.prototype, "actor", { value: nikhil, configurable: true, writable: true });
+    Object.defineProperty(Object.prototype, "actor", { value: alex, configurable: true, writable: true });
     try {
       await runs.cancel(queued.id, undefined, undefined, {});
     } finally {

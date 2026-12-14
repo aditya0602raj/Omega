@@ -170,7 +170,7 @@ The result is a `RunOutput`:
 > [!WARNING]
 > **Limits.**
 > - The scripted model plays a fixed script and reports no token usage, so the keyless run prints no `usage:` line. Only the live run shows what a real model decides.
-> - Live mode builds only the models `OMEGA_LIVE_MODEL` can name: the eight `vendor:model` prefixes, `vertex:` and `openai-compatible:`. For any other provider, pass it in `providers` yourself. In your own code you can also give the agent a `vendor:model` string such as `openai:gpt-4o-mini` and no `providers` ([First real model](../../../docs/public-docs/get-started/first-real-model.md)).
+> - Live mode builds only the models `OMEGA_LIVE_MODEL` can name: any built-in `vendor:model` prefix `createProviderFromModel` routes, plus `vertex:` and `openai-compatible:`. For any other provider, pass it in `providers` yourself. In your own code you can also give the agent a `vendor:model` string such as `openai:gpt-4o-mini` and no `providers` ([First real model](../../../docs/public-docs/get-started/first-real-model.md)).
 
 <details><summary>Source</summary>
 

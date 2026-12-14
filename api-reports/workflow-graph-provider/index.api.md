@@ -97,6 +97,7 @@ export interface OmegaGraphWorkflowRuntimeProviderConfig extends Omit<OmegaLocal
     readonly allowUnfingerprintedCheckpoint?: boolean;
     readonly checkpointReservationMaxAgeMs?: number;
     readonly journal?: RuntimeJournalOptions | false;
+    readonly maxCachedRuns?: number;
     // (undocumented)
     readonly maxSupersteps?: number;
     // (undocumented)

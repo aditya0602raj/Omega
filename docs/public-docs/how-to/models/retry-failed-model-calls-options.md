@@ -19,7 +19,7 @@ A reset, hang-up, timeout, aggregate error or evidence of an HTTP response rules
 
 ## Spread retries with full jitter
 
-Add `jitter: "full"` to the wrapper options to sample a fresh delay before each retry. The exponential cap is `min(baseDelayMs × 2^n, maxDelayMs)` for retry `n` starting at 0. Full jitter uses `random() * exponentialCap`. The vendor's `Retry-After` floor is applied after jitter, so it can raise the wait above that cap. `maxRetryAfterMs` still rejects a longer vendor ask. `jitter: "none"` is the default and keeps the deterministic schedules in the how-to. Neither mode changes `maxRetries` or which failures are safe to retry.
+Full jitter (`jitter: "full"`) is the default: the wrapper samples a fresh delay before each retry. The exponential cap is `min(baseDelayMs × 2^n, maxDelayMs)` for retry `n` starting at 0. Full jitter uses `random() * exponentialCap`. The vendor's `Retry-After` floor is applied after jitter, lengthened by a random amount up to half of it (never past `maxRetryAfterMs` or the remaining `totalRetryBudgetMs`), so it can raise the wait above that cap. `maxRetryAfterMs` still rejects a longer vendor ask. Set `jitter: "none"` for the deterministic schedules in the how-to. Neither mode changes `maxRetries` or which failures are safe to retry.
 
 ## Make jitter repeatable in tests
 

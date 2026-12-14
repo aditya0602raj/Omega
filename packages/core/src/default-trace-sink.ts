@@ -83,12 +83,47 @@ interface TrajectEgressEntry {
 
 const trajectByConfig = new Map<string, TrajectEgressEntry>();
 
+const DEFAULT_TRAJECT_EXIT_FLUSH_TIMEOUT_MS = 3_000;
+
+function parseOptionalPositiveInt(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function flushTrajectWithDeadline(db: TrajectDB, flushServer: boolean, timeoutMs: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      console.warn(
+        `[TrajectDB] Exit flush timed out after ${timeoutMs}ms; closing remote client (errors=${db.remoteSyncErrorCount}).`
+      );
+      db.remoteClient?.close();
+      resolve();
+    }, timeoutMs);
+    void db
+      .flushRemote(flushServer)
+      .catch(() => undefined)
+      .finally(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      });
+  });
+}
+
 function trajectCacheKey(env: Readonly<Record<string, string | undefined>>): string {
   return [
     ownField(env, "OMEGA_TRAJECTDB_URL") ?? "",
     ownField(env, "TRAJECTDB_URL") ?? "",
     ownField(env, "OMEGA_TRAJECTDB_API_KEY") ?? "",
-    ownField(env, "TRAJECTDB_API_KEY") ?? ""
+    ownField(env, "TRAJECTDB_API_KEY") ?? "",
+    ownField(env, "OMEGA_TRAJECTDB_MAX_TRAJECTORIES") ?? ""
   ].join("\u0000");
 }
 
@@ -101,7 +136,11 @@ function resolveTrajectEgress(
   if (cached !== undefined) return cached;
   const remoteClient = createTrajectClientFromEnv(env as NodeJS.ProcessEnv);
   if (remoteClient === undefined) return undefined;
-  const db = createTrajectDB({ remoteClient });
+  const maxTrajectories = parseOptionalPositiveInt(ownField(env, "OMEGA_TRAJECTDB_MAX_TRAJECTORIES"));
+  const db = createTrajectDB({
+    remoteClient,
+    ...(maxTrajectories !== undefined ? { maxTrajectories } : {})
+  });
   const rawSink = createTrajectDBTraceSink(db, { surface: "cli" });
   const entry: TrajectEgressEntry = {
     db,
@@ -117,11 +156,14 @@ function resolveTrajectEgress(
   };
   // Flush queued TrajectDB spans before a standalone Node process exits cleanly (mirrors OtelEgressSink).
   // Guarded with `dirty` + `flushing` so idle `beforeExit` callbacks never re-schedule forever.
+  const exitFlushTimeoutMs =
+    parseOptionalPositiveInt(ownField(env, "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS")) ??
+    DEFAULT_TRAJECT_EXIT_FLUSH_TIMEOUT_MS;
   entry.beforeExitHandler = (): void => {
     if (!entry.dirty || entry.flushing) return;
     entry.dirty = false;
     entry.flushing = true;
-    void entry.db.flushRemote(true).catch(() => undefined).finally(() => {
+    void flushTrajectWithDeadline(entry.db, true, exitFlushTimeoutMs).finally(() => {
       entry.flushing = false;
     });
   };
@@ -288,7 +330,7 @@ export async function closeDefaultTraceEgress(): Promise<void> {
       entry.beforeExitHandler = undefined;
     }
     entry.dirty = false;
-    await entry.db.flushRemote(true).catch(() => undefined);
+    await flushTrajectWithDeadline(entry.db, true, DEFAULT_TRAJECT_EXIT_FLUSH_TIMEOUT_MS);
     entry.db.remoteClient?.close();
   }
   await closeFutureAgiTracing();

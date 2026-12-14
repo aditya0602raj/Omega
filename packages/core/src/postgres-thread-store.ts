@@ -81,15 +81,21 @@ export class PostgresThreadStore implements ThreadStore {
     return messages;
   }
 
-  /** Snapshot before any asynchronous work and append the entire batch with one atomic INSERT. */
+  /**
+   * Snapshot before any asynchronous work and append the entire batch with one atomic INSERT. The INSERT holds a
+   * transaction advisory lock on the session until it commits, so ids in one session are assigned in commit order:
+   * a reader that sees a row also sees every earlier row of that session (the handoff resume claim relies on this).
+   */
   async append(sessionId: string, messages: readonly Message[]): Promise<void> {
     validateSessionId(sessionId);
     if (messages.length === 0) return;
     const values: unknown[] = [sessionId, ...messages.map((message) => JSON.stringify(message))];
-    const placeholders = messages.map((_, index) => `($1, $${index + 2}::jsonb)`).join(", ");
+    const rows = messages.map((_, index) => `(${index + 1}, $${index + 2}::jsonb)`).join(", ");
     await this.ensureTable();
     await this.query("append",
-      `INSERT INTO ${this.relation} ("session_id", "message") VALUES ${placeholders}`,
+      `INSERT INTO ${this.relation} ("session_id", "message") SELECT $1::text, "batch"."message" FROM ` +
+        `(SELECT pg_advisory_xact_lock(hashtext('omega-thread-session:' || $1::text))) AS "session_lock", (VALUES ${rows}) AS "batch"("position", "message") ` +
+        `ORDER BY "batch"."position"`,
       values
     );
   }

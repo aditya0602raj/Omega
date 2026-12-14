@@ -956,7 +956,7 @@ export async function resolveConnectBackend(
   // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
   // or `omega login --provider <vendor>` in auth.json, so `--backend <vendor>` agrees with `--model vendor/id`.
   try {
-    const providerStore = new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
     const accounts = await providerStore.accountsFor(vendor);
     for (const account of accounts) {
       if (account.status === "revoked" || account.provenance === "connect-v1") continue;

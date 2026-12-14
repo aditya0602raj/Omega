@@ -402,14 +402,50 @@ class DefaultTagKeywordClusterer implements MemoryClusterer {
       }
     }
 
-    // Compare all pairs and union those above threshold.
-    for (let i = 0; i < sorted.length; i++) {
-      for (let j = i + 1; j < sorted.length; j++) {
-        const a = sorted[i];
-        const b = sorted[j];
-        if (a === undefined || b === undefined) continue;
-        if (recordSimilarity(a, b) >= this.threshold) {
-          union(a.id, b.id);
+    // Compare candidate pairs and union those above threshold.
+    // For large record sets, bound per-record comparisons via a tag/keyword inverted index
+    // and skip pairs already in the same union-find component to avoid O(N^2) blowups.
+    if (sorted.length <= 256) {
+      for (let i = 0; i < sorted.length; i++) {
+        const a = sorted[i]!;
+        for (let j = i + 1; j < sorted.length; j++) {
+          const b = sorted[j]!;
+          if (find(a.id) === find(b.id)) continue;
+          if (recordSimilarity(a, b) >= this.threshold) {
+            union(a.id, b.id);
+          }
+        }
+      }
+    } else {
+      const postingLists = new Map<string, number[]>();
+      const MAX_POSTING_NEIGHBORS = 32;
+      for (let i = 0; i < sorted.length; i++) {
+        const rec = sorted[i]!;
+        const tokens = new Set<string>();
+        for (const tag of rec.tags) {
+          const t = tag.trim().toLowerCase();
+          if (t.length > 0) tokens.add(`tag:${t}`);
+        }
+        for (const word of rec.content.toLowerCase().split(/[^a-z0-9]+/)) {
+          if (word.length >= 3) tokens.add(`kw:${word}`);
+        }
+        for (const tok of tokens) {
+          let list = postingLists.get(tok);
+          if (list === undefined) {
+            list = [];
+            postingLists.set(tok, list);
+          }
+          // Compare against up to MAX_POSTING_NEIGHBORS recent entries sharing this token.
+          const start = Math.max(0, list.length - MAX_POSTING_NEIGHBORS);
+          for (let k = start; k < list.length; k++) {
+            const otherIdx = list[k]!;
+            const other = sorted[otherIdx]!;
+            if (find(rec.id) === find(other.id)) continue;
+            if (recordSimilarity(other, rec) >= this.threshold) {
+              union(other.id, rec.id);
+            }
+          }
+          list.push(i);
         }
       }
     }

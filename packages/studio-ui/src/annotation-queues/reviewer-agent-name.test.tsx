@@ -15,7 +15,7 @@ vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
 vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await original<typeof import("../interrupts/drawer-events.js")>()), openStudioDrawer: h.openDrawer }));
 
 const PROTOCOL = "studio-annotation-queue/1";
-const queue = { protocol: PROTOCOL, id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null, createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts: { pending: 2, done: 0 } } as StudioAnnotationQueue;
+const queue = { protocol: PROTOCOL, id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null, createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts: { pending: 2, done: 0 } } as StudioAnnotationQueue;
 const listItem = (id: string, entryId: string) => ({ id, workflowId: "wf", traceId: `t-${id}`, status: "succeeded", createdAt: "2026-11-19T10:00:00.000Z", updatedAt: "2026-11-19T10:00:05.000Z", lastCheckpointId: null, threadId: "thread-1", entryId, project: null });
 const claimOf = (itemId: string, runId: string, entryId: string) => ({ protocol: PROTOCOL, item: { id: itemId, runId, status: "pending", addedAt: "2026-11-19T10:00:00.000Z", reviewedAt: null, reviewer: null }, run: listItem(runId, entryId) });
 

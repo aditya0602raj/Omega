@@ -13,7 +13,7 @@ vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
 const PROTOCOL = "studio-annotation-queue/1";
 const queue = {
   protocol: PROTOCOL, id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null,
-  createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts: { pending: 1, done: 2 }
+  createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts: { pending: 1, done: 2 }
 } as unknown as StudioAnnotationQueue;
 const claim = {
   protocol: PROTOCOL, item: { id: "item_c", runId: "run_c", status: "pending", addedAt: "x", reviewedAt: null, reviewer: null },

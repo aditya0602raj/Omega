@@ -40,6 +40,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify Compose image tags match package.json version
+        run: |
+          set -euo pipefail
+          node --test scripts/check-docker-compose-versions.test.mjs
+          node scripts/check-docker-compose-versions.mjs
+          VERSION=$(node -p 'require("./package.json").version')
+          for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use; do
+            image=$(docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$image" in
+              *:"$VERSION") ;;
+              *) echo "::error::$service resolved to $image, expected tag :$VERSION"; exit 1 ;;
+            esac
+          done
+
       # The README's Docker quickstart, as written: copy .env.example, build with compose, `up --wait`.
       # One service at a time: the CLI, server and Studio Dockerfiles share their install-and-build
       # instruction, so BuildKit builds the workspace once and the next two reuse that layer.

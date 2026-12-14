@@ -9,8 +9,14 @@ import { main as example } from "./retry.ts";
 export const RECORDED = [failure(429), failure(429), replyExchange(MODELS.openai, { text: "Lisbon is the capital of Portugal." })];
 
 export async function main(): Promise<void> {
-  const { requests } = await withReplay({ exchanges: RECORDED }, example);
-  console.log(`requests sent: ${requests.length}`);
+  const origRandom = Math.random;
+  Math.random = () => 1;
+  try {
+    const { requests } = await withReplay({ exchanges: RECORDED }, example);
+    console.log(`requests sent: ${requests.length}`);
+  } finally {
+    Math.random = origRandom;
+  }
 }
 
 if (process.argv[1] === import.meta.filename) await main();

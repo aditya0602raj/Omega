@@ -7,7 +7,8 @@ import { replyExchange, withReplay } from "@omega/core/testing";
 import { failure } from "../../recorded-failures.ts";
 import { main } from "./hooks.ts";
 
-test("each retry is bracketed: the wait is announced, waited by sleep, then the resend", async () => {
+test("each retry is bracketed: the wait is announced, waited by sleep, then the resend", async (t) => {
+  t.mock.method(Math, "random", () => 1);
   const lines: string[] = [];
   const answer = replyExchange(MODELS.openai, { text: "Lisbon." });
   const started = Date.now();

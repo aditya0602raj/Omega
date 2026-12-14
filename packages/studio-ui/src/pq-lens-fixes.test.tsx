@@ -21,7 +21,7 @@ const row = (id: string, threadId: string | null = null): StudioRunListItem => (
 });
 const connectionOf = (api: object) => ({ call: <T,>(work: (client: never) => Promise<T>) => work(api as never), get info() { return {}; } });
 const feedback = (key: string, comment: string | null, value: boolean | null = null) => ({
-  id: `fb_${key}`, key, value, score: null, comment, source: "studio", actor: "nikhil", createdAt: CREATED
+  id: `fb_${key}`, key, value, score: null, comment, source: "studio", actor: "alex", createdAt: CREATED
 });
 const settle = async (host: ActionHost, rounds = 8) => { for (let i = 0; i < rounds; i++) await host.settle(); };
 

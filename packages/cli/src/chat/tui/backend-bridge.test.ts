@@ -93,9 +93,10 @@ describe("dispatchBackendSlashCommand", () => {
     expect(fastSlow).toBe(0);
   });
 
-  it("refuses the offline answers that would contradict a failed start", () => {
-    expect(offlineSlashRefusal("/retry-start")).toContain("can't re-run a start that failed");
-    expect(offlineSlashRefusal("/restart-chat --json")).toContain("/restart-chat");
+  it("leaves /retry-start to the live controller and passes read-only diagnostics through", () => {
+    // /retry-start and /restart-chat never reach the offline bridge: the live controller re-runs startup in process.
+    expect(offlineSlashRefusal("/retry-start")).toBeUndefined();
+    expect(offlineSlashRefusal("/restart-chat --json")).toBeUndefined();
     expect(offlineSlashRefusal("/doctor")).toBeUndefined();
     expect(offlineSlashRefusal("/status --json")).toBeUndefined();
   });

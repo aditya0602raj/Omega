@@ -7989,8 +7989,9 @@ function messageToChatCompletionsMessage(
       tool_call_id: message.toolCallId ?? message.name ?? "tool",
       // Chat Completions tool-role messages cannot portably carry image parts. Preserve call pairing
       // and keep bytes out of this string; an explicitly enabled bridge emits images only after the
-      // entire contiguous tool-result block.
-      content: composeProviderText(message, [toolContent])
+      // entire contiguous tool-result block. toolResultMessageToSafeText already composed and masked
+      // the text through composeProviderText under this message snapshot.
+      content: toolContent
     };
   }
   const role = message.role === "developer" ? "system" : message.role;

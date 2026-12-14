@@ -2113,7 +2113,7 @@ export class OmegaApp {
     // The route's onHandoff runs now that the hop is approved, before the target starts; a throw refuses the hop.
     const source = this.agents.get(fromAgentId), sourceRunId: unknown = ownField(pending, "runId");
     const listed = source !== undefined && (ownField(source, "handoffs") ?? []).includes(toAgentId);
-    const routeRunId = typeof sourceRunId === "string" ? sourceRunId : id;
+    const routeRunId = typeof sourceRunId === "string" ? sourceRunId : id; return resumeHandoffOnce(this.threadStore, id, ownField(options as Record<string, unknown>, "idempotencyKey"), async () => { // OME-2371: once per id
     if (listed && !(await handoffRouteEnabledAtResume(source, toAgentId, { runId: routeRunId }))) return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], disabledHandoffBlock(fromAgentId, toAgentId), approval);
     const hookBlock = source === undefined || !listed ? undefined
       : await runHandoffRouteHook(source, toAgentId, { runId: typeof sourceRunId === "string" ? sourceRunId : id, hop: (chain as AgentId[]).length });
@@ -2122,7 +2122,7 @@ export class OmegaApp {
     return {
       ...out,
       metadata: { ...(out.metadata ?? {}), handoffApprovals: [approval, ...(Array.isArray(out.metadata?.handoffApprovals) ? (out.metadata!.handoffApprovals as JsonObject[]) : [])] }
-    };
+    }; });
   }
 
   async [rewindThread](id: string, count: number, actor?: JsonObject): Promise<Message[]> {
@@ -9154,3 +9154,107 @@ function runRecallTextField(base: RunInput, options: OmegaAppRunOptions): { reca
 import { streamInCutResendChain } from "./model-stream-cut-resend.js";
 // The decision kinds an approval step takes (OmegaApprovalWorkflowStepOptions.allowedDecisions). Imported last so the cited lines above stay put.
 import type { ToolApprovalDecisionKind } from "./types.js";
+
+// OME-2371: `app.resumeHandoff` runs the target at most once per handoff id. Within a process, repeated and concurrent
+// deliveries share one promise; a failed resume is forgotten, so a later delivery can run it. With a threadStore, the
+// processes sharing it agree through the session `__omega_handoff_resume__:<id>`: a resumer appends a claim carrying
+// its own token, re-reads the session, and runs only when its claim is the earliest one since the last release. The
+// others wait for the winner's completed record and return that result. A store error refuses the resume (nothing
+// runs). A resumer that dies before it completes leaves its claim; deliveries elsewhere then wait and fail until that
+// session is cleared (`threadStore.clear("__omega_handoff_resume__:<id>")`). Kept at the end of the file so that no
+// cited line above it moves.
+const MAX_RESUMED_HANDOFF_CLAIMS = 50_000;
+const HANDOFF_RESUME_SESSION_PREFIX = "__omega_handoff_resume__:";
+const HANDOFF_RESUME_POLL_MS = 250;
+const HANDOFF_RESUME_WAIT_MS = 10 * 60_000;
+const resumedHandoffClaims = new Map<string, Promise<RunOutput>>();
+
+type HandoffResumeStatus = "claimed" | "completed" | "released";
+
+/** The winning result in a claim session, else the token of the claim that holds the id now, and whether `token` has claimed. */
+function handoffResumeState(id: string, messages: readonly Message[], token?: string): { readonly result?: RunOutput; readonly holder?: string; readonly claimed?: boolean } {
+  let holder: string | undefined, claimed = false;
+  for (const message of messages) {
+    const content: unknown = ownField(message, "content");
+    if (typeof content !== "string") continue;
+    let record: unknown;
+    try {
+      record = JSON.parse(content);
+    } catch {
+      continue;
+    }
+    if (record === null || typeof record !== "object" || ownField(record, "handoffId") !== id) continue;
+    const status = ownField(record, "status") as HandoffResumeStatus | undefined, recordToken: unknown = ownField(record, "token");
+    const result = ownField(record, "result") as RunOutput | undefined;
+    if (status === "completed" && result !== undefined) return { result };
+    if (typeof recordToken !== "string") continue;
+    if (status === "claimed" && recordToken === token) claimed = true;
+    if (status === "claimed" && holder === undefined) holder = recordToken;
+    else if (status === "released" && recordToken === holder) holder = undefined;
+  }
+  return { ...(holder !== undefined ? { holder } : {}), claimed };
+}
+
+async function resumeHandoffAcrossStore(store: ThreadStore, id: string, execute: () => Promise<RunOutput>): Promise<RunOutput> {
+  const sessionId = `${HANDOFF_RESUME_SESSION_PREFIX}${id}`;
+  const token = randomUUID();
+  const record = (status: HandoffResumeStatus, result?: RunOutput): Message => ({
+    role: "system",
+    content: JSON.stringify({ handoffId: id, status, token, at: new Date().toISOString(), ...(result !== undefined ? { result } : {}) })
+  } as Message);
+  const deadline = Date.now() + HANDOFF_RESUME_WAIT_MS;
+  let justClaimed = false;
+  for (;;) {
+    const state = handoffResumeState(id, await store.load(sessionId), token);
+    if (state.result !== undefined) return state.result;
+    if (state.holder === token) break;
+    if (state.holder === undefined) {
+      // A claim that landed before the holder's release is spent: claim again. One that is missing was not kept.
+      if (justClaimed && state.claimed !== true) throw new Error(`resumeHandoff: the threadStore did not keep the claim for handoff ${id}; nothing was run.`);
+      await store.append(sessionId, [record("claimed")]);
+      justClaimed = true;
+      continue;
+    }
+    justClaimed = false;
+    if (Date.now() >= deadline) {
+      throw new Error(`resumeHandoff: handoff ${id} is claimed by another resumer that has not completed (session ${sessionId}); nothing was run.`);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, HANDOFF_RESUME_POLL_MS));
+  }
+  let result: RunOutput;
+  try {
+    result = await execute();
+  } catch (error) {
+    await store.append(sessionId, [record("released")]).catch(() => undefined);
+    throw error;
+  }
+  try {
+    await store.append(sessionId, [record("completed", result)]);
+  } catch {
+    // The target ran and this caller gets its result; without the record, deliveries elsewhere wait, then fail. Never run twice.
+  }
+  return result;
+}
+
+function resumeHandoffOnce(store: ThreadStore | undefined, id: string, idempotencyKey: unknown, execute: () => Promise<RunOutput>): Promise<RunOutput> {
+  const keys = [id];
+  if (typeof idempotencyKey === "string" && idempotencyKey.trim().length > 0) keys.push(`idem:${idempotencyKey.trim()}`);
+  for (const key of keys) {
+    const existing = resumedHandoffClaims.get(key);
+    if (existing !== undefined) return existing;
+  }
+  const once = Promise.resolve().then(() => (store === undefined ? execute() : resumeHandoffAcrossStore(store, id, execute)));
+  for (const key of keys) {
+    if (resumedHandoffClaims.size >= MAX_RESUMED_HANDOFF_CLAIMS) {
+      const oldest = resumedHandoffClaims.keys().next().value;
+      if (oldest !== undefined) resumedHandoffClaims.delete(oldest);
+    }
+    resumedHandoffClaims.set(key, once);
+  }
+  once.catch(() => {
+    for (const key of keys) if (resumedHandoffClaims.get(key) === once) resumedHandoffClaims.delete(key);
+  });
+  return once;
+}
+// The claim token of a cross-process handoff resume (OME-2371). Imported last so the cited lines above stay put.
+import { randomUUID } from "node:crypto";

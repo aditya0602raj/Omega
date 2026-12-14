@@ -61,7 +61,7 @@ describe("transport total wait budget", () => {
     const err = Object.assign(new Error("connection refused"), { code: "ECONNREFUSED", replaySafe: true });
     const fetch = vi.fn().mockRejectedValue(err);
     const sleep = vi.fn(async (_ms: number) => {});
-    await expect(createRetryingModelProvider(provider(fetch), budget(1500, { sleep })).generate(request)).rejects.toBe(err);
+    await expect(createRetryingModelProvider(provider(fetch), budget(1500, { sleep, jitter: "none" })).generate(request)).rejects.toBe(err);
     expect(sleep.mock.calls).toEqual([[500], [1000]]);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
@@ -75,7 +75,7 @@ describe("transport total wait budget", () => {
     }));
     await expect(p.generate(request)).resolves.toEqual({ content: "ok" });
     expect(generate).toHaveBeenCalledTimes(57);
-    expect(waits.slice(0, 6)).toEqual([1000, 1000, 1000, 2000, 4000, 4000]);
+    expect(waits.slice(0, 6)).toEqual([1250, 1250, 1250, 2000, 4000, 4000]);
     expect(waits.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(600000);
   });
 
@@ -83,7 +83,7 @@ describe("transport total wait budget", () => {
     const err = failure();
     const generate = vi.fn(async () => { throw err; });
     const waits: number[] = [];
-    const p = createRetryingModelProvider(provider(generate), budget(2500, { sleep: async (ms) => { waits.push(ms); } }));
+    const p = createRetryingModelProvider(provider(generate), budget(2500, { jitter: "none", sleep: async (ms) => { waits.push(ms); } }));
     await expect(p.generate(request)).rejects.toBe(err);
     expect(waits).toEqual([1000, 1000]);
     expect(generate).toHaveBeenCalledTimes(3);

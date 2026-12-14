@@ -1,13 +1,18 @@
 import { checkpointApprovalBindings, workflowApprovalAliasReused } from "./workflow-approval-bindings.js";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
-import { encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
+import { decodeStoreText, encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
 import { nowIso } from "./id.js";
 import { workflowRunBreakpointPause } from "./workflow-breakpoints.js";
 import { checkedWorkflowThreadId, newestWorkflowThreadRuns, workflowRunThreadId } from "./workflow-thread-index.js"; import { ownField } from "./own-fields.js";
 import { workflowRunAgentRuns } from "./workflow-nested.js";
 import { assertSerializableWorkflowReducers } from "./workflow-validation.js";
+import {
+  compressWorkflowCheckpoints,
+  decodeWorkflowCheckpoints,
+  retainWorkflowCheckpoints
+} from "./workflow-checkpoint-delta.js";
 
 export { checkpointApprovalBindings, workflowRunAgentRuns };
 import type {
@@ -272,6 +277,57 @@ export interface WorkflowRunStore {
    * reads it; a store without it cannot prune a thread.
    */
   pruneThread?(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
+  /**
+   * Appends a single checkpoint (optionally delta-encoded) and header update for an in-flight run
+   * without rewriting the entire run record or other runs in the store.
+   */
+  appendCheckpoint?(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+  /**
+   * Indexed lookup by a specific metadata field, avoiding a full `list()` scan.
+   */
+  findByMetadata?(
+    key: WorkflowRunMetadataIndexKey,
+    value: string,
+    options?: { readonly limit?: number }
+  ): Promise<WorkflowRunRecord[]>;
+  /**
+   * Lightweight paged listing of waiting runs' ids and earliest expiry timestamps, avoiding loading
+   * full run records during expiry sweeps.
+   */
+  listWaitingExpiryCandidates?(options?: {
+    readonly limit?: number;
+    readonly offset?: number;
+  }): Promise<readonly WorkflowRunExpiryCandidate[]>;
+}
+
+/** Indexed metadata keys supported by `WorkflowRunStore.findByMetadata`. */
+export type WorkflowRunMetadataIndexKey = "resumedFromCheckpointId" | "adapterInvocationId" | "conversationId";
+
+/** Lightweight waiting-run summary for expiry sweeps without loading full checkpoint payloads. */
+export interface WorkflowRunExpiryCandidate {
+  readonly id: string;
+  readonly expiresAt?: string;
+}
+
+/** Incremental checkpoint append payload written by the thread checkpointer on each superstep. */
+export interface WorkflowRunCheckpointAppend {
+  readonly workflow: AgentWorkflow;
+  readonly input: AgentWorkflowRunInput;
+  readonly runId: string;
+  readonly workflowId: string;
+  readonly traceId: string;
+  readonly status: AgentWorkflowRunStatus;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly supersteps: number;
+  readonly state?: JsonObject;
+  readonly metadata?: JsonObject;
+  readonly createdAt?: string;
+  readonly checkpoint: AgentWorkflowCheckpoint;
+  /** Optional maximum number of checkpoints to retain for this run. */
+  readonly maxCheckpoints?: number;
+  /** True on the first checkpoint of a run when workflow & input should be recorded. */
+  readonly isFirst?: boolean;
 }
 
 /** What `deleteByThread` removed. */
@@ -334,13 +390,113 @@ function conditionalRecord(
 }
 
 /** A run store kept in process memory; lost when the process exits. */
+const INDEXED_METADATA_KEYS: readonly WorkflowRunMetadataIndexKey[] = [
+  "resumedFromCheckpointId",
+  "adapterInvocationId",
+  "conversationId"
+];
+
+function metadataIndexString(record: WorkflowRunRecord, key: WorkflowRunMetadataIndexKey): string | undefined {
+  if (record.metadata === undefined) return undefined;
+  const val = ownField(record.metadata, key);
+  return typeof val === "string" && val.length > 0 ? val : undefined;
+}
+
+function applyCheckpointAppendToRecord(
+  existing: WorkflowRunRecord | undefined,
+  entry: WorkflowRunCheckpointAppend
+): WorkflowRunRecord {
+  const prevCheckpoints = existing?.run.checkpoints ?? [];
+  const combined = [...prevCheckpoints, entry.checkpoint];
+  const decoded = decodeWorkflowCheckpoints(combined);
+  const kept = retainWorkflowCheckpoints(decoded, entry.maxCheckpoints);
+  const latestCp = kept.at(-1);
+  const latestSteps = latestCp !== undefined && ownField(latestCp.state, "steps");
+  const steps = Array.isArray(latestSteps) ? (latestSteps as unknown as AgentWorkflowRunOutput["steps"]) : (existing?.run.steps ?? []);
+  const createdAt = entry.createdAt ?? existing?.createdAt ?? nowIso();
+  const startedAt = entry.startedAt ?? existing?.startedAt ?? createdAt;
+  const run: AgentWorkflowRunOutput = {
+    id: entry.runId,
+    workflowId: entry.workflowId,
+    traceId: entry.traceId,
+    status: entry.status,
+    startedAt,
+    endedAt: entry.endedAt,
+    supersteps: entry.supersteps,
+    output: existing?.run.output ?? null,
+    steps,
+    checkpoints: kept,
+    ...(entry.state !== undefined ? { state: entry.state } : {})
+  };
+  return {
+    id: entry.runId,
+    workflowId: entry.workflowId,
+    traceId: entry.traceId,
+    status: entry.status,
+    createdAt,
+    updatedAt: entry.endedAt,
+    startedAt,
+    endedAt: entry.endedAt,
+    workflow: existing?.workflow ?? entry.workflow,
+    input: existing?.input ?? persistedWorkflowInput(entry.input),
+    run,
+    streamEvents: existing?.streamEvents ?? [],
+    ...(entry.metadata !== undefined ? { metadata: entry.metadata } : existing?.metadata !== undefined ? { metadata: existing.metadata } : {})
+  };
+}
+
 export class InMemoryWorkflowRunStore implements WorkflowRunStore {
   private readonly records = new Map<string, WorkflowRunRecord>();
+  private readonly metadataIndex = new Map<WorkflowRunMetadataIndexKey, Map<string, Set<string>>>(
+    INDEXED_METADATA_KEYS.map((k) => [k, new Map()])
+  );
+
+  private indexRecord(prev: WorkflowRunRecord | undefined, next: WorkflowRunRecord | undefined): void {
+    if (prev !== undefined) {
+      for (const key of INDEXED_METADATA_KEYS) {
+        const val = metadataIndexString(prev, key);
+        if (val !== undefined) {
+          const bucket = this.metadataIndex.get(key)?.get(val);
+          bucket?.delete(prev.id);
+          if (bucket !== undefined && bucket.size === 0) this.metadataIndex.get(key)?.delete(val);
+        }
+      }
+    }
+    if (next !== undefined) {
+      for (const key of INDEXED_METADATA_KEYS) {
+        const val = metadataIndexString(next, key);
+        if (val !== undefined) {
+          const map = this.metadataIndex.get(key)!;
+          let bucket = map.get(val);
+          if (bucket === undefined) {
+            bucket = new Set();
+            map.set(val, bucket);
+          }
+          bucket.add(next.id);
+        }
+      }
+    }
+  }
+
+  private putRecord(record: WorkflowRunRecord): WorkflowRunRecord {
+    const normalized = normalizeWorkflowRunRecord(record);
+    const prev = this.records.get(normalized.id);
+    this.records.set(normalized.id, normalized);
+    this.indexRecord(prev, normalized);
+    return normalized;
+  }
 
   async save(input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
+    assertSerializableWorkflowReducers(input.workflow);
     const record = workflowRunRecord(input);
-    this.records.set(record.id, record);
-    return record;
+    assertSerializableWorkflowReducers(record.workflow);
+    return this.putRecord(record);
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    const existing = this.records.get(entry.runId);
+    const next = applyCheckpointAppendToRecord(existing, entry);
+    return this.putRecord(next);
   }
 
   async get(id: string): Promise<WorkflowRunRecord | undefined> {
@@ -348,14 +504,14 @@ export class InMemoryWorkflowRunStore implements WorkflowRunStore {
   }
 
   async listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]> {
-    return listWorkflowRunsOrdered(this, query);
+    return listWorkflowRunsOrdered({ get: async (id) => this.records.get(id) }, query);
   }
 
   async saveIf(id: string, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined): Promise<WorkflowRunRecord | undefined> {
     // Synchronous between read and write, so no other save can interleave in this process.
     const record = conditionalRecord(id, this.records.get(id), build);
-    if (record !== undefined) this.records.set(id, record);
-    return record;
+    if (record !== undefined) return this.putRecord(record);
+    return undefined;
   }
 
   async list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]> {
@@ -364,13 +520,57 @@ export class InMemoryWorkflowRunStore implements WorkflowRunStore {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
+  async findByMetadata(
+    key: WorkflowRunMetadataIndexKey,
+    value: string,
+    options?: { readonly limit?: number }
+  ): Promise<WorkflowRunRecord[]> {
+    if (Object.getPrototypeOf(this).list !== InMemoryWorkflowRunStore.prototype.list) {
+      const all = await this.list();
+      const matched = all
+        .filter((rec) => metadataIndexString(rec, key) === value)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return options?.limit !== undefined ? matched.slice(0, Math.max(0, options.limit)) : matched;
+    }
+    const ids = this.metadataIndex.get(key)?.get(value);
+    if (ids === undefined || ids.size === 0) return [];
+    const matched: WorkflowRunRecord[] = [];
+    for (const id of ids) {
+      const rec = this.records.get(id);
+      if (rec !== undefined) matched.push(rec);
+    }
+    matched.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return options?.limit !== undefined ? matched.slice(0, Math.max(0, options.limit)) : matched;
+  }
+
+  async listWaitingExpiryCandidates(options?: {
+    readonly limit?: number;
+    readonly offset?: number;
+  }): Promise<readonly WorkflowRunExpiryCandidate[]> {
+    const all: WorkflowRunExpiryCandidate[] = [];
+    for (const record of this.records.values()) {
+      if (record.status !== "waiting") continue;
+      const expiresAt = workflowRunExpiresAt(record);
+      all.push({ id: record.id, ...(expiresAt !== undefined ? { expiresAt } : {}) });
+    }
+    const offset = Math.max(0, options?.offset ?? 0);
+    const limit = options?.limit;
+    return limit !== undefined ? all.slice(offset, offset + Math.max(0, limit)) : all.slice(offset);
+  }
+
   async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {
     return newestWorkflowThreadRuns(this.records.values(), threadId, options);
   }
 
   async deleteByThread(threadId: string): Promise<WorkflowThreadDeletion> {
     const checked = checkedWorkflowThreadId(threadId);
-    return deleteThreadRecords(this.records, checked);
+    const toRemove: WorkflowRunRecord[] = [];
+    for (const record of this.records.values()) {
+      if (workflowRunThreadId(record) === checked) toRemove.push(record);
+    }
+    const result = deleteThreadRecords(this.records, checked);
+    for (const rec of toRemove) this.indexRecord(rec, undefined);
+    return result;
   }
 
   async pruneThread(threadId: string, options: WorkflowThreadPruneQuery): Promise<number> {
@@ -486,7 +686,91 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
     });
   }
 
-  /** Re-read the file on every call so records written by other processes are seen. */
+  private checkpointLogPath(): string {
+    return `${this.filePath}.checkpoints.jsonl`;
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    return withFileStoreLock(this.filePath, "workflow run store", async () => {
+      await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+      const logPath = this.checkpointLogPath();
+      const createdAt = entry.createdAt ?? nowIso();
+      const payload = entry.isFirst
+        ? {
+            op: "init",
+            runId: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            createdAt,
+            workflow: entry.workflow,
+            input: persistedWorkflowInput(entry.input),
+            ...(entry.state !== undefined ? { state: entry.state } : {}),
+            ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+            ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+            checkpoint: entry.checkpoint
+          }
+        : {
+            op: "cp",
+            runId: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            createdAt,
+            ...(entry.state !== undefined ? { state: entry.state } : {}),
+            ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+            ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+            checkpoint: entry.checkpoint
+          };
+      const rawLine = JSON.stringify(payload);
+      const encodedLine = encodeStoreText(rawLine, { label: "workflow-runs", file: logPath });
+      // Wrap encoded text as a single-line JSON string so multi-line encrypted envelopes stay one JSONL entry.
+      // A crash mid-append can leave a torn last line; start on a fresh line so the torn bytes stay on their own line.
+      const line = `${(await fileEndsWithNewline(logPath)) ? "" : "\n"}${JSON.stringify(encodedLine)}\n`;
+      await appendFile(logPath, line, { encoding: "utf8", mode: 0o600 });
+      recordStoreWrite(encodedLine, { label: "workflow-runs", file: logPath });
+      const existing = this.records.get(entry.runId);
+      const next = applyCheckpointAppendToRecord(existing, { ...entry, createdAt });
+      this.records.set(next.id, next);
+      return next;
+    });
+  }
+
+  async findByMetadata(
+    key: WorkflowRunMetadataIndexKey,
+    value: string,
+    options?: { readonly limit?: number }
+  ): Promise<WorkflowRunRecord[]> {
+    const records = await this.readRecords();
+    const matched = Array.from(records.values())
+      .filter((record) => metadataIndexString(record, key) === value)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return options?.limit !== undefined ? matched.slice(0, Math.max(0, options.limit)) : matched;
+  }
+
+  async listWaitingExpiryCandidates(options?: {
+    readonly limit?: number;
+    readonly offset?: number;
+  }): Promise<readonly WorkflowRunExpiryCandidate[]> {
+    const records = await this.readRecords();
+    const all: WorkflowRunExpiryCandidate[] = [];
+    for (const record of records.values()) {
+      if (record.status !== "waiting") continue;
+      const expiresAt = workflowRunExpiresAt(record);
+      all.push({ id: record.id, ...(expiresAt !== undefined ? { expiresAt } : {}) });
+    }
+    const offset = Math.max(0, options?.offset ?? 0);
+    const limit = options?.limit;
+    return limit !== undefined ? all.slice(offset, offset + Math.max(0, limit)) : all.slice(offset);
+  }
+
+  /** Re-read the file (and any pending append-only checkpoint log) on every call so records written by other processes are seen. */
   private async readRecords(): Promise<Map<string, WorkflowRunRecord>> {
     let records = new Map<string, WorkflowRunRecord>();
     try {
@@ -502,16 +786,75 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
         throw error;
       }
     }
+    const logPath = this.checkpointLogPath();
+    try {
+      const logContent = await readFile(logPath, "utf8");
+      for (const rawLine of logContent.split("\n")) {
+        const trimmed = rawLine.trim();
+        if (trimmed.length === 0) continue;
+        let parsed: unknown;
+        try {
+          const entry = JSON.parse(trimmed) as unknown;
+          if (typeof entry === "string") {
+            const decoded = decodeStoreText(entry, { label: "workflow-runs", file: logPath });
+            parsed = JSON.parse(decoded);
+          } else {
+            parsed = entry;
+          }
+        } catch {
+          continue;
+        }
+        if (!isJsonObject(parsed)) continue;
+        const op = ownField(parsed, "op");
+        const runId = ownField(parsed, "runId");
+        const checkpoint = ownField(parsed, "checkpoint");
+        if ((op !== "init" && op !== "cp") || typeof runId !== "string" || !isJsonObject(checkpoint)) continue;
+        const existing = records.get(runId);
+        const workflow = (ownField(parsed, "workflow") ?? existing?.workflow) as AgentWorkflow | undefined;
+        const input = (ownField(parsed, "input") ?? existing?.input) as AgentWorkflowRunInput | undefined;
+        if (workflow === undefined || input === undefined) continue;
+        const next = applyCheckpointAppendToRecord(existing, {
+          workflow,
+          input,
+          runId,
+          workflowId: String(ownField(parsed, "workflowId") ?? existing?.workflowId ?? workflow.id),
+          traceId: String(ownField(parsed, "traceId") ?? existing?.traceId ?? ""),
+          status: (ownField(parsed, "status") ?? existing?.status ?? "failed") as AgentWorkflowRunStatus,
+          startedAt: String(ownField(parsed, "startedAt") ?? existing?.startedAt ?? nowIso()),
+          endedAt: String(ownField(parsed, "endedAt") ?? nowIso()),
+          supersteps: typeof ownField(parsed, "supersteps") === "number" ? (ownField(parsed, "supersteps") as number) : 0,
+          ...(typeof ownField(parsed, "createdAt") === "string" ? { createdAt: ownField(parsed, "createdAt") as string } : existing?.createdAt !== undefined ? { createdAt: existing.createdAt } : {}),
+          ...(isJsonObject(ownField(parsed, "state")) ? { state: ownField(parsed, "state") as JsonObject } : {}),
+          ...(isJsonObject(ownField(parsed, "metadata")) ? { metadata: ownField(parsed, "metadata") as JsonObject } : {}),
+          ...(typeof ownField(parsed, "maxCheckpoints") === "number" ? { maxCheckpoints: ownField(parsed, "maxCheckpoints") as number } : {}),
+          checkpoint: checkpoint as unknown as AgentWorkflowCheckpoint
+        });
+        records.set(next.id, next);
+      }
+    } catch (error) {
+      if (!isMissingFileError(error)) {
+        throw error;
+      }
+    }
     return records;
   }
 
   private async flush(): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
     const tmpPath = `${this.filePath}.${process.pid}.tmp`;
-    const records = Array.from(this.records.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const records = Array.from(this.records.values())
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((record) => ({
+        ...record,
+        run: {
+          ...record.run,
+          checkpoints: compressWorkflowCheckpoints(record.run.checkpoints)
+        }
+      }));
     const text = encodeStoreText(`${JSON.stringify(records, null, 2)}\n`, { label: "workflow-runs", file: this.filePath });
     await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
     await rename(tmpPath, this.filePath);
+    await rm(this.checkpointLogPath(), { force: true }).catch(() => undefined);
     recordStoreWrite(text, { label: "workflow-runs", file: this.filePath });
   }
 }
@@ -799,9 +1142,14 @@ function persistedWorkflowInput(input: AgentWorkflowRunInput): AgentWorkflowRunI
 
 export function normalizeWorkflowRunRecord(record: WorkflowRunRecord): WorkflowRunRecord {
   const raw = (record as { readonly streamEvents?: unknown }).streamEvents;
+  const decodedCheckpoints = decodeWorkflowCheckpoints(record.run.checkpoints);
+  const run = decodedCheckpoints === record.run.checkpoints
+    ? record.run
+    : { ...record.run, checkpoints: decodedCheckpoints };
   return {
     ...record,
     input: persistedWorkflowInput(record.input),
+    run,
     streamEvents: Array.isArray(raw) ? workflowStreamEventsToJson(raw.filter(isJsonObject)) : []
   };
 }
@@ -873,6 +1221,23 @@ function checkpointWaitingState(checkpoint: AgentWorkflowCheckpoint): JsonObject
 
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function fileEndsWithNewline(file: string): Promise<boolean> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(file, "r");
+    const { size } = await handle.stat();
+    if (size === 0) return true;
+    const last = Buffer.alloc(1);
+    await handle.read(last, 0, 1, size - 1);
+    return last[0] === 0x0a;
+  } catch (error) {
+    if (isMissingFileError(error)) return true;
+    throw error;
+  } finally {
+    await handle?.close();
+  }
 }
 
 function isMissingFileError(error: unknown): boolean {

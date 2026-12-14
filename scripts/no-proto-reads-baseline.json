@@ -13650,19 +13650,19 @@
       "file": "packages/cli/src/web-command.ts",
       "fn": "createWebChatServer.<anonymous>",
       "category": "proto-read",
-      "field": "host",
-      "site": "req.headers.host",
+      "field": "url",
+      "site": "req.url",
       "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited host can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/web-command.ts",
       "fn": "createWebChatServer.<anonymous>",
       "category": "proto-read",
-      "field": "url",
-      "site": "req.url",
+      "field": "host",
+      "site": "req.headers.host",
       "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited host can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/web-command.ts",
@@ -20854,15 +20854,6 @@
       "site": "byStatus[record.status]",
       "inventory": null,
       "reason": "tenancy gate file: a computed read of a string-keyed map (byStatus); an inherited key answers; open"
-    },
-    {
-      "file": "packages/core/src/harness-os/runtime/psql-bridge.ts",
-      "fn": "runPsqlStatement",
-      "category": "proto-destructure",
-      "field": "password",
-      "site": "password",
-      "inventory": null,
-      "reason": "tenancy gate file: an inherited password can add or replace a credential or an auth switch (the PP-29 / PP-30 class); open"
     },
     {
       "file": "packages/core/src/harness-os/runtime/psql-bridge.ts",

@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA `v1.0.0` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA `v1.0.1` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
@@ -214,7 +214,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:332-347`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:374-389`).
 
 </details>
 
@@ -307,8 +307,9 @@ services:
   omega-cli:
     profiles: [cli]
     build: .
-    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.0}
+    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.1}
     command: ["help"]
+    user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,
@@ -322,7 +323,7 @@ services:
       context: .
       dockerfile: docker/sandbox.Dockerfile
       tags: ["omega-agent-sandbox:latest"]
-    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:1.0.0}
+    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.0.1}}
     command: ["sleep", "infinity"]
     network_mode: none
     read_only: true
@@ -340,7 +341,7 @@ services:
     profiles: [computer-use]
     build:
       context: docker/computer-use
-    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.0}
+    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}
     network_mode: none
     read_only: true
     user: "1000:1000"
@@ -412,7 +413,7 @@ OMEGA_STUDIO_PORT=4110
 
 # Execution sandbox image tag: `docker compose --profile sandbox build` builds docker/sandbox.Dockerfile
 # under this name; name the same tag as the `image` of a DockerSandbox or harness container provider
-OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0
+OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
 
 # Optional: hosted Omega Sandbox / platform API credentials
 # FUTUREAGI_OMEGA_API_KEY=

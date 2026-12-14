@@ -7,7 +7,7 @@ import {
   createProviderFromModel,
   defineCrew,
   tool
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const store = new InMemoryOmegaDurableTaskJournalStore(); // (1)

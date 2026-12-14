@@ -202,7 +202,7 @@ export interface OtelEgressOptions {
    * Hard ceiling on buffered events. Beyond it, the oldest buffered trace (by first-seen time) is
    * dropped whole, never single events, and every event it held counts as a `queue_full` drop.
    *
-   * @default 2048
+   * @default 100000
    */
   readonly maxQueue?: number;
   /**
@@ -323,7 +323,7 @@ export const DEFAULT_OTEL_EXCLUDED_KINDS: readonly string[] = [
 const DEFAULT_BATCH_SIZE = 128;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const DEFAULT_FLUSH_INTERVAL_MS = 5_000;
-const DEFAULT_MAX_QUEUE = 2_048;
+const DEFAULT_MAX_QUEUE = 100_000;
 const DEFAULT_MAX_TRACE_AGE_MS = 300_000;
 
 // Environment-only policy: explicit sinks (including custom encoders) keep their options contract.
@@ -448,6 +448,9 @@ export class OtelEgressSink implements TraceSink {
    * emitted whole so its spans pair and carry real durations.
    */
   private readonly traces = new Map<string, TraceBuffer>();
+  /** Tombstones for traces evicted by `queue_full` so late events never export as orphan fragments. */
+  private readonly evictedTraces = new Set<string>();
+  private queueFullWarned = false;
   private queuedCount = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private beforeExitHandler: (() => void) | undefined;
@@ -554,6 +557,10 @@ export class OtelEgressSink implements TraceSink {
         return;
       }
       this.recorded += 1;
+      if (this.evictedTraces.has(event.traceId)) {
+        this.drop([event], "queue_full");
+        return;
+      }
       if (OTEL_RUN_TERMINAL_KINDS.has(event.kind)) this.detailRuns.delete(event.runId);
       else if (this.releaseDetail && event.kind !== "eval.case.finished") this.detailRuns.add(event.runId);
 
@@ -644,15 +651,31 @@ export class OtelEgressSink implements TraceSink {
    * evicted whole — evicting individual events would leave a half-trace whose spans cannot pair,
    * which is a worse thing to ship than nothing.
    */
+  private rememberEvictedTrace(traceId: string): void {
+    const tombstoneLimit = Math.max(4_096, this.maxQueue);
+    if (this.evictedTraces.size >= tombstoneLimit) {
+      const oldestTombstone = this.evictedTraces.values().next().value;
+      if (oldestTombstone !== undefined) this.evictedTraces.delete(oldestTombstone);
+    }
+    this.evictedTraces.add(traceId);
+  }
+
   private enforceQueueBound(): void {
     while (this.queuedCount > this.maxQueue) {
       const oldest = this.oldestTraceId();
       if (oldest === undefined) break;
       const evicted = this.traces.get(oldest);
       this.traces.delete(oldest);
+      this.rememberEvictedTrace(oldest);
       const lost = evicted?.events ?? [];
       this.queuedCount -= lost.length;
       this.drop(lost, "queue_full");
+      if (!this.queueFullWarned) {
+        this.queueFullWarned = true;
+        console.warn(
+          `[OtelEgressSink] Queue limit (${this.maxQueue} events) exceeded; evicted trace ${oldest} (${lost.length} events). Increase OMEGA_OTEL_MAX_QUEUE to buffer more concurrent runs.`
+        );
+      }
     }
   }
 
@@ -785,6 +808,7 @@ export class OtelEgressSink implements TraceSink {
     forgetContinuations(this);
     const buffered = [...this.traces.values()].flatMap((buffer) => buffer.events);
     this.traces.clear();
+    this.evictedTraces.clear();
     this.queuedCount = 0;
     this.drop(buffered, "closed");
     this.detailRuns.clear();
@@ -1045,7 +1069,7 @@ function resolveSampler(env: Readonly<Record<string, string | undefined>>): { sa
  * an unknown sampler does the same with one value-free warning. Parent-based forms follow the caller;
  * without a caller they use their named root sampler.
  * `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, then `OTEL_EXPORTER_OTLP_TIMEOUT` (milliseconds per POST, default
- * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 2048), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
+ * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 100000), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
  * 128), `OMEGA_OTEL_FLUSH_MS` (default 5000) and `OMEGA_OTEL_MAX_TRACE_AGE_MS` (default 300000). A value that does not parse, or is out of range, falls
  * back to its default. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` enables content only for
  * the exact value `true` (case-sensitive, no whitespace trimming); unset and all other values are off.

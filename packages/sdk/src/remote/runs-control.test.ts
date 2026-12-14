@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { connect, RemoteAgentError, type RemoteRunControlRecord, type RemoteRunControlled, type RemoteRunsCancelled } from "./index.js";
 
 const BASE = "https://agent.example";
-const ACTOR = { kind: "user", display: "Nikhil", id: "user_1" } as const;
+const ACTOR = { kind: "user", display: "Alex", id: "user_1" } as const;
 
 function control(action: "cancel" | "pause" | "resume", from: string, to: string, reason?: string): RemoteRunControlRecord {
   return {

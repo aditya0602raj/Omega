@@ -210,7 +210,7 @@ The first run stopped `waiting`. The reply resumed it to `succeeded`, with the t
 > [!WARNING]
 > **Limits.**
 > - A wait's deadline applies when a sweep or resume runs after it. [Details](../../help/known-issues.md#no-process-wakes-an-expired-wait-or-approval-on-its-own)
-> - Recover an abandoned CLI claim with `omega workflow resume <run id> --release-claim`, or follow [Studio claim recovery](../../help/known-issues.md#a-worker-exit-can-strand-a-workflow-approval-claim).
+> - Recover an abandoned CLI or checkpointer claim with `omega workflow resume <run id> --release-claim`, or follow [Studio claim recovery](../../help/known-issues.md#a-worker-exit-can-strand-a-workflow-approval-claim).
 > - A SQLite store keeps the ticket and answer unencrypted. [Details](../../help/known-issues.md#plain-text-run-stores)
 
 <details><summary>Source</summary>

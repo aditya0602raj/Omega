@@ -13,7 +13,7 @@ import {
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import { persistDefaultUserChatBackend, repairDefaultUserChatBackendOnLogout } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
+import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
@@ -266,6 +266,8 @@ const LOGIN_BOOL_FLAGS = new Set([
   "--device",
   "--headless",
   "--browser",
+  "--default",
+  "--set-default",
   "--help",
   "-h"
 ]);
@@ -379,7 +381,9 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         ...(hasFlag(args, "--accept-subscription-terms") ? ["--accept-subscription-terms"] : []),
         ...(hasFlag(args, "--device") ? ["--device"] : []),
         ...(hasFlag(args, "--headless") ? ["--headless"] : []),
-        ...(hasFlag(args, "--browser") ? ["--browser"] : [])
+        ...(hasFlag(args, "--browser") ? ["--browser"] : []),
+        ...(hasFlag(args, "--default") ? ["--default"] : []),
+        ...(hasFlag(args, "--set-default") ? ["--set-default"] : [])
       ],
       io
     );
@@ -579,7 +583,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   }
   const loaded = await store.load();
   const stored = loaded.credentials[vendor];
-  const providerStore = new OmegaProviderStore({ env, dir: store.dir });
+  const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, dir: store.dir });
   const providerAccounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
   const authProviderId = normalizeProviderId(vendor);
   let removedFromConnect = false;
@@ -609,12 +613,28 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   }
   // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
   const remaining = await store.load();
-  const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+  if (fallbackVendor === undefined) {
+    for (const candidate of VENDORS) {
+      if (candidate === vendor) continue;
+      const acctList = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+      if (acctList.length > 0) {
+        fallbackVendor = candidate;
+        break;
+      }
+      const candidateAuthId = normalizeProviderId(candidate);
+      const keyringCred = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
+      if (keyringCred !== undefined && !isUnusedClaudeToken(candidate, keyringCred.authMethod === "oauth_pkce" || keyringCred.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+        fallbackVendor = candidate;
+        break;
+      }
+    }
+  }
   repairDefaultUserChatBackendOnLogout(
     store.dir,
     vendor,
     fallbackVendor !== undefined
-      ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode) }
+      ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
       : undefined
   );
   const removedLocations: string[] = [];
@@ -726,13 +746,16 @@ async function storeApiKey(
 
   // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
-  persistDefaultUserChatBackend(
+  const defaultUpdated = persistDefaultUserChatBackend(
     store.dir,
     vendor,
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
     { onlyIfUnset: !setDefault }
   );
   writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+  if (!defaultUpdated && !setDefault) {
+    writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
+  }
   return 0;
 }
 

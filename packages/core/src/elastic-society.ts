@@ -96,7 +96,7 @@ export interface ElasticSocietyOptions {
    */
   readonly solveMember: (
     unit: ParallelUnit,
-    ctx: { index: number; total: number; round: number; attempt: number; attempts: number }
+    ctx: { index: number; total: number; round: number; attempt: number; attempts: number; signal?: AbortSignal }
   ) => Promise<string>;
   /** JOIN: integrate the parallel member outputs into the unified deliverable (the "come back and collaborate"). */
   readonly collaborate: (results: readonly MemberResult[], feedback: string | undefined, round: number) => Promise<void>;
@@ -146,6 +146,11 @@ export interface ElasticSocietyOptions {
    * K rounds in a row are all-failure, re-forking cannot help: stop and surface the error.
    */
   readonly circuitBreakerRounds?: number;
+  /**
+   * Failure ratio threshold in (0, 1] for the circuit breaker (default 0.5). A round trips the consecutive
+   * failure counter when all members fail OR when failed/total exceeds this ratio.
+   */
+  readonly circuitBreakerFailureRatio?: number;
   /**
    * Clock in epoch milliseconds, compared with `deadlineMs`.
    *
@@ -238,6 +243,10 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
   const maxMembers = Math.max(1, options.maxMembers ?? 8);
   const maxConcurrent = Math.max(1, Math.min(options.maxConcurrent ?? maxMembers, maxMembers));
   const circuitBreakerRounds = Math.max(1, options.circuitBreakerRounds ?? 3);
+  const circuitBreakerFailureRatio = options.circuitBreakerFailureRatio ?? 0.5;
+  if (!Number.isFinite(circuitBreakerFailureRatio) || circuitBreakerFailureRatio <= 0 || circuitBreakerFailureRatio > 1) {
+    throw new RangeError(`circuitBreakerFailureRatio must be a finite number in (0, 1], got ${String(options.circuitBreakerFailureRatio)}.`);
+  }
   const minMembers = options.minMembers ?? 1;
   if (!Number.isSafeInteger(minMembers) || minMembers < 1) {
     throw new RangeError(`minMembers must be a whole number of at least 1, got ${String(options.minMembers)}.`);
@@ -298,19 +307,120 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
     });
 
     // FORK — solve units in PARALLEL (bounded concurrency), each isolated; a member failure is captured, not fatal.
-    const results = (await mapWithConcurrency(memberRuns, maxConcurrent, async (run, index): Promise<MemberResult | undefined> => {
-      // Queued attempts are not failed or successful executions: retain only work actually started.
-      if (options.signal?.aborted === true) return undefined;
-      const attempt = replicate ? { attempt: run.attempt } : {};
-      try {
-        const output = await options.solveMember(run.unit, {
-          index, total: memberRuns.length, round, attempt: run.attempt, attempts: run.attempts,
-        });
-        return { unit: run.unit, output, ...attempt };
-      } catch (e) {
-        return { unit: run.unit, output: "", error: e instanceof Error ? e.message : String(e), ...attempt };
+    const roundController = new AbortController();
+    let roundDeadlineExpired = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const onOuterAbort = () => {
+      if (!roundController.signal.aborted) {
+        roundController.abort(options.signal?.reason ?? new Error("aborted"));
       }
-    })).filter((result): result is MemberResult => result !== undefined);
+    };
+    if (options.signal?.aborted === true) {
+      onOuterAbort();
+    } else if (options.signal) {
+      options.signal.addEventListener("abort", onOuterAbort, { once: true });
+    }
+    if (options.deadlineMs !== undefined) {
+      const remainingMs = options.deadlineMs - now();
+      if (remainingMs <= 0) {
+        roundDeadlineExpired = true;
+        if (!roundController.signal.aborted) {
+          roundController.abort(new Error("deadline"));
+        }
+      } else {
+        deadlineTimer = setTimeout(() => {
+          roundDeadlineExpired = true;
+          if (!roundController.signal.aborted) {
+            roundController.abort(new Error("deadline"));
+          }
+        }, remainingMs);
+      }
+    }
+
+    const raceWithRoundSignal = <T>(
+      promise: Promise<T>,
+    ): Promise<
+      | { ok: true; value: T }
+      | { ok: false; aborted: true; reason: "deadline" | "aborted" }
+      | { ok: false; aborted: false; error: unknown }
+    > =>
+      new Promise((resolve) => {
+        let settled = false;
+        const finishAborted = () => {
+          queueMicrotask(() => {
+            if (settled) return;
+            settled = true;
+            promise.catch(() => {});
+            resolve({ ok: false, aborted: true, reason: roundDeadlineExpired ? "deadline" : "aborted" });
+          });
+        };
+        promise.then(
+          (value) => {
+            if (settled) return;
+            settled = true;
+            roundController.signal.removeEventListener("abort", finishAborted);
+            resolve({ ok: true, value });
+          },
+          (error) => {
+            if (settled) return;
+            settled = true;
+            roundController.signal.removeEventListener("abort", finishAborted);
+            resolve({ ok: false, aborted: false, error });
+          },
+        );
+        if (roundController.signal.aborted) {
+          finishAborted();
+        } else {
+          roundController.signal.addEventListener("abort", finishAborted, { once: true });
+        }
+      });
+
+    let results: MemberResult[];
+    try {
+      results = (await mapWithConcurrency(memberRuns, maxConcurrent, async (run, index): Promise<MemberResult | undefined> => {
+        // Queued attempts are not failed or successful executions: retain only work actually started.
+        if (options.signal?.aborted === true || roundController.signal.aborted) return undefined;
+        if (options.deadlineMs !== undefined && now() > options.deadlineMs) {
+          roundDeadlineExpired = true;
+          if (!roundController.signal.aborted) {
+            roundController.abort(new Error("deadline"));
+          }
+          return undefined;
+        }
+        const attempt = replicate ? { attempt: run.attempt } : {};
+        let memberPromise: Promise<string>;
+        try {
+          memberPromise = Promise.resolve(
+            options.solveMember(run.unit, {
+              index,
+              total: memberRuns.length,
+              round,
+              attempt: run.attempt,
+              attempts: run.attempts,
+              signal: roundController.signal,
+            }),
+          );
+        } catch (e) {
+          return { unit: run.unit, output: "", error: e instanceof Error ? e.message : String(e), ...attempt };
+        }
+        const outcome = await raceWithRoundSignal(memberPromise);
+        if (outcome.ok) {
+          return { unit: run.unit, output: outcome.value, ...attempt };
+        }
+        if (outcome.aborted) {
+          return { unit: run.unit, output: "", error: outcome.reason, ...attempt };
+        }
+        return {
+          unit: run.unit,
+          output: "",
+          error: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
+          ...attempt,
+        };
+      })).filter((result): result is MemberResult => result !== undefined);
+    } finally {
+      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
+      options.signal?.removeEventListener("abort", onOuterAbort);
+    }
     // DEFECT B: a member that returns EMPTY without throwing is not a success. Counting it as one let a
     // single non-throwing empty member reset the breaker every round, permanently disarming it.
     const failedResults = results.filter((r) => r.error !== undefined || r.output.trim().length === 0);
@@ -319,7 +429,7 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
 
     // DEFECT B: the deadline used to be checked ONLY at the top of a round, so a long FORK ran to
     // completion and then started another round past the deadline. Check it here too.
-    if (options.deadlineMs !== undefined && now() > options.deadlineMs) {
+    if (roundDeadlineExpired || (options.deadlineMs !== undefined && now() > options.deadlineMs)) {
       report("elastic_budget_exhausted", { roundsRun: round });
       rounds = round;
       lastVerdict = {
@@ -330,18 +440,31 @@ export async function runElasticSociety(options: ElasticSocietyOptions): Promise
       break;
     }
 
-    // CIRCUIT BREAKER — every member failed this round. If that keeps happening, the failure is systemic
-    // (outage / expired token / broken tool), not something a fresh fork fixes: stop before churning the
-    // whole agent budget at machine speed. A round with ANY success resets the counter.
-    if (results.length > 0 && failedResults.length === results.length) {
+    // CIRCUIT BREAKER — every member failed or the failure ratio exceeded circuitBreakerFailureRatio.
+    // Stop before churning the whole agent budget at machine speed.
+    const failureRatio = results.length > 0 ? failedResults.length / results.length : 0;
+    const roundBreachedBreaker =
+      results.length > 0 &&
+      (failedResults.length === results.length || failureRatio > circuitBreakerFailureRatio);
+    if (roundBreachedBreaker) {
       consecutiveAllFailedRounds += 1;
       if (consecutiveAllFailedRounds >= circuitBreakerRounds) {
         const sampleError = failedResults[0]?.error ?? "unknown error";
-        report("elastic_circuit_break", { round, consecutiveAllFailedRounds, sampleError });
+        const allFailed = failedResults.length === results.length;
+        report("elastic_circuit_break", {
+          round,
+          consecutiveAllFailedRounds,
+          failureRatio,
+          failed: failedResults.length,
+          total: results.length,
+          sampleError,
+        });
         lastVerdict = {
           passed: false,
           inconclusive: true,
-          reason: `elastic society stopped after ${consecutiveAllFailedRounds} consecutive rounds where every member failed`,
+          reason: allFailed
+            ? `elastic society stopped after ${consecutiveAllFailedRounds} consecutive rounds where every member failed`
+            : `elastic society stopped after ${consecutiveAllFailedRounds} consecutive rounds with failure ratio ${failureRatio.toFixed(2)} exceeding ${circuitBreakerFailureRatio}`,
           observed: sampleError,
         };
         rounds = round;

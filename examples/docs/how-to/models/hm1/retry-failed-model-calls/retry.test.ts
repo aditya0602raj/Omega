@@ -71,6 +71,7 @@ test("step 2: the wrapper keeps the provider's id, so the agent's model string s
 });
 
 test("check that it works: 429, 429, then an answer; two retries with doubling waits", async (t) => {
+  t.mock.method(Math, "random", () => 1);
   const log = t.mock.method(console, "log", () => {});
   const answer = replyExchange(MODELS.openai, { text: ANSWER }, { userIncludes: ["capital of Portugal"] });
   const { result, requests } = await withReplay({ exchanges: [rateLimited(), rateLimited(), answer] }, main);
@@ -80,6 +81,7 @@ test("check that it works: 429, 429, then an answer; two retries with doubling w
 });
 
 test("maxRetries: 3 sends at most four requests, then the last 429 is thrown", async (t) => {
+  t.mock.method(Math, "random", () => 1);
   const log = t.mock.method(console, "log", () => {});
   const exchanges = [rateLimited(), rateLimited(), rateLimited(), rateLimited()];
   await assert.rejects(withReplay({ exchanges }, main), /^Error: Model provider openai:gpt-4o-mini failed: 429 /);
@@ -106,6 +108,7 @@ test("variation: an app built with createOmega retries through the same wrapper"
 });
 
 test("variation: baseDelayMs 1000 and maxDelayMs 3000 wait 1, 2, then 3 seconds, with no jitter", async (t) => {
+  t.mock.method(Math, "random", () => 1);
   const log = t.mock.method(console, "log", () => {});
   const answer = replyExchange(MODELS.openai, { text: ANSWER });
   const started = Date.now();

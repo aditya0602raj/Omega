@@ -23,7 +23,7 @@ vi.mock("../runs/run-title.js", () => ({
 }));
 
 const PROTOCOL = "studio-annotation-queue/1";
-const queue = { id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null, createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts: { pending: 3, done: 4 } } as StudioAnnotationQueue;
+const queue = { id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null, createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts: { pending: 3, done: 4 } } as StudioAnnotationQueue;
 const listItem = (id: string) => ({ id, workflowId: "wf", traceId: `t-${id}`, status: "succeeded", createdAt: "2026-11-19T10:00:00.000Z", updatedAt: "2026-11-19T10:00:05.000Z", lastCheckpointId: null, threadId: "thread-1", entryId: "support-agent", project: null });
 const claimOf = (itemId: string, runId: string) => ({ protocol: PROTOCOL, item: { id: itemId, runId, status: "pending", addedAt: "2026-11-19T10:00:00.000Z", reviewedAt: null, reviewer: null }, run: listItem(runId) });
 const A = () => ({ status: 200, body: claimOf("item_a", "run_a") }), B = () => ({ status: 200, body: claimOf("item_b", "run_b") }), C = () => ({ status: 200, body: claimOf("item_c", "run_c") });

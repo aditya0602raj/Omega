@@ -21,7 +21,7 @@ const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> =
   const url = new URL(input), method = (init?.method ?? "GET").toUpperCase();
   if (method === "GET" && url.pathname === "/studio/v1/annotation-queues/queue_1/items") {
     if (listFails) return json(500, { error: { code: "internal", message: "The list could not be read" } });
-    const items = doneRuns.map((runId, index) => ({ id: `item_${index}`, runId, status: "done", addedAt: "2026-11-19T10:00:00.000Z", reviewedAt: "2026-11-19T11:00:00.000Z", reviewer: "nikhil" }));
+    const items = doneRuns.map((runId, index) => ({ id: `item_${index}`, runId, status: "done", addedAt: "2026-11-19T10:00:00.000Z", reviewedAt: "2026-11-19T11:00:00.000Z", reviewer: "alex" }));
     return json(200, { protocol: PROTOCOL, items, nextCursor: null });
   }
   if (method === "GET" && /^\/studio\/v1\/runs\/[^/]+\/feedback$/.test(url.pathname)) {

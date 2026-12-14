@@ -154,7 +154,9 @@ describe("PostgresThreadStore", () => {
     await pending;
     const inserts = client.calls.filter(({ text }) => text.startsWith("INSERT"));
     expect(inserts).toEqual([{
-      text: 'INSERT INTO "public"."omega_thread_messages" ("session_id", "message") VALUES ($1, $2::jsonb), ($1, $3::jsonb)',
+      text: 'INSERT INTO "public"."omega_thread_messages" ("session_id", "message") SELECT $1::text, "batch"."message" FROM ' +
+        `(SELECT pg_advisory_xact_lock(hashtext('omega-thread-session:' || $1::text))) AS "session_lock", (VALUES (1, $2::jsonb), (2, $3::jsonb)) AS "batch"("position", "message") ` +
+        'ORDER BY "batch"."position"',
       values: [session, ...snapshot.map((message) => JSON.stringify(message))]
     }]);
     expect(await store.load(session)).toEqual(snapshot);

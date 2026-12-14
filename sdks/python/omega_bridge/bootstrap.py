@@ -145,6 +145,7 @@ except Exception:
                           {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None})
 
 CONTROL = Lock()
+from omega_bridge._event_loop import run_on_bridge_loop as _run_on_bridge_loop
 ADMISSION = Condition(CONTROL)
 ACTIVE = {}
 # Native state is entry-scoped even when catalog aliases use the same session ID.
@@ -660,10 +661,10 @@ class Handler(BaseHTTPRequestHandler):
                                      **({"childrenOf": body["childrenOf"]} if "childrenOf" in body else {}),
                                      "contentLane": False, "dataDir": str(leaf)}
                             if "childrenOf" in body:
-                                children = json_value(asyncio.run(adapter.native_children(agent, state, body["childrenOf"])))
+                                children = json_value(_run_on_bridge_loop(adapter.native_children(agent, state, body["childrenOf"])))
                                 checkpoints = []
                             else:
-                                checkpoints = json_value(asyncio.run(
+                                checkpoints = json_value(_run_on_bridge_loop(
                                     adapter.native_thread_states(agent, state, limit=body["limit"],
                                                                  checkpoint_id=body.get("checkpoint_id"), before=body.get("before"))
                                     if snapshot else adapter.native_history(agent, state, limit=body["limit"])))
@@ -729,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
                         state = {"entryId": body["entryId"], "threadId": thread_id, "runId": None,
                                  "previous": None, "history": [], "resume": None, "traceparent": "",
                                  "checkpoint_ns": "", "contentLane": False, "dataDir": str(leaf)}
-                        subgraphs = json_value(asyncio.run(adapter.native_subgraph_state(
+                        subgraphs = json_value(_run_on_bridge_loop(adapter.native_subgraph_state(
                             agent, state, checkpoint_id=body["checkpointId"], depth=body["depth"])))
                     payload = json.dumps({"entryId": body["entryId"], "threadId": thread_id,
                                           "checkpointId": body["checkpointId"], "subgraphs": subgraphs}, allow_nan=False)
@@ -784,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
                             state = {"entryId": body["entryId"], "threadId": body["thread_id"], "runId": None,
                                      "previous": None, "history": [], "resume": None, "traceparent": "",
                                      "checkpoint_ns": "", "contentLane": False, "dataDir": str(leaf)}
-                            result = json_value(asyncio.run(adapter.native_pending_interrupts(agent, state)))
+                            result = json_value(_run_on_bridge_loop(adapter.native_pending_interrupts(agent, state)))
                     response = (200, json.dumps(result, allow_nan=False))
         except (Exception, asyncio.CancelledError):
             response = (500, {"error": "pending_interrupts_failed"})
@@ -838,7 +839,7 @@ class Handler(BaseHTTPRequestHandler):
                     state = thread_state({"entryId": body["entryId"], "threadId": thread_id, "runId": None, "previous": None,
                                           "history": [], "resume": None, "traceparent": "", "contentLane": False}, DATA_ROOT)
                     with thread_scope(DATA_ROOT, state_parts({"entryId": body["entryId"], "threadId": thread_id})):
-                        seeded = json_value(asyncio.run(adapter.seed_thread(agent, state, supersteps=supersteps)))
+                        seeded = json_value(_run_on_bridge_loop(adapter.seed_thread(agent, state, supersteps=supersteps)))
                     payload = json.dumps({"status": "seeded", "entryId": body["entryId"], "threadId": thread_id,
                                           "checkpointId": seeded["checkpointId"], "next": seeded["next"],
                                           "values": seeded["values"]}, allow_nan=False)
@@ -1032,7 +1033,7 @@ class Handler(BaseHTTPRequestHandler):
                 async with AsyncExitStack() as resources:
                     return await asyncio.wait_for(read_page(resources), timeout=STORE_SEARCH_SECONDS)
 
-            response = asyncio.run(bounded_page())
+            response = _run_on_bridge_loop(bounded_page())
         except TimeoutError:
             response = (504, {"error": "store_search_timeout"})
         except (Exception, asyncio.CancelledError):
@@ -1110,7 +1111,7 @@ class Handler(BaseHTTPRequestHandler):
                 async with AsyncExitStack() as resources:
                     return await asyncio.wait_for(read(resources), timeout=STORE_SEARCH_SECONDS)
 
-            response = asyncio.run(bounded())
+            response = _run_on_bridge_loop(bounded())
         except TimeoutError:
             response = (504, {"error": "store_read_timeout"})
         except (Exception, asyncio.CancelledError):
@@ -1204,7 +1205,7 @@ class Handler(BaseHTTPRequestHandler):
                 return await asyncio.wait_for(adapter.store_op(agent, {"dataDir": str(directory), "storeEntry": body["entryId"]}, op, args),
                                               timeout=seconds)
 
-            result = asyncio.run(bounded())
+            result = _run_on_bridge_loop(bounded())
             if op == "get" and result["item"] is None:
                 return self.reply(404, {"error": "store_item_not_found"})
             text = json.dumps({"entryId": body["entryId"], "result": result}, allow_nan=False)
@@ -1422,7 +1423,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.end_headers()
                     started = True
                     try:
-                        terminal = asyncio.run(self.execute(body, record, checkpoint_id=checkpoint_id))
+                        terminal = _run_on_bridge_loop(self.execute(body, record, checkpoint_id=checkpoint_id))
                     finally:
                         with CONTROL:
                             record["phase"] = "finishing"
@@ -1464,7 +1465,7 @@ class Handler(BaseHTTPRequestHandler):
             if FORGETTING or COPYING or CHECKPOINT_OPERATIONS or ACTIVE:
                 return self.reply(409, {"error": "thread_busy"})
             try:
-                asyncio.run(erase_deployment(DATA_ROOT))
+                _run_on_bridge_loop(erase_deployment(DATA_ROOT))
                 response = (200, {"status": "erased"})
             except UnsafeThreadPath:
                 response = (409, {"error": "unsafe_thread_path"})
@@ -1514,7 +1515,7 @@ class Handler(BaseHTTPRequestHandler):
             if any("loadError" in catalog[entry_id][0] for entry_id in entry_ids):
                 response = (503, {"error": "adapter_unavailable"})
             else:
-                asyncio.run(self.forget(thread_id, entry_ids))
+                _run_on_bridge_loop(self.forget(thread_id, entry_ids))
                 response = (200, {"status": "forgotten"})
         except UnsafeThreadPath:
             response = (409, {"error": "unsafe_thread_path"})

@@ -16,7 +16,7 @@ vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await origi
 const PROTOCOL = "studio-annotation-queue/1";
 const queueOf = (extra: Partial<StudioAnnotationQueue> = {}): StudioAnnotationQueue => ({
   id: "queue_1", name: "Support replies", description: null, instructions: "Mark replies that are rude.", feedbackKeys: null,
-  createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts: { pending: 3, done: 4 }, ...extra
+  createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts: { pending: 3, done: 4 }, ...extra
 } as StudioAnnotationQueue);
 const listItem = (id: string, threadId: string | null = "thread-1") => ({
   id, workflowId: "wf", traceId: `trace-${id}`, status: "succeeded", createdAt: "2026-11-19T10:00:00.000Z", updatedAt: "2026-11-19T10:00:05.000Z",

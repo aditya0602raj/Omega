@@ -93,7 +93,7 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
   assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+build: \.\n\s+image: [^\n]+\n\s+command: \["help"\]/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
   assert.match(compose, /dockerfile: docker\/sandbox\.Dockerfile/);
-  assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:1\.0\.0\}/);
+  assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.0\.1\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);
   assert.match(compose, /omega-browser-takeover:\n\s+profiles: \[computer-use\]/);
@@ -115,7 +115,7 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
     "OMEGA_API_KEY=",
     "OMEGA_PORT=4100",
     "OMEGA_STUDIO_PORT=4110",
-    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0"
+    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1"
   ]);
 });
 

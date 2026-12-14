@@ -1,6 +1,6 @@
 // A two-task crew: a researcher's notes feed a writer through `context`; `{topic}` comes from the
 // kickoff inputs. Both tasks run on the caller's app, one after the other.
-import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
   const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";

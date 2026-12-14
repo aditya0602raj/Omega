@@ -148,7 +148,7 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
 - `sdks/python/omega_bridge/bootstrap.py:121-123`
-- `sdks/python/omega_bridge/bootstrap.py:266-269`
+- `sdks/python/omega_bridge/bootstrap.py:267-270`
 
 </details>
 

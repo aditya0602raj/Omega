@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { appendFile, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { nowIso } from "./id.js";
@@ -119,6 +119,18 @@ export interface OmegaDurableTaskJournalStore {
   get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
   /** Records matching the filter, ordered by `createdAt`, then task, epoch and step id. */
   list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]>;
+  /** Removes matching records (by default, terminal records only) and returns the number removed. */
+  prune?(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
+}
+
+/** Filter for pruning finished records from a durable task journal store. */
+export interface OmegaDurableTaskJournalPruneFilter {
+  readonly taskId?: string;
+  readonly epochId?: string;
+  /** Remove records whose `updatedAt` is at or before this ISO-8601 timestamp. */
+  readonly olderThanIso?: string;
+  /** When true (default), only prune terminal records (`succeeded`, `failed`, `compensated`). */
+  readonly terminalOnly?: boolean;
 }
 
 interface OmegaDurableTaskJournalStorePayload {
@@ -145,6 +157,10 @@ export class InMemoryOmegaDurableTaskJournalStore implements OmegaDurableTaskJou
   async list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]> {
     return filterOmegaDurableTaskJournalRecords(Array.from(this.records.values()), filter);
   }
+
+  async prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number> {
+    return pruneJournalRecordMap(this.records, filter);
+  }
 }
 
 /**
@@ -152,68 +168,316 @@ export class InMemoryOmegaDurableTaskJournalStore implements OmegaDurableTaskJou
  * that is renamed into place, so concurrent processes and crashes cannot corrupt it. A missing file
  * reads as an empty journal.
  */
+function matchesPruneFilter(
+  record: OmegaDurableTaskJournalRecord,
+  filter: OmegaDurableTaskJournalPruneFilter | undefined
+): boolean {
+  const terminalOnly = filter?.terminalOnly ?? true;
+  if (terminalOnly && record.status === "started") return false;
+  if (filter?.taskId !== undefined && record.taskId !== filter.taskId) return false;
+  if (filter?.epochId !== undefined && record.epochId !== filter.epochId) return false;
+  if (filter?.olderThanIso !== undefined) {
+    const cutoff = Date.parse(filter.olderThanIso);
+    const updated = Date.parse(record.updatedAt);
+    if (!Number.isFinite(cutoff) || !Number.isFinite(updated) || updated > cutoff) return false;
+  }
+  return true;
+}
+
+function pruneJournalRecordMap(
+  records: Map<string, OmegaDurableTaskJournalRecord>,
+  filter?: OmegaDurableTaskJournalPruneFilter
+): number {
+  let removed = 0;
+  for (const [key, record] of records.entries()) {
+    if (matchesPruneFilter(record, filter)) {
+      records.delete(key);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+function parseFastJournalRecord(item: unknown): OmegaDurableTaskJournalRecord | undefined {
+  if (!isJsonObject(item)) return undefined;
+  const protocol = ownField(item, "protocol");
+  const recordId = ownField(item, "recordId");
+  const identityFingerprint = ownField(item, "identityFingerprint");
+  const fingerprint = ownField(item, "fingerprint");
+  const idempotencyKey = ownField(item, "idempotencyKey");
+  const taskId = ownField(item, "taskId");
+  const epochId = ownField(item, "epochId");
+  const stepId = ownField(item, "stepId");
+  const stepKind = ownField(item, "stepKind");
+  const status = ownField(item, "status");
+  const createdAt = ownField(item, "createdAt");
+  const updatedAt = ownField(item, "updatedAt");
+  if (
+    protocol === OMEGA_DURABLE_TASK_JOURNAL_RECORD_PROTOCOL
+    && typeof recordId === "string"
+    && typeof identityFingerprint === "string"
+    && typeof fingerprint === "string"
+    && typeof idempotencyKey === "string"
+    && typeof taskId === "string"
+    && typeof epochId === "string"
+    && typeof stepId === "string"
+    && typeof stepKind === "string"
+    && typeof status === "string"
+    && typeof createdAt === "string"
+    && typeof updatedAt === "string"
+  ) {
+    return item as unknown as OmegaDurableTaskJournalRecord;
+  }
+  if (!isOmegaDurableTaskJournalRecordLike(item)) return undefined;
+  return normalizeOmegaDurableTaskJournalRecord(item);
+}
+
+/**
+ * Append-only JSONL journal store with an in-memory index and incremental tail sync.
+ * Transparently reads and migrates legacy v1 JSON (`{ version: 1, records: [...] }`) files on first write.
+ */
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
+  private readonly records = new Map<string, OmegaDurableTaskJournalRecord>();
+  private loaded = false;
+  private legacyFormat = false;
+  private dirEnsured = false;
+  private lastIno: number | undefined;
+  private lastSize = 0;
+  private hasTornTail = false;
+  private inProcessQueue: Promise<void> = Promise.resolve();
+
   /** @param filePath the journal file; its directory is created on the first save. */
   constructor(private readonly filePath: string) {}
 
-  async save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord> {
-    return withFileStoreLock(this.filePath, "durable task journal store", async () => {
-      const payload = await this.readUnlocked();
-      const record = normalizeOmegaDurableTaskJournalRecord(input);
-      const records = new Map(payload.records.map((item) => [item.idempotencyKey, item]));
-      const current = records.get(record.idempotencyKey);
-      const next = mergeOmegaDurableTaskJournalRecord(current, record);
-      records.set(next.idempotencyKey, next);
-      await this.writeUnlocked({ version: 1, records: sortedOmegaDurableTaskJournalRecords(Array.from(records.values())) });
-      return next;
+  private runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = this.inProcessQueue;
+    let release!: () => void;
+    this.inProcessQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return prev.then(fn).finally(() => {
+      release();
     });
   }
 
+  async save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord> {
+    return withFileStoreLock(this.filePath, "durable task journal store", () => this.runExclusive(async () => {
+      await this.syncUnlocked();
+      const record = normalizeOmegaDurableTaskJournalRecord(input);
+      const current = this.records.get(record.idempotencyKey);
+      const next = mergeOmegaDurableTaskJournalRecord(current, record);
+      this.records.set(next.idempotencyKey, next);
+      if (this.legacyFormat || this.hasTornTail) {
+        await this.compactUnlocked();
+      } else {
+        await this.appendUnlocked(next);
+      }
+      return next;
+    }));
+  }
+
   async get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined> {
-    return withFileStoreLock(this.filePath, "durable task journal store", async () => {
-      return (await this.readUnlocked()).records.find((record) => record.idempotencyKey === idempotencyKey);
+    return this.runExclusive(async () => {
+      await this.syncUnlocked();
+      return this.records.get(idempotencyKey);
     });
   }
 
   async list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]> {
-    return withFileStoreLock(this.filePath, "durable task journal store", async () => {
-      return filterOmegaDurableTaskJournalRecords((await this.readUnlocked()).records, filter);
+    return this.runExclusive(async () => {
+      await this.syncUnlocked();
+      return filterOmegaDurableTaskJournalRecords(Array.from(this.records.values()), filter);
     });
   }
 
-  private async readUnlocked(): Promise<OmegaDurableTaskJournalStorePayload> {
-    try {
-      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
-      const source = Array.isArray(raw)
-        ? raw
-        : isJsonObject(raw) && Array.isArray(raw.records)
-          ? raw.records
-          : [];
-      const records = new Map<string, OmegaDurableTaskJournalRecord>();
-      for (const item of source) {
-        if (!isOmegaDurableTaskJournalRecordLike(item)) continue;
-        const record = normalizeOmegaDurableTaskJournalRecord(item);
-        const current = records.get(record.idempotencyKey);
-        records.set(record.idempotencyKey, mergeOmegaDurableTaskJournalRecord(current, record));
+  async prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number> {
+    return withFileStoreLock(this.filePath, "durable task journal store", () => this.runExclusive(async () => {
+      await this.syncUnlocked();
+      const removed = pruneJournalRecordMap(this.records, filter);
+      if (removed > 0 || this.legacyFormat || this.hasTornTail) {
+        await this.compactUnlocked();
       }
-      return { version: 1, records: sortedOmegaDurableTaskJournalRecords(Array.from(records.values())) };
-    } catch (error) {
-      if (!isMissingFileError(error)) {
-        throw error;
-      }
-      return { version: 1, records: [] };
-    }
+      return removed;
+    }));
   }
 
-  private async writeUnlocked(payload: OmegaDurableTaskJournalStorePayload): Promise<void> {
+  private async ensureDirUnlocked(): Promise<void> {
+    if (this.dirEnsured) return;
+    await mkdir(path.dirname(path.resolve(this.filePath)), { recursive: true });
+    this.dirEnsured = true;
+  }
+
+  private applyLine(line: string, allowMalformedTail = false): boolean {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) return true;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed) as unknown;
+    } catch (error) {
+      if (allowMalformedTail) return false;
+      throw error;
+    }
+    const record = parseFastJournalRecord(parsed);
+    if (record === undefined) return !allowMalformedTail;
+    const current = this.records.get(record.idempotencyKey);
+    this.records.set(record.idempotencyKey, current === undefined ? record : mergeOmegaDurableTaskJournalRecord(current, record));
+    return true;
+  }
+
+  private async syncUnlocked(): Promise<void> {
+    let st: Awaited<ReturnType<typeof stat>>;
+    try {
+      st = await stat(this.filePath);
+    } catch (error) {
+      if (isMissingFileError(error)) {
+        this.records.clear();
+        this.loaded = true;
+        this.legacyFormat = false;
+        this.lastIno = undefined;
+        this.lastSize = 0;
+        return;
+      }
+      throw error;
+    }
+
+    if (this.loaded && st.ino === this.lastIno && st.size === this.lastSize) {
+      return;
+    }
+
+    if (this.loaded && !this.legacyFormat && st.ino === this.lastIno && st.size > this.lastSize) {
+      const delta = st.size - this.lastSize;
+      const fh = await open(this.filePath, "r");
+      try {
+        const buf = Buffer.allocUnsafe(delta);
+        const { bytesRead } = await fh.read(buf, 0, delta, this.lastSize);
+        const slice = buf.subarray(0, bytesRead);
+        const lastNl = slice.lastIndexOf(0x0a);
+        if (lastNl >= 0) {
+          const text = slice.subarray(0, lastNl + 1).toString("utf8");
+          const lines = text.split("\n");
+          for (let i = 0; i < lines.length; i += 1) {
+            const ok = this.applyLine(lines[i]!, true);
+            if (!ok) this.hasTornTail = true;
+          }
+          this.lastSize += lastNl + 1;
+          if (lastNl + 1 < bytesRead) {
+            this.hasTornTail = true;
+          }
+        } else if (bytesRead > 0) {
+          this.hasTornTail = true;
+        }
+      } finally {
+        await fh.close();
+      }
+      return;
+    }
+
+    // Full load (initial load, or file was compacted/replaced externally)
+    const content = await readFile(this.filePath, "utf8");
+    this.records.clear();
+    const trimmed = content.trim();
+    if (trimmed.length === 0) {
+      this.loaded = true;
+      this.legacyFormat = false;
+      this.lastIno = st.ino;
+      this.lastSize = st.size;
+      return;
+    }
+
+    // Auto-detect JSONL vs legacy v1 JSON ({ version: 1, records: [...] } or [...])
+    let isJsonl = false;
+    if (!trimmed.startsWith("[")) {
+      const firstNl = trimmed.indexOf("\n");
+      const firstLine = firstNl === -1 ? trimmed : trimmed.slice(0, firstNl);
+      try {
+        const firstObj = JSON.parse(firstLine) as unknown;
+        if (
+          isJsonObject(firstObj)
+          && !Array.isArray(ownField(firstObj, "records"))
+          && ownField(firstObj, "protocol") === OMEGA_DURABLE_TASK_JOURNAL_RECORD_PROTOCOL
+        ) {
+          isJsonl = true;
+        }
+      } catch {
+        // Multi-line legacy pretty-printed JSON starts with "{" alone on line 1
+        isJsonl = false;
+      }
+    }
+
+    if (isJsonl) {
+      let torn = !content.endsWith("\n");
+      const lines = content.split("\n");
+      for (let i = 0; i < lines.length; i += 1) {
+        const ok = this.applyLine(lines[i]!, true);
+        if (!ok) torn = true;
+      }
+      this.legacyFormat = false;
+      this.hasTornTail = torn;
+    } else {
+      let raw: unknown;
+      let tornSingleLineJsonl = false;
+      try {
+        raw = JSON.parse(content) as unknown;
+      } catch (error) {
+        if (error instanceof SyntaxError && trimmed.startsWith("{") && !trimmed.includes("\n")) {
+          tornSingleLineJsonl = true;
+        } else {
+          throw error;
+        }
+      }
+      if (tornSingleLineJsonl) {
+        this.legacyFormat = false;
+        this.hasTornTail = true;
+      } else {
+        const source = Array.isArray(raw)
+          ? raw
+          : isJsonObject(raw) && Array.isArray(ownField(raw, "records"))
+            ? (ownField(raw, "records") as unknown[])
+            : [];
+        for (const item of source) {
+          if (!isOmegaDurableTaskJournalRecordLike(item)) continue;
+          const record = normalizeOmegaDurableTaskJournalRecord(item);
+          const current = this.records.get(record.idempotencyKey);
+          this.records.set(record.idempotencyKey, mergeOmegaDurableTaskJournalRecord(current, record));
+        }
+        this.legacyFormat = true;
+      }
+    }
+
+    this.loaded = true;
+    this.lastIno = st.ino;
+    this.lastSize = st.size;
+  }
+
+  private async appendUnlocked(record: OmegaDurableTaskJournalRecord): Promise<void> {
+    await this.ensureDirUnlocked();
+    const line = `${JSON.stringify(omegaDurableTaskJournalRecordToJson(record))}\n`;
+    await appendFile(this.filePath, line, "utf8");
+    if (this.lastIno === undefined) {
+      const st = await stat(this.filePath);
+      this.lastIno = st.ino;
+      this.lastSize = st.size;
+    } else {
+      this.lastSize += Buffer.byteLength(line, "utf8");
+    }
+    this.loaded = true;
+  }
+
+  private async compactUnlocked(): Promise<void> {
     const resolvedPath = path.resolve(this.filePath);
-    await mkdir(path.dirname(resolvedPath), { recursive: true });
-    const tmpPath = `${resolvedPath}.${process.pid}.tmp`;
-    await writeFile(tmpPath, `${JSON.stringify({
-      version: 1,
-      records: payload.records.map(omegaDurableTaskJournalRecordToJson)
-    }, null, 2)}\n`, "utf8");
+    await this.ensureDirUnlocked();
+    const tmpPath = `${resolvedPath}.${process.pid}.${randomUUID()}.tmp`;
+    const sorted = sortedOmegaDurableTaskJournalRecords(Array.from(this.records.values()));
+    const lines = sorted.map((r) => JSON.stringify(omegaDurableTaskJournalRecordToJson(r))).join("\n");
+    const payload = lines.length > 0 ? `${lines}\n` : "";
+    await writeFile(tmpPath, payload, "utf8");
     await rename(tmpPath, resolvedPath);
+    const st = await stat(resolvedPath);
+    this.lastIno = st.ino;
+    this.lastSize = st.size;
+    this.legacyFormat = false;
+    this.hasTornTail = false;
+    this.loaded = true;
   }
 }
 

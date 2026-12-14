@@ -9,6 +9,7 @@ import { failure } from "./recorded-failures.ts";
 import { main } from "./retry.ts";
 
 test("429, 429, then 200: two retries with doubling waits, then the answer", async (t) => {
+  t.mock.method(Math, "random", () => 1);
   const log = t.mock.method(console, "log", () => {});
   const answer = replyExchange(MODELS.openai, { text: "Lisbon is the capital of Portugal." });
   const { result, requests } = await withReplay({ exchanges: [failure(429), failure(429), answer] }, main);
