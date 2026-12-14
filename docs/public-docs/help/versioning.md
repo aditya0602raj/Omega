@@ -5,7 +5,7 @@ What Omega promises about versions from its first public release: semantic versi
 
 ## Where Omega stands today
 
-- The first public release is `1.0.0`: 25 npm packages under the `@future-agi` scope, comprising the `@future-agi/omega` CLI and 24 libraries. [Installation](../get-started/installation.md) covers npm installation and source builds.
+- The first public release is `1.0.0`, published on 2026-12-10, and the latest is `1.0.1`, published on 2026-12-11: 25 npm packages under the `@future-agi` scope, comprising the `@future-agi/omega` CLI and 24 libraries. [Installation](../get-started/installation.md) covers npm installation and source builds.
 - The rules on this page apply from that first public release. CI applies them to every pull request and to every push to `main` or a release branch: each change to a public entry point's API needs a changeset, as [API reports](#api-reports) and [Changesets](#changesets) describe.
 - The [changelog](../../../CHANGELOG.md) records changes. A deprecated name keeps working for its policy window, and [Deprecations](deprecations.md) lists them all.
 
@@ -13,11 +13,11 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 | Release line | Status | Fixes end |
 | --- | --- | --- |
-| 1.x (first public release: `1.0.0`) | Current major line: receives fixes | 12 months after the next major release |
+| 1.x (first public release: `1.0.0`; latest: `1.0.1`) | Current major line: receives fixes | 12 months after the next major release |
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-54`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-66`.
 </details>
 
 ## The version promise
@@ -187,6 +187,12 @@ Before a release, the release dry-run computes the next version from the pending
 
 A pull request that records a published release runs the same dry-run again, at the commit the release was built from and with the version it records, and fails when that plan does. A stable break recorded as a patch or minor release cannot enter the record.
 
+One historical record is exempt: `1.0.1` was published from a commit that still held the changeset `1.0.0` shipped, so the dry-run at that commit plans `2.0.0`. Its record carries a `dryRunWaiver`, a reason in plain words, and the check accepts it because the version and commit are the one pair in a frozen list inside the check.
+
+A waiver on any other record, a waiver with an empty reason, or a waiver on a release recorded after `1.0.1` fails the check, and a recorded waiver cannot be edited later. Every release from now on passes the dry-run at its commit or is not recorded.
+
+The publish workflow runs the dry-run too, at the tag it publishes: it refuses a version that differs from the one the dry-run plans (for a pre-release such as `1.2.0-rc.1`, its `1.2.0`), and any other problem the dry-run finds.
+
 <!-- verified-by: .github/workflows/version-policy.yml -->
 ```bash
 node scripts/version-policy/check-api-changes.mjs --base origin/main
@@ -195,7 +201,7 @@ node scripts/version-policy/release-plan.mjs
 
 <details><summary>Source</summary>
 
-The changeset format: `scripts/version-policy/lib/changesets.mjs:1-15`. The pull-request check: `scripts/version-policy/check-api-changes.mjs:2-34`. How a name is followed to its declaration: `scripts/version-policy/lib/api-bindings.mjs:1-19`. What a note can waive: `scripts/version-policy/lib/api-assessment.mjs:78-79`. The release dry-run: `scripts/version-policy/release-plan.mjs:2-44`. Both run in `.github/workflows/version-policy.yml`.
+The changeset format: `scripts/version-policy/lib/changesets.mjs:1-15`. The pull-request check: `scripts/version-policy/check-api-changes.mjs:2-40`. The waiver list and its rules: `scripts/version-policy/check-api-changes.mjs:63-100`. How a name is followed to its declaration: `scripts/version-policy/lib/api-bindings.mjs:1-19`. What a note can waive: `scripts/version-policy/lib/api-assessment.mjs:78-79`. The release dry-run: `scripts/version-policy/release-plan.mjs:2-44`. Both run in `.github/workflows/version-policy.yml`.
 
 </details>
 
@@ -350,7 +356,7 @@ Some protocol ids, strings that end in a version such as `/v1`, are declared in 
 
 <details><summary>Source</summary>
 
-`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:23-54`.
+`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:24-68`.
 
 </details>
 

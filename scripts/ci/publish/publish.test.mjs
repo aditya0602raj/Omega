@@ -4,14 +4,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { refusals } from "./guard.mjs";
+import { plannedVersionOf, refusals, releasePlanAt } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -96,6 +96,35 @@ test("the guard plans the release notes at the checkout: their relative links re
   const unplanned = guard();
   assert.equal(unplanned.status, 2, unplanned.stderr);
   assert.match(unplanned.stderr, /^publish guard: the release notes cannot be planned: release\/version-policy\.json: missing/m);
+});
+
+// OME-2623: the version published must be the version the release dry-run plans from the recorded
+// releases. A fixture repository with no release recorded plans 1.0.0; a tag that says 1.0.1 (or a
+// release record that lags what was published) is refused, and a pre-release stages the planned version.
+test("the guard refuses a version the release dry-run does not plan", (t) => {
+  const repo = fixtureRepo({ ...demoRepoFiles(), ".github/workflow-policy.json": { schemaVersion: 1, publish: { workflow: "publish.yml", repository: "example-org/omega", tagPattern: "v*" } } });
+  t.after(repo.cleanup);
+  assert.equal(plannedVersionOf("1.2.3-rc.4"), "1.2.3");
+  assert.equal(plannedVersionOf("1.2.3"), "1.2.3");
+  const decide = (version) => {
+    const env = { ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` };
+    return refusals({ version, registries: "npm", env, policy: WITH_REPO, tagCommit: (tag) => (tag === `v${version}` ? SHA : null), ...releasePlanAt(repo.dir, version) });
+  };
+  assert.deepEqual(decide("1.0.0"), [], "the planned version publishes");
+  assert.deepEqual(decide("1.0.0-rc.1"), [], "a pre-release of the planned version stages");
+  assert.deepEqual(decide("1.0.1"), ["the release dry-run at this checkout refuses v1.0.1: the release would be built as 1.0.1, but the plan is 1.0.0"]);
+  assert.match(decide("1.0.1-rc.1").join("\n"), /refuses v1\.0\.1-rc\.1: the release would be built as 1\.0\.1, but the plan is 1\.0\.0/);
+  // The guard as publish.yml runs it, in the checkout.
+  const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "1.0.1", "--registries", "npm"], { cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, ...GOOD_ENV, GITHUB_REF: "refs/tags/v1.0.1" } });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /^publish guard: refused: the release dry-run at this checkout refuses v1\.0\.1: the release would be built as 1\.0\.1, but the plan is 1\.0\.0$/m);
+});
+
+// The guard's dry-run reads the last recorded release's commit, which a shallow checkout of the tag lacks.
+test("publish.yml checks out the full history for the guard's release dry-run", () => {
+  const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/publish.yml"), "utf8");
+  const guardJob = workflow.slice(workflow.indexOf("\n  guard:"), workflow.indexOf("\n  build:"));
+  assert.match(guardJob, /- name: Check out the tag\n\s+uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+[^\n]*\n)*?\s+fetch-depth: 0\n/);
 });
 
 const protectedEnv = (overrides = {}) => ({

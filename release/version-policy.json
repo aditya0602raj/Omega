@@ -1,5 +1,5 @@
 {
-  "$comment": "Omega's version promise, as data. docs/public-docs/help/versioning.md states it for users; scripts/version-policy/release-plan.mjs (the release dry-run) and check-api-changes.mjs (the pull-request gate) enforce it. `releases` is the record of published releases, oldest first: the release process appends { version, date, commit } after each publish, and nothing else writes it. It is empty because nothing is published yet.",
+  "$comment": "Omega's version promise, as data. docs/public-docs/help/versioning.md states it for users; scripts/version-policy/release-plan.mjs (the release dry-run) and check-api-changes.mjs (the pull-request gate) enforce it. `releases` is the record of published releases, oldest first: the release process appends { version, date, commit } after each publish, and nothing else writes it. It holds 1.0.0 and 1.0.1. A record may carry a `dryRunWaiver` (a plain-words reason) only where the gate's frozen DRY_RUN_WAIVERS list in check-api-changes.mjs names its exact version and commit: that is 1.0.1 alone, published from a commit that still held the changeset 1.0.0 shipped, so the dry-run there plans 2.0.0. A waiver on any other record, an empty reason, or a waiver on a release recorded after 1.0.1 fails the gate.",
   "schemaVersion": 1,
   "semver": {
     "spec": "https://semver.org/spec/v2.0.0.html",
@@ -50,5 +50,17 @@
     "decided": true,
     "note": "The owner's decision: the first public release is 1.0.0, as the docs state. Semantic Versioning 2.0.0 applies from 1.0.0 onward: a breaking change to a stable item increments the major release."
   },
-  "releases": []
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-10",
+      "commit": "6d9e1bdb7371afe3781bf67e4a6e681177dd032a"
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-12-11",
+      "commit": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "dryRunWaiver": "Published from a commit that still held the changeset 1.0.0 shipped (.changeset/v1-0-0-public-api-reports.md, a major), so the dry-run there plans 2.0.0; recorded for history."
+    }
+  ]
 }

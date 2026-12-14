@@ -4,7 +4,7 @@
 // here). Throwaway repositories (test-fixtures.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkApiChanges } from "./check-api-changes.mjs";
+import { DRY_RUN_WAIVERS, checkApiChanges, dryRunWaiverProblems } from "./check-api-changes.mjs";
 import { dryRunOf } from "./lib/recorded-releases.mjs";
 import { commitTree, workingTree } from "./lib/tree.mjs";
 import { planRelease } from "./release-plan.mjs";
@@ -122,4 +122,90 @@ test("dryRunOf plans the first release, the current line, and a security release
   assert.deepEqual(dryRunOf(r, 1), { record: r.slice(0, 1), version: "2.0.0", date: "2026-06-01" });
   assert.deepEqual(dryRunOf(r, 2), { record: r.slice(0, 2), version: "1.0.1", date: "2026-07-01", line: "1" });
   assert.deepEqual(dryRunOf(r, 3), { record: r.slice(0, 3), version: "2.1.0", date: "2026-08-01" });
+});
+
+// OME-2623: 1.0.1 was published from a commit that still held the changeset 1.0.0 shipped, so the
+// dry-run there plans 2.0.0. Its record carries a dryRunWaiver, honoured only for the frozen pair in
+// DRY_RUN_WAIVERS and only with a reason; every other waiver fails the gate.
+const V101 = DRY_RUN_WAIVERS[0];
+const REASON = "Published from a commit that still held the changeset 1.0.0 shipped; recorded for history.";
+const history = (extra = {}) => [at("1.0.0", "2026-12-10", "a".repeat(40)), { ...at("1.0.1", "2026-12-11", V101.commit), dryRunWaiver: REASON, ...extra }];
+
+test("the gate's waiver list is one frozen pair: 1.0.1 at the commit it was published from", () => {
+  assert.equal(DRY_RUN_WAIVERS.length, 1);
+  assert.equal(V101.version, "1.0.1");
+  assert.match(V101.commit, /^[0-9a-f]{40}$/);
+  assert.ok(Object.isFrozen(DRY_RUN_WAIVERS) && Object.isFrozen(V101));
+  assert.throws(() => DRY_RUN_WAIVERS.push({ version: "1.1.0", commit: "b".repeat(40) }), TypeError);
+});
+
+test("a waiver on the 1.0.1 record, at its commit and with a reason, is honoured", () => {
+  const { problems, waived } = dryRunWaiverProblems(history());
+  assert.deepEqual(problems, []);
+  assert.deepEqual([...waived], [1]);
+  assert.deepEqual([...dryRunWaiverProblems(history().slice(0, 1)).waived], [], "no waiver, nothing waived");
+  assert.deepEqual(dryRunWaiverProblems({}).problems, ["releases must be a list"]);
+});
+
+test("a waiver on any other record is refused: another version, or 1.0.1 at another commit", () => {
+  const onFirst = [{ ...at("1.0.0", "2026-12-10", "a".repeat(40)), dryRunWaiver: REASON }, ...history().slice(1)];
+  const first = dryRunWaiverProblems(onFirst);
+  assert.deepEqual([...first.waived], [1]);
+  assert.equal(first.problems.length, 1);
+  assert.match(first.problems[0], /^releases\[0\] \(1\.0\.0\) at aaaaaaaaaaaa carries a dryRunWaiver, but the gate waives the release dry-run only for 1\.0\.1 at [0-9a-f]{40} \(DRY_RUN_WAIVERS/);
+  const elsewhere = dryRunWaiverProblems(history({ commit: "c".repeat(40) }));
+  assert.deepEqual([...elsewhere.waived], []);
+  assert.match(elsewhere.problems.join("\n"), /^releases\[1\] \(1\.0\.1\) at cccccccccccc carries a dryRunWaiver, but the gate waives the release dry-run only for 1\.0\.1/);
+});
+
+test("a waiver with an empty reason is refused, even on the 1.0.1 record", () => {
+  for (const empty of ["", "   ", null, 0, []]) {
+    const { problems, waived } = dryRunWaiverProblems(history({ dryRunWaiver: empty }));
+    assert.deepEqual([...waived], [], JSON.stringify(empty));
+    assert.deepEqual(problems, ["releases[1] (1.0.1) carries an empty dryRunWaiver; a waiver says, in plain words, why the dry-run at that commit cannot pass"]);
+  }
+});
+
+test("a waiver on a release recorded after 1.0.1 is refused", () => {
+  const later = [...history(), { ...at("1.1.0", "2026-12-20", "d".repeat(40)), dryRunWaiver: REASON }];
+  const { problems, waived } = dryRunWaiverProblems(later);
+  assert.deepEqual([...waived], [1]);
+  assert.deepEqual(problems, ["releases[2] (1.1.0) carries a dryRunWaiver, but it is recorded after 1.0.1, the last release a waiver may name; a release recorded from now on passes the release dry-run at its commit"]);
+});
+
+test("in the gate: the waiver admits only the allowed pair's failing dry-run, and a recorded waiver is never edited", (t) => {
+  const sim = afterTheBreak(t, { deprecated: true });
+  const recordWaived = (version, waiver, allowed) => {
+    git(sim.dir, "checkout", "-q", "-B", `waive-${version}`, "main");
+    writeFiles(sim.dir, {
+      "release/version-policy.json": versionPolicy([at("1.0.0", "2026-10-01", sim.base), { ...at(version, "2026-10-20", sim.X), ...(waiver === undefined ? {} : { dryRunWaiver: waiver }) }]),
+      ".changeset/drop-id.md": null
+    });
+    commit(sim.dir, `record ${version} with a waiver`);
+    const summary = checkApiChanges({ root: sim.dir, base: "main", ...(allowed ? { dryRunWaivers: allowed } : {}) });
+    git(sim.dir, "checkout", "-q", "main");
+    return summary;
+  };
+  const pair = [{ version: "1.0.1", commit: sim.X }];
+  const accepted = recordWaived("1.0.1", REASON, pair);
+  assert.deepEqual(accepted.problems, []);
+  assert.deepEqual(accepted.releasePlans.map((row) => `${row.version} ${row.plan} ${row.problems} ${row.waiver}`), [`1.0.1 2.0.0 1 ${REASON}`]);
+  // Without a waiver, or with the shipped list (which names the real 1.0.1 commit, not this one), it fails.
+  assert.match(recordWaived("1.0.1", undefined, pair).problems.join("\n"), AT_X("1.0.1"));
+  const shipped = recordWaived("1.0.1", REASON).problems.join("\n");
+  assert.match(shipped, /releases\[1\] \(1\.0\.1\) at [0-9a-f]{12} carries a dryRunWaiver, but the gate waives the release dry-run only for 1\.0\.1 at /);
+  assert.match(shipped, AT_X("1.0.1"));
+  const empty = recordWaived("1.0.1", " ", pair).problems.join("\n");
+  assert.match(empty, /carries an empty dryRunWaiver/);
+  assert.match(empty, AT_X("1.0.1"));
+  const minor = recordWaived("1.1.0", REASON, pair).problems.join("\n");
+  assert.match(minor, /releases\[1\] \(1\.1\.0\) at [0-9a-f]{12} carries a dryRunWaiver, but the gate waives the release dry-run only for 1\.0\.1/);
+  assert.match(minor, AT_X("1.1.0"));
+  // Once recorded, the waiver is part of the record: rewording, dropping or adding one is an edit.
+  assert.deepEqual(recordWaived("1.0.1", REASON, pair).problems, []);
+  git(sim.dir, "merge", "-q", "--no-ff", "waive-1.0.1", "-m", "merge the 1.0.1 record");
+  git(sim.dir, "checkout", "-q", "-b", "reword");
+  writeFiles(sim.dir, { "release/version-policy.json": versionPolicy([at("1.0.0", "2026-10-01", sim.base), { ...at("1.0.1", "2026-10-20", sim.X), dryRunWaiver: "another reason" }]) });
+  commit(sim.dir, "reword the waiver");
+  assert.match(checkApiChanges({ root: sim.dir, base: "main", dryRunWaivers: pair }).problems.join("\n"), /releases\[1\] was 1\.0\.1 2026-10-20 [0-9a-f]{40} \(dryRunWaiver "Published from .*"\) and this change makes it 1\.0\.1 2026-10-20 [0-9a-f]{40} \(dryRunWaiver "another reason"\); a recorded release is never edited/);
 });

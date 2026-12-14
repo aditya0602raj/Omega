@@ -87,7 +87,7 @@ export function latestOnLine(policy, major) {
 export function releaseRecordProblems(base, head) {
   if (!Array.isArray(base) || !Array.isArray(head)) return [];
   const problems = [];
-  const show = (release) => `${release?.version} ${release?.date} ${release?.commit}`;
+  const show = (release) => `${release?.version} ${release?.date} ${release?.commit}${release && Object.hasOwn(release, "dryRunWaiver") ? ` (dryRunWaiver ${JSON.stringify(release.dryRunWaiver)})` : ""}`;
   base.forEach((release, index) => {
     const now = head[index];
     if (!now) problems.push(`releases[${index}] (${release?.version}) is recorded on the base and gone here; a published release stays in the record`);

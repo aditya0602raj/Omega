@@ -6,8 +6,9 @@
 // Reads GitHub's own run variables (GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY) and
 // REPOSITORY_PRIVATE (github.event.repository.private, passed through env:). A run passes only when it
 // was dispatched by hand, on the tag v<version>, whose commit is the commit being built, in the
-// canonical public repository the policy names, and when the release notes of this checkout (the
-// release dry-run's, scripts/version-policy/release-plan.mjs) hold no relative link. Writes `npm=`
+// canonical public repository the policy names, when the release dry-run of this checkout
+// (scripts/version-policy/release-plan.mjs) plans this version (its x.y.z, for an x.y.z-rc.N) and
+// finds nothing the policy refuses, and when that dry-run's release notes hold no relative link. Writes `npm=`
 // to GITHUB_OUTPUT. Exit 0 pass; 1 refused (each reason is printed); 2 usage, an unreadable
 // policy, or notes that cannot be planned.
 import { execFileSync } from "node:child_process";
@@ -26,7 +27,7 @@ const REGISTRIES = { npm: { npm: true } };
  * targets the release notes keep (the plan's `notesRelativeLinks`): a relative link in published notes
  * resolves nowhere, so a release whose notes hold one does not publish.
  */
-export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [] }) {
+export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [], planProblems = [] }) {
   const reasons = [];
   if (!SEMVER.test(version ?? "")) reasons.push(`version ${JSON.stringify(version)} is not x.y.z`);
   if (!Object.hasOwn(REGISTRIES, registries)) reasons.push(`registries must be one of ${Object.keys(REGISTRIES).join(", ")}`);
@@ -41,16 +42,29 @@ export function refusals({ version, registries, env, policy, tagCommit, notesLin
   if (env.REPOSITORY_PRIVATE !== "false") reasons.push("the repository is not public: npm provenance names a public source");
   const links = notesLinks.length;
   if (links > 0) reasons.push(`the release notes hold ${links} relative link${links === 1 ? "" : "s"} (${notesLinks.slice(0, 3).join(", ")}${links > 3 ? ` and ${links - 3} more` : ""}), which resolve only inside this repository; the release dry-run points them at the tag ${tag} once publish.repository is set, and its notes-links warning names any it cannot (scripts/version-policy/release-plan.mjs)`);
+  // The version published must be the one the release dry-run plans from the recorded releases
+  // (release/version-policy.json), so a tag that disagrees with the plan never publishes (OME-2623).
+  for (const problem of planProblems) reasons.push(`the release dry-run at this checkout refuses ${tag}: ${problem}`);
   return reasons;
 }
 
-/** The relative link targets the release dry-run's notes keep, planned at the checkout `root` with `--version <version>`. */
-export function notesLinksAt(root, version) {
+/** The core x.y.z of a version: a pre-release x.y.z-rc.N is planned as the release it stages. */
+export function plannedVersionOf(version) {
+  return String(version ?? "").replace(/-[0-9A-Za-z.-]+$/, "");
+}
+
+/**
+ * The release dry-run at the checkout `root` for `version`: the relative link targets its notes keep,
+ * and every problem it finds (a version other than the planned one among them).
+ */
+export function releasePlanAt(root, version) {
+  let plan;
   try {
-    return planRelease({ root, version }).notesRelativeLinks;
+    plan = planRelease({ root, version: plannedVersionOf(version) });
   } catch (error) {
     throw new Error(`the release notes cannot be planned: ${error.message}`);
   }
+  return { notesLinks: plan.notesRelativeLinks, planProblems: [...plan.problems] };
 }
 
 function tagCommitIn(cwd) {
@@ -66,16 +80,16 @@ function tagCommitIn(cwd) {
 function main() {
   let flags;
   let policy;
-  let notesLinks;
+  let planned;
   try {
     flags = parseFlags(process.argv.slice(2), ["version", "registries"]);
     policy = loadPublishPolicy();
-    notesLinks = notesLinksAt(process.cwd(), flags.version);
+    planned = releasePlanAt(process.cwd(), flags.version);
   } catch (error) {
     console.error(`publish guard: ${error.message}`);
     process.exit(2);
   }
-  const reasons = refusals({ version: flags.version, registries: flags.registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks });
+  const reasons = refusals({ version: flags.version, registries: flags.registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), ...planned });
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);

@@ -20,6 +20,11 @@
  * and deletes only the changesets one of those commits holds unchanged: what the release shipped, not
  * what is still pending.
  *
+ * One historical record is exempt from that dry-run: 1.0.1 was published from a commit that still
+ * held the changeset 1.0.0 shipped, so the dry-run there plans 2.0.0. Its record carries a
+ * `dryRunWaiver` reason, and the gate honours a waiver only on the exact version and commit pair in
+ * DRY_RUN_WAIVERS below, with a non-empty reason; a waiver on any other record fails (OME-2623).
+ *
  * For each package whose reports changed, the strongest bump the findings need (lib/stability.mjs
  * `requiredBumpFor`: a break of a stable item needs a major, every other API change a minor) must be
  * met by an added changeset that names the package. A changeset's `api-compatible` annotation lowers
@@ -53,6 +58,46 @@ import { commitTree } from "./lib/tree.mjs";
 import { planRelease } from "./release-plan.mjs";
 
 const DISTRIBUTION_FILE = "release/distribution.json";
+
+/**
+ * The only releases whose record may carry a `dryRunWaiver` (a non-empty reason): the version and the
+ * commit it was published from. Frozen: nothing adds to it at run time, and a release recorded from
+ * now on passes the dry-run at its commit or is not recorded.
+ */
+export const DRY_RUN_WAIVERS = Object.freeze([Object.freeze({ version: "1.0.1", commit: "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6" })]);
+
+/**
+ * The `dryRunWaiver`s of the release record `releases`: { problems, waived }, `waived` holding the
+ * index of each record whose waiver the gate honours (its version and commit are a pair of `allowed`
+ * and its reason is not empty). Any other waiver is a problem: on a record that is not an allowed
+ * pair, on a record added after the waived release, or with an empty reason.
+ */
+export function dryRunWaiverProblems(releases, allowed = DRY_RUN_WAIVERS) {
+  const problems = [];
+  const waived = new Set();
+  if (!Array.isArray(releases)) return { problems: ["releases must be a list"], waived };
+  const pairs = allowed.map(({ version, commit }) => `${version} at ${commit}`).join(", ") || "none";
+  const isAllowed = (release) => allowed.some((pair) => pair.version === release?.version && pair.commit === release?.commit);
+  const lastAllowed = releases.reduce((last, release, index) => (isAllowed(release) ? index : last), -1);
+  releases.forEach((release, index) => {
+    if (!release || typeof release !== "object" || !Object.hasOwn(release, "dryRunWaiver")) return;
+    const at = `releases[${index}] (${release.version})`;
+    const reason = release.dryRunWaiver;
+    let honoured = true;
+    if (!isAllowed(release)) {
+      honoured = false;
+      problems.push(lastAllowed >= 0 && index > lastAllowed
+        ? `${at} carries a dryRunWaiver, but it is recorded after ${releases[lastAllowed].version}, the last release a waiver may name; a release recorded from now on passes the release dry-run at its commit`
+        : `${at} at ${String(release.commit).slice(0, 12)} carries a dryRunWaiver, but the gate waives the release dry-run only for ${pairs} (DRY_RUN_WAIVERS in scripts/version-policy/check-api-changes.mjs)`);
+    }
+    if (typeof reason !== "string" || reason.trim() === "") {
+      honoured = false;
+      problems.push(`${at} carries an empty dryRunWaiver; a waiver says, in plain words, why the dry-run at that commit cannot pass`);
+    }
+    if (honoured) waived.add(index);
+  });
+  return { problems, waived };
+}
 
 /** The reports at `commit` of the entry points in `entries`; any other report is a problem. */
 function readReports(root, commit, entries, problems) {
@@ -170,7 +215,7 @@ function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorde
  * plan made there, against the releases recorded before it, must be the version recorded and pass.
  * Returns one row per release for the summary; its problems go to `problems`.
  */
-function recordedReleasePlans(root, releases, recorded, problems) {
+function recordedReleasePlans(root, releases, recorded, problems, waived = new Set()) {
   const rows = [];
   for (const release of recorded.filter((candidate) => candidate.admitted)) {
     const at = `${VERSION_POLICY_FILE}: releases[${release.index}] (${release.version}) at ${release.commit.slice(0, 12)}`;
@@ -184,14 +229,16 @@ function recordedReleasePlans(root, releases, recorded, problems) {
       rows.push({ version: release.version, commit: release.commit, plan: null, problems: 1 });
       continue;
     }
-    for (const problem of plan.problems) problems.push(`${at}: the release dry-run there (${command}, with the releases recorded before it) fails, so the record cannot say it was released: ${problem}`);
-    rows.push({ version: release.version, commit: release.commit, plan: plan.version, problems: plan.problems.length });
+    // A waived record (DRY_RUN_WAIVERS) keeps its dry-run in the summary; only its plan's problems are waived.
+    const waiver = waived.has(release.index) ? releases[release.index].dryRunWaiver : null;
+    if (!waiver) for (const problem of plan.problems) problems.push(`${at}: the release dry-run there (${command}, with the releases recorded before it) fails, so the record cannot say it was released: ${problem}`);
+    rows.push({ version: release.version, commit: release.commit, plan: plan.version, problems: plan.problems.length, ...(waiver ? { waiver } : {}) });
   }
   return rows;
 }
 
 /** The whole check, as data. */
-export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD" }) {
+export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD", dryRunWaivers = DRY_RUN_WAIVERS }) {
   const headCommit = resolveCommit(root, head);
   const baseCommit = mergeBase(root, resolveCommit(root, base), headCommit);
   const stability = stabilityAt(root, headCommit);
@@ -201,13 +248,15 @@ export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD" }) {
   const problems = [];
   const releases = { base: policyAt(root, baseCommit)?.releases ?? [], head: policyAt(root, headCommit)?.releases ?? [] };
   problems.push(...releaseRecordProblems(releases.base, releases.head).map((problem) => `${VERSION_POLICY_FILE}: ${problem}`));
+  const waivers = dryRunWaiverProblems(releases.head, dryRunWaivers);
+  problems.push(...waivers.problems.map((problem) => `${VERSION_POLICY_FILE}: ${problem}`));
   let recorded = null;
   let releasePlans = [];
   if (releases.head.length > releases.base.length) {
     const appended = appendedReleases(root, releases.head, releases.base.length);
     problems.push(...appended.problems.map((problem) => `${VERSION_POLICY_FILE}: ${problem}`));
     recorded = appended.recorded;
-    releasePlans = recordedReleasePlans(root, releases.head, recorded, problems);
+    releasePlans = recordedReleasePlans(root, releases.head, recorded, problems, waivers.waived);
   }
   // Packages the base ships and the head does not, while no release is recorded yet (see weakenedBy): gone from the
   // head's stability file AND from the head's distribution ship list (its libraries and its CLI), so removing only the
@@ -277,7 +326,7 @@ function main() {
   if (values.json) writeFileSync(values.json, `${JSON.stringify(summary, null, 2)}\n`);
   const range = `${summary.base.slice(0, 12)}..${summary.head.slice(0, 12)}`;
   if (summary.note) process.stdout.write(`${summary.note}\n`);
-  for (const row of summary.releasePlans) process.stdout.write(`recorded ${row.version} at ${row.commit.slice(0, 12)}: the dry-run there plans ${row.plan ?? "nothing it can run"}${row.problems ? `, with ${row.problems} problem(s)` : ", and passes"}\n`);
+  for (const row of summary.releasePlans) process.stdout.write(`recorded ${row.version} at ${row.commit.slice(0, 12)}: the dry-run there plans ${row.plan ?? "nothing it can run"}${row.problems ? `, with ${row.problems} problem(s)` : ", and passes"}${row.waiver ? `, waived: ${row.waiver}` : ""}\n`);
   for (const [name, { needs, offered }] of Object.entries(summary.packages)) process.stdout.write(`${name}: API changes need ${needs}; added changesets bump ${offered}\n`);
   for (const problem of summary.problems) process.stdout.write(`FAIL ${problem}\n`);
   process.stdout.write(`check-api-changes [${summary.mode}] ${range}: ${summary.findings.length} API finding(s), ${summary.changesets.length} added changeset(s), ${summary.problems.length} problem(s)\n`);
