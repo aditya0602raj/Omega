@@ -7,8 +7,8 @@
  * message comes from a second prompt with {{variables}}. Everything is stored in one JSON file, in the
  * same format the CLI reads and writes, so `omega prompt list --store <file>` shows the same history.
  *
- * Keyless by default: a scripted model plays the LLM and follows whichever instructions it is shown.
- * With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) it runs on Gemini through Vertex AI: two calls.
+ * Keyless by default: a scripted model plays the LLM and follows whichever instructions it is shown. With
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model: two calls.
  *
  *     node examples/cookbook/10-prompt-versioned-agent/index.mjs [--store path/to/prompts.json]
  */

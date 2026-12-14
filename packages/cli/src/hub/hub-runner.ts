@@ -55,9 +55,13 @@ export function findCheckout(env: NodeJS.ProcessEnv, repoRoot: string | undefine
   return { repoRoot, hubDir, preload, livePreload, tsx };
 }
 
-/** Command-specific checkout refusal without implying registry reads or copies need a checkout. */
-export function checkoutRequired(sub: string, detail: string): string {
-  return `omega hub ${sub}: this form requires an Omega checkout. ${detail}\nRegistry forms without a checkout: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
+/**
+ * Command-specific checkout refusal without implying registry reads or copies need a checkout: it names
+ * the public catalog source (this release's tag), which list, search, show and add read with no checkout.
+ */
+export function checkoutRequired(sub: string, detail: string, source: string = githubHubSource()): string {
+  const runs = ["run", "check"].includes(sub) ? " Running entry code needs the checkout's runner (tsx and the guard preloads): git clone https://github.com/future-agi/omega, run pnpm install and pnpm build there, then use its CLI (node packages/cli/dist/index.js hub ...)." : "";
+  return `omega hub ${sub}: this form requires an Omega checkout. ${detail}${runs}\nWithout a checkout, read the public catalog from GitHub: omega hub list --from ${source}; omega hub search <words> --from ${source}; omega hub show <id> --from ${source}; omega hub add <id> --from ${source}.\nRegistry forms without a checkout: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
 }
 
 /** "keyless": sign-in guard + network guard; "live": sign-in guard only (the vendor is reached on purpose). */
@@ -196,3 +200,4 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { regExpTest } from "../own-fields.js";
+import { githubHubSource } from "./fetch-failure.js";

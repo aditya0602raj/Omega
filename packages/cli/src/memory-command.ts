@@ -164,7 +164,7 @@ type Mutable<T> = {
 export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdout: process.stdout, stdin: process.stdin }): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -275,7 +275,30 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     return (await import("./memory-living-command.js")).evolveCommand(commandArgs, io);
   }
   if (command === "audit-global") return memoryAuditGlobalCommand(commandArgs, io); if (command === "key") return memoryKeyCommand(commandArgs, io); if (command === "quarantine") return memoryQuarantineCommand(commandArgs, io); if (command === "status") return memoryConsolidation(["status", ...commandArgs], io); if (command === "repair-tenant-ids") return memoryRepairTenantIdsCommand(commandArgs, io); if (command === "erase") return (await import("./memory-erase-command.js")).memoryEraseCommand(commandArgs, io); // read-only (S4b, ruling 58(a)); a dry run unless --apply (S4c round 2)
-  throw new Error(`Unknown memory command: ${command}`);
+  const knownMemoryCommands = ["put", "search", "list", "get", "delete", "consolidate", "export", "import", "inspect", "doctor", "mcp", "proxy", "evolve", "audit-global", "key", "quarantine", "status", "repair-tenant-ids", "erase", "help"];
+  const levenshtein = (a: string, b: string): number => {
+    const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i += 1) {
+      let prev = dp[0]!;
+      dp[0] = i;
+      for (let j = 1; j <= b.length; j += 1) {
+        const tmp = dp[j]!;
+        dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j]!, dp[j - 1]!);
+        prev = tmp;
+      }
+    }
+    return dp[b.length]!;
+  };
+  let best: string | undefined;
+  let bestDist = 3;
+  for (const candidate of knownMemoryCommands) {
+    const d = levenshtein(command.toLowerCase(), candidate);
+    if (d < bestDist) {
+      bestDist = d;
+      best = candidate;
+    }
+  }
+  throw new Error(best !== undefined ? `Unknown memory command: ${command}. Did you mean: ${best}?` : `Unknown memory command: ${command}`);
 }
 
 function printMemoryHelp(io: MemoryCommandIo = { stdout: process.stdout, stdin: process.stdin }): void {
@@ -639,7 +662,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
 async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -773,7 +796,7 @@ async function memoryBlockDetach(args: string[], io: MemoryCommandIo): Promise<v
 async function memoryLink(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1089,7 +1112,7 @@ async function memoryProject(args: string[], io: MemoryCommandIo): Promise<void>
 async function memorySnapshot(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1555,7 +1578,7 @@ function outputRestCycleReceipt(
 async function memoryConsolidation(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1689,7 +1712,7 @@ async function memoryConsolidationPlan(args: string[], io: MemoryCommandIo): Pro
 async function memoryConsolidationReceipt(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1719,7 +1742,7 @@ async function memoryConsolidationReceipt(args: string[], io: MemoryCommandIo): 
 async function memoryConsolidationRollback(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }

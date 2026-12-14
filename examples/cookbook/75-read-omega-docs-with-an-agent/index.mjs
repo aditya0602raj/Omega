@@ -12,8 +12,8 @@
  *      canonical URL. Each tool result carries that URL and the commit the docs were built from.
  *
  * Keyless by default (a scripted model plays the LLM, and its second and third turns are built
- * from the tool results it received). With OMEGA_LIVE_VERTEX=1 it runs on Gemini through
- * Vertex AI, capped at six model calls.
+ * from the tool results it received). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at six model calls.
  *
  *     node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs
  */
@@ -117,7 +117,7 @@ export async function askTheDocs({ site, feedbackFile, model = createModel(), ap
           name: "Docs reader",
           instructions:
             "Answer from the docs_* tools only: call docs_search_docs once with just a short query (no filters), " +
-            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence citing its canonical URL.",
+            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence ending with its canonical URL copied exactly as the tool returned it, with no host added.",
           model: model.id,
           tools: [...mounted.toolNames]
         }
@@ -136,6 +136,27 @@ export function checkoutCommit() {
   return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
 }
 
+/**
+ * The canonical URLs the docs tools returned that the answer cites verbatim. A canonical counts
+ * only when nothing is glued in front of it, so `https://invented.host/reference/env.html` does
+ * not count as citing `/reference/env.html`.
+ */
+export function citedCanonicals(output) {
+  const canonicals = new Set();
+  for (const result of output.toolResults ?? []) {
+    const content = result.content?.structuredContent ?? {};
+    if (typeof content.canonical === "string") canonicals.add(content.canonical);
+    for (const hit of content.hits ?? []) if (typeof hit.canonical === "string") canonicals.add(hit.canonical);
+  }
+  const answer = String(output.content ?? "");
+  return [...canonicals].filter((canonical) => {
+    for (let at = answer.indexOf(canonical); at !== -1; at = answer.indexOf(canonical, at + 1)) {
+      if (at === 0 || /[\s(<\["'`]/.test(answer[at - 1])) return true;
+    }
+    return false;
+  });
+}
+
 if (isMain(import.meta.url)) {
   const site = buildDocs();
   const { output, approvals } = await askTheDocs({ site });
@@ -147,4 +168,8 @@ if (isMain(import.meta.url)) {
   console.log("top hit:", `${top.breadcrumb} › ${top.title}`);
   console.log("doc-version matches HEAD:", search.structuredContent["doc-version"] === checkoutCommit());
   console.log("answer:", output.content);
+  if (citedCanonicals(output).length === 0) {
+    console.error("the answer cites no canonical URL exactly as the docs tools returned it");
+    process.exitCode = 1;
+  }
 }

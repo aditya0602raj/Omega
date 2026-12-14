@@ -446,7 +446,7 @@ describe("the google/vertex endpoint names its service-account path, not an API 
     expect(resolution.message).toContain("GOOGLE_APPLICATION_CREDENTIALS");
     expect(resolution.message).toContain("omega chat --backend vertex");
     expect(resolution.message).not.toMatch(/set GEMINI_API_KEY/);
-    expect(resolution.message).not.toContain("omega providers add google --key-stdin");
+    expect(resolution.message).not.toMatch(/omega providers? add google --key-stdin/);
   });
 
   it("with GEMINI_API_KEY set, the transport failure gives the same guidance and no server", async () => {

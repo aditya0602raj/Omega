@@ -388,7 +388,10 @@ volumes:
 
 <!-- include: .env.example -->
 ```text
-# Model providers (set the key for whichever vendor you use)
+# Model providers (set the key for whichever vendor you use). docker compose forwards these five
+# into the containers; Omega supports more providers (GROQ_API_KEY, XAI_API_KEY, MISTRAL_API_KEY, ...,
+# listed in docs/public-docs/components/models-and-providers.md): add such a key to `x-omega-env` in
+# docker-compose.yml, or use the Future AGI gateway below, to reach them from the Docker stack
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
@@ -400,12 +403,22 @@ FUTUREAGI_API_KEY=
 AGENTCC_API_KEY=
 OMEGA_GATEWAY_URL=
 OMEGA_API_KEY=
+# Optional: Future AGI gateway base URL for the one-key route (defaults to OMEGA_GATEWAY_URL when unset)
+# AGENTCC_BASE_URL=
 
-# Optional: override the support-desk sample model (defaults to the first vendor key set above, or Vertex)
+# Optional: the model, as <vendor>:<model>, for the README examples and the support-desk sample that
+# docker compose serves (the sample defaults to the first vendor key set above, or Vertex)
+# OMEGA_MODEL=openrouter:qwen/qwen3-coder
+# Optional: override the support-desk sample model only (wins over OMEGA_MODEL there)
 # OMEGA_SAMPLE_MODEL=openai:gpt-4o-mini
-# Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash
+# Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash: a service-account JSON path
+# (checked in the order OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA, GOOGLE_APPLICATION_CREDENTIALS)
 # GOOGLE_APPLICATION_CREDENTIALS=
 # OMEGA_VERTEX_CREDS=
+# OMEGA_VERTEX_SA=
+# Optional: Vertex project (defaults to the service account's project) and region (for example us-central1)
+# GOOGLE_CLOUD_PROJECT=
+# GOOGLE_CLOUD_LOCATION=
 
 # Docker stack (docker compose up): host ports for the agent server and Studio, bound to 127.0.0.1
 OMEGA_PORT=4100
@@ -414,6 +427,9 @@ OMEGA_STUDIO_PORT=4110
 # Execution sandbox image tag: `docker compose --profile sandbox build` builds docker/sandbox.Dockerfile
 # under this name; name the same tag as the `image` of a DockerSandbox or harness container provider
 OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
+
+# Optional: noVNC password for omega-browser-takeover (`--profile computer-use`), 8+ non-whitespace chars
+# VNC_PASSWORD=
 
 # Optional: hosted Omega Sandbox / platform API credentials
 # FUTUREAGI_OMEGA_API_KEY=

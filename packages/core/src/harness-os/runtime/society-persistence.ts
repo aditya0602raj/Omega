@@ -13,6 +13,7 @@ import {
   type SocietySchedulerSnapshot,
 } from "../../harness-os-society-scheduler.js";
 import { withJsonlLogLock } from "./jsonl-log-lock.js";
+import { getSocietySchedulerFastPersistenceHooks } from "../society/live-snapshot-internal.js";
 import { appendJsonlSync, readJsonSync, readJsonlSync, writeJsonAtomicSync } from "./persistence.js";
 
 /** Durable society persistence port. One implementation may serve many society ids. */
@@ -67,11 +68,17 @@ export function createDurableSociety(
     typeof ledgerPathOrStore === "string"
       ? createFileSocietyPersistenceStore(ledgerPathOrStore, requireSnapshotPath(snapshotPath))
       : ledgerPathOrStore;
+  const fastHooks = getSocietySchedulerFastPersistenceHooks(inner);
+  const fileStore = isFileSocietyPersistenceStore(store);
   const societyId = inner.getSocietyId();
   let lastSeq = maxLedgerSeq(inner.getLedger());
   const persistNew = (): void => {
     const events = lastSeq < 0 ? inner.getLedger() : inner.getLedger(lastSeq);
-    store.persist(societyId, events, inner.snapshot());
+    if (fileStore && fastHooks !== undefined) {
+      store.persistCompact(societyId, events, fastHooks.liveSnapshot(), fastHooks.getEventBySeq);
+    } else {
+      store.persist(societyId, events, inner.snapshot());
+    }
     const last = events[events.length - 1];
     if (last?.seq !== undefined) {
       lastSeq = last.seq;
@@ -114,7 +121,8 @@ export function loadDurableSociety(options: {
       requirePath(options.ledgerPath, "ledgerPath"),
       requirePath(options.snapshotPath, "snapshotPath"),
     );
-  const snapshot = store.loadSnapshot(options.societyId);
+  const rawSnapshot = store.loadSnapshot(options.societyId);
+  const snapshot = hydrateSnapshotLedger(rawSnapshot, () => store.loadLedger(options.societyId));
   const inner = createSocietyScheduler({
     societyId: options.societyId,
     ...(options.nowIso !== undefined ? { nowIso: options.nowIso } : {}),
@@ -148,7 +156,42 @@ export function summarizeSocietyLedger(events: readonly SocietyEvent[]): Society
   return { id, events: events.length, ...(lastEventAt !== undefined ? { lastEventAt } : {}) };
 }
 
-function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: string): SocietyPersistenceStore {
+interface FileSocietyPersistenceStore extends SocietyPersistenceStore {
+  readonly __compactFileStore: true;
+  persistCompact(
+    societyId: string,
+    events: readonly SocietyEvent[],
+    snapshot: SocietySchedulerSnapshot,
+    getEventBySeq: (seq: number) => SocietyEvent | undefined
+  ): void;
+}
+
+function isFileSocietyPersistenceStore(store: SocietyPersistenceStore): store is FileSocietyPersistenceStore {
+  return "__compactFileStore" in store && (store as FileSocietyPersistenceStore).__compactFileStore === true;
+}
+
+function hydrateSnapshotLedger(
+  snapshot: SocietySchedulerSnapshot | undefined,
+  loadLedger: () => readonly SocietyEvent[]
+): SocietySchedulerSnapshot | undefined {
+  if (snapshot === undefined) return undefined;
+  const snapshotMaxSeq = maxLedgerSeq(snapshot.ledger);
+  if (snapshotMaxSeq < 0 || snapshot.ledger.length > snapshotMaxSeq) {
+    return snapshot;
+  }
+  let diskLedger: readonly SocietyEvent[];
+  try {
+    diskLedger = loadLedger();
+  } catch {
+    return snapshot;
+  }
+  if (diskLedger.length === 0) return snapshot;
+  const upToSnapshot = diskLedger.filter((event) => typeof event.seq === "number" && event.seq <= snapshotMaxSeq);
+  if (upToSnapshot.length <= snapshot.ledger.length) return snapshot;
+  return { ...snapshot, ledger: upToSnapshot };
+}
+
+function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: string): FileSocietyPersistenceStore {
   let lastWrittenIno: bigint | undefined;
   let lastWrittenSize: bigint | undefined;
   let lastWrittenMtimeNs: bigint | undefined;
@@ -165,7 +208,44 @@ function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: str
     }
   };
 
+  const persistWithLookup = (
+    events: readonly SocietyEvent[],
+    snapshot: SocietySchedulerSnapshot,
+    getEventBySeq?: (seq: number) => SocietyEvent | undefined
+  ): void => {
+    // One writer at a time across processes and across every name of the ledger. The snapshot on disk is
+    // the recovery image: a scheduler that lacks one of its events holds stale state, so it is refused and
+    // writes nothing, rather than overwriting the newer image (even when its own call added no event).
+    withJsonlLogLock(
+      ledgerPath,
+      (lockPath) => new Error(`Could not lock society ledger ${lockPath} within 30000 ms.`),
+      () => {
+        if (!snapshotUnchangedSinceOurWrite()) {
+          const missing = firstEventMissingFrom(readStoredSnapshot(snapshotPath), snapshot, getEventBySeq);
+          if (missing !== undefined) {
+            throw new Error(
+              `Society ledger ${ledgerPath} was changed by another scheduler (stale state at seq ${missing}); reopen the society with loadDurableSociety before writing again.`
+            );
+          }
+        }
+        for (const event of events) {
+          appendJsonlSync(ledgerPath, event, { separateUnterminatedTail: true });
+        }
+        writeJsonAtomicSync(snapshotPath, snapshot);
+        try {
+          const st = statSync(snapshotPath, { bigint: true });
+          lastWrittenIno = st.ino;
+          lastWrittenSize = st.size;
+          lastWrittenMtimeNs = st.mtimeNs;
+        } catch {
+          lastWrittenIno = undefined;
+        }
+      }
+    );
+  };
+
   return {
+    __compactFileStore: true,
     loadSnapshot(): SocietySchedulerSnapshot | undefined {
       return readJsonSync<SocietySchedulerSnapshot>(snapshotPath);
     },
@@ -177,35 +257,19 @@ function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: str
       return summary !== undefined ? [summary] : [];
     },
     persist(_societyId: string, events: readonly SocietyEvent[], snapshot: SocietySchedulerSnapshot): void {
-      // One writer at a time across processes and across every name of the ledger. The snapshot on disk is
-      // the recovery image: a scheduler that lacks one of its events holds stale state, so it is refused and
-      // writes nothing, rather than overwriting the newer image (even when its own call added no event).
-      withJsonlLogLock(
-        ledgerPath,
-        (lockPath) => new Error(`Could not lock society ledger ${lockPath} within 30000 ms.`),
-        () => {
-          if (!snapshotUnchangedSinceOurWrite()) {
-            const missing = firstEventMissingFrom(readStoredSnapshot(snapshotPath), snapshot);
-            if (missing !== undefined) {
-              throw new Error(
-                `Society ledger ${ledgerPath} was changed by another scheduler (stale state at seq ${missing}); reopen the society with loadDurableSociety before writing again.`
-              );
-            }
-          }
-          for (const event of events) {
-            appendJsonlSync(ledgerPath, event, { separateUnterminatedTail: true });
-          }
-          writeJsonAtomicSync(snapshotPath, snapshot);
-          try {
-            const st = statSync(snapshotPath, { bigint: true });
-            lastWrittenIno = st.ino;
-            lastWrittenSize = st.size;
-            lastWrittenMtimeNs = st.mtimeNs;
-          } catch {
-            lastWrittenIno = undefined;
-          }
-        }
-      );
+      const lastEvent = snapshot.ledger.length > 0 ? snapshot.ledger[snapshot.ledger.length - 1] : undefined;
+      const compactSnapshot: SocietySchedulerSnapshot = {
+        ...snapshot,
+        ledger: lastEvent !== undefined ? [lastEvent] : [],
+      };
+      const bySeq = new Map<number, SocietyEvent>();
+      for (const e of snapshot.ledger) {
+        if (typeof e.seq === "number") bySeq.set(e.seq, e);
+      }
+      persistWithLookup(events, compactSnapshot, (seq) => bySeq.get(seq));
+    },
+    persistCompact(_societyId: string, events: readonly SocietyEvent[], snapshot: SocietySchedulerSnapshot, getEventBySeq: (seq: number) => SocietyEvent | undefined): void {
+      persistWithLookup(events, snapshot, getEventBySeq);
     },
   };
 }
@@ -220,8 +284,22 @@ function readStoredSnapshot(snapshotPath: string): SocietySchedulerSnapshot | un
 }
 
 /** The seq of the first event of `stored` that `next` does not hold unchanged, or `undefined` when it holds them all. */
-function firstEventMissingFrom(stored: SocietySchedulerSnapshot | undefined, next: SocietySchedulerSnapshot): number | undefined {
+function firstEventMissingFrom(
+  stored: SocietySchedulerSnapshot | undefined,
+  next: SocietySchedulerSnapshot,
+  getEventBySeq?: (seq: number) => SocietyEvent | undefined
+): number | undefined {
   const storedLedger = stored !== undefined && Object.hasOwn(stored, "ledger") && Array.isArray(stored.ledger) ? stored.ledger : [];
+  if (storedLedger.length === 0) return undefined;
+  if (getEventBySeq !== undefined) {
+    for (const event of storedLedger) {
+      const seq = event !== null && typeof event === "object" && Object.hasOwn(event, "seq") ? event.seq : undefined;
+      if (typeof seq !== "number") continue;
+      const candidate = getEventBySeq(seq);
+      if (candidate === undefined || JSON.stringify(candidate) !== JSON.stringify(event)) return seq;
+    }
+    return undefined;
+  }
   const nextBySeq = new Map<number, string>();
   for (const event of next.ledger) {
     if (typeof event.seq === "number") nextBySeq.set(event.seq, JSON.stringify(event));

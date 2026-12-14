@@ -4,8 +4,8 @@
  * the runtime recalls, with a citation that resolves back to the source document and section.
  *
  * Ingestion and search need no model. Keyless by default: a scripted model keeps the chunks recall ranked
- * highest, then quotes the rule it finds in its memory context and cites it. With OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) the question runs on Gemini through Vertex AI, capped at three model calls.
+ * highest, then quotes the rule it finds in its memory context and cites it. With OMEGA_LIVE_MODEL=<vendor>:<model>
+ * (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the question runs on that model, capped at three model calls.
  *
  *     node examples/cookbook/26-document-qa-rag/index.mjs
  */

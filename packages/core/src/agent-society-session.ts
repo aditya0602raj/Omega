@@ -22,6 +22,7 @@ import type {
   InteractionTrace
 } from "./agent-communication.js";
 import { agentReference } from "./agent-communication.js";
+import { resolveSocietyDecisionQuorumObserved } from "./society-quorum-internal.js";
 import type { JsonObject } from "./types.js";
 
 /** Protocol id stamped on every society session plan. */
@@ -651,8 +652,14 @@ function collectSessionFacts(plan: AgentSocietySessionPlan, trace: InteractionTr
   const requiredPresentIds = plan.requiredMemberIds.filter((memberId) => participantIds.includes(memberId));
   const eligibleCount = Math.max(plan.requiredMemberIds.length + plan.optionalMemberIds.length, latestDecision?.eligibleCount ?? 0, participantIds.length);
   const quorumRequired = sessionRequiredQuorum(plan, eligibleCount);
+  const societyMemberIds = uniqueStrings([...plan.requiredMemberIds, ...plan.optionalMemberIds]);
   const quorumObserved = latestDecision !== undefined
-    ? Math.max(latestDecision.participantCount ?? 0, (latestDecision.votes ?? []).length)
+    ? resolveSocietyDecisionQuorumObserved({
+      voterIds: (latestDecision.votes ?? []).map((vote) => vote.voter.id),
+      ...(latestDecision.participantCount !== undefined ? { reportedParticipantCount: latestDecision.participantCount } : {}),
+      allowedMemberIds: societyMemberIds,
+      traceParticipantCount: participantIds.length
+    })
     : participantIds.length;
   const invalidContextLeases = contextLeases
     .map((entry) => entry.value)

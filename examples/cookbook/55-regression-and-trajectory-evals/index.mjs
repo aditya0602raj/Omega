@@ -7,8 +7,8 @@
  * that skips the policy check keeps a plausible answer and fails the path. Its failures become a
  * regression suite, and a known-good run's trace becomes a golden suite that pins the exact path.
  *
- * Keyless by default: a scripted, rule-following model plays the LLM. With OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) only the status-question case runs, on Gemini through Vertex AI, in three calls at most.
+ * Keyless by default: a scripted, rule-following model plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) only the status-question case runs, on that model, in three calls at most.
  *
  *     node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
  */

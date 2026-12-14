@@ -221,4 +221,112 @@ describe("Eval model.judge / model-judge evaluator (OME-1566)", () => {
     expect(jMeta.model).toBe("custom-unpriced-judge-v9");
     expect(jMeta.estimatedCostUsd).toBeUndefined();
   });
+
+  it("prices a free judge at $0 and never counts it as unpriced or partial pricing", async () => {
+    const app = createOmega({
+      providers: [stubProvider("mock", () => "Paris is the capital of France.")],
+      agents: [{ id: "qa", name: "QA", model: "mock", instructions: "Answer." }]
+    });
+    const freeJudge: ModelProvider = {
+      id: "local-free-judge",
+      supports: ["text"],
+      billing: "free",
+      async generate(): Promise<ModelResponse> {
+        return {
+          content: JSON.stringify({ score: 1, passed: true, reason: "Accurate." }),
+          finishReason: "stop",
+          usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 },
+          raw: { model: "custom-local-judge-v1" }
+        };
+      }
+    };
+    const result = await app.evaluate(
+      {
+        id: "free-judge-suite",
+        judges: [{ id: "j1", kind: "model.judge", threshold: 0.8, params: { rubric: "Names Paris" } }],
+        cases: [{ id: "c1", input: "Capital of France?" }]
+      },
+      { judgeProvider: freeJudge }
+    );
+    const jMeta = result.caseResults[0]?.judgeResults[0]?.metadata as Record<string, unknown>;
+    expect(jMeta.estimatedCostUsd).toBe(0);
+    expect(jMeta.unpriced).toBeUndefined();
+    const summary = summarizeEvalSuiteResult(result) as Record<string, unknown>;
+    const judgeUsage = summary.judgeUsage as Record<string, unknown>;
+    expect(judgeUsage.estimatedCostUsd).toBe(0);
+    expect(judgeUsage.unpricedCalls).toBeUndefined();
+    expect(judgeUsage.partialPricing).toBeUndefined();
+  });
+
+  it("counts a paid judge with usage but no price as unpriced in the suite summary", async () => {
+    const app = createOmega({
+      providers: [stubProvider("mock", () => "Paris is the capital of France.")],
+      agents: [{ id: "qa", name: "QA", model: "mock", instructions: "Answer." }]
+    });
+    const paidJudge: ModelProvider = {
+      id: "openai:gpt-4o-mini",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        return {
+          content: JSON.stringify({ score: 1, passed: true, reason: "Accurate." }),
+          finishReason: "stop",
+          usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 },
+          raw: { model: "custom-unpriced-judge-v9" }
+        };
+      }
+    };
+    const result = await app.evaluate(
+      {
+        id: "unpriced-summary-suite",
+        judges: [{ id: "j1", kind: "model.judge", threshold: 0.8, params: { rubric: "Names Paris" } }],
+        cases: [{ id: "c1", input: "Capital of France?" }]
+      },
+      { judgeProvider: paidJudge }
+    );
+    const summary = summarizeEvalSuiteResult(result) as Record<string, unknown>;
+    expect(summary.judgeUsage).toMatchObject({ unpricedCalls: 1, partialPricing: true });
+  });
+
+  it("counts a stored judge result with usage but neither a cost nor an unpriced flag as unpriced", () => {
+    const summary = summarizeEvalSuiteResult({
+      id: "stored-suite",
+      passed: true,
+      score: 1,
+      passedCases: 1,
+      failedCases: 0,
+      caseResults: [
+        {
+          id: "c1",
+          input: "q",
+          output: {
+            runId: "r1",
+            traceId: "t1",
+            agentId: "a",
+            status: "completed",
+            content: "a",
+            finalOutput: "a",
+            finalMessage: { role: "assistant", content: "a" },
+            messages: [],
+            toolCalls: [],
+            toolResults: [],
+            durationMs: 1
+          },
+          passed: true,
+          score: 1,
+          durationMs: 1,
+          judgeResults: [
+            {
+              id: "j1",
+              kind: "model.judge",
+              passed: true,
+              score: 1,
+              metadata: { usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } }
+            }
+          ]
+        }
+      ]
+    } as unknown as Parameters<typeof summarizeEvalSuiteResult>[0]) as Record<string, unknown>;
+    expect(summary.judgeUsage).toMatchObject({ calls: 1, totalTokens: 15, unpricedCalls: 1, partialPricing: true });
+    expect((summary.judgeUsage as Record<string, unknown>).estimatedCostUsd).toBeUndefined();
+  });
 });

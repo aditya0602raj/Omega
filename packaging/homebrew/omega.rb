@@ -6,11 +6,11 @@ class Omega < Formula
   sha256 "REPLACE_WITH_RELEASE_TARBALL_SHA256"
   license "Apache-2.0"
 
-  depends_on "node@22"
+  depends_on "node"
 
   def install
     libexec.install Dir["*"]
-    node_bin = Formula["node@22"].opt_bin/"node"
+    node_bin = Formula["node"].opt_bin/"node"
     entry = [
       libexec/"package/omega-launch.cjs",
       libexec/"omega-launch.cjs",

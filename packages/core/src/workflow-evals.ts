@@ -23,6 +23,7 @@ import {
 } from "@omega/memory/stores";
 import type { AgentEndpoint, AgentInteractionEvent, AgentReference, ContextLease, ContextLeasePermission, ContextLeaseRef, InteractionTrace } from "./agent-communication.js";
 import { createAgentSocietySessionReceiptsFromTrace, type AgentSocietySessionReceipt } from "./agent-society-session.js";
+import { resolveSocietyDecisionQuorumObserved } from "./society-quorum-internal.js";
 import type { AgentSpec, ContentPart, HandoffRoutePolicy, JsonObject, JsonValue, MemoryKind, MemoryRecord, MemoryScope, TraceEvent, TraceEventKind } from "./types.js";
 import type { OmegaRuntime } from "./runtime.js";
 
@@ -1079,9 +1080,24 @@ function scoreWorkflowJudge(
       const quorumPercent = optionalNumberParam(params.quorumPercent);
       const requireEvidenceRefs = params.requireEvidenceRefs === true;
       const requireRationale = params.requireRationale === true;
+      const deliberations = agentDeliberationEvidence(traceEvents);
       const reviews = decisions
         .filter((decision) => statuses.length === 0 || statuses.includes(decision.status))
-        .map((decision) => agentSocietyDecisionQuorumReview(decision, { quorum, quorumPercent, requireEvidenceRefs, requireRationale }));
+        .map((decision) => {
+          const topicParticipants = uniqueStrings([
+            ...deliberations
+              .filter((c) => c.societyId === decision.societyId && c.topicId === decision.topicId)
+              .map((c) => agentReferenceKey(c.from)),
+            ...decision.votes.map((vote) => agentReferenceKey(vote.voter))
+          ]);
+          return agentSocietyDecisionQuorumReview(decision, {
+            quorum,
+            quorumPercent,
+            requireEvidenceRefs,
+            requireRationale,
+            ...(topicParticipants.length > 0 ? { traceParticipantCount: topicParticipants.length } : {})
+          });
+        });
       const valid = reviews.filter((review) => review.issues.length === 0);
       const countScore = boundedCountScore(reviews.length, minDecisions, optionalNumberParam(params.max ?? params.maxDecisions));
       const quorumScore = reviews.length === 0 ? (minDecisions <= 0 ? 1 : 0) : valid.length / reviews.length;
@@ -4858,9 +4874,14 @@ function agentSocietyDecisionQuorumReview(
     readonly quorumPercent: number | undefined;
     readonly requireEvidenceRefs: boolean;
     readonly requireRationale: boolean;
+    readonly traceParticipantCount?: number;
   }
 ): AgentSocietyDecisionQuorumReview {
-  const participantCount = decision.participantCount ?? uniqueStrings(decision.votes.map((vote) => agentReferenceKey(vote.voter))).length;
+  const participantCount = resolveSocietyDecisionQuorumObserved({
+    voterIds: decision.votes.map((vote) => agentReferenceKey(vote.voter)),
+    ...(decision.participantCount !== undefined ? { reportedParticipantCount: decision.participantCount } : {}),
+    ...(options.traceParticipantCount !== undefined ? { traceParticipantCount: options.traceParticipantCount } : {})
+  });
   const eligibleCount = decision.eligibleCount;
   const requiredQuorum = options.quorum ?? decision.quorum;
   const requiredQuorumPercent = options.quorumPercent;
