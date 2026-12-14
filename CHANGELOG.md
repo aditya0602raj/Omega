@@ -59,7 +59,7 @@ omega provider catalog --json
 
 - `createWorkflowCheckpointer` keeps a bounded number of checkpoints per run by default and saves changes as deltas; pass `maxCheckpoints: Infinity` to keep every checkpoint. `FileOmegaDurableTaskJournalStore` writes an append-only JSONL journal. Existing JSON journals, full checkpoints and run claims without a lease are read and migrated with no data loss.
 - The curl installer stops with an error, and exits non-zero, when Node.js is missing or older than 22.18; it used to warn and finish, so a scripted install no longer reports a false success.
-- Releases are versioned and published automatically when a change merges to `main`. The version is the one the release dry-run plans (`pnpm release:plan`) from the last recorded release and the pending changesets, and the tag `v<version>` is created before anything is published. A publish started by hand is refused unless its version is the planned one, and no release with a major version above 1 is published: Omega stays on 1.x.
+- Releases are versioned and published automatically when a change merges to `main`. The version is the one the release dry-run plans (`pnpm release:plan`) from the last recorded release and the pending changesets, and the tag `v<version>` is created before anything is published. A publish started by hand is refused unless its version is the planned one.
 - Package homepages and the README point at the Omega docs, and the README samples import `@future-agi/omega-core`.
 
 ### Fixed
