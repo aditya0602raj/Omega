@@ -115,7 +115,7 @@ Every column is `text`. `search` reads the whole prefix partition in one stateme
 
 <details><summary>Source</summary>
 
-The schema is `packages/memory/src/backends/memory-cassandra.ts:48-76` and `packages/memory/src/backends/memory-cassandra.ts:154-177`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:245-271`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:295-320`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:369-413`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:39-47`.
+The schema is `packages/memory/src/backends/memory-cassandra.ts:49-77` and `packages/memory/src/backends/memory-cassandra.ts:183-206`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:313-353`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:406-431`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:480-524`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:39-47`.
 
 </details>
 
@@ -160,7 +160,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10313-10314`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6131-6137`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:275-293`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10313-10314`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6131-6137`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -212,7 +212,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:219-221`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:227-238`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10979-10987`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:273-275`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:281-306`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10979-10987`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
 
 </details>
 
@@ -257,7 +257,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-cassandra.ts:219-221`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-cassandra.ts:273-275`.
 
 </details>
 
@@ -511,7 +511,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:107` and `packages/memory/src/backends/memory-cassandra.ts:126-152`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:295-298`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:56-133` and `packages/memory/src/backends/memory-cassandra-client.ts:204-249`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:324-363`.
+The options are `packages/memory/src/backends/memory-cassandra.ts:79-114`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:119` and `packages/memory/src/backends/memory-cassandra.ts:155-181`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:406-409`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:56-133` and `packages/memory/src/backends/memory-cassandra-client.ts:204-249`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:435-474`.
 
 </details>
 
