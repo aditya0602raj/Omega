@@ -28,6 +28,7 @@ import type {
 } from "./backend.js";
 import { HostedSandboxError } from "./errors.js";
 import { assertEnvKey, shq } from "./shell.js";
+import { hourlyComputeRateUsd } from "./warm-pool.js";
 
 export interface DockerExecResult {
   readonly stdout: string;
@@ -555,7 +556,7 @@ export function createDockerBackend(options: DockerBackendOptions = {}): HostedB
           transitionEpochSec: Math.floor(Date.now() / 1000),
           resizeDurationMs: Date.now() - started,
           statePreserved: true,
-          hourlyRateUsd: Math.round((nextCpu * 0.048) * 1_000_000) / 1_000_000
+          hourlyRateUsd: Math.round(hourlyComputeRateUsd({ vcpu: nextCpu, memoryGib: nextMem / 1024 }) * 1_000_000) / 1_000_000
         };
       });
     },
