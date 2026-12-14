@@ -8,6 +8,7 @@ const CATALOGUE = [
   "Implemented Python SDK adapters (shipped capabilities, not project detection):",
   "  autogen-agentchat | implemented | serializable AssistantAgent; caller-mediated save; message stream; no interrupts",
   "  claude-agent-sdk | implemented | ClaudeSDKClient; native sessions; text messages; no caller-selected sessions or interrupts",
+  "  crewai | implemented | Crew; replay state; message stream; no interrupts",
   "  google-adk | implemented | root BaseAgent; native SQLite sessions; message/update streams; no interrupts",
   "  langgraph | implemented | CompiledStateGraph without configured checkpointer; native SQLite checkpoints; message/update streams; no interrupts",
   "  openai-agents | implemented | Agent; native SQLite sessions; message/update streams; no interrupts/tool approvals",
@@ -18,6 +19,9 @@ const CATALOGUE = [
   "",
   "Implemented Node adapters (a root langgraph.json selects the graph):",
   "  langgraph-js | implemented | CompiledStateGraph selected by langgraph.json (.js, .mjs, .ts, .mts, .cts) without a configured checkpointer; native thread checkpoints managed by the Node bridge; object input passed to the graph; final channel values as output; message stream; no interrupts",
+  "  claude-agent-sdk (Node) | implemented | Claude Agent SDK adapter via Node bridge",
+  "  mastra | implemented | Mastra Agent adapter via Node bridge",
+  "  vercel-ai | implemented | Vercel AI SDK adapter via Node bridge",
   "",
   "Catalogue only: does not inspect project files or dependencies, import/execute project code, read environment values, or contact Docker/network."
 ].join("\n");

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLocalDeploySecrets, localDeploySecretsPath, readLocalDeploySecrets, writeLocalDeploySecrets } from "./local-deploy-secrets.js";
+import { checkLocalDeploySecrets, clearLocalDeploySecrets, localDeploySecretsPath, readLocalDeploySecrets, writeLocalDeploySecrets } from "./local-deploy-secrets.js";
 
 let base: string, projectRoot: string, home: string;
 const scope = () => ({ projectRoot, prefix: "private", name: "demo" });
@@ -79,5 +79,22 @@ describe("local deployment secret store", () => {
     const alias = path.join(base, "aliased-home");
     symlinkSync(projectRoot, alias, "dir");
     expect(() => writeLocalDeploySecrets({ ...scope(), env: { OMEGA_HOME: path.join(alias, "..private") } }, { API_KEY: "fixture-private-a" })).toThrow(/inside the project/);
+  });
+
+  it.skipIf(process.platform === "win32")("tightens an owned group-writable Omega home (0775 under umask 0002) and still refuses world-writable homes with a chmod 700 hint", () => {
+    const omegaHome = path.join(home, ".omega");
+    mkdirSync(omegaHome, { recursive: true, mode: 0o700 });
+    chmodSync(omegaHome, 0o775);
+    expect(() => checkLocalDeploySecrets(scope())).not.toThrow();
+    expect(statSync(omegaHome).mode & 0o777).toBe(0o700);
+
+    chmodSync(omegaHome, 0o775);
+    writeLocalDeploySecrets(scope(), { SAMPLE_VALUE: "ok" });
+    expect(statSync(omegaHome).mode & 0o777).toBe(0o700);
+    expect(readLocalDeploySecrets(scope())).toEqual({ SAMPLE_VALUE: "ok" });
+
+    chmodSync(omegaHome, 0o777);
+    expect(() => checkLocalDeploySecrets(scope())).toThrow(/writable by other users.*chmod 700/);
+    chmodSync(omegaHome, 0o700);
   });
 });

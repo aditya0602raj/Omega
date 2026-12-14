@@ -73,7 +73,15 @@ describe("resolveOmegaPluginAvailability", () => {
   it("reports needs-config with the missing NAMES when a required var is unset", () => {
     const availability = resolveOmegaPluginAvailability(installed(), { ...resolveOptions, env: {} });
     expect(availability).toEqual({ status: "needs-config", missing: ["ACME_TOKEN"] });
-    expect(describeOmegaPluginAvailability(availability)).toBe("needs-config (set ACME_TOKEN)");
+    expect(describeOmegaPluginAvailability(availability)).toBe(
+      "needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)"
+    );
+  });
+
+  it("names every missing environment variable and shows how to set them together", () => {
+    expect(describeOmegaPluginAvailability({ status: "needs-config", missing: ["A_TOKEN", "B_URL"] })).toBe(
+      "needs-config (set the environment variables A_TOKEN, B_URL in the shell that starts omega, e.g. A_TOKEN=<value> B_URL=<value> omega chat)"
+    );
   });
 
   it("treats a whitespace-only value as unset", () => {

@@ -237,6 +237,10 @@ export interface OmegaPersonalAgentKit {
    * enforce them. The connectors are recorded under `metadata.omegaConnectors`.
    */
   readonly agent: AgentSpec;
+  /** Non-blocking tool names recommended by the selected connectors (omitted from `agent.tools` so stock `runAgent` runs unedited; promoted by the CLI for built-ins it registers). */
+  readonly recommendedTools: readonly string[];
+  /** Non-blocking skill names recommended by the selected connectors (omitted from `agent.skills` so stock `runAgent` runs unedited; promoted by the CLI for built-ins it registers). */
+  readonly recommendedSkills: readonly string[];
   /** The agent blueprint built from the spec. */
   readonly blueprint: AgentBlueprint;
   /**
@@ -1286,8 +1290,6 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
     model: options.model ?? resolveDefaultBuilderModel(options.env),
     description: options.description ?? "Local-first personal agent kit with tools, skills, memory, and an approval workflow.",
     modalities,
-    tools,
-    skills,
     memory: {
       enabled: true,
       scopes: ["user", "agent", "workspace", "session"],
@@ -1354,6 +1356,8 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
         workspaceRoot,
         channelConnectorIds: channelConnectors.map((item) => item.id),
         connectorIds,
+        recommendedTools: tools,
+        recommendedSkills: skills,
         referenceSources: [
           "personal-gateway-reference",
           "local-operator-reference",
@@ -1421,6 +1425,8 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
   const frameworkManifestPath = `${frameworkDir}/omega.framework.json`;
   return {
     agent,
+    recommendedTools: tools,
+    recommendedSkills: skills,
     blueprint,
     workflow,
     connectors,

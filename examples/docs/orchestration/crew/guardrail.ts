@@ -3,7 +3,7 @@
 import {
   CrewTaskError, agent, createOmega, createProviderFromModel, defineCrew,
   type CrewGuardrailVerdict, type CrewTask
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const app = createOmega({

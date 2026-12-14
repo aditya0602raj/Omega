@@ -44,9 +44,8 @@ It has two jobs:
 
 ## Quick start
 
-The package is open source (Apache-2.0) but not published to npm yet. Build the repository
-(`pnpm install && pnpm build`). The examples below call the bin `agent-harness`; until the package
-is published, run `node dist/cli.js` from this package's directory instead.
+Published on npm under Apache-2.0 as `@future-agi/omega-agent-harness` (`npm install @future-agi/omega-agent-harness`).
+In a source checkout, build the repository (`pnpm install && pnpm build`) and run `node dist/cli.js` from this package's directory.
 
 The default model is `vertex:gemini-3.5-flash`. Without `--model`, a run calls Vertex AI with the
 service account named by `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS`

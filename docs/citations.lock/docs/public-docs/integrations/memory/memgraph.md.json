@@ -9,7 +9,6 @@
       "packages/memory/src/backends/memory-memgraph-client.ts:254-293": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "c002838182fd" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:298-324": [{ "text": "const reset = async (active: Socket): Promise<void> => {", "sha": "2b96829d9522" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:353-363": [{ "text": "async run(statement: string, parameters: Readonly<Record<string, unknown>> = {}): Promise<BoltRunResult> {", "sha": "55cd8cfafbfa" }],
-      "packages/memory/src/backends/memory-memgraph-client.ts:41-44": [{ "text": "*    RESP one request produces a VARIABLE number of replies (`RUN` → SUCCESS, then a RECORD per", "sha": "d1fdb8e39736" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:71-166": [{ "text": "export interface BoltClientOptions {", "sha": "3c42db14d28f" }],
       "packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43": [{ "text": "const HOST = process.env.OMEGA_TEST_MEMGRAPH_HOST ?? \"127.0.0.1\";", "sha": "fc7b6d3b1ce2" }],
       "packages/memory/src/backends/memory-memgraph.ts:120-142": [{ "text": "private constructor(client: BoltQueryClient, private readonly options: MemgraphStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "e646b0bb1dcd" }],

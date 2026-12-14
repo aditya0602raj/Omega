@@ -278,9 +278,9 @@ TRACKER_FILE=$PWD/tracker.json omega chat
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/plugin.ts timeout=120 -->
 ```text
 $ omega plugins add ./tracker --yes
-exit 0; Status: needs-config (set TRACKER_FILE)
+exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
 $ omega chat
-  startup note: plugin docs.tracker: needs-config (set TRACKER_FILE)
+  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
   bridged tools: 0
 $ TRACKER_FILE=$PWD/tracker.json omega chat
   server docs.tracker.tracker, trusted false
@@ -367,7 +367,7 @@ The `/skills` file inventory reads names and manifests, not a `SKILL.md` body, a
 
 <details><summary>Source</summary>
 
-The skill inventory, and the reason activation is not offered, are `packages/cli/src/chat/file-backed-inventory.ts:148-246` and `packages/cli/src/chat/file-backed-inventory.ts:394-445` and `packages/cli/src/chat/file-backed-inventory.ts:487-526`. The full-screen `/skills` is `packages/cli/src/chat/tui/slash.ts:139`. The skill folders, their order, the link and size checks and the skip reasons are `packages/cli/src/chat/skill-files.ts:1-310`; the withheld folder list is `packages/cli/src/chat/skill-files.ts:312-353`. What loads, and the admission and directory checks, are `packages/cli/src/chat/learned-skills-loader.ts:127-232`; the trust read at each use is `packages/cli/src/chat/learned-skills-loader.ts:347-410`; the index, the `/skills` rows and `load_skill` are `packages/cli/src/chat/learned-skills-loader.ts:412-644`. Line mode adds them at `packages/cli/src/chat-command.ts:1074` and lists them in `/skills` at `packages/cli/src/chat/capability-surface.ts:394`, the full-screen terminal adds them at `packages/cli/src/chat/tui/live-controller.ts:5688`, and `omega run` at `packages/cli/src/cli-main.ts:1418`.
+The skill inventory, and the reason activation is not offered, are `packages/cli/src/chat/file-backed-inventory.ts:148-246` and `packages/cli/src/chat/file-backed-inventory.ts:394-445` and `packages/cli/src/chat/file-backed-inventory.ts:487-526`. The full-screen `/skills` is `packages/cli/src/chat/tui/slash.ts:139`. The skill folders, their order, the link and size checks and the skip reasons are `packages/cli/src/chat/skill-files.ts:1-310`; the withheld folder list is `packages/cli/src/chat/skill-files.ts:312-353`. What loads, and the admission and directory checks, are `packages/cli/src/chat/learned-skills-loader.ts:127-232`; the trust read at each use is `packages/cli/src/chat/learned-skills-loader.ts:347-410`; the index, the `/skills` rows and `load_skill` are `packages/cli/src/chat/learned-skills-loader.ts:412-644`. Line mode adds them at `packages/cli/src/chat-command.ts:1074` and lists them in `/skills` at `packages/cli/src/chat/capability-surface.ts:394`, the full-screen terminal adds them at `packages/cli/src/chat/tui/live-controller.ts:5688`, and `omega run` at `packages/cli/src/cli-main.ts:1419`.
 
 </details>
 

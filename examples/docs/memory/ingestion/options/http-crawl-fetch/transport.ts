@@ -7,7 +7,8 @@ export async function main(site: string) {
     userAgent: "acme-indexer/1.0", // (1)
     headers: { authorization: "Bearer <token>" }, // (2)
     maxBytes: 40, // (3)
-    timeoutMs: 100 // (4)
+    timeoutMs: 100, // (4)
+    allowPrivateNetwork: true
   });
   const echoed = await fetchPage(`${site}echo`);
   const long = await fetchPage(`${site}long`);

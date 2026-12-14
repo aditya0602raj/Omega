@@ -355,7 +355,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
             {agents.length > 0 && (
               <section className="home-section" aria-labelledby="home-agents">
                 <div className="home-section-head">
-                  <h2 id="home-agents" className="home-section-title">Agents</h2>
+                  <h2 id="home-agents" className="home-section-title">Agents and workflows</h2>
                 </div>
                 <div className="agent-grid">
                   {agents.map((entry) => {

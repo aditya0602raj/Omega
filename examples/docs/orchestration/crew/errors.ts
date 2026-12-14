@@ -2,7 +2,7 @@
 // before any model call (attempt 0), except the unknown agent, which fails its first run.
 import {
   CrewTaskError, agent, createOmega, defineCrew, type CrewRunOptions, type CrewTask
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const writer = agent({ id: "writer", name: "Writer", instructions: "Write." });

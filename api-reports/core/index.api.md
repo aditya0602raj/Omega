@@ -2187,6 +2187,9 @@ export interface AgentBuilderBriefPlan {
     readonly firstRunSimulationScenario: SimulationScenario;
     // (undocumented)
     readonly guardrails: readonly string[];
+    readonly recommendedHandoffs: readonly string[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     // (undocumented)
     readonly signals: readonly string[];
     // (undocumented)
@@ -16572,7 +16575,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     readonly billingSource: "managed" | "caller";
     generate(unmaskedRequest: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget: {
-        estimateInputTokens: (request: ModelRequest) => number;
+        estimateInputTokens: (request: ModelRequest, estimateOptions?: {
+            readonly requiresUsdPricing?: boolean;
+        }) => number;
     };
     readonly honorsMaxOutputTokens = true;
     get id(): string;
@@ -16583,7 +16588,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     get toolResultMedia(): readonly ["image"] | undefined;
 }
 
-// @public
+// @public (undocumented)
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public
@@ -51451,7 +51456,9 @@ export interface ModelProviderDispatchMetadata {
 // @public
 export interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public
@@ -58771,6 +58778,7 @@ export interface OmegaCausalAttribution {
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
     readonly baseUrl?: string;
     readonly id?: string;
+    readonly retry?: boolean | ModelRetryOptions;
 }
 
 // @public (undocumented)
@@ -62955,6 +62963,8 @@ export interface OmegaPersonalAgentKit {
     readonly connectors: readonly OmegaConnectorDefinition[];
     readonly desktopControl?: DesktopControlHostReport;
     readonly desktopControlTools?: readonly ToolDefinition[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     readonly releaseCommands: readonly string[];
     readonly workflow: AgentWorkflow;
     readonly workspace: OmegaPersonalAgentWorkspace;
@@ -90191,6 +90201,7 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
+    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];
@@ -94252,7 +94263,9 @@ export class StructuredResponsesProvider implements ModelProvider {
     declaresMcpTool(name: string): boolean;
     generate(unmaskedRequest: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget: {
-        estimateInputTokens: (request: ModelRequest) => number;
+        estimateInputTokens: (request: ModelRequest, estimateOptions?: {
+            readonly requiresUsdPricing?: boolean;
+        }) => number;
     };
     readonly honorsMaxOutputTokens: boolean;
     get id(): string;

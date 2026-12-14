@@ -20,6 +20,7 @@
       "publish-npm": ["id-token"],
       "publish-pypi-client": ["id-token"],
       "publish-ghcr": ["packages", "id-token"],
+      "reserve-tag": ["contents"],
       "publish-github-release": ["contents"],
       "publish-private-staging": ["id-token"]
     }
@@ -40,8 +41,9 @@
     "repository": "future-agi/omega",
     "repositoryNote": "The canonical public repository (owner/name) the publish workflow may run in. The canonical public repository is future-agi/omega. npm trusted publishers are registered for this repository, this workflow file name and these environment names, so renaming any of them breaks the binding.",
     "approvers": ["nik13"],
-    "approversSource": "The GitHub account the owner's machine is signed in as on 2026-10-20 (gh api user). The owner confirms it, and is the only release approver (nothing publishes without the owner's go).",
+    "approversSource": "The GitHub account the owner's machine is signed in as on 2026-10-20 (gh api user). The owner confirms it, and is the only release approver: a protected environment with required reviewers waits for this approver's approval, and in one without them a hand dispatch must be started by this approver; a push to releaseBranch publishes the release plan's version through whichever protection the environment has (docs/maintainers/CI-SECURITY.md).",
     "tagPattern": "v*",
+    "releaseBranch": "main",
     "environments": {
       "npm": { "name": "npm-publish", "job": "publish-npm" },
       "pypiClient": { "name": "pypi-publish", "job": "publish-pypi-client" },

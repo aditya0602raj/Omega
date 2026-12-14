@@ -118,3 +118,19 @@ describe("OpenRouter fee-bearing options under a hard spend budget", () => {
     expect(sent(r.bodies[0]!)).toEqual(expected);
   });
 });
+
+describe("Token-only hard budgets allow unpriceable search and auto-router models", () => {
+  it("dispatches openrouter/auto and perplexity/sonar when only maxRunTokens is set", async () => {
+    for (const model of ["openrouter/auto", "perplexity/sonar"]) {
+      const r = recorder();
+      const provider = direct(r.fetch, model);
+      const output = await runAgent({ name: "TokenOnly", instructions: "Reply briefly.", model: provider.id }, "Hello", {
+        providers: [provider],
+        autoTracing: false,
+        spendBudget: { mode: "block", maxRunTokens: 50_000 }
+      });
+      expect(output.content).toBe("Hello");
+      expect(r.bodies).toHaveLength(1);
+    }
+  });
+});
