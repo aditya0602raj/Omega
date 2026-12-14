@@ -32,7 +32,7 @@ describe("true status: omega realtime states which server it needs", () => {
     expect(text.startsWith(`${REALTIME_SERVER_STATUS}\n\nUsage:`)).toBe(true);
     // The exact line. It writes `omega realtime` in backticks, so no help reader takes it for a usage line.
     expect(text.split("\n")[0]).toBe("`omega realtime` is a client of the /realtime/sessions API of an Omega runtime server. No server in this open-source CLI serves that API: " +
-      "`omega serve` serves a Studio project, not this API, and the hosted server is part of the hosted Future AGI product, not available in this release. Pass --server <url> of a running server.");
+      "`omega serve` serves a Studio project, not this API, and the hosted server is part of the hosted Future AGI product, not included in the open-source packages. Pass --server <url> of a running server.");
     expect(REALTIME_SERVER_STATUS).toContain("No server in this open-source CLI serves that API");
     expect(REALTIME_SERVER_STATUS).not.toMatch(PLANNING);
   });

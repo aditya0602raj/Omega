@@ -776,7 +776,7 @@ interface RemoteWorkerResult {
 }
 
 function localServerCommandUnavailable(command: string): void {
-  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.\n`);
+  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`);
   process.exitCode = 1;
 }
 
@@ -5575,7 +5575,7 @@ function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): Personal
             kind: action.kind,
             mode: "manual",
             reason:
-              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which is not available in this release; this public CLI cannot start " +
+              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which the open-source packages do not include; this public CLI cannot start " +
               "or restart it."
           }
         : action

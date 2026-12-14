@@ -78,7 +78,7 @@ export async function osCommand(args: readonly string[], io: OsCommandIo = {}): 
 }
 
 function localOsServerCommandUnavailable(io: OsCommandIo): number {
-  writeErr(io, "omega os serve is not included in the public CLI. It needs a hosted daemon (--url or OMEGA_OS_URL), which is part of the hosted Future AGI product, not available in this release.\n");
+  writeErr(io, "omega os serve is not included in the public CLI. It needs a hosted daemon (--url or OMEGA_OS_URL), which is part of the hosted Future AGI product, not included in the open-source packages.\n");
   return 1;
 }
 
