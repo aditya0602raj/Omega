@@ -1,7 +1,7 @@
 # Cookbook
 <!-- page: type=landing status=ready -->
 
-Each recipe is a small, complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->74<!-- /n --> recipes run with no API key, and most can also run live on a supported vendor, Vertex AI or a local server.
+Each recipe is a small, complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->78<!-- /n --> recipes run with no API key, and most can also run live on a supported vendor, Vertex AI or a local server.
 
 <!-- cards cols=3 -->
 - [01 · Your first agent](01-first-agent/README.md): one agent, one tool, one run.
@@ -138,6 +138,11 @@ Each recipe is a small, complete example in its own folder: a page, a runnable `
 | [72 · Local web GUI](72-local-web-gui/README.md) | `omega web --backend gateway` on a model endpoint you control, driven with a JSON turn and a streamed (SSE) turn | [Run the local web GUI](../../docs/public-docs/deploy/web-gui.md) · [OpenAI-compatible endpoints](../../docs/public-docs/integrations/models/openai-compatible.md) |
 | [73 · Multi-node tenant lease](73-multinode-tenant-lease/README.md) | Two nodes sharing tenants through one SQLite lease file, a router, and a `SIGKILL` failover drill | [Run several nodes with tenant leases](../../docs/public-docs/deploy/multinode.md) · [Lease plane options](../../docs/public-docs/deploy/multinode-options.md) |
 | [75 · Read Omega's docs with an agent](75-read-omega-docs-with-an-agent/README.md) | An agent that answers from the docs built from your checkout, through the local docs MCP server, with only its read-only tools approved | [MCP servers](../../docs/public-docs/integrations/tools/mcp.md) · [Approvals and human in the loop](../../docs/public-docs/components/approvals-and-hitl.md) |
+| [76 · BAR-Mem multi-hop retrieval and causal credit](76-bar-mem-causal-credit/README.md) | Multi-hop bi-temporal fact reconstruction plus causal do-calculus credit scoring, poison quarantine, and ancestor rollback | [Memory concepts](../../docs/public-docs/memory/concepts.md) · [Explaining recall](../../docs/public-docs/memory/explain-recall.md) |
+| [77 · Living memory dreaming and O(1) rollback](77-dreaming-rollback/README.md) | Governed 4-phase sleep consolidation (`DreamingEngine`) followed by byte-exact SHA-256 rollback from a dream receipt | [Memory concepts](../../docs/public-docs/memory/concepts.md) · [Time-travel and expiring lessons](32-time-travel-and-expiring-lessons/README.md) |
+| [78 · Multi-provider OAuth setup and credential inspection](78-subscription-oauth-setup/README.md) | Offline-safe verification of headless OAuth terms gates, mode-`0600` credential storage, secret redaction, and logout | [Setup and login](../../docs/public-docs/chat/setup-and-login.md) |
+| [79 · Python omega-client SDK loopback verification](79-python-omega-client/README.md) | Zero-dependency Python `omega-client` connecting to a loopback `/studio/v1` deployment with stateful threads and 401 token masking | [Connect from Python](../../docs/public-docs/deploy/connect-from-python.md) · [Python client reference](../../docs/public-docs/deploy/python-client-reference.md) |
+| [80 · TrajectDB trajectory recording and counterfactual replay](80-trajectdb-replay/README.md) | Hash-chained trajectory capture, zero-prefix-replay step-`t` counterfactual forks, and PII-scrubbed regression eval compilation | [Regression and trajectory evals](55-regression-and-trajectory-evals/README.md) |
 
 ## Run the recipes
 
@@ -202,7 +207,7 @@ The live model: `packages/core/src/testing/live-model.ts:180-190`. The prefixes 
 | --- | --- |
 | 1. Folder | Create `examples/cookbook/<nn-slug>/` with the next free two-digit number. |
 | 2. Recipe | Write `index.mjs`. Export what a test needs, such as the tools, `createModel()` and a `run…()` function, and print a short result under `if (isMain(import.meta.url))`. Import `@omega/core` and the other framework packages by name. `isMain`, `tempDir` and the JSONL helpers come from `_shared/fixtures.mjs`: cookbook plumbing, not part of Omega. |
-| 3. Model | Take the model from `liveOrScripted({ scripted: { id, turns }, maxCalls })` in `@omega/core/testing`, with `maxCalls` set to the most calls a live run can make. For an OpenAI-compatible provider, point `chatCompletionsModel({ baseUrl })` at [`startFakeOpenAIServer()`](../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@omega/core/testing`. |
+| 3. Model | Take the model from `liveOrScripted({ scripted: { id, turns }, maxCalls })` in `@omega/core/testing`, with `maxCalls` set to the most calls a live run can make. A header comment that describes live mode names `OMEGA_LIVE_MODEL=<vendor>:<model>` before `OMEGA_LIVE_VERTEX=1`; `_shared/shared.test.mjs` checks it. For an OpenAI-compatible provider, point `chatCompletionsModel({ baseUrl })` at [`startFakeOpenAIServer()`](../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@omega/core/testing`. |
 | 4. Test | Write `index.test.mjs` with `node:test`. Delete `OMEGA_LIVE_VERTEX` first (`OMEGA_LIVE_MODEL` is already ignored under `node --test`), then assert behaviour: tool arguments and results, what the model was shown (`model.requests`) and the final content. Run `index.mjs` once as a child process. |
 | 5. Page | Write `README.md` from the [recipe template](../../docs/public-docs/_templates/recipe.md). Show code only through include markers of the recipe's own files, and put `path:line` citations in Source blocks. The site renders it as `cookbook/<nn-slug>`. |
 | 6. Gallery row | Add `\| [<nn> · <title>](<nn-slug>/README.md) \| … \|` to its group above. The title must start the page's `#` heading; `node --test docs/public-docs/site/build.test.mjs` fails until the row is there. |

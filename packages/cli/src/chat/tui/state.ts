@@ -89,7 +89,7 @@ function nextId(prefix: string): string {
 /**
  * Hard character cap on `output` and `raw` retained on settled tool cards inside `TuiAppState.messages`.
  * Compact card rendering truncates at 4,000 chars and verbose mode renders a bounded window; capping
- * settled payloads prevents 200+ turn TUI sessions from retaining megabytes of raw tool dumps (OME-1587).
+ * settled payloads prevents 200+ turn TUI sessions from retaining megabytes of raw tool dumps.
  */
 export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
 

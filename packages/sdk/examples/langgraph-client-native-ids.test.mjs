@@ -16,6 +16,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { connect, remoteGraph } from "../dist/index.js";
 import { Client } from "../dist/langgraph/index.js";
+import { serveUrl } from "./serve-url.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = join(REPO, "packages/cli/dist/index.js");
@@ -31,6 +32,7 @@ const signal = () => AbortSignal.timeout(TIMEOUT_MS);
 const servers = [];
 const scratch = [];
 
+// Only for the langgraph dev oracle; omega serve binds port 0 itself and prints its URL (serve-url.mjs).
 async function freePort() {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -43,20 +45,23 @@ async function freePort() {
 async function startServe(project, label) {
   const root = mkdtempSync(join(tmpdir(), `omega-interrupt-ids-${label}-`));
   scratch.push(root);
-  const port = await freePort();
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, TMPDIR: tmpdir(), OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
     NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
     ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS })
   };
-  const child = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", String(port),
+  const child = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", "0",
     "--store", join(root, "runs.sqlite")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
-  const server = { child, log: "", url: `http://127.0.0.1:${port}` };
+  const server = { child, log: "", url: "" };
   child.stdout.setEncoding("utf8").on("data", (chunk) => { server.log += chunk; });
   child.stderr.setEncoding("utf8").on("data", (chunk) => { server.log += chunk; });
   servers.push(server);
   const deadline = Date.now() + 90_000;
   while (child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
+    if (server.url === "") {
+      server.url = serveUrl(server.log);
+      if (server.url === "") { await sleep(100); continue; }
+    }
     const left = Math.max(1, Math.min(2_000, deadline - Date.now()));
     if ((await fetch(`${server.url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))?.status === 200) return server;
     await sleep(100);

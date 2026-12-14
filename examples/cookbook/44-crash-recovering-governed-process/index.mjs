@@ -9,8 +9,8 @@
  * writes the report in its sandbox, verifies the file by running a check, and stores it as an artifact.
  * A second process, a page scanner that pays per page, is killed by its budget part-way through.
  *
- * Keyless by default (a scripted model). With OMEGA_LIVE_VERTEX=1 the one model call, made by the
- * process that is later killed, goes to Gemini on Vertex AI.
+ * Keyless by default (a scripted model). With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for
+ * Gemini on Vertex AI) the one model call, made by the process that is later killed, goes to that model.
  *
  *     node examples/cookbook/44-crash-recovering-governed-process/index.mjs
  */

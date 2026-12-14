@@ -6,7 +6,7 @@ It does not implement a hosted control plane, billing, identity, a product UI or
 
 ## Install and import
 
-`@omega/core` is not on npm: the package is `"private": true`, and the `@omega/core` name on the public npm registry belongs to another project. Build the repository at its root with `pnpm install && pnpm build`. Core imports the built `@omega/memory` package, so build the whole workspace rather than core alone.
+Install `@future-agi/omega-core` from public npm with `npm install @future-agi/omega-core`; its `@future-agi/omega-memory` dependency is installed with it. In a source checkout, build the repository at its root with `pnpm install && pnpm build`. Core imports the built `@omega/memory` package, so build the whole workspace rather than core alone.
 
 From the repository root, `@omega/core` resolves by name. Besides the package root it exports 76 subpaths (`@omega/core/workflow`, `@omega/core/harness-os-sdk`, `@omega/core/permissions` and so on), all listed in the [SDK and core exports reference](../../docs/public-docs/reference/sdk-api.md).
 

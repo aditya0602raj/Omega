@@ -10,6 +10,17 @@ import {
 import { QUESTION, liveWeb } from "./01-researcher.ts";
 import { research } from "./03-verified-claims.ts";
 
+/** Why search gave the researchers nothing to cite, or undefined when some search found pages. */
+export function searchProblem(searches: readonly unknown[]): string | undefined {
+  const results = searches as readonly { ok?: boolean; error?: string; resultCount?: number }[];
+  if (results.length === 0) return "web search never ran";
+  if (results.some((r) => r.ok !== false && (r.resultCount ?? 0) > 0)) return undefined;
+  const failed = results.find((r) => r.ok === false);
+  return failed !== undefined
+    ? `every web search failed: ${failed.error ?? "no reason given"}`
+    : "every web search returned no results; set BRAVE_API_KEY to use a search API";
+}
+
 export async function reviewClaims(claims: readonly string[], model: string) {
   const numbered = claims.map((claim, index) => `${index + 1}) ${claim}`).join("\n");
   return runSociety(
@@ -63,11 +74,13 @@ export function replyOf(society: SocietyRunResult, subtaskId: string): string | 
 }
 
 export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
-  const { outcomes, verified } = await research(model, web);
+  const { outcomes, verified, searches } = await research(model, web);
   const rejected = outcomes.filter((outcome) => outcome.decision !== "promote").length;
   console.log(`claims: ${verified.length} verified, ${rejected} rejected`);
   if (verified.length === 0) { // (6)
     console.log("brief: none, because no claim was verified");
+    const problem = searchProblem(searches);
+    if (problem !== undefined) console.log(`search: ${problem}`); // (7)
     return { society: undefined, brief: undefined, verified };
   }
 
@@ -84,4 +97,7 @@ export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
   return { society, brief, verified };
 }
 
-if (process.argv[1] === import.meta.filename) await main(process.argv[2]);
+if (process.argv[1] === import.meta.filename) {
+  const { brief } = await main(process.argv[2]);
+  if (brief === undefined) process.exitCode = 1; // no brief is a failed run
+}

@@ -96,7 +96,7 @@ describe("omega memory block delete (OME-1160)", () => {
 
   it("is listed in omega memory --help", async () => {
     const help = await run(["--help"]);
-    expect(help.stdout).toContain("omega memory block delete <blockId> | --label <label> [--workspace-id ws | --scope s] [--receipt-out receipt.json] [--json]");
+    expect(help.stdout).toContain("omega memory block delete <blockId> | --label <label> [--workspace-id ws | --scope s] [--store <path>] [--receipt-out receipt.json] [--json]");
   });
 });
 

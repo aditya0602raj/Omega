@@ -1271,6 +1271,18 @@ export function checkRepositoryHygiene(repositoryRoot = process.cwd(), {
       const text = readFileSync(absolutePath, "utf8");
       sourceViolations.push(...classifyMaintainedSourceContent(path, text));
       contentViolations.push(...classifyPublicContent(path, text, { allowlist: contentAllowlist, allowedHits }));
+      if (path === "README.md") {
+        const fences = text.match(/```[a-zA-Z0-9_-]*\r?\n[\s\S]*?```/g) ?? [];
+        for (const fence of fences) {
+          if (/(?:from|require\(|import\()\s*["']@omega\//.test(fence)) {
+            contentViolations.push(violation(
+              path,
+              "readme-published-scope",
+              "README code block imports internal workspace scope @omega/* instead of published @future-agi/omega-*",
+            ));
+          }
+        }
+      }
     } catch (error) {
       if (MAINTAINED_SOURCE_PATTERN.test(path)) {
         sourceViolations.push(violation(
