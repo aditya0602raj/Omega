@@ -1,6 +1,7 @@
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
+import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
 import { chatSandboxReceipt } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
@@ -1893,7 +1894,7 @@ export interface ChatSessionStatus {
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly turns: number;
-  readonly cost: { readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly operator: ChatOperatorSnapshot;
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
@@ -2009,7 +2010,8 @@ export function formatSessionStatus(
         provider: status.provider,
         project: status.projectId,
         workspace: status.workspaceRoot,
-        turns: status.turns,
+        turns: status.cost.outcomes?.submitted ?? status.turns,
+        ...(status.cost.outcomes ? { outcomes: status.cost.outcomes } : {}),
         cost: {
           inputTokens: status.cost.inputTokens,
           outputTokens: status.cost.outputTokens,
@@ -2032,7 +2034,7 @@ export function formatSessionStatus(
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
-    `  turns this session: ${status.turns} · ${costLine}`,
+    status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
     ...(status.verifyTree !== undefined
       ? [`  verify-tree: ${status.verifyTree.mode}${status.verifyTree.lastVerdict !== undefined ? ` (last: ${status.verifyTree.lastVerdict})` : ""}`]
@@ -2831,7 +2833,7 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly health?: ChatHealthSnapshot;
@@ -2840,7 +2842,8 @@ export interface ChatUsageStatusInput {
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
   const background = backgroundTaskCounts(input.backgroundTasks);
   const usage = {
-    turns: input.turn,
+    turns: input.cost.outcomes?.submitted ?? input.turn,
+    ...(input.cost.outcomes ? { outcomes: input.cost.outcomes } : {}),
     historyMessages: input.historyMessages,
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
@@ -2864,7 +2867,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
   return [
     "",
     "  usage:",
-    `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
+    input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,

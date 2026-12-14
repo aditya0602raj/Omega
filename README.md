@@ -68,7 +68,7 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory libraries (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
+# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx; on Debian/Ubuntu first run sudo apt install python3-venv python3-pip)
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
@@ -84,7 +84,7 @@ Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vert
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
-omega setup          # guided provider & model setup
+omega setup          # guided provider setup (names the default model; change it with /model)
 omega chat           # launch the interactive TUI chat
 ```
 
@@ -133,7 +133,7 @@ Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22
 ```bash
 git clone https://github.com/future-agi/omega.git
 cd omega
-pnpm install && pnpm build
+# install.sh installs dependencies and builds the CLI itself; run no pnpm build before it
 ./install.sh   # links standalone omega into ~/.local/bin/omega (ensure ~/.local/bin is on PATH)
 ```
 

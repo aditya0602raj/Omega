@@ -16,6 +16,13 @@
  * A site with none of them has no doc-version and counts as stale: rebuild it with
  * `server.mjs build`.
  *
+ * In a git checkout the site is current when its doc-version is the checkout's HEAD. A copy
+ * with no `.git` (an installed plugin cache, a GitHub ZIP, a release tarball) has no HEAD, and
+ * the site builder then stamps its repo ref ("dev"), so that comparison could never succeed. There
+ * the site is current when the `source` its stamp records (see `sourceVersion`) is this copy's:
+ * the version in the workspace `package.json`. `--auto-build` therefore leaves a git-less copy
+ * with a site the server accepts.
+ *
  * `build` runs `docs/public-docs/site/build.mjs` into a sibling temporary directory, writes the
  * stamp and `api/mcp-tools.json` there, and only then swaps it into place, so a server reading
  * the site never sees a half-written one. It refuses a target the site builder would refuse
@@ -48,6 +55,17 @@ export function headCommit(repoRoot = REPO_ROOT) {
   return /^[0-9a-f]{40,64}$/.test(sha) ? sha : "unknown";
 }
 
+/**
+ * What a site built from this tree records as its source: the HEAD commit in a git checkout;
+ * outside one, `package-<version>` from the workspace `package.json`; "unknown" when neither is
+ * available.
+ */
+export function sourceVersion(repoRoot = REPO_ROOT, head = headCommit(repoRoot)) {
+  if (head !== "unknown") return head;
+  const version = readJson(path.join(repoRoot, "package.json"))?.version;
+  return typeof version === "string" && /^[\w.+-]+$/.test(version) ? `package-${version}` : "unknown";
+}
+
 function readJson(file) {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -73,11 +91,12 @@ export function readStamp(dir) {
       repoPublic: Boolean(info.repoPublic ?? stamp?.repoPublic),
       repoUrl: info.repoUrl ?? stamp?.repoUrl ?? null,
       builtAt: stamp?.builtAt ?? statSync(apiFile).mtime.toISOString(),
+      source: typeof stamp?.source === "string" ? stamp.source : null,
       from: "api/pages.json"
     };
   }
   if (stamp && typeof stamp["doc-version"] === "string") {
-    return { docVersion: stamp["doc-version"], baseUrl: stamp.baseUrl ?? "", repoPublic: Boolean(stamp.repoPublic), repoUrl: stamp.repoUrl ?? null, builtAt: stamp.builtAt ?? null, from: STAMP };
+    return { docVersion: stamp["doc-version"], baseUrl: stamp.baseUrl ?? "", repoPublic: Boolean(stamp.repoPublic), repoUrl: stamp.repoUrl ?? null, builtAt: stamp.builtAt ?? null, source: typeof stamp.source === "string" ? stamp.source : null, from: STAMP };
   }
   const twin = twinFrontmatter(path.join(dir, "index.md"));
   if (twin?.["doc-version"]) {
@@ -89,7 +108,7 @@ export function readStamp(dir) {
     } catch {
       builtAt = null;
     }
-    return { docVersion: twin["doc-version"], baseUrl, repoPublic: false, repoUrl: null, builtAt, from: "index.md" };
+    return { docVersion: twin["doc-version"], baseUrl, repoPublic: false, repoUrl: null, builtAt, source: null, from: "index.md" };
   }
   return null;
 }
@@ -113,18 +132,21 @@ export function twinFrontmatter(file) {
 }
 
 /**
- * The state of the site: `{ dir, exists, stamp, head, fresh, problem }`. `problem` is the
+ * The state of the site: `{ dir, exists, stamp, head, source, fresh, problem }`. `problem` is the
  * sentence a tool answers with when the site cannot be used, naming the build command.
  */
 export function inspectSite(dir, repoRoot = REPO_ROOT) {
   const exists = existsSync(path.join(dir, "search", "meta.js"));
   const head = headCommit(repoRoot);
+  const source = sourceVersion(repoRoot, head);
   const stamp = exists ? readStamp(dir) : null;
   let problem = null;
   if (!exists) problem = `The docs site has not been built at ${dir}. Run \`${BUILD_COMMAND}\` from the Omega checkout (about 2 seconds), then call this tool again.`;
   else if (!stamp) problem = `The docs site at ${dir} records no doc-version, so it cannot be matched to this checkout. Rebuild it with \`${BUILD_COMMAND}\`.`;
-  else if (stamp.docVersion !== head) problem = `The docs site at ${dir} was built from ${stamp.docVersion.slice(0, 12)}, but the checkout is at ${head.slice(0, 12)}. Rebuild it with \`${BUILD_COMMAND}\`.`;
-  return { dir, exists, stamp, head, fresh: problem === null, problem };
+  else if (head !== "unknown" && stamp.docVersion !== head) problem = `The docs site at ${dir} was built from ${stamp.docVersion.slice(0, 12)}, but the checkout is at ${head.slice(0, 12)}. Rebuild it with \`${BUILD_COMMAND}\`.`;
+  // No git HEAD (an installed plugin copy, a ZIP or tarball): match the source the build recorded.
+  else if (head === "unknown" && stamp.source !== source) problem = `The docs site at ${dir} was built from ${stamp.source ?? stamp.docVersion.slice(0, 12)}, but this copy (no git checkout) is ${source}. Rebuild it with \`${BUILD_COMMAND}\`.`;
+  return { dir, exists, stamp, head, source, fresh: problem === null, problem };
 }
 
 function isPreviousBuild(dir) {
@@ -193,6 +215,7 @@ export async function buildSite({ dir, repoRoot = REPO_ROOT, baseUrl = "", repoR
     builtAt: new Date().toISOString(),
     baseUrl: baseUrl.replace(/\/+$/, ""),
     repoRef: ref ?? "dev",
+    source: sourceVersion(repoRoot, head),
     repoPublic,
     builder: "scripts/docs/mcp/server.mjs build"
   };

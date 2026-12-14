@@ -5,9 +5,9 @@
     "sdkWithSummary": 33,
     "sdkDeclarationNotFound": 0,
     "sdkEeLabelled": 0,
-    "coreEntryPoints": 81,
-    "coreSubpaths": 80,
-    "coreWithModuleComment": 44,
+    "coreEntryPoints": 82,
+    "coreSubpaths": 81,
+    "coreWithModuleComment": 45,
     "coreImportFailures": 0
   },
   "sdkFacadeDrift": [],
@@ -9689,6 +9689,36 @@
         "withCallBudget",
         "withReplay",
         "withRoutedReplay"
+      ]
+    },
+    {
+      "importPath": "@omega/core/oss-telemetry",
+      "source": "packages/core/src/oss-telemetry.ts",
+      "summary": "Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations.",
+      "summaryKind": "module comment",
+      "valueCount": 21,
+      "values": [
+        "COMMON_ENVELOPE_PROPERTIES",
+        "DEFAULT_POSTHOG_HOST",
+        "DO_NOT_TRACK_ENV",
+        "OMEGA_POSTHOG_HOST_ENV",
+        "OMEGA_POSTHOG_KEY_ENV",
+        "OMEGA_TELEMETRY_ENV",
+        "OSS_TELEMETRY_EVENT_ALLOWLIST",
+        "buildScrubbedExceptionProperties",
+        "computeExceptionFingerprint",
+        "createOssTelemetryClient",
+        "getOrCreateOssInstallId",
+        "isAllowedOssTelemetryEvent",
+        "normalizePostHogHost",
+        "readOssTelemetryStatus",
+        "resolveOmegaTelemetryDir",
+        "resolvePostHogApiKey",
+        "resolvePostHogHost",
+        "sanitizeOssTelemetryProperties",
+        "scrubStackTrace",
+        "scrubTelemetryString",
+        "setOssTelemetryEnabled"
       ]
     }
   ]

@@ -162,6 +162,69 @@ describe("retry slash command", () => {
       detail: "/retry accepts only --json"
     });
   });
+
+  // the completion gate is stored as a user-role row; it is not the user's request.
+  const GATE_TEXT = "[implementation completion gate]\nThe first successful workspace mutation followed 4 completed tool results.";
+
+  it("skips a tagged completion-gate row and numbers the target as /history does", () => {
+    const h = harness([
+      { role: "user", content: "first request" },
+      { role: "assistant", content: "first answer" },
+      { role: "user", content: "add a --strict flag to the parser" },
+      { role: "assistant", content: "editing parser.ts" },
+      { role: "user", content: GATE_TEXT, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "audited; done" }
+    ]);
+
+    h.command.run("/retry --json", h.ctx);
+    expect(jsonLine(h.output(), "retry").retry).toMatchObject({
+      status: "preview",
+      replay: { historyIndex: 3, turn: 2, chars: "add a --strict flag to the parser".length, excerpt: "add a --strict flag to the parser" }
+    });
+
+    h.command.run("/retry", h.ctx);
+    expect(h.ctx.pendingTurnInput).toBe("add a --strict flag to the parser");
+    expect(h.output()).toContain("queued fresh attempt from turn 2");
+    expect(h.output()).not.toContain("implementation completion gate");
+  });
+
+  it("skips an untagged gate row restored from an older transcript", () => {
+    const h = harness([
+      { role: "user", content: "add a --strict flag to the parser" },
+      { role: "assistant", content: "editing parser.ts" },
+      { role: "user", content: GATE_TEXT },
+      { role: "assistant", content: "audited; done" }
+    ]);
+
+    h.command.run("/retry", h.ctx);
+
+    expect(h.ctx.pendingTurnInput).toBe("add a --strict flag to the parser");
+    expect(h.output()).toContain("queued fresh attempt from turn 1");
+  });
+
+  it("skips a row tagged as synthetic even when its header is not a known steering header", () => {
+    const h = harness([
+      { role: "user", content: "summarise the log" },
+      { role: "assistant", content: "summary" },
+      { role: "user", content: "[some future controller note]\nkeep going", metadata: { omegaSyntheticTurn: "steering" } }
+    ]);
+
+    h.command.run("/retry --json", h.ctx);
+
+    expect(jsonLine(h.output(), "retry").retry).toMatchObject({ replay: { historyIndex: 1, turn: 1 } });
+  });
+
+  it("does not replay a lone gate row", () => {
+    const h = harness([
+      { role: "user", content: GATE_TEXT, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "ok" }
+    ]);
+
+    h.command.run("/retry --json", h.ctx);
+
+    expect(h.ctx.pendingTurnInput).toBeUndefined();
+    expect(jsonLine(h.output(), "retry").retry).toMatchObject({ ok: false, reason: "no_user_turn" });
+  });
 });
 
 function workflowReceipt(): ChatWorkflowTurnReceipt {

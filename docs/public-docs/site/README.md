@@ -97,7 +97,7 @@ broken links (1, in 1 file):
 nothing written: fix the links above, or pass --keep-going to preview anyway
 ```
 
-Repository links are checked against the working tree, so build with `--repo-ref` set to the branch, tag or commit that the tree matches. The default is `dev`, the development branch. With `--repo-public` and the default ref, a build from a git checkout pins repository links to the commit it was built from, so an `#L` range keeps pointing at the lines the page shows; the page's edit link uses `dev`, because the host's editor commits to a branch.
+Repository links are checked against the working tree, so build with `--repo-ref` set to the branch, tag or commit that the tree matches. With the default ref, a build from a git checkout (in either mode) pins repository links to the commit it was built from, so an `#L` range keeps pointing at the lines the page shows; outside a git checkout the links use `main`. The page's edit link uses `main`, because the host's editor commits to a branch.
 
 Heading anchors follow GitHub's rules, so an anchor that works on GitHub works on the site:
 
@@ -125,7 +125,7 @@ Other HTML comments are dropped from the page, the same as on GitHub.
 | --- | --- | --- |
 | `--out <dir>` | `.omega/docs-site` | Output directory. Cleared before each build, so the build refuses a directory that contains the repository, overlaps `docs/public-docs/`, is a file, or is non-empty without a previous build's `.nojekyll`. |
 | `--base-url <url>` | none (relative links) | Absolute prefix for page links, for hosting under a sub-path (`/omega`). |
-| `--repo-ref <ref>` | `dev` | Branch, tag or commit that repository links and "View this page's source" point at. In mode B with the default, the built commit (edit links use `dev`). |
+| `--repo-ref <ref>` | the built commit, else `main` | Branch, tag or commit that repository links and "View this page's source" point at. With the default, a build from a git checkout uses the built commit and any other build uses `main`; edit links use `main`. |
 | `--repo-url <url>` | `https://github.com/future-agi/omega` | Repository host, for a fork. |
 | `--keep-going` | off | Write the site even when links are broken, to preview it. A page the renderer refuses (an annotation list with no marker, a malformed directive) is reported and drawn as its source text instead of stopping the build, so every other page and link is still checked. The build still exits 1. |
 | `--repo-root <dir>` | this repository | Build another checkout or a fixture tree. The tests use this. |

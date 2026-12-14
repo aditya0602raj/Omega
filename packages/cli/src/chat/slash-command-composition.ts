@@ -1,3 +1,4 @@
+import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
 import { ownField } from "../own-fields.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -516,6 +517,7 @@ export function createChatSlashComposition(
     input.setLastTraceSink(undefined);
     input.setLastCognitionClass(undefined);
     input.setLastWorkflowReceipt(undefined);
+    if (input.sessionCost.outcomes) Object.assign(input.sessionCost.outcomes, emptyTurnOutcomes());
     input.sessionCost.inputTokens = 0;
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
