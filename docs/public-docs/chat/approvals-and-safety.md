@@ -272,7 +272,7 @@ export async function main({ cwd, env = process.env, args = backendArgs(env.OMEG
 
 `chat()` is the helper from [Drive it from a script](index.md#drive-it-from-a-script). Keyless, a scripted model plays the LLM through `--backend gateway`, so the chat makes real HTTP requests and its tools, gate, sandbox, memory and subagent are the product's own. The output script labels each tool call with what the model asked for:
 
-<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/release-session-output.ts timeout=120 -->
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/release-session-output.ts timeout=120 requires=mount-namespace -->
 ```text
 /mode         auto-edit — file edits auto-approved; delete & shell still ask
 /learn        project memory, gate promote: release notes go under a version heading, newest first
@@ -306,6 +306,8 @@ What the model was sent:
 ```
 
 `auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it, then `/approve git clean` released it. The convention taught in step 2 reached the model in the release turn, the researcher was offered only tools that do not write, and memory kept the convention and the saved fact.
+
+On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first, so both `git` commands are declined there ([The sandbox](sandbox-and-safety.md#the-sandbox)).
 
 With a key, the same session runs on any backend from [Set up and log in](setup-and-login.md). `OMEGA_LIVE_MODEL=<vendor>:<model>` becomes `--backend <vendor> --model <model>`:
 

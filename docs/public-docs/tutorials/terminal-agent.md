@@ -200,7 +200,7 @@ The agent reads the code, runs the test, and proposes a one-line edit. An edit a
 
 **Checkpoint.**
 
-<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/terminal-agent/checkpoint.ts 3 timeout=120 -->
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/terminal-agent/checkpoint.ts 3 timeout=120 requires=mount-namespace -->
 ```text
 > test.mjs fails. Fix src/greet.mjs and run the test.
   file_read src/greet.mjs: read 1 line
@@ -217,7 +217,7 @@ The agent reads the code, runs the test, and proposes a one-line edit. An edit a
 
 Three decisions happened here:
 
-- **`node test.mjs` ran at once.** The chat grades each shell line by what it does, so running the project's test goes ahead, while a line such as `chmod 777` asks first.
+- **`node test.mjs` ran at once.** The chat grades each shell line by what it does, so running the project's test goes ahead, while a line such as `chmod 777` asks first. On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first; `omega doctor sandbox` says why.
 - **The edit was declined.** The Checkpoint runs with nobody at a terminal, so the chat declined the edit for you, as it does whenever no one can answer. Only an explicit allow lets an edit through. The model received the refusal as the tool's result, with an instruction not to reach the same effect another way, and its answer says what it could not do.
 - **`/mode auto-edit` let the fix land.** This mode approves file edits inside the project. Deletes, and shell lines that ask, still ask.
 

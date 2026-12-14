@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { parseMarker } from "./check-doc-outputs.mjs";
+import { formatReport, parseMarker, runChecks } from "./check-doc-outputs.mjs";
+import { chatShellHost, mountNamespaceSkip } from "./lib/chat-shell-host.mjs";
 
 const checkerPath = fileURLToPath(new URL("./check-doc-outputs.mjs", import.meta.url));
 
@@ -321,6 +322,69 @@ test("parseMarker strips trailing cwd=/timeout= in any order and keeps the comma
   assert.match(parseMarker("<!-- output-of: echo a cwd=x cwd=y -->").error, /sets cwd= twice/);
   assert.match(parseMarker("<!-- output-of: echo a --> b -->").error, /contains `-->`/);
   assert.match(parseMarker("<!-- output-of: echo a timeout=0 -->").error, /timeout=0 is not a number of seconds/);
+  assert.deepEqual(parseMarker("<!-- output-of: echo a requires=mount-namespace timeout=5 -->"), {
+    command: "echo a",
+    cwd: null,
+    timeoutSeconds: 5,
+    requires: "mount-namespace"
+  });
+  assert.match(parseMarker("<!-- output-of: echo a requires=docker -->").error, /requires=docker is not a known host requirement/);
+  assert.match(parseMarker("<!-- output-of: echo a requires= -->").error, /requires= is not a known host requirement/);
+});
+
+// OME-1579: output that holds only where chat's shell gets its Linux mount namespace.
+test("requires=mount-namespace: skipped (never run, never rewritten) where chat's shell has no mount namespace", async (t) => {
+  const stale = page("# Host", marked("touch ran.txt; echo printed requires=mount-namespace", "text", ["not what it prints"]));
+  const root = writeTree(t, { "docs/public-docs/host.md": stale, "README.md": page("# Repo", marked("echo readme", "text", ["readme"])) });
+  const unconfined = async () => ({ unconfined: true, reason: "a user and mount namespace could not be made (test)" });
+  const report = await runChecks({ root, host: unconfined });
+  assert.equal(report.ok, true);
+  assert.equal(report.blockCount, 1, "only the README block ran");
+  assert.equal(report.skippedCount, 1);
+  const skipped = report.blocks.find((block) => block.file === "docs/public-docs/host.md");
+  assert.equal(skipped.status, "skipped");
+  assert.equal(skipped.requires, "mount-namespace");
+  assert.match(skipped.skipReason, /no Linux mount namespace \(a user and mount namespace could not be made \(test\)\)/);
+  assert.equal(existsSync(join(root, "ran.txt")), false, "a skipped block's command never runs");
+  const text = formatReport(report);
+  assert.match(text, /1 output-of block\(s\) run, 1 skipped on this host/);
+  assert.match(text, /SKIP {2}docs\/public-docs\/host\.md:3 /);
+  assert.match(text, /OK: all 1 output-of block\(s\) that ran match\. 1 block\(s\) marked requires=mount-namespace were NOT run on this host/);
+  const fixed = await runChecks({ root, host: unconfined, fix: true });
+  assert.equal(fixed.ok, true);
+  assert.equal(readFileSync(join(root, "docs/public-docs/host.md"), "utf8"), stale, "--fix leaves a skipped block alone");
+});
+
+test("requires=mount-namespace: where the namespace holds, or the answer is unknown, the block runs and a mismatch still fails", async (t) => {
+  const root = writeTree(t, { "docs/public-docs/host.md": page("# Host", marked("echo printed requires=mount-namespace", "text", ["not what it prints"])) });
+  for (const answer of [{ unconfined: false }, { unconfined: false, unknown: "the mount namespace probe could not be read (test)" }]) {
+    const report = await runChecks({ root, host: async () => answer });
+    assert.equal(report.ok, false);
+    assert.equal(report.skippedCount, 0);
+    assert.deepEqual(codes(report), ["docs/public-docs/host.md:5 output-mismatch"]);
+  }
+  const confined = await runChecks({ root, host: async () => ({ unconfined: false }), fix: true });
+  assert.equal(confined.ok, true, "--fix rewrites it where it runs");
+  assert.match(readFileSync(join(root, "docs/public-docs/host.md"), "utf8"), /```text\nprinted\n```/);
+});
+
+test("a page without requires= never asks the host probe", async (t) => {
+  const root = writeTree(t, { "README.md": page("# Repo", marked("echo readme", "text", ["readme"])) });
+  const report = await runChecks({ root, host: async () => assert.fail("the probe was asked") });
+  assert.equal(report.ok, true);
+  assert.equal(report.skippedCount, 0);
+});
+
+test("chatShellHost reads the product probe: off Linux, namespace held, namespace refused, probe unreadable", async () => {
+  assert.deepEqual(await chatShellHost({ platform: "darwin", loadProbe: async () => assert.fail("not asked off Linux") }), { unconfined: false });
+  assert.deepEqual(await chatShellHost({ platform: "linux", loadProbe: async () => () => ({ ok: true }) }), { unconfined: false });
+  const refused = await chatShellHost({ platform: "linux", loadProbe: async () => () => ({ ok: false, reason: "no user namespaces" }) });
+  assert.deepEqual(refused, { unconfined: true, reason: "no user namespaces" });
+  assert.match(String(mountNamespaceSkip(refused)), /no Linux mount namespace \(no user namespaces\), so every command asks first/);
+  assert.equal(mountNamespaceSkip({ unconfined: false }), false);
+  const unreadable = await chatShellHost({ platform: "linux", loadProbe: async () => { throw new Error("Cannot find module"); } });
+  assert.equal(unreadable.unconfined, false, "an unknown answer never skips");
+  assert.match(String(unreadable.unknown), /could not be read \(Cannot find module\); run pnpm build/);
 });
 
 test("a command that would open a browser is not run, and a Node process that tries one fails", (t) => {

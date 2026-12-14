@@ -56,6 +56,22 @@ describe("OME-1579 unconfined chat shell", () => {
     expect(describeApprovalFactor("unconfined_shell")).toContain("no filesystem isolation");
   });
 
+  it("offers once or deny only on the card when the shell is unconfined, and session/always where it is confined", async () => {
+    const cards: ChatConfirmRequest[] = [];
+    const confirm = async (request: ChatConfirmRequest) => { cards.push(request); return false; };
+    const addPrefix = (): void => {};
+    await makeChatApproveTool({ confirm }, false, sandboxWithMount({ enforced: false }), true, () => [], undefined, addPrefix, undefined, undefined, trusted)(
+      terminal("chmod", ["777", "perm.txt"])
+    );
+    expect(cards[0]?.grants).toEqual([]);
+    expect(cards[0]?.onApprovalScope).toBeUndefined();
+    await makeChatApproveTool({ confirm }, false, sandboxWithMount({ enforced: true }), true, () => [], undefined, addPrefix, undefined, undefined, trusted)(
+      terminal("chmod", ["777", "perm.txt"])
+    );
+    expect(cards[1]?.grants).toBeUndefined();
+    expect(cards[1]?.onApprovalScope).toBeTypeOf("function");
+  });
+
   it("withholds a session /approve grant when the shell is unconfined", async () => {
     let confirms = 0;
     const approve = makeChatApproveTool(

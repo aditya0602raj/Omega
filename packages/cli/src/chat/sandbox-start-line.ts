@@ -51,8 +51,11 @@ export interface ChatOwnShell {
   readonly mountNamespace: () => SandboxMountNamespaceReport | undefined;
 }
 
-/** The line's clause for chat's own shell where this host gives it no mount namespace. */
-export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesystem isolation";
+/**
+ * The line's clause for chat's own shell where this host gives it no mount namespace. OME-1579: the approval gate then
+ * lets no command run unasked, so the clause says why nothing auto-runs.
+ */
+export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesystem isolation, so every command asks first";
 
 /** The clause for code scripts, said only where the host has no user namespaces (so no bubblewrap) and Docker answers. */
 export const CHAT_CODE_SCRIPTS_DOCKER_CLAUSE = "code scripts run in Docker";
