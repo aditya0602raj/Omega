@@ -24,13 +24,13 @@ The last column says how the integration was tested beyond CI; [By vendor](by-ve
 
 | If you want | Read | Tested example | How it is tested |
 | --- | --- | --- | --- |
-| A model served by its vendor, such as GPT, Claude or Gemini | [Model providers](models/index.md) | `examples/docs/integrations/models/im1/openai.ts` | Key pending (OpenAI); Live, key on Vertex AI |
+| A model served by its vendor, such as GPT, Claude or Gemini | [Model providers](models/index.md) | `examples/docs/integrations/models/im1/openai.ts` | Experimental: unverified (OpenAI, key pending); Live, key on Vertex AI |
 | A model you run yourself, with Ollama, vLLM or LM Studio | [OpenAI-compatible endpoints](models/openai-compatible.md) | `examples/docs/integrations/models/im1/openai-compatible.ts` | Live (Ollama, LiteLLM) |
 | Tools a vendor already ships as an MCP server | [MCP servers](tools/mcp.md) | `examples/docs/integrations/tools/it1/mcp/reference/playwright.ts` | Live (official MCP servers) |
 | An agent that operates a desktop app by screenshots, mouse and keyboard | [Computer use](tools/computer-use.md) | `examples/docs/tutorials/computer-use/02-operate-an-app.ts` | Live (desktop container in Docker, scripted model; Gemini 3.5 Flash on Vertex AI) |
 | Memory that lives in a database file on disk | [SQLite + vector](memory/sqlite-vector.md) | `examples/docs/integrations/memory/m06/sqlite-vector.ts` | Live, in CI |
-| An agent that answers people in a chat app | [Messaging gateway](channels/gateway.md) | `examples/docs/integrations/channels/support-desk.ts` | Live (vendor APIs stood in); Slack, Telegram, WhatsApp key pending |
-| An agent that answers mail sent to a Gmail mailbox | [Gmail](channels/gmail.md) | `examples/docs/integrations/channels/gmail-channel.ts` | Key pending |
+| An agent that answers people in a chat app | [Messaging gateway](channels/gateway.md) | `examples/docs/integrations/channels/support-desk.ts` | Live (vendor APIs stood in); Slack, Telegram, WhatsApp experimental: unverified (key pending) |
+| An agent that answers mail sent to a Gmail mailbox | [Gmail](channels/gmail.md) | `examples/docs/integrations/channels/gmail-channel.ts` | Experimental: unverified (key pending) |
 | An agent people talk to by voice | [Voice](realtime/voice.md) | `examples/docs/integrations/realtime/voice-turn.ts` | CI; live test: `packages/core/src/speech-openai-compatible.docker.test.ts` (speaches) |
 | Callers who speak to an agent in a LiveKit room | [LiveKit voice](realtime/livekit-voice.md) | `examples/docs/integrations/realtime/livekit/livekit-voice.ts` | Live (LiveKit server 1.13 and speaches in Docker; recorded model reply) |
 | To call another team's agent that speaks A2A | [A2A](protocols/a2a.md) | `examples/docs/integrations/ix2/a2a/sdk-interop.ts` | Live (official A2A SDK agents) |

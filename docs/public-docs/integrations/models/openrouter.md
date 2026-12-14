@@ -1,5 +1,5 @@
 # OpenRouter
-<!-- page: type=integration status=ready evidence=ci-replay vendor=openrouter package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=openrouter package=@omega/core import=@omega/core live=live-pass live-checked=2026-10-08 -->
 
 Run agents on any model OpenRouter routes to by writing `openrouter:<provider>/<model>` as the agent's model. Omega reaches OpenRouter through its OpenAI-compatible Chat Completions endpoint, with the built-in `ChatCompletionsCompatibleProvider`.
 

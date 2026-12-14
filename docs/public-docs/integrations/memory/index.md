@@ -58,7 +58,7 @@ The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's
 
 ## Compare the stores
 
-What each store is good for, where it runs, and how it was tested. "Live" means the conformance kit ran against the real server or package, and each page names its test and the command to run it. "Emulator" means the vendor's own local image. "Key pending" means only an in-process fake has run, and the page's key-gated live test has not run against the real service.
+What each store is good for, where it runs, and how it was tested. "Live" means the conformance kit ran against the real server or package, and each page names its test and the command to run it. "Emulator" means the vendor's own local image. "Live, key" means a run against the managed service with a key. "Experimental: unverified" means only an in-process emulator has run, and the page's key-gated live test has not run against the real service; each such page carries the label with the date its status is as of.
 
 | Store | Good for | Runs | How it was tested |
 | --- | --- | --- | --- |
@@ -79,16 +79,16 @@ What each store is good for, where it runs, and how it was tested. "Live" means 
 | [Memgraph](memgraph.md) | An in-memory graph database you already run | Self-hosted | Live, Docker |
 | [Kuzu](kuzu.md) | A Kuzu API server you already run (archived upstream) | Self-hosted | Live, Docker |
 | [Kuzu Local](kuzu-local.md) | An embedded graph database (archived upstream) | Embedded | Live, with the native package |
-| [Pinecone](pinecone.md) | Vectors already in Pinecone; ANN | Managed | Emulator (Pinecone Local); the managed service passed a live round trip and a verified erasure, not the kit |
-| [Turbopuffer](turbopuffer.md) | Cheap storage at rest; ANN | Managed | Key pending |
-| [Upstash Vector](upstash-vector.md) | Serverless and edge functions | Managed | Key pending |
-| [S3 Vectors](s3-vectors.md) | Large, rarely searched corpora on AWS | Managed (AWS) | Key pending |
-| [Azure AI Search](azure-ai-search.md) | Teams on Azure | Managed (Azure) | Key pending |
-| [Databricks Vector Search](databricks-vector-search.md) | Teams on Databricks and Unity Catalog | Managed | Key pending |
-| [Vertex AI Vector Search](vertex-vector-search.md) | Teams on Google Cloud | Managed (Google Cloud) | Key pending |
-| [Mochow](mochow.md) | Teams on Baidu AI Cloud | Managed (Baidu) | Key pending |
-| [Neptune](neptune.md) | A Neptune Database cluster you already run | Managed (AWS) | Key pending |
-| [Neptune Analytics](neptune-analytics.md) | A Neptune Analytics graph; graph and vectors in one service | Managed (AWS) | Key pending |
+| [Pinecone](pinecone.md) | Vectors already in Pinecone; ANN | Managed | Live, key (a round trip and a verified erasure, not the kit); the kit on the emulator (Pinecone Local) |
+| [Turbopuffer](turbopuffer.md) | Cheap storage at rest; ANN | Managed | Experimental: unverified (emulator in CI; key pending) |
+| [Upstash Vector](upstash-vector.md) | Serverless and edge functions | Managed | Experimental: unverified (emulator in CI; key pending) |
+| [S3 Vectors](s3-vectors.md) | Large, rarely searched corpora on AWS | Managed (AWS) | Experimental: unverified (emulator in CI; key pending) |
+| [Azure AI Search](azure-ai-search.md) | Teams on Azure | Managed (Azure) | Experimental: unverified (emulator in CI; key pending) |
+| [Databricks Vector Search](databricks-vector-search.md) | Teams on Databricks and Unity Catalog | Managed | Experimental: unverified (emulator in CI; key pending) |
+| [Vertex AI Vector Search](vertex-vector-search.md) | Teams on Google Cloud | Managed (Google Cloud) | Experimental: unverified (emulator in CI; key pending) |
+| [Mochow](mochow.md) | Teams on Baidu AI Cloud | Managed (Baidu) | Experimental: unverified (emulator in CI; key pending) |
+| [Neptune](neptune.md) | A Neptune Database cluster you already run | Managed (AWS) | Experimental: unverified (emulator in CI; key pending) |
+| [Neptune Analytics](neptune-analytics.md) | A Neptune Analytics graph; graph and vectors in one service | Managed (AWS) | Experimental: unverified (emulator in CI; key pending) |
 
 CI runs the kit for SQLite + vector and against the in-process fakes of the ten managed stores, so a change that breaks one of those drivers fails CI. CI starts none of the other servers and installs none of the native packages, so for those 19 stores the kit runs only by hand.
 
@@ -120,7 +120,7 @@ Start from what you already run. In the default exact mode a store that passes t
 
 When a store is the wrong pick:
 
-- **A managed store you must rely on today, with a key pending**: its live path has not run against the real service. Prefer a store marked live, or run its key-gated test first.
+- **A managed store you must rely on today, labelled experimental**: its live path has not run against the real service. Prefer a store marked live, or run its key-gated test first.
 - **Several writers on a store whose order the process assigns**: two processes can give two records the same position. Use pgvector, MySQL or SQLite + vector.
 - **A large corpus on an exact-only store**: each search reads every admitted vector. Use a store with ANN mode (the ANN column of the [Feature matrix](#feature-matrix)).
 - **A new project on Kuzu or Kuzu Local**: the Kuzu project is archived upstream. Use [Neo4j](neo4j.md), [Memgraph](memgraph.md) or [SQLite + vector](sqlite-vector.md).

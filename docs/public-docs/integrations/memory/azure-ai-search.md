@@ -1,5 +1,5 @@
 # Azure AI Search
-<!-- page: type=integration status=ready evidence=fake-live vendor=microsoft package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=microsoft package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in an Azure AI Search service with `AzureAISearchMemoryStore`: records and their vectors are documents in two indexes the store creates. It calls the service's REST API with `fetch`, so there is no Azure SDK to install.
 
@@ -26,6 +26,7 @@ Keep agent memory in an Azure AI Search service with `AzureAISearchMemoryStore`:
 | Tenants on one service | yes | `indexPrefix` gives each its own pair of indexes |
 | ANN retrieval mode | no | Exact retrieval only; the service's vector fields are not used |
 | Blocks, links and the operation log | no | Records and vectors only |
+| Verified against the live service | no | Experimental: not yet verified against the live service (status as of 2026-12-14). CI runs the examples against an in-process emulator of Azure AI Search |
 
 - **Import:** `import { AzureAISearchMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** an Azure AI Search service, its endpoint and an admin API key. A query key can search but cannot create indexes or write.

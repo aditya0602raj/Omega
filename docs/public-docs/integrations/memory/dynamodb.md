@@ -1,5 +1,5 @@
 # DynamoDB
-<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep conversations and workflow runs in one DynamoDB table with `DynamoDbThreadStore` and `DynamoDbWorkflowRunStore`. They are the DynamoDB counterparts of `RedisThreadStore` and `RedisWorkflowRunStore`, and take a small client you adapt from the AWS SDK, so Omega adds no AWS dependency.
 
@@ -28,7 +28,7 @@ Keep conversations and workflow runs in one DynamoDB table with `DynamoDbThreadS
 
 - **Import:** `import { DynamoDbThreadStore, DynamoDbWorkflowRunStore } from "@omega/core"`.
 - **Needs:** a table with partition key `pk` and sort key `sk`, both strings.
-- **Tested:** the examples on this page run in CI against a stand-in table that answers the six commands. CI does not call AWS, and no run against DynamoDB is recorded.
+- **Tested:** Experimental: not yet verified against the live service (status as of 2026-12-14). The examples on this page run in CI against a stand-in table that answers the six commands. CI does not call AWS, and no run against DynamoDB is recorded.
 
 ## Set up
 

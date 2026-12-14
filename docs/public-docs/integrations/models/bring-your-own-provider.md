@@ -1,5 +1,5 @@
 # Bring your own provider
-<!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/model-provider-adapter import=@omega/model-provider-adapter -->
+<!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/model-provider-adapter import=@omega/model-provider-adapter live=live-pass live-checked=2026-10-06 -->
 
 > **Experimental package surface:** `@omega/model-provider-adapter`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 

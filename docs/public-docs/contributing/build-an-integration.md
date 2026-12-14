@@ -256,6 +256,7 @@ An integration page lives under `docs/public-docs/integrations/<area>/<name>.md`
 | `package`, `import` | The package and import-path chips under the title |
 | `requires=hosted` | The "Needs a hosted server" pill, for a name that needs an Omega server this repository does not ship |
 | `applies-to` | Chips for the surfaces it covers: `sdk`, `cli`, `gateway` |
+| `live`, `live-checked` | The live status. `live-pass`, `live-fail` or `live-blocked` with the run's date; `experimental-unverified` with the date of the label the page shows, `Experimental: not yet verified against the live service (status as of YYYY-MM-DD)`; `no-service` for `vendor=omega`. Required on a ready page under `models`, `memory`, `observability` and `channels`: `scripts/docs/evidence/live-status.mjs` fails a page without it, and an index table that says otherwise |
 
 The sections, in order: `## At a glance`, `## Set up`, `## Minimal example`, `## Options`, `## Limits` (one `[!WARNING]` callout titled **Limits.**) and `## Related`. The budget is 1,200 words of prose, not counting tables and the Options section. A page whose options run past 4,000 words moves them to `<name>-options.md`.
 
@@ -268,7 +269,7 @@ Add the page to its tab in `docs/public-docs/site/nav/integrations.mjs` if no gl
 
 <details><summary>Source</summary>
 
-The metadata keys: `scripts/docs/gates/_page.mjs:57-73`. The integration sections, budget and badge rule: `scripts/docs/gates/page-meta.mjs:42-65`, `scripts/docs/gates/page-meta.mjs:133-142`.
+The metadata keys: `scripts/docs/gates/_page.mjs:65-84`. The integration sections, budget and badge rule: `scripts/docs/gates/page-meta.mjs:42-65`, `scripts/docs/gates/page-meta.mjs:133-142`.
 
 </details>
 

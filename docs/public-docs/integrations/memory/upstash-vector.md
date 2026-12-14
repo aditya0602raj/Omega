@@ -1,5 +1,5 @@
 # Upstash Vector
-<!-- page: type=integration status=ready evidence=fake-live vendor=upstash package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=upstash package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in an Upstash Vector index with `UpstashVectorMemoryStore`: each record and its exact vector live in vector metadata, and Omega ranks them in your process. The store speaks Upstash's REST API over `fetch`, so there is no SDK to install.
 
@@ -29,7 +29,7 @@ Keep agent memory in an Upstash Vector index with `UpstashVectorMemoryStore`: ea
 
 - **Import:** `import { UpstashVectorMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a dense Upstash Vector index, its REST URL and its REST token. The store reads no environment variables; the example reads `UPSTASH_VECTOR_REST_URL` and `UPSTASH_VECTOR_REST_TOKEN`, the names the Upstash console shows.
-- **Tested:** the examples on this page run in CI against an in-process emulator of the Upstash Vector REST API. CI does not call Upstash.
+- **Tested:** Experimental: not yet verified against the live service (status as of 2026-12-14). The examples on this page run in CI against an in-process emulator of the Upstash Vector REST API. CI does not call Upstash.
 - **Reference:** [Memory stores](../../memory/stores.md) documents the `MemoryStore` methods every backend shares.
 
 ## Set up

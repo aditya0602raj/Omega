@@ -1,5 +1,5 @@
 # Memgraph
-<!-- page: type=integration status=ready evidence=daemon vendor=memgraph package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=memgraph package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a Memgraph database with `MemgraphMemoryStore`: each record is a node that holds its exact JSON, and each stored vector is a node linked to its record. The store speaks Bolt 4.4 through a client that ships in `@omega/memory`, so there is no driver package to install.
 

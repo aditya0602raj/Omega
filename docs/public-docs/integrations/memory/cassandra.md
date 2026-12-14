@@ -1,5 +1,5 @@
 # Cassandra
-<!-- page: type=integration status=ready evidence=daemon vendor=cassandra package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=cassandra package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and vectors are rows of three tables in one keyspace, stored as exact JSON text. Its client speaks the CQL native protocol itself, so no Cassandra driver package is needed.
 

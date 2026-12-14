@@ -1,5 +1,5 @@
 # Test a channel bot end to end
-<!-- page: type=recipe status=ready -->
+<!-- page: type=recipe status=ready live=experimental-unverified live-checked=2026-12-14 -->
 
 Demonstrates: [Slack](slack.md) · [Telegram](telegram.md) · [WhatsApp](whatsapp.md) · [Signed webhooks](signed-webhooks.md)
 
@@ -369,7 +369,7 @@ WHATSAPP_ACCESS_TOKEN=EAA... WHATSAPP_PHONE_NUMBER_ID=1098... WHATSAPP_TEST_RECI
 - WhatsApp sends one text. Outside a 24-hour customer window the Cloud API refuses free text (error 131047), and the test fails with that error.
 
 > [!NOTE]
-> The live smoke tests have not been run against Slack, Telegram or WhatsApp for this release: no platform tokens were available. Their logic was checked by pointing them at the local stand-in.
+> **Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The live smoke tests have not been run against Slack, Telegram or WhatsApp: no platform tokens were available. Their logic was checked by pointing them at the local stand-in.
 
 ## Next steps
 

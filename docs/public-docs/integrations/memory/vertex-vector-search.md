@@ -1,5 +1,5 @@
 # Vertex AI Vector Search
-<!-- page: type=integration status=ready evidence=fake-live vendor=google package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=google package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in a deployed Vertex AI Vector Search index with `VertexVectorSearchMemoryStore`: records and their vectors are datapoints, and an optional ANN mode uses the index's nearest-neighbour search to pick candidates. The store signs in with a service-account key and calls the API with `fetch`, so there is no Google Cloud SDK to install.
 
@@ -25,6 +25,7 @@ Keep agent memory in a deployed Vertex AI Vector Search index with `VertexVector
 | Graph and BM25 legs | yes | Computed in your process from the loaded records |
 | Stores sharing one index | yes | `datapointPrefix`, enforced with restricts on every datapoint |
 | Blocks, links and the operation log | no | Records and vectors only |
+| Verified against the live service | no | Experimental: not yet verified against the live service (status as of 2026-12-14). CI runs the examples against an in-process emulator of Vertex AI Vector Search |
 
 - **Import:** `import { VertexVectorSearchMemoryStore } from "@omega/core"`. It lives in `@omega/core`, beside the Vertex AI sign-in it shares.
 - **Needs:** a Vector Search index deployed to an index endpoint, their resource names, the endpoint's public domain, and a service account allowed to read and write datapoints.

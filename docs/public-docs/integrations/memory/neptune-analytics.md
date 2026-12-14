@@ -1,5 +1,5 @@
 # Neptune Analytics
-<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in an Amazon Neptune Analytics graph with `NeptuneAnalyticsMemoryStore`: records and their vectors are nodes, and an optional ANN mode uses the graph's own vector index to pick candidates. The store signs each request with AWS Signature Version 4 itself and calls the graph's query API with `fetch`, so there is no AWS SDK to install.
 
@@ -25,6 +25,7 @@ Keep agent memory in an Amazon Neptune Analytics graph with `NeptuneAnalyticsMem
 | Graph and BM25 legs | yes | Computed in your process from the loaded records, not by openCypher traversal |
 | Tenants on one graph | yes | `partition`, sent as a query parameter |
 | Blocks, links and the operation log | no | Records and vectors only |
+| Verified against the live service | no | Experimental: not yet verified against the live service (status as of 2026-12-14). CI runs the examples against an in-process emulator of Neptune Analytics |
 
 - **Import:** `import { NeptuneAnalyticsMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a Neptune Analytics graph, its graph id, its region, and AWS credentials allowed to run queries on it. ANN mode also needs the graph's vector index dimension.

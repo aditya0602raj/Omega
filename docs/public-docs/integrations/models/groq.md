@@ -1,5 +1,5 @@
 # Groq
-<!-- page: type=integration status=ready evidence=ci-replay vendor=groq package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=groq package=@omega/core import=@omega/core live=live-pass live-checked=2026-10-10 -->
 
 Run agents on models that Groq hosts by writing `groq:<model>` as the agent's model. Omega reaches Groq through its OpenAI-compatible Chat Completions endpoint, with the built-in `ChatCompletionsCompatibleProvider`.
 

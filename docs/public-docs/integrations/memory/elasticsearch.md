@@ -1,5 +1,5 @@
 # Elasticsearch
-<!-- page: type=integration status=ready evidence=daemon vendor=elastic package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=elastic package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in Elasticsearch with `ElasticMemoryStore`: records and vectors are documents in two indices, stored as exact JSON text. It talks to the REST API with `fetch`, needs no Elasticsearch client package, and adds an optional ANN mode for large corpora.
 

@@ -1,5 +1,5 @@
 # PostgreSQL + pgvector
-<!-- page: type=integration status=ready evidence=daemon vendor=postgresql package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=postgresql package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in PostgreSQL with `PgVectorMemoryStore`: records and their exact vectors live in two tables, so a restarted process re-embeds nothing. The default exact mode returns what the in-memory store returns, byte for byte; pgvector serves an optional ANN index.
 

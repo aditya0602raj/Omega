@@ -1,5 +1,5 @@
 # Langfuse
-<!-- page: type=integration status=ready evidence=daemon vendor=langfuse package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=daemon vendor=langfuse package=@omega/core import=@omega/core applies-to=sdk,cli live=live-pass live-checked=2026-10-06 -->
 
 Send every Omega run to Langfuse as a trace by setting two environment variables. Langfuse's OpenTelemetry endpoint accepts OTLP over HTTP with a JSON body, which is what Omega's OTLP exporter sends, so no collector and no Langfuse SDK sit in between.
 

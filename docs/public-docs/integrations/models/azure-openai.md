@@ -1,5 +1,5 @@
 # Azure OpenAI
-<!-- page: type=integration status=ready evidence=ci-replay vendor=azure package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=azure package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on a model you deployed in Azure OpenAI or Azure AI Foundry by writing `azure:<deployment>` as the agent's model. Omega calls your deployment's Chat Completions URL with Azure's `api-key` header or a Microsoft Entra ID token. `createAzureOpenAIEmbedder` gives memory stores embeddings from an embedding deployment.
 
@@ -125,7 +125,7 @@ if (process.argv[1] === import.meta.filename) await main();
 > [!NOTE]
 > Tested in CI against fixture Azure OpenAI responses; CI does not call Azure.
 
-Run against fixture replies in Azure's wire format, not captured from a live call, the example sends these two requests. The key header shows the variable its value comes from:
+Run against fixture replies in Azure's wire format, the example sends these two requests. The key header shows the variable its value comes from:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/models/im2/azure-openai-output.ts -->
 ```text
@@ -155,7 +155,7 @@ node --import tsx examples/docs/integrations/models/im2/azure-openai.ts
 
 `examples/docs/integrations/models/live/azure-openai.live.test.ts` runs an agent that must call an `add` tool, then answer in a schema. It needs `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` and `AZURE_OPENAI_DEPLOYMENT`, and is skipped as `KEY-PENDING` without them. A `401` is the key; a 404 saying DeploymentNotFound is the deployment.
 
-**Status:** key pending.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14).
 
 > [!CAUTION]
 > This command calls your deployment twice, and Azure bills the calls.

@@ -174,21 +174,34 @@ export async function resolveVendors(root, core) {
     expectedUrl: `${entry.baseUrl.replace(/\/+$/, "")}/chat/completions`,
     needs: [entry.urlEnv]
   }));
-  return { checkedOn: data.checkedOn, vendors: [...hosted, ...local] };
+  return { checkedOn: data.checkedOn, liveStatusAsOf: data.liveStatusAsOf, vendors: [...hosted, ...local] };
 }
 
 const code = (value) => `\`${value}\``;
 const wireName = (vendor) => (vendor.protocol === "anthropic" ? "Anthropic Messages (`AnthropicMessagesProvider`)" : "Chat Completions (`ChatCompletionsCompatibleProvider`)");
 
-function statusLine(vendor, recorded) {
-  if (recorded?.[vendor.slug]) return `**Status:** ${recorded[vendor.slug].text}`;
-  if (vendor.kind === "local") {
-    return `**Status:** keyless only. The test below runs the snippet against a fake OpenAI-compatible server and checks the request. No ${vendor.name} server was started when this was written.`;
-  }
-  return `**Status:** key pending. The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a tool call and an error. No call has reached ${vendor.name}.`;
+/**
+ * The page's `live=` metadata (scripts/docs/evidence/live-status.mjs): a recorded run is `live-pass` on
+ * its `checkedAt` date; a vendor with no recorded run is `experimental-unverified` as of the data file's
+ * `liveStatusAsOf`.
+ */
+function liveMeta(vendor, recorded, asOf) {
+  const run = recorded?.[vendor.slug];
+  return run ? `live=live-pass live-checked=${run.checkedAt}` : `live=experimental-unverified live-checked=${asOf}`;
 }
 
-function hostedPage(vendor, checkedOn, recorded, root) {
+/** The label a page with no recorded run shows (the words live-status.mjs looks for). */
+const experimental = (asOf) => `Experimental: not yet verified against the live service (status as of ${asOf})`;
+
+function statusLine(vendor, recorded, asOf) {
+  if (recorded?.[vendor.slug]) return `**Status:** ${recorded[vendor.slug].text}`;
+  if (vendor.kind === "local") {
+    return `**Status:** ${experimental(asOf)}. The test below runs the snippet against a fake OpenAI-compatible server and checks the request. No ${vendor.name} server was started when this was written.`;
+  }
+  return `**Status:** ${experimental(asOf)}. The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a tool call and an error. No call has reached ${vendor.name}.`;
+}
+
+function hostedPage(vendor, checkedOn, recorded, root, asOf) {
   const customizationPath = `examples/docs/integrations/models/im2/${vendor.slug}-custom.ts`;
   const customizationSource = vendor.protocol === "anthropic" ? read(root, customizationPath).trimEnd() : undefined;
   const customization = customizationSource === undefined
@@ -214,7 +227,7 @@ Pass the returned provider in \`providers\`. \`defaultHeaders\` adds headers; \`
   ].map(([what, [state, note]]) => `| ${what} | ${STATE[state]} | ${tableCell(note)} |`);
   const envBlock = vendor.needs.map((name) => (name.includes(" or ") ? `${name.split(" or ")[0]}` : name)).map((name) => `export ${name}="<your ${vendor.name} ${/KEY|TOKEN|PAT/.test(name) ? "key" : "value"}>"`);
   return `# ${vendor.name}
-<!-- page: type=integration status=ready evidence=ci-replay vendor=${vendor.slug} package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=${vendor.slug} package=@omega/core import=@omega/core ${liveMeta(vendor, recorded, asOf)} -->
 ${BANNER}
 
 Run agents on ${vendor.name} models by writing \`${vendor.id}:<model>\` as the agent's model. Omega reaches ${vendor.name} through ${vendor.protocol === "anthropic" ? "its Anthropic-compatible Messages endpoint" : "its OpenAI-compatible Chat Completions endpoint"}, with no ${vendor.name} package to install.
@@ -316,7 +329,7 @@ node --import tsx ${LIVE_DIR}/${vendor.slug}.ts
 
 \`${LIVE_DIR}/${vendor.slug}.live.test.ts\` runs the same agent through \`liveModelMatrix\`. It needs ${vendor.needs.map((name) => code(name)).join(" and ")} and \`OMEGA_LIVE_MATRIX=1\`, and is skipped by name without them.
 
-${statusLine(vendor, recorded)}
+${statusLine(vendor, recorded, asOf)}
 
 > [!CAUTION]
 > This command calls ${vendor.name}, and ${vendor.name} bills the calls.
@@ -362,7 +375,7 @@ ${customization}
 
 <details><summary>Source</summary>
 
-${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3890-3898\`, \`packages/core/src/models.ts:4395-4415\`, \`packages/core/src/models.ts:4457\`, \`packages/core/src/models.ts:6775-6796\`, \`packages/core/src/models.ts:6978-7026\`, \`packages/core/src/models.ts:9751-9756\`, \`packages/core/src/models.ts:9881-9903\`. Responses-only option refusal: \`packages/core/src/models.ts:6886-6906\`, \`packages/core/src/models.ts:6920-6922\`, \`packages/core/src/models.ts:6975-6977\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6775-6796\`, \`packages/core/src/models.ts:6978-7026\`, \`packages/core/src/models.ts:9757-9761\`, \`packages/core/src/models.ts:9881-9903\`. Responses-only option refusal: \`packages/core/src/models.ts:6886-6906\`, \`packages/core/src/models.ts:6920-6922\`, \`packages/core/src/models.ts:6975-6977\`.`}
+${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3890-3898\`, \`packages/core/src/models.ts:4395-4415\`, \`packages/core/src/models.ts:4457\`, \`packages/core/src/models.ts:6775-6796\`, \`packages/core/src/models.ts:6978-7026\`, \`packages/core/src/models.ts:9756-9761\`, \`packages/core/src/models.ts:9886-9908\`. Responses-only option refusal: \`packages/core/src/models.ts:6886-6906\`, \`packages/core/src/models.ts:6920-6922\`, \`packages/core/src/models.ts:6975-6977\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6775-6796\`, \`packages/core/src/models.ts:6978-7026\`, \`packages/core/src/models.ts:9762-9766\`, \`packages/core/src/models.ts:9886-9908\`. Responses-only option refusal: \`packages/core/src/models.ts:6886-6906\`, \`packages/core/src/models.ts:6920-6922\`, \`packages/core/src/models.ts:6975-6977\`.`}
 
 </details>
 
@@ -386,9 +399,9 @@ ${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Ant
 `;
 }
 
-function localPage(vendor, checkedOn, recorded) {
+function localPage(vendor, checkedOn, recorded, asOf) {
   return `# ${vendor.name}
-<!-- page: type=integration status=ready evidence=ci-replay vendor=${vendor.slug} package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=${vendor.slug} package=@omega/core import=@omega/core ${liveMeta(vendor, recorded, asOf)} -->
 ${BANNER}
 
 Run agents on models served by ${vendor.name}, ${vendor.what}. It speaks an OpenAI-compatible Chat Completions API, so Omega reaches it with \`chatCompletionsModel\`: no ${vendor.name} package, no key.
@@ -468,7 +481,7 @@ node --import tsx ${LIVE_DIR}/${vendor.slug}.ts
 
 \`${LIVE_DIR}/${vendor.slug}.live.test.ts\` runs the same agent through \`liveModelMatrix\`. It runs when a server answers at the URL and has the model, and is skipped by name otherwise.
 
-${statusLine(vendor, recorded)}
+${statusLine(vendor, recorded, asOf)}
 
 Not run by CI:
 
@@ -503,7 +516,10 @@ ${vendor.urlEnv}=${vendor.baseUrl} node --import tsx --test ${LIVE_DIR}/${vendor
 function directoryRegion(vendors, recorded) {
   const hosted = vendors.filter((vendor) => vendor.kind === "hosted");
   const local = vendors.filter((vendor) => vendor.kind === "local");
-  const status = (vendor) => (recorded?.[vendor.slug] ? recorded[vendor.slug].short : vendor.kind === "local" ? "Keyless only" : "Key pending");
+  const status = (vendor) =>
+    recorded?.[vendor.slug]
+      ? `${recorded[vendor.slug].short} (${recorded[vendor.slug].checkedAt})`
+      : `Experimental: unverified (${vendor.kind === "local" ? "keyless only" : "key pending"})`;
   const unverified = (vendor) => Object.values(vendor.checks).filter(([state]) => state !== "verified").length;
   return [
     "| Provider | Model string | Key variable | Tool calling | Docs checked | Status |",
@@ -559,12 +575,17 @@ function keepFieldsRegions(page, current) {
 /** Every output as `{ path, content }`. */
 export async function generate(root = REPO_ROOT, core = undefined) {
   const api = core ?? (await import("@omega/core"));
-  const { checkedOn, vendors } = await resolveVendors(root, api);
+  const { checkedOn, liveStatusAsOf, vendors } = await resolveVendors(root, api);
   let recorded;
   try {
     recorded = JSON.parse(read(root, "scripts/docs/generators/model-vendor-runs.json"));
   } catch {
     recorded = {};
+  }
+  const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!isDate(liveStatusAsOf)) throw new Error(`${DATA} needs liveStatusAsOf (YYYY-MM-DD): the date the experimental label of a vendor with no recorded run is as of`);
+  for (const [slug, run] of Object.entries(recorded)) {
+    if (!slug.startsWith("_") && !isDate(run.checkedAt)) throw new Error(`model-vendor-runs.json: ${slug} needs checkedAt (YYYY-MM-DD), the date of its recorded run`);
   }
   const outputs = [];
   for (const vendor of vendors) {
@@ -575,7 +596,7 @@ export async function generate(root = REPO_ROOT, core = undefined) {
     outputs.push({ path: `${LIVE_DIR}/${vendor.slug}.ts`, content: snippet });
     outputs.push({ path: `${LIVE_DIR}/${vendor.slug}.live.test.ts`, content: liveTestFor(vendor) });
     const page = `${PAGES_DIR}/${vendor.slug}.md`;
-    const content = vendor.kind === "local" ? localPage(vendor, checkedOn, recorded) : hostedPage(vendor, checkedOn, recorded, root);
+    const content = vendor.kind === "local" ? localPage(vendor, checkedOn, recorded, liveStatusAsOf) : hostedPage(vendor, checkedOn, recorded, root, liveStatusAsOf);
     outputs.push({ path: page, content: keepFieldsRegions(content, existsSync(path.join(root, page)) ? read(root, page) : undefined) });
   }
   const facts = vendors.map((vendor) => ({
