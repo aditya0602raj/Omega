@@ -6,7 +6,7 @@ import { createHttpWebFetchPort, createMemoryEventLog } from "@omega/core";
 import { main as step1 } from "./01-researcher.ts";
 import { main as step2, PARTS } from "./02-fan-out.ts";
 import { claimTool, main as step3, SCOPE, verifiedClaims, verifyClaims } from "./03-verified-claims.ts";
-import { main as step4, replyOf, reviewClaims } from "./04-review.ts";
+import { main as step4, replyOf, reviewClaims, searchProblem } from "./04-review.ts";
 import {
   ANSWER_1,
   BRIEF,
@@ -231,6 +231,30 @@ test("step 4: with no verified claim, the writer is never asked, and the assista
   assert.equal(result.brief, undefined);
   assert.equal(result.society, undefined, "no society runs on nothing");
   assert.equal(requests.length, 8, "the researchers' calls only: no reviewer, no writer");
+});
+
+test("step 4: when every keyless search is refused, the assistant says why there is no brief", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  // No search key, so web_search falls back to DuckDuckGo, which answers 202 (its anti-bot reply).
+  // The researchers search, find nothing, and record no claim.
+  const nothingFound = (view: Parameters<typeof modelTurn>[0]) =>
+    view.toolResults.length === 0 ? modelTurn(view) : { text: "The searches returned nothing to cite." };
+  const { result, searches } = await withRecordedWeb(() => step4(MODEL, { env: {}, pages: recordedPages() }), nothingFound);
+  const printed = lines(log) as string[];
+  assert.deepEqual(printed.slice(0, 2), ["claims: 0 verified, 0 rejected", "brief: none, because no claim was verified"]);
+  assert.equal(printed.length, 3);
+  assert.match(printed[2]!, /^search: every web search failed: web_search failed: DuckDuckGo search failed \(Instant Answer HTTP 202, HTML HTTP 202/);
+  assert.equal(result.brief, undefined);
+  assert.ok(searches.length > 0 && searches.every((s) => s.key === null), "only keyless searches ran");
+});
+
+test("step 4: searchProblem names the cause only when no search found a page", () => {
+  assert.equal(searchProblem([]), "web search never ran");
+  assert.equal(searchProblem([{ ok: true, resultCount: 2 }, { ok: false, error: "boom" }]), undefined);
+  assert.equal(searchProblem([{ ok: true, resultCount: 0 }, { ok: false, error: "web_search failed: HTTP 202" }]),
+    "every web search failed: web_search failed: HTTP 202");
+  assert.equal(searchProblem([{ ok: true, resultCount: 0 }]),
+    "every web search returned no results; set BRAVE_API_KEY to use a search API");
 });
 
 test("step 4: reviewClaims makes one model call per member with maxPeerRounds: 0", async () => {

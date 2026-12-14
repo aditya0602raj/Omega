@@ -640,6 +640,8 @@ The key file names the project unless `GOOGLE_CLOUD_PROJECT` is set. [Use Vertex
 
 A real model writes its own summaries, so the sentiments, topics and digest differ from the recorded ones. Which items it marks urgent may differ too.
 
+The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal` on stderr, once. The batch workflow has tool steps, and this tutorial gives it no tool journal, so a tool step that a failure cut off runs again when `05-recover.ts` resumes the batch. The escalation tools are stand-ins that call nothing, so a repeat is harmless here and the warning is expected. [Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step) explains it and how to set up a tool journal.
+
 - `04-escalate.ts` decides each escalation with `onCall`, which pages only for a summary whose topics include `data loss`.
 - `05-recover.ts` has nothing to recover unless the vendor fails: it prints `no item failed`, and the resume only carries the escalations forward. It writes its checkpoint to `.omega/feedback/checkpoint.json`.
 - A run that fails, on a missing key or a model id the vendor does not serve, stops the step with the run's own error: `expectStatus` throws it.

@@ -553,6 +553,8 @@ The lines have the shape of step 4's [Checkpoint](#4-start-a-release-every-night
 
 A real model writes its own notes, so the first line of the draft differs from run to run. `changes.json` lists what merged since the last nightly; without it the writer gets an empty list. Delete `.omega/releases` to start again.
 
+`tick` also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal` on stderr, once. The release workflow has tool steps, and this tutorial gives it no tool journal, so a tool step that a crash cut off runs again when `recover` resumes the run. That is why `publish_package` checks `effects.jsonl` before it publishes (step 1, note 2). The warning is expected here. [Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step) explains it and how to set up a tool journal.
+
 ## Challenges
 
 1. Security must also sign off, after the release manager and before anything ships. Either one can stop the release.
