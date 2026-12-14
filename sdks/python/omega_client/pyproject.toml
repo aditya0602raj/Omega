@@ -30,9 +30,9 @@ classifiers = [
 langgraph = ["langgraph==1.2.22"]
 
 [project.urls]
-Homepage = "https://futureagi.com"
+Homepage = "https://docs.futureagi.com/docs/omega/"
 Repository = "https://github.com/future-agi/omega"
-Documentation = "https://github.com/future-agi/omega/tree/main/sdks/python/omega_client"
+Documentation = "https://docs.futureagi.com/docs/omega/"
 
 [tool.setuptools.package-data]
 omega_client = ["py.typed", "_connector_catalog_data.json.gz"]

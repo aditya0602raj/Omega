@@ -10,8 +10,8 @@ test("every statement goes through the injected client", async (t) => {
   const server = await startBoltStandIn(graph);
   t.after(() => server.close());
   const counts = await main(server.port);
-  assert.deepEqual(counts, { CREATE: 2, MATCH: 2, MERGE: 1 });
-  assert.equal(graph.ran.length, 5);
+  assert.deepEqual(counts, { CREATE: 3, MATCH: 2, MERGE: 1 });
+  assert.equal(graph.ran.length, 6);
   assert.equal(server.hellos.length, 1, "one connection, opened by the injected client");
   // main() has returned, so store.close() has run: it closed the injected client, which closed the
   // one connection the server saw. whenIdle() rejects if that connection is still open.

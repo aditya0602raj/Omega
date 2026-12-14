@@ -17,6 +17,7 @@ Suite: wrong-wording.eval.json
 Result: failed (0/1 cases, score 0.000)
 
 - keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains
+  output: Echo: Ticket 4411: CSV export in Reports fails with error 500.
 (exit status 1)
 ```
 

@@ -26,7 +26,7 @@ async function write(file, text) {
 
 test("published links come only from the config, including the declared public repository", async () => {
   const fields = linkFields(dist, "/repo/packages/core", "/repo");
-  assert.deepEqual(fields, { homepage: dist.links.docs, repository: { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" } });
+  assert.deepEqual(fields, { homepage: dist.links.homepage, repository: { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" } });
   const withoutRepo = { ...dist, links: { docs: dist.links.docs } };
   assert.deepEqual(linkFields(withoutRepo, "/repo/packages/core", "/repo"), { homepage: dist.links.docs });
   const withRepo = linkFields({ ...dist, links: { ...dist.links, repository: "https://github.com/example/omega", issues: "https://support.futureagi.com/omega" } }, "/repo/packages/core", "/repo");
@@ -51,7 +51,18 @@ test("the staged CLI carries the release identity and one Node requirement in it
     await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
     const bundle = path.join(repo, "packages", "cli", "dist-bundle");
     await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
-    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES"], engines: { node: ">=22" } }));
+    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22" } }));
+    for (const rel of [
+      "node_runtime/runtime.mjs",
+      "node_runtime/registry.mjs",
+      "node_runtime/adapters/langgraph-js.js",
+      "node_runtime/adapters/vercel-ai.js",
+      "node_runtime/adapters/mastra.js",
+      "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/adapters/langgraph.py"
+    ]) {
+      await write(path.join(bundle, rel), "// bridge fixture\n");
+    }
     await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
     await write(path.join(bundle, "THIRD-PARTY-NOTICES"), 'Fixture legal artifact. '.repeat(10));
     await write(path.join(repo, 'packages/cli/README.md'), '# CLI\n\nPackage-specific CLI instructions.\n');
@@ -109,7 +120,7 @@ test("a library is staged under its published name with exact versions and no wo
     assert.equal(manifest.devDependencies, undefined);
     assert.deepEqual(manifest.publishConfig, { registry: dist.channel.placeholderRegistry });
     assert.deepEqual(manifest.repository, { type: "git", url: `git+${dist.links.repository}.git`, directory: "packages/core" });
-    assert.equal(manifest.homepage, dist.links.docs);
+    assert.equal(manifest.homepage, dist.links.homepage);
     assert.equal(manifest.bugs, undefined);
     // npm view and the registry page show the description; the README repeats it.
     assert.equal(manifest.description, "Core, over the stores in @future-agi/omega-memory.");

@@ -150,3 +150,51 @@ export async function runDoctorSandboxCommand(
   writeOut(io, args.includes("--json") ? `${JSON.stringify(report)}\n` : formatDoctorSandboxReport(workspaceRoot, report));
   return 0;
 }
+
+// The host sandbox row plain `omega doctor` shows, after the code above so the lines the docs cite stay where they are.
+
+/** The id of the host sandbox row in `omega doctor` and its `--json` report. */
+export const DOCTOR_HOST_SANDBOX_ID = "host-sandbox";
+
+/** Where every fix and its trade-off is listed: a command that reports, not one that repairs, so it is a `fixHint`. */
+const DOCTOR_HOST_SANDBOX_DETAILS = "omega doctor sandbox";
+
+/**
+ * Plain `omega doctor`'s row for this host's sandbox: a warning exactly where `omega doctor sandbox` reports something
+ * not enforced (a local network-"none" sandbox it cannot hold, or chat's shell without its Linux mount namespace),
+ * naming the cause, what is exposed and the host-wide fix where a kernel setting is the cause. Undefined where the host
+ * confines both, so a host that confines adds no row. The remedy has no single command, so the row carries a `fixHint`.
+ */
+export function checkHostSandbox(report: DoctorSandboxReport): (DoctorCheckResult & { readonly fixHint: string }) | undefined {
+  const host = report.networkNone;
+  const mount = report.chatShellMountNamespace;
+  const shellUnconfined = mount !== null && !mount.enforced;
+  if (host.enforceable && !shellUnconfined) return undefined;
+  const restriction = ownField(host, "restriction");
+  const userNamespacesRestricted = restriction !== undefined || /restricts unprivileged user namespaces/u.test(mount?.reason ?? "");
+  const findings: string[] = [];
+  if (shellUnconfined) {
+    // The cause in a few words, as chat's launch line names it; a missing tool is named, since installing it is the fix.
+    const cause = userNamespacesRestricted ? "no user namespaces" : mount.reason?.startsWith("missing ") === true ? mount.reason : "no mount namespace";
+    findings.push(`chat's shell runs without filesystem isolation (${cause}), so the home directory's credential stores stay readable`);
+  }
+  if (!host.enforceable) {
+    findings.push(`a local sandbox with network "none" is not enforceable here (${host.shortReason ?? host.reason ?? "no mechanism"})`);
+  }
+  const sysctl = host.fixParts?.options.find((option) => option.text.includes("sysctl -w"));
+  const risk = sysctl === undefined ? undefined : ownField(sysctl, "risk");
+  const fixHint = sysctl !== undefined
+    ? `${sysctl.text}${risk !== undefined ? ` ${risk}` : ""}; ${DOCTOR_HOST_SANDBOX_DETAILS} lists every fix`
+    : `${DOCTOR_HOST_SANDBOX_DETAILS} lists every fix`;
+  return {
+    id: DOCTOR_HOST_SANDBOX_ID,
+    group: "core",
+    label: "shell sandbox",
+    status: "warn",
+    measured: findings.join("; "),
+    expected: "chat's shell gets its Linux mount namespace and a local sandbox holds network \"none\" on this host",
+    fixHint
+  };
+}
+
+import type { DoctorCheckResult } from "./checks.js";

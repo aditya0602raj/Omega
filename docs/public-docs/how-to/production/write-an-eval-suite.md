@@ -160,6 +160,7 @@ Result: failed (2/3 cases, score 0.889)
 
 - return-window: passed score=1.000 trace=<trace id>
 - damaged-item: failed score=0.667 trace=<trace id>; failed: asks-for-photo
+  output: Sorry it arrived cracked. You can return it within 30 days of delivery.
 - refund-method: passed score=1.000 trace=<trace id>
 (exit 1)
 $ omega eval ... --json > result.json

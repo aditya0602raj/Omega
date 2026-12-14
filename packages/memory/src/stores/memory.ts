@@ -808,7 +808,8 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
       if (remaining <= 0) throw new MemoryFileLockError(
         "Timed out waiting for the memory dispatch lease; refusing to dispatch or write without it.", filePath, "MEMORY_LOCK_TIMEOUT");
       if (released) continue;
-      try { await waitForMemoryDispatchTurn(Math.min(delayMs, remaining), undefined, ownCopy({ signal })); }
+      const jitteredDelay = Math.max(1, Math.floor(delayMs * (0.5 + Math.random())));
+      try { await waitForMemoryDispatchTurn(Math.min(jitteredDelay, remaining), undefined, ownCopy({ signal })); }
       catch (error) { if (signal?.aborted) throw aborted(); throw error; }
       delayMs = Math.min(25, delayMs * 2);
     }

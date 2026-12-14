@@ -218,7 +218,10 @@ export function createEventStream(write: (line: string) => void, options: { appr
             if (typeof call === "string") starts.delete(call);
             if (d && Object.hasOwn(d, "result") && d.result !== undefined) fields.output = screen(d.result);
             const error = (d && Object.hasOwn(d, "error") ? d.error : undefined) ?? field("error");
-            if (typeof error === "string") fields.error = screen(error);
+            if (typeof error === "string") {
+              const screenedError = String(screen(error));
+              fields.error = screenedError.length > 512 ? `${screenedError.slice(0, 512)}...` : screenedError;
+            }
           }
           emit(kind, fields, timestamp); break;
         }

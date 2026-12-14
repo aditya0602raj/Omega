@@ -40,7 +40,14 @@ export function drainRequest(req: IncomingMessage): Promise<void> {
   });
 }
 
-export async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {
+/** Default deadline for reading a complete HTTP request body (prevents slow-body / Slowloris hangs). */
+export const DEFAULT_REQUEST_BODY_TIMEOUT_MS = 20_000;
+
+export async function readBody(
+  req: IncomingMessage,
+  maxBytes: number,
+  timeoutMs = DEFAULT_REQUEST_BODY_TIMEOUT_MS
+): Promise<string> {
   const length = req.headers["content-length"];
   if (typeof length === "string" && Number.isFinite(Number(length)) && Number(length) > maxBytes) {
     req.resume();
@@ -48,7 +55,9 @@ export async function readBody(req: IncomingMessage, maxBytes: number): Promise<
   }
   return new Promise((resolve, reject) => {
     let bytes = 0; let settled = false; const chunks: Buffer[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const cleanup = () => {
+      if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
       req.off("data", onData); req.off("end", onEnd); req.off("error", onError); req.off("aborted", onAborted); req.off("close", onClose);
     };
     const finish = (outcome: { value: string } | { error: unknown }) => {
@@ -56,6 +65,13 @@ export async function readBody(req: IncomingMessage, maxBytes: number): Promise<
       settled = true; cleanup();
       if ("error" in outcome) reject(outcome.error); else resolve(outcome.value);
     };
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => {
+        req.resume();
+        finish({ error: new StudioProtocolError("invalid_request", "request body timed out", 408) });
+      }, timeoutMs);
+      timer.unref?.();
+    }
     const onData = (chunk: Buffer | string) => {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       bytes += buffer.byteLength;

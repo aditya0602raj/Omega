@@ -1,4 +1,5 @@
-import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -218,12 +219,11 @@ export class OmegaConnectStore {
     this.lockFile = path.join(this.dir, LOCK_FILE);
   }
 
-  /** Load the config, or an empty one if the file does not exist. Throws on loose permissions. */
+  /** Load the config, or an empty one if the file does not exist. Throws on symlinks, non-regular files, or loose permissions. */
   async load(): Promise<ConnectConfig> {
     let raw: string;
     try {
-      await this.assertSecurePerms();
-      raw = await readFile(this.file, "utf8");
+      raw = await this.readStoreText();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return emptyConfig();
@@ -296,10 +296,9 @@ export class OmegaConnectStore {
    */
   async removeUnusedClaudeToken(expected: RedactedSecret): Promise<boolean> {
     return await this.withLock(async () => {
-      await this.assertSecurePerms();
       let raw: string;
       try {
-        raw = await readFile(this.file, "utf8");
+        raw = await this.readStoreText();
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
         throw error;
@@ -377,23 +376,54 @@ export class OmegaConnectStore {
     }
   }
 
-  /** Fail-closed: refuse a secret file that is group/other-accessible. */
-  private async assertSecurePerms(): Promise<void> {
-    let info;
+  /** Fail-closed: refuse symlinks, FIFOs/non-regular files, and group/other-accessible secret files without blocking. */
+  private async readStoreText(): Promise<string> {
+    const linfo = await lstat(this.file);
+    if (linfo.isSymbolicLink()) {
+      throw new Error(
+        `Refusing to load ${this.file}: symbolic links are not permitted for credential files. ` +
+          `Replace it with a private regular file (mode 600).`
+      );
+    }
+    if (!linfo.isFile()) {
+      throw new Error(
+        `Refusing to load ${this.file}: not a regular file. ` +
+          `Replace it with a private regular file (mode 600).`
+      );
+    }
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+    let handle;
     try {
-      info = await stat(this.file);
+      handle = await open(this.file, flags);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return;
+      if ((error as NodeJS.ErrnoException).code === "ELOOP") {
+        throw new Error(
+          `Refusing to load ${this.file}: symbolic links are not permitted for credential files. ` +
+            `Replace it with a private regular file (mode 600).`
+        );
       }
       throw error;
     }
-    const mode = info.mode & 0o777;
-    if ((mode & 0o077) !== 0) {
-      throw new Error(
-        `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
-          `Secrets must be private. Fix with: chmod 600 ${this.file}`
-      );
+    try {
+      const finfo = await handle.stat();
+      if (!finfo.isFile()) {
+        throw new Error(
+          `Refusing to load ${this.file}: not a regular file. ` +
+            `Replace it with a private regular file (mode 600).`
+        );
+      }
+      if (process.platform !== "win32") {
+        const mode = finfo.mode & 0o777;
+        if ((mode & 0o077) !== 0) {
+          throw new Error(
+            `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
+              `Secrets must be private. Fix with: chmod 600 ${this.file}`
+          );
+        }
+      }
+      return await handle.readFile({ encoding: "utf8" });
+    } finally {
+      await handle.close();
     }
   }
 }

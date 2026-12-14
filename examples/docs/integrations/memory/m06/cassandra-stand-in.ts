@@ -18,7 +18,8 @@ export interface CassandraStandIn {
 const PRIMARY_KEYS: Record<string, string[]> = {
   omega_records: ["prefix", "id"],
   omega_vectors: ["prefix", "space", "id"],
-  omega_spaces: ["prefix", "space"]
+  omega_spaces: ["prefix", "space"],
+  omega_bucket_records: ["prefix", "bucket", "id"]
 };
 
 const u16 = (value: number) => {

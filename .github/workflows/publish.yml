@@ -381,7 +381,7 @@ jobs:
           cat > "$OUT/omega.rb" <<FORMULA
           class Omega < Formula
             desc "Terminal-first AI agent framework, harness, and Studio CLI"
-            homepage "https://futureagi.com"
+            homepage "https://docs.futureagi.com/docs/omega/"
             url "https://github.com/future-agi/omega/releases/download/v${VERSION}/omega-cli-${VERSION}.tar.gz"
             sha256 "${CLI_SHA}"
             license "Apache-2.0"

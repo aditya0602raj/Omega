@@ -402,7 +402,7 @@ import { slashSilentReceiptFor, type ChatSlashResultChannel } from "./slash-resu
 import { createSlashQuestionChannel, isSlashQuestionCancelled } from "../slash-question-channel.js";
 import { createControlPromptSerializer, createWithControlPrompt, type WithControlPrompt } from "../terminal-io.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "../notify-sinks.js";
-import { runWorkspaceLifecycleHooks } from "../lifecycle-hooks.js";
+import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "../lifecycle-hooks.js";
 import {
   applyTuiProviderRebind,
   resolveTuiProviderRebind,
@@ -3082,7 +3082,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastAssistantMessage = "";
   let lastRunOutput: RunOutput | undefined;
   let lastTraceSink: InMemoryTraceSink | undefined;
-  let liveRuntimeTrace: InMemoryTraceSink | undefined;
+  let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
   let runTurn: ((
     input: RunInput,
@@ -6442,7 +6442,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             };
           }),
           isTty: true,
-          json: false,
+          json: false, onLifecycleHookAudit: warnLifecycleHookConfig,
           io: options.io
         });
         // The same benchmark predicate the runtime applies to its tool surface and skeptic; and

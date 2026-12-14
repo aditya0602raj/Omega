@@ -71,7 +71,7 @@ test("after `omega gateway approve`, the same user is answered and the turn is m
   assert.deepEqual(second, { status: 202, body: { ok: true, status: "accepted" } });
   assert.equal(model.calls, 1);
   assert.equal(model.requests[0].messages.findLast((message) => message.role === "user").content, "what plan am I on?");
-  assert.deepEqual(botApi.sent().at(-1), { chat_id: "777", text: "You are on the Team plan: 5 seats, renews on 1 October.", reply_parameters: { message_id: 11 } });
+  assert.deepEqual(botApi.sent().at(-1), { chat_id: "777", text: "I can't see your plan details from this chat.", reply_parameters: { message_id: 11 } });
   assert.deepEqual(brain.ledger, [{ accountId: "acct-ana", sessionKey: "telegram:dm:777", totalTokens: 138 }]);
 
   // A code works once. `status` reads the same files and shows the link.
@@ -145,7 +145,17 @@ test("node examples/cookbook/65-pairing-gated-bot/index.mjs walks the whole pair
   assert.match(run.stdout, /^bot sent: ".*Your one-time pairing code is: {2}[A-Z0-9]{6}\\n/m);
   assert.match(run.stdout, /^telegram retry -> 202 \{"ok":true,"status":"accepted"\}$/m);
   assert.match(run.stdout, /^omega gateway approve [A-Z0-9]{6} --account acct-ana -> exit 0: ✓ linked telegram user ana \(777\) → account acct-ana\./m);
-  assert.match(run.stdout, /^paired user's message -> 202; bot sent: "You are on the Team plan: 5 seats, renews on 1 October\."$/m);
+  assert.match(run.stdout, /^paired user's message -> 202; bot sent: "I can't see your plan details from this chat\."$/m);
   assert.match(run.stdout, /^metered: \[\{"accountId":"acct-ana","sessionKey":"telegram:dm:777","totalTokens":138\}\]$/m);
   assert.match(run.stdout, /^approve the same code again -> exit 1: ✗ unknown code/m);
+});
+
+// The agent has no account tool and no account data, so the scripted reply may not state a plan, seat
+// count or renewal date. A live model cannot know them, so the two runs would tell different stories.
+test("the scripted reply claims no account fact the agent has no data for", async () => {
+  const model = createModel();
+  const brain = createMeteredBrain({ model });
+  const reply = await brain.runTurn({ sessionKey: "telegram:dm:777", source: { platform: "telegram", userId: "777" }, text: "what plan am I on?", accountId: "acct-ana" });
+  assert.deepEqual(model.requests[0].tools ?? [], []);
+  assert.doesNotMatch(reply, /\b(you are on|you're on|seats?|renews?|renewal|\d+ (users|members))\b/i);
 });

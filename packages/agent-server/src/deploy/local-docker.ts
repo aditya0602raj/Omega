@@ -1553,7 +1553,10 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   let settled: LocalDeployError | undefined, candidateRetired = false;
   // OME-57: the admission CAS's own fixed refusal the candidate's activate answered with, said in the cutover's error (never other text).
   let activationRefusal: string | undefined;
-  const refusedBecause = () => activationRefusal === undefined ? "" : ` The candidate's activation was refused: ${activationRefusal}.`;
+  const refusedBecause = () => activationRefusal === undefined ? "" :
+    activationRefusal === "Revision admission refused: tickets"
+      ? ` The candidate's activation was refused: ${activationRefusal}. In-flight requests were still being admitted; retry shortly.`
+      : ` The candidate's activation was refused: ${activationRefusal}.`;
   const controlPort = REVISION_CONTROL_PORT_IN_CONTAINER;
   const controlUrl = `http://127.0.0.1:${controlPort}`;
   // A managed record names the volume its admission generation was read from (the record keeps the first one it was given).
@@ -1782,9 +1785,28 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       placeholderUnreserved = false;
       activationSent = true; // From here on, a transport failure is not permission to delete either boot.
       let receipt;
+      const ticketsRetryDeadline = Date.now() + Math.min(options.healthTimeoutMs ?? 120_000, 4_000);
+      let ticketsRetryDelayMs = 25;
       try {
-        receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
-        if (receipt.phase !== "active") throw new RevisionControlError("unknown");
+        for (;;) {
+          try {
+            receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
+            if (receipt.phase !== "active") throw new RevisionControlError("unknown");
+            break;
+          } catch (attemptError) {
+            if (
+              attemptError instanceof RevisionControlError &&
+              attemptError.refusal === "Revision admission refused: tickets" &&
+              Date.now() < ticketsRetryDeadline
+            ) {
+              const remainingMs = ticketsRetryDeadline - Date.now();
+              await new Promise((resolve) => setTimeout(resolve, Math.min(ticketsRetryDelayMs, Math.max(1, remainingMs))));
+              ticketsRetryDelayMs = Math.min(150, ticketsRetryDelayMs + 25);
+              continue;
+            }
+            throw attemptError;
+          }
+        }
       } catch (error) {
         if (error instanceof RevisionControlError && error.refusal !== undefined) activationRefusal = error.refusal;
         if (!(error instanceof RevisionControlError) || error.outcome !== "unknown") throw error;

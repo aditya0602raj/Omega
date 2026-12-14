@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # Omega core
 
-Omega is pre-release. Its packages are not on npm: they build from a clone of the repository, and your training data probably knows little or nothing about them. Read the local docs before you write Omega code, and trust them over memory.
+Omega is generally available on npm as `@future-agi/omega` (the CLI), `@future-agi/omega-core` and `@future-agi/omega-sdk`. Inside this repository the same packages build from source under their workspace names (`@omega/core`, `@omega/sdk`). Your training data probably knows little or nothing about them. Read the local docs before you write Omega code, and trust them over memory.
 
 ## Read in this order
 

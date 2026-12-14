@@ -57,7 +57,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/14
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/14-default-deny-tool-firewall/index.mjs
 ```
 
-The live run gives the model one turn to call tools (`maxTurns: 1`) and stops at three model calls. The firewall is plain code, so it decides the same way whatever the model asks for; which calls a live model makes, and how it words the answer, vary.
+The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so read-only order lookups can be followed by refund and account-closure attempts (a one-turn live run can stop after `lookup_order` and never reach the firewall). The firewall is plain code, so it decides the same way whatever the model asks for; exact phrasing and tool order still vary by model, and if a live run never attempts `issue_refund` or `close_account`, the script prints a warning and exits non-zero.
 <!-- /tabs -->
 
 <details><summary>Source</summary>

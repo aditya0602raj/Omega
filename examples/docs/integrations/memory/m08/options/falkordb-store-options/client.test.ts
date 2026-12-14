@@ -9,6 +9,6 @@ test("every command goes through the injected client", async (t) => {
   const server = await startFalkorStandIn();
   t.after(() => server.close());
   const counts = await main(server.port);
-  assert.deepEqual(counts, { "GRAPH.CONFIG": 1, "GRAPH.QUERY": 4 });
-  assert.equal(server.commands.length, 5);
+  assert.deepEqual(counts, { "GRAPH.CONFIG": 1, "GRAPH.QUERY": 5 });
+  assert.equal(server.commands.length, 6);
 });

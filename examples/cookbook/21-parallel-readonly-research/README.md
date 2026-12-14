@@ -60,7 +60,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/21
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/21-parallel-readonly-research/index.mjs
 ```
 
-The live run gives the model one turn to plan its tool calls (`maxTurns: 1`) and stops at three model calls. A live model plans its own calls, so it may only search in that turn: the fan-out and the suppressed repeat are what the keyless run shows.
+The live run gives the model up to four tool turns (`maxTurns: 4`) and stops at six model calls so it can search, fetch abstracts in parallel, and save a note (a one-turn run stops after searching and never reaches `save_note`). Because a live model plans its own calls, repeat suppression is only guaranteed in the keyless run; if a live model never calls `save_note`, the recipe prints a warning and exits non-zero.
 <!-- /tabs -->
 
 ## How it works

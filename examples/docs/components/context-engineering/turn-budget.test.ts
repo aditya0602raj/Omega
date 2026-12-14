@@ -26,8 +26,7 @@ test("turn-limit messages are added to single requests only", async () => {
   assert.ok(requests[2]!.view.system.startsWith(budget(1)), requests[2]!.view.system);
   assert.equal(
     requests[3]!.view.system,
-    `${base}\n\n[FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the ` +
-      "evidence already in the conversation. Do not call tools, describe future work, or leave the response empty."
+    `${base}\n\n[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.`
   );
   assert.equal(requests[3]!.body.tool_choice, "none");
   assert.equal(result.content, "All three are cities in Portugal.");

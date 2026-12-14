@@ -25,23 +25,22 @@ Let an agent record claims, then check their structured values before promoting 
 <!-- steps -->
 ### Start the governed runtime
 
-Claims live on the [memory event log](../../reference/glossary.md#memory-event-log) of the governed runtime. [`rootDir`](../../orchestration/governed-processes-options.md#where-state-lives-rootdir-and-planes) holds that log and the promotion ledger, which records the events and promotion decisions. Above it are the recipe's inputs: the config the claims are about, an out-of-date runbook, and the workspace `SCOPE` for the claims. In your app, import `defineHarness` from `@omega/sdk`.
+Claims live on the [memory event log](../../reference/glossary.md#memory-event-log) of the governed runtime. [`rootDir`](../../orchestration/governed-processes-options.md#where-state-lives-rootdir-and-planes) holds that log and the promotion ledger, which records the events and promotion decisions. Above it are the recipe's inputs: the config the claims are about, an out-of-date runbook, and the workspace `SCOPE` for the claims.
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L14-L19 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L14-L18 -->
 ```js
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runAgent, tool } from "@omega/core";
-import { defineHarness } from "../../../packages/sdk/dist/index.js";
+import { defineHarness, runAgent, tool } from "@omega/core";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted, toolOutputs } from "@omega/core/testing";
 ```
 
 </details>
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L21-L33 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L20-L32 -->
 ```js
 // The service the claims are about. In production the config file already exists; here the recipe
 // writes it to a temp dir. The runbook is out of date about the region.
@@ -62,7 +61,7 @@ export async function startHarness(rootDir) {
 
 The agent's only tool appends a `claim` event. Every content event starts `unverified`, which `effectiveTier` reports, so nothing the agent writes here is trusted at this stage.
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L35-L56 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L34-L55 -->
 ```js
 // 2. The agent's only tool writes a `claim` event. A claim is unverified until promoted, and a memory
 //    view hides unverified claims, so nothing the agent writes here is trusted yet.
@@ -92,7 +91,7 @@ export function createNoteClaimTool(harness) {
 
 A check is a command. This one runs as its own process and reads the config file. Exit code 0 means the config value for the agent-supplied `data.setting`, converted to a string, matches the agent-supplied `data.value`.
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L96-L106 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L95-L105 -->
 ```js
 // 4. The check. It runs as its own process and reads the file as it is NOW, so a claim is judged by
 //    the config, not by the agent or by this process. Exit 0 means the claim is true.
@@ -111,7 +110,7 @@ export function checkCommand(configFile, { setting, value }) {
 
 For each unverified claim, `os.reality.verify` runs the check under a contract and returns a ground-truth receipt. The contract accepts, for a `memory` subject, only an `execution` check from a `strong` verifier: see [Contract input](../../memory/truth-and-promotion.md#contract-input). `os.promotion.decide` turns the receipt into a decision and records it in the ledger. If the decision is `promote`, the recipe appends a `promote` event that makes the whole claim event `durable`, including the agent-supplied `content.text` that the command does not check.
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L108-L151 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L107-L150 -->
 ```js
 // 5. Verify every unverified claim: the reality harness runs the check under a ground-truth contract
 //    and returns a receipt; the promotion kernel decides over the receipt (and records the decision in
@@ -163,7 +162,7 @@ export async function verifyClaims(harness, configFile) {
 
 A memory view over the scope is what a later session reads. It hides unpromoted `claim` events unless you set [`includeUnverified`](../../orchestration/governed-processes-options.md#unverified-claims-includeunverified). The briefing displays the promoted claim's prose even if it disagrees with the config.
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L153-L157 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L152-L156 -->
 ```js
 // 6. What the next session is told: a memory view over the scope. Views hide unverified claims by
 //    default (includeUnverified: false), so only promoted facts appear.
@@ -176,7 +175,7 @@ export function verifiedFacts(harness) {
 
 Run the checks again when the config changes. A claim whose structured value fails the re-check has its promotion rolled back in the ledger, and the log derives `unverified` for it at once.
 
-<!-- include: examples/cookbook/31-verified-claims/index.mjs#L159-L180 -->
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L158-L179 -->
 ```js
 // 7. Re-check durable facts when the config changes. A fact whose check now fails has its promotion
 //    rolled back in the ledger, and the memory log derives `unverified` again at once.

@@ -42,7 +42,7 @@ export function createModel() {
   return liveOrScripted({
     scripted: {
       id: "scripted-concierge",
-      turns: [{ content: "You are on the Team plan: 5 seats, renews on 1 October.", usage: { inputTokens: 120, outputTokens: 18, totalTokens: 138 } }]
+      turns: [{ content: "I can't see your plan details from this chat.", usage: { inputTokens: 120, outputTokens: 18, totalTokens: 138 } }]
     },
     maxCalls: 1
   });

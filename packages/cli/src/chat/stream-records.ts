@@ -327,16 +327,32 @@ function reportedFailure(result: ToolResult): string | undefined {
   return content["ok"] === false && typeof content["error"] === "string" ? content["error"] : undefined;
 }
 
+/** Maximum length of an emitted tool error string (matches MCP error cap). */
+const RECORDED_TOOL_ERROR_MAX_CHARS = 512;
+
+function screenAndBoundToolError(text: string): string {
+  const screened = String(screenToolResultSecrets(text).value);
+  return screened.length > RECORDED_TOOL_ERROR_MAX_CHARS
+    ? `${screened.slice(0, RECORDED_TOOL_ERROR_MAX_CHARS)}...`
+    : screened;
+}
+
 export function toToolResultRecord(result: ToolResult): ChatToolResultRecord {
   const reported = reportedFailure(result);
-  const error = result.error ?? reported;
+  const rawError = result.error ?? reported;
+  const error = rawError !== undefined ? screenAndBoundToolError(rawError) : undefined;
+  const rawSummary = toolResultSummary(
+    error !== undefined && result.error !== undefined ? { ...result, error } : result,
+    error
+  );
+  const summary = String(screenToolResultSecrets(rawSummary).value);
   return {
     id: result.id,
     name: result.name,
     ok: result.ok && reported === undefined,
-    summary: toolResultSummary(result),
+    summary,
     ...(error !== undefined ? { error } : {}),
-    ...withTrustRefusal(result.name, error)
+    ...withTrustRefusal(result.name, rawError)
   };
 }
 
@@ -445,17 +461,17 @@ function toolResultShowsProgress(result: ToolResult): boolean {
   }
 }
 
-function toolResultSummary(result: ToolResult): string {
+function toolResultSummary(result: ToolResult, screenedError?: string): string {
   if (!result.ok) {
     const scriptRefusal = orchestrationScriptGateRefusal(result.name, result.content);
     if (scriptRefusal !== undefined) return `refused · ${scriptRefusal.code}: ${scriptRefusal.message}`;
-    return `failed: ${result.error ?? "denied by sandbox"}`;
+    return `failed: ${screenedError ?? result.error ?? "denied by sandbox"}`;
   }
   const outcome = isJsonObject(result.content) ? orchestrationScriptOutcomeLines(result.name, result.content) : [];
   if (outcome.length > 0) return outcome.join(": ");
   const reported = reportedFailure(result);
   if (reported !== undefined) {
-    return `failed: ${reported}`;
+    return `failed: ${screenedError ?? reported}`;
   }
   const content = isJsonObject(result.content) ? result.content : {};
   if (isElasticMemberToolResultName(result.name)) {

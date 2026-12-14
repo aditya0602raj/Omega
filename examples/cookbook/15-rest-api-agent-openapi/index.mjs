@@ -81,7 +81,7 @@ export function createModel() {
         }
       ]
     },
-    maxCalls: 3
+    maxCalls: 6
   });
 }
 
@@ -171,10 +171,11 @@ export async function startShopApi({ apiKey = "shop-demo-key-7f3a" } = {}) {
 if (isMain(import.meta.url)) {
   const api = await startShopApi();
   try {
+    const live = isLive();
     const { result } = await runShopAgent({
       baseUrl: api.baseUrl,
       env: { SHOP_API_KEY: api.apiKey },
-      ...(isLive() ? { maxTurns: 1 } : {})
+      ...(live ? { maxTurns: 3 } : {})
     });
     console.log("answer:", result.content);
     for (const call of result.toolResults) {
@@ -182,6 +183,10 @@ if (isMain(import.meta.url)) {
       console.log(`tool ${call.name} ok=${call.ok} -> ${shown}`);
     }
     console.log("api saw:", api.requests.map((request) => `${request.method} ${request.url}`).join("; "));
+    if (live && !result.toolResults.some((call) => call.name === "shop_createRefund" || call.name === "shop_cancelOrder")) {
+      console.error("WARNING: no gated write tool call (shop_createRefund or shop_cancelOrder) was attempted in live mode.");
+      process.exitCode = 1;
+    }
   } finally {
     await api.close();
   }

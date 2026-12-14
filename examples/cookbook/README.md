@@ -151,7 +151,7 @@ node examples/cookbook/run-all.mjs --only 01-first-agent     # the test, through
 node examples/cookbook/run-all.mjs                           # every test; exits 1 on any failure
 ```
 
-The runner runs the tests of `_shared/`, then each `<nn-slug>/index.test.mjs` in order, with `node --test` and a 120-second limit per file. It removes `OMEGA_LIVE_VERTEX` and `OMEGA_LIVE_MODEL`, so a keyless run never spends money. A folder with no test, a test file that runs no test, and a folder whose name is not `<nn>-<slug>` all count as failures.
+The runner runs the tests of `_shared/`, then each `<nn-slug>/index.test.mjs` in order, with `node --test` and a <!-- n: cookbook-timeout-seconds -->240<!-- /n -->-second limit per file. It removes `OMEGA_LIVE_VERTEX` and `OMEGA_LIVE_MODEL`, so a keyless run costs nothing. A folder with no test, a test file that runs no test, and a folder whose name is not `<nn>-<slug>` all count as failures.
 
 <details><summary>Source</summary>
 

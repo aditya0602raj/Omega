@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,7 +83,7 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
           openai: { authMode: "apiKey", apiKey: rawSecret }
         }
       }),
-      "utf8"
+      { encoding: "utf8", mode: 0o600 }
     );
 
     const env = { OMEGA_HOME: dir, ANTHROPIC_API_KEY: envSecret };
@@ -131,7 +132,7 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
           anthropic: { vendor: "anthropic", authMode: "apiKey", secret: rawSecret, source: "manual" }
         }
       }),
-      "utf8"
+      { encoding: "utf8", mode: 0o600 }
     );
 
     const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
@@ -160,7 +161,7 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
           openai: { vendor: "openai", authMode: "apiKey", secret: rawSecret, source: "manual" }
         }
       }),
-      "utf8"
+      { encoding: "utf8", mode: 0o600 }
     );
 
     const report = inspectFastAuthStatus({
@@ -208,7 +209,7 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
   it("BUG-013: surfaces corrupt connect.json with a loud error and non-zero exit code", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-corrupt-"));
     dirs.push(dir);
-    writeFileSync(path.join(dir, "connect.json"), "{ not valid json", "utf8");
+    writeFileSync(path.join(dir, "connect.json"), "{ not valid json", { encoding: "utf8", mode: 0o600 });
     const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
     expect(report.storeError).toBeTruthy();
     const text = formatFastAuthStatus(report);
@@ -226,5 +227,92 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     );
     expect(res).toEqual({ handled: true, exitCode: 1 });
     expect(out).toContain("WARNING: unreadable credential store");
+  });
+
+  it("refuses a symlinked connect.json on auth status without following it", () => {
+    if (process.platform === "win32") return;
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-symlink-"));
+    const targetDir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-target-"));
+    dirs.push(dir, targetDir);
+    const target = path.join(targetDir, "real-connect.json");
+    const rawSecret = ["sk", "symlink", "fixture", "0000000000000001"].join("-");
+    writeFileSync(
+      target,
+      JSON.stringify({
+        version: 1,
+        tosAcknowledged: true,
+        credentials: { openai: { vendor: "openai", authMode: "apiKey", secret: rawSecret, source: "manual" } }
+      }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    symlinkSync(target, path.join(dir, "connect.json"));
+
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(report.storeError).toMatch(/symbolic link/i);
+    expect(report.vendors.find((v) => v.vendor === "openai")?.source).toBe("none");
+
+    let out = "";
+    const res = tryRunStartupFastPath(
+      ["auth", "status"],
+      { stdout: { write(chunk) { out += chunk; return true; } }, stderr: { write() { return true; } }, env: { OMEGA_HOME: dir } },
+      { harden: false, execArgv: [] }
+    );
+    expect(res).toEqual({ handled: true, exitCode: 1 });
+    expect(out).toContain("symbolic links are not permitted");
+    expect(out).not.toContain(rawSecret);
+  });
+
+  it("refuses a FIFO connect.json immediately without hanging on auth status", () => {
+    if (process.platform === "win32") return;
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-fifo-"));
+    dirs.push(dir);
+    const fifoPath = path.join(dir, "connect.json");
+    execFileSync("mkfifo", ["-m", "600", fifoPath]);
+
+    const started = Date.now();
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(report.storeError).toMatch(/not a regular file/i);
+
+    let out = "";
+    const res = tryRunStartupFastPath(
+      ["auth", "status"],
+      { stdout: { write(chunk) { out += chunk; return true; } }, stderr: { write() { return true; } }, env: { OMEGA_HOME: dir } },
+      { harden: false, execArgv: [] }
+    );
+    expect(res).toEqual({ handled: true, exitCode: 1 });
+    expect(out).toContain("not a regular file");
+  });
+
+  it("refuses a world/group-readable (0644) connect.json on auth status", () => {
+    if (process.platform === "win32") return;
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-0644-"));
+    dirs.push(dir);
+    const file = path.join(dir, "connect.json");
+    const rawSecret = ["sk", "mode644", "fixture", "0000000000000002"].join("-");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        tosAcknowledged: true,
+        credentials: { openrouter: { vendor: "openrouter", authMode: "apiKey", secret: rawSecret, source: "manual" } }
+      }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    chmodSync(file, 0o644);
+
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(report.storeError).toMatch(/group\/other-accessible.*644.*chmod 600/i);
+    expect(report.vendors.find((v) => v.vendor === "openrouter")?.source).toBe("none");
+
+    let out = "";
+    const res = tryRunStartupFastPath(
+      ["auth", "status"],
+      { stdout: { write(chunk) { out += chunk; return true; } }, stderr: { write() { return true; } }, env: { OMEGA_HOME: dir } },
+      { harden: false, execArgv: [] }
+    );
+    expect(res).toEqual({ handled: true, exitCode: 1 });
+    expect(out).toContain("chmod 600");
+    expect(out).not.toContain(rawSecret);
   });
 });

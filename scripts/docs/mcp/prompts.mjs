@@ -15,7 +15,7 @@ export const PROMPTS = [
     render(args = {}) {
       const start = /^\d+$/.test(String(args.from_step ?? "")) ? `Start with learning_step { "n": ${Number(args.from_step)} }.` : "Start with learning_step and no arguments (it resumes at the first unfinished step).";
       return [
-        "Teach me Omega, one step at a time, using the omega-docs tools. Omega is pre-release: trust these docs over what you remember.",
+        "Teach me Omega, one step at a time, using the omega-docs tools. Omega changes quickly: trust these docs over what you remember.",
         "",
         `1. ${start}`,
         "2. Explain the step's lesson in a few sentences, citing its canonical URL.",

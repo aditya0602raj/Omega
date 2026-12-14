@@ -56,7 +56,7 @@ describe("CassandraMemoryStore.open", () => {
     const client = recordingClient();
     await CassandraMemoryStore.open({ client, keyPrefix: "tenant_a" });
     const ddl = client.calls.filter((call) => call.query.startsWith("CREATE"));
-    expect(ddl.map((call) => call.query.split(" ")[1])).toEqual(["KEYSPACE", "TABLE", "TABLE", "TABLE"]);
+    expect(ddl.map((call) => call.query.split(" ")[1])).toEqual(["KEYSPACE", "TABLE", "TABLE", "TABLE", "TABLE"]);
     expect(ddl.every((call) => call.query.includes("IF NOT EXISTS"))).toBe(true);
     const learn = client.calls.find((call) => call.query.startsWith("SELECT id, seq"));
     expect(learn?.params).toEqual(["tenant_a"]);
@@ -127,7 +127,7 @@ describe("CassandraMemoryStore.list", () => {
 describe("CassandraMemoryStore.delete", () => {
   it("cleans the id out of records and EVERY registered embedder-space partition", async () => {
     const client = recordingClient({
-      "SELECT id FROM": { kind: "rows", columns: ["id"], rows: [[RECORD.id]] },
+      "SELECT id, record FROM": { kind: "rows", columns: ["id"], rows: [[RECORD.id]] },
       "SELECT space": { kind: "rows", columns: ["space"], rows: [["forge-32"], ["other-embedder"]] }
     });
     const store = await CassandraMemoryStore.open({ client });

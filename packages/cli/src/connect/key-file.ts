@@ -19,7 +19,8 @@
  *    and the raw string goes straight into a RedactedSecret at the call site. Nothing here, and no
  *    error path, may include the file's content.
  */
-import { readFile, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, open } from "node:fs/promises";
 import path from "node:path";
 
 /** A credential file is a single key; anything larger is not one (defensive cap). */
@@ -52,10 +53,18 @@ export async function readProviderKeyFile(
   for (const name of providerKeyFileNames(providerId, aliases)) {
     const file = path.join(dir, name);
     try {
-      const info = await stat(file);
-      if (!info.isFile() || info.size > MAX_KEY_FILE_BYTES) continue;
-      const key = (await readFile(file, "utf8")).trim();
-      if (key.length > 0) return key;
+      const linfo = await lstat(file);
+      if (linfo.isSymbolicLink() || !linfo.isFile() || linfo.size > MAX_KEY_FILE_BYTES) continue;
+      const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+      const handle = await open(file, flags);
+      try {
+        const finfo = await handle.stat();
+        if (!finfo.isFile() || finfo.size > MAX_KEY_FILE_BYTES) continue;
+        const key = (await handle.readFile({ encoding: "utf8" })).trim();
+        if (key.length > 0) return key;
+      } finally {
+        await handle.close();
+      }
     } catch {
       // Absent or unreadable candidate → try the next name. The error may carry the path but never
       // the secret, and it must not fail a resolution that has other credential sources left.

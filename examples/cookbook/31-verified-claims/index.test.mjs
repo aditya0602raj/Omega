@@ -1,7 +1,7 @@
 // Keyless test for cookbook 31. Run: node --test examples/cookbook/31-verified-claims/index.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -172,4 +172,13 @@ test("node examples/cookbook/31-verified-claims/index.mjs prints the verdicts an
   assert.match(run.stdout, /^failed -> reject -> unverified: The billing service runs in us-east-1\.  \(nonzero_exit: exit 1 \(exited\): region is eu-west-1, not us-east-1\)$/m);
   assert.match(run.stdout, /^config changed, rolled back -> unverified: The billing service retries a failed charge 3 times\./m);
   assert.match(run.stdout, /next session is told:\n {2}- The billing service gives up on a charge after 30000 ms\.\n?$/);
+});
+
+test("the recipe imports framework code by package name, not from a monorepo build path", () => {
+  // A reader copies these imports into their own project, where `../../../packages/*/dist` does not exist.
+  const source = readFileSync(new URL("./index.mjs", import.meta.url), "utf8");
+  const specifiers = [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gms)].map((match) => match[1]);
+  assert.ok(specifiers.length > 0);
+  assert.deepEqual(specifiers.filter((specifier) => /(^|\/)packages\//.test(specifier)), []);
+  assert.match(source, /^import \{ [^}]*\bdefineHarness\b[^}]* \} from "@omega\/core";$/m);
 });

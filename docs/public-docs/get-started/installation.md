@@ -42,6 +42,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
+| On Linux, unprivileged user namespaces and util-linux `unshare` | Chat's shell tool runs in a Linux mount namespace that hides the credential stores in your home folder, and a local sandbox with `network: "none"` uses a network namespace; both need unprivileged user namespaces. Ubuntu 23.10 and later restrict them (`kernel.apparmor_restrict_unprivileged_userns=1`). Without them the shell tool runs without filesystem isolation, so your home folder's credential stores stay readable, and a project's local sandbox with `network: "none"` refuses its shell commands. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows them for the whole machine, which lowers a kernel protection. Docker access for your user (the `docker` group) runs a docker sandbox with `network: "none"` and code scripts in containers instead, but chat's own shell still runs on the host. Bubblewrap (`bwrap`), which runs code scripts, also needs user namespaces. `omega doctor` warns when this host cannot confine them, and [`omega doctor sandbox`](../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
 | [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
@@ -102,7 +103,7 @@ omega --version
 omega doctor
 ```
 
-`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none:
+`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
 ```text title="Excerpt of the output, about 18 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup

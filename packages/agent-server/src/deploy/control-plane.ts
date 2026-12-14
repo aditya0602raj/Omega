@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { canonicalJson } from "@omega/core";
+import { canonicalJson, envProxyFetch } from "@omega/core";
 import { isPinnedBridgeImage } from "@omega/studio-protocol";
 import type { ProjectBundle } from "./bundle.js";
 import {
@@ -167,7 +167,7 @@ const MAX_TIMER_MS = 2_147_483_647;
 
 export async function deployToControlPlane(options: ControlPlaneDeployOptions): Promise<DeploymentView> {
   const base = controlPlaneBase(options.baseUrl);
-  const doFetch = options.fetch ?? ((input, init) => fetch(input, init));
+  const doFetch = options.fetch ?? ((input, init) => envProxyFetch(input, init));
   const request = deploymentRequest(options);
   // One nonce per call: this call's requests share a key, another call's never do (the key holds nothing derived from a secret).
   const nonce = randomUUID();

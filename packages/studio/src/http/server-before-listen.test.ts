@@ -116,8 +116,8 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the optional `scriptApprovals` option (chat script approvals, crossUserApprove default off): its field and its own-field state copy. The previous pin was 2b1ddb65.
     // Plus the optional telemetry option (OSS product analytics): its field, the controller built before the server state, the
     // handleRequest telemetry parameter and its route dispatch, the server started and stopped hooks, and the routes import.
-    // The previous pin was 50b80eb4.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("28ead551674bebc43681699984b8de89672b78f1a4ef9ac36125ec786f59166e");
+    // Plus bounded HTTP headersTimeout/requestTimeout/connectionsCheckingInterval defaults (and optional headersTimeoutMs/requestTimeoutMs) on createServer. The previous pin was 28ead551.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("ef59ddef8dc11f22c57bf198c23d4688a06ec16f0ec2ff06bcfce2a2ffda135c");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

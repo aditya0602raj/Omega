@@ -1057,6 +1057,7 @@ Regression suite: regressions.eval.json (1 failed case)
 
 - names-order: passed score=1.000 trace=<trace id>
 - gives-status: failed score=0.500 trace=<trace id>; failed: output.contains
+  output: Echo: Where is order B-200?
 (exit 1)
 $ omega eval --spec chat.agent.json --suite omega.eval.json --provider chat-completions --provider-id local-llama --model openai/gpt-oss-120b
 Warning: OMEGA_MODEL_API_KEY is not set; sending requests without a key.

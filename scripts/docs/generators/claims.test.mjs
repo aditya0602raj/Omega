@@ -5,9 +5,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { a4Tree } from "../gates/_fixture-a4.mjs";
-import { CLAIMS_FILE, computeClaims, literalCount, renderClaims } from "./claims.mjs";
+import { CLAIMS_FILE, computeClaims, cookbookTimeoutSeconds, literalCount, renderClaims } from "./claims.mjs";
 
 const GENERATOR = fileURLToPath(new URL("./claims.mjs", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 /** A tree holding every registry the claims generator reads. */
 const REGISTRIES = {
@@ -61,6 +62,7 @@ const REGISTRIES = {
   "packages/memory/src/backends/memory-pgvector-candidates.ts": "export {};\n",
   "packages/memory/src/backends/memory-pgvector-scan.ts": "export {};\n",
   "examples/cookbook/02-no-readme/index.mjs": "export {};\n",
+  "examples/cookbook/run-all.mjs": "// killed after 90 s\nconst TIMEOUT_MS = 90_000;\n",
   "docs/public-docs/integrations/qdrant.md": "# Qdrant\n<!-- page: type=integration status=ready evidence=daemon -->\n\nA backend.\n",
   "docs/public-docs/tutorials/support-desk.md": "# Support desk\n",
   "packages/cli/src/connect/backend.ts": "export const VENDOR_PROFILES: Record<string, { defaultModel: string }> = {\n  openai: { defaultModel: \"a\" },\n  groq: { defaultModel: \"b\" }\n};\n"
@@ -74,6 +76,7 @@ test("claims generator: every value is read from its registry", (t) => {
     "cli-families": "2",
     "connect-vendors": "2",
     "cookbook-recipes": "1",
+    "cookbook-timeout-seconds": "90",
     "core-subpaths": "2",
     "integration-pages": "1",
     "mcp-catalog-servers": "2",
@@ -99,4 +102,44 @@ test("claims generator: --check fails on a missing or stale file and passes once
   assert.equal(readFileSync(path.join(root, CLAIMS_FILE), "utf8"), renderClaims(computeClaims(root)));
   assert.equal(run(["--check"]).status, 0);
   assert.equal(run(["--bogus"]).status, 2);
+});
+
+test("claims generator: the cookbook runner's TIMEOUT_MS is read in whole seconds", () => {
+  assert.equal(cookbookTimeoutSeconds("const HERE = 1;\nconst TIMEOUT_MS = 240_000;\n"), 240);
+  assert.equal(cookbookTimeoutSeconds("const TIMEOUT_MS = 120000;"), 120);
+  assert.throws(() => cookbookTimeoutSeconds("const OTHER_MS = 1000;"), /no `const TIMEOUT_MS/);
+  assert.throws(() => cookbookTimeoutSeconds("const TIMEOUT_MS = 1_500;"), /not a whole number of seconds/);
+});
+
+function stripHtmlComments(text) {
+  let out = "";
+  let pos = 0;
+  while (pos < text.length) {
+    const start = text.indexOf("<!--", pos);
+    if (start === -1) {
+      out += text.slice(pos);
+      break;
+    }
+    out += text.slice(pos, start);
+    const end = text.indexOf("-->", start + 4);
+    if (end === -1) {
+      out += text.slice(start);
+      break;
+    }
+    pos = end + 3;
+  }
+  return out;
+}
+
+// The cookbook README said 120 s while run-all.mjs kills a test file after 240 s.
+test("cookbook README states the runner's per-file limit through the cookbook-timeout-seconds token", () => {
+  const seconds = String(cookbookTimeoutSeconds(readFileSync(path.join(REPO_ROOT, "examples/cookbook/run-all.mjs"), "utf8")));
+  const readme = readFileSync(path.join(REPO_ROOT, "examples/cookbook/README.md"), "utf8");
+  const tokens = [...readme.matchAll(/<!--\s*n:\s*cookbook-timeout-seconds\s*-->(.*?)<!--\s*\/n\s*-->/g)].map((match) => match[1].trim());
+  assert.ok(tokens.length > 0, "examples/cookbook/README.md has no <!-- n: cookbook-timeout-seconds --> token");
+  for (const token of tokens) assert.equal(token, seconds, `README token says ${token} s; run-all.mjs TIMEOUT_MS is ${seconds} s`);
+  const untokenized = stripHtmlComments(readme).match(/\b\d+-second limit per file/g) ?? [];
+  assert.deepEqual(untokenized.filter((text) => !text.startsWith(`${seconds}-`)), [], "a typed per-file limit differs from run-all.mjs");
+  const claims = JSON.parse(readFileSync(path.join(REPO_ROOT, CLAIMS_FILE), "utf8")).claims;
+  assert.equal(claims["cookbook-timeout-seconds"]?.value, seconds, `${CLAIMS_FILE} is stale for cookbook-timeout-seconds`);
 });

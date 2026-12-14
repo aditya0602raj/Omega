@@ -9,7 +9,9 @@
  * The transcript replaces what differs between machines with placeholders, so CI can compare it line
  * by line: the session's home directory becomes `~`, its project directory `.`, the Node.js version
  * `v<version>`, a loopback server's port `<port>`, and the random part of a stored provider account's
- * id `<id>` (`acct_ollama_<id>`).
+ * id `<id>` (`acct_ollama_<id>`). `omega doctor`'s host sandbox row, which appears only on a machine that cannot
+ * confine chat's shell (stock Ubuntu 24.04, say), is left out, with the footer and `--json` summary it adds to, so a page
+ * shows the same doctor output wherever it is rendered (packages/cli/src/doctor/host-sandbox.test.ts pins that row).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +154,7 @@ export class CliSession {
       timeout: 60_000,
       env: this.env({ ...options.env, ...options.hiddenEnv })
     });
-    return this.record({ args, status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }, options);
+    return this.record({ args, status: result.status ?? 1, stdout: withoutHostSandboxRow(args, result.stdout ?? ""), stderr: result.stderr ?? "" }, options);
   }
 
   /**
@@ -168,7 +170,7 @@ export class CliSession {
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
     const status = await new Promise<number>((resolve) => child.on("close", (code) => resolve(code ?? 1)));
-    return this.record({ args, status, stdout, stderr }, options);
+    return this.record({ args, status, stdout: withoutHostSandboxRow(args, stdout), stderr }, options);
   }
 
   private record(run: CliRun, options: RunOptions): CliRun {
@@ -250,3 +252,33 @@ export async function main() {
 }
 
 if (process.argv[1] === import.meta.filename) console.log((await main()).transcript);
+
+/** The id and label of `omega doctor`'s host sandbox row (packages/cli/src/doctor/sandbox-command.ts). */
+const HOST_SANDBOX_ID = "host-sandbox";
+const HOST_SANDBOX_LABEL = "shell sandbox";
+
+/**
+ * `omega doctor` output (rows, footer, or `--json`) without the host sandbox row and its count; anything else unchanged.
+ * Exported for omega-cli.test.ts.
+ */
+export function withoutHostSandboxRow(args: readonly string[], stdout: string): string {
+  if (args[0] !== "doctor" || args.includes("sandbox") || args.includes("--server")) return stdout;
+  if (args.includes("--json")) {
+    let report: { summary?: Record<string, number>; checks?: { id?: string; status?: string }[] };
+    try { report = JSON.parse(stdout) as typeof report; } catch { return stdout; }
+    const row = report.checks?.find((check) => check.id === HOST_SANDBOX_ID);
+    if (row === undefined || report.summary === undefined || typeof row.status !== "string") return stdout;
+    const summary = { ...report.summary, [row.status]: (report.summary[row.status] ?? 1) - 1 };
+    return `${JSON.stringify({ ...report, summary, checks: report.checks!.filter((check) => check !== row) })}\n`;
+  }
+  const lines = stdout.split("\n");
+  const kept = lines.filter((line) => !line.startsWith(`    ▲ ${HOST_SANDBOX_LABEL} · `));
+  if (kept.length === lines.length) return stdout;
+  return kept.map((line) => {
+    const footer = /^( +)▲ \d+ warnings?: (.*)\.( Next: .*)?$/u.exec(line);
+    if (footer === null) return line;
+    const names = footer[2]!.split(", ").filter((name) => name !== HOST_SANDBOX_LABEL);
+    if (names.length === 0) return `${footer[1]}✓ all good`;
+    return `${footer[1]}▲ ${names.length} warning${names.length === 1 ? "" : "s"}: ${names.join(", ")}.${footer[3] ?? ""}`;
+  }).join("\n");
+}

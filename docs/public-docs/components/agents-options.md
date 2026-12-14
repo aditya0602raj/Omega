@@ -674,7 +674,7 @@ request 2 adds:
 [BUDGET] 1 turn remain in this run. STOP exploring and CONCLUDE NOW. If the task expects a FILE deliverable, WRITE IT to its required path with your best content (a present-but-imperfect file still scores; an absent file scores zero), then run your verifier and emit proof. Otherwise (a question/answer or conversational task), give your single best FINAL ANSWER to the user now and stop calling tools. A committed best-effort answer always beats getting cut off mid-work with nothing.
 
 request 3 (tool_choice: none) adds:
-[FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the evidence already in the conversation. Do not call tools, describe future work, or leave the response empty.
+[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.
 ```
 
 Each notice goes on one request and is not kept in the conversation. Their wording is fixed: the budget notice speaks of file deliverables and verifiers as well as answers, whatever the agent does. With `maxTurns: 1` there is no budget notice.

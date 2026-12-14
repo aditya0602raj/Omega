@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/19-least-privilege-audit-trail/README.md": {
       "examples/cookbook/19-least-privilege-audit-trail/index.mjs:213": [{ "text": "if (at === -1) return { key: randomBytes(32) }; // keep it out of the agent's reach; verification needs the same key", "sha": "13aa2e65453b" }],
-      "examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-261": [{ "text": "if (isMain(import.meta.url)) {", "sha": "b9d233441f5a" }],
+      "examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265": [{ "text": "if (isMain(import.meta.url)) {", "sha": "ce4bbe888975" }],
       "packages/cli/src/audit-command.ts:34-38": [{ "text": "function formatEntry(entry: OmegaAuditLogEntry): string {", "sha": "d84fb21d009e" }],
       "packages/cli/src/audit-command.ts:87-88": [{ "text": "const explicitStore = valueAfter(args, \"--store\");", "sha": "7608b5d99ae2" }],
       "packages/cli/src/audit-command.ts:9-19": [{ "text": "/**", "sha": "a54ab408d63e" }],

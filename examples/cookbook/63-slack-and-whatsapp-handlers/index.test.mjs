@@ -19,8 +19,8 @@ import {
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
 
-const REPLY_SLACK = 'On it: "checkout is returning 502s". The on-call engineer has been paged.';
-const REPLY_WHATSAPP = 'On it: "is the API down?". The on-call engineer has been paged.';
+const REPLY_SLACK = 'Thanks for the report: "checkout is returning 502s". If users are affected, please page the on-call engineer.';
+const REPLY_WHATSAPP = 'Thanks for the report: "is the API down?". If users are affected, please page the on-call engineer.';
 
 async function demo() {
   const model = createModel();
@@ -146,4 +146,19 @@ test("node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs prints eve
   assert.match(run.stdout, /^sent -> https:\/\/slack\.com\/api\/chat\.postMessage \{"channel":"D0DEMO"/m);
   assert.match(run.stdout, new RegExp(`^sent -> https://graph\\.facebook\\.com/${WHATSAPP_GRAPH_API_VERSION.replaceAll(".", "\\.")}/15550001111/messages `, "m"));
   assert.match(run.stdout, /^model calls: 2$/m);
+});
+
+// The agent has no paging or status tool, so the scripted reply may not say anyone was paged or that the
+// incident is being handled. A live model cannot back that claim, so the two runs would disagree.
+test("the scripted reply claims no action the agent has no tool for", async () => {
+  const model = createModel();
+  const brain = createOnCallBrain({ model });
+  const replies = [
+    await brain.runTurn({ sessionKey: "slack:dm:D0DEMO", source: { platform: "slack", userId: "U0ALICE" }, text: "checkout is returning 502s" }),
+    await brain.runTurn({ sessionKey: "whatsapp:dm:15551234567", source: { platform: "whatsapp", userId: "15551234567" }, text: "is the API down?" })
+  ];
+  for (const [index, reply] of replies.entries()) {
+    assert.deepEqual(model.requests[index].tools ?? [], []);
+    assert.doesNotMatch(reply, /\b(on it|paged|been notified|escalated|investigating|fixed|will (page|notify|pass))\b/i);
+  }
 });

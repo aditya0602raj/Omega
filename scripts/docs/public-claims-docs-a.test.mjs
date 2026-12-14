@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -297,6 +297,25 @@ test("README uses honest sealed Dec-2026 single-model benchmarks with per-row la
   }
 });
 
+test("README presents Omega as a TypeScript framework with a Python client and framework adapters", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const lines = readme.split("\n");
+  const badge = lines.find((line) => line.includes("img.shields.io/badge/TypeScript"));
+  assert.ok(badge, "README.md must keep a language badge");
+  assert.doesNotMatch(badge.replace(/Python(?: |%20)client/g, ""), /Python/, "the badge may name Python only as a client");
+  const taglineIndex = lines.findIndex((line) => line.startsWith("**Omega is the next-generation open-source"));
+  assert.ok(taglineIndex !== -1, "README.md must keep its tagline");
+  assert.doesNotMatch(lines[taglineIndex], /Python/, "the tagline must not call Omega a Python framework");
+  assert.doesNotMatch(readme, /TypeScript (?:and|&) Python framework|SDKs-TypeScript%20%26%20Python/);
+  const below = lines.slice(taglineIndex + 1, taglineIndex + 4).join("\n");
+  for (const target of ["docs/public-docs/deploy/connect-from-python.md", "docs/public-docs/deploy/frameworks/index.md"]) {
+    assert.ok(below.includes(`](${target})`), `the lines under the tagline must link ${target}`);
+    assert.ok(existsSync(join(root, target)), `${target} must exist`);
+  }
+  assert.match(below, /pip install omega-client/);
+  assert.match(below, /defined in TypeScript/);
+});
+
 test("README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   const install = page("get-started/installation");
@@ -363,4 +382,28 @@ test("checkout workspace-resolve preload resolves published @future-agi/omega* n
   );
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
+});
+
+test("the coding-agents page calls Omega generally available and names its npm packages", () => {
+  const text = page("get-started/coding-agents");
+  assert.doesNotMatch(text, /pre-release/i);
+  assert.doesNotMatch(text, /`0\.\d+\.\d+`/);
+  const lead = text.split("\n## ")[0];
+  assert.match(lead, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(lead.includes(name), `the lead names ${name}`);
+  const prompt = text.split("<!-- prompt: Build the Omega quickstart with your coding agent -->")[1]?.split("\n```\n")[0] ?? "";
+  assert.match(prompt, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core`", "@future-agi/omega-sdk`"]) assert.ok(prompt.includes(name), `the prompt names ${name.trim()}`);
+  assert.match(prompt, /Read its docs\s+before writing code, not your memory\./);
+});
+
+test("the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
+  const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
+  assert.doesNotMatch(skill, /pre-release|not on npm/i);
+  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);
+  for (const file of ["scripts/docs/mcp/prompts.mjs", "scripts/docs/mcp/protocol.mjs"]) {
+    const source = readFileSync(join(root, file), "utf8");
+    assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);
+    assert.match(source, /Omega changes quickly/, `${file} keeps the prefer-the-docs instruction`);
+  }
 });

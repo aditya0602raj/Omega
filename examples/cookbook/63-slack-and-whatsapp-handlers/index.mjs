@@ -53,7 +53,7 @@ export const ALLOWED = { [SLACK_PLATFORM]: ["U0ALICE"], [WHATSAPP_PLATFORM]: ["1
 export function createModel() {
   const reply = (request) => {
     const asked = request.messages.findLast((message) => message.role === "user").content;
-    return { content: `On it: "${asked}". The on-call engineer has been paged.` };
+    return { content: `Thanks for the report: "${asked}". If users are affected, please page the on-call engineer.` };
   };
   return liveOrScripted({ scripted: { id: "scripted-on-call", turns: [reply, reply] }, maxCalls: 2 });
 }

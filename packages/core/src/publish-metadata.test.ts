@@ -111,7 +111,7 @@ describe("publish hygiene (must hold before and after publication)", () => {
     expect(manifest.repository?.type).toBe("git");
     expect(manifest.repository?.url).toBe("git+https://github.com/future-agi/omega.git");
     expect(manifest.repository?.directory).toBe("packages/core");
-    expect(manifest.homepage).toContain("github.com/future-agi/omega");
+    expect(manifest.homepage).toBe("https://docs.futureagi.com/docs/omega/");
     expect(manifest.bugs).toContain("github.com/future-agi/omega");
   });
 

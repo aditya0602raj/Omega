@@ -11,7 +11,7 @@ test("turn-budget-output.ts", async () => {
   assert.equal(lines[0], "request 1: (nothing)");
   assert.equal(lines[1], "request 2: [BUDGET] 2 turns remain in this run. STOP exploring and CONCLUDE NOW. ...");
   assert.equal(lines[2], "request 3: [BUDGET] 1 turn remain in this run. STOP exploring and CONCLUDE NOW. ...");
-  assert.match(lines[3]!, /^request 4, tool_choice none: \[FINAL RESPONSE REQUIRED\] Tool execution is complete\./);
+  assert.match(lines[3]!, /^request 4, tool_choice none: \[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
   assert.equal(lines[4], "answer: All three are cities in Portugal.");
 });
 

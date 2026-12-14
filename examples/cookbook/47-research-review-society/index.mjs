@@ -7,7 +7,7 @@
  * artifact. The result is one merged artifact, the plan the society actually ran, and who ran what.
  *
  * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
- * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the two members run on that model: two calls. The plan stays fixed in both modes.
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the two members run on that model: two model calls. The plan stays fixed in both modes.
  *
  *     node examples/cookbook/47-research-review-society/index.mjs
  */
@@ -86,11 +86,12 @@ export function createWorker({ turns = [memberTurn, memberTurn] } = {}) {
 //    300 s wall clock instead of 20 s.
 export const GOAL = "Research how SQLite handles concurrent writers and review the findings";
 
-export async function runResearchReview({ worker = createWorker(), plan = PLAN, maxPeerRounds = 0, onMemberEvent } = {}) {
+export async function runResearchReview({ worker = createWorker(), plan = PLAN, maxPeerRounds = 0, askMember = false, onMemberEvent } = {}) {
   return runSociety(GOAL, CANDIDATES, { societyId: "sqlite-research" }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(plan),
     workerProvider: worker,
+    askMember,
     maxPeerRounds,
     termination: { maxWallClockMs: isLive() ? 300_000 : 20_000 },
     ...(onMemberEvent !== undefined ? { onMemberEvent } : {})
@@ -99,9 +100,9 @@ export async function runResearchReview({ worker = createWorker(), plan = PLAN, 
 
 // 5. The script: print the run, and exit 1 when the society did not complete, naming each failed
 //    subtask's reason on stderr, so a gate that checks the exit code sees the failure.
-export async function main({ worker } = {}) {
+export async function main({ worker, askMember = false } = {}) {
   const events = [];
-  const result = await runResearchReview({ ...(worker !== undefined ? { worker } : {}), onMemberEvent: (event) => events.push(event) });
+  const result = await runResearchReview({ ...(worker !== undefined ? { worker } : {}), askMember, onMemberEvent: (event) => events.push(event) });
   for (const event of events) console.log(`${event.kind} ${event.subtaskId} -> ${event.memberId}`);
   for (const step of result.subtaskExecution) {
     console.log(`subtask ${step.subtaskId}: ${step.assignee} ${step.state} (attempts ${step.attempts})`);

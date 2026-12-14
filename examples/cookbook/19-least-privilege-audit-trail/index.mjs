@@ -11,7 +11,7 @@
  * what verification catches and what it does not.
  *
  * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
- * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at three model calls.
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at six model calls.
  *
  *     node examples/cookbook/19-least-privilege-audit-trail/index.mjs
  */
@@ -95,7 +95,7 @@ export const SCRIPTED_TURNS = [
 ];
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-support", turns: SCRIPTED_TURNS }, maxCalls: 3 });
+  return liveOrScripted({ scripted: { id: "scripted-support", turns: SCRIPTED_TURNS }, maxCalls: 6 });
 }
 
 // 4. The syscall table and the ledger. Every declared requirement of every call is authorized
@@ -235,7 +235,7 @@ if (isMain(import.meta.url)) {
   const { output, outbox, ledgerFile, auditLog } = await runSupportDesk({
     key,
     ...(ledger.ledgerFile ? { ledgerFile: ledger.ledgerFile } : {}),
-    ...(isLive() ? { maxTurns: 1 } : {})
+    ...(isLive() ? { maxTurns: 3 } : {})
   });
   for (const call of output.toolResults) {
     console.log(`tool ${call.name} ok=${call.ok} ->`, call.ok ? JSON.stringify(call.content) : call.error);
@@ -258,7 +258,11 @@ if (isMain(import.meta.url)) {
   } else if (ledger.ledgerFile) {
     console.log(`no tool was called, so nothing was recorded at ${ledgerFile}`);
   }
-  if (entries.length === 0) process.exit(0); // a live model may call no tool; there is nothing to tamper with
+  if (isLive() && !entries.some((entry) => entry.authorization.resourceId === "post_webhook")) {
+    console.error("WARNING: no gated tool call (post_webhook) was attempted; live run did not exercise the capability grant.");
+    process.exitCode = 1;
+  }
+  if (entries.length === 0) process.exit(process.exitCode ?? 0); // a live model may call no tool; there is nothing to tamper with
 
   const cli = listDenialsWithCli(ledgerFile);
   console.log(`omega audit logs list --decision deny -> exit ${cli.status}, ${cli.entries?.length ?? 0} entry: ${(cli.entries ?? []).map((entry) => entry.authorization.resourceId).join(", ")}`);

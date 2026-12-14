@@ -2149,6 +2149,82 @@ const MAX_MCP_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024;
 const MAX_MCP_HTTP_TIMEOUT_MS = 5 * 60_000;
 const MCP_HTTP_ERROR_CODE = "OMEGA_MCP_HTTP_TRANSPORT";
 
+const MCP_CLOSED_SOCKET_ERROR_CODES = new Set(["UND_ERR_SOCKET", "ECONNRESET", "EPIPE"]);
+const MCP_CLOSED_SOCKET_MESSAGE = /other side closed|socket hang up|ECONNRESET|EPIPE/i;
+const MCP_IDEMPOTENT_READ_METHODS = new Set([
+  "initialize",
+  "ping",
+  "tools/list",
+  "resources/list",
+  "resources/read",
+  "resources/templates/list",
+  "prompts/list",
+  "prompts/get"
+]);
+
+function isIdempotentMcpMethod(body: JsonObject): boolean {
+  return typeof body.method === "string" && MCP_IDEMPOTENT_READ_METHODS.has(body.method);
+}
+
+function isClosedKeepAliveSocketError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+    if (typeof current === "object") {
+      const code = Object.getOwnPropertyDescriptor(current, "code")?.value;
+      if (typeof code === "string" && MCP_CLOSED_SOCKET_ERROR_CODES.has(code)) return true;
+      const message = Object.getOwnPropertyDescriptor(current, "message")?.value;
+      if (typeof message === "string" && MCP_CLOSED_SOCKET_MESSAGE.test(message)) return true;
+      current = Object.getOwnPropertyDescriptor(current, "cause")?.value;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
+const MCP_SAFE_TRANSPORT_ERROR_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "UND_ERR_CLOSED"
+]);
+
+function mcpHttpServerLabel(url: string): string {
+  try {
+    const parsed = new URL(url);
+    // Expose origin only; never include path, query, or userinfo in public transport errors.
+    return parsed.origin;
+  } catch {
+    return "MCP server";
+  }
+}
+
+function mcpHttpCauseSummary(error: unknown): string | undefined {
+  let current: unknown = error;
+  let lastCode: string | undefined;
+  for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+    if (typeof current === "object") {
+      const code = Object.getOwnPropertyDescriptor(current, "code")?.value;
+      if (typeof code === "string" && MCP_SAFE_TRANSPORT_ERROR_CODES.has(code)) {
+        lastCode = code;
+      }
+      current = Object.getOwnPropertyDescriptor(current, "cause")?.value;
+    } else {
+      break;
+    }
+  }
+  return lastCode;
+}
+
 class McpHttpTransportError extends Error {
   readonly code = MCP_HTTP_ERROR_CODE;
 
@@ -2492,7 +2568,47 @@ export class McpHttpClient implements McpClient {
    * one is still in flight.
    */
   async close(): Promise<void> {
+    const sessionId = this.sessionId;
+    const bearer = this.providerToken?.value;
     this.retireConnection();
+    if (sessionId !== undefined) {
+      await this.terminateSession(sessionId, bearer);
+    }
+  }
+
+  private async terminateSession(sessionId: string, bearer: string | undefined): Promise<void> {
+    const timeoutMs = Math.min(this.requestTimeoutMs, 2_000);
+    const deadline = createMcpHttpDeadline(timeoutMs);
+    try {
+      const headers = new Headers(this.baseHeaders);
+      headers.set("mcp-session-id", sessionId);
+      if (bearer !== undefined) headers.set("authorization", `Bearer ${bearer}`);
+      let requestUrl = this.url;
+      if (this.queryAuth !== undefined) {
+        const url = new URL(this.url);
+        url.searchParams.set(...this.queryAuth);
+        requestUrl = url.href;
+      }
+      const res = await abortableMcpHttpOperation(
+        Promise.resolve().then(() =>
+          this.fetchImpl(requestUrl, {
+            method: "DELETE",
+            headers,
+            signal: deadline.signal,
+            redirect: "error",
+            credentials: "omit",
+            cache: "no-store",
+            referrerPolicy: "no-referrer"
+          })
+        ),
+        deadline.signal
+      );
+      cancelMcpHttpBody(res.body);
+    } catch {
+      // Best-effort session teardown per MCP Streamable HTTP spec (ignore 405, 404, network errors).
+    } finally {
+      deadline.dispose();
+    }
   }
 
   private retireConnection(): void {
@@ -2612,8 +2728,6 @@ export class McpHttpClient implements McpClient {
         } catch (retryError) {
           const failure = mcpHttpStatusFailures.get(retryError as Error);
           if (failure?.status === 401) throw error;
-          // The server dropped the session along with the old token: a new handshake, then the same request
-          // (a 404 is equally unprocessed). Never for the handshake itself, and only once.
           if (attempt > 0 || failure?.status !== 404 || failure.session === undefined
             || body.method === "initialize" || body.method === "notifications/initialized") throw retryError;
           retryGeneration = await this.reconnectDroppedSession(retryGeneration, failure.session);
@@ -2708,10 +2822,15 @@ export class McpHttpClient implements McpClient {
 
   private async reconnectDroppedSession(generation: number, dropped: string): Promise<number> {
     this.authReconnects += 1;
-    // The tool-list cache path already retired the connection on the 404; otherwise forget the dropped session here.
-    if (!this.toolsListCache.enabled && generation === this.generation && this.sessionId === dropped) {
+    if (generation === this.generation && this.sessionId === dropped) {
+      this.toolsListCache.invalidate();
       this.sessionId = undefined;
       this.initialized = false;
+      this.serverCapabilities = undefined;
+      this.subscribedResources.clear();
+      ++this.subscriptionLifetime;
+      ++this.sessionEpoch;
+      this.connecting = undefined;
     }
     return await this.connect();
   }
@@ -2740,19 +2859,30 @@ export class McpHttpClient implements McpClient {
         url.searchParams.set(...this.queryAuth);
         requestUrl = url.href;
       }
-      const fetchOperation = Promise.resolve().then(() =>
-        this.fetchImpl(requestUrl, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal: deadline.signal,
-          redirect: "error",
-          credentials: "omit",
-          cache: "no-store",
-          referrerPolicy: "no-referrer"
-        })
-      );
-      const res = await abortableMcpHttpOperation(fetchOperation, deadline.signal);
+      let res!: Response;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const fetchOperation = Promise.resolve().then(() =>
+          this.fetchImpl(requestUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal: deadline.signal,
+            redirect: "error",
+            credentials: "omit",
+            cache: "no-store",
+            referrerPolicy: "no-referrer"
+          })
+        );
+        try {
+          res = await abortableMcpHttpOperation(fetchOperation, deadline.signal);
+          break;
+        } catch (fetchError) {
+          if (attempt === 0 && !deadline.signal.aborted && isIdempotentMcpMethod(body) && isClosedKeepAliveSocketError(fetchError)) {
+            continue;
+          }
+          throw fetchError;
+        }
+      }
       if (res.redirected) {
         cancelMcpHttpBody(res.body);
         throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
@@ -3094,9 +3224,9 @@ function abortableMcpHttpOperation<T>(operation: Promise<T>, signal: AbortSignal
         signal.removeEventListener("abort", onAbort);
         resolve(value);
       },
-      () => {
+      (error) => {
         signal.removeEventListener("abort", onAbort);
-        reject(new McpHttpTransportError("MCP HTTP request failed."));
+        reject(error);
       }
     );
   });
@@ -5644,11 +5774,23 @@ export class McpSseClient implements McpClient {
     for (const [name, value] of Object.entries(activeTraceHeaders())) headers.set(name, value);
     headers.set("content-type", "application/json");
     if (bearer !== undefined) headers.set("authorization", `Bearer ${bearer}`);
-    const operation = Promise.resolve().then(() => this.fetchImpl(connection.endpoint, {
-      method: "POST", headers, body: JSON.stringify(body), signal, redirect: "error", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
-    }));
-    operation.catch(() => undefined);
-    const response = await abortableMcpHttpOperation(operation, signal);
+    let response!: Response;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const operation = Promise.resolve().then(() => this.fetchImpl(connection.endpoint, {
+        method: "POST", headers, body: JSON.stringify(body), signal, redirect: "error", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
+      }));
+      operation.catch(() => undefined);
+      try {
+        response = await abortableMcpHttpOperation(operation, signal);
+        break;
+      } catch (fetchError) {
+        if (attempt === 0 && !signal.aborted && isIdempotentMcpMethod(body) && isClosedKeepAliveSocketError(fetchError)) {
+          continue;
+        }
+        if (isMcpHttpTransportError(fetchError)) throw fetchError;
+        throw new McpHttpTransportError("MCP HTTP request failed.");
+      }
+    }
     if (response.redirected) {
       cancelMcpHttpBody(response.body);
       throw new McpHttpTransportError("MCP HTTP redirects are disabled.");

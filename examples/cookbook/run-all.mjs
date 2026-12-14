@@ -154,10 +154,11 @@ for (const job of jobs) {
   const counts = live ? null : testCounts(r.out);
   // Keyless, a test file that exits 0 must also show it ran something; an unreadable summary is loud, not a pass.
   const empty = live || r.code !== 0 ? null : counts === null ? "could not read node --test's summary (ℹ tests N)" : emptyRunReason(counts, r.out, job.file);
-  const ok = r.code === 0 && empty === null;
+  const liveProblem = live && r.code === 0 ? liveOutputFailure(r.out, r.err) : null;
+  const ok = r.code === 0 && empty === null && liveProblem === null;
   if (!ok) failed += 1;
-  record(job.file, ok, r.ms, ok ? null : empty ?? failureReason(r));
-  process.stdout.write(`${ok ? "PASS" : "FAIL"}  ${job.name}  (${(r.ms / 1000).toFixed(1)} s)${empty ? `  ${empty}` : ""}\n`);
+  record(job.file, ok, r.ms, ok ? null : empty ?? liveProblem ?? failureReason(r));
+  process.stdout.write(`${ok ? "PASS" : "FAIL"}  ${job.name}  (${(r.ms / 1000).toFixed(1)} s)${empty ? `  ${empty}` : liveProblem ? `  ${liveProblem}` : ""}\n`);
   if (ok && counts && counts.skipped + counts.todo > 0) {
     process.stdout.write(`        note: ${counts.skipped} skipped and ${counts.todo} todo test(s) did not run\n`);
   }
@@ -211,3 +212,5 @@ function failureSummary(r) {
   const first = /(\w*Error[^\n]*)/.exec(text);
   return first ? first[1] : text.trim().split("\n").slice(-3).join(" | ");
 }
+
+import { liveOutputFailure } from "./_shared/live-gate.mjs";

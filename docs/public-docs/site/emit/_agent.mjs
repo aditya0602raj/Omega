@@ -10,8 +10,9 @@
  *                else `git rev-parse HEAD` when the repository root is a git checkout's top
  *                level (as emit/build-info.mjs reads it for the page footer), else `--repo-ref`. Uncommitted changes
  *                are not marked: the version names the commit the tree started from.
- *   prerelease   true while the root package.json is `"private": true`, its version is 0.x
- *                or a pre-release, or there is no package.json. It decides whether the outputs
+ *   prerelease   true while the root package.json version is 0.x or a pre-release (`1.1.0-rc.1`),
+ *                or there is no package.json. `"private": true` does not count: a workspace root
+ *                is private even when its packages are published. It decides whether the outputs
  *                say "Omega is pre-release"; nobody types that claim per page.
  *   meta(page)   the line-2 page metadata, normalised: type, status, evidence, requires,
  *                appliesTo (a list, from `applies-to=a,b`), vendor, backedBy.
@@ -70,7 +71,7 @@ function readJson(file) {
 export function isPrerelease(repoRoot) {
   const pkg = readJson(path.join(repoRoot, "package.json"));
   if (!pkg) return true;
-  return pkg.private === true || /^0\.|-/.test(String(pkg.version ?? "0.0.0"));
+  return /^0\.|-/.test(String(pkg.version ?? "0.0.0"));
 }
 
 /** A site path from the root: `guides/agents.html` -> `/guides/agents.html`, `/omega/…`, or absolute. */

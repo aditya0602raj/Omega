@@ -12,7 +12,9 @@ test("the store sends every statement through the injected client", async (t) =>
     "CREATE TABLE",
     "CREATE TABLE",
     "CREATE TABLE",
+    "CREATE TABLE",
     "SELECT id,",
+    "INSERT INTO",
     "INSERT INTO"
   ]);
 });

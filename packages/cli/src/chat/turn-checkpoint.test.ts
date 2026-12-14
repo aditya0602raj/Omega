@@ -151,7 +151,7 @@ describe("turn checkpoint", () => {
       assistantContent: "done"
     });
 
-    expect(result).toEqual({ memoryRecorded: false, memorySkipped: false });
+    expect(result).toEqual({ memoryRecorded: false, memorySkipped: false, memoryWarning: "not saved to project memory: write failed" });
     await expectLoadedTranscript(store, "session-memory-failure", history);
   });
 });

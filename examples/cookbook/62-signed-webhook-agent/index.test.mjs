@@ -31,7 +31,7 @@ test("a signed message from an allowed sender runs the agent once, and the reply
     ok: true,
     status: "ok",
     sessionKey: "echo:dm:cust-1",
-    reply: 'Thanks. I have logged your message ("Invoice INV-2207 was charged twice.") and a person will reply today.'
+    reply: 'Thanks for telling us about this ("Invoice INV-2207 was charged twice."). Sorry for the trouble.'
   });
 
   // The model ran exactly once, for that message, and was shown its text.
@@ -116,11 +116,22 @@ test("node examples/cookbook/62-signed-webhook-agent/index.mjs prints every outc
   delete env.OMEGA_LIVE_VERTEX;
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 60_000 });
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /^signed {4}200 \{"ok":true,"status":"ok","sessionKey":"echo:dm:cust-1","reply":"Thanks\./m);
+  assert.match(run.stdout, /^signed {4}200 \{"ok":true,"status":"ok","sessionKey":"echo:dm:cust-1","reply":"Thanks for telling us about this /m);
   assert.match(run.stdout, /^replayed {2}200 \{"ok":true,"status":"duplicate"/m);
   assert.match(run.stdout, /^unsigned {2}401 /m);
   assert.match(run.stdout, /^tampered {2}401 /m);
   assert.match(run.stdout, /^stranger {2}200 \{"ok":false,"status":"denied"/m);
   assert.match(run.stdout, /^malformed 400 /m);
   assert.match(run.stdout, /^agent turns: 1, model calls: 1$/m);
+});
+
+// The agent has no tools and no account data, so the scripted reply may only acknowledge the message.
+// A reply that says it logged, paged or escalated something would teach a pattern a live model cannot
+// back, and the keyless and live runs would tell different stories.
+test("the scripted reply claims no action the agent has no tool for", async () => {
+  const model = createModel();
+  const brain = createSupportBrain({ model });
+  const reply = await brain.runTurn({ sessionKey: "echo:dm:cust-1", source: { userId: "cust-1" }, text: "Invoice INV-2207 was charged twice." });
+  assert.deepEqual(model.requests[0].tools ?? [], []);
+  assert.doesNotMatch(reply, /\b(logged|recorded|paged|escalated|refunded|ticket|will (reply|follow up|get back))\b/i);
 });

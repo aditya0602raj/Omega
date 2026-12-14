@@ -35,7 +35,7 @@ test("after maxTurns the runtime switches tools off and tells the model to answe
   assert.equal("tool_choice" in requests[0]!.body, false, "an ordinary turn leaves the tool choice to the model");
   assert.equal(requests[1]!.body.tool_choice, "none", "the final-response turn forbids tool calls");
   // The note travels with the system prompt of that one request; the transcript does not keep it.
-  assert.match(requests[1]!.view.system, /\[FINAL RESPONSE REQUIRED\] Tool execution is complete\./);
+  assert.match(requests[1]!.view.system, /\[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
   assert.equal(requests[0]!.view.system, "Look up the order, then answer in one sentence.");
 });
 

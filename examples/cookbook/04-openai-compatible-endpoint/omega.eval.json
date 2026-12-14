@@ -1,0 +1,17 @@
+{
+  "id": "orders-gate",
+  "cases": [
+    {
+      "id": "status",
+      "input": "Where is order A-1001?",
+      "judges": [
+        {
+          "kind": "output.contains",
+          "params": {
+            "text": "shipped"
+          }
+        }
+      ]
+    }
+  ]
+}

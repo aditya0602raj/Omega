@@ -12,5 +12,5 @@ test("keyPrefix separates tenants on one server", async (t) => {
     acme: ["Acme's fiscal year starts in April."],
     globex: ["Globex's fiscal year starts in July."]
   });
-  assert.deepEqual([...server.databases.get(0)!.keys()].sort(), ["acme:records", "acme:seq", "globex:records", "globex:seq"]);
+  assert.deepEqual([...server.databases.get(0)!.keys()].sort(), ["acme:buckets", "acme:idx:global", "acme:records", "acme:seq", "globex:buckets", "globex:idx:global", "globex:records", "globex:seq"]);
 });

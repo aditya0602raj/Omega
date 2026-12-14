@@ -177,7 +177,7 @@ omission.
 
 <details><summary>Source</summary>
 
-The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12986-12991`; the moved lessons: `packages/memory/src/stores/memory.ts:12961-12969`.
+The `org` clause and the note on what it used to do: `packages/memory/src/stores/memory.ts:12987-12992`; the moved lessons: `packages/memory/src/stores/memory.ts:12961-12969`.
 
 </details>
 

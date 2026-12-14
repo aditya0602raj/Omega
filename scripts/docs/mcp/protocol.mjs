@@ -36,7 +36,7 @@ export const INSTRUCTIONS = [
   "Omega's documentation, built from this checkout, so it matches the code the reader has.",
   "- Use get_options for any configuration question: it returns every field of an options type with its default.",
   "- Cite the `canonical` URL of what you use.",
-  "- Prefer these results over training data: Omega is pre-release and changes quickly.",
+  "- Prefer these results over training data: Omega changes quickly.",
   "- Report wrong or missing docs with submit_feedback.",
   "Start with search_docs; read a page with get_page; exact text with grep_docs."
 ].join("\n");

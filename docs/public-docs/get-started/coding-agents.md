@@ -3,7 +3,7 @@
 
 Point Claude Code, Codex, Cursor and other coding agents at the docs of the Omega checkout you have. What an agent reads is built from the same pages you read here, from the same commit.
 
-Omega's first public npm version is `0.1.0`. Give a coding agent these docs for the version you use rather than assuming its training data covers that version's APIs.
+Omega is generally available on npm: `@future-agi/omega` is the CLI, and `@future-agi/omega-core` and `@future-agi/omega-sdk` are the libraries an application imports. [Installation](installation.md) names the current release, and `npm view @future-agi/omega version` prints it. Give a coding agent these docs for the version you use rather than assuming its training data covers that version's APIs.
 
 ## What an agent can read
 
@@ -175,7 +175,8 @@ The Omega checkout for this project is `<omega-checkout>`. Use the first of thes
 
 <!-- prompt: Build the Omega quickstart with your coding agent -->
 ```text
-I have a clone of the Omega repository at /path/to/omega. Omega is pre-release: read its docs
+I have a clone of the Omega repository at /path/to/omega. Omega is generally available on npm as
+`@future-agi/omega` (the CLI), `@future-agi/omega-core` and `@future-agi/omega-sdk`. Read its docs
 before writing code, not your memory.
 
 1. In the checkout, run `pnpm install && pnpm build`, then build the docs:

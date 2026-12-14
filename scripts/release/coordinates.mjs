@@ -123,7 +123,7 @@ export function validateDistribution(raw) {
   }
 
   const links = raw.links ?? {};
-  for (const key of ["docs", "issues", "repository"]) {
+  for (const key of ["docs", "homepage", "issues", "repository"]) {
     if (links[key] === undefined) continue;
     const verdict = ownedHttpsUrl(links[key]);
     if (key === "repository" ? !/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(links[key]) : !verdict.ok) {
@@ -186,9 +186,14 @@ export function npmScope(dist) {
   return dist.names.npm.slice(0, dist.names.npm.indexOf("/"));
 }
 
-/** The public documentation URL every published package links to (links.docs). */
+/** The public documentation site root (links.docs); core builds page links under it. */
 export function docsUrl(dist) {
   return dist.links.docs;
+}
+
+/** The page every published package's homepage and README link to: links.homepage, else links.docs. */
+export function homepageUrl(dist) {
+  return dist.links.homepage ?? dist.links.docs;
 }
 
 /** The release server the curl | sh installer and the release manifest default to, or "" when none is set. */

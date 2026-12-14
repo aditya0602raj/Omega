@@ -40,8 +40,8 @@ whatsapp verify wrong token 403 {"ok":false,"reason":"challenge_failed"}
 whatsapp text               202 {"ok":true,"status":"accepted"}
 whatsapp status receipt     200 {"ok":true,"ignored":true}
 whatsapp bad signature      401 {"ok":false,"reason":"invalid_signature"}
-sent -> https://slack.com/api/chat.postMessage {"channel":"D0DEMO","text":"On it: \"checkout is returning 502s\". The on-call engineer has been paged."}
-sent -> https://graph.facebook.com/v25.0/15550001111/messages {"messaging_product":"whatsapp","recipient_type":"individual","to":"15551234567","type":"text","text":{"body":"On it: \"is the API down?\". The on-call engineer has been paged."},"context":{"message_id":"wamid.in-1"}}
+sent -> https://slack.com/api/chat.postMessage {"channel":"D0DEMO","text":"Thanks for the report: \"checkout is returning 502s\". If users are affected, please page the on-call engineer."}
+sent -> https://graph.facebook.com/v25.0/15550001111/messages {"messaging_product":"whatsapp","recipient_type":"individual","to":"15551234567","type":"text","text":{"body":"Thanks for the report: \"is the API down?\". If users are affected, please page the on-call engineer."},"context":{"message_id":"wamid.in-1"}}
 gateway: slack received U0ALICE
 gateway: slack replied U0ALICE
 gateway: slack received U0ALICE

@@ -77,6 +77,10 @@ export async function startNotesHttpServer(options: NotesHttpServerOptions = {})
     let raw = "";
     req.on("data", (chunk: Buffer) => (raw += chunk.toString("utf8")));
     req.on("end", () => {
+      if (req.method === "DELETE" || raw.trim().length === 0) {
+        res.writeHead(204).end();
+        return;
+      }
       const body = JSON.parse(raw) as RecordedHttpRequest["body"];
       requests.push({ headers: req.headers, body });
       if (options.requireToken !== undefined && req.headers.authorization !== `Bearer ${options.requireToken}`) {

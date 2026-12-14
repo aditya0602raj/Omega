@@ -21,7 +21,7 @@ test("the example stores two records and recalls the refund rule", async (t) => 
   assert.equal(hits[0]?.record.content, "Refunds above 500 EUR need approval.");
   assert.equal(log.mock.calls.length, hits.length);
   const keys = server.databases.get(0)!;
-  assert.deepEqual([...keys.keys()].sort(), ["omega_memory:records", "omega_memory:seq"]);
+  assert.deepEqual([...keys.keys()].sort(), ["omega_memory:buckets", "omega_memory:idx:org:acme", "omega_memory:records", "omega_memory:seq"]);
   const records = keys.get("omega_memory:records") as Map<string, string>;
   assert.equal(records.get(hits[0]!.record.id), JSON.stringify(hits[0]!.record), "stored as its exact JSON text");
   assert.deepEqual([...(keys.get("omega_memory:seq") as Map<string, string>).values()], ["1", "2"]);

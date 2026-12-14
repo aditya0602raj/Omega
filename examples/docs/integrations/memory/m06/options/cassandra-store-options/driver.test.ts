@@ -50,7 +50,7 @@ test("every page is read, values are prepared, and the consistency level reaches
   assert.ok(calls.some((call) => call.options.pageState === "2"), "the second page was requested");
   assert.ok(calls.every((call) => call.options.consistency === LOCAL_QUORUM));
   const ddl = calls.filter((call) => call.query.startsWith("CREATE"));
-  assert.equal(ddl.length, 4);
+  assert.equal(ddl.length, 5);
   assert.ok(ddl.every((call) => call.options.prepare === false), "schema statements are not prepared");
   assert.ok(calls.filter((call) => call.query.startsWith("INSERT")).every((call) => call.options.prepare));
   assert.equal(shutDown(), true, "closing the store shuts the driver down");

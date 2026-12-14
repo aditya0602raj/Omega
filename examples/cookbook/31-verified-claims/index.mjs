@@ -13,8 +13,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runAgent, tool } from "@omega/core";
-import { defineHarness } from "../../../packages/sdk/dist/index.js";
+import { defineHarness, runAgent, tool } from "@omega/core";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted, toolOutputs } from "@omega/core/testing";
 

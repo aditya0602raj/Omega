@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { CliSession, main, shellQuote, wrapCommand } from "./omega-cli.ts";
+import { CliSession, main, shellQuote, withoutHostSandboxRow, wrapCommand } from "./omega-cli.ts";
 
 test("a session runs the built CLI and records a transcript", async () => {
   const { transcript, runs } = await main();
@@ -59,4 +59,18 @@ test("the no-network preload fails every fetch before it is sent, and says so on
   } finally {
     cli.dispose();
   }
+});
+
+test("omega doctor's host sandbox row, which depends on the machine, is left out with its count", () => {
+  const row = "    ▲ shell sandbox · chat's shell runs without filesystem isolation (no user namespaces) · fix: omega doctor sandbox lists every fix";
+  const two = ["  core", "    ✓ Node.js · Node v22", row, "  model", "", "  ▲ 2 warnings: AI connection, shell sandbox. Next: omega login", ""].join("\n");
+  assert.equal(withoutHostSandboxRow(["doctor"], two), ["  core", "    ✓ Node.js · Node v22", "  model", "", "  ▲ 1 warning: AI connection. Next: omega login", ""].join("\n"));
+  assert.equal(withoutHostSandboxRow(["doctor", "--fix"], [row, "", "  ▲ 1 warning: shell sandbox.", ""].join("\n")), ["", "  ✓ all good", ""].join("\n"));
+  const json = { protocol: "omega-doctor-report/v1", ok: true, summary: { ok: 9, warn: 2, fail: 0 }, checks: [{ id: "node", status: "ok" }, { id: "host-sandbox", status: "warn" }] };
+  assert.deepEqual(JSON.parse(withoutHostSandboxRow(["doctor", "--json"], JSON.stringify(json))), { ...json, summary: { ok: 9, warn: 1, fail: 0 }, checks: [{ id: "node", status: "ok" }] });
+  // A host that confines prints no row: the output is unchanged, as is every other command's.
+  const clean = "  ▲ 1 warning: AI connection. Next: omega login\n";
+  assert.equal(withoutHostSandboxRow(["doctor"], clean), clean);
+  assert.equal(withoutHostSandboxRow(["doctor", "sandbox"], two), two);
+  assert.equal(withoutHostSandboxRow(["status"], two), two);
 });

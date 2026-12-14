@@ -40,6 +40,7 @@
 
 import { randomUUID } from "node:crypto";
 import { domainToASCII } from "node:url";
+import { envProxyFetch } from "@omega/core";
 import { ControlPlaneError, deployToControlPlane, regionReferral, type ControlPlaneDeployOptions, type DeployFetch } from "./control-plane.js";
 import {
   controlPlaneBase, DEPLOYMENT_STATUSES, DEPLOYMENTS_PATH, DeployProtocolError, parseDeploymentView, type DeploymentDeletion, type DeploymentStatus,
@@ -718,7 +719,7 @@ export class DeploymentClient implements DeploymentControlPlane {
     this.#origin = base.origin;
     this.#token = options.token;
     this.#refusalMessage = options.refusalMessage;
-    this.#fetch = options.fetch ?? ((input, init) => fetch(input, init));
+    this.#fetch = options.fetch ?? ((input, init) => envProxyFetch(input, init));
     this.#timeoutMs = Math.min(timeoutMs, MAX_TIMER_MS);
   }
 
