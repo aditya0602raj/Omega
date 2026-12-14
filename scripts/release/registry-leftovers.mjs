@@ -133,7 +133,7 @@ export async function checkRegistries({ dist = loadDistribution(), npmRegistry =
   const packages = publishedPackages(dist);
   const leftovers = [];
   for (const name of packages) {
-    const doc = await getJson(new URL(name.replace("/", "%2f"), registry).href, fetchImpl);
+    const doc = await getJson(new URL(name.replaceAll("/", "%2f"), registry).href, fetchImpl);
     leftovers.push(...npmLeftovers(name, doc));
   }
   const repositories = await dockerHubNames(dockerHub, `repositories/${DOCKER_HUB_ORG}/`, fetchImpl);
