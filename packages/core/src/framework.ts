@@ -1,8 +1,10 @@
+import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 import {
   EchoModelProvider,
   ChatCompletionsCompatibleProvider,
+  withRefusedRetry,
   StructuredResponsesProvider,
   ProviderRegistry,
   createProviderFromModel,
@@ -1495,6 +1497,8 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
+  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  readonly retry?: boolean | ModelRetryOptions;
 }
 
 export interface OmegaGatewayModelEnvironment {
@@ -2992,6 +2996,7 @@ export function createOmegaAppFromBrief(brief: string, options: OmegaAppFromBrie
   const {
     id,
     model,
+    env,
     category, defaultCategory,
     providers,
     tools,
@@ -3002,20 +3007,38 @@ export function createOmegaAppFromBrief(brief: string, options: OmegaAppFromBrie
   } = options; carryRuntimeGateOptions(options, runtimeOptions); const validateToolInput = takeOwnAppOption(options, runtimeOptions, "validateToolInput"); // the gate options as new OmegaRuntime reads them (PPOLL-RUNTIME-OPTS); validateToolInput as the caller's options hold it (-b)
   const plan = createAgentBuilderPlanFromBrief(brief, {
     ...(id !== undefined ? { id } : {}),
-    model: model ?? "echo",
+    ...(model !== undefined ? { model } : {}),
+    ...(env !== undefined ? { env } : {}),
     ...(category !== undefined ? { category } : {}), ...(defaultCategory !== undefined ? { defaultCategory } : {})
   });
   const generatedTools = briefScaffoldTools(plan);
   const generatedSkills = briefScaffoldSkills(plan);
-  const generatedAgent: OmegaAgent = { spec: plan.agent, tools: generatedTools };
+  const scaffoldToolNames = generatedTools.map((item) => item.name);
+  const scaffoldSkillNames = generatedSkills.map((item) => item.name);
+  const scaffoldSpec: AgentSpec = {
+    ...plan.agent,
+    ...(scaffoldToolNames.length > 0 ? { tools: scaffoldToolNames } : {}),
+    ...(scaffoldSkillNames.length > 0 ? { skills: scaffoldSkillNames } : {})
+  };
+  const generatedAgent: OmegaAgent = { spec: scaffoldSpec, tools: generatedTools };
   const smokeInput = plan.summary.trim().length > 0 ? plan.summary : brief;
   const toolRegistry = toolRegistryWithBriefScaffolds(tools, generatedTools, validateToolInput);
   // A tool you pass replaces the scaffold of that name, so the app's copy of the agent carries only the
   // scaffolds that were actually registered (the bundle keeps every scaffold).
-  const appAgent: OmegaAgent = { spec: plan.agent, tools: generatedTools.filter((tool) => toolRegistry.get(tool.name) === tool) };
+  const appAgent: OmegaAgent = { spec: scaffoldSpec, tools: generatedTools.filter((tool) => toolRegistry.get(tool.name) === tool) };
+  const hasProviders = providers !== undefined && (!Array.isArray(providers) || providers.length > 0);
+  let inferredProvider: ModelProvider | undefined;
+  if (!hasProviders && plan.agent.model.includes(":")) {
+    try {
+      inferredProvider = createProviderFromModel(plan.agent.model, env !== undefined ? { env } : {});
+    } catch {
+      inferredProvider = undefined;
+    }
+  }
+  const effectiveProviders = inferredProvider !== undefined ? [inferredProvider] : providers;
   const app = createOmega({
     ...runtimeOptions,
-    ...(providers !== undefined ? { providers } : {}),
+    ...(effectiveProviders !== undefined ? { providers: effectiveProviders } : {}),
     ...(validateToolInput !== undefined ? { validateToolInput } : {}),
     tools: toolRegistry,
     skills: skillRegistryWithBriefScaffolds(skills, generatedSkills),
@@ -4307,12 +4330,30 @@ export function echoModel(id = "echo"): ModelProvider {
  * A model provider for an OpenAI-compatible Chat Completions endpoint. The id defaults to
  * `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.
  */
+function wrapDefaultSdkModelRetry(
+  provider: ModelProvider,
+  retry: boolean | ModelRetryOptions | undefined,
+  env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
+): ModelProvider {
+  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
+  return createRetryingModelProvider(
+    provider,
+    withRefusedRetry({
+      maxRetries: 6,
+      jitter: "full",
+      ...(typeof retry === "object" ? retry : {})
+    })
+  );
+}
+
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
-  return new ChatCompletionsCompatibleProvider({
-    ...options,
-    id: options.id ?? "chat-completions",
-    baseUrl: options.baseUrl ?? "https://models.example/v1"
+  const { retry, ...providerOptions } = options;
+  const provider = new ChatCompletionsCompatibleProvider({
+    ...providerOptions,
+    id: providerOptions.id ?? "chat-completions",
+    baseUrl: providerOptions.baseUrl ?? "https://models.example/v1"
   });
+  return wrapDefaultSdkModelRetry(provider, retry);
 }
 
 /**
@@ -4322,7 +4363,7 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
  * source.
  */
 export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {
-  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, ...providerOptions } = options;
+  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, ...providerOptions } = options;
   const configuredEnv = env ?? currentOmegaModelEnvironment();
   const configuredApiKey = apiKey ?? configuredEnv.OMEGA_MODEL_API_KEY;
   const resolvedId = id ?? configuredEnv.OMEGA_MODEL_PROVIDER_ID ?? "gateway";
@@ -4333,7 +4374,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     resolvedApiMode === "responses" ||
     (resolvedApiMode === "auto" && isResponsesPreferredModel(resolvedModel))
   ) {
-    return createOpenAIAdaptiveProvider({
+    const adaptive = createOpenAIAdaptiveProvider({
       ...providerOptions,
       id: resolvedId,
       model: resolvedModel,
@@ -4343,14 +4384,16 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
       ...(promptCacheKey !== undefined ? { promptCacheKey } : {}),
       ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
     });
+    return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
-  return chatCompletionsModel({
+  const provider = new ChatCompletionsCompatibleProvider({
     ...providerOptions,
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
     ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
   });
+  return wrapDefaultSdkModelRetry(provider, retry, configuredEnv);
 }
 
 /**
@@ -5452,7 +5495,7 @@ function normalizeTools(value: OmegaAppOptions["tools"], validateToolInput?: boo
 }
 
 function briefScaffoldTools(plan: AgentBuilderBriefPlan): ToolDefinition[] {
-  return uniqueStrings(plan.agent.tools ?? []).map((name) => defineTool({
+  return uniqueStrings([...(plan.agent.tools ?? []), ...(plan.recommendedTools ?? [])]).map((name) => defineTool({
     name,
     description: `Generated scaffold for ${name}. Replace this with a real governed tool implementation before release.`,
     inputSchema: { type: "object", additionalProperties: true },
@@ -5481,7 +5524,7 @@ function briefScaffoldTools(plan: AgentBuilderBriefPlan): ToolDefinition[] {
 }
 
 function briefScaffoldSkills(plan: AgentBuilderBriefPlan): ReturnType<typeof defineSkill>[] {
-  return uniqueStrings(plan.agent.skills ?? []).map((name) => defineSkill({
+  return uniqueStrings([...(plan.agent.skills ?? []), ...(plan.recommendedSkills ?? [])]).map((name) => defineSkill({
     name,
     version: "0.0.0-brief-scaffold",
     description: `Generated scaffold for ${name}. Replace with a reviewed skill manifest before release.`,

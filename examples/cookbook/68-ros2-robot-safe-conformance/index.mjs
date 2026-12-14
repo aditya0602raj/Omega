@@ -9,8 +9,8 @@
  * the read-only clients as tools, so it can report on the robot and cannot move it.
  *
  * Keyless by default: fake clients stand in for rclnodejs and log every command they receive, and a
- * scripted model plays the LLM. With OMEGA_LIVE_VERTEX=1 the status agent (step 4) runs on Gemini
- * through Vertex AI: three model calls at most. Nothing here talks to a real robot.
+ * scripted model plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex
+ * AI) the status agent (step 4) runs on that model: three model calls at most. Nothing here talks to a real robot.
  *
  *     node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs
  */

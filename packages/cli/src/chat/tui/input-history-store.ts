@@ -1,4 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 
@@ -120,7 +121,7 @@ export function fileTuiInputHistoryStore(
         return;
       }
       try {
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        ensurePrivateOmegaDir(path.dirname(filePath));
         const record = `${JSON.stringify({ at: new Date().toISOString(), text: line })}\n`;
         appendFileSync(filePath, record, { mode: 0o600 });
         last = line;

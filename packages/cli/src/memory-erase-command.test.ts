@@ -160,7 +160,7 @@ describe("OME-1123 omega memory erase: one set erase, one receipt per record, no
     expect(byUser.code, "no record matched").toBe(1);
     const refusal = (JSON.parse(byUser.stdout || "{}") as { refusal?: Record<string, unknown> }).refusal;
     expect(refusal?.["code"]).toBe("MEMORY_ERASE_NO_RECORDS");
-    expect(refusal).toMatchObject({ kind: "input", docs: "docs/public-docs/memory/cli.md", retryable: false });
+    expect(refusal).toMatchObject({ kind: "input", docs: "https://docs.futureagi.com/docs/omega/memory/cli", retryable: false });
     expect(typeof refusal?.["cause"]).toBe("string");
     expect(typeof refusal?.["next"]).toBe("string");
     const human = await run(["erase", "--store", file, "--user", "dana", "--receipt-dir", receipts]);
@@ -186,7 +186,7 @@ describe("OME-1123 omega memory erase: one set erase, one receipt per record, no
     // RED at base: no erase command (throws: exit 1, no envelope).
     expect(none.code).toBe(2);
     const refusal = (JSON.parse(none.stdout || "{}") as { refusal?: Record<string, unknown> }).refusal;
-    expect(refusal).toMatchObject({ code: "MEMORY_ERASE_NO_SELECTOR", kind: "input", docs: "docs/public-docs/memory/cli.md", retryable: false });
+    expect(refusal).toMatchObject({ code: "MEMORY_ERASE_NO_SELECTOR", kind: "input", docs: "https://docs.futureagi.com/docs/omega/memory/cli", retryable: false });
     expect(typeof refusal?.["cause"]).toBe("string");
     expect(typeof refusal?.["next"]).toBe("string");
     const noneHuman = await run(["erase", "--store", file]);
@@ -217,7 +217,7 @@ describe("OME-1123 omega memory erase: one set erase, one receipt per record, no
     expect(lines.filter((line) => /^ {2}memory \S+ erased/.test(line)), "3 receipt lines").toHaveLength(3);
     expect(lines).toContain(`  … 9 more receipts in ${receipts}/`);
     expect(lines).toContain(`12 erased, 12 verified · 12 receipts in ${receipts}/`);
-    expect(lines.at(-1)).toBe("not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)");
+    expect(lines.at(-1)).toBe("not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)");
     expect(result.stdout).not.toContain("ZZ1123");
     expect(result.stdout).not.toContain("parcel");
     expect(await receiptFiles(receipts)).toHaveLength(12);

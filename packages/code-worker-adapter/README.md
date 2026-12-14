@@ -2,7 +2,7 @@
 
 Helpers for plugging an outside coding CLI into Omega's delegated work as a governed worker. It builds the worker's adapter manifest (command, how the task is delivered, role, capabilities, required evidence), the lane policy and subagent profile that go with it, a long-lived terminal-worker profile, and the result of the admission kit that checks all of it.
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.
+Published on npm under Apache-2.0 as `@future-agi/omega-code-worker-adapter` (`npm install @future-agi/omega-code-worker-adapter`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 

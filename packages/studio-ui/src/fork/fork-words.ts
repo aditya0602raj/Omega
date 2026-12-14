@@ -148,7 +148,8 @@ export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => i
   const lines: PreviewLine[] = [];
   const same = plan.frontier.length === plan.wasFrontier.length && plan.frontier.every((id) => plan.wasFrontier.includes(id));
   if (plan.frontier.length === 0) lines.push({ id: "next", pieces: [{ text: "Nothing runs next: the turn ends at this step." }] });
-  else if (same) lines.push({ id: "next", pieces: [{ text: "Next: " }, ...names(plan.frontier), { text: " (unchanged)" }] });
+  // The same next steps as the turn had: say so plainly, not "(unchanged)", which reads as "your edit is not used".
+  else if (same) lines.push({ id: "next", pieces: [{ text: plan.frontier.length === 1 ? "Next step is still " : "Next steps are still " }, ...names(plan.frontier)] });
   else {
     lines.push({ id: "next", pieces: [{ text: "Next: " }, ...names(plan.frontier).map((piece) => ({ ...piece, strong: piece.code === true })),
       { text: " (was " }, ...(plan.wasFrontier.length === 0 ? [{ text: "nothing" }] : names(plan.wasFrontier)), { text: ")" }] });

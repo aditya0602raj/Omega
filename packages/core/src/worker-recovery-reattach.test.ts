@@ -245,12 +245,12 @@ describe("orchestrator-crash -> worker-reattach (store-level integration)", () =
       expect(plan2.fingerprint).not.toBe(plan1.fingerprint);
       await applyOmegaWorkerRecoveryPlan(plan2, { mailbox, sessions });
 
-      // The original delegation now has TWO distinct re-delivery children (the duplicate-execution
-      // sharp edge). Documented, not "fixed" — executor edits are out of scope for B3.
+      // Re-deriving a plan against a partially-recovered store must not append a second re-delivery
+      // child for an original delivery that already has a recovery re-delivery in the mailbox.
       const children = (await mailbox.listDeliveries({ sessionId: "mbx-crash" })).filter(
         (delivery) => delivery.parentDeliveryId === "d-deleg"
       );
-      expect(children.length).toBeGreaterThan(1);
+      expect(children.length).toBe(1);
     });
   });
 

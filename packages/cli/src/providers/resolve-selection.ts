@@ -130,7 +130,7 @@ export async function resolveModelSelection(
       message: isServiceAccountEndpoint(route)
         ? serviceAccountEndpointMessage(route)
         : `${route.provider.id}/${route.endpoint.id} uses the ${route.transport} transport, which the local CLI ` +
-          `cannot construct from this credential. Pick another endpoint (see \`omega providers catalog ${route.provider.id}\`).`
+          `cannot construct from this credential. Pick another endpoint (see \`omega provider catalog ${route.provider.id}\`).`
     };
   }
 
@@ -197,7 +197,7 @@ async function bindCredential(input: {
       return {
         ok: false,
         code: "no_credential",
-        message: `Selection names account "${selection.accountId}", which is not configured here. Run \`omega providers list\`.`
+        message: `Selection names account "${selection.accountId}", which is not configured here. Run \`omega provider list\`.`
       };
     }
     const material = await store.resolveSecret(account.id);
@@ -205,7 +205,7 @@ async function bindCredential(input: {
       return {
         ok: false,
         code: "no_credential",
-        message: `Account "${account.id}" has no stored credential. Re-add it with \`omega providers add\`.`
+        message: `Account "${account.id}" has no stored credential. Re-add it with \`omega provider add\`.`
       };
     }
     return { ok: true, material, account, credentialSource: "account" };
@@ -280,7 +280,7 @@ async function bindCredential(input: {
     code: "no_credential",
     message:
       `No ${route.provider.id} credential is configured here. ${isConnectVendor(route.provider.id) ? "Store" : "Add"} one with ` +
-      (isConnectVendor(route.provider.id) ? `\`omega login ${route.provider.id} --api-key\`` : `\`omega providers add ${route.provider.id} --key-stdin\``) +
+      (isConnectVendor(route.provider.id) ? `\`omega login ${route.provider.id} --api-key\`` : `\`omega provider add ${route.provider.id} --key-stdin\``) +
       (envVar !== undefined ? `, or set ${envVar}.` : ".")
   };
 }
@@ -316,7 +316,7 @@ function serviceAccountEndpointMessage(route: ResolvedRoute): string {
 
 /**
  * Resolve the bearer at egress. A closure cannot be serialized, which is the strongest form of I4. A
- * stored keyless account (`omega providers add ollama|lmstudio`, auth=none) binds an empty token, and the
+ * stored keyless account (`omega provider add ollama|lmstudio`, auth=none) binds an empty token, and the
  * chat-completions and responses transports send no `Authorization` header for an empty token.
  */
 function bearer(material: ProviderSecretMaterial): (() => string) | undefined {

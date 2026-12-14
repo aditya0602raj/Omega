@@ -49,7 +49,7 @@ omega hub new my-entry --kind agent --author your-account
 omega hub check my-entry --record
 ```
 
-`omega hub check` is what CI runs, plus two rules: one community entry per pull request, opened by its author. A maintainer reviews every entry. Rather not? Post in [Show and tell](https://github.com/future-agi/omega/discussions/categories/show-and-tell) and tick "Add it to the Hub for me".
+`omega hub check` is what CI runs, plus two rules: one community entry per pull request, opened by its author. A maintainer reviews every entry. Rather not? Post in [Show and tell](https://github.com/orgs/future-agi/discussions/categories/show-and-tell) and tick "Add it to the Hub for me".
 
 ## Likes and discussion
 

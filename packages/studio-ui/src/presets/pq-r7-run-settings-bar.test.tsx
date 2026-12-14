@@ -71,7 +71,7 @@ describe("the run settings bar", () => {
     await settle();
     const html = renderToStaticMarkup(host.tree);
     expect(html).toContain(">Next runs go to</label>");
-    expect(html).toMatch(/<a [^>]*href="#\/projects"[^>]*>No projects yet: create one<\/a>/);
+    expect(html).toMatch(/<a [^>]*href="#\/projects"[^>]*>No tracing projects yet: create one<\/a>/);
   });
 
   it("confirms Make default in a status line that names the assistant", async () => {
