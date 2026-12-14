@@ -708,12 +708,13 @@ Dissent registers, file-backed society ledgers and JSONL work queues take two lo
 
 </details>
 
-### A file-backed store's lock waits 5 seconds and can be lost after 30
+### A file-backed store's lock waits 15 seconds and can be lost after 30
 <!-- id: FS-LOCK -->
 
 The file-backed stores take a lock directory `<store>.lock` around each change (`withFileStoreLock`), and the lock has these limits:
 
-- A process that cannot take the lock waits up to 5 seconds, then the operation fails with `Timed out acquiring <store> lock`.
+- A process that cannot take the lock waits up to 15 seconds (`OMEGA_FILE_STORE_LOCK_TIMEOUT_MS` sets another wait between 100 and 120,000 ms), then the operation fails with `Timed out acquiring <store> lock`.
+- Each operation on the agent mailbox file store reads the whole file and writes it back under the lock, so the time the lock is held grows with the number of stored deliveries. Many agents on one mailbox file (tens of processes, thousands of messages) queue past the wait: a send that times out is not stored unless it is retried with the same delivery id, and an acknowledgement that times out leaves the delivery `claimed`, so it is delivered again once its lease ends.
 - A lock counts as stale once its recorded process is gone or once it is 30 seconds old. A holder whose operation runs longer than 30 seconds can lose the lock to another process, and both then run inside the store at the same time.
 - Several processes that arrive together at a stale lock can run their sections at the same time.
 - A lock whose process id belongs to a different live process, because the id was reused, counts as held while it is under 30 seconds old.
