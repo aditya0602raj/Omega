@@ -374,16 +374,26 @@ interface RouteLimits {
 }
 
 function isDockerDaemonReachable(): boolean {
+  // One synchronous `docker info` (about 50 ms, up to 1.5 s) answers every run that starts within
+  // DOCKER_PROBE_REUSE_MS of it: a burst of 1,000 tree runs in one process blocked the event loop for 50 s otherwise.
+  const now = Date.now();
+  if (dockerProbe !== undefined && now - dockerProbe.at < DOCKER_PROBE_REUSE_MS) return dockerProbe.reachable;
+  let reachable = false;
   try {
     const probe = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
       stdio: "ignore",
       timeout: 1500
     });
-    return probe.status === 0;
+    reachable = probe.status === 0;
   } catch {
-    return false;
+    reachable = false;
   }
+  dockerProbe = { at: now, reachable };
+  return reachable;
 }
+
+const DOCKER_PROBE_REUSE_MS = 10_000;
+let dockerProbe: { readonly at: number; readonly reachable: boolean } | undefined;
 
 export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
   const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });

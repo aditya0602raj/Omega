@@ -180,7 +180,7 @@ import { renderMeshInbox } from "./society-mesh-bus.js";
 import { recordInteractionTraceToTraceSink } from "./a2a-client.js";
 import type { TraceSink } from "./types.js";
 import { startSocietyLeaseRenewal, type SocietyLeaseRenewal } from "./society-lease-renewal.js";
-import { openSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
+import { openSocietyDurableQueueFile, releaseSocietyDurableQueueFile, removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
 import type { SocietyMeshBus } from "./society-mesh-bus.js";
 import type {
   SocietyMemberTaskLifecycleInput,
@@ -1460,11 +1460,18 @@ export interface SocietyDurableDispatchRuntimeOptions {
    * of the same `societyId` resumes from the file only with `resume: true`; without it, a subtask the file shows completed
    * gets no lease and fails without running. When omitted, the run uses a new file of its own,
    * `<cwd>/.omega/societies/<societyId>/run-<ms>-<id>.jsonl`, so a re-run never finds another run's items; `resume`
-   * reopens the newest such file of its `societyId`. The run removes that file when it ends `completed` or its
-   * `societyId` was not declared, and each run first removes such files not written for seven days. When the file
-   * cannot be made, the queue is in memory for the run and `errors` says why.
+   * reopens the newest such file of its `societyId`. That default file is written per event without an fsync: a killed
+   * process loses no event, an operating-system crash or power loss can lose the latest ones. The run removes it when it
+   * ends `completed` or its `societyId` was not declared; such files not written for seven days are removed in the
+   * background after a later run starts. When the file cannot be made, the queue is in memory for the run and `errors` says why.
    */
   readonly queueFilePath?: string;
+  /**
+   * Keep the queue in memory, with no file, for a run nothing will resume (`omega society run` and `omega chat` set
+   * it). Default `false`. Leases, settlement and the receipt work as usual, without `queueFilePath`. With
+   * `queueFilePath` or `resume: true`, `runSociety` throws a `TypeError`.
+   */
+  readonly inMemory?: boolean;
   /**
    * Resume the run of the same `societyId` from `queueFilePath`. Default `false`. Each subtask the file
    * shows completed, with an artifact whose recorded digest matches it, made for the same work, is not run
@@ -2000,8 +2007,8 @@ export interface SocietyRuntimeOptions {
   /**
    * DURABLE DISPATCH, on unless this is `false` (or `enabled: false`). Each subtask's lifecycle (submit → lease →
    * settle) is carried by the durable society dispatch plane, and a subtask runs only under a lease the plane
-   * granted. Lifecycle events are appended to a JSONL file and fsynced: `queueFilePath`, else a file of the
-   * run's own under `.omega/societies/<societyId>/` in the working directory, removed when the run ends `completed`.
+   * granted. Lifecycle events are appended to a JSONL file: `queueFilePath` (fsynced), else a file of the run's own
+   * under `.omega/societies/<societyId>/` in the working directory (not fsynced), removed when the run ends `completed`.
    * `resume: true` lets a re-run of the same `societyId` reuse the subtasks it completed. `false` coordinates in
    * process only, with no queue and no receipt. See {@link SocietyDurableDispatchRuntimeOptions}.
    */
@@ -2974,6 +2981,9 @@ export async function runSociety(
     throw new TypeError(
       "durableDispatch.resume needs the societyId of the run to resume (policy.societyId): the default id is random."
     );
+  }
+  if (durableOptions?.inMemory === true && (durableOptions.queueFilePath !== undefined || durableResume)) {
+    throw new TypeError("durableDispatch.inMemory keeps the queue in memory: it takes no queueFilePath and cannot resume.");
   }
   const maxConcurrentSubtasks = options.maxConcurrentSubtasks ?? 1;
   if (!Number.isSafeInteger(maxConcurrentSubtasks) || maxConcurrentSubtasks < 1) {
@@ -5870,7 +5880,7 @@ export async function runSociety(
   // the newest). A default file that cannot be made leaves the queue in memory, so the default never fails a run.
   let durableQueueFilePath = durableOptions?.queueFilePath;
   let durableDefaultQueueFile = false;
-  if (durableDispatchEnabled && durableQueueFilePath === undefined) {
+  if (durableDispatchEnabled && durableQueueFilePath === undefined && durableOptions?.inMemory !== true) {
     const opened = openSocietyDurableQueueFile({ societyId, resume: durableResume });
     if ("queueFilePath" in opened) {
       durableQueueFilePath = opened.queueFilePath;
@@ -5893,7 +5903,8 @@ export async function runSociety(
       members: society.members.map((m) => ({ id: m.endpoint.id, role: m.role })),
       nowIso: nowIsoFn,
       now: clock,
-      ...(queueFilePath !== undefined ? { queueFilePath } : {}),
+      // The caller's file is fsynced per event, as documented; the run's own default file is not (no fsync on the loop).
+      ...(queueFilePath !== undefined ? { queueFilePath, durable: !durableDefaultQueueFile } : {}),
     });
     try {
       durablePlane = createDurablePlane(durableQueueFilePath);
@@ -5905,6 +5916,7 @@ export async function runSociety(
       // in-memory queue. A caller's queueFilePath leaves no lease to run under: every subtask then fails with this
       // reason (durableProduceAndLease) instead of running outside the queue it was asked to use.
       if (durableDefaultQueueFile) {
+        if (durableQueueFilePath !== undefined) releaseSocietyDurableQueueFile(durableQueueFilePath);
         durableQueueFilePath = undefined;
         durableDefaultQueueFile = false;
         try {
@@ -7228,6 +7240,8 @@ export async function runSociety(
     // without a declared societyId can never be named by one.
     if (durableDefaultQueueFile && durableQueueFilePath !== undefined && (status === "completed" || declaredSocietyId === undefined)) {
       removeSocietyDurableQueueFile(durableQueueFilePath);
+    } else if (durableDefaultQueueFile && durableQueueFilePath !== undefined) {
+      releaseSocietyDurableQueueFile(durableQueueFilePath);
     }
   }
 

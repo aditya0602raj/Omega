@@ -71,7 +71,7 @@ Three take your `agent({...})` directly: `runAgent`, `createOmega` and `defineTe
 
 <details><summary>Source</summary>
 
-`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2946-2971`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4164-4182`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:1948`.
+`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2946-2971`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4174-4192`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:1955`.
 
 </details>
 
@@ -114,7 +114,7 @@ In an [agent room](../orchestration/agent-rooms.md), agents and people address a
 
 <details><summary>Source</summary>
 
-`runSociety` runs one subtask at a time unless `maxConcurrentSubtasks` is raised: `packages/core/src/society-runtime.ts:2978`. The verified tree's decisions: `packages/core/src/verified-task-tree.ts:284-305`; its defaults, `concurrency` 4: `packages/core/src/verified-task-tree.ts:363-366`. Lineage refusal: `packages/core/src/task-tree-lifecycle.ts:352-361`. One deadline for a society tree: `packages/core/src/society-tree.ts:2111`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. One ledger for every paid society provider: `packages/core/src/society-runtime.ts:2800-2816`. The delegation tool is sequential unless you set `maxConcurrentSubtasks`: `packages/core/src/delegate-society-tool.ts:355-360`. Child teams of a society tree run at once: `packages/core/src/society-tree.ts:1405-1409`.
+`runSociety` runs one subtask at a time unless `maxConcurrentSubtasks` is raised: `packages/core/src/society-runtime.ts:2988`. The verified tree's decisions: `packages/core/src/verified-task-tree.ts:284-305`; its defaults, `concurrency` 4: `packages/core/src/verified-task-tree.ts:363-366`. Lineage refusal: `packages/core/src/task-tree-lifecycle.ts:352-361`. One deadline for a society tree: `packages/core/src/society-tree.ts:2111`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. One ledger for every paid society provider: `packages/core/src/society-runtime.ts:2807-2823`. The delegation tool is sequential unless you set `maxConcurrentSubtasks`: `packages/core/src/delegate-society-tool.ts:355-360`. Child teams of a society tree run at once: `packages/core/src/society-tree.ts:1405-1409`.
 
 </details>
 
@@ -301,7 +301,7 @@ The handoff tool is offered to agents with a `handoffs` list (`packages/core/src
 
 <details><summary>Source</summary>
 
-`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1656-1662`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3034-3038`, `packages/core/src/society-runtime.ts:3253-3280`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3301-3304`, `packages/core/src/tb-task-decomposition.ts:758-787`). A team runs its agents in order: `packages/core/src/framework.ts:3774-3786`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
+`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1663-1669`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3044-3048`, `packages/core/src/society-runtime.ts:3263-3290`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3311-3314`, `packages/core/src/tb-task-decomposition.ts:758-787`). A team runs its agents in order: `packages/core/src/framework.ts:3774-3786`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
 
 </details>
 
@@ -351,7 +351,7 @@ Child teams run at once: `packages/core/src/society-tree.ts:1405-1409`. One dead
 >
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1959-1968`, `packages/core/src/society-runtime.ts:1777-1793`, `packages/core/src/society-runtime.ts:529-536`, `packages/core/src/society-runtime.ts:4401-4408`, `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:273-290`, `packages/core/src/society-runtime.ts:4336-4354`, `packages/core/src/delegate-society-tool.ts:598-599`, `packages/core/src/runtime.ts:2398-2399`, `packages/core/src/society-tree.ts:1729-1737`, `packages/core/src/society-tree.ts:2054-2060`. The A2A client: `packages/core/src/a2a-client.ts:912`; the A2A server mount of `omega serve`: `packages/agent-server/src/serve/mounts/a2a.ts:305-308`.
+`packages/core/src/society-runtime.ts:1966-1975`, `packages/core/src/society-runtime.ts:1784-1800`, `packages/core/src/society-runtime.ts:529-536`, `packages/core/src/society-runtime.ts:4411-4418`, `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:273-290`, `packages/core/src/society-runtime.ts:4346-4364`, `packages/core/src/delegate-society-tool.ts:598-599`, `packages/core/src/runtime.ts:2398-2399`, `packages/core/src/society-tree.ts:1729-1737`, `packages/core/src/society-tree.ts:2054-2060`. The A2A client: `packages/core/src/a2a-client.ts:912`; the A2A server mount of `omega serve`: `packages/agent-server/src/serve/mounts/a2a.ts:305-308`.
 
 </details>
 
