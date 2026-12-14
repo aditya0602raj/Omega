@@ -81,6 +81,23 @@ function markdownFiles(dir) {
   return out;
 }
 
+/**
+ * `text` without its HTML comments (the metadata line among them), found with indexOf rather than a
+ * regex replace; an unclosed `<!--` hides the rest of the text, as it does in HTML.
+ */
+function withoutComments(text) {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf("<!--", at);
+    if (open === -1) return out + text.slice(at);
+    out += text.slice(at, open);
+    const close = text.indexOf("-->", open + 4);
+    if (close === -1) return out;
+    at = close + 3;
+  }
+}
+
 /** One integration page: its repo-relative path, its metadata values (null without metadata) and its text. */
 function readPage(root, file) {
   const text = readFileSync(file, "utf8");
@@ -112,7 +129,7 @@ export function pageProblems(page) {
   } else if (labelled) {
     add("label-contradicts", `live=${live}, but the page says "${LABEL}"`, labelled.line);
   }
-  if (DATED.has(live) && date !== undefined && !page.text.replace(/<!--[\s\S]*?-->/g, "").includes(date)) {
+  if (DATED.has(live) && date !== undefined && !withoutComments(page.text).includes(date)) {
     add("live-date-not-shown", `live=${live} live-checked=${date}, but the page never shows ${date}`);
   }
   return problems;

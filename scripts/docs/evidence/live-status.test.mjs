@@ -80,9 +80,10 @@ test("a live result needs its date, and the page must show it", () => {
     ...CLEAN,
     "models/acme.md": page("Acme", "vendor=acme live=live-pass", "**Status:** live."),
     "observability/trace.md": page("Trace", "vendor=trace live=live-fail live-checked=2026-11-02", "**Status:** the run failed.", "<!-- 2026-11-02 in a comment is not shown -->"),
-    "channels/chat.md": page("Chat", "vendor=chat live=live-blocked live-checked=2026-11-03", "**Status:** blocked on 2026-11-03: no account.")
+    "channels/chat.md": page("Chat", "vendor=chat live=live-blocked live-checked=2026-11-03", "**Status:** blocked on 2026-11-03: no account."),
+    "memory/store.md": page("Store", "vendor=store live=live-pass live-checked=2026-11-04", "**Status:** live.", "<!-- an unclosed comment hides 2026-11-04 too")
   });
-  assert.deepEqual(codes(root), ["models/acme.md live-date-missing", "observability/trace.md live-date-not-shown"]);
+  assert.deepEqual(codes(root), ["models/acme.md live-date-missing", "memory/store.md live-date-not-shown", "observability/trace.md live-date-not-shown"]);
 });
 
 test("an experimental page must carry the dated label in its prose, and only an experimental page may", () => {
