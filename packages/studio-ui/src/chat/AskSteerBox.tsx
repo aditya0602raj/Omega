@@ -1,11 +1,14 @@
 // The message box of Steer (AskSteerAction.tsx): one line, Send and Cancel. Send posts it to the asked run
-// (StudioClient.steer); the receipt it gets back is kept by run id (ask-steer-receipts.ts). A refusal is worded here.
+// (StudioClient.steer); the receipt it gets back is held optimistically by run id (ask-steer-receipts.ts) until the
+// next server read returns durable `steers`. A refusal is worded here.
 
 import { useState, type FormEvent, type ReactElement } from "react";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { noteSteerReceipt } from "./ask-steer-receipts.js";
 
-export function AskSteerBox({ runId, agentName, onClose }: { readonly runId: string; readonly agentName: string; readonly onClose: () => void }): ReactElement {
+export function AskSteerBox({ runId, agentName, serverSteerCount = 0, onClose }: {
+  readonly runId: string; readonly agentName: string; readonly serverSteerCount?: number; readonly onClose: () => void;
+}): ReactElement {
   const { connection } = useConnection();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,7 +19,7 @@ export function AskSteerBox({ runId, agentName, onClose }: { readonly runId: str
     if (message === "" || busy) return;
     setBusy(true);
     connection.call((api) => api.steer(runId, message)).then(
-      (result) => { noteSteerReceipt(runId, result); onClose(); },
+      (result) => { noteSteerReceipt(runId, result, serverSteerCount); onClose(); },
       (error: unknown) => { setProblem(error instanceof Error ? error.message : String(error)); setBusy(false); }
     );
   };

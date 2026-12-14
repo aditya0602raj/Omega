@@ -35,7 +35,7 @@ import { reviewerNotesForRun } from "../content-lane/reviewer-notes.js";
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Routes that write their own receipts (a fork: none for its dry run), or write nothing. */
-const SELF = new Set(["createRunBatch", "cancelRuns", "pruneThreads", "resolveInterrupt", "resolveInterrupts", "decideApproval", "verifyReceipts", "countThreads", "searchPresets", "countPresets", "forkRun", "updateThreadState", "stopDeployment", "resumeDeployment", "awaitScriptApproval"]);
+const SELF = new Set(["createRunBatch", "cancelRuns", "steerRun", "pruneThreads", "resolveInterrupt", "resolveInterrupts", "decideApproval", "verifyReceipts", "countThreads", "searchPresets", "countPresets", "forkRun", "updateThreadState", "stopDeployment", "resumeDeployment", "awaitScriptApproval"]);
 /** Writes that keep their own Idempotency-Key (W2b): receipted here, keyed there. */
 const STREAM_STARTS = new Set(["createRunStream", "createThreadRunStream"]);
 const OWN_KEYS = new Set(["createRun", "createRunBatch", "createThreadRun", "createThread", ...STREAM_STARTS]);
@@ -439,7 +439,7 @@ export function describeWrite(
     case "cancelRun": return run("run.cancel", "Cancelled the turn", { status, ...runControlOf(body) });
     // A pause (run control): the run parks at its next step boundary; the detail carries the pause's run-control record.
     case "pauseRun": return run("run.pause", "Paused the turn", { status, ...runControlOf(body) });
-    case "steerRun": return run("write", "Steered a running agent", { status });
+    case "steerRun": return run("run.steer", "Steered a running agent", { status });
     // Run again: a replay of the run's turn from its own input, receipted on the new run (as a fork is) and naming the
     // run it repeats in its detail, never in its words (calm rule 9: the run record says no id).
     case "rerunRun":
