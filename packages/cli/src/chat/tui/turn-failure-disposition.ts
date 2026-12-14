@@ -13,6 +13,8 @@
  *    answer, computed labels not preserved, no accepted final answer). That draft must never settle
  *    as an answer, so the live text is discarded and history is left alone.
  */
+import { modelStreamStalledEnvelopeOf } from "@omega/core";
+import { isStreamStallError, CLASSIFIED_TURN_FAILURE_HEADLINES } from "../auth-error-hint.js";
 import { APPROVAL_CHOSE_DENY_MARK } from "../approval-decline-copy.js";
 import { ORCHESTRATION_OUTCOME_TOOL_NAME } from "../orchestration-script-outcome.js";
 import { formatTuiTurnError } from "./turn-error-copy.js";
@@ -96,7 +98,7 @@ export function turnFailureDisposition(input: {
  * card itself: the gate receipts that explain it are /verbose-only, so the card is the one place a
  * compact transcript learns the reason.
  */
-export function formatTuiTurnFailure(error: unknown): string {
+export function formatTuiTurnFailure(error: unknown, timing?: { elapsedMs: number; retries: number }): string {
   if (error instanceof HostRejectedAnswerError && error.scriptDeclined) {
     return [
       SCRIPT_DECLINED_ANSWER_HEADLINE,
@@ -110,6 +112,14 @@ export function formatTuiTurnFailure(error: unknown): string {
       HOST_REJECTED_ANSWER_HEADLINE,
       `Why: ${safeTuiDetailText(error.message)}`,
       "Fix: resend to try again; /verbose shows the final checks as they run.",
+      `[${TUI_TURN_CODE}]`
+    ].join("\n");
+  }
+  if (timing && (modelStreamStalledEnvelopeOf(error) || isStreamStallError(error instanceof Error ? error.message : typeof error === "string" ? error : ""))) {
+    return [
+      CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
+      `Elapsed: ${(Math.max(0, timing.elapsedMs) / 1000).toFixed(1)}s · stream retries: ${timing.retries}`,
+      "Use /retry to try again.",
       `[${TUI_TURN_CODE}]`
     ].join("\n");
   }

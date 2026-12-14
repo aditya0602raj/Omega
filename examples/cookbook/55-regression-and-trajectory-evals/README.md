@@ -237,7 +237,7 @@ The recipe's `regressionsFrom(result, file)` writes JSON when given a path. The 
 
 <details><summary>Source</summary>
 
-`createRegressionSuiteFromEvalResult` (`packages/core/src/regression.ts:164-213`); JSON writing and the demo's temporary file (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132`, `examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175`); cleanup on exit (`examples/cookbook/_shared/fixtures.mjs:30-44`).
+`createRegressionSuiteFromEvalResult` (`packages/core/src/regression.ts:164-213`); JSON writing and the demo's temporary file (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132`, `examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175`); cleanup on exit (`examples/cookbook/_shared/fixtures.mjs:35-49`).
 
 </details>
 
