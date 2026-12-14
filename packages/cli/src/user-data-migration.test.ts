@@ -130,7 +130,7 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     expect(notices).toHaveLength(1);
     // Labelled with the running CLI's own version (what `omega --version` prints), never a hardcoded future release.
     expect(notices[0]).toContain(`Upgraded local user data to v${cliVersion()} (`);
-    expect(path.basename(first.backupDir!)).toMatch(new RegExp(`^upgrade-v${cliVersion().replace(/\./g, "\\.")}-`));
+    expect(path.basename(first.backupDir!).startsWith(`upgrade-v${cliVersion()}-`)).toBe(true);
     expect(notices[0]).toContain("5 files migrated");
     expect(first.backupDir).toBeDefined();
     expect(existsSync(first.backupDir!)).toBe(true);
