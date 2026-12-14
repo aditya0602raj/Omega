@@ -261,7 +261,7 @@ handled: 12, by both: 0
 acknowledged: 12 of 12
 ```
 
-The lock is a directory next to the file, named after it with `.lock` added. A process waits up to 15 seconds for it (`OMEGA_FILE_STORE_LOCK_TIMEOUT_MS` sets another wait), then throws `Timed out acquiring agent mailbox store lock: <path>.` Retry a send that throws with the same delivery id, which the store dedupes. An acknowledgement that throws leaves the delivery claimed, and it is delivered again once its lease ends. A lock whose owner process is gone is cleared at once, and a lock older than 30 seconds is cleared even if its owner is alive. The owner check looks the process id up on the local machine, so share a mailbox file between processes on one machine, not between machines over a network file system. A holder that runs longer than 30 seconds can lose the lock, and processes that arrive together at a stale lock can run at the same time; see [the file-backed store lock](../help/known-issues.md#a-file-backed-stores-lock-waits-15-seconds-and-can-be-lost-after-30).
+The lock is a directory next to the file, named after it with `.lock` added. A process waits up to 15 seconds for it (`OMEGA_FILE_STORE_LOCK_TIMEOUT_MS` sets another wait), then throws `Timed out acquiring agent mailbox store lock: <path>.` Retry a send that throws with the same delivery id; the store keeps at most one delivery per id. An acknowledgement that throws leaves the delivery claimed, and it is delivered again once its lease ends (5 minutes by default). A lock whose owner process is gone is cleared at once, and a lock older than 30 seconds is cleared even if its owner is alive. The owner check looks the process id up on the local machine, so share a mailbox file between processes on one machine, not between machines over a network file system. A holder that runs longer than 30 seconds can lose the lock, and processes that arrive together at a stale lock can run at the same time; see [the file-backed store lock](../help/known-issues.md#a-file-backed-stores-lock-waits-15-seconds-and-can-be-lost-after-30).
 
 <details><summary>Source</summary>
 
@@ -1729,7 +1729,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11398-11442`, `:11368-11393`).
+`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11406-11450`, `:11368-11393`).
 
 </details>
 

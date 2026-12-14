@@ -12,6 +12,7 @@ npm i -g @future-agi/omega
 npx @future-agi/omega --version
 
 # Omega CLI via Homebrew (macOS / Linux)
+# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
 brew install future-agi/tap/omega
 
 # TypeScript runtime, SDK, and Memory packages (npm)
@@ -252,7 +253,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:839`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:840`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 

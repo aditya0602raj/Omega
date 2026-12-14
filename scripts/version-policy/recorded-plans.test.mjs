@@ -123,3 +123,52 @@ test("dryRunOf plans the first release, the current line, and a security release
   assert.deepEqual(dryRunOf(r, 2), { record: r.slice(0, 2), version: "1.0.1", date: "2026-07-01", line: "1" });
   assert.deepEqual(dryRunOf(r, 3), { record: r.slice(0, 3), version: "2.1.0", date: "2026-08-01" });
 });
+
+/**
+ * Releases published by hand before the record held any: 1.0.0 at the base (its changeset still
+ * pending there) and a hand-made patch 1.0.1 at P with no changeset of its own, each tagged
+ * v<version>. Returns { dir, base, P }.
+ */
+function publishedBeforeTheRecord(t, { tagPatch = true } = {}) {
+  const repo = fixtureRepo({ ...demoRepoFiles(), ".changeset/first.md": changeset({ "@omega/demo": "minor" }, "Added: the demo package.") });
+  t.after(repo.cleanup);
+  git(repo.dir, "tag", "-a", "v1.0.0", "-m", "1.0.0", repo.base);
+  writeFiles(repo.dir, { "README.md": "a hand-made patch\n" });
+  const P = commit(repo.dir, "the 1.0.1 patch");
+  if (tagPatch) git(repo.dir, "tag", "-a", "v1.0.1", "-m", "1.0.1", P);
+  return { dir: repo.dir, base: repo.base, P };
+}
+
+function backfill(sim, releases, name = "record-published") {
+  git(sim.dir, "checkout", "-q", "-B", name, "main");
+  writeFiles(sim.dir, { "release/version-policy.json": versionPolicy(releases), ".changeset/first.md": null });
+  commit(sim.dir, name);
+  const summary = checkApiChanges({ root: sim.dir, base: "main" });
+  git(sim.dir, "checkout", "-q", "main");
+  return summary;
+}
+
+test("releases published before the record are backfilled by their tags, and only into an empty record", (t) => {
+  const sim = publishedBeforeTheRecord(t);
+  const both = [at("1.0.0", "2026-10-01", sim.base), at("1.0.1", "2026-10-02", sim.P)];
+  const summary = backfill(sim, both);
+  assert.deepEqual(summary.problems, []);
+  assert.deepEqual(summary.releasePlans.map((row) => `${row.version} ${row.plan} ${row.backfill} ${row.notes.length}`), ["1.0.0 1.0.0 true 0", "1.0.1 1.1.0 true 1"]);
+  assert.match(summary.releasePlans[1].notes[0], /releases\[1\] \(1\.0\.1\) at [0-9a-f]{12}: .*the release would be built as 1\.0\.1 \(patch from 1\.0\.0\), but the plan is 1\.1\.0/);
+
+  // Once the record holds a release, an appended one is admitted by its dry-run alone, tag or not.
+  git(sim.dir, "checkout", "-q", "main");
+  writeFiles(sim.dir, { "release/version-policy.json": versionPolicy(both.slice(0, 1)), ".changeset/first.md": null });
+  commit(sim.dir, "record 1.0.0");
+  const late = backfill(sim, both, "record-late").problems.join("\n");
+  assert.match(late, /releases\[1\] \(1\.0\.1\) at [0-9a-f]{12}: the release dry-run there .* but the plan is 1\.1\.0/);
+});
+
+test("a release with no tag naming its commit is not backfilled", (t) => {
+  const sim = publishedBeforeTheRecord(t, { tagPatch: false });
+  const summary = backfill(sim, [at("1.0.0", "2026-10-01", sim.base), at("1.0.1", "2026-10-02", sim.P)]);
+  assert.match(summary.problems.join("\n"), /releases\[1\] \(1\.0\.1\) at [0-9a-f]{12}: the release dry-run there .* but the plan is 1\.1\.0/);
+  git(sim.dir, "tag", "-a", "v1.0.1", "-m", "elsewhere", sim.base);
+  const elsewhere = backfill(sim, [at("1.0.0", "2026-10-01", sim.base), at("1.0.1", "2026-10-02", sim.P)], "record-elsewhere");
+  assert.match(elsewhere.problems.join("\n"), /releases\[1\] \(1\.0\.1\) at [0-9a-f]{12}: the release dry-run there .* but the plan is 1\.1\.0/);
+});

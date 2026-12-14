@@ -1116,10 +1116,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       this.limits = limits;
     }
     this.hardBudget = {
-      estimateInputTokens: (request: ModelRequest) => {
+      estimateInputTokens: (request: ModelRequest, estimateOptions?: { readonly requiresUsdPricing?: boolean }) => {
         const names = this.chatToolNames(request);
         const body = this.chatBody(chatCompletionsPostUrl(this.options.baseUrl), request, true, names);
-        // The ledger reserves and settles at this provider's price, not the response model's price.
+        if (estimateOptions?.requiresUsdPricing !== false) { // The ledger reserves and settles at this provider's price.
         if (Array.isArray(body.models) && body.models.some((model) => model !== this.options.model)) {
           throw new Error("Hard budgets cannot price OpenRouter native model fallbacks (openRouter.models); use modelRouter with individually priced providers instead.");
         }
@@ -1162,7 +1162,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         assertHardBudgetPricesSearch(this.options.model, this.options.baseUrl);
         if (body.web_search_options !== undefined) {
           throw new Error("Hard budgets cannot price the Chat Completions web_search_options fee (webSearchOptions); drop webSearchOptions or use modelRouter with individually priced providers instead.");
-        }
+        } }
         return estimateSerializedInputTokensUpperBound(
           body,
           providerFramingAllowance(request)
@@ -2383,7 +2383,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
     this.hardBudget = {
-      estimateInputTokens: (request: ModelRequest) => {
+      estimateInputTokens: (request: ModelRequest, estimateOptions?: { readonly requiresUsdPricing?: boolean }) => {
         // A hard budget prices the model's standard rate: the unset default tier is not sent from here on.
         this.hardBudgeted = true;
         const tier = this.explicitTier();
@@ -2397,8 +2397,8 @@ export class StructuredResponsesProvider implements ModelProvider {
         if (this.mcp !== undefined) {
           throw new Error(`Hard budgets cannot price remote MCP servers (mcpServers on ${this.id}): the API lists and calls their tools on its own. Drop mcpServers or use a soft budget.`);
         }
-        assertHardBudgetPricesSearch(this.options.model, this.options.baseUrl);
-        assertHardBudgetPricesOpenRouterPdf(this.id, this.options.baseUrl, request);
+        if (estimateOptions?.requiresUsdPricing !== false) { assertHardBudgetPricesSearch(this.options.model, this.options.baseUrl);
+          assertHardBudgetPricesOpenRouterPdf(this.id, this.options.baseUrl, request); }
         // Images are counted by a visual-token upper bound, and their bytes are left out of the
         // serialized body. As on the wire, url wins over data when selecting the image to bound.
         let imageTokens = 0;

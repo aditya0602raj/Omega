@@ -159,9 +159,9 @@ export interface ForgetRestoreReport {
 /**
  * Preview the exact records `/forget <query>` will erase without deleting anything.
  * Direct targets match `/recall`'s exact lexical predicate; derived records are included only when
- * at least one direct user-fact matched, the derived record references an erased fact id or contains
- * its verbatim text, AND it matches the query under the same recall matcher so `/forget` never
- * deletes records `/recall` would not surface.
+ * at least one direct user-fact matched, the derived record references an erased fact id or carries
+ * the fact's content (see {@link derivedRecordCarriesFact}), AND it matches the query under the same
+ * recall matcher so `/forget` never deletes records `/recall` would not surface.
  */
 export async function planForgetTargets(
   store: MemoryStore,
@@ -179,10 +179,7 @@ export async function planForgetTargets(
           if (directIds.has(record.id) || isUserFactRecord(record)) return false;
           if (recordReferencesAnyId(record, directIds)) return true;
           if (!recordMatchesRecallQuery(record, needle)) return false;
-          return direct.some((erasedFact) => {
-            const factText = erasedFact.content.trim();
-            return factText.length >= 6 && record.content.toLowerCase().includes(factText.toLowerCase());
-          });
+          return direct.some((erasedFact) => derivedRecordCarriesFact(record, erasedFact));
         });
   return { direct, derived, all: [...direct, ...derived] };
 }
@@ -251,6 +248,48 @@ export async function forgetUserFactsReport(
     }
   }
   return { erased, failed, snapshots };
+}
+
+/** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */
+export const FORGET_PARAPHRASE_TERM_OVERLAP = 0.75;
+const FORGET_PARAPHRASE_MIN_TERMS = 3;
+
+/**
+ * OME-2172 — does a derived record (a /dream or /evolve lesson, a consolidation) still carry an erased
+ * fact's content? A model-written lesson rarely repeats the fact verbatim, so besides the verbatim text
+ * this also counts a distinctive identifier from the fact (a token with a digit, such as `ZK-4127` or
+ * `5439`) or a paraphrase that repeats most of the fact's content terms. Callers additionally require
+ * the record to match the `/forget` query, so a lesson that merely shares a topic word survives.
+ */
+export function derivedRecordCarriesFact(record: MemoryRecord, fact: MemoryRecord): boolean {
+  const factText = fact.content.trim().toLowerCase();
+  if (factText.length === 0) return false;
+  const haystack = record.content.toLowerCase();
+  if (factText.length >= 6 && haystack.includes(factText)) return true;
+  const recordTokens = new Set(identifierTokens(haystack));
+  if (identifierTokens(factText).some((token) => /\d/u.test(token) && token.length >= 3 && recordTokens.has(token))) {
+    return true;
+  }
+  const factTerms = [...new Set(contentTerms(factText))];
+  if (factTerms.length < FORGET_PARAPHRASE_MIN_TERMS) return false;
+  const recordTerms = new Set(contentTerms(haystack));
+  const shared = factTerms.filter((term) => recordTerms.has(term)).length;
+  return shared >= FORGET_PARAPHRASE_MIN_TERMS && shared / factTerms.length >= FORGET_PARAPHRASE_TERM_OVERLAP;
+}
+
+/** Whole identifier-like tokens, keeping inner `-`, `_`, `.`, `:` and `/` (`zk-4127`, `v1.2`, `port:5439`) plus their parts. */
+function identifierTokens(text: string): string[] {
+  const tokens: string[] = [];
+  for (const compound of text.match(/[a-z0-9]+(?:[-_.:/][a-z0-9]+)*/gu) ?? []) {
+    tokens.push(compound);
+    const parts = compound.split(/[-_.:/]/u);
+    if (parts.length > 1) tokens.push(...parts);
+  }
+  return tokens;
+}
+
+function contentTerms(text: string): string[] {
+  return (text.match(/[a-z0-9]+/gu) ?? []).filter((term) => term.length >= 3 && !RECALL_STOPWORDS.has(term));
 }
 
 function recordReferencesAnyId(record: MemoryRecord, ids: ReadonlySet<string>): boolean {

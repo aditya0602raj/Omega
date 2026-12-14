@@ -17,6 +17,7 @@
  * follow and report. Errors come back in the registry's `{error: {code, message, fix}}` envelope.
  */
 import type { HubManifest } from "@omega/hub";
+import { describeFetchFailure, githubHubSource } from "../fetch-failure.js";
 
 export interface RegistryDisclosure {
   readonly summary: string;
@@ -124,7 +125,8 @@ export class RegistryClient {
     try {
       return await this.fetchImpl(url, init);
     } catch (error) {
-      throw new RegistryError(0, "OMEGA_HUB_UNREACHABLE", `the registry at ${this.registry} did not answer (${error instanceof Error ? error.message : String(error)})`);
+      const source = githubHubSource();
+      throw new RegistryError(0, "OMEGA_HUB_UNREACHABLE", `the registry at ${this.registry} did not answer: ${describeFetchFailure(error, url)}.`, `Check your network or proxy, or point --registry / OMEGA_HUB_REGISTRY at a registry you can reach. The public catalog needs no registry: omega hub list --from ${source} (search and show take --from too).`);
     }
   }
 

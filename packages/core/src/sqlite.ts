@@ -102,7 +102,7 @@ import {
 } from "./eval-registry.js";
 import { createId } from "./id.js";
 import { runWithColdInitRetry } from "./sqlite-brain-memory.js";
-import { createLearningItem, isLearningItem, learningStoreWriteGate, type LearningStore, type LearningStoreOptions } from "./learning.js";
+import { createLearningItem, isLearningItem, learningStoreWriteGate, type LearningStore, type LearningStoreOptions } from "./learning.js"; import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import {
   filterModelRoutePolicyDriftWorkerRuns,
   isModelRoutePolicyDriftWorkerRunRecord,
@@ -822,7 +822,7 @@ export class SqliteLearningStore implements LearningStore {
       agentId === undefined
         ? this.db.prepare("SELECT * FROM omega_learning ORDER BY created_at ASC, rowid ASC").all()
         : this.db.prepare("SELECT * FROM omega_learning WHERE agent_id = ? ORDER BY created_at ASC, rowid ASC").all(agentId);
-    return rows.map(learningFromRow).filter(isLearningItem);
+    return rows.map(learningFromRow).filter(isLearningItem).map(stripErrorDerivedTrendGroupKey);
   }
 
   async delete(id: string): Promise<boolean> {

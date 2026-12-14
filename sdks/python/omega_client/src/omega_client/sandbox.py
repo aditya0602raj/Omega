@@ -5,7 +5,12 @@ Targets the real Omega Enterprise Sandbox API (`/workspace/sandboxes*`) with
 `x-omega-workspace` and `x-omega-org` scoping headers, live SSE command streaming,
 chunk-boundary-safe secret redaction, bidirectional workspace files + watch,
 stateful lifecycle (`pause`, `resume`, `hibernate`, `snapshot_*`, `fork`),
-persistent shared volumes, and deterministic `with` / `async with` cleanup.
+persistent shared volumes (where the deployment serves them), and deterministic
+`with` / `async with` cleanup.
+
+Shared volumes: no released Omega deployment serves the ``/workspace/sandboxes/volumes``
+routes yet. The ``volume_*`` methods are kept for deployments that add a volume backend;
+on every other deployment they raise ``SandboxError`` with ``code="volumes_unavailable"``.
 """
 from __future__ import annotations
 
@@ -77,6 +82,58 @@ class SandboxError(Exception):
         self.status = status
         self.code = code
         self.detail = detail or {}
+
+
+# Refusal codes a gateway returns when the volume route itself is not served
+# (as opposed to a real credential problem or a missing volume).
+_VOLUME_ROUTE_REFUSAL_CODES = frozenset(
+    {
+        "route_not_in_manifest",
+        "route_not_allowed",
+        "host_delegation_scope_denied",
+        "volumes_unavailable",
+        "not_implemented",
+    }
+)
+
+VOLUMES_UNAVAILABLE_MESSAGE = (
+    "Shared volumes are not available on this deployment: it does not serve the "
+    "/workspace/sandboxes/volumes routes."
+)
+
+
+def _volumes_unavailable(err: SandboxError, *, collection_route: bool) -> bool:
+    """True when ``err`` means the deployment does not serve volume routes at all."""
+    if err.code in _VOLUME_ROUTE_REFUSAL_CODES:
+        return True
+    if err.status in (405, 501):
+        return True
+    # A 404 on the collection route means the route is missing; a 404 on
+    # /volumes/{id} is a genuine "volume not found" and is left alone.
+    return collection_route and err.status == 404
+
+
+def _volume_json_request(
+    http: "_SandboxHttp",
+    method: str,
+    path: str,
+    *,
+    payload: Any = None,
+    collection_route: bool,
+) -> dict[str, Any]:
+    try:
+        return http.json_request(method, path, payload=payload)
+    except SandboxError as err:
+        if _volumes_unavailable(err, collection_route=collection_route):
+            detail = dict(err.detail)
+            detail.setdefault("upstream_code", err.code)
+            raise SandboxError(
+                VOLUMES_UNAVAILABLE_MESSAGE,
+                status=err.status,
+                code="volumes_unavailable",
+                detail=detail,
+            ) from err
+        raise
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -575,7 +632,10 @@ class VolumeInfo:
 
 @dataclasses.dataclass(frozen=True)
 class VolumeMount:
-    """Declarative persistent volume mount passed to ``Sandbox.create(..., volumes=[...])``."""
+    """Declarative persistent volume mount passed to ``Sandbox.create(..., volumes=[...])``.
+
+    Only usable on a deployment that serves shared volumes; see ``Sandbox.volume_create``.
+    """
 
     id: str
     mount_point: str = "/volumes/1"
@@ -1474,7 +1534,11 @@ class Sandbox:
         headers: Optional[Mapping[str, str]] = None,
         timeout: float = 60.0,
     ) -> VolumeInfo:
-        """Create a persistent shared volume in the scoped workspace."""
+        """Create a persistent shared volume in the scoped workspace.
+
+        Not served by released Omega deployments; raises ``SandboxError`` with
+        ``code="volumes_unavailable"`` when the deployment has no volume backend.
+        """
         http = _SandboxHttp(
             base_url=base_url,
             token=token,
@@ -1486,10 +1550,12 @@ class Sandbox:
             headers=headers,
             timeout=timeout,
         )
-        raw = http.json_request(
+        raw = _volume_json_request(
+            http,
             "POST",
             "/workspace/sandboxes/volumes",
             payload={"name": name, "capacityBytes": int(capacity_bytes)},
+            collection_route=True,
         )
         return _parse_volume_info(raw)
 
@@ -1507,7 +1573,11 @@ class Sandbox:
         headers: Optional[Mapping[str, str]] = None,
         timeout: float = 60.0,
     ) -> list[VolumeInfo]:
-        """List persistent shared volumes in the scoped workspace."""
+        """List persistent shared volumes in the scoped workspace.
+
+        Not served by released Omega deployments; raises ``SandboxError`` with
+        ``code="volumes_unavailable"`` when the deployment has no volume backend.
+        """
         http = _SandboxHttp(
             base_url=base_url,
             token=token,
@@ -1519,7 +1589,7 @@ class Sandbox:
             headers=headers,
             timeout=timeout,
         )
-        raw = http.json_request("GET", "/workspace/sandboxes/volumes")
+        raw = _volume_json_request(http, "GET", "/workspace/sandboxes/volumes", collection_route=True)
         items = raw.get("volumes")
         return [_parse_volume_info(item) for item in items] if isinstance(items, list) else []
 
@@ -1538,7 +1608,11 @@ class Sandbox:
         headers: Optional[Mapping[str, str]] = None,
         timeout: float = 60.0,
     ) -> VolumeInfo:
-        """Fetch one persistent shared volume by ID."""
+        """Fetch one persistent shared volume by ID.
+
+        Not served by released Omega deployments; raises ``SandboxError`` with
+        ``code="volumes_unavailable"`` when the deployment has no volume backend.
+        """
         http = _SandboxHttp(
             base_url=base_url,
             token=token,
@@ -1550,7 +1624,9 @@ class Sandbox:
             headers=headers,
             timeout=timeout,
         )
-        raw = http.json_request("GET", f"/workspace/sandboxes/volumes/{quote(volume_id, safe='')}")
+        raw = _volume_json_request(
+            http, "GET", f"/workspace/sandboxes/volumes/{quote(volume_id, safe='')}", collection_route=False
+        )
         return _parse_volume_info(raw)
 
     @classmethod
@@ -1568,7 +1644,11 @@ class Sandbox:
         headers: Optional[Mapping[str, str]] = None,
         timeout: float = 60.0,
     ) -> bool:
-        """Delete a persistent shared volume by ID."""
+        """Delete a persistent shared volume by ID.
+
+        Not served by released Omega deployments; raises ``SandboxError`` with
+        ``code="volumes_unavailable"`` when the deployment has no volume backend.
+        """
         http = _SandboxHttp(
             base_url=base_url,
             token=token,
@@ -1580,7 +1660,9 @@ class Sandbox:
             headers=headers,
             timeout=timeout,
         )
-        raw = http.json_request("DELETE", f"/workspace/sandboxes/volumes/{quote(volume_id, safe='')}")
+        raw = _volume_json_request(
+            http, "DELETE", f"/workspace/sandboxes/volumes/{quote(volume_id, safe='')}", collection_route=False
+        )
         return bool(raw.get("deleted", True))
 
     def info(self) -> SandboxInfo:

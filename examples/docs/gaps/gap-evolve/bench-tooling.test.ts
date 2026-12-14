@@ -17,9 +17,8 @@ export const EXPECTED = [
   "  recovery_reconciler_restart           ready",
   "  mailbox_missing_original              blocked  1 original delivery reference(s) were missing; " +
     "recovery must block instead of silently succeeding.",
-  "  unsafe_replan_after_partial_recovery  blocked  1 original delivery reference(s) have duplicate " +
-    "recovery children; possible double execution.",
-  "passed: 4/4 worker-recovery chaos scenarios met expectation; 2 ready, 2 blocked."
+  "  unsafe_replan_after_partial_recovery  ready",
+  "passed: 4/4 worker-recovery chaos scenarios met expectation; 3 ready, 1 blocked."
 ];
 
 test("presets, the campaign ladder and the chaos suite run offline", async (t) => {

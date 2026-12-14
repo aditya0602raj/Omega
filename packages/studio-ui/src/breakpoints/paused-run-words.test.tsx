@@ -22,7 +22,7 @@ const graph: StudioGraphDocument = {
     kind: null, label: null, condition: null, config: null }))
 };
 const KEY = "omega-studio-breakpoints:entry";
-const HINT = "To pause before a step, click the ring at the top right of its card.";
+const HINT = "Top-right ring of a card: pause before that step. Bottom-right ring: pause after it.";
 const css = readFileSync(new URL("./breakpoints.css", import.meta.url), "utf8");
 const rule = (selector: string) => {
   const at = css.indexOf(`\n${selector} {`);

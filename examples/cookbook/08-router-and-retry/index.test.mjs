@@ -74,7 +74,7 @@ test("without isAdditionalReplaySafe the wrapper resends nothing: a 429 is trans
   const endpoint = await startFakeOpenAIServer({ turns: [{ status: 429, error: "rate limit exceeded" }, { content: "never sent" }] });
   try {
     const bare = createRetryingModelProvider(
-      chatCompletionsModel({ id: "primary", model: "primary-model", baseUrl: endpoint.baseUrl, apiKey: "local-key" }),
+      chatCompletionsModel({ id: "primary", model: "primary-model", baseUrl: endpoint.baseUrl, apiKey: "local-key", retry: false }),
       { maxRetries: 2, baseDelayMs: 1 }
     );
     const error = await bare.generate({ messages: [{ role: "user", content: QUESTION }] }).then(

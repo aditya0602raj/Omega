@@ -270,7 +270,7 @@ A researcher can cite a page that does not say what it claims. So in this step t
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/docs/tutorials/research-assistant/03-verified-claims.ts#L4-L17 -->
+<!-- include: examples/docs/tutorials/research-assistant/03-verified-claims.ts#L4-L19 -->
 ```ts
 import {
   createGroundTruthReceipt,
@@ -281,7 +281,9 @@ import {
   createProviderFromModel,
   decidePromotion,
   tool,
+  type JsonValue,
   type MemoryEventLog,
+  type ToolDefinition,
   type WebFetchPort
 } from "@omega/core";
 import { QUESTION, liveWeb, researchTools, type Web } from "./01-researcher.ts";
@@ -290,7 +292,7 @@ import { PARTS, researcher, researchWorkflow } from "./02-fan-out.ts";
 
 </details>
 
-<!-- include: examples/docs/tutorials/research-assistant/03-verified-claims.ts#L19-L97 -->
+<!-- include: examples/docs/tutorials/research-assistant/03-verified-claims.ts#L21-L112 -->
 ```ts
 export const SCOPE = createMemoryScopeRef({
   id: "research",
@@ -360,16 +362,29 @@ export function verifiedClaims(log: MemoryEventLog): string[] {
   );
 }
 
+/** Keeps what every web_search call returned, so an empty result can say why. */
+export function keepSearches(tools: ToolDefinition[], searches: JsonValue[]): ToolDefinition[] {
+  return tools.map((t) => t.name !== "web_search" ? t : {
+    ...t,
+    execute: async (input, context) => {
+      const result = await t.execute(input, context);
+      searches.push(result);
+      return result;
+    }
+  });
+}
+
 export async function research(model: string, web: Web) {
   const log = createMemoryEventLog();
-  const tools = [...researchTools(web), claimTool(log)];
+  const searches: JsonValue[] = [];
+  const tools = [...keepSearches(researchTools(web), searches), claimTool(log)];
   const researchers = Object.entries(PARTS).map(([id, part]) =>
     researcher(id, `${part} Record each finding with record_claim before you answer.`, model, tools)
   );
   const app = createOmega({ providers: [createProviderFromModel(model)], toolConcurrency: 4 });
   await app.runWorkflow(researchWorkflow(researchers), QUESTION);
   const outcomes = await verifyClaims(log, web.pages);
-  return { log, outcomes, verified: verifiedClaims(log) };
+  return { log, outcomes, verified: verifiedClaims(log), searches };
 }
 ```
 
@@ -406,7 +421,7 @@ The tier is derived from the log's `promote` events (`packages/memory/src/event-
 
 The verified claims are true to their sources, but they may not answer the question. A society adds two members: Rita reviews the claims for gaps, and Wes writes the brief once her review is done, citing each claim's URL.
 
-<!-- include: examples/docs/tutorials/research-assistant/04-review.ts#L4-L85 -->
+<!-- include: examples/docs/tutorials/research-assistant/04-review.ts#L4-L98 -->
 ```ts
 import {
   createMockDecompositionProvider,
@@ -416,6 +431,17 @@ import {
 } from "@omega/core";
 import { QUESTION, liveWeb } from "./01-researcher.ts";
 import { research } from "./03-verified-claims.ts";
+
+/** Why search gave the researchers nothing to cite, or undefined when some search found pages. */
+export function searchProblem(searches: readonly unknown[]): string | undefined {
+  const results = searches as readonly { ok?: boolean; error?: string; resultCount?: number }[];
+  if (results.length === 0) return "web search never ran";
+  if (results.some((r) => r.ok !== false && (r.resultCount ?? 0) > 0)) return undefined;
+  const failed = results.find((r) => r.ok === false);
+  return failed !== undefined
+    ? `every web search failed: ${failed.error ?? "no reason given"}`
+    : "every web search returned no results; set BRAVE_API_KEY to use a search API";
+}
 
 export async function reviewClaims(claims: readonly string[], model: string) {
   const numbered = claims.map((claim, index) => `${index + 1}) ${claim}`).join("\n");
@@ -470,11 +496,13 @@ export function replyOf(society: SocietyRunResult, subtaskId: string): string | 
 }
 
 export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
-  const { outcomes, verified } = await research(model, web);
+  const { outcomes, verified, searches } = await research(model, web);
   const rejected = outcomes.filter((outcome) => outcome.decision !== "promote").length;
   console.log(`claims: ${verified.length} verified, ${rejected} rejected`);
   if (verified.length === 0) { // (6)
     console.log("brief: none, because no claim was verified");
+    const problem = searchProblem(searches);
+    if (problem !== undefined) console.log(`search: ${problem}`); // (7)
     return { society: undefined, brief: undefined, verified };
   }
 
@@ -499,6 +527,7 @@ export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
 4. No peer review round, as by default; one round would cost two more model calls per subtask (the peer's reply and the revision).
 5. The brief is the writer's own reply, read from the society's trace, where each member's reply is one `agent.message.sent` event naming its subtask. Do not split `mergedArtifact` for it: that text joins every member's result with a `---` line, ordered by confidence, and a `---` line inside a reply would cut it. When the writer did not finish, the assistant says so instead of printing another member's text.
 6. With no verified claim there is nothing to write from, so no member is asked. A writer handed an empty list answers from what it already knows, with sources nobody checked.
+7. When no search found a page, the run says why: the error of a search that failed (DuckDuckGo's anti-bot reply, for example), or that every search came back empty. An empty brief then has a cause you can act on, such as setting a search key.
 
 **Checkpoint.** The whole assistant runs: research, verification, review and the brief. This is the output you saw at the top of the page:
 
@@ -562,6 +591,10 @@ Native routes include `ollama:<model>` and `vertex:<model>[@region]`. [Native ro
 <!-- /tabs -->
 
 A real model picks its own searches, pages and quotes, so the claim counts and the brief change from run to run; the lines keep the shape of the Checkpoint above. Run `03-verified-claims.ts` the same way to see each claim's verdict.
+
+When the run writes no brief, `04-review.ts` exits with code 1. With no search key, DuckDuckGo often refuses requests from cloud and CI machines with an anti-bot reply (HTTP 202). Every search then fails, and the output ends with a line such as `search: every web search failed: web_search failed: DuckDuckGo search failed (Instant Answer HTTP 202, HTML HTTP 202) ...`. Set `BRAVE_API_KEY` (or another search provider's key) and run it again.
+
+The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal` on stderr, once. The researchers run as workflow steps that call tools, and this tutorial gives the workflow no tool journal. The warning matters only for a run that pauses and resumes, which this one never does, and the tools only read the web, so it is safe to ignore here. [Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step) explains it.
 
 > [!WARNING]
 > **Limits.**

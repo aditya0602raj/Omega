@@ -7,18 +7,26 @@
  *
  * When a command settles, the processes then left in its group and session are recorded with their start times;
  * `dispose()` kills only those, each by its pid and only while that pid still has the same start time, so a process that
- * reuses a pid or a group id is left alone. A process one of them starts later is not recorded.
+ * reuses a pid or a group id is left alone. When every command exited cleanly with no surviving group members and no
+ * background/daemonized spawn was requested, `dispose()` skips scanning the host process table entirely.
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import path from "node:path";
 import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 /** Environment variable injected into local sandbox commands so even double-fork `setsid()` daemons can be reaped cleanly. */
 export const SANDBOX_REAP_TOKEN_ENV = "_OMEGA_SBX_REAP_ID";
 
 /** Per-sandbox unique reap token used to discover detached/setsid descendants across process groups. */
 const sandboxReapTokens = new WeakMap<object, string>();
+
+/** Sandboxes that ran a command which left surviving group members or could have detached a daemon. */
+const sandboxNeedsTokenScan = new WeakSet<object>();
 
 /** Return (creating if absent) the unique reap token for `sandbox`. */
 export function getSandboxReapToken(sandbox: object): string {
@@ -59,6 +67,21 @@ function bsdStartTime(pid: number): string | undefined {
   }
 }
 
+/** Async version of `bsdStartTime` so dispose never blocks the event loop on macOS/BSD. */
+async function bsdStartTimeAsync(pid: number): Promise<string | undefined> {
+  if (process.platform === "linux" || process.platform === "win32" || pid <= 0) return undefined;
+  try {
+    const { stdout } = await execFileAsync("ps", ["-p", String(pid), "-o", "lstart="], {
+      encoding: "utf8",
+      timeout: 500
+    });
+    const out = stdout.trim();
+    return out.length > 0 ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A tracked non-service process group spawned by a sandbox command. */
 interface TrackedGroup {
   readonly pgid: number;
@@ -88,6 +111,13 @@ function commandName(name: string): string {
   return (name.trim().split(/\s+/)[0] ?? "").slice(0, 15);
 }
 
+function parseProcStat(stat: string): { state: string; pgrp: number; session: number; startTime: string; name: string } {
+  // pid (comm) state ppid pgrp session ... starttime (field 22): the name can hold spaces and parentheses, so read from its last ")".
+  const close = stat.lastIndexOf(")");
+  const fields = stat.slice(close + 2).split(" ");
+  return { state: fields[0] ?? "", pgrp: Number(fields[2]), session: Number(fields[3]), startTime: fields[19] ?? "", name: stat.slice(stat.indexOf("(") + 1, close) };
+}
+
 /** `/proc/<pid>/stat` read as { state, pgrp, session, startTime, name }, or undefined. */
 function procStat(pid: string): { state: string; pgrp: number; session: number; startTime: string; name: string } | undefined {
   let stat: string;
@@ -96,10 +126,18 @@ function procStat(pid: string): { state: string; pgrp: number; session: number; 
   } catch {
     return undefined;
   }
-  // pid (comm) state ppid pgrp session ... starttime (field 22): the name can hold spaces and parentheses, so read from its last ")".
-  const close = stat.lastIndexOf(")");
-  const fields = stat.slice(close + 2).split(" ");
-  return { state: fields[0] ?? "", pgrp: Number(fields[2]), session: Number(fields[3]), startTime: fields[19] ?? "", name: stat.slice(stat.indexOf("(") + 1, close) };
+  return parseProcStat(stat);
+}
+
+/** Async `/proc/<pid>/stat` read so dispose scans never block the event loop. */
+async function procStatAsync(pid: string): Promise<{ state: string; pgrp: number; session: number; startTime: string; name: string } | undefined> {
+  let stat: string;
+  try {
+    stat = await readFile(`/proc/${pid}/stat`, "utf8");
+  } catch {
+    return undefined;
+  }
+  return parseProcStat(stat);
 }
 
 /** The live processes of process group `pgid` in session `pgid` (the session the detached spawn opened). */
@@ -151,16 +189,79 @@ function groupMembers(pgid: number, program: string): LeftProcess[] {
   return members;
 }
 
+const PROC_SCAN_BATCH_SIZE = 32;
+
+function yieldEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Async version of `groupMembers` used by `reapLocalSandboxCommandGroups`. */
+async function groupMembersAsync(pgid: number, program: string): Promise<LeftProcess[]> {
+  if (!Number.isInteger(pgid) || pgid <= 0) return [];
+  if (process.platform !== "linux") {
+    if (!groupExists(pgid)) return [];
+    if (process.platform !== "win32") {
+      try {
+        const { stdout } = await execFileAsync("ps", ["-axo", "pid=,pgid=,comm="], {
+          encoding: "utf8",
+          timeout: 500
+        });
+        const matched: LeftProcess[] = [];
+        for (const line of stdout.split(/\r?\n/u)) {
+          const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/u);
+          if (!m) continue;
+          const pid = Number(m[1]);
+          const procPgid = Number(m[2]);
+          if (procPgid !== pgid || pid <= 0 || pid === process.pid) continue;
+          const startTime = await bsdStartTimeAsync(pid);
+          matched.push({
+            pid,
+            command: commandName(path.basename(m[3]!)),
+            ...(startTime !== undefined ? { startTime } : {})
+          });
+        }
+        if (matched.length > 0) return matched;
+      } catch {
+        // Fall back to process-group signaling when `ps` is unavailable.
+      }
+    }
+    return [{ pid: -pgid, command: commandName(program) }];
+  }
+  let entries: string[];
+  try {
+    entries = await readdir("/proc");
+  } catch {
+    return [];
+  }
+  const pids = entries.filter((entry) => /^\d+$/.test(entry));
+  const members: LeftProcess[] = [];
+  for (let i = 0; i < pids.length; i += PROC_SCAN_BATCH_SIZE) {
+    const batch = pids.slice(i, i + PROC_SCAN_BATCH_SIZE);
+    const stats = await Promise.all(batch.map((entry) => procStatAsync(entry)));
+    for (let j = 0; j < batch.length; j += 1) {
+      const stat = stats[j];
+      if (stat === undefined || stat.state === "Z" || stat.pgrp !== pgid || stat.session !== pgid) continue;
+      members.push({ pid: Number(batch[j]), command: commandName(stat.name), startTime: stat.startTime });
+    }
+    if (i + PROC_SCAN_BATCH_SIZE < pids.length) {
+      await yieldEventLoop();
+    }
+  }
+  return members;
+}
+
 /**
  * Notes a command `sandbox` spawned detached (its pid is its process group's id). Returns the function to call when the
  * command settles: it records the processes then left in the group, the only ones `dispose()` may kill.
  */
-export function trackLocalSandboxCommandGroup(sandbox: object, pgid: number, program: string): () => void {
+export function trackLocalSandboxCommandGroup(sandbox: object, pgid: number, program: string, _commandLine?: string): () => void {
+  sandboxNeedsTokenScan.add(sandbox);
   let done = false;
   return () => {
     if (done) return;
     done = true;
     if (!groupExists(pgid)) return;
+    sandboxNeedsTokenScan.add(sandbox);
     const baseName = commandName(path.basename(program));
     const members = groupMembers(pgid, path.basename(program));
     if (members.length > 0) {
@@ -182,72 +283,75 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-/** Discover any live processes carrying `SANDBOX_REAP_TOKEN_ENV=<token>` (catches double-fork `setsid()` / `setpgid()` escapes). */
-function tokenMembers(token: string): LeftProcess[] {
+/** Async discovery of live processes carrying `SANDBOX_REAP_TOKEN_ENV=<token>` without blocking the event loop. */
+async function tokenMembersAsync(token: string): Promise<LeftProcess[]> {
   if (token.length === 0 || process.platform === "win32") return [];
   const needle = `${SANDBOX_REAP_TOKEN_ENV}=${token}`;
   if (process.platform === "linux") {
     let entries: string[];
     try {
-      entries = readdirSync("/proc");
+      entries = await readdir("/proc");
     } catch {
       return [];
     }
-    const members: LeftProcess[] = [];
+    const candidatePids: string[] = [];
     for (const entry of entries) {
       if (!/^\d+$/.test(entry)) continue;
       const pid = Number(entry);
       if (pid <= 0 || pid === process.pid) continue;
-      let envText: string;
-      try {
-        envText = readFileSync(`/proc/${entry}/environ`, "utf8");
-      } catch {
-        continue;
+      candidatePids.push(entry);
+    }
+    const members: LeftProcess[] = [];
+    for (let i = 0; i < candidatePids.length; i += PROC_SCAN_BATCH_SIZE) {
+      const batch = candidatePids.slice(i, i + PROC_SCAN_BATCH_SIZE);
+      const found = await Promise.all(
+        batch.map(async (entry): Promise<LeftProcess | undefined> => {
+          let envText: string;
+          try {
+            envText = await readFile(`/proc/${entry}/environ`, "utf8");
+          } catch {
+            return undefined;
+          }
+          if (!envText.includes(needle)) return undefined;
+          if (!envText.split("\0").includes(needle)) return undefined;
+          const stat = await procStatAsync(entry);
+          if (stat === undefined || stat.state === "Z") return undefined;
+          return { pid: Number(entry), command: commandName(stat.name), startTime: stat.startTime };
+        })
+      );
+      for (const item of found) {
+        if (item !== undefined) members.push(item);
       }
-      if (!envText.split("\0").includes(needle)) continue;
-      const stat = procStat(entry);
-      if (stat === undefined || stat.state === "Z") continue;
-      members.push({ pid, command: commandName(stat.name), startTime: stat.startTime });
+      if (i + PROC_SCAN_BATCH_SIZE < candidatePids.length) {
+        await yieldEventLoop();
+      }
     }
     return members;
   }
-  // macOS / BSD: `ps eww -ax -o pid=,command=` prints environment variables of same-UID processes.
+  // macOS / BSD: single async `ps eww` call per dispose, only when a background/detached command was started.
   try {
-    const out = execFileSync("ps", ["eww", "-ax", "-o", "pid=,command="], {
+    const { stdout } = await execFileAsync("ps", ["eww", "-ax", "-o", "pid=,lstart=,comm=,command="], {
       encoding: "utf8",
-      timeout: 1000,
-      stdio: ["ignore", "pipe", "ignore"]
+      timeout: 1000
     });
     const matched: LeftProcess[] = [];
-    for (const line of out.split(/\r?\n/u)) {
+    for (const line of stdout.split(/\r?\n/u)) {
       if (!line.includes(needle)) continue;
-      const m = line.trim().match(/^(\d+)\s+(.+)$/u);
+      const m = line.trim().match(/^(\d+)\s+(\S+\s+\S+\s+\d+\s+\d+:\d+:\d+\s+\d+)\s+(\S+)\s+(.*)$/u);
       if (!m) continue;
       const pid = Number(m[1]);
       if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
-      // Ensure exact token boundary (preceded by whitespace, followed by whitespace or end-of-line)
-      const rest = m[2]!;
+      const rest = m[4]!;
       const idx = rest.indexOf(needle);
       if (idx < 0) continue;
       const before = idx > 0 ? rest[idx - 1] : " ";
       const after = idx + needle.length < rest.length ? rest[idx + needle.length] : " ";
       if (before !== " " && before !== "\t") continue;
       if (after !== " " && after !== "\t") continue;
-      let comm = "";
-      try {
-        comm = execFileSync("ps", ["-p", String(pid), "-o", "comm="], {
-          encoding: "utf8",
-          timeout: 300,
-          stdio: ["ignore", "pipe", "ignore"]
-        }).trim();
-      } catch {
-        comm = rest.split(/\s+/u)[0] ?? "";
-      }
-      const startTime = bsdStartTime(pid);
       matched.push({
         pid,
-        command: commandName(path.basename(comm || "orphan")),
-        ...(startTime !== undefined ? { startTime } : {})
+        command: commandName(path.basename(m[3]! || "orphan")),
+        startTime: m[2]!.trim()
       });
     }
     return matched;
@@ -258,22 +362,23 @@ function tokenMembers(token: string): LeftProcess[] {
 
 /**
  * Cleanly reaps lingering non-service child processes spawned by sandbox commands:
- *   1. Reaps recorded lingering processes (verified by pid + startTime), any surviving descendants
- *      still in the tracked process group/session, AND any detached double-fork `setsid()` daemons
- *      carrying this sandbox's unique reap token (`_OMEGA_SBX_REAP_ID`).
- *   2. Uses graceful `SIGTERM` first (up to a bounded 150ms grace window), then escalates to
- *      `SIGKILL` in a bounded re-scan loop so grandchildren spawned during the `SIGTERM` grace
- *      window are also discovered and killed with 0 survivors.
+ *   1. Fast path: when no tracked process group has survivors and no command could have detached a daemon,
+ *      returns immediately without scanning `/proc` or spawning `ps`.
+ *   2. Otherwise, asynchronously discovers lingering group members and env-tagged `setsid()` daemons,
+ *      sends `SIGTERM` (up to a bounded 150ms grace window), then escalates to `SIGKILL` in a bounded
+ *      re-scan loop so grandchildren spawned during the `SIGTERM` grace window are also killed.
  */
 export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<void> {
   const left = leftProcesses.get(sandbox) ?? [];
   const groups = trackedGroups.get(sandbox) ?? [];
-  const token = sandboxReapTokens.get(sandbox);
-  if (left.length === 0 && groups.length === 0 && token === undefined) return;
+  const needsTokenScan = sandboxNeedsTokenScan.has(sandbox);
+  const token = needsTokenScan ? sandboxReapTokens.get(sandbox) : undefined;
   leftProcesses.delete(sandbox);
   trackedGroups.delete(sandbox);
+  sandboxNeedsTokenScan.delete(sandbox);
+  if (left.length === 0 && groups.length === 0 && token === undefined) return;
 
-  const discoverTargets = (includeRecorded: boolean): Map<number, LeftProcess> => {
+  const discoverTargets = async (includeRecorded: boolean): Promise<Map<number, LeftProcess>> => {
     const map = new Map<number, LeftProcess>();
     if (includeRecorded) {
       for (const entry of left) {
@@ -283,14 +388,14 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
     if (process.platform !== "win32") {
       for (const group of groups) {
         if (!groupExists(group.pgid)) continue;
-        for (const member of groupMembers(group.pgid, group.command)) {
+        for (const member of await groupMembersAsync(group.pgid, group.command)) {
           if (!map.has(member.pid)) {
             map.set(member.pid, member);
           }
         }
       }
       if (token !== undefined) {
-        for (const member of tokenMembers(token)) {
+        for (const member of await tokenMembersAsync(token)) {
           if (!map.has(member.pid)) {
             map.set(member.pid, member);
           }
@@ -300,21 +405,21 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
     return map;
   };
 
-  const targetsByPid = discoverTargets(true);
+  const targetsByPid = await discoverTargets(true);
   if (targetsByPid.size === 0 && groups.every((g) => !groupExists(g.pgid))) return;
 
   const signaled = new Map<number, LeftProcess>();
   const reapedByPid = new Map<number, SandboxReapedOrphan>();
 
-  const matchesIdentity = (entry: LeftProcess): boolean => {
+  const matchesIdentity = async (entry: LeftProcess): Promise<boolean> => {
     if (entry.pid === 0 || entry.pid === process.pid) return false;
     if (entry.pid < 0) return groupExists(-entry.pid);
     if (entry.startTime !== undefined) {
       if (process.platform === "linux") {
-        const stat = procStat(String(entry.pid));
+        const stat = await procStatAsync(String(entry.pid));
         return stat !== undefined && stat.state !== "Z" && stat.startTime === entry.startTime;
       }
-      const current = bsdStartTime(entry.pid);
+      const current = await bsdStartTimeAsync(entry.pid);
       return current !== undefined && current === entry.startTime;
     }
     return isPidAlive(entry.pid);
@@ -328,7 +433,7 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
   };
 
   for (const entry of targetsByPid.values()) {
-    if (!matchesIdentity(entry)) continue;
+    if (!(await matchesIdentity(entry))) continue;
     try {
       process.kill(entry.pid, "SIGTERM");
     } catch {
@@ -349,16 +454,22 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
     }
   }
 
-  // Bounded grace window (max 150ms) before SIGKILL escalation so well-behaved processes release
-  // sockets/locks cleanly without delaying headless exit.
-  const stillAlive = (entry: LeftProcess): boolean => {
-    if (!matchesIdentity(entry)) return false;
+  const stillAlive = async (entry: LeftProcess): Promise<boolean> => {
+    if (!(await matchesIdentity(entry))) return false;
     return entry.pid < 0 ? groupExists(-entry.pid) : isPidAlive(entry.pid);
   };
 
   if (signaled.size > 0) {
     const deadline = Date.now() + 150;
-    while (Date.now() < deadline && [...signaled.values()].some(stillAlive)) {
+    while (Date.now() < deadline) {
+      let anyAlive = false;
+      for (const entry of signaled.values()) {
+        if (await stillAlive(entry)) {
+          anyAlive = true;
+          break;
+        }
+      }
+      if (!anyAlive) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   }
@@ -366,7 +477,7 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
   // Escalation & re-scan loop: catches grandchildren forked during the SIGTERM grace window
   // AND ensures SIGKILL reaches every surviving group member or env-tagged setsid daemon.
   for (let round = 0; round < 5; round += 1) {
-    const fresh = discoverTargets(false);
+    const fresh = await discoverTargets(false);
     let killedAny = false;
     for (const [pid, entry] of fresh) {
       if (!signaled.has(pid)) {
@@ -374,7 +485,7 @@ export async function reapLocalSandboxCommandGroups(sandbox: object): Promise<vo
       }
     }
     for (const entry of signaled.values()) {
-      if (!stillAlive(entry)) continue;
+      if (!(await stillAlive(entry))) continue;
       try {
         process.kill(entry.pid, "SIGKILL");
         killedAny = true;

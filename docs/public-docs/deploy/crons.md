@@ -242,6 +242,7 @@ If the old token may have been seen by someone else, delete every cron made befo
 - `omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--project <dir>] [--json]`
 - `omega deploy cron pause <cron-id>` and `omega deploy cron resume <cron-id>`, with the same target flags
 - `omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--project <dir>] [--json]`
+- On a server you run (`omega serve`, `omega dev`, or a `--local-docker` deployment), including a cron made in Studio: `omega deploy cron list --url <served url> --token-file <path> [--json]`, `omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]` and `omega deploy cron delete <cron-id> --url <served url> --token-file <path> --yes [--json]`
 
 It uses two credentials and no proxy. The control plane's token (`--token-file`, or `OMEGA_CONTROL_PLANE_TOKEN`) finds the deployment and its URL. The deployment's own access token is read from where `omega deploy` saved it under `--project` (default: this directory); without one, the command says so and sends nothing to the deployment. For a server you run yourself, such as `omega serve`, `omega dev` or a `--local-docker` deployment, pass `--url <served url> --token-file <its token file>` in place of `--control-plane`, `--token-file` and `--name`. For `omega dev`, the token file is the copy of the project key that `omega dev --token-file <path>` writes.
 
