@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { omegaDocsUrl } from "./docs-urls.js";
-import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, ensureStarterDirectory, langGraphPythonStarterFiles } from "./init-langgraph-python.js";
+import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND, LANGGRAPH_PYTHON_WITHOUT_UV_LINE, ensureStarterDirectory, langGraphPythonStarterFiles } from "./init-langgraph-python.js";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -333,12 +333,12 @@ async function initTemplate(template: string, targetDir: string, args: readonly 
   const changeDirectory = targetDir === process.cwd() ? [] : [`cd '${targetDir.replace(/'/g, "'\\''")}'`];
   const commands = [...changeDirectory, ...LANGGRAPH_PYTHON_NEXT_COMMANDS];
   if (hasFlag(args, "--json")) {
-    writeWorkflowOutput(workflowOutputWriter("stdout", io.stdout), { json: { action: "init", template, targetDir, files: files.map((file) => file.path), commands } });
+    writeWorkflowOutput(workflowOutputWriter("stdout", io.stdout), { json: { action: "init", template, targetDir, files: files.map((file) => file.path), commands, withoutUv: LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND } });
   } else {
     writeOut(io, `Python LangGraph starter written: ${workflowApprovalDisplayText(String(targetDir))}\n`);
     writeOut(io, `Files: ${workflowApprovalDisplayText(String(files.map((file) => file.path).join(", ")))}\n`);
     writeOut(io, "Next commands:\n"); writeInitCommandLines(io, commands);
-    writeOut(io, "omega dev opens Studio in your browser (or prints a link to open).\n");
+    writeOut(io, LANGGRAPH_PYTHON_WITHOUT_UV_LINE); writeOut(io, "omega dev opens Studio in your browser (or prints a link to open).\n");
   }
   return 0;
 }

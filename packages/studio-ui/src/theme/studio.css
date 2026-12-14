@@ -615,3 +615,6 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
 .switch-model-section, .switch-model-form { display: flex; flex-direction: column; gap: 8px; }
 .switch-model-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .switch-model-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+
+.help-telemetry { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border, rgba(128,128,128,0.2)); }
+.telemetry-toggle-row { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; margin: 6px 0; }

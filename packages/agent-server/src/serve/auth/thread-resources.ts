@@ -1,6 +1,6 @@
 import { threadScopeCovers, type StudioCronStoreLike, type StudioDevStore } from "@omega/studio";
 import { findOperation } from "@omega/studio-protocol";
-import { applyServeFilter, serveRetainsFilter, SERVE_IMPLICIT_ALLOW, SERVE_UNSTAMPED_SCOPE_REASON, serveCronByIdOperation, serveHandlerOf, serveHasHandlers, serveIsStampingDecision, serveRunAnalyticsReadRequest, SERVE_RUN_ANALYTICS_KEY, serveStampSatisfiesFilter, type ServeAuthHandler, type ServeAuthHandlers, type ServeAuthRequest, type ServeResourceContext, serveValidDecision } from "./actions.js";
+import { applyServeFilter, serveActionOf, serveRetainsFilter, SERVE_IMPLICIT_ALLOW, SERVE_UNSTAMPED_SCOPE_REASON, serveCronByIdOperation, serveHandlerOf, serveHasHandlers, serveIsStampingDecision, serveRunAnalyticsReadRequest, SERVE_RUN_ANALYTICS_KEY, serveStampSatisfiesFilter, type ServeAuthHandler, type ServeAuthHandlers, type ServeAuthRequest, type ServeResourceContext, serveValidDecision } from "./actions.js";
 
 // Explicit existing-resource operations only; copy uses the source and chat uses the path thread.
 const THREAD_OPERATIONS = new Set([
@@ -194,7 +194,8 @@ export function bindThreadResourceAuth(original: ServeAuthHandlers | undefined, 
             if (resourceContext.kind === "run" && resourceContext.state !== "missing" && resourceContext.state !== "orphan") {
               const pathname = `/studio/v1/runs/${encodeURIComponent(parentId)}`;
               const allowed = async (operationId: string, path: string) => {
-                const asking = Object.assign(Object.create(null), request, { operationId, pathname: path, resourceContext }) as ServeAuthRequest;
+                const parentAction = operationId === "getRun" ? { method: "GET", ...serveActionOf("getRun")! } : {};
+                const asking = Object.assign(Object.create(null), request, parentAction, { operationId, pathname: path, resourceContext }) as ServeAuthRequest;
                 const decideParent = serveHandlerOf(original, asking);
                 return decideParent === undefined || applyServeFilter(resourceContext, serveValidDecision(await decideParent(asking))).allow;
               };

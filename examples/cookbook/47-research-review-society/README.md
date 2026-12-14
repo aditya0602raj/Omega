@@ -59,7 +59,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/47
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/47-research-review-society/index.mjs
 ```
 
-The plan stays fixed, so only the two artifacts change: a live researcher writes its own facts, and a live reviewer judges them.
+The plan stays fixed, so only the two artifacts change: a live researcher writes its own facts, and a live reviewer judges them. If the society does not complete, the recipe prints each failed subtask's reason on stderr and exits 1.
 <!-- /tabs -->
 
 ## How it works

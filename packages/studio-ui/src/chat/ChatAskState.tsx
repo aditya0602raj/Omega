@@ -6,7 +6,7 @@
 // call's own result or from the collector's result if the ask timed out and was collected.
 
 import { useEffect, useState, type ReactElement } from "react";
-import type { StudioChatAgentMessage, StudioChatMessage, StudioNodeToolCall } from "@omega/studio-protocol/client";
+import type { StudioChatAgentMessage, StudioChatMessage, StudioNodeToolCall, StudioRunSteer } from "@omega/studio-protocol/client";
 import { ownText } from "../calls/ask-words.js";
 import { AskedRunLink, askedRunOf } from "../calls/AskedRunLink.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -52,11 +52,13 @@ function answerLine(call: StudioNodeToolCall, preview: string, names: ReadonlyMa
   return `${who}: "${preview}"`;
 }
 
-export function ChatAskState({ message, agent, tools, names, toolsShown, asked, onDraftQuestion, onCollect, collectDisabled }: {
+export function ChatAskState({ message, agent, tools, names, toolsShown, asked, steers, onDraftQuestion, onCollect, collectDisabled }: {
   readonly message: StudioChatAgentMessage; readonly agent: string; readonly tools: readonly StudioNodeToolCall[] | undefined;
   readonly names: ReadonlyMap<string, string>; readonly toolsShown: boolean;
   /** The run each waiting ask started, by call id (useAskedRuns): a waiting row offers Steer to it. */
   readonly asked?: ReadonlyMap<string, { readonly runId: string; readonly agentId: string }> | undefined;
+  /** Durable steers for this reply and its asked runs. */
+  readonly steers?: readonly StudioRunSteer[] | undefined;
   readonly onDraftQuestion?: ((question: string) => void) | undefined;
   /** Collect a stopped ask from its row (AskCollectAction); without it, no row offers Collect. */
   readonly onCollect?: ((ask: CollectableAsk) => void) | undefined;
@@ -79,7 +81,7 @@ export function ChatAskState({ message, agent, tools, names, toolsShown, asked, 
       {line !== undefined && <p className="quiet chat-ask-line" role="status" data-testid="chat-ask-line">{line}</p>}
       {rows.length > 0 && <ul className="chat-calls" aria-label="Asks">
         {rows.map((row, index) => (
-          <AskRow key={`${shown + index}:${row.id}`} row={row} call={calls[shown + index]} names={names} onDraftQuestion={onDraftQuestion} onCollect={onCollect} collectDisabled={collectDisabled} />
+          <AskRow key={`${shown + index}:${row.id}`} row={row} call={calls[shown + index]} names={names} steers={steers ?? message.steers} onDraftQuestion={onDraftQuestion} onCollect={onCollect} collectDisabled={collectDisabled} />
         ))}
       </ul>}
     </div>
@@ -90,8 +92,9 @@ export function ChatAskState({ message, agent, tools, names, toolsShown, asked, 
  * One ask's row (chatAskRows): how it went, its call ID and question, the asked run's link and the answer's line. Chat
  * and the story's turn (story/TurnAsks.tsx) show the same row; with no `onDraftQuestion` it offers no control.
  */
-export function AskRow({ row, call, names, onDraftQuestion, onCollect, collectDisabled }: {
+export function AskRow({ row, call, names, steers, onDraftQuestion, onCollect, collectDisabled }: {
   readonly row: ChatAskRow; readonly call: StudioNodeToolCall | undefined; readonly names: ReadonlyMap<string, string>;
+  readonly steers?: readonly StudioRunSteer[] | undefined;
   readonly onDraftQuestion?: ((question: string) => void) | undefined;
   readonly onCollect?: ((ask: CollectableAsk) => void) | undefined;
   readonly collectDisabled?: boolean | undefined;
@@ -112,7 +115,7 @@ export function AskRow({ row, call, names, onDraftQuestion, onCollect, collectDi
       {call?.toolName === "ask_agent" && next !== undefined && <AskLimitAction question={row.question?.full} onDraftQuestion={onDraftQuestion} />}
       <AskCollectAction ask={collectable} onCollect={onCollect} disabled={collectDisabled} />
       <AskSteerAction runId={(row.askedRun ?? steered)?.runId ?? undefined} waiting={steered !== undefined}
-        agentName={(row.askedRun ?? steered)?.agentName ?? names.get(steered?.agentId ?? "") ?? steered?.agentId ?? "agent"} />
+        agentName={(row.askedRun ?? steered)?.agentName ?? names.get(steered?.agentId ?? "") ?? steered?.agentId ?? "agent"} steers={steers} />
     </li>
   );
 }
