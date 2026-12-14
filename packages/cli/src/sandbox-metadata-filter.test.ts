@@ -1,4 +1,4 @@
-// OME-2251 item 5: `omega sandbox list --metadata key=value` filters by label, and `create --metadata`
+// OME-2251 item 5: `omega sandbox list --metadata key=value` (repeatable, all must match) filters by label, and `create --metadata`
 // labels an Omega sandbox. The server filters Omega lists; the CLI re-checks every row so a server or
 // provider that ignores the filter never widens the result.
 import { createServer, type Server } from "node:http";
@@ -15,8 +15,8 @@ afterEach(async () => {
 });
 
 const owner = { "omega.owner": "omega-sandbox-hosted" };
-const omegaA = { id: "sbx_0123456789abcdef01234567", state: "running", metadata: { team: "eval" } };
-const omegaB = { id: "sbx_89abcdef0123456789abcdef", state: "running", metadata: { team: "infra" } };
+const omegaA = { id: "sbx_0123456789abcdef01234567", state: "running", metadata: { team: "eval", env: "dev" } };
+const omegaB = { id: "sbx_89abcdef0123456789abcdef", state: "running", metadata: { team: "infra", count: 3 } };
 const omegaBare = { id: "sbx_fedcba9876543210fedcba98", state: "running" };
 
 async function fixture(options: { serverFilters: boolean }) {
@@ -32,8 +32,7 @@ async function fixture(options: { serverFilters: boolean }) {
       const send = (value: unknown) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(value)); };
       if (url.pathname === "/omega/workspace/sandboxes" && method === "GET") {
         let items = [omegaA, omegaB, omegaBare];
-        const wanted = url.searchParams.get("metadata");
-        if (options.serverFilters && wanted !== null) {
+        for (const wanted of options.serverFilters ? url.searchParams.getAll("metadata") : []) {
           const [key, value] = [wanted.slice(0, wanted.indexOf("=")), wanted.slice(wanted.indexOf("=") + 1)];
           items = items.filter((item) => ownField(ownField(item, "metadata") ?? {}, key) === value);
         }
@@ -130,10 +129,41 @@ describe("omega sandbox --metadata (OME-2251)", () => {
     expect(f.seen).toEqual([]);
   });
 
-  it("rejects a repeated --metadata", async () => {
+  it("repeats --metadata as an AND filter, one query parameter per label", async () => {
+    const f = await fixture({ serverFilters: false });
+    const both = await f.run(["list", "--provider", "omega", "--metadata", "team=eval", "--metadata", "env=dev", "--json"]);
+    expect(both.code).toBe(0);
+    expect(JSON.parse(both.text).map((row: { id: string }) => row.id)).toEqual([omegaA.id]);
+    expect(new URLSearchParams(f.seen[0]?.search).getAll("metadata")).toEqual(["team=eval", "env=dev"]);
+    const none = await f.run(["list", "--provider", "omega", "--metadata", "team=eval", "--metadata", "env=prod", "--json"]);
+    expect(JSON.parse(none.text)).toEqual([]);
+  });
+
+  it("rejects the same --metadata key twice", async () => {
     const f = await fixture({ serverFilters: true });
-    const r = await f.run(["list", "--metadata", "a=1", "--metadata", "b=2"]);
+    const r = await f.run(["list", "--provider", "omega", "--metadata", "a=1", "--metadata", "a=2"]);
     expect(r.code).toBe(2);
+    expect(f.seen).toEqual([]);
+  });
+
+  it("shows each Omega sandbox's labels in JSON and in a text labels column", async () => {
+    const f = await fixture({ serverFilters: true });
+    const json = await f.run(["list", "--provider", "omega", "--json"]);
+    expect(JSON.parse(json.text)).toEqual([
+      { id: omegaA.id, provider: "omega", state: "running", metadata: { team: "eval", env: "dev" } },
+      { id: omegaB.id, provider: "omega", state: "running", metadata: { team: "infra" } },
+      { id: omegaBare.id, provider: "omega", state: "running" }
+    ]);
+    const text = await f.run(["list", "--provider", "omega"]);
+    expect(text.text).toBe(`${omegaA.id}  omega  running  -  team=eval,env=dev\n${omegaB.id}  omega  running  -  team=infra\n${omegaBare.id}  omega  running  -\n`);
+  });
+
+  it("labels an Omega sandbox with several --metadata pairs on create", async () => {
+    const f = await fixture({ serverFilters: true });
+    const r = await f.run(["create", "--provider", "omega", "--metadata", "team=eval", "--metadata", "env=dev", "--json"]);
+    expect(r.code).toBe(0);
+    const post = f.seen.find((req) => req.method === "POST");
+    expect(JSON.parse(post?.body ?? "{}").metadata).toEqual({ team: "eval", env: "dev" });
   });
 
   it("parses keys with dots, colons and slashes and keeps '=' inside the value", () => {
