@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
+import { tempDir } from "../_shared/fixtures.mjs";
 import * as releaseGate from "./index.mjs";
 import "./ci-recipe.test.mjs"; // the GitHub Actions job in eval-gate.yml, run by the cookbook runner with this file
 
@@ -207,6 +208,36 @@ test("node index.mjs runs the demo; node index.mjs gate <dir> runs one gate and 
   const list = (await omega(["release", "list", "--json"], { cwd: project })).json;
   assert.deepEqual(list.releases.map((item) => [item.status, item.environment]), [["ready", "development"], ["promoted", "production"]]);
   assert.equal((await node([INDEX, "gate"])).exit, 2);
+});
+
+test("gate with a missing project folder, or one without its spec or suite, prints the reason and the usage line and exits 2", async () => {
+  const usage = /^usage: node index\.mjs gate <project-dir> --health-url <url>$/m;
+  const noStack = /^\s+at /m;
+
+  // The README command as written: /path/to/project does not exist.
+  const missing = join(tempDir("omega-cookbook-54-missing-"), "no-such-project");
+  const absent = await node([INDEX, "gate", missing, "--health-url", health.url]);
+  assert.equal(absent.exit, 2, absent.stdout + absent.stderr);
+  assert.equal(absent.stderr.split("\n")[0], `project folder not found: ${missing} (it needs omega.agent.json and omega.eval.json)`);
+  assert.match(absent.stderr, usage);
+  assert.doesNotMatch(absent.stderr, noStack);
+  assert.equal(absent.stdout, "");
+
+  // A folder without the suite: the gate names the missing file and never creates .omega/gate.
+  const project = copyAgent();
+  rmSync(join(project, "omega.eval.json"));
+  const noSuite = await node([INDEX, "gate", project, "--health-url", health.url]);
+  assert.equal(noSuite.exit, 2, noSuite.stdout + noSuite.stderr);
+  assert.equal(noSuite.stderr.split("\n")[0], `project folder ${project} has no omega.eval.json (it needs omega.agent.json and omega.eval.json)`);
+  assert.match(noSuite.stderr, usage);
+  assert.doesNotMatch(noSuite.stderr, noStack);
+  assert.equal(existsSync(join(project, ".omega", "gate")), false);
+
+  // A file where the folder should be.
+  const file = join(project, "omega.agent.json");
+  const notDir = await node([INDEX, "gate", file, "--health-url", health.url]);
+  assert.equal(notDir.exit, 2, notDir.stdout + notDir.stderr);
+  assert.match(notDir.stderr, /^project folder not found: /);
 });
 
 async function node(args) {

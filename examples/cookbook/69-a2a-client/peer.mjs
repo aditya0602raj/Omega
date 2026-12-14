@@ -8,8 +8,10 @@
  * test can check what actually went over the wire. It is not a conformant A2A server.
  *
  *     const peer = await startFxPeer({ token: "..." });   // peer.cardUrl, peer.requests, peer.close()
+ *     node examples/cookbook/69-a2a-client/peer.mjs        // on its own: prints PEER, CARD, TOKEN export lines
  */
 import { createServer } from "node:http";
+import { isMain } from "../_shared/fixtures.mjs";
 
 const RATES = { USD: { EUR: 0.92, GBP: 0.79, JPY: 147.5 }, EUR: { USD: 1.09, GBP: 0.86 } };
 
@@ -109,4 +111,17 @@ function safeJson(text) {
   } catch {
     return undefined;
   }
+}
+
+// On its own, the peer prints the values the README's command-line section uses, as shell export lines,
+// and serves until you stop it. The token is the one index.mjs uses (PEER_TOKEN).
+if (isMain(import.meta.url)) {
+  const token = "fx-desk-token-for-this-demo";
+  const peer = await startFxPeer({ token });
+  console.log(`export PEER=${peer.base}`);
+  console.log(`export CARD=${peer.cardUrl}`);
+  console.log(`export TOKEN=${token}`);
+  const stop = () => peer.close().then(() => process.exit(0));
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
 }

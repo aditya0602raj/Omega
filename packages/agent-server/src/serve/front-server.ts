@@ -1212,7 +1212,7 @@ async function authRefusal(
 
 const KNOWN_METHODS = ["get", "post", "put", "patch", "delete", "head"] as const;
 const APPROVAL_REFUSALS = new Set(["getApproval", "decideApproval"]), INTERRUPT_REFUSALS = new Set(["getInterrupt", "resolveInterrupt", ...APPROVAL_REFUSALS]);
-const RUN_CONTROL_REFUSALS = new Set(["cancelRun", "pauseRun", "resumeRun"]);
+const RUN_CONTROL_REFUSALS = new Set(["cancelRun", "pauseRun", "resumeRun", "steerRun"]);
 const BATCH_RESOLVE_BYTES = 1024 * 1024;
 const BATCH_RESOLVE_MAX = 100;
 
