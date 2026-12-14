@@ -7,8 +7,8 @@
  * total refunded in one run. Both must allow a call; the first deny wins, and a denied call never
  * reaches the tool body. The model is told why, and every decision is in the trace.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on Gemini
- * through Vertex AI, capped at three model calls: a tool turn, an answer turn and one answer retry.
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at three model calls: a tool turn, an answer turn and one answer retry.
  *
  *     node examples/cookbook/14-default-deny-tool-firewall/index.mjs
  */

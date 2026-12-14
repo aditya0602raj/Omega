@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
 import { tempDir } from "../_shared/fixtures.mjs";
 import { scriptedModel } from "@omega/core/testing";
-import { READ_ONLY_DOCS_TOOLS, askTheDocs, buildDocs, checkoutCommit, createModel } from "./index.mjs";
+import { READ_ONLY_DOCS_TOOLS, askTheDocs, buildDocs, checkoutCommit, citedCanonicals, createModel } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -82,4 +82,18 @@ test("node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs builds t
   assert.match(run.stdout, /^approvals asked: docs_search_docs=approved, docs_get_page=approved$/m);
   assert.match(run.stdout, /^doc-version matches HEAD: true$/m);
   assert.match(run.stdout, /^answer: Set OMEGA_\w+=1\. Source: \/\S+$/m);
+});
+
+test("an answer counts as cited only when it copies a tool canonical verbatim, with no host in front", () => {
+  const canonical = "/reference/env.html#network-and-updates";
+  const toolResults = [
+    { name: "docs_search_docs", content: { structuredContent: { hits: [{ canonical }] } } },
+    { name: "docs_get_page", content: { structuredContent: { canonical } } }
+  ];
+  const cited = (content) => citedCanonicals({ content, toolResults });
+  assert.deepEqual(cited(`Set OMEGA_OFFLINE=1. Source: ${canonical}`), [canonical]);
+  assert.deepEqual(cited(`Set OMEGA_OFFLINE=1 (see ${canonical}).`), [canonical]);
+  assert.deepEqual(cited(`Set OMEGA_OFFLINE=1. Source: https://omega.com${canonical}`), []);
+  assert.deepEqual(cited(`Set OMEGA_OFFLINE=1. Source: https://docs.omega.futureagi.com${canonical}`), []);
+  assert.deepEqual(cited("Set OMEGA_OFFLINE=1."), []);
 });

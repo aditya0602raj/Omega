@@ -123,7 +123,7 @@ In text-mode chat, `/workflows help` prints:
   Missing  omega chat --no-tui prints startup skip notes; with no note,
            check the directory and the .workflow.json suffix
   Setup guides: /recipe list; full receipt (JSON): /workflows --json
-  https://docs.futureagi.com/chat/background-tasks.html#save-and-fix-a-workflow
+  https://docs.futureagi.com/docs/omega/chat/background-tasks#save-and-fix-a-workflow
 ```
 
 | Row | What it means and what to do if it fails |

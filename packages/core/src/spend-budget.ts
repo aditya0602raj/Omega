@@ -798,7 +798,7 @@ export class OmegaSpendBudgetLedger {
 
     let inputTokens: number;
     try {
-      inputTokens = provider.hardBudget.estimateInputTokens(request);
+      inputTokens = provider.hardBudget.estimateInputTokens(request, { requiresUsdPricing: this.policy.maxRunUsd !== undefined || this.policy.priceTable !== undefined });
     } catch (error) {
       return { refused: {
         status: "block",

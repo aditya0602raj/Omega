@@ -1,4 +1,5 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
+import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { randomUUID } from "node:crypto";
@@ -361,6 +362,7 @@ import {
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
 import {
+  createProviderFromModel,
   EchoModelProvider,
   DurableRunController,
   DurableRunWorker,
@@ -945,12 +947,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  if (command === "dev") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
+  if (command === "dev" || command === "studio") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
     if (requestsHelp(args.slice(1))) {
       process.stdout.write(`${studioDevHelp()}\n`);
       return;
     }
-    await studioDevCommand(args.slice(1));
+    if (args[0] === "studio") process.stderr.write("Note: `omega studio` is an alias for `omega dev`.\n"); await studioDevCommand(args.slice(1));
     return;
   }
 
@@ -1534,7 +1536,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   // provider via the SAME path `omega chat` uses (connect creds / custom providers.json). Without
   // `--backend`, the echo provider is the default (deterministic spec smoke) — unchanged behavior.
   const providers = new ProviderRegistry().register(new EchoModelProvider());
-  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(agent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
+  const promotedAgent = promoteRegisteredRecommendedCapabilities(agent, capabilities.tools, capabilities.skills);
+  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
   if (args.includes("--backend")) {
     const { resolveBackendProvider } = await import("./backend-provider.js");
     const resolved = await resolveBackendProvider(args, process.env);
@@ -1549,6 +1552,9 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     const provider = resolved.provider;
     providers.register(provider);
     runAgent = { ...runAgent, model: provider.id };
+  } else if (runAgent.model.includes(":") && !providers.has(runAgent.model)) {
+    const inferred = tryCreateProviderFromSpecModel(runAgent.model, process.env);
+    if (inferred !== undefined) providers.register(inferred);
   }
   // A promoted route policy (`omega model route-policy promote`) applies to the run: the default store
   // when it exists, or --model-route-policy-store; --no-route-policy skips it. See run-route-policy.ts.
@@ -1752,6 +1758,78 @@ async function runSpec(rawArgs: string[]): Promise<void> {
  * The CLI-worded refusal of a spec whose model no registered provider serves (a `vendor:model` spec without `--backend`),
  * or undefined when a provider serves it. The same condition otherwise surfaces as the SDK's "Agent contract blocked".
  */
+function promoteRegisteredRecommendedCapabilities(
+  agent: AgentSpec,
+  tools: { get(name: string): unknown } | undefined,
+  skills: { get(name: string): unknown } | undefined
+): AgentSpec {
+  const briefMeta = agent.metadata?.omegaBuilderBrief as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const kitMeta = agent.metadata?.omegaPersonalKit as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const candidateTools = [...(briefMeta?.recommendedTools ?? []), ...(kitMeta?.recommendedTools ?? [])];
+  const candidateSkills = [...(briefMeta?.recommendedSkills ?? []), ...(kitMeta?.recommendedSkills ?? [])];
+  const promotedTools = candidateTools.filter((name) => tools?.get(name) !== undefined);
+  const promotedSkills = candidateSkills.filter((name) => skills?.get(name) !== undefined);
+  if (promotedTools.length === 0 && promotedSkills.length === 0) return agent;
+  const nextTools = promotedTools.length > 0 && agent.toolAccess !== "all"
+    ? [...new Set([...(agent.tools ?? []), ...promotedTools])]
+    : agent.tools;
+  const nextSkills = promotedSkills.length > 0
+    ? [...new Set([...(agent.skills ?? []), ...promotedSkills])]
+    : agent.skills;
+  return {
+    ...agent,
+    ...(nextTools !== undefined ? { tools: nextTools } : {}),
+    ...(nextSkills !== undefined ? { skills: nextSkills } : {})
+  };
+}
+
+const SPEC_MODEL_ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
+  openai: ["OPENAI_API_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY"],
+  google: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  openrouter: ["OPENROUTER_API_KEY"],
+  groq: ["GROQ_API_KEY"],
+  xai: ["XAI_API_KEY"],
+  mistral: ["MISTRAL_API_KEY"],
+  cohere: ["COHERE_API_KEY"],
+  together: ["TOGETHER_API_KEY"],
+  deepseek: ["DEEPSEEK_API_KEY"],
+  perplexity: ["PERPLEXITY_API_KEY"],
+  fireworks: ["FIREWORKS_API_KEY"],
+  bedrock: ["AWS_ACCESS_KEY_ID", "AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK"],
+  vertex: ["GOOGLE_CLOUD_PROJECT", "VERTEX_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"]
+};
+
+function hasSpecModelCredentials(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
+  const vendor = model.slice(0, model.indexOf(":")).trim().toLowerCase();
+  const keys = SPEC_MODEL_ENV_KEYS[vendor];
+  if (keys === undefined) return false;
+  return keys.some((key) => {
+    const val = env[key];
+    return typeof val === "string" && val.trim().length > 0;
+  });
+}
+
+function tryCreateProviderFromSpecModel(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>
+): ReturnType<typeof createProviderFromModel> | undefined {
+  if (!hasSpecModelCredentials(model, env)) return undefined;
+  try {
+    return createProviderFromModel(model, { env });
+  } catch {
+    return undefined;
+  }
+}
+
 function runAgentModelWithoutProvider(agent: AgentSpec, providers: ProviderRegistry, capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>): string | undefined {
   const readiness = evaluateSpecContractReadiness(agent, { providers, ...capabilities });
   if (!readiness.contract.issues.some((issue) => issue.severity === "error" && issue.code === "model.missing_provider")) return undefined;
@@ -9720,9 +9798,7 @@ First-run chat path:
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
-  omega sandbox list [--provider e2b|daytona] [--json]
-  omega sandbox tunnel <sandboxId> --port <1..65535> [--provider e2b|daytona] [--json]
-  omega sandbox stop <sandboxId> [--provider e2b|daytona] --yes [--json]
+${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
   omega evaluators list [--json] [--store <dir>]
   omega evaluators show <name> [--json] [--store <dir>]
@@ -9847,11 +9923,11 @@ First-run chat path:
   omega deploy target current [--json]
   omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
   omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-  omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
-  omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
+  omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
+  omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
   omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json-object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]
                      give at least one change; input and metadata replace their saved values, rather than merge.
   omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]
@@ -9982,7 +10058,7 @@ ${renderFamilyReference(LEARNING_COMMANDS)}
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
-  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]
+  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
   omega eval runs get <runId> [--eval-store <path>] [--json]
   omega eval runs export [--suite <suiteId>] [--format jsonl] [--out <new file>] [--eval-store <path>]
@@ -9993,6 +10069,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
+  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
   omega bench official-plan --runner harbor --runner-launcher uvx --agent omega-terminal-agent --model omega-frontier-latest --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]
@@ -11131,7 +11208,7 @@ const SCHEMA_REPORT_LEAVES: ReadonlySet<string> = new Set(["migration-plan", "pl
 const SCHEMA_SUMMARY_LEAVES: ReadonlySet<string> = new Set(["artifacts", "list", "bindings", "sdk-bindings", "codegen", "sdk-codegen", "generated-sdk"]);
 
 /** Commands with no structured standard output, whatever their arguments (the census): --json does not make them JSON. */
-const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
+const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "studio", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
 
 /**
  * A failed command's message as the bin prints it (fw107b r25/r26, reviews R25-BIN-ERROR-BYPASSES-PROTECTED-SPELLINGS,

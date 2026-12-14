@@ -16,8 +16,8 @@ const retryOn503 = (provider: ModelProvider) =>
   });
 
 export async function main(order: "retry-then-fallback" | "fallback-first") {
-  const openai = createProviderFromModel("openai:gpt-4o-mini");
-  const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6");
+  const openai = createProviderFromModel("openai:gpt-4o-mini", { retry: false });
+  const anthropic = createProviderFromModel("anthropic:claude-sonnet-4-6", { retry: false });
   const model = order === "retry-then-fallback"
     ? modelRouter({ id: "support-model", providers: [retryOn503(openai), anthropic] }) // (2)
     : retryOn503(modelRouter({ id: "support-model", providers: [openai, anthropic] })); // (3)

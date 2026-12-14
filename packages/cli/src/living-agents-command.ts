@@ -46,6 +46,8 @@ interface PersistedAgent {
 }
 
 const DEFAULT_DIR = ".omega/living-agents";
+/** `getAgentImprovementHistory` counts a graded run as passed only at an executed score of 1. */
+const PASS_SCORE = 1;
 const VALID_OUTCOMES: readonly ExperienceOutcome[] = ["success", "failure", "unknown"];
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -99,6 +101,13 @@ function genesisLineage(agent: DeployedAgent): ReturnType<typeof createLineageDa
   return lineage;
 }
 
+/** What `history` will make of a run recorded with this score, so `record` never reads as a pass that is not one. */
+function gradeNote(score: number | undefined): string {
+  if (score === undefined) return "ungraded (no --score; history counts only scored runs)";
+  if (score >= PASS_SCORE) return `graded: passed (score ${score})`;
+  return `graded: not passed (score ${score} < ${PASS_SCORE}; --outcome does not change the grade)`;
+}
+
 const HELP = [
   "omega living-agents deploy   --agent <id> --tenant <t> --spec <text> [--signal accept-callback|tool-success|test-command|explicit-reward] [--tools a,b]",
   "omega living-agents record   --agent <id> --tenant <t> --input <text> --outcome success|failure|unknown [--score <0..1>]",
@@ -111,7 +120,9 @@ const HELP = [
   "with --score >= 1 counts as passed (anything below 1 counts as not passed). --outcome is informational",
   "and does not change the grade; a run recorded without --score is ungraded. --score must be within 0..1.",
   "",
-  `State persists under ${DEFAULT_DIR}/. The improvement TICK needs a caller-supplied model-eval and is not a CLI verb.`
+  `State persists under ${DEFAULT_DIR}/. The CLI records runs and reports history only: the improvement tick`,
+  "(propose -> gate -> promote) needs a model evaluation you supply, so it runs from the SDK",
+  "(LivingAgentService.tick), not from a CLI command. See docs/public-docs/production/living-agents.md."
 ].join("\n");
 
 export async function livingAgentsCommand(
@@ -156,7 +167,7 @@ export async function livingAgentsCommand(
     if (score !== undefined && !(Number.isFinite(score) && score >= 0 && score <= 1)) {
       throw new Error(`living-agents: --score must be a number from 0 to 1 (got ${scoreArg})`);
     }
-    const { agent, store } = loadPersisted(dir, tenant, agentId);
+    const { agent, store, priorVersions } = loadPersisted(dir, tenant, agentId);
     store.append({
       agentId,
       tenantScope: tenant,
@@ -166,8 +177,8 @@ export async function livingAgentsCommand(
       ...(score !== undefined ? { executedScore: score } : {}),
       at: now()
     });
-    savePersisted(dir, agent, store);
-    out.write(`recorded ${outcome} for ${agentId}@${agent.activeVersion} (${store.size} total)\n`);
+    savePersisted(dir, agent, store, priorVersions);
+    out.write(`recorded ${outcome} for ${agentId}@${agent.activeVersion} (${store.size} total); ${gradeNote(score)}\n`);
     return 0;
   }
 

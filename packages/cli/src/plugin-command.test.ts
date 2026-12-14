@@ -122,8 +122,29 @@ describe("omega plugins add", () => {
     const root = writePlugin();
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
-    expect(h.out()).toContain("needs-config (set ACME_TOKEN)");
+    expect(h.out()).toContain("needs-config (set the environment variable ACME_TOKEN in the shell that starts omega, e.g. ACME_TOKEN=<value> omega chat)");
     expect(h.out()).not.toContain("bridge into the next");
+  });
+
+  it("points a Hub plugin folder at the nested plugin/ manifest and the hub install command", async () => {
+    const plugin = writePlugin();
+    const hubRoot = tmp("omega-hub-folder-");
+    const { renameSync } = await import("node:fs");
+    renameSync(plugin, path.join(hubRoot, "plugin"));
+    writeFileSync(path.join(hubRoot, "omega.hub.json"), JSON.stringify({ id: "notes-plugin", install: { plugin: "plugin" } }));
+    const h = harness();
+    const code = await pluginCommand(["add", hubRoot, "--yes"], h.io);
+    expect(code).toBe(1);
+    expect(h.out()).toContain(`Did you mean: omega plugins add ${path.join(hubRoot, "plugin")}`);
+    expect(h.out()).toContain("omega hub add notes-plugin --install");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("gives no nested-manifest hint when no plugin/ manifest exists", async () => {
+    const empty = tmp("omega-empty-folder-");
+    const h = harness();
+    expect(await pluginCommand(["add", empty, "--yes"], h.io)).toBe(1);
+    expect(h.out()).not.toContain("Did you mean");
   });
 
   it("reports available once the required variable is set", async () => {

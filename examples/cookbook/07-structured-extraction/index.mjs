@@ -6,8 +6,8 @@
  * repair turn is turned off here (maxRepairs: 0): this recipe writes the repair loop by hand.
  *
  * Keyless by default: a scripted model plays the LLM. Its first reply breaks the schema on purpose,
- * the second is correct. With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) it runs on Gemini through
- * Vertex AI, capped at two model calls: one extraction and at most one repair.
+ * the second is correct. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on
+ * Vertex AI) it runs on that model, capped at two model calls: one extraction and at most one repair.
  *
  *     node examples/cookbook/07-structured-extraction/index.mjs
  */

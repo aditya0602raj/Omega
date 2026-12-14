@@ -26,6 +26,7 @@ import {
 } from "./assignments.js";
 import { OMEGA_SOCIETY_EVENT_PROTOCOL, SOCIETY_SCHEDULER_SCHEMA_VERSION } from "./constants.js";
 import { SocietySchedulerError } from "./errors.js";
+import { registerSocietySchedulerFastPersistenceHooks } from "./live-snapshot-internal.js";
 import {
   createSocietyEvent,
   type SocietyEvent,
@@ -752,7 +753,7 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
     return assignmentSnapshot(assignment);
   };
 
-  return {
+  const scheduler: SocietyScheduler = {
     protocol: OMEGA_SOCIETY_EVENT_PROTOCOL,
     schemaVersion: SOCIETY_SCHEDULER_SCHEMA_VERSION,
     reassignUnavailable: createUnavailableReassignment({ members, requireOpenAssignment, requireMember, loadOf, assertTransition, reassignOne, assignmentSnapshot }),
@@ -1161,6 +1162,32 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
       return ledger.filter((e) => e.seq !== undefined && e.seq > sinceSeq);
     },
   };
+  registerSocietySchedulerFastPersistenceHooks(scheduler, {
+    liveSnapshot() {
+      return {
+        protocol: OMEGA_SOCIETY_EVENT_PROTOCOL,
+        schemaVersion: SOCIETY_SCHEDULER_SCHEMA_VERSION,
+        societyId,
+        generatedAt: now(),
+        members: [...members.values()].map(memberSnapshot),
+        assignments: [...assignments.values()]
+          .sort((a, b) => a.orderSeq - b.orderSeq)
+          .map(assignmentSnapshot),
+        commitments: [...commitments.values()].map(commitmentSnapshot),
+        ledger: ledger.length > 64 ? ledger.slice(-64) : [...ledger],
+      };
+    },
+    getEventBySeq(seq: number) {
+      if (ledgerDenseFromZero && Number.isInteger(seq) && seq >= 0 && seq < ledger.length) {
+        return ledger[seq];
+      }
+      for (let i = ledger.length - 1; i >= 0; i -= 1) {
+        if (ledger[i]?.seq === seq) return ledger[i];
+      }
+      return undefined;
+    },
+  });
+  return scheduler;
 }
 import { ownField } from "../../own-fields.js";
 

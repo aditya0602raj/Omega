@@ -203,7 +203,7 @@ export function loadGatewayAuth(env: NodeJS.ProcessEnv = process.env): StoredGat
       org: {
         id: typeof orgObj["id"] === "string" ? orgObj["id"] : "org_default",
         name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Workspace",
-        plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "pro"
+        plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
       },
       ...(typeof parsed["defaultModel"] === "string" && parsed["defaultModel"].trim().length > 0
         ? { defaultModel: parsed["defaultModel"].trim() }

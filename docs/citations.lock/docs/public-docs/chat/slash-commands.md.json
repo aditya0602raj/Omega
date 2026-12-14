@@ -13,7 +13,7 @@
       "packages/cli/src/chat/command-discovery-metadata.ts:50-54": [{ "text": "export const CHAT_COMMAND_TURN_EFFECT_LABELS: Record<ChatCommandTurnEffect, string> = {", "sha": "f6bf802c4cdd" }],
       "packages/cli/src/chat/command-palette.ts:3201-3207": [{ "text": "export function isDiscoverableCommandToken(token: string, env: NodeJS.ProcessEnv = process.env): boolean {", "sha": "89220e427785" }],
       "packages/cli/src/chat/command-retirement.ts:104-142": [{ "text": "export function isMaintainerCommandHidden(command: string, env: NodeJS.ProcessEnv = process.env): boolean {", "sha": "4b27806108e7" }],
-      "packages/cli/src/chat/command-retirement.ts:19-55": [{ "text": "export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {", "sha": "6ce9b1276cf0" }],
+      "packages/cli/src/chat/command-retirement.ts:19-55": [{ "text": "export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {", "sha": "bf55b5c5c5d0" }],
       "packages/cli/src/chat/command-retirement.ts:70-81": [{ "text": "export const CHAT_MAINTAINER_COMMANDS: readonly string[] = [", "sha": "839526652016" }],
       "packages/cli/src/chat/command-retirement.ts:84-86": [{ "text": "export function chatMaintainerCommandsListed(env: NodeJS.ProcessEnv = process.env): boolean {", "sha": "3669af119fde" }],
       "packages/cli/src/chat/external-platform-surface.ts:1412-1470": [{ "text": "export function createExternalPlatformSlashCommands<Ctx>(", "sha": "f73945831812" }],

@@ -6,8 +6,8 @@
  * call whose annotations require it, and a denied call never reaches the tool body. With no handler
  * at all, those calls are denied (fail closed). Every request and decision lands in the trace.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
- * through Vertex AI, capped at three model calls: a tool turn, an answer turn and one answer retry.
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at three model calls (tool, answer, retry).
  *
  *     node examples/cookbook/12-approval-gated-ops-agent/index.mjs
  */

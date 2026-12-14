@@ -2,7 +2,7 @@
 
 Benchmark scoring, gates and harness tooling for Omega agents. Most people use it through the CLI's `omega bench` commands and through [`@omega/agent-harness`](../agent-harness/README.md), not directly.
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.
+Published on npm under Apache-2.0 as `@future-agi/omega-bench` (`npm install @future-agi/omega-bench`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 

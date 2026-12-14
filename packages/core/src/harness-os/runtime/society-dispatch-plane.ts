@@ -46,6 +46,8 @@ export interface SocietyDispatchPlaneInput {
   readonly members?: readonly SocietyDispatchPlaneMemberInput[];
   /** File path for the durable JSONL work-queue log. When omitted the queue is in-memory (non-durable). */
   readonly queueFilePath?: string;
+  /** Fsync every JSONL append synchronously (default false for high-throughput society dispatch). */
+  readonly durable?: boolean;
   /** ISO clock for dispatch receipts + scheduler ledger. Defaults to the shared `nowIso`. */
   readonly nowIso?: () => string;
   /** Epoch-ms clock for the queue + process kernel. Defaults to `Date.now`. */
@@ -98,7 +100,7 @@ export function createSocietyDispatchPlane(input: SocietyDispatchPlaneInput): So
 
   const queue = createWorkQueue({
     now,
-    ...(input.queueFilePath !== undefined ? { filePath: input.queueFilePath } : {}),
+    ...(input.queueFilePath !== undefined ? { filePath: input.queueFilePath, durable: input.durable ?? false } : {}),
     ...(input.leaseVisibilityMs !== undefined ? { leaseVisibilityMs: input.leaseVisibilityMs } : {}),
     ...(input.budgetPressure !== false
       ? { pressureOf: createSocietyBudgetPressure({ processes, society: scheduler }) }

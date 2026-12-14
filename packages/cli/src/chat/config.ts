@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -769,8 +769,24 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
  * corrupt-file guard above then refuses to clobber.
  */
+/** Create a private Omega directory with mode 0700 even under a permissive umask (e.g. 0002). */
+export function ensurePrivateOmegaDir(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") return;
+  try {
+    const stat = lstatSync(dir);
+    if (!stat.isSymbolicLink() && stat.isDirectory() && (typeof process.getuid !== "function" || stat.uid === process.getuid())) {
+      if ((stat.mode & 0o077) !== 0) {
+        chmodSync(dir, 0o700);
+      }
+    }
+  } catch {
+    // Best-effort tightening; downstream private-file checks enforce permissions.
+  }
+}
+
 export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
-  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;

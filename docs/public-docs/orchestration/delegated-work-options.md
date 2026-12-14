@@ -655,7 +655,7 @@ The function `runOmegaWorkerRecoveryChaosSuite` from `@omega/bench` runs the rec
 
 <details><summary>Source</summary>
 
-The plan (`packages/core/src/worker-recovery-plan.ts:23-236`), the session snapshot (`packages/core/src/delegated-work.ts:2848-2908`, `:4946-4977`, `:5443-5457`), the executor (`packages/core/src/worker-recovery-execution.ts:171-362`, `:395-398`), boot recovery (`packages/core/src/worker-recovery-boot.ts:28-77`), compaction (`packages/core/src/worker-transcript-compaction.ts:23-189`, `:235-288`) and the chaos suite (`packages/bench/src/chaos-suite.ts:75-126`, `:264-276`).
+The plan (`packages/core/src/worker-recovery-plan.ts:23-258`), the session snapshot (`packages/core/src/delegated-work.ts:2848-2908`, `:4946-4977`, `:5443-5457`), the executor (`packages/core/src/worker-recovery-execution.ts:171-371`, `:395-398`), boot recovery (`packages/core/src/worker-recovery-boot.ts:28-77`), compaction (`packages/core/src/worker-transcript-compaction.ts:23-189`, `:235-288`) and the chaos suite (`packages/bench/src/chaos-suite.ts:75-126`, `:264-276`).
 
 </details>
 

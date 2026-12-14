@@ -1086,8 +1086,10 @@ function authHelp(): string {
     "  status  [--json]                         show configured backends without printing secrets",
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
     "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
+    "  list | providers | switch | remove | refresh",
+    "                                           manage multi-provider keyring profiles in ~/.omega/auth.json",
     "",
-    "Credentials are stored in ~/.omega/connect.json (0600). Secrets are never printed.",
+    "Connect vendor credentials are stored in ~/.omega/connect.json (0600); gateway/keyring profiles in ~/.omega/auth.json (0600). Secrets are never printed.",
     "Run `omega setup` for the guided first-run wizard.",
     ""
   ].join("\n");

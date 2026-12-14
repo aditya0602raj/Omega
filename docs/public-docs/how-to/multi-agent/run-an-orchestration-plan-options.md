@@ -829,7 +829,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration-scheduler.ts:266-306` (the society gate and its empty trace), `packages/core/src/agent-orchestration-scheduler.ts:473-481` (the empty trace), `packages/core/src/agent-society-session.ts:326-367` (the session plan and its dissent members).
+`packages/core/src/agent-orchestration-scheduler.ts:266-306` (the society gate and its empty trace), `packages/core/src/agent-orchestration-scheduler.ts:473-481` (the empty trace), `packages/core/src/agent-society-session.ts:327-368` (the session plan and its dissent members).
 
 </details>
 
