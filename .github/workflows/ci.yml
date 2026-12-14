@@ -49,6 +49,10 @@ jobs:
       - name: Check Docker residue gate behavior
         run: node --test scripts/check-docker-residue.test.mjs
 
+      # The journey walks themselves run in journeys.yml (minutes, Docker); their line parsing and README versions are checked here.
+      - name: Check the journey walk scripts
+        run: node --test examples/journeys/*.test.mjs examples/journeys/agents/*.test.mjs
+
       - name: Check module-evaluation import order
         run: pnpm check:late-imports
 

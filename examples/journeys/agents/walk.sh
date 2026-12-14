@@ -9,7 +9,7 @@
 #
 # Needs Node 22.18 or later, pnpm 10.12.1, Docker on Linux (the fake model listens on the docker0 bridge gateway; no
 # privileged container, no host network), and Playwright with
-# Chromium (OMEGA_WALK_PLAYWRIGHT names its index.mjs when `playwright` does not resolve from here).
+# Chromium (from the workspace after `pnpm install`; OMEGA_WALK_PLAYWRIGHT names another index.mjs).
 # Exit 0 when every step passed. --keep-going records a failed step and walks on (exit 1 at the end).
 # The transcript is <work>/transcript.txt; screenshots are <work>/shots/*.png. See README.md beside this file.
 set -u
@@ -44,13 +44,29 @@ say() { printf '%s\n' "$*" | tee -a "$transcript"; }
 # One check: its own exit code, not a pipe's. A failure stops the walk unless --keep-going.
 check() {
   local label="$1"; shift
-  if "$@"; then say "CHECK ok    $label"; return 0; fi
+  # No command at all is a failed step, not a pass.
+  if [ "$#" -gt 0 ] && "$@"; then say "CHECK ok    $label"; return 0; fi
   say "CHECK FAIL  $label"
   failed=1
   if [ "$keep_going" = 0 ]; then finish; fi
   return 1
 }
 show() { say "--- $1"; cat "$2" >> "$transcript"; cat "$2"; }
+# Runs a line a command printed, as printed, after an optional prelude (cd, exports); its output goes to <out>. A line the walk
+# did not find (empty) fails: `bash -c ""` exits 0, so an extraction that matched nothing would otherwise pass.
+run_printed() {
+  local line="$1" out="$2" prelude="${3:-}"
+  if [ -z "${line//[[:space:]]/}" ]; then echo "walk.sh: no line to run: the expected line was not in the command's output" > "$out"; return 1; fi
+  bash -c "${prelude:+$prelude && }$line" > "$out" 2>&1
+}
+# A check whose command writes a log: the log is shown whether the check passed or not, so a failure says why.
+check_logged() {
+  local label="$1" log="$2"; shift 2
+  local status=0
+  "$@" > "$log" 2>&1 || status=$?
+  show "$label (output)" "$log"
+  check "$label" test "$status" = 0
+}
 cleanup() {
   for pid in "${pids[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null; done
   # Every deployment the walk made: the CLI's ($name) and the one Studio's Deploy button made under its default name.
@@ -118,8 +134,9 @@ check "the agent loaded with no load error" bash -c "! grep -q 'load error' '$wo
 
 # --- 3. Studio -------------------------------------------------------------------------------------------------
 say "== 3. Studio: open $studio_url in headless Chromium, paste the token, send a message"
-check "Studio: key card, agent, message answered by the fake" bash -c "node '$here/walk.mjs' serve '$studio_url' '$project/.omega/serve/token' '$work/shots' > '$work/logs/studio-serve.txt' 2>&1"
-show "walk.mjs serve" "$work/logs/studio-serve.txt"
+# Playwright: OMEGA_WALK_PLAYWRIGHT, else from this folder, else the workspace's (packages/studio-ui). Not found: each place and its error.
+check_logged "Playwright loads" "$work/logs/playwright.txt" node "$here/walk.mjs" playwright
+check_logged "Studio: key card, agent, message answered by the fake" "$work/logs/studio-serve.txt" node "$here/walk.mjs" serve "$studio_url" "$project/.omega/serve/token" "$work/shots"
 check "the fake model answered Studio's message" grep -q 'POST /api/chat' "$work/logs/fake-model-requests.txt"
 kill "$serve_pid" 2>/dev/null; wait "$serve_pid" 2>/dev/null
 
@@ -138,26 +155,34 @@ show "omega deploy --local-docker --rebuild-runtime --runtime-image $runtime" "$
 check "the runtime was built from the installed package" grep -q "from this omega's own package" "$work/logs/deploy.txt"
 check "the deployment record is a managed one" grep -q '"managed"' "$project/.omega/deploy/local/$name/deployment.json"
 url="$(sed -n 's/^  URL  *\(http[^ ]*\).*/\1/p' "$work/logs/deploy.txt" | head -1)"
+# The full summary prints a Token file row. The short one (a first deploy) does not; its call and runs lines name the file.
 token_file="$(sed -n 's/^  Token file  *\([^ ]*\) (send.*/\1/p' "$work/logs/deploy.txt" | head -1)"
+if [ -z "$token_file" ]; then token_file="$(sed -n 's/^    omega runs .* --token-file \([^ ]*\)$/\1/p' "$work/logs/deploy.txt" | head -1)"; fi
 say "deployment: $url, token file $token_file"
+check "the deploy printed its URL and a token file that exists" bash -c "[[ '$url' =~ ^http://[^[:space:]]+\$ ]] && test -s '$token_file'"
 
 # --- 5. Call it ------------------------------------------------------------------------------------------------
-say "== 5. Call it: the printed curl line, the printed omega runs create --wait line, omega deploy status, then stop and start"
-health_line="$(sed -n 's/^    \(printf .*curl .*\)$/\1/p' "$work/logs/deploy.txt")"
-say "printed: $health_line"
-check "the printed curl line, run as printed" bash -c "$health_line > '$work/logs/curl-health.txt' 2>&1"
+say "== 5. Call it: the health check, the printed omega runs create --wait line, omega deploy status, then stop and start"
+# The full summary's Next steps print a printf | curl health line. The short one leaves it out (its Details page has it), so the
+# walk writes the same line from the printed URL and token file.
+health_line="$(sed -n 's/^    \(printf .*curl .*\)$/\1/p' "$work/logs/deploy.txt" | head -1)"
+if [ -n "$health_line" ]; then say "printed: $health_line"; else
+  health_line="printf 'Authorization: Bearer %s\\n' \"\$(cat $token_file)\" | curl -sS -H @- $url/health"
+  say "no health line printed; from the URL and token file: $health_line"
+fi
+check "the health line, run as written" run_printed "$health_line" "$work/logs/curl-health.txt"
 show "curl /health" "$work/logs/curl-health.txt"
 check "the deployment's health names it" grep -q "\"name\":\"$name\"" "$work/logs/curl-health.txt"
 call_line="$(sed -n 's/^    \(omega runs create .*\)$/\1/p' "$work/logs/deploy.txt")"
 say "printed: $call_line"
 # Run as printed, with the installed omega first on PATH: it prints the agent's answer and nothing else.
 answer="Scripted reply from the local fake model. You said: Hello"
-check "the printed call line, run as printed" bash -c "cd '$project' && export HOME='$home' PATH='$work/prefix/bin':\"\$PATH\" && $call_line > '$work/logs/call.txt' 2>&1"
+call_prelude="cd '$project' && export HOME='$home' PATH='$work/prefix/bin':\"\$PATH\""
+check "the printed call line, run as printed" run_printed "$call_line" "$work/logs/call.txt" "$call_prelude"
 show "the call line's output" "$work/logs/call.txt"
 check "the call line printed the agent's answer as plain text" test "$(cat "$work/logs/call.txt")" = "$answer"
 check "the fake model on the docker bridge took the call" grep -q 'POST /api/chat' "$work/logs/fake-model-docker-requests.txt"
-check "the deployment's own Studio asks for its token file" bash -c "node '$here/walk.mjs' deployed '$url/' '$token_file' '$work/shots' > '$work/logs/studio-deployed.txt' 2>&1"
-show "walk.mjs deployed" "$work/logs/studio-deployed.txt"
+check_logged "the deployment's own Studio asks for its token file" "$work/logs/studio-deployed.txt" node "$here/walk.mjs" deployed "$url/" "$token_file" "$work/shots"
 check "omega deploy status --local-docker exits 0" bash -c "cd '$project' && HOME='$home' '$omega' deploy status --local-docker --name '$name' > '$work/logs/status.txt' 2>&1"
 show "omega deploy status" "$work/logs/status.txt"
 check "omega deploy stop --local-docker --yes" bash -c "cd '$project' && HOME='$home' '$omega' deploy stop --local-docker --name '$name' --yes > '$work/logs/stop.txt' 2>&1"
@@ -169,7 +194,7 @@ check "omega deploy start --local-docker --yes" bash -c "cd '$project' && HOME='
 show "omega deploy start" "$work/logs/start.txt"
 check "status after start exits 0" bash -c "cd '$project' && HOME='$home' '$omega' deploy status --local-docker --name '$name' > '$work/logs/status-started.txt' 2>&1"
 show "omega deploy status (started)" "$work/logs/status-started.txt"
-check "the printed call line after start" bash -c "cd '$project' && export HOME='$home' PATH='$work/prefix/bin':\"\$PATH\" && $call_line > '$work/logs/call-started.txt' 2>&1"
+check "the printed call line after start" run_printed "$call_line" "$work/logs/call-started.txt" "$call_prelude"
 show "the call line's output (after start)" "$work/logs/call-started.txt"
 check "the started agent answered through the fake model" test "$(cat "$work/logs/call-started.txt")" = "$answer"
 check "omega deploy teardown --local-docker --yes" bash -c "cd '$project' && HOME='$home' '$omega' deploy teardown --local-docker --name '$name' --yes > '$work/logs/teardown.txt' 2>&1"
@@ -187,8 +212,7 @@ dev_link="$(sed -n 's/^Open \(http[^ ]*\).*/\1/p' "$work/logs/dev.txt")"
 # Its output is a file, not a terminal, so the printed link holds `<key>` in place of the key: the key is in .omega/studio.key.
 check "omega dev wrote its Studio key" test -s "$project/.omega/studio.key"
 dev_link="${dev_link%%#*}#t=$(cat "$project/.omega/studio.key")"
-check "Studio Deploy: the panel's result" bash -c "node '$here/walk.mjs' dev-deploy '$dev_link' '$work/shots' > '$work/logs/studio-dev-deploy.txt' 2>&1"
-show "walk.mjs dev-deploy" "$work/logs/studio-dev-deploy.txt"
+check_logged "Studio Deploy: the panel's result" "$work/logs/studio-dev-deploy.txt" node "$here/walk.mjs" dev-deploy "$dev_link" "$work/shots"
 check "the panel says Deployed." grep -q '^studio deploy panel: .*Deployed\.' "$work/logs/studio-dev-deploy.txt"
 check "the omega dev terminal has no Studio Deploy error line" bash -c "! grep -q '^Studio Deploy: ' '$work/logs/dev-stderr.txt'"
 kill "$dev_pid" 2>/dev/null; wait "$dev_pid" 2>/dev/null

@@ -6,21 +6,78 @@
 //   node walk.mjs dev-deploy <dev link> <shots dir>               omega dev's Studio: the Deploy button, confirmed
 //
 // Each step takes a screenshot into <shots dir> and prints one `step <name>: ok` line, or exits 1 naming the step.
-// The Playwright module is OMEGA_WALK_PLAYWRIGHT (a path to its index.mjs), else the `playwright` package.
-import { readFileSync } from "node:fs";
+//   node walk.mjs playwright                                    print where Playwright was found, or why it was not
+//
+// The Playwright module is OMEGA_WALK_PLAYWRIGHT (a path to its index.mjs), else the `playwright` package from this folder,
+// else the one the workspace installs for packages/studio-ui (a checkout after `pnpm install`). When none loads, it exits 1
+// with each place it looked and the error it got there.
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const MESSAGE = "Where is my order 42?";
 const REPLY = "Scripted reply from the local fake model. You said: Where is my order 42?";
 const SERVE_CARD = "Studio needs the server token.";
 
-const module = process.env.OMEGA_WALK_PLAYWRIGHT;
-const { chromium } = await import(module ? pathToFileURL(module).href : "playwright");
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+// The workspace packages that depend on Playwright; pnpm links it into their node_modules, not into the root's.
+const WORKSPACE_PLAYWRIGHT_OWNERS = ["packages/studio-ui", "packages/browser-tools-provider"];
+
+/** Loads Playwright: { from, chromium }, or throws an error naming every place it looked and what each said. */
+async function loadPlaywright(env = process.env) {
+  const named = env.OMEGA_WALK_PLAYWRIGHT;
+  const tried = [];
+  const attempt = async (from, specifier) => {
+    try {
+      const loaded = await import(specifier);
+      const chromium = loaded.chromium ?? loaded.default?.chromium;
+      if (chromium !== undefined) return { from, chromium };
+      tried.push(`${from}: it has no chromium export`);
+    } catch (error) {
+      tried.push(`${from}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return undefined;
+  };
+  if (named) {
+    const found = await attempt(`OMEGA_WALK_PLAYWRIGHT=${named}`, pathToFileURL(named).href);
+    if (found) return found;
+  } else {
+    const found = await attempt("the playwright package from this folder", "playwright");
+    if (found) return found;
+    for (const owner of WORKSPACE_PLAYWRIGHT_OWNERS) {
+      let index;
+      try {
+        const dir = path.dirname(createRequire(path.join(repo, owner, "package.json")).resolve("playwright/package.json"));
+        index = path.join(dir, "index.mjs");
+        if (!existsSync(index)) { tried.push(`${owner}: ${index} does not exist`); continue; }
+      } catch (error) {
+        tried.push(`${owner}: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
+      const found = await attempt(index, pathToFileURL(index).href);
+      if (found) return found;
+    }
+  }
+  throw new Error(`walk.mjs: Playwright did not load. Run pnpm install at the repository root, or set OMEGA_WALK_PLAYWRIGHT to Playwright's index.mjs.\n${tried.map((line) => `  ${line}`).join("\n")}`);
+}
+
 const [mode, url, ...rest] = process.argv.slice(2);
-if (!["serve", "deployed", "dev-deploy"].includes(mode ?? "") || !url) {
-  process.stderr.write("usage: node walk.mjs serve|deployed <studio url> <token file> <shots dir> | dev-deploy <dev link> <shots dir>\n");
+if (!["serve", "deployed", "dev-deploy", "playwright"].includes(mode ?? "") || (mode !== "playwright" && !url)) {
+  process.stderr.write("usage: node walk.mjs serve|deployed <studio url> <token file> <shots dir> | dev-deploy <dev link> <shots dir> | playwright\n");
   process.exit(2);
+}
+let chromium;
+try {
+  const loaded = await loadPlaywright();
+  chromium = loaded.chromium;
+  if (mode === "playwright") {
+    process.stdout.write(`playwright: ${loaded.from}\n`);
+    process.exit(0);
+  }
+} catch (error) {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
 }
 const shots = mode === "dev-deploy" ? rest[0] : rest[1];
 
