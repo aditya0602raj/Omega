@@ -202,7 +202,7 @@
       "packages/core/src/runtime.ts:5644-5652": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "b6f675d88033" }],
       "packages/core/src/runtime.ts:5718-5725": [{ "text": "if (deadlineRun?.endsRun() === true) return \"deadline\";", "sha": "4d4eaba80bc3" }],
       "packages/core/src/runtime.ts:6001-6009": [{ "text": "// A context-overflow refusal the guard could not refit falls through to here, and degrades when it carried media.", "sha": "72a2d7ae61ee" }],
-      "packages/core/src/runtime.ts:6028-6080": [{ "text": "}));", "sha": "a9080113fa1b" }],
+      "packages/core/src/runtime.ts:6028-6080": [{ "text": "}));", "sha": "9d95c38829e3" }],
       "packages/core/src/runtime.ts:6161-6170": [{ "text": "}), () => ({", "sha": "c9d910272787" }, { "text": "}), () => ({", "sha": "c9d910272787" }],
       "packages/core/src/runtime.ts:6247": [{ "text": "const hookOutput = await options.onToolResult?.(result, { ...context, turn, call });", "sha": "188a96995ea0" }, { "text": "const hookOutput = await options.onToolResult?.(result, { ...context, turn, call });", "sha": "188a96995ea0" }],
       "packages/core/src/runtime.ts:6726-6730": [{ "text": "await onTurnCommitted?.(", "sha": "852f69234f59" }],

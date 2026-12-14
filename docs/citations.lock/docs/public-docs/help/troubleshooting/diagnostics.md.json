@@ -33,7 +33,7 @@
       "packages/cli/src/doctor/doctor-command.ts:95-97": [{ "text": "// W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice", "sha": "ed9b14c451e8" }],
       "packages/cli/src/doctor/doctor-command.ts:95-98": [{ "text": "// W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice", "sha": "0a53b35ca654" }],
       "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "44a739be63f9" }],
-      "packages/cli/src/mcp-command.ts:357-360": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
+      "packages/cli/src/mcp-command.ts:358-361": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
       "packages/cli/src/permissions-command.ts:250-260": [{ "text": "", "sha": "d3860d821450" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
       "packages/cli/src/providers/providers-command.ts:388-479": [{ "text": "async function check(input: {", "sha": "2b7fed941275" }],

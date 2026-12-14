@@ -9,6 +9,7 @@ import {
   DEFAULT_MODELS,
   UNUSED_CLAUDE_TOKEN_REASON,
   VENDOR_PROFILES,
+  defaultModelForVendor,
   resolveConnectBackend,
   vendorEnvApiKey,
   vendorForBackend
@@ -87,6 +88,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const store = io.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
   const json = args.includes("--json");
+  const verbose = args.includes("--verbose"); // the chat setup contract sheet, also in --json
   const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
   const projectId = path.basename(workspaceRoot) || "workspace";
 
@@ -119,17 +121,16 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       projectId,
       env
     });
-    if (receipt.status === "ready") {
-      writeOut(io, `✓ Ready to chat with: ${readyLabels.join(", ")}.\n`);
-      writeOut(io, `  Start: ${ready[0]?.startCommand ?? "omega chat"}\n`);
-    } else {
-      writeOut(io, `✓ Credentials ready for: ${readyLabels.join(", ")}.\n`);
-      writeOut(io, `  Project chat setup is not complete yet: ${receipt.configPath}\n`);
-      writeOut(io, `  Next: ${ready[0]?.startCommand ?? "omega chat"}, then run /setup wizard\n`);
-      writeOut(io, `  Headless: ${CHAT_SETUP_ANSWER_FILE_APPLY_COMMAND}\n`);
+    writeOut(io, receipt.status === "ready"
+      ? `✓ Ready to chat with: ${readyLabels.join(", ")}.\n`
+      : `✓ Credentials ready for: ${readyLabels.join(", ")}.\n`);
+    const savedBackend = loadChatConfig(workspaceRoot, env).backend; // the backend a bare `omega chat` uses
+    const savedVendor = savedBackend === undefined ? undefined : vendorForBackend(savedBackend);
+    const first = ready.find((backend) => backend.backend === savedVendor) ?? ready[0];
+    if (first !== undefined) {
+      writeOut(io, setupReadyLine(first.backend, workspaceRoot, env, first.source === "stored" ? config.credentials[first.backend]?.authMode : "apiKey"));
     }
-    writeOut(io, `  (Offline echo model is always available with: omega chat)\n`);
-    writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+    if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
     // Detection of a usable backend is success; the wizard does not force changes.
     if (!args.includes("--add") && !args.includes("--force")) {
       return 0;
@@ -203,13 +204,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       projectId,
       env
     });
-    writeOut(io, `✓ Stored ${vendor} API key. Default model: ${DEFAULT_MODELS[vendor]} (override with --model).\n`);
-    if (receipt.status === "ready") {
-      writeOut(io, `Start chatting: omega chat --backend ${vendor}\n`);
-    } else {
-      writeOut(io, `Project chat setup still needs onboarding: omega chat --backend ${vendor}, then run /setup wizard\n`);
-    }
-    writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+    writeOut(io, `✓ Stored ${vendor} API key.\n`);
+    writeOut(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey"));
+    if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
     return 0;
   } catch (error) {
     if (error instanceof PromptInterruptedError) {
@@ -271,6 +268,28 @@ async function saveLocalServerChoice(
       `\`omega chat --backend ${vendor} --model ${choice.model}\` uses ${vendor} here.\n`);
   }
   return 0;
+}
+
+/**
+ * The closing line of a successful `omega setup`: the model the next chat uses, how to change it,
+ * and the one command to run. A bare `omega chat` is named only when the chat config (project, then user)
+ * already picks this vendor; otherwise `omega chat` would fall back to the offline echo model, so the
+ * command names `--backend`. The saved model counts only while the saved backend is this vendor, as in
+ * `augmentArgsWithConfig`.
+ */
+function setupReadyLine(
+  vendor: ConnectVendor,
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
+  authMode: Parameters<typeof defaultModelForVendor>[1]
+): string {
+  const config = loadChatConfig(workspaceRoot, env);
+  const configured = config.backend !== undefined && vendorForBackend(config.backend) === vendor;
+  const model = (configured ? config.model?.trim() : undefined)
+    || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
+    || defaultModelForVendor(vendor, authMode);
+  const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
+  return `Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
 
 interface ReadySetupBackend {
@@ -531,7 +550,8 @@ function setupHelp(): string {
     "",
     "Guided first-run: detects a usable chat backend (stored credential or API-key env var) and,",
     "if none exists, guides you to store an API key. Use --add to configure another backend even",
-    "when one is already ready.",
+    "when one is already ready. It ends with the model the chat uses and the command to start it;",
+    "--verbose also prints the chat setup contract (the same receipt --json gives as setupOnboarding).",
     "",
     "--provider <vendor> sets up that vendor: one whose key is stored or set is reported ready, and in",
     `a terminal setup otherwise asks for its key straight away (${localServerVendorsText()} need none). With no`,

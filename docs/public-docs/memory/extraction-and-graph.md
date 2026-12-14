@@ -826,7 +826,7 @@ export const trials = compileMemoryOntology(TRIALS); // (7)
 
 A claimed relation gets one of three outcomes:
 
-- `verified`: both ends are typed and admitted.
+- `verified`: both ends are admitted. An end is normally typed, but a relation declared for any type (`*`, as `co_occurs_with` is) admits an untyped end too. This checks types only; it does not check that the text states the relation.
 - `unverified`: an end has no type, so the ontology cannot judge. The claim is kept, capped at 0.8.
 - `demoted`: an end is typed outside the domain or range, or the relation is not declared. The edge becomes `co_occurs_with`, keeping `claimedPredicate` and the reason.
 

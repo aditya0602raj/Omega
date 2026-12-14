@@ -360,7 +360,7 @@ function isDockerDaemonReachable(): boolean {
   }
 }
 
-function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
+export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
   const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
   if (explicitImage !== undefined) {
     return pythonSandbox;
@@ -371,10 +371,10 @@ function createDockerVerifierSandbox(scratch: string, defaultImage: string, expl
     readFile: (target) => pythonSandbox.readFile(target),
     writeFile: (target, content) => pythonSandbox.writeFile(target, content),
     listFiles: (dir) => pythonSandbox.listFiles(dir),
+    inspectCommand: (command) => { const cmd = command.command.trim(); return (cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox).inspectCommand(command); },
     run(command) {
       const cmd = command.command.trim();
-      const target = cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
-      return target.run(command);
+      return (cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox).run(command);
     }
   };
 }
