@@ -68,7 +68,7 @@ Only the travel desk's model changes: the model writes its own request to the FX
 
 ### 1. The remote agent's card
 
-<!-- include: examples/cookbook/69-a2a-client/peer.mjs#L42-L58 -->
+<!-- include: examples/cookbook/69-a2a-client/peer.mjs#L44-L60 -->
 ```js
     // The Agent Card, at both the A2A 0.3 path and the older one.
     if (req.method === "GET" && (req.url === "/.well-known/agent-card.json" || req.url === "/.well-known/agent.json")) {
@@ -198,17 +198,36 @@ The keyless model's second turn is a function of the request it receives: it rea
 
 ### 5. The same peer from the command line
 
-These are the commands the recipe runs, with `omega` meaning `node packages/cli/dist/index.js`:
+To run these commands yourself, start the peer on its own in one terminal, at the repository root. It prints the peer's origin, its card URL and its bearer token as shell export lines, and serves until you press Ctrl-C:
 
 <!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
 ```bash
-omega a2a card-url http://127.0.0.1:PORT
+node examples/cookbook/69-a2a-client/peer.mjs
+```
+
+It prints these three lines, with the random port it listens on in place of `PORT`:
+
+<!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
+```text
+export PEER=http://127.0.0.1:PORT
+export CARD=http://127.0.0.1:PORT/.well-known/agent-card.json
+export TOKEN=fx-desk-token-for-this-demo
+```
+
+Paste those three lines into a second terminal, also at the repository root, then run the commands the recipe runs. The first line makes `omega` mean `node packages/cli/dist/index.js`:
+
+<!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
+```bash
+omega() { node packages/cli/dist/index.js "$@"; }
+omega a2a card-url "$PEER"
 omega a2a auth-profile --card "$CARD" --header "Authorization=Bearer $TOKEN"
 omega a2a send --card "$CARD" --input "100 USD to GBP" --auth-policy enforce
-omega a2a send --card "$CARD" --input "100 USD to GBP" --header "Authorization=Bearer $TOKEN" --json --trace-out a2a-trace.json
-omega a2a task get task-2 --card "$CARD" --header "Authorization=Bearer $TOKEN"
-omega a2a task cancel task-2 --card "$CARD" --header "Authorization=Bearer $TOKEN"
+TASK=$(omega a2a send --card "$CARD" --input "100 USD to GBP" --header "Authorization=Bearer $TOKEN" --json --trace-out a2a-trace.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).responses[0].result.id')
+omega a2a task get "$TASK" --card "$CARD" --header "Authorization=Bearer $TOKEN"
+omega a2a task cancel "$TASK" --card "$CARD" --header "Authorization=Bearer $TOKEN"
 ```
+
+Two of these exit 1 on purpose: the `send` without the token, and `task cancel`. The bullets below say why.
 
 - `card-url` prints the card URL for an origin and contacts nothing.
 - `auth-profile` fetches the card, lists its security requirements, and says which ones the headers you pass satisfy. It exits 1 when none is satisfied.
@@ -216,7 +235,7 @@ omega a2a task cancel task-2 --card "$CARD" --header "Authorization=Bearer $TOKE
 - `send`, `task` and the push-config commands (`push set`, `get`, `list`, `delete`) take `--card <url>`, `--card-file <file>` or `--endpoint <url>`. They also take repeatable `--header Name=value`, sent to the agent's endpoint; the card fetch gets those only when `--endpoint` is on the card's origin. A card that needs its own credential takes repeatable `--card-header Name=value`, sent with the card fetch only. `push verify-payload` contacts no peer, so it takes no `--card`, `--card-file` or `--endpoint`; its `--header` values are the headers of the webhook request it checks.
 - `send`, `task` and the push-config commands (`push set`, `get`, `list`, `delete`) take `--card <url>`, `--card-file <file>` or `--endpoint <url>`. They also take repeatable `--header Name=value`. `push verify-payload` contacts no peer, so it takes no `--card`, `--card-file` or `--endpoint`; its `--header` values are the headers of the webhook request it checks.
 - `send` and `task get` print the latest message from the peer as `Response:`. This peer answers only in `artifacts`; each artifact with parts is in the interaction trace as a message from the peer (unless it repeats the peer's last `history` message), so the trace has three events.
-- `--json` prints the whole exchange. The `--trace-out` option writes trace events with scalar values under recognized secret-field names and known credential patterns in strings masked. The test checks that its token is absent.
+- `--json` prints the whole exchange. The `TASK=` line keeps the id of the task that `send` created, so `task get` and `task cancel` act on that task whatever ids the peer has handed out before. The `--trace-out` option writes trace events with scalar values under recognized secret-field names and known credential patterns in strings masked. The test checks that its token is absent.
 - A JSON-RPC or HTTP error ends the command with the message on stderr and exit 1, as `task cancel` shows.
 
 <details><summary>Source</summary>
