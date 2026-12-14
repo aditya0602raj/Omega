@@ -38,6 +38,16 @@ export function wrongRegionMessage(body: unknown, token: string, remembered: rea
   const error = field(body, "error"), detail = field(error, "detail"), message = field(error, "message");
   // The control plane's own refusal of the bundle (a langgraph.json key it does not accept, for one): shown as it wrote it, bounded. OME-50 r5 (ADDENDUM-4 R1/R2): displayText (display-cut.ts) NORMALISES the message first (C0, C1, DEL, zero-width, soft hyphen and bidi marks deleted, so a value split by them is the value again), THEN masks registered values and the token and `remembered` (project secrets, a selected saved token: not registered, OME-50 r4 F1) WHOLE, THEN cuts at 1000 and drops a trailing start; splitLiteral then runs on that normalised text and nothing later deletes a character. The wrong_region text goes through the same helper (no cut).
   if (field(error, "code") === "bundle_invalid" && typeof message === "string") return splitLiteral(`The control plane refused the bundle (400, bundle_invalid): ${displayText(message, { max: 1000, remembered: [token, ...remembered] })}`, token).join("[redacted]");
+  // The control plane could not resolve a referenced vault secret (missing, unreadable, or refused by its injection policy):
+  // show its code and the secret's name, never a value. The message passes through the same normalise-mask-cut helper,
+  // so a value the server echoed by mistake is masked like any other registered credential.
+  if (field(error, "code") === "secret_unavailable") {
+    const named = field(detail, "secretName"), reason = field(detail, "reason");
+    const facts = [typeof message === "string" ? message : "A referenced secret could not be resolved.",
+      typeof named === "string" && !(typeof message === "string" && message.includes(named)) ? `Secret: ${named}.` : "",
+      typeof reason === "string" ? `Reason: ${reason}.` : ""].filter((part) => part !== "").join(" ");
+    return splitLiteral(`The control plane refused the deploy (400, secret_unavailable): ${displayText(facts, { max: 1000, remembered: [token, ...remembered] })}`, token).join("[redacted]");
+  }
   if (field(error, "code") !== "wrong_region" || typeof message !== "string") return undefined;
   const region = field(detail, "requestedRegion"), endpoint = field(detail, "endpoint");
   return splitLiteral(displayText(`${message} ${typeof endpoint === "string" ? `Set the endpoint for region ${typeof region === "string" ? region : "requested"} to ${endpoint} in ${MAP}.` : `Region ${typeof region === "string" ? region : "requested"} is served elsewhere.`}`, { remembered: [token, ...remembered] }), token).join("[redacted]");
