@@ -905,6 +905,13 @@
             },
             "outputTruncation": {
               "$ref": "#/components/schemas/StudioChatOutputTruncation"
+            },
+            "steers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StudioRunSteer"
+              },
+              "minItems": 1
             }
           },
           "required": [

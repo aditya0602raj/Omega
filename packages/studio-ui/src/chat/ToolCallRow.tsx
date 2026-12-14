@@ -16,7 +16,7 @@
 // (receipts/withheld-labels.ts) as plain text, next to the value the call asked for.
 
 import type { ReactElement } from "react";
-import type { StudioChatToolCall, StudioInterrupt } from "@omega/studio-protocol/client";
+import type { StudioChatToolCall, StudioInterrupt, StudioRunSteer } from "@omega/studio-protocol/client";
 import { AskedRunLink } from "../calls/AskedRunLink.js";
 import { askIdOf } from "../calls/ask-words.js";
 import { SafeText } from "../render/SafeText.js";
@@ -69,7 +69,7 @@ export function editedArgumentsOf(review: StudioInterrupt | undefined): Readonly
 }
 
 export function ToolCallRow({
-  call, pending = false, calls = [call], caller, onDraftQuestion, onCollect, collectDisabled, names, asked: askedRunInfo,
+  call, pending = false, calls = [call], caller, onDraftQuestion, onCollect, collectDisabled, names, asked: askedRunInfo, steers,
   review, waiting = false, captureOff = false, onNeedReview
 }: {
   readonly call: StudioChatToolCall; readonly pending?: boolean; readonly calls?: readonly StudioChatToolCall[]; readonly caller?: string;
@@ -82,6 +82,8 @@ export function ToolCallRow({
   readonly names?: ReadonlyMap<string, string> | undefined;
   /** The run a waiting ask_agent call started (useAskedRuns): the row offers Steer to it. */
   readonly asked?: { readonly runId: string; readonly agentId: string } | undefined;
+  /** Durable steers for this reply and its asked runs. */
+  readonly steers?: readonly StudioRunSteer[] | undefined;
   /** The call waits on its approval card: it reads "Waiting for you", as the card does. */
   readonly waiting?: boolean;
   /** The call's decided interrupt, when this page knows it. */
@@ -154,7 +156,7 @@ export function ToolCallRow({
       {askedRun !== undefined && <AskedRunLink ask={askedRun} />}
       {call.name === "ask_agent" && next !== undefined && <AskLimitAction question={question?.full} onDraftQuestion={onDraftQuestion} />}
       <AskCollectAction ask={collectable} onCollect={onCollect} disabled={collectDisabled} />
-      {call.name === "ask_agent" && <AskSteerAction runId={asked?.runId} waiting={call.ok === null && asked !== undefined} agentName={names?.get(asked?.agentId ?? "") ?? asked?.agentId ?? "agent"} />}
+      {call.name === "ask_agent" && <AskSteerAction runId={askedRun?.runId ?? asked?.runId} waiting={call.ok === null && asked !== undefined} agentName={askedRun?.agentName ?? names?.get(asked?.agentId ?? "") ?? asked?.agentId ?? "agent"} steers={steers} />}
     </li>
   );
 }
