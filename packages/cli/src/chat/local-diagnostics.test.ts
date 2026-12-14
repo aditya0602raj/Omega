@@ -81,6 +81,17 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted");
   });
 
+  it("OME-2610: an env lookup does not vouch for a fallback secret written after it", () => {
+    for (const [line, secret] of [
+      ["TOKEN=process.env.T||Ab3dEf9hJk2LmN0pQr5StUv", "Ab3dEf9hJk2LmN0pQr5StUv"],
+      ["password=ENV[x]||hunter2", "hunter2"],
+      ["password=getenv(x)?x:hunter2", "hunter2"],
+      ["password=ENV.hunter2", "hunter2"]
+    ] as const) {
+      expect(redactSensitiveText(line), line).not.toContain(secret);
+    }
+  });
+
   it("leaves ordinary text untouched", () => {
     const text = "turn 3 stalled for 12s while streaming the plan; retried and it recovered.";
     expect(redactSensitiveText(text)).toBe(text);

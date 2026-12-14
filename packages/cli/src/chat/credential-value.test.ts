@@ -70,7 +70,8 @@ const MUST_REDACT: readonly [string, string][] = [
   ["this module's own marker, so a later rule can normalise it", "[redacted-key]"],
   // OME-2610 — upper-snake values that do not end in a credential word, and bare calls, stay hidden.
   ["opaque upper-snake value without a credential suffix", "HUNTER_TWO"],
-  ["opaque bare word call", "Pass(word1"]
+  ["opaque bare word call", "Pass(word1"],
+  ["opaque fallback secret after an env lookup", "process.env.T||Ab3dEf9hJk2LmN0pQr5StUv"]
 ];
 
 describe("isCredentialKeyName", () => {
