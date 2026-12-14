@@ -478,3 +478,37 @@ test("exits non-zero without Node.js on PATH and never prints installed or Next"
     }
   });
 });
+
+for (const oldNode of ["18.19.0", "22.17.0"]) {
+  test(`exits non-zero with Node ${oldNode} on PATH and never links or prints installed`, async () => {
+    await withTemp(async (dir) => {
+      const server = await releaseServer(dir, "1.0.2");
+      try {
+        const fakeBin = path.join(dir, "old-node-bin");
+        await mkdir(fakeBin, { recursive: true });
+        const [major, minor] = oldNode.split(".");
+        await writeFile(
+          path.join(fakeBin, "node"),
+          [
+            "#!/bin/sh",
+            `if [ "$1" = "-v" ] || [ "$1" = "--version" ]; then echo v${oldNode}; exit 0; fi`,
+            `case "$2" in *"[0]"*) echo ${major} ;; *"[1]"*) echo ${minor} ;; *) echo ${oldNode} ;; esac`,
+            ""
+          ].join("\n"),
+          { mode: 0o755 }
+        );
+        const res = await run("/bin/sh", [INSTALLER, "--base-url", server.url], {
+          cwd: dir,
+          env: isolated(dir, { PATH: `${fakeBin}:${process.env.PATH}` })
+        });
+        assert.notEqual(res.code, 0, `expected non-zero exit with node ${oldNode}, got stdout=${res.stdout} stderr=${res.stderr}`);
+        assert.match(res.stderr, new RegExp(`Node\\.js 22\\.18\\+ is required.*found v${oldNode.replaceAll(".", "\\.")}`));
+        assert.doesNotMatch(res.stdout, /installed omega/);
+        assert.doesNotMatch(res.stdout, /Next:/);
+        assert.equal(existsSync(path.join(dir, "bin", "omega")), false, "omega must not be linked when Node is too old");
+      } finally {
+        await server.close();
+      }
+    });
+  });
+}
