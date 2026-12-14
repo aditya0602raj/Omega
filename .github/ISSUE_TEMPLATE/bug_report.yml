@@ -27,7 +27,7 @@ body:
         script is worth far more than a description.
       placeholder: |
         1. omega init demo
-        2. omega run --spec demo.agent.json --input "..."
+        2. cd demo && omega run --spec omega.agent.json --input "..."
         3. observe ...
       render: shell
     validations:

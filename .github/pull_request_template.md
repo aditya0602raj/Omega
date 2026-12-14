@@ -12,11 +12,17 @@ what you verified, and what you did not.
 <!--
 List the commands you actually ran and their outcome. Say plainly which checks
 you did NOT run and why — an honest gap is fine; an unstated one is not.
+CONTRIBUTING.md requires `pnpm verify` (it starts with `pnpm lint` and
+`pnpm format --check`). The narrow commands are optional, for a quick first pass.
 
-  pnpm --filter <pkg> test        ->
-  pnpm typecheck                  ->
-  pnpm check:product-boundary     ->
+  pnpm verify                     ->   (required)
+  pnpm lint                       ->
+  pnpm format --check             ->
+  pnpm --filter <pkg> test        ->   (optional)
+  pnpm --filter <pkg> typecheck   ->   (optional)
 -->
+
+- [ ] `pnpm verify` passes, or the checks it failed or I did not run are listed above with the reason
 
 - [ ] Tests cover the new behaviour, including its failure path
 - [ ] No existing test was deleted, skipped, or weakened to make this pass

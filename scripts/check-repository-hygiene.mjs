@@ -301,6 +301,7 @@ const ROOT_STATE_DIRECTORIES = new Set([
 ]);
 
 const ROOT_SOURCE_DATA_ALLOWLIST = new Set([
+  "biome.json",
   "omega.agent.json",
   "package.json",
   "product-boundary.json",
