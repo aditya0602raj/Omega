@@ -4,6 +4,7 @@ import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { CUSTOM_MODEL_ENTRY } from "../model-catalog.js";
 import type { TuiModelOption } from "../types.js";
+import type { ModelRateTable } from "../../model-cost.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
 afterEach(cleanupInkRenders);
@@ -68,5 +69,46 @@ describe("ModelPicker model-list filter (OME-2198)", () => {
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledTimes(1));
     expect(onSelectModel.mock.calls[0]?.[0]).toBe("anthropic");
     expect(String(onSelectModel.mock.calls[0]?.[1])).toContain("sonnet");
+  });
+});
+
+describe("ModelPicker model-list filter with cost-aware picking (OME-2198)", () => {
+  it("an expensive pick under a filter still suggests a cheaper model the filter hides", async () => {
+    const googleOptions: readonly TuiModelOption[] = [
+      { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
+    ];
+    const rates: ModelRateTable = {
+      "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
+      "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
+    };
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={googleOptions}
+        currentVendor="google"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        usageVolume={{ totalTokens: 100_000_000 }}
+        modelRates={rates}
+      />
+    );
+    stdin.write("\r"); // open Google's model list
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("2.5-pro");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("filter: 2.5-pro▏");
+      expect(f).not.toContain("gemini-2.5-flash");
+    });
+    stdin.write("\r"); // gemini-2.5-pro is expensive → confirm
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("confirm model switch");
+      expect(f).toContain("cheaper: gemini-2.5-flash");
+    });
+    expect(onSelectModel).not.toHaveBeenCalled();
   });
 });

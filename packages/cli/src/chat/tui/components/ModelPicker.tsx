@@ -222,7 +222,9 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       targetModelId: modelId,
       currentModelId: currentModel,
       volume: usageVolume,
-      candidates: models.filter((m) => !isCustomModelEntry(m)),
+      // The whole catalog, not just the rows an active `/` filter shows, so the cheaper suggestion
+      // can name a model the filter hides.
+      candidates: allModelRows.map((r) => r.id).filter((m) => !isCustomModelEntry(m)),
       rates: modelRates
     });
     if (assessment.expensive) { setConfirm({ modelId, assessment }); return; }
