@@ -795,8 +795,11 @@ export async function evaluateJudgeAsync(
           modelListPrice(`openrouter:${actualModel}`))
       : undefined) ??
     (providerMatchesActual ? modelListPrice(provider.id) : undefined);
+  // A judge on a declared free provider costs nothing, whatever model name it reports: never flag it unpriced.
   const estimatedCostUsd =
-    usage !== undefined && price !== undefined
+    usage !== undefined && provider.billing === "free"
+      ? 0
+      : usage !== undefined && price !== undefined
       ? Number(
           (
             ((usage.inputTokens ?? 0) * price.inputPerMillionUsd + (usage.outputTokens ?? 0) * price.outputPerMillionUsd)
@@ -1010,7 +1013,7 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
         if (typeof cost === "number") {
           judgeCostUsd += cost;
           hasJudgeCost = true;
-        } else if (ownField(meta as Record<string, unknown>, "unpriced") === true || u !== undefined) { judgeUnpricedCalls += 1; }
+        } else if (ownField(meta as Record<string, unknown>, "unpriced") === true) { judgeUnpricedCalls += 1; }
       }
     }
   }
