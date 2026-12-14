@@ -1,5 +1,5 @@
 {
-  "$comment": "Omega's version promise, as data. docs/public-docs/help/versioning.md states it for users; scripts/version-policy/release-plan.mjs (the release dry-run) and check-api-changes.mjs (the pull-request gate) enforce it. `releases` is the record of published releases, oldest first: the release process appends { version, date, commit } after each publish, and nothing else writes it. It is empty because nothing is published yet.",
+  "$comment": "Omega's version promise, as data. docs/public-docs/help/versioning.md states it for users; scripts/version-policy/release-plan.mjs (the release dry-run) and check-api-changes.mjs (the pull-request gate) enforce it. `releases` is the record of published releases, oldest first: the release process appends { version, date, commit } after each publish, and nothing else writes it. 1.0.0 and 1.0.1 were published by hand before publish.yml recorded releases; they are backfilled at the commits their tags name (scripts/version-policy/lib/recorded-releases.mjs isBackfill).",
   "schemaVersion": 1,
   "semver": {
     "spec": "https://semver.org/spec/v2.0.0.html",
@@ -50,5 +50,16 @@
     "decided": true,
     "note": "The owner's decision: the first public release is 1.0.0, as the docs state. Semantic Versioning 2.0.0 applies from 1.0.0 onward: a breaking change to a stable item increments the major release."
   },
-  "releases": []
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-10",
+      "commit": "6d9e1bdb7371afe3781bf67e4a6e681177dd032a"
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-12-11",
+      "commit": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6"
+    }
+  ]
 }

@@ -566,7 +566,7 @@ export class LocalSandboxProvider
       timeoutMs,
       maxOutputBytes,
       env,
-      onSpawned: (pid: number) => trackLocalSandboxCommandGroup(orphanTarget, pid, command),
+      onSpawned: (pid: number) => trackLocalSandboxCommandGroup(orphanTarget, pid, command, [command, ...args].join(" ")),
       ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
       ...(controller ? { signal: controller.signal } : input.signal !== undefined ? { signal: input.signal } : {}),
       ...(onOutput !== undefined ? { onOutput } : {})

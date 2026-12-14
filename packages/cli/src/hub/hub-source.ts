@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { HubCheckout } from "./hub-runner.js";
+import { describeFetchFailure, githubHubSource } from "./fetch-failure.js";
 
 export const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 
@@ -144,17 +145,26 @@ export function parseGithubFrom(value: string): { owner: string; repo: string; r
   return match ? { owner: match[1] ?? "", repo: match[2] ?? "", ref: match[3] ?? "" } : null;
 }
 
-/** The source `--from` names (or the checkout when it is absent). */
-export async function resolveSource(from: string | undefined, checkout: HubCheckout, fetchImpl: typeof fetch = fetch): Promise<HubSource> {
+/**
+ * The source `--from` names (or the checkout when it is absent). A `github:` source needs no checkout:
+ * an installed CLI passes `checkout` null and still reads the catalog.
+ */
+export async function resolveSource(from: string | undefined, checkout: HubCheckout | null, fetchImpl: typeof fetch = fetch): Promise<HubSource> {
   if (from === undefined || from === "checkout") {
+    if (checkout === null) throw new Error(`there is no Omega checkout to read; name a source with --from ${githubHubSource()}`);
     return { root: checkout.repoRoot, hubDir: path.relative(checkout.repoRoot, checkout.hubDir) || "hub", label: "checkout", commit: checkoutCommit(checkout.repoRoot) };
   }
   const github = parseGithubFrom(from);
   if (!github) throw new Error(`--from takes github:<owner>/<repo>@<sha-or-tag>, not "${from}"`);
   const url = `https://codeload.github.com/${github.owner}/${github.repo}/tar.gz/${github.ref}`;
-  const response = await fetchImpl(url);
+  let response: Response;
+  try {
+    response = await fetchImpl(url);
+  } catch (error) {
+    throw new Error(`downloading ${github.owner}/${github.repo}@${github.ref} from codeload.github.com failed: ${describeFetchFailure(error, url)}. Check your network or proxy.`);
+  }
   if (response.status === 404 || response.status === 401 || response.status === 403) {
-    throw new Error(`${github.owner}/${github.repo}@${github.ref} could not be downloaded (HTTP ${response.status}). ${github.owner}/${github.repo === "omega" ? "omega is not public yet; use a checkout" : `${github.repo} is not public, or the ref does not exist`}.`);
+    throw new Error(`${github.owner}/${github.repo}@${github.ref} could not be downloaded (HTTP ${response.status}): the repository is not public, or it has no branch, tag or commit named ${github.ref}.`);
   }
   if (!response.ok) throw new Error(`downloading ${url} failed: HTTP ${response.status}`);
   const into = mkdtempSync(path.join(os.tmpdir(), "omega-hub-source-"));

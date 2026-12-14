@@ -422,6 +422,7 @@ describe("W2-01 /compact --auto (persisted auto-compaction opt-in)", () => {
         action: "status",
         available: true,
         optedIn: true,
+        effective: true,
         storePath: "/home/user/.omega/tui-preferences.json"
       }
     });
@@ -440,7 +441,7 @@ describe("W2-01 /compact --auto (persisted auto-compaction opt-in)", () => {
     const optOut = (initial: boolean, setResult = true, unreadable = false) =>
       ({ ...fakeOptIn(initial, setResult).optIn, disabledForInvocation: true, unreadable: () => unreadable });
     const cases: [string, ReturnType<typeof optOut>, string][] = [
-      ["/compact --auto status", optOut(true), `auto-compact: on — 90% context pressure folds automatically in the TUI · /compact --auto off reverts (${store})`],
+      ["/compact --auto status", optOut(true), `auto-compact: off for this session (--no-auto-compact overrides saved opt-in) · saved preference: on (${store})`],
       ["/compact --auto on", optOut(false), `✓ auto-compact opt-in saved — 90% context pressure now folds automatically in the TUI · /compact --auto off reverts (${store})`],
       ["/compact --auto on", optOut(false, false), `couldn't save the auto-compact opt-in (write to ${store} failed) — the TUI keeps asking at 90%.`],
       ["/compact --auto status", optOut(false, true, true), 'auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in']
@@ -453,7 +454,7 @@ describe("W2-01 /compact --auto (persisted auto-compaction opt-in)", () => {
     const json = compactSurface({ autoOptIn: optOut(true, true, true), json: true });
     await json.command.run("/compact --auto status", undefined as never);
     expect(parseJsonLine(json.out.text())).toEqual({
-      autoCompact: { protocol: "omega-chat-auto-compact/v1", action: "status", available: true, optedIn: true, storePath: store }
+      autoCompact: { protocol: "omega-chat-auto-compact/v1", action: "status", available: true, optedIn: true, effective: false, disabledForInvocation: true, storePath: store }
     });
   });
 });

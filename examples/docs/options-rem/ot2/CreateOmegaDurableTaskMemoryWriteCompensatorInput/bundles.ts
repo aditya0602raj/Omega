@@ -35,7 +35,7 @@ export async function main() {
       metadata: { reason: "wrong release date" }
     })
   });
-  const [restore] = await memory.listOperations({ kind: "snapshot.restore" });
+  const [restore] = await memory.listOperations({ kind: "record.delete" });
   const { journalRecordId, ...recorded } = restore?.metadata ?? {};
   const reapplied = await applyOmegaDurableTaskMemoryWriteStep(write); // (5)
   return {

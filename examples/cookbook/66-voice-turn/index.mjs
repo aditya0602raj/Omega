@@ -6,9 +6,9 @@
  * mouth-to-ear latency budget and tell you when a turn was too slow. streamOmegaVoiceTurn runs the same
  * three stages as a stream of events, for a UI that shows "listening, thinking, speaking".
  *
- * Keyless by default: a stand-in speech provider turns bytes into text and back, a scripted model plays
- * the LLM, and a simulated clock makes the latency decisions repeatable. With OMEGA_LIVE_VERTEX=1 the
- * agent runs on Gemini through Vertex AI (three model calls at most, first turn only). Speech stays fake either way.
+ * Keyless by default: a stand-in speech provider turns bytes into text and back, a scripted model plays the LLM,
+ * and a simulated clock makes the latency decisions repeatable. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the first turn runs on that model, three calls at most. Speech stays fake.
  *
  *     node examples/cookbook/66-voice-turn/index.mjs
  */

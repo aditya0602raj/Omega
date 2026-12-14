@@ -27,6 +27,7 @@ import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-select
 import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, liveKeyCheck, type LiveCheckVendor } from "./live-key-check.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
 import { catalogBackedRegistry } from "./catalog-registry.js";
+import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/backend.js";
 
 export interface ProvidersCommandIo {
   readonly stdout: { write(chunk: string): unknown };
@@ -94,7 +95,7 @@ export async function providersCommand(
 
   switch (sub) {
     case "list":
-      return await listAccounts({ args, store, write, json: args.includes("--json") });
+      return await listAccounts({ args, store, env, write, json: args.includes("--json") });
     case "catalog":
       return catalog({ args, registry, write, json: args.includes("--json") });
     case "add":
@@ -115,29 +116,64 @@ export async function providersCommand(
   }
 }
 
+/**
+ * A vendor key read from the environment: the same lookup `omega auth status`, `omega doctor` and chat
+ * use ({@link vendorEnvApiKey}). Only the variable NAME is reported, never its value.
+ */
+export interface EnvironmentProviderCredential {
+  readonly providerId: string;
+  readonly envVar: string;
+  readonly stored: false;
+}
+
+export function environmentProviderCredentials(
+  env: Readonly<Record<string, string | undefined>>
+): EnvironmentProviderCredential[] {
+  const found: EnvironmentProviderCredential[] = [];
+  for (const vendor of CONNECT_VENDORS) {
+    const fromEnv = vendorEnvApiKey(vendor, env);
+    if (fromEnv !== undefined) found.push({ providerId: vendor, envVar: fromEnv.envVar, stored: false });
+  }
+  return found;
+}
+
 async function listAccounts(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
+  readonly env: Readonly<Record<string, string | undefined>>;
   readonly write: (line: string) => void;
   readonly json: boolean;
 }): Promise<number> {
   const view = await input.store.list();
+  const environment = environmentProviderCredentials(input.env);
   if (input.json) {
-    // The view is `ProviderAccount[]` + defaults. There is no secret field to redact, by design.
-    input.write(JSON.stringify(view, null, 2));
+    // The view is `ProviderAccount[]` + defaults. There is no secret field to redact, by design;
+    // `environment` names the variables only.
+    input.write(JSON.stringify({ ...view, environment }, null, 2));
     return 0;
   }
-  if (view.accounts.length === 0) {
-    input.write("No provider accounts configured. Add one: omega providers add <provider> --key-stdin");
+  if (view.accounts.length === 0 && environment.length === 0) {
+    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin");
     return 0;
   }
-  input.write(`${view.accounts.length} account(s):`);
-  for (const account of view.accounts) {
-    const isDefault = view.defaults[account.providerId] === account.id;
-    input.write(`  ${isDefault ? "*" : " "} ${describeAccount(account)}`);
+  if (view.accounts.length > 0) {
+    input.write(`${view.accounts.length} account(s):`);
+    for (const account of view.accounts) {
+      const isDefault = view.defaults[account.providerId] === account.id;
+      input.write(`  ${isDefault ? "*" : " "} ${describeAccount(account)}`);
+    }
+  } else {
+    input.write("No stored provider accounts.");
+  }
+  if (environment.length > 0) {
+    input.write("");
+    input.write("From the environment (env, not stored):");
+    for (const credential of environment) {
+      input.write(`    ${credential.providerId}  apiKey (env ${credential.envVar})`);
+    }
   }
   input.write("");
-  input.write("* = this provider's default. Keys are never printed.");
+  input.write(view.accounts.length > 0 ? "* = this provider's default. Keys are never printed." : "Keys are never printed.");
   return 0;
 }
 
@@ -148,7 +184,7 @@ function catalog(input: {
   readonly json: boolean;
 }): number {
   if (input.args.includes("--help") || input.args.includes("-h")) {
-    input.write("Usage: omega providers catalog [<provider>] [--json]\n\n  every provider, endpoint and model Omega can route to; name a provider (or alias) to narrow it");
+    input.write("Usage: omega provider catalog [<provider>] [--json]\n\n  every provider, endpoint and model Omega can route to; name a provider (or alias) to narrow it");
     return 0;
   }
   // The filter is the first POSITIONAL after `catalog`: taking args[1] blindly made `catalog --json`
@@ -207,13 +243,13 @@ async function addAccount(input: {
 }): Promise<number> {
   const requested = input.args[1];
   if (requested === undefined) {
-    input.warn("Usage: omega providers add <provider> [--endpoint <id>] [--label <name>] --key-stdin");
+    input.warn("Usage: omega provider add <provider> [--endpoint <id>] [--label <name>] --key-stdin");
     return 1;
   }
   const provider = input.registry.provider(requested);
   if (provider === undefined) {
     input.warn(
-      `Unknown provider "${maskEchoedSpan(requested)}". See: omega providers catalog. Known: ${maskEchoedSpan(input.registry
+      `Unknown provider "${maskEchoedSpan(requested)}". See: omega provider catalog. Known: ${maskEchoedSpan(input.registry
         .listProviders()
         .map((candidate) => candidate.id)
         .join(", "))}.`
@@ -247,7 +283,7 @@ async function addAccount(input: {
       raw = inline.trim();
     }
     if (raw === undefined || raw.length === 0) {
-      input.warn("No key supplied. Pipe it in: printf %s \"$KEY\" | omega providers add <provider> --key-stdin");
+      input.warn("No key supplied. Pipe it in: printf %s \"$KEY\" | omega provider add <provider> --key-stdin");
       return 1;
     }
     material = { kind: "api-key", secret: new RedactedSecret(raw, `${provider.id}-api-key`) };
@@ -275,7 +311,7 @@ async function removeAccount(input: {
 }): Promise<number> {
   const accountId = input.args[1];
   if (accountId === undefined) {
-    input.warn("Usage: omega providers remove <accountId>");
+    input.warn("Usage: omega provider remove <accountId>");
     return 1;
   }
   const account = await input.store.account(accountId);
@@ -301,7 +337,7 @@ async function setDefault(input: {
 }): Promise<number> {
   const [, providerId, accountId] = input.args;
   if (providerId === undefined || accountId === undefined) {
-    input.warn("Usage: omega providers default <provider> <accountId>");
+    input.warn("Usage: omega provider default <provider> <accountId>");
     return 1;
   }
   if (!(await input.store.setDefault(providerId, accountId))) {
@@ -321,7 +357,7 @@ function capabilities(input: {
 }): number {
   const raw = input.args[1];
   if (raw === undefined) {
-    input.warn("Usage: omega providers capabilities <provider>/<endpoint>/<model>");
+    input.warn("Usage: omega provider capabilities <provider>/<endpoint>/<model>");
     return 1;
   }
   const parsed = parseModelRef(raw, {
@@ -396,7 +432,7 @@ async function check(input: {
   const raw = input.args.slice(1).find((arg) => !arg.startsWith("--"));
   const live = input.args.includes("--live");
   if (raw === undefined) {
-    input.warn("Usage: omega providers check <provider>/<endpoint>/<model> [--live]");
+    input.warn("Usage: omega provider check <provider>/<endpoint>/<model> [--live]");
     return 1;
   }
   const parsed = parseModelRef(raw, {
@@ -467,7 +503,7 @@ async function check(input: {
   const keyEnv = chatProviderCatalogEntryForBackend(vendor)?.apiKeyEnv;
   const fix = resolution.credentialSource === "env" && keyEnv !== undefined
     ? `Set ${keyEnv} to a valid key and run again.`
-    : `Save a valid key with omega providers add ${vendor} --key-stdin, then check again.`;
+    : `Save a valid key with omega provider add ${vendor} --key-stdin, then check again.`;
   const result = await liveKeyCheck(vendor, key, fix, target);
   if (result.outcome === "active") {
     input.write(maskEchoedSpan(`active  ${name}  ${credential}  (${vendor} accepted the key: GET ${result.url} ${result.status})`));

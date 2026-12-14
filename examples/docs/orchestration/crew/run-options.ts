@@ -2,7 +2,7 @@
 // loads the session's history; `traceParent` makes each run part of the caller's trace.
 import {
   InMemoryThreadStore, InMemoryTraceSink, agent, createOmega, defineCrew
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const trace = new InMemoryTraceSink();

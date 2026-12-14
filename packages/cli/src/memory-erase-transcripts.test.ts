@@ -20,7 +20,7 @@ const DANA_TEXT_2 = "SYNTH-dana-second-1160 my bike is synthetic too";
 const LEE_TEXT = "SYNTH-lee-transcript-1160 lee keeps this one";
 const QUIET = (): void => undefined;
 const AGENT: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" };
-const DOCS = "(docs: how-to/memory/erase-a-users-data.md)";
+const DOCS = "(docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)";
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 

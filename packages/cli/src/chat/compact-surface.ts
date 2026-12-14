@@ -329,6 +329,7 @@ function runAutoOptInAction(
   // became the default, byte for byte.
   const optOutReceipt = optIn.disabledForInvocation === true;
   const unreadable = !optOutReceipt && action === "status" && optIn.unreadable?.() === true;
+  const effectiveEnabled = optedIn && !optOutReceipt;
   if (json) {
     return `${JSON.stringify({
       autoCompact: {
@@ -336,6 +337,8 @@ function runAutoOptInAction(
         action,
         available: true,
         optedIn,
+        effective: effectiveEnabled,
+        ...(optOutReceipt ? { disabledForInvocation: true } : {}),
         ...(saved !== undefined ? { saved } : {}),
         ...(unreadable ? { unreadable: true } : {}),
         storePath: optIn.storePath
@@ -344,9 +347,11 @@ function runAutoOptInAction(
   }
   const inTui = optOutReceipt ? " in the TUI" : "";
   const line = action === "status"
-    ? optedIn
-      ? `auto-compact: on — 90% context pressure folds automatically${inTui} · /compact --auto off reverts (${optIn.storePath})`
-      : `auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
+    ? optedIn && optOutReceipt
+      ? `auto-compact: off for this session (--no-auto-compact overrides saved opt-in) · saved preference: on (${optIn.storePath})`
+      : optedIn
+        ? `auto-compact: on — 90% context pressure folds automatically${inTui} · /compact --auto off reverts (${optIn.storePath})`
+        : `auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
     : action === "on"
       ? saved === true
         ? `✓ auto-compact opt-in saved — 90% context pressure now folds automatically${inTui} · /compact --auto off reverts (${optIn.storePath})`

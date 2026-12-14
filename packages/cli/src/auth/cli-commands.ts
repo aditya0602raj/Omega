@@ -223,8 +223,8 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
 /**
  * `omega login --provider <future-agi|openai|anthropic|google|github-copilot|openrouter|custom>`
  * Supports:
- * - Standards-compliant OAuth 2.0 PKCE (`--oauth` / `--pkce`)
- * - Standards-compliant OAuth 2.0 Device Code (`--device`)
+ * - Standards-compliant OAuth 2.0 PKCE (`--oauth` / `--pkce`), except for API-key-only providers (`anthropic`)
+ * - Standards-compliant OAuth 2.0 Device Code (`--device`), except for API-key-only providers (`anthropic`)
  * - Official API-key / bearer-token connect (`--api-key <key>` or `--token <token>` or env fallback)
  */
 export async function multiProviderLoginCommand(args: readonly string[], io: MultiProviderCliIo): Promise<number> {
@@ -238,7 +238,7 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
     writeOut(
       io,
       [
-        `Usage: omega login${providerLabel} [--api-key <key> | --token <token> | --oauth | --device] [--json]`,
+        `Usage: omega login${providerLabel} [--api-key <key> | --token <token>${isApiKeyOnlyProvider(rawProvider) ? "" : " | --oauth | --device"}] [--json]`,
         "",
         "Connect a model provider credential without printing secrets.",
         `Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.`,
@@ -247,8 +247,8 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
         "  --provider <id>     Provider to authenticate",
         "  --api-key <key>     Store an API key directly (or set the provider's env var)",
         "  --token <token>     Store a bearer token",
-        "  --oauth, --pkce     Authenticate with OAuth 2.0 PKCE",
-        "  --device            Authenticate with OAuth 2.0 device flow",
+        ...(isApiKeyOnlyProvider(rawProvider) ? ["  (Anthropic takes an API key only: Omega does not sign in to Claude plans)"] : ["  --oauth, --pkce     Authenticate with OAuth 2.0 PKCE"]),
+        ...(isApiKeyOnlyProvider(rawProvider) ? [] : ["  --device            Authenticate with OAuth 2.0 device flow"]),
         "  --base-url <url>    Custom API/gateway base URL",
         "  --account <label>   Optional account label",
         "  --json              Emit machine-readable JSON output",
@@ -319,9 +319,11 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       env[profile.apiKeyEnvVar]?.trim() ??
       (provider === "future-agi" ? env["AGENTCC_API_KEY"]?.trim() : undefined);
     if (!rawSecret) {
-      const msg =
-        `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
-        `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`;
+      const msg = isApiKeyOnlyProvider(provider)
+        ? `No credential provided for ${profile.label}. Pass --api-key <key> or set ${profile.apiKeyEnvVar}. ` +
+          `${profile.label} takes an API key only: Omega does not sign in to Claude plans.`
+        : `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
+          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`;
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `${msg}\n`);
       return 1;
@@ -374,6 +376,16 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       else writeErr(io, `Connect failed: ${msg}\n`);
       return 1;
     }
+  }
+
+  // OAuth (PKCE or device code) is never offered for an API-key-only provider: refuse before any flow starts.
+  if (isApiKeyOnlyProvider(provider)) {
+    const msg =
+      `OAuth sign-in isn't available for ${provider}; use \`omega login --provider ${provider} --api-key <key>\` ` +
+      `or set ${profile.apiKeyEnvVar}. Omega does not sign in to Claude plans.`;
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+    else writeErr(io, `${msg}\n`);
+    return 2;
   }
 
   // 2. Standards-compliant OAuth 2.0 Device-Code flow (RFC 8628).
@@ -616,4 +628,9 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
 
   writeErr(io, `Unknown auth subcommand "${sub}".\n`);
   return 1;
+}
+
+/** Providers Omega connects with an API key only; `--oauth` / `--pkce` / `--device` are refused for them. */
+function isApiKeyOnlyProvider(raw: string | undefined): boolean {
+  return normalizeProviderId(raw) === "anthropic";
 }

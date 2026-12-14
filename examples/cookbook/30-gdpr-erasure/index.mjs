@@ -9,10 +9,10 @@
  * from the store's operation log, then re-reads the store to check. A plain `delete(id)` leaves the
  * content in that log on disk. Backups and exports you made earlier are outside erasure.
  *
- * Keyless by default: a scripted model plays the assistant. With OMEGA_LIVE_MODEL (or OMEGA_LIVE_VERTEX=1)
- * a real model answers instead, in at most six model calls: one chat before and one after the erasure,
- * each of which may spend a call on update_working_memory. The store is a JSON file in a temporary
- * directory, and the command-line step runs the repo's built CLI.
+ * Keyless by default: a scripted model plays the assistant. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) a real model answers instead, in at most six model calls:
+ * one chat before and one after the erasure, each of which may spend a call on update_working_memory.
+ * The store is a JSON file in a temporary directory, and the command-line step runs the repo's built CLI.
  *
  *     node examples/cookbook/30-gdpr-erasure/index.mjs
  */

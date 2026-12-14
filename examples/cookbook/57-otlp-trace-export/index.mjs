@@ -7,8 +7,8 @@
  * code at all, then points the SDK run at a collector that answers 500 to show the run is unaffected.
  *
  * Keyless by default: a scripted model plays the LLM and the CLI uses its echo model. With
- * OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the SDK agent runs on Gemini through Vertex AI, capped at
- * three model calls; the collector stays local.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the
+ * SDK agent runs on that model, capped at three model calls; the collector stays local.
  *
  *     node examples/cookbook/57-otlp-trace-export/index.mjs
  */
@@ -69,7 +69,7 @@ const SCRIPT = {
   ]
 };
 
-/** The scripted model (it reports token usage), or Gemini on Vertex AI with OMEGA_LIVE_VERTEX=1. */
+/** The scripted model (it reports token usage), or the model OMEGA_LIVE_MODEL names (or OMEGA_LIVE_VERTEX=1). */
 export const createModel = () => liveOrScripted({ scripted: SCRIPT, maxCalls: 3 });
 /** Always the scripted model: the outage demo uses it, so a live run makes at most three model calls. */
 export const createScriptedModel = () => scriptedModel(SCRIPT);

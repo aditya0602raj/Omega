@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -205,6 +205,107 @@ describe("agent mailbox", () => {
       })).toEqual([
         expect.objectContaining({ id: "delivery-file" })
       ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads and seamlessly upgrades a legacy agent-mailboxes.json snapshot without losing saved messages", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-mailbox-upgrade-"));
+    try {
+      const mainAgent = createAgentEndpoint({
+        id: "agent:main",
+        kind: "agent",
+        agentId: "main",
+        name: "Main Agent"
+      });
+      const worker = createAgentEndpoint({
+        id: "agent:worker",
+        kind: "subagent",
+        agentId: "worker",
+        name: "Worker Agent"
+      });
+      const storePath = path.join(dir, "agent-mailboxes.json");
+      const legacySession = createAgentMailboxSession({
+        id: "legacy-session-1",
+        objective: "Preserve pre-upgrade mailbox state",
+        participants: [
+          { endpoint: mainAgent, role: "main", required: true },
+          { endpoint: worker, role: "worker" }
+        ],
+        createdAt: "2026-05-01T10:00:00.000Z"
+      });
+      const legacyDelivery = createAgentMailboxDelivery({
+        id: "legacy-delivery-1",
+        sessionId: legacySession.id,
+        sequence: 1,
+        message: {
+          id: "legacy-msg-1",
+          from: mainAgent,
+          to: worker,
+          intent: "request",
+          content: "Must survive a store upgrade",
+          timestamp: "2026-05-01T10:01:00.000Z"
+        },
+        createdAt: "2026-05-01T10:01:00.000Z"
+      });
+
+      // Write pre-upgrade monolithic JSON snapshot directly
+      await writeFile(
+        storePath,
+        `${JSON.stringify({ sessions: [legacySession], deliveries: [legacyDelivery] }, null, 2)}\n`,
+        "utf8"
+      );
+
+      // New FileAgentMailboxStore must read all legacy records cleanly
+      const store = new FileAgentMailboxStore(storePath);
+      await expect(store.getSession(legacySession.id)).resolves.toMatchObject({
+        id: legacySession.id,
+        objective: "Preserve pre-upgrade mailbox state"
+      });
+      await expect(store.getDelivery(legacyDelivery.id)).resolves.toMatchObject({
+        id: legacyDelivery.id,
+        status: "queued",
+        message: expect.objectContaining({
+          id: "legacy-msg-1",
+          content: "Must survive a store upgrade"
+        })
+      });
+
+      // Mutate the legacy delivery and append a new delivery
+      await store.claimNextDelivery(
+        { sessionId: legacySession.id, toId: worker.id },
+        worker,
+        { now: "2026-05-01T10:02:00.000Z", leaseMs: 30_000 }
+      );
+      await store.acknowledgeDelivery(legacyDelivery.id, {
+        by: worker,
+        status: "handled",
+        summary: "Completed after upgrade",
+        at: "2026-05-01T10:02:05.000Z"
+      });
+      await store.appendDelivery({
+        id: "post-upgrade-delivery-2",
+        sessionId: legacySession.id,
+        message: {
+          id: "post-upgrade-msg-2",
+          from: mainAgent,
+          to: worker,
+          intent: "request",
+          content: "Post-upgrade work",
+          timestamp: "2026-05-01T10:03:00.000Z"
+        },
+        createdAt: "2026-05-01T10:03:00.000Z"
+      });
+
+      // A fresh store instance must see both the upgraded legacy record and the new record
+      const reloaded = new FileAgentMailboxStore(storePath);
+      const deliveries = await reloaded.listDeliveries({ sessionId: legacySession.id });
+      expect(deliveries.map((d) => [d.id, d.status, d.sequence])).toEqual([
+        ["legacy-delivery-1", "acknowledged", 1],
+        ["post-upgrade-delivery-2", "queued", 2]
+      ]);
+      expect(deliveries[0].message.content).toBe("Must survive a store upgrade");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
