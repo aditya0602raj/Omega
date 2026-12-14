@@ -12,7 +12,10 @@ git clone https://github.com/future-agi/omega.git
 cd omega
 pnpm install --frozen-lockfile
 pnpm build
+npm ci --ignore-scripts --prefix tools/api-extractor
 ```
+
+The last step installs API Extractor from its own lockfile. `pnpm install` does not install it, and `pnpm api:reports`, `pnpm check:api-reports` and `pnpm test:version-policy` need it.
 
 Then make your change and check it:
 
@@ -47,7 +50,7 @@ A memory record's tenancy ids must be the record's own: `restrictingOwnField` re
 
 Public exports, schemas, CLI behaviour, provider contracts and generated client contracts are compatibility surfaces. Avoid breaking existing consumers without a new versioned contract or a documented major-version path. Additive changes must be optional to older consumers where practical. Breaking changes need migration guidance, tests and an explicit compatibility decision.
 
-A change to the API of a published library (`@omega/core`, `@omega/memory`, `@omega/sdk`, `@omega/studio-protocol`, `@omega/studio-ui`) regenerates its API report (`pnpm api:reports`, which also rewrites the stability summary on the versioning page) and adds a changeset that bumps what the version policy asks for. [.changeset/README.md](.changeset/README.md) has the format, and [Versioning](docs/public-docs/help/versioning.md) the promise it keeps.
+Every package Omega ships has an API report: the CLI and every library under `ship` in `release/distribution.json`, which are the packages in `release/export-stability.json`, with one folder each under `api-reports/`. A change to the API of any of them regenerates its report (`pnpm api:reports`, which also rewrites the stability summary on the versioning page; it needs API Extractor, installed by the last setup step above) and adds a changeset that bumps what the version policy asks for. `pnpm check:api-reports` fails when a committed report is out of date. [.changeset/README.md](.changeset/README.md) has the format, and [Versioning](docs/public-docs/help/versioning.md) the promise it keeps.
 
 Do not publish private routes, credentials, tenancy rules, commercial behaviour or implementation-only types through a public contract. A public client may model a service protocol; it must not expose private operational logic.
 
