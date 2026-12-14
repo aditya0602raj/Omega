@@ -68,7 +68,7 @@ connected true, 4 tools: close_issue, comment_on_issue, get_issue, list_issues
 
 <details><summary>Source</summary>
 
-`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:136-205` and `packages/cli/src/mcp-command.ts:357-395`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:36-45`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1137-1232`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
+`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:137-206` and `packages/cli/src/mcp-command.ts:358-396`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:36-45`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1137-1232`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
 
 </details>
 
@@ -138,7 +138,7 @@ Chat names a server's tools `<server>_<tool>`. When one of those names is a name
 
 <details><summary>Source</summary>
 
-Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:762-772`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
+Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:763-773`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
 
 </details>
 
@@ -460,7 +460,7 @@ In chat:
 
 <details><summary>Source</summary>
 
-The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:638-642`, and the entry fields `packages/cli/src/chat/config.ts:13-54`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1051`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:626-659`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:911-917`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:605-634`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1350-1424`. The subcommands are in `omega mcp --help`.
+The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:639-643`, and the entry fields `packages/cli/src/chat/config.ts:13-54`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1051`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:626-659`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:911-917`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:605-634`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1350-1424`. The subcommands are in `omega mcp --help`.
 
 </details>
 

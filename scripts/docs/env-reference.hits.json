@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4930,
-    "variables": 583,
-    "documented": 514,
+    "filesScanned": 4941,
+    "variables": 586,
+    "documented": 517,
     "undocumented": 69,
-    "namedOnly": 262,
+    "namedOnly": 265,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 124,
     "readSites": 586,
-    "namedSites": 759
+    "namedSites": 763
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -537,7 +537,7 @@
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:396",
-        "packages/cli/src/mcp-command.ts:235",
+        "packages/cli/src/mcp-command.ts:236",
         "packages/cli/src/startup-fast-path.ts:42",
         "packages/cli/src/startup-fast-path.ts:402",
         "packages/cli/src/startup-fast-path.ts:418",
@@ -4119,6 +4119,7 @@
         "packages/cli/src/chat/config-surface.ts:182",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:240",
+        "packages/core/src/oss-telemetry/config.ts:79",
         "packages/core/src/sandbox-linux-mount-confinement.ts:335",
         "packages/core/src/sandbox-shell-confinement.ts:173",
         "packages/core/src/sandbox-shell-confinement.ts:215",
@@ -5247,6 +5248,30 @@
       "reads": [],
       "named": [
         "packages/cli/src/deploy-platform.ts:83"
+      ],
+      "literals": []
+    },
+    "OMEGA_POSTHOG_HOST": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:14"
+      ],
+      "literals": []
+    },
+    "OMEGA_POSTHOG_KEY": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:12"
       ],
       "literals": []
     },
@@ -6975,6 +7000,18 @@
       "reads": [],
       "named": [
         "packages/cli/src/team-command.ts:59"
+      ],
+      "literals": []
+    },
+    "OMEGA_TELEMETRY": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:8"
       ],
       "literals": []
     },

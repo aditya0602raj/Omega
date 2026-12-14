@@ -158,12 +158,16 @@ export function priceChatTurn(input: {
   if (billing === "gateway") {
     return gatewayTurnCost(input.usage);
   }
+  if (/^(?:ollama|lmstudio|echo)(?:$|:)/iu.test(input.route?.providerId ?? input.providerId)) {
+    return { unpricedReason: "local usage · unpriced" };
+  }
   const usd = estimateChatTurnCostUsd(input.providerId, input.usage, input.model, input.route?.providerId);
   return usd !== undefined ? { usd } : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
 }
 
 /** The session total `/cost`, `/status`, `/health`, `/usage`, `/recap` and `/handoff` read, on both surfaces. */
 export interface ChatSessionCost {
+  outcomes?: import("./turn-outcomes.js").TurnOutcomes;
   inputTokens: number;
   outputTokens: number;
   /** USD of the priced turns only. */

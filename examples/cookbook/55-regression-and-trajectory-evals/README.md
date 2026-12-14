@@ -20,7 +20,7 @@ A scripted model plays the LLM. The seeded defect, `skipPolicyCheck: true`, skip
 
 ## Run it
 
-Use the source-checkout path: Node.js 22.13 or later, the checkout's pinned pnpm, then `pnpm install --frozen-lockfile` and `pnpm build` at its root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run from that root, with the recipe, `refund.eval.json`, shared fixtures and built workspace packages present. A packed CLI alone does not supply this recipe; no packed-artifact install is assumed here.
+Use the source-checkout path: Node.js <!-- n: node-declared -->>=22.18.0<!-- /n -->, the checkout's pinned pnpm, then `pnpm install --frozen-lockfile` and `pnpm build` at its root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run from that root, with the recipe, `refund.eval.json`, shared fixtures and built workspace packages present. A packed CLI alone does not supply this recipe; no packed-artifact install is assumed here.
 
 For the scripted run, unset `OMEGA_LIVE_MODEL` and `OMEGA_LIVE_VERTEX`. Set `OMEGA_FI_TRACING=off` and unset `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to disable ambient remote tracing. The model and tools need no service; a model key being absent does not disable configured exporters.
 
@@ -56,7 +56,23 @@ The candidate's answer for order A-100 still says it was refunded, so an output 
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
 
-[Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) explains `OMEGA_LIVE_MODEL` and provider credentials. This optional branch is not run by CI.
+Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
+
+Not run by CI. `node examples/cookbook/run-all.mjs --live --only 55-regression-and-trajectory-evals` runs it the same way:
+
+<!-- verified-by: examples/cookbook/run-all.mjs -->
+```text
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
+OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
+```
+
+The output has three lines: `live (<your model>):`, one verdict line in the scripted run's format, and the model's answer. A model that looks the order up once and answers prints:
+
+```text
+live (openai:gpt-4o-mini):
+  PASS  status-question  tools=lookup_order
+  answer: <the model's reply about order C-300>
+```
 
 It evaluates only `status-question`, with `maxTurns: 1` and a three-call cap. It prints the verdict and answer, then exits zero on normal completion **regardless of the verdict**. It does not run either refund case, the seeded candidate or regression generation. Its judges check the path, not answer quality. Setup or runtime errors can still terminate the process; a zero exit does not establish a passing evaluation.
 <!-- /tabs -->

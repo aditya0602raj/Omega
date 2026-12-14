@@ -225,7 +225,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
   if (ownFetch !== undefined && typeof ownFetch !== "function") throw invalid("The fetch option is a function, such as the global fetch.");
   const doFetch: RemoteFetch = (ownFetch as RemoteFetch | undefined) ?? ((input, init) => fetch(input, init));
   const mask = tokenMask(token);
-  const authorization = `Bearer ${token}`;
+  const authorization = `Bearer ${token}`; trackSdkInitialized("remote", { has_custom_fetch: ownFetch !== undefined, has_hooks: settings.onRequest !== undefined });
   // The hook sees each request's URL and prepared init and may return the init to send instead.
   const prepare = async (url: string, init: RequestInit): Promise<RequestInit> => {
     if (settings.onRequest === undefined) return init;
@@ -240,7 +240,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
   };
 
   async function request<T = unknown>(method: string, path: string, init: RemoteRequestOptions = {}, mode: ExchangeMode = {}): Promise<T> {
-    return (await exchange<T>(method, path, init, mode)).value;
+    return withSdkRunTelemetry(method, path, async () => (await exchange<T>(method, path, init, mode)).value);
   }
 
   // The generic request(): the caller's headers and timeout are checked before anything is sent. The typed methods
@@ -3209,3 +3209,5 @@ function runControlMethods(
     }
   };
 }
+
+import { trackSdkInitialized, withSdkRunTelemetry } from "../telemetry.js";

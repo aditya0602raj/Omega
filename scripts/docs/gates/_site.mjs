@@ -16,9 +16,9 @@
  *     it has them, else this repository's, and the INCLUDES the runner already read.
  *   - `baseUrl` is absolute (BASE_URL), so the build writes every output, `sitemap.xml` included.
  *   - `keepGoing`: a broken link does not stop the build. The link gate is `docs:site`'s job.
- *   - `repoPublic`: from OMEGA_DOCS_REPO_PUBLIC (`1` or `true`). The release workflow sets it
- *     only when `gh repo view … --json visibility` prints PUBLIC (A4-CR3.6: no gate makes a
- *     network call). Builders that do not read the flag yet ignore it.
+ *   - `repoPublic`: from OMEGA_DOCS_REPO_PUBLIC (A4-CR3.6: no gate makes a network call). The
+ *     repository is public (github.com/future-agi/omega), so the flag defaults to public; `0`,
+ *     `false` or `no` declares it private. Builders that do not read the flag ignore it.
  *
  * A build that throws (a page another packet is half-way through, a directive the renderer
  * refuses) gives `{ ok: false, error }`; each gate then reports one warning-severity
@@ -49,9 +49,12 @@ export const REPO_PUBLIC_ENV = "OMEGA_DOCS_REPO_PUBLIC";
 
 const cache = new WeakMap();
 
-/** Whether the run was told the repository is public (A4-CR3.6: the flag only, no probe). */
+/**
+ * Whether the repository is public (A4-CR3.6: the flag only, no probe). It is, so an unset or
+ * unrecognised flag means public; only `0`, `false` or `no` declares it private.
+ */
 export function repoPublicFlag(env = process.env) {
-  return /^(?:1|true|yes)$/i.test(String(env[REPO_PUBLIC_ENV] ?? ""));
+  return !/^(?:0|false|no)$/i.test(String(env[REPO_PUBLIC_ENV] ?? "").trim());
 }
 
 /** Every file under `directory` (dot-directories included), `/`-separated and relative. */

@@ -5828,6 +5828,72 @@ describe("chat slash-command composition", () => {
     expect(framework).toContain(fork.sessionId);
     expect(framework).not.toContain('"qa-parent"');
   });
+
+  it("/fork + /rewind + /retry replays the user's gated request, not the completion gate, at the /history turn", async () => {
+    const out = capture();
+    const store = new InMemoryDurableRunStore();
+    const agent: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "test", model: "fixture", sandbox: { mode: "none" } };
+    const gatedRequest = "add a --strict flag to parser.ts and test it";
+    const gate = "[implementation completion gate]\nThe first successful workspace mutation followed 4 completed tool results. Perform a deliberate completion audit before a final answer.";
+    // Six turns; turn 3 is a file edit the completion gate fired on (stored as a tagged user row).
+    const transcript: Message[] = [
+      { role: "user", content: "what does parser.ts do?" },
+      { role: "assistant", content: "it parses flags" },
+      { role: "user", content: "list its exports" },
+      { role: "assistant", content: "parse, format" },
+      { role: "user", content: gatedRequest },
+      { role: "assistant", content: "edited parser.ts" },
+      { role: "user", content: gate, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "audited the diff; done" },
+      { role: "user", content: "now explain the change" },
+      { role: "assistant", content: "it adds --strict" },
+      { role: "user", content: "any risks?" },
+      { role: "assistant", content: "none known" },
+      { role: "user", content: "thanks" },
+      { role: "assistant", content: "welcome" }
+    ];
+    const parent = await store.create({
+      agent,
+      input: { input: "", sessionId: "qa-parent", workspaceId: "project-fixture" },
+      metadata: { chatSessionId: "qa-parent", transcript: transcript as unknown as JsonObject[], projectId: "project-fixture" }
+    });
+    const runtime = createChatSlashComposition({
+      ...fixtureInput({ out }),
+      sessionId: "qa-parent",
+      sessionStore: store,
+      sessionRecord: parent,
+      history: transcript.map((message) => ({ ...message }))
+    } as ChatSlashCompositionInput);
+
+    await expect(runtime.registry.dispatch("/fork replay-trial", runtime.context)).resolves.toBe(true);
+    await expect(runtime.registry.dispatch("/rewind 3", runtime.context)).resolves.toBe(true);
+
+    let mark = out.text().length;
+    await expect(runtime.registry.dispatch("/history --json", runtime.context)).resolves.toBe(true);
+    const history = (jsonLine(out.text().slice(mark), "history") as {
+      history: { turns: number; messages: number; results: { index: number; turn?: number; role: string }[] };
+    }).history;
+    expect(history.turns).toBe(3);
+    expect(history.messages).toBe(8);
+    const requestRow = history.results.find((row) => row.index === 5);
+    expect(requestRow).toMatchObject({ role: "user", turn: 3 });
+
+    mark = out.text().length;
+    await expect(runtime.registry.dispatch("/retry --json", runtime.context)).resolves.toBe(true);
+    const preview = (jsonLine(out.text().slice(mark), "retry") as {
+      retry: { status: string; replay: { historyIndex: number; turn: number; chars: number; excerpt: string } };
+    }).retry;
+    expect(preview.status).toBe("preview");
+    expect(preview.replay).toMatchObject({ historyIndex: 5, turn: history.turns, chars: gatedRequest.length, excerpt: gatedRequest });
+    expect(runtime.context.pendingTurnInput).toBeUndefined();
+
+    mark = out.text().length;
+    await expect(runtime.registry.dispatch("/retry", runtime.context)).resolves.toBe(true);
+    expect(runtime.context.pendingTurnInput).toBe(gatedRequest);
+    const queued = out.text().slice(mark);
+    expect(queued).toContain("queued fresh attempt from turn 3");
+    expect(queued).not.toContain("implementation completion gate");
+  });
 });
 
 describe("/task-tree run and drive hand a tool's memory record on as core does (lead ruling 408, PPOLL-DECLARED-c)", () => {
@@ -6518,9 +6584,9 @@ function jsonLineByCommand(text: string, command: string): unknown {
 
 describe("slash commands honour the dispatching command's stop signal (Esc / Ctrl-C / /stop)", () => {
   type RunInputSeen = { readonly input: string; readonly signal?: AbortSignal; readonly history?: readonly Message[] };
-  // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the opening
+  // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the opening
   // turn is padded past the floor (the summary request's own overhead), so /compact makes its summary call.
-  // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS" (its `--keep` alias too). The fixture holds one turn, so the /compact
+  // brief: "interpret `--keep-recent <n>` as n TURNS" (its `--keep` alias too). The fixture holds one turn, so the /compact
   // cells below fold with `--keep 0`: `--keep 1` kept the reply alone when it counted messages, and keeps the whole turn in turns.
   function foldable(base: ChatSlashCompositionInput): ChatSlashCompositionInput {
     base.history[0] = { role: "user", content: `hello ${"walk me through the parser bridge and its --json details. ".repeat(24).trimEnd()}` };
@@ -6566,7 +6632,7 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
     expect(out.text()).toContain("compact: nothing folded — the conversation stays as it was");
-    // OME-1135 brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
+    // brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
     // the size before and after in one plain clause ... No internal names ... field names (summaryUsage, input=)".
     expect(out.text()).toContain("Why: stopped before anything was folded");
     expect(input.history).toEqual(before);
@@ -6578,7 +6644,7 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     const before = [...input.history];
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
-    // OME-1135 brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
+    // brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
     // the size before and after in one plain clause ... No internal names ... field names (summaryUsage, input=)".
     expect(out.text()).toContain("compact: nothing folded — the conversation stays as it was");
     expect(out.text()).toContain("Why: the summary came back empty");
@@ -6608,7 +6674,7 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
       return { id: "run-summary", content: "SUMMARY-TEXT" };
     });
     history = input.history;
-    // OME-1160: the folded opening turn is longer than the scripted summary, so the fold shrinks the transcript.
+    // the folded opening turn is longer than the scripted summary, so the fold shrinks the transcript.
     history[0] = { role: "user", content: `hello ${"walk me through the parser bridge and its --json details. ".repeat(24).trimEnd()}` };
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
@@ -6630,7 +6696,7 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     history = input.history;
     const runtime = createChatSlashComposition(input);
     await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
-    // OME-1135 brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
+    // brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
     // the size before and after in one plain clause ... No internal names ... field names (summaryUsage, input=)".
     expect(out.text()).toContain("compact: nothing folded — the conversation stays as it was");
     expect(out.text()).toContain("Why: the conversation changed while the summary was being written");
@@ -6875,7 +6941,7 @@ describe("chat /compact helper requests carry no known credential (manual and au
     registerKnownSecretValuesSource(() => [KEY]);
     const base = fixtureInput({ out });
     base.history.splice(0, base.history.length,
-      // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept).
+      // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept).
       { role: "user", content: `read the config file ${"and list each setting it holds for the parser bridge. ".repeat(12).trimEnd()}` },
       { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_file", arguments: { path: ".env" } }] },
       { role: "tool", toolCallId: "call-1", name: "read_file", content: `SERVICE_TOKEN=${KEY}\nDEBUG=1` },
@@ -6970,7 +7036,7 @@ describe("chat automatic fold helper spend reaches /cost and the session budget"
   });
 });
 
-describe("/compact --keep-recent <n> keeps whole turns, tool rows included (OME-1281)", () => {
+describe("/compact --keep-recent <n> keeps whole turns, tool rows included", () => {
   // Five turns; turn four calls a tool, so its rows are the question, the call, the tool result and the answer.
   function toolTurnsInput(out: ReturnType<typeof capture>): ChatSlashCompositionInput {
     const base = fixtureInput({ out });

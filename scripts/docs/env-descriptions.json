@@ -720,8 +720,8 @@
       "description": "The same Serper key under an Omega-prefixed name. `SERPER_API_KEY` is read first."
     },
     "SERPAPI_API_KEY": {
-      "group": "Web search",
-      "description": "API key for SerpApi Google-results search. Set alone, it selects SerpApi when no search key earlier in the order is set."
+      "group": "Integrations",
+      "description": "Chat's SerpApi connector sends this SerpApi key as the bearer token to `https://mcp.serpapi.com/mcp` for search engine results (`packages/cli/src/chat/connector-recipes.generated.ts:1080`)."
     },
     "OMEGA_SERPAPI_API_KEY": {
       "group": "Web search",
@@ -1759,10 +1759,6 @@
       "group": "Integrations",
       "description": "Chat's Sanity connector sends this Sanity API token as the bearer token to `https://mcp.sanity.io` (`packages/cli/src/chat/connector-recipes.generated.ts:1038`)."
     },
-    "SERPAPI_API_KEY": {
-      "group": "Integrations",
-      "description": "Chat's SerpApi connector sends this SerpApi key as the bearer token to `https://mcp.serpapi.com/mcp` for search engine results (`packages/cli/src/chat/connector-recipes.generated.ts:1080`)."
-    },
     "SUPERHUMAN_DOCS_API_KEY": {
       "group": "Integrations",
       "description": "Chat's Superhuman Docs connector sends this personal access token as the bearer token to `https://docs.superhuman.com/apis/mcp`; select the MCP option when creating the token and supply it without the `Bearer` prefix (`packages/cli/src/chat/connector-recipes.generated.ts:1153`)."
@@ -2130,6 +2126,18 @@
     "OMEGA_STUDIO_DEV_SEED": {
       "group": "Stores and paths",
       "description": "Set to exactly `1` to let the dev-only `pnpm --filter @omega/studio dev:seed` command write made-up runs, with their events and feedback items, into the local Studio dev SQLite store that `--store` names. With any other value or with it unset, the command (which reads the built package, so run `pnpm build` first) prints a refusal that names `OMEGA_STUDIO_DEV_SEED=1` and its usage to stderr, exits 1 and writes nothing. With it set, the command still refuses when `OMEGA_STUDIO_RUN_STORE_URL` is set to a non-empty value or `--store` is a URL or `:memory:` (`packages/studio/src/dev/seed-runs.ts:54-65`, `packages/studio/src/dev/seed-runs.ts:180-196`, `packages/studio/scripts/dev-seed-runs.mjs:5-10`)."
+    },
+    "OMEGA_TELEMETRY": {
+      "group": "Tracing",
+      "description": "Set to `0`, `false`, `off`, or `no` to disable anonymous Open-Source product analytics and scrubbed crash reporting across Studio, Agent Server, SDKs, and editor integrations. Overrides `~/.omega/telemetry.json` and takes effect with zero outbound telemetry requests."
+    },
+    "OMEGA_POSTHOG_KEY": {
+      "group": "Tracing",
+      "description": "Optional PostHog project ingest key for Open-Source product analytics and scrubbed `$exception` crash reporting. When unset, telemetry stays a silent no-op and sends zero HTTP requests."
+    },
+    "OMEGA_POSTHOG_HOST": {
+      "group": "Tracing",
+      "description": "Optional PostHog ingest base URL overriding `https://us.i.posthog.com` for Open-Source telemetry (accepts HTTPS URLs, or HTTP for loopback endpoints in tests)."
     }
   },
   "notEnv": []

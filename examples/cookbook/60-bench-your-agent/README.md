@@ -49,6 +49,8 @@ agent-harness bench run smoke --model echo -> exit 0, smoke: 3/7 passed
 ```
 
 It exits 1 if your agent does not beat the best adversary. Each run's `run.json`, `attempts.jsonl`, `scorecard.json`, `failure-patterns.json`, `report.md` and task workspaces go to a temporary directory that is deleted when the process exits.
+
+Your terminal may also show two lines on stderr: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them whenever a program loads `node:sqlite`, on releases where that module is still experimental. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

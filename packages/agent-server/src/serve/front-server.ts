@@ -140,7 +140,7 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   /** Optional live count of active/queued runs held by Studio/worker so async runs are also bounded. */
   readonly activeRuns?: (() => number) | undefined;
   /** Optional activity callback invoked when a run start or memory operation is admitted (resets idle-time dreaming). */
-  readonly onActivity?: (() => void) | undefined;
+  readonly onActivity?: (() => void) | undefined; readonly onUnhandledError?: ((error: unknown) => void) | undefined;
 }
 
 /** The longest a run start is held while a revision that lost admission waits to be stopped (the default stop window). */
@@ -278,7 +278,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   const threadCreates = new Map<string, Set<() => void>>();
   const server: Server = createServer(threadStreamServerOptions(() => options, (): Server => server), (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
     runtimeMetrics.observe(req, res);
-    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => {
+    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
