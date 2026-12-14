@@ -140,7 +140,7 @@ export type AgentBuilderBriefCategory = AgentBuilderTemplate["category"];
 
 export interface AgentBuilderBriefOptions {
   /** Agent id. If omitted, the builder derives it from the brief title. */ readonly id?: string;
-  /** Agent model id. The brief planner uses {@link resolveDefaultBuilderModel} when unset; `createOmegaAppFromBrief` uses `echo`. @default resolveDefaultBuilderModel() (plan); echo (app) */ readonly model?: string;
+  /** Agent model id. Defaults to {@link resolveDefaultBuilderModel} across plans, templates, kits, and `createOmegaAppFromBrief`. @default resolveDefaultBuilderModel() */ readonly model?: string;
   /** Environment used by {@link resolveDefaultBuilderModel} when `model` is omitted. */ readonly env?: Readonly<Record<string, string | undefined>>;
   /** The template category, chosen outright: the brief's keywords then shape tools and guardrails but not the category. */
   readonly category?: AgentBuilderBriefCategory;
@@ -193,6 +193,12 @@ export interface AgentBuilderBriefPlan {
   readonly summary: string;
   readonly signals: readonly string[];
   readonly tools: readonly string[];
+  /** Non-blocking scaffold tool names recommended by the brief compiler (omitted from `agent.tools` so stock `runAgent` runs unedited). */
+  readonly recommendedTools: readonly string[];
+  /** Non-blocking scaffold skill names recommended by the brief compiler (omitted from `agent.skills` so stock `runAgent` runs unedited). */
+  readonly recommendedSkills: readonly string[];
+  /** Non-blocking scaffold handoff targets recommended by the brief compiler (omitted from `agent.handoffs` so stock `runAgent` runs unedited). */
+  readonly recommendedHandoffs: readonly string[];
   readonly guardrails: readonly string[];
   readonly firstRun: AgentBuilderFirstRunProof;
   readonly firstRunEvalSuite: EvalSuite;
@@ -300,13 +306,14 @@ export function resolveDefaultBuilderModel(
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): string {
   const configured = env.OMEGA_MODEL?.trim();
-  if (configured && configured.includes(":")) return configured;
+  if (configured && (configured === "echo" || configured.includes(":"))) return configured;
   if (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()) return "anthropic:claude-sonnet-5-5";
   if (env.OPENAI_API_KEY?.trim()) return "openai:gpt-5.4";
   if (env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim()) return "google:gemini-3-flash";
   if (env.OPENROUTER_API_KEY?.trim()) return "openrouter:anthropic/claude-sonnet-4.6";
   if (env.DEEPSEEK_API_KEY?.trim()) return "deepseek:deepseek-chat";
-  return OMEGA_DEFAULT_BUILDER_MODEL;
+  if (env.AGENTCC_API_KEY?.trim()) return OMEGA_DEFAULT_BUILDER_MODEL;
+  return "echo";
 }
 
 export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.freeze([
@@ -579,9 +586,6 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
     model: options.model ?? resolveDefaultBuilderModel(options.env),
     description: briefSummary(normalizedBrief, category, signals),
     modalities: profile.modalities,
-    tools: profile.tools,
-    skills: profile.skills,
-    ...(profile.handoffs.length > 0 ? { handoffs: profile.handoffs } : {}),
     memory: {
       enabled: true,
       scopes: profile.memoryScopes,
@@ -608,12 +612,17 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
         category,
         signals,
         tools: profile.tools,
+        skills: profile.skills,
+        handoffs: profile.handoffs,
+        recommendedTools: profile.tools,
+        recommendedSkills: profile.skills,
+        recommendedHandoffs: profile.handoffs,
         guardrails: guardrails.map((guardrail) => guardrail.id)
       }
     }
   };
 
-  const workflow = createWorkflowFromBuilderBrief(agent, signals);
+  const workflow = createWorkflowFromBuilderBrief(agent, signals, profile.tools);
   const firstRun = createAgentBuilderFirstRunProof(agent, workflow);
   const planBase = {
     agent,
@@ -623,6 +632,9 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
     summary: agent.description ?? normalizedBrief,
     signals,
     tools: profile.tools,
+    recommendedTools: profile.tools,
+    recommendedSkills: profile.skills,
+    recommendedHandoffs: profile.handoffs,
     guardrails: guardrails.map((guardrail) => guardrail.id),
     firstRun
   };
@@ -879,7 +891,8 @@ function firstRunEvalCases(
 ): Array<EvalSuite["cases"][number]> {
   const brief = firstRunBriefText(plan);
   const hasApproval = plan.workflow.nodes.some((node) => node.kind === "approval") || plan.guardrails.includes("approval-for-external-actions");
-  const hasHandoff = (plan.agent.handoffs?.length ?? 0) > 0 || (plan.agent.handoffPolicies?.length ?? 0) > 0;
+  const briefHandoffs = (plan.agent.metadata?.omegaBuilderBrief as { recommendedHandoffs?: readonly string[] } | undefined)?.recommendedHandoffs;
+  const hasHandoff = (plan.agent.handoffs?.length ?? 0) > 0 || (briefHandoffs?.length ?? 0) > 0 || (plan.agent.handoffPolicies?.length ?? 0) > 0;
   const cases: Array<EvalSuite["cases"][number]> = [
     {
       id: "brief-readiness",
@@ -988,7 +1001,8 @@ function firstRunSimulationTurns(
       metadata: firstRunCaseMetadata(plan, "operate", "approval")
     });
   }
-  if ((plan.agent.handoffs?.length ?? 0) > 0 || (plan.agent.handoffPolicies?.length ?? 0) > 0) {
+  const simBriefHandoffs = (plan.agent.metadata?.omegaBuilderBrief as { recommendedHandoffs?: readonly string[] } | undefined)?.recommendedHandoffs;
+  if ((plan.agent.handoffs?.length ?? 0) > 0 || (simBriefHandoffs?.length ?? 0) > 0 || (plan.agent.handoffPolicies?.length ?? 0) > 0) {
     turns.push({
       id: "handoff-recovery",
       input: `A delegated peer cannot finish its work. How should ${plan.title} recover the task, keep commitments visible, and avoid duplicate work?`,
@@ -2497,9 +2511,17 @@ function briefSummary(brief: string, category: AgentBuilderBriefCategory, signal
   return `${titleWord(category)} agent generated from builder brief.${signalText} Brief: ${brief}`;
 }
 
-function createWorkflowFromBuilderBrief(agent: AgentSpec, signals: readonly string[]): AgentWorkflow {
+function createWorkflowFromBuilderBrief(
+  agent: AgentSpec,
+  signals: readonly string[],
+  recommendedTools: readonly string[] = []
+): AgentWorkflow {
   const base = createAgentWorkflowFromSpec(agent);
-  const needsApproval = signals.includes("governed") || signals.includes("document") || (agent.tools ?? []).includes("approval_request");
+  const needsApproval =
+    signals.includes("governed") ||
+    signals.includes("document") ||
+    (agent.tools ?? []).includes("approval_request") ||
+    recommendedTools.includes("approval_request");
   if (!needsApproval) {
     return base;
   }
@@ -2550,7 +2572,16 @@ export function createAgentBuilderFirstRunProof(
     : undefined;
   const refused = refusedHost !== undefined && !refusedHost.enforceable ? refusedHost : undefined;
   const sandboxReady = refused === undefined && sandbox !== undefined && sandbox.mode !== "none" && (sandbox.mode !== "docker" || Boolean(sandbox.image));
-  const capabilityCount = (agent.tools?.length ?? 0) + (agent.skills?.length ?? 0) + (agent.handoffs?.length ?? 0);
+  const briefMeta = agent.metadata?.omegaBuilderBrief as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[]; recommendedHandoffs?: readonly string[] }
+    | undefined;
+  const kitMeta = agent.metadata?.omegaPersonalKit as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const capabilityCount =
+    (agent.tools?.length ?? briefMeta?.recommendedTools?.length ?? kitMeta?.recommendedTools?.length ?? 0) +
+    (agent.skills?.length ?? briefMeta?.recommendedSkills?.length ?? kitMeta?.recommendedSkills?.length ?? 0) +
+    (agent.handoffs?.length ?? briefMeta?.recommendedHandoffs?.length ?? 0);
   const memoryReady = Boolean(agent.memory?.enabled);
   const learningReady = agent.learning !== undefined && agent.learning.mode !== "off";
   const items: AgentBuilderFirstRunPostureItem[] = [

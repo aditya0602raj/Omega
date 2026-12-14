@@ -15,9 +15,9 @@ test("three recorded runs: two graded, one passed", async (t) => {
   assert.deepEqual(runs.map((run) => run.status), [0, 0, 0, 0, 0]);
   assert.equal(runs.map((run) => run.stdout).join(""), [
     "deployed support-bot (tenant acme) at v0",
-    "recorded success for support-bot@v0 (1 total)",
-    "recorded success for support-bot@v0 (2 total)",
-    "recorded failure for support-bot@v0 (3 total)",
+    "recorded success for support-bot@v0 (1 total); graded: passed (score 1)",
+    "recorded success for support-bot@v0 (2 total); graded: not passed (score 0.5 < 1; --outcome does not change the grade)",
+    "recorded failure for support-bot@v0 (3 total); ungraded (no --score; history counts only scored runs)",
     "support-bot (tenant acme) — current v0",
     "  v0  graded=2 passed=1 rate=0.500",
     ""

@@ -381,7 +381,7 @@ function serveTokenLine(token: ServeToken, which: string): string {
 
 /**
  * The next command to run and a check, as runnable as printed: the first entry the server can run (no load error, an
- * app to run it with: the server's own `executions` rule), a loopback URL (runs and doctor take plain HTTP only
+ * app to run it with: the server's own `executions` rule) with an input its inputSchema accepts, a loopback URL (runs and doctor take plain HTTP only
  * there; a server bound to every address answers on loopback), and the token file. None when the server holds only the
  * token's digest, or listens on another address only.
  */
@@ -392,10 +392,56 @@ function serveNextLines(handle: AgentServerHandle, token: ServeToken): string[] 
   const first = handle.project.entries.find((entry) => entry.loadError === undefined && entry.body?.fixture !== undefined);
   return [
     // With project authentication the run also needs a user credential: the suggested command names the option that sends it.
-    ...(first === undefined ? [] : [`Next: omega runs create --entry ${shellWord(first.id)} --input '"hello"' --server ${url} --token-file ${file}`
+    ...(first === undefined ? [] : [`Next: omega runs create --entry ${shellWord(first.id)} --input ${shellWord(JSON.stringify(serveNextInput(first.inputSchema)))} --server ${url} --token-file ${file}`
       + (handle.projectAuthentication === true ? " --project-auth-file <file with a user credential>" : "")]),
     `Check it: omega doctor --server ${url} --token-file ${file}`
   ];
+}
+
+/**
+ * The input the Next line sends: "hello" for an entry that declares no object input, else an object that fills each
+ * required property of the entry's inputSchema (its first example, default or enum value; "hello" for a string, its
+ * minimum or 1 for a number, false for a boolean), so a workflow that reads `input.message` gets a message (OME-2619).
+ * The schema is the project's JSON: own fields only. "hello" when a required property has none of these.
+ */
+export function serveNextInput(schema: unknown): unknown {
+  if (!isPlainRecord(schema) || ownValue(schema, "type") !== "object") return "hello";
+  const properties = ownValue(schema, "properties");
+  const required = ownValue(schema, "required");
+  const names = Array.isArray(required) ? required.filter((name): name is string => typeof name === "string") : [];
+  const input: Record<string, unknown> = {};
+  for (const name of names) {
+    const property = isPlainRecord(properties) ? ownValue(properties, name) : undefined;
+    const value = isPlainRecord(property) ? sampleValue(property) : undefined;
+    if (value === undefined) return "hello";
+    input[name] = value;
+  }
+  return input;
+}
+
+/** A value a property schema accepts: its first example, default or enum value, else one for its type. */
+function sampleValue(property: Record<string, unknown>): unknown {
+  const examples = ownValue(property, "examples");
+  if (Array.isArray(examples) && examples.length > 0 && examples[0] !== undefined) return examples[0];
+  if (Object.hasOwn(property, "default") && property.default !== undefined) return property.default;
+  const choices = ownValue(property, "enum");
+  if (Array.isArray(choices) && choices.length > 0 && choices[0] !== undefined) return choices[0];
+  const type = ownValue(property, "type");
+  if (type === "string") return "hello";
+  if (type === "number" || type === "integer") {
+    const minimum = ownValue(property, "minimum");
+    return typeof minimum === "number" && Number.isFinite(minimum) && (type === "number" || Number.isInteger(minimum)) ? Math.max(minimum, 1) : 1;
+  }
+  if (type === "boolean") return false;
+  return undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function ownValue(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 /** Whether the server was given the token itself (its own `token` field), not only its digest. */

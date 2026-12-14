@@ -2322,7 +2322,9 @@ type ModelProviderBillingSource = "managed" | "caller" | "unknown";
 // @public
 interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public (undocumented)
@@ -3873,6 +3875,7 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
+    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];

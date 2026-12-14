@@ -1302,7 +1302,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:60-113`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:186-320`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:382`.
+The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
 
 </details>
 
@@ -1415,14 +1415,15 @@ The [robots example above](#being-a-good-citizen-respectrobots-and-useragent) pr
 - `maxBytes`: a long page is cut after it has been read, so it bounds what is parsed, not what is downloaded.
 - `headers` are added to every request and can override the defaults.
 
-<!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L21 -->
+<!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L22 -->
 ```ts
 export async function main(site: string) {
   const fetchPage = httpCrawlFetch({
     userAgent: "acme-indexer/1.0", // (1)
     headers: { authorization: "Bearer <token>" }, // (2)
     maxBytes: 40, // (3)
-    timeoutMs: 100 // (4)
+    timeoutMs: 100, // (4)
+    allowPrivateNetwork: true
   });
   const echoed = await fetchPage(`${site}echo`);
   const long = await fetchPage(`${site}long`);
@@ -1444,7 +1445,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:438-481`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:481-545`.
 
 </details>
 

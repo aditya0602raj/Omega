@@ -160,7 +160,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10313-10314`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6123-6129`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:275-293`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10313-10314`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6131-6137`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:275-293`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -212,7 +212,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:219-221`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:227-238`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10971-10979`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:219-221`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:227-238`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10979-10987`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
 
 </details>
 
@@ -520,7 +520,7 @@ The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the k
 > **Limits.**
 > - `search` reads the whole prefix partition on each call, without paging. A result the server pages fails the search instead of returning part of it.
 > - Retrieval is exact only; there is no ANN mode.
-> - The built-in client runs at consistency `ONE`, with no TLS and no reconnection; pass your own `client` for more.
+> - The built-in client runs at consistency `ONE` with built-in certificate-verifying TLS (`cassandras://`, `cqls://`, `tls: true`, and mTLS `ca`/`cert`/`key`). It does not reconnect automatically on a dropped socket; pass your own `client` for custom consistency levels or pooling.
 > - A keyspace the store creates has a replication factor of 1.
 > - One writer per prefix: positions are assigned by the writing process, so two writers can give two records the same position and change how ties are ordered.
 > - `vectorSource` is accepted and ignored.

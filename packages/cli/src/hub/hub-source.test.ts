@@ -46,11 +46,15 @@ describe("hub sources", () => {
     }
   });
 
-  it("parses github:<owner>/<repo>@<ref> and says when the repository is not public", async () => {
+  it("parses github:<owner>/<repo>@<ref> and says when the repository or ref is missing", async () => {
     expect(parseGithubFrom("github:future-agi/omega@v1.0.0")).toEqual({ owner: "future-agi", repo: "omega", ref: "v1.0.0" });
     expect(parseGithubFrom("https://github.com/future-agi/omega")).toBeNull();
     const notFound = (async () => new Response("", { status: 404 })) as typeof fetch;
-    await expect(resolveSource("github:future-agi/omega@main", checkout, notFound)).rejects.toThrow(/omega is not public yet; use a checkout/);
+    await expect(resolveSource("github:future-agi/omega@main", checkout, notFound)).rejects.toThrow(/could not be downloaded \(HTTP 404\): the repository is not public, or it has no branch, tag or commit named main/);
+  });
+
+  it("asks for a github: source when there is no checkout to default to", async () => {
+    await expect(resolveSource(undefined, null)).rejects.toThrow(/there is no Omega checkout to read; name a source with --from github:future-agi\/omega@/);
   });
 
   it("resolves the checkout by default", async () => {

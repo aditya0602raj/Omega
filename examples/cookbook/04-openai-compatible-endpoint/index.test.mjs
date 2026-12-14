@@ -155,10 +155,10 @@ test("ollama: builds the native /api/chat provider, lmstudio: reaches LM Studio'
   assert.deepEqual(urls, ["https://models.example/v1/chat/completions"]);
 });
 
-test("a server error fails the run with the status and body; there is no built-in retry", async () => {
+test("a server error fails the run with the status and body when built-in retry is disabled", async () => {
   const server = await startFakeOpenAIServer({ turns: [{ status: 429, error: "rate limited, retry later" }] });
   try {
-    const model = endpointModel({ baseUrl: server.baseUrl, model: "llama3.2" });
+    const model = chatCompletionsModel({ id: "my-endpoint", baseUrl: server.baseUrl, model: "llama3.2", retry: false });
     await assert.rejects(runOrderAgent({ model }), /^Error: Model provider my-endpoint failed: 429 \{"error":\{"message":"rate limited, retry later"\}\}$/);
     assert.equal(server.requests.length, 1);
   } finally {

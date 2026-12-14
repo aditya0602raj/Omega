@@ -744,7 +744,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/society/types.ts:15-30`, `packages/core/src/harness-os/society/types.ts:135-148`, `packages/core/src/harness-os/society/scheduler.ts:91-97`, `packages/core/src/harness-os/society/scheduler.ts:683-697`.
+`packages/core/src/harness-os/society/types.ts:15-30`, `packages/core/src/harness-os/society/types.ts:135-148`, `packages/core/src/harness-os/society/scheduler.ts:92-98`, `packages/core/src/harness-os/society/scheduler.ts:684-698`.
 
 </details>
 

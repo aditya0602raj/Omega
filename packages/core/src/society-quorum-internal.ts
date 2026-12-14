@@ -1,0 +1,39 @@
+export interface SocietyDecisionQuorumObservationInput {
+  readonly voterIds: readonly string[];
+  readonly reportedParticipantCount?: number;
+  readonly allowedMemberIds?: readonly string[];
+  readonly traceParticipantCount?: number;
+}
+
+function distinctNonEmpty(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    if (value.length === 0 || seen.has(value)) continue;
+    seen.add(value);
+    out.push(value);
+  }
+  return out;
+}
+
+/**
+ * Shared quorum observation count for society session receipts and workflow.agent.society_quorum evals.
+ * Deduplicates voter IDs (restricted to allowed members when provided) and never trusts a self-reported
+ * participantCount above the distinct voters (when votes exist) or above distinct trace participants.
+ */
+export function resolveSocietyDecisionQuorumObserved(input: SocietyDecisionQuorumObservationInput): number {
+  const allowed = input.allowedMemberIds !== undefined && input.allowedMemberIds.length > 0
+    ? new Set(input.allowedMemberIds)
+    : undefined;
+  const distinctVoterIds = distinctNonEmpty(
+    input.voterIds.filter((id) => allowed === undefined || allowed.has(id))
+  );
+  if (input.voterIds.length > 0) {
+    return distinctVoterIds.length;
+  }
+  const reported = Math.max(0, input.reportedParticipantCount ?? 0);
+  if (input.traceParticipantCount !== undefined) {
+    return Math.min(reported, Math.max(0, input.traceParticipantCount));
+  }
+  return reported;
+}

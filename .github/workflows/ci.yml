@@ -153,6 +153,8 @@ jobs:
         run: pnpm test:python-client
       - name: Check the Python package removal boundary
         run: node --test scripts/python-sdk-removed.test.mjs
+      - name: Check the installer PATH-shadow warning
+        run: node --test scripts/install-path-shadow.test.mjs
 
       - name: Check the benchmark tooling (bench/tests, bench/sources/tests)
         env:

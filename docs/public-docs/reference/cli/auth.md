@@ -14,6 +14,11 @@ omega auth login --openai --reuse [--accept-subscription-terms]
 omega auth status [--json]
 omega auth logout [--<vendor> | <vendor>] [--yes]
 omega auth logout --claude-token [--yes]
+omega auth list [--json]
+omega auth providers [--json]
+omega auth switch <provider> [--json]
+omega auth remove <provider> [--json]
+omega auth refresh <provider> [--json]
 omega auth --help
 ```
 
@@ -37,7 +42,7 @@ Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual cod
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
 - `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option
 - `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option)
-- `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google / `ai.dev/connect`, browser PKCE + device-code flow; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
+- `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google: browser PKCE against `accounts.google.com` + device-code flow via `oauth2.googleapis.com/device/code`; pass your own Google OAuth client with `--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
 - `openrouter` — OpenRouter OAuth PKCE (`openrouter.ai/auth`) exchanging the code for a user-owned API key
 
 **Validation order (fail-closed):**
@@ -70,6 +75,18 @@ Removes a stored vendor credential from `~/.omega/connect.json` without affectin
 - `omega auth logout <vendor>` or `omega auth logout --<vendor>`: removes `<vendor>`'s stored API key or OAuth token. If nothing is stored for `<vendor>`, prints `No <vendor> credential stored; nothing removed.` and exits `0`.
 - `omega auth logout --claude-token [--yes]`: removes only a stored Anthropic OAuth token after asking for confirmation (`y`), or non-interactively with `--yes`. Never removes an Anthropic API key or any other vendor entry.
 
+### Multi-provider keyring (`list`, `providers`, `switch`, `remove`, `refresh`)
+
+These subcommands manage the multi-provider keyring in `~/.omega/auth.json` (mode `0600`), which holds credentials stored by [`omega login --provider <id>`](login.md#multi-provider-login-omega-login---provider-id). Provider IDs are `future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, and `custom`. Tokens are always shown masked.
+
+- `omega auth list [--json]` lists every provider with its state (`not connected`, or auth method, masked token, `auto-refresh` when a refresh token is stored, and `ACTIVE` for the default provider).
+- `omega auth providers [--json]` is an alias of `omega auth list`.
+- `omega auth switch <provider> [--json]` makes a connected provider the active default. Exits `1` if the provider is not connected.
+- `omega auth remove <provider> [--json]` deletes that provider's stored credential. Prints `Provider <id> was not connected.` and exits `0` when nothing is stored.
+- `omega auth refresh <provider> [--json]` forces an OAuth token refresh using the stored refresh token. Exits `1` with `Refresh failed: <reason>` on error.
+
+An invalid or missing `<provider>` for `switch`, `remove`, or `refresh` exits `1`.
+
 ## Flags
 
 | Flag | Subcommand(s) | Description |
@@ -86,6 +103,7 @@ Removes a stored vendor credential from `~/.omega/connect.json` without affectin
 | `--reuse` | `login` | Anthropic: check local `claude` binary route. OpenAI: import local Codex login read-only. |
 | `--yes` | `login`, `logout` | Confirm replacement/removal prompts non-interactively. Does **not** bypass vendor subscription terms (use `--accept-subscription-terms`). |
 | `--json` | `status` | Output structured JSON status without secrets. |
+| `--json` | `list`, `providers`, `switch`, `remove`, `refresh` | Output structured JSON without secrets. |
 | `--claude-token` | `logout` | Remove only a stored Anthropic OAuth token (never an API key). |
 | `-h`, `--help` | all | Print help and exit `0`. |
 
@@ -110,6 +128,12 @@ omega auth login --openai --oauth --device --accept-subscription-terms
 
 # Unsupported OAuth vendor (exits 2, no ChatGPT notice)
 omega auth login --groq --oauth
+
+# Multi-provider keyring (~/.omega/auth.json)
+omega auth list
+omega auth switch openrouter
+omega auth refresh github-copilot --json
+omega auth remove google
 
 # Remove a stored credential
 omega auth logout openai

@@ -44,8 +44,9 @@ from omega_client import (
 class _FakeOmegaSandboxServer:
     """In-process loopback HTTP server faithful to Omega EE `/workspace/sandboxes*` routes."""
 
-    def __init__(self, *, support_watch_sse: bool = True) -> None:
+    def __init__(self, *, support_watch_sse: bool = True, serve_volumes: bool = True) -> None:
         self.support_watch_sse = support_watch_sse
+        self.serve_volumes = serve_volumes
         self.lock = threading.Lock()
         self.requests: list[dict] = []
         self.sandboxes: dict[str, dict] = {}
@@ -114,6 +115,14 @@ class _FakeOmegaSandboxServer:
                 tail = parts[2:]
                 # Volumes endpoints
                 if tail and tail[0] == "volumes":
+                    if not outer.serve_volumes:
+                        # What the released gateway answers: the route is not in
+                        # the delegated manifest, phrased as a credential refusal.
+                        self._send_json(403, {"error": {
+                            "code": "route_not_in_manifest",
+                            "message": "The presented credential may not perform this operation.",
+                        }})
+                        return
                     if len(tail) == 1 and method == "GET":
                         with outer.lock:
                             vols = list(outer.volumes.values())
@@ -737,6 +746,72 @@ class TestSandboxSyncAndAsync(unittest.TestCase):
                 sbx.files.read("../../etc/passwd")
             with self.assertRaises(SandboxError):
                 sbx.files.write("../escape.txt", "bad")
+
+
+class TestSharedVolumesUnavailable(unittest.TestCase):
+    """OME-2245: deployments without a volume backend get a clear, typed error."""
+
+    def setUp(self) -> None:
+        self.srv = _FakeOmegaSandboxServer(serve_volumes=False)
+        self.auth = {
+            "base_url": self.srv.url,
+            "token": "test-token",
+            "workspace_id": "ws_test",
+            "org_id": "org_test",
+        }
+
+    def tearDown(self) -> None:
+        self.srv.close()
+
+    def _assert_unavailable(self, ctx) -> None:
+        err = ctx.exception
+        self.assertEqual(err.code, "volumes_unavailable")
+        self.assertEqual(err.status, 403)
+        self.assertIn("not available on this deployment", str(err))
+        self.assertNotIn("credential", str(err))
+        self.assertEqual(err.detail.get("upstream_code"), "route_not_in_manifest")
+
+    def test_sync_volume_methods_raise_volumes_unavailable(self) -> None:
+        calls = [
+            lambda: Sandbox.volume_create("v", 1048576, **self.auth),
+            lambda: Sandbox.volume_list(**self.auth),
+            lambda: Sandbox.volume_get("vol_1", **self.auth),
+            lambda: Sandbox.volume_delete("vol_1", **self.auth),
+        ]
+        for call in calls:
+            with self.assertRaises(SandboxError) as ctx:
+                call()
+            self._assert_unavailable(ctx)
+
+    def test_async_volume_methods_raise_volumes_unavailable(self) -> None:
+        async def run() -> None:
+            with self.assertRaises(SandboxError) as ctx:
+                await AsyncSandbox.volume_list(**self.auth)
+            self._assert_unavailable(ctx)
+            with self.assertRaises(SandboxError) as ctx:
+                await AsyncSandbox.volume_create("v", 1048576, **self.auth)
+            self._assert_unavailable(ctx)
+
+        asyncio.run(run())
+
+    def test_real_volume_not_found_and_auth_errors_are_not_rewritten(self) -> None:
+        srv = _FakeOmegaSandboxServer(serve_volumes=True)
+        try:
+            auth = dict(self.auth, base_url=srv.url)
+            with self.assertRaises(SandboxError) as ctx:
+                Sandbox.volume_get("vol_missing", **auth)
+            self.assertEqual(ctx.exception.code, "not_found")
+            self.assertEqual(ctx.exception.status, 404)
+            with self.assertRaises(SandboxError) as ctx:
+                Sandbox.volume_list(**dict(auth, token="wrong-token"))
+            self.assertEqual(ctx.exception.code, "unauthenticated")
+        finally:
+            srv.close()
+
+    def test_non_volume_routes_keep_their_own_errors(self) -> None:
+        with self.assertRaises(SandboxError) as ctx:
+            Sandbox.connect("sbx_missing", **self.auth)
+        self.assertNotEqual(ctx.exception.code, "volumes_unavailable")
 
 
 class TestLiveOmegaEeIntegration(unittest.TestCase):

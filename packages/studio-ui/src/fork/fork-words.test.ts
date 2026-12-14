@@ -56,7 +56,7 @@ describe("the fork takeover's words", () => {
       droppedDecisions: [{ nodeId: "refund", bag: "workflowApprovals", key: "refund" }, { nodeId: null, bag: "workflowApprovals", key: "x" }],
       drift: { status: "warn", reason: "Code changed since this turn · 1 node", nodeIds: ["slow"], acknowledged: true }
     }));
-    expect(text(replay)).toContain("Next: refund, discount (unchanged)");
+    expect(text(replay)).toContain("Next steps are still refund, discount");
     expect(text(replay)).toContain("Asked again: refund (decided after this step)");
     expect(text(replay)).toContain("Can run after that: final");
     expect(replay.find((line) => line.id === "drift")).toMatchObject({ tone: "warn" });
@@ -75,7 +75,7 @@ describe("the fork takeover's words", () => {
       kind: "replay", editedNodeIds: [], inheritedNodeIds: ["input"], frontier: ["route"], wasFrontier: ["route"], nowUnreachable: [],
       willRun: ["route", "fast", "slow", "final"]
     })));
-    expect(lines.slice(0, 3)).toEqual(["Next: route (unchanged)", "Reused from this turn: input", "Can run after that: fast, slow, final"]);
+    expect(lines.slice(0, 3)).toEqual(["Next step is still route", "Reused from this turn: input", "Can run after that: fast, slow, final"]);
     expect(lines.filter((line) => /\bwill run\b/i.test(line))).toEqual([]);
     // Nothing after the frontier: no "can run" line, and the frontier's steps still make their calls again.
     expect(text(previewLines(plan({ willRun: ["slow"] })))).not.toContain("Can run after that: ");
