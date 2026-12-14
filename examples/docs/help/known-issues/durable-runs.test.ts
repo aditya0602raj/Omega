@@ -228,7 +228,7 @@ test("workaround: an epochId that names the tenant keeps replay, recovery and co
   assert.deepEqual((await journal.list({ taskId: digest.taskId, epochId: `${digest.epochId}/globex` })).map((entry) => entry.status), ["succeeded", "succeeded"]);
 });
 
-test("compensating one tenant's own epoch undoes only its writes; on a memory store tenants share, it also removes another tenant's later record", async () => {
+test("compensating one tenant's own epoch undoes only its writes; on a memory store tenants share, record-scoped rollback preserves another tenant's later record", async () => {
   const shared = {
     memory: new InMemoryMemoryStore(),
     journal: new InMemoryOmegaDurableTaskJournalStore(),
@@ -239,12 +239,12 @@ test("compensating one tenant's own epoch undoes only its writes; on a memory st
   await nightlyDigest(shared, "globex", { epochId: `${digest.epochId}/globex` }); // globex writes after acme's step
   assert.deepEqual(orgsOf(await shared.memory.list()), ["acme", "globex"]);
 
-  // acme's epoch is one tenancy, so the check passes. Its undo restores the whole store as it was before acme's step.
+  // acme's epoch uses record-scoped rollback, deleting only acme's written record and preserving globex's later record.
   const compensation = await compensateOmegaDurableTaskEpoch({ ...acmeEpoch, journal: shared.journal, at,
     compensate: createOmegaDurableTaskMemoryWriteCompensator({ memory: shared.memory, rollbackStore: shared.rollbackStore, actorAgentId: "lead" }) });
   assert.equal(compensation.compensated, 1);
-  assert.deepEqual(orgsOf(await shared.memory.list()), []);
-  // globex's own epoch still reads as succeeded: its record is gone without a word to globex.
+  assert.deepEqual(orgsOf(await shared.memory.list()), ["globex"]);
+  // globex's own epoch still reads as succeeded and its record remains intact.
   assert.deepEqual((await shared.journal.list({ taskId: digest.taskId, epochId: `${digest.epochId}/globex` })).map((entry) => entry.status), ["succeeded", "succeeded"]);
 
   // The known issue names this, with the workaround and its source.

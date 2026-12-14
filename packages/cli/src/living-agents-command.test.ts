@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,6 +25,43 @@ describe("living-agents-command — the moat's operator surface", () => {
     expect(out).toContain("v0");
     expect(out).toContain("graded=2");
     expect(out).toContain("rate=0.500");
+  });
+
+  it("OME-2612: record says how history grades the run, and history agrees", async () => {
+    const { io, lines } = harness();
+    await livingAgentsCommand(["deploy", "--agent", "triage", "--tenant", "t1", "--spec", "triage tickets"], io);
+    lines.length = 0;
+    await livingAgentsCommand(["record", "--agent", "triage", "--tenant", "t1", "--input", "hi", "--outcome", "success", "--score", "0.9"], io);
+    expect(lines.join("")).toBe(
+      "recorded success for triage@v0 (1 total); graded: not passed (score 0.9 < 1; --outcome does not change the grade)\n"
+    );
+    lines.length = 0;
+    await livingAgentsCommand(["record", "--agent", "triage", "--tenant", "t1", "--input", "hi", "--outcome", "success", "--score", "1"], io);
+    expect(lines.join("")).toBe("recorded success for triage@v0 (2 total); graded: passed (score 1)\n");
+    lines.length = 0;
+    await livingAgentsCommand(["record", "--agent", "triage", "--tenant", "t1", "--input", "hi", "--outcome", "failure"], io);
+    expect(lines.join("")).toBe("recorded failure for triage@v0 (3 total); ungraded (no --score; history counts only scored runs)\n");
+    lines.length = 0;
+    await livingAgentsCommand(["history", "--agent", "triage", "--tenant", "t1"], io);
+    expect(lines.join("")).toContain("v0  graded=2 passed=1 rate=0.500");
+  });
+
+  it("OME-2612: record keeps the prior versions rollback needs", async () => {
+    const { io } = harness();
+    await livingAgentsCommand(["deploy", "--agent", "bot", "--tenant", "t", "--spec", "v1 spec"], io);
+    const file = join(io.stateDir!, "t__bot.json");
+    const persisted = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...persisted, agent: { ...persisted.agent, activeVersion: "v1" }, priorVersions: [{ version: "v0", spec: "v0 spec" }] }));
+    await livingAgentsCommand(["record", "--agent", "bot", "--tenant", "t", "--input", "x", "--outcome", "success", "--score", "1"], io);
+    expect(JSON.parse(readFileSync(file, "utf8")).priorVersions).toEqual([{ version: "v0", spec: "v0 spec" }]);
+    expect(await livingAgentsCommand(["rollback", "--agent", "bot", "--tenant", "t"], io)).toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8")).agent.activeVersion).toBe("v0");
+  });
+
+  it("OME-2612: help says the improvement tick is SDK-only", async () => {
+    const { io, lines } = harness();
+    await livingAgentsCommand(["help"], io);
+    expect(lines.join("")).toContain("runs from the SDK");
   });
 
   it("TENANT ISOLATION: the same agentId in two tenants is independent", async () => {

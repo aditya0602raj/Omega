@@ -442,7 +442,7 @@ printf 'omega-cli-install-owner-v1\nid=%s\ninstall=%s\ncommand=%s\ntarget=%s\n' 
   "${INSTALL_ID}" "${INSTALL_DIR}" "${LINK}" "${TARGET}" > "${STAGE}/.omega-install-owner"
 printf 'omega-release-source-v1\nbase=%s\nchannel=%s\n' "${RECORDED_BASE_URL}" "${RECORDED_CHANNEL}" > "${STAGE}/.omega-release-source"
 
-# Warn (don't block) on a missing/old Node — the install succeeds, but `omega` needs Node 22.18+ to run.
+# Require Node 22.18+ before linking or reporting success; fail non-zero so scripted/CI installs never see a false success.
 if command -v node >/dev/null 2>&1; then
   NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
   NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]' 2>/dev/null || echo 0)"
@@ -451,10 +451,10 @@ if command -v node >/dev/null 2>&1; then
     _ver_err="$(node "${PACKAGE}/omega-launch.cjs" --version 2>&1 >/dev/null)" || \
       warn "the staged build did not pass its --version check on this Node${_ver_err:+: ${_ver_err}}"
   else
-    warn "Node ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ is required to RUN omega (found $(node -v 2>/dev/null || echo none)). Install it before running omega."
+    die "Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ is required to run omega (found $(node -v 2>/dev/null || echo unknown)). Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."
   fi
 else
-  warn "Node.js was not found. omega needs Node ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ to run (https://nodejs.org)."
+  die "Node.js was not found. omega requires Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ to run. Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."
 fi
 
 # Stage inside a non-predictable mktemp directory beside INSTALL_DIR so every rename is same-filesystem (atomic).

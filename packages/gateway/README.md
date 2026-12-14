@@ -2,7 +2,7 @@
 
 The messaging gateway library. It turns messages from a chat platform into turns of an Omega agent: platform adapters decode and verify each inbound message, the runner applies your allowlist, de-duplicates by message id and keeps one session per sender, and your "brain" (any function that runs a turn) produces the reply. The package holds no model and no agent.
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.
+Published on npm under Apache-2.0 as `@future-agi/omega-gateway` (`npm install @future-agi/omega-gateway`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 

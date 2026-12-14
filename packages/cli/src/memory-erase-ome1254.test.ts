@@ -237,7 +237,7 @@ import { ChatSessionStoreV2, chatSessionStoreV2Root } from "./chat/session-store
 
 const BISCUIT = "Your dog is Biscuit.";
 const SESSION_AGENT: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" };
-const ERASE_DOCS = "(docs: how-to/memory/erase-a-users-data.md)";
+const ERASE_DOCS = "(docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)";
 const KEYED_HINT = "1 receipt(s) read verified=false: another record outside this request holds the same text; erase it too, then re-check with omega memory delete <id> --erase";
 
 /** dana's 2 saved chat sessions and lee's 1 in acme, written as the chat writes them, with the journey's turns. */

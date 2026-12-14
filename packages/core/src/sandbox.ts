@@ -795,7 +795,7 @@ export class LocalSandbox implements Sandbox {
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: { ...(confined.env ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) },
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone.
-        ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command),
+        ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),

@@ -722,7 +722,7 @@ function toolSource(name: string): string {
 function agentsMd(agentSpec: AgentSpec, firstRun: AgentBuilderFirstRunProof): string {
   const tools = (agentSpec.tools ?? []).map((tool) => `- ${tool}`).join("\n") || "- No tools configured.";
   const skills = (agentSpec.skills ?? []).map((skill) => `- ${skill}`).join("\n") || "- No skills configured.";
-  const guardrails = (agentSpec.guardrails ?? []).map((guardrail) => `- ${guardrail.id}: ${guardrail.description}`).join("\n") || "- No guardrails configured.";
+  const guardrails = (agentSpec.guardrails ?? []).map((guardrail) => `- ${guardrail.id}: ${guardrail.description}${guardrail.builtin === undefined ? ` (Declared policy with no check attached: each run reports it \`unenforced\`${guardrail.severity === "block" ? " and refuses to start" : " and goes on"}. Attach a check by id with \`guardrailChecks\` or set \`builtin\` to enforce it${guardrail.id === "approval-for-external-actions" ? "; until then tool approval policies and workflow approval steps gate these actions" : ""}.)` : ""}`).join("\n") || "- No guardrails configured.";
   const firstRunItems = firstRun.items.map((item) => `- ${item.label}: ${item.status} - ${item.next}`).join("\n");
   const lifecycleItems = firstRun.lifecycle?.map((stage) => `- ${stage.label}: ${stage.status} - ${stage.objective}`).join("\n") ?? "- Lifecycle workplan not generated.";
   return `# ${agentSpec.name}

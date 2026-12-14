@@ -118,7 +118,7 @@ Without `memberId`, `assign` picks the member with the fewest open assignments a
 
 <details><summary>Source</summary>
 
-The least-loaded pick and its tie-break (`packages/core/src/harness-os/society/member-selection.ts:1-35`); `assign` with and without `memberId` (`packages/core/src/harness-os/society/scheduler.ts:548-614`); the rebalance loop and its stop rule (`packages/core/src/harness-os/society/scheduler.ts:715-742`); one handoff per move (`packages/core/src/harness-os/society/scheduler.ts:347-403`).
+The least-loaded pick and its tie-break (`packages/core/src/harness-os/society/member-selection.ts:1-35`); `assign` with and without `memberId` (`packages/core/src/harness-os/society/scheduler.ts:549-615`); the rebalance loop and its stop rule (`packages/core/src/harness-os/society/scheduler.ts:716-743`); one handoff per move (`packages/core/src/harness-os/society/scheduler.ts:348-404`).
 
 </details>
 
@@ -149,7 +149,7 @@ An assignment moves `assigned`, then optionally `accepted`, then `in_progress`, 
 
 <details><summary>Source</summary>
 
-The legal transitions (`packages/core/src/harness-os/society/assignments.ts:42-49`) and the check that throws (`packages/core/src/harness-os/society/scheduler.ts:231-240`); completion and the fulfilled commitment (`packages/core/src/harness-os/society/scheduler.ts:624-649`); breach detection (`packages/core/src/harness-os/society/scheduler.ts:683-713`).
+The legal transitions (`packages/core/src/harness-os/society/assignments.ts:42-49`) and the check that throws (`packages/core/src/harness-os/society/scheduler.ts:232-241`); completion and the fulfilled commitment (`packages/core/src/harness-os/society/scheduler.ts:625-650`); breach detection (`packages/core/src/harness-os/society/scheduler.ts:684-714`).
 
 </details>
 
@@ -185,7 +185,7 @@ In this recipe’s fresh `rootDir`, the scheduler writes `society/by-id/<key>.js
 
 <details><summary>Source</summary>
 
-The ledger and snapshot paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`); reattaching by role and continuing work ids (`packages/core/src/harness-os/sdk/define-society.ts:96-121`); descale's selection (`packages/core/src/harness-os/society/scheduler.ts:792-822`, `packages/core/src/harness-os/society/member-selection.ts:50-94`), the refusal (`packages/core/src/harness-os/society/scheduler.ts:425-434`) and the forced drop (`packages/core/src/harness-os/society/scheduler.ts:464-493`).
+The ledger and snapshot paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`); reattaching by role and continuing work ids (`packages/core/src/harness-os/sdk/define-society.ts:96-121`); descale's selection (`packages/core/src/harness-os/society/scheduler.ts:793-823`, `packages/core/src/harness-os/society/member-selection.ts:50-94`), the refusal (`packages/core/src/harness-os/society/scheduler.ts:426-435`) and the forced drop (`packages/core/src/harness-os/society/scheduler.ts:465-494`).
 
 </details>
 
@@ -212,7 +212,7 @@ The ledger and snapshot paths (`packages/core/src/harness-os/runtime/society-fil
 
 <details><summary>Source</summary>
 
-A handoff opens a commitment with no `dueBy` (`packages/core/src/harness-os/society/scheduler.ts:367-373`); `detectBreaches` skips a commitment without one (`packages/core/src/harness-os/society/scheduler.ts:693-696`); `societySummaries` without a `rootDir` (`packages/core/src/harness-os/runtime/create-harness-os.ts:657-662`).
+A handoff opens a commitment with no `dueBy` (`packages/core/src/harness-os/society/scheduler.ts:368-374`); `detectBreaches` skips a commitment without one (`packages/core/src/harness-os/society/scheduler.ts:694-697`); `societySummaries` without a `rootDir` (`packages/core/src/harness-os/runtime/create-harness-os.ts:657-662`).
 
 </details>
 

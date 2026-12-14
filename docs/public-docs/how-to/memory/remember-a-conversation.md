@@ -165,7 +165,7 @@ export async function clearConversation(store: MemoryStore, sessionId: string) {
 
 <details><summary>Source</summary>
 
-A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:213-216`, `packages/core/src/contexts.ts:320-321`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4051-4055`, `packages/memory/src/stores/memory.ts:4398-4404`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:4892-4903`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:13051-13061`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2362`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2964-2970`).
+A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:213-216`, `packages/core/src/contexts.ts:320-321`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4059-4063`, `packages/memory/src/stores/memory.ts:4406-4412`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:4900-4911`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:13059-13069`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2362`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2964-2970`).
 
 </details>
 
@@ -181,7 +181,7 @@ A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`)
 
 <details><summary>Source</summary>
 
-A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:13004-13015`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:13051-13061`).
+A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:13012-13023`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:13059-13069`).
 
 </details>
 

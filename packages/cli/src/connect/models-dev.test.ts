@@ -49,6 +49,19 @@ describe("foldModelsDevApi", () => {
   });
 });
 
+describe("foldModelsDevApi catalog size (OME-2198)", () => {
+  it("keeps a large vendor catalog whole instead of the alphabetical first 50 ids", () => {
+    const models: Record<string, { cost: { input: number; output: number } }> = {};
+    for (let i = 0; i < 400; i += 1) models[`aaa-vendor/model-${String(i).padStart(3, "0")}`] = { cost: { input: 1, output: 2 } };
+    models["openai/gpt-5.5"] = { cost: { input: 1, output: 2 } };
+    models["google/gemini-3-pro"] = { cost: { input: 1, output: 2 } };
+    const folded = foldModelsDevApi({ openrouter: { models } });
+    expect(folded.openrouter?.models).toHaveLength(402);
+    expect(folded.openrouter?.models).toContain("openai/gpt-5.5");
+    expect(folded.openrouter?.models).toContain("google/gemini-3-pro");
+  });
+});
+
 describe("bundled snapshot (offline-first tier 1)", () => {
   it("every mapped vendor has real bundled ids available synchronously", () => {
     for (const vendor of Object.keys(MODELS_DEV_VENDOR_MAP)) {

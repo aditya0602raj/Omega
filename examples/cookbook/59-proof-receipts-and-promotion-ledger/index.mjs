@@ -9,7 +9,7 @@
  * ledger on disk. The recipe then edits and truncates copies of that ledger to show which tampering
  * verification catches and which it cannot.
  *
- * No model is involved, so there is no live mode.
+ * No model is involved, so there is no live mode and OMEGA_LIVE_MODEL is ignored.
  *
  *     node examples/cookbook/59-proof-receipts-and-promotion-ledger/index.mjs
  */
