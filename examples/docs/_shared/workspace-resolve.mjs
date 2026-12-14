@@ -85,21 +85,37 @@ export function workspaceExports(repo = DEFAULT_REPO) {
   return map;
 }
 
-/**
- * The `paths` block `examples/docs/tsconfig.json` must hold: one entry per export of every unlinked
- * package, pointing at its `.d.ts` relative to the tsconfig's directory.
- */
-export function expectedTsconfigPaths(repo = DEFAULT_REPO, tsconfigDir = join(DEFAULT_REPO, "examples/docs")) {
-  const paths = {};
-  for (const [specifier, entry] of workspaceExports(repo)) {
-    if (entry.linked || entry.typesFile === undefined) continue;
-    paths[specifier] = [relative(tsconfigDir, entry.typesFile).split("\\").join("/")];
-  }
-  return paths;
-}
-
 const PUBLIC_CLI_SPECIFIER = "@future-agi/omega";
 const PUBLIC_PACKAGE_PREFIX = "@future-agi/omega-";
+
+function toPublicSpecifier(specifier) {
+  if (specifier === "@omega/cli") return PUBLIC_CLI_SPECIFIER;
+  if (specifier.startsWith("@omega/cli/")) return `${PUBLIC_CLI_SPECIFIER}${specifier.slice("@omega/cli".length)}`;
+  if (specifier.startsWith("@omega/")) return `${PUBLIC_PACKAGE_PREFIX}${specifier.slice("@omega/".length)}`;
+  return undefined;
+}
+
+/**
+ * The `paths` block `examples/docs/tsconfig.json` must hold: one entry per export of every unlinked
+ * `@omega/*` package plus every published `@future-agi/omega*` package name, pointing at its `.d.ts`
+ * relative to the tsconfig's directory.
+ */
+export function expectedTsconfigPaths(repo = DEFAULT_REPO, tsconfigDir = join(DEFAULT_REPO, "examples/docs")) {
+  const entries = [];
+  for (const [specifier, entry] of workspaceExports(repo)) {
+    if (entry.typesFile === undefined) continue;
+    const target = [relative(tsconfigDir, entry.typesFile).split("\\").join("/")];
+    if (!entry.linked) {
+      entries.push([specifier, target]);
+    }
+    const publicSpecifier = toPublicSpecifier(specifier);
+    if (publicSpecifier !== undefined) {
+      entries.push([publicSpecifier, target]);
+    }
+  }
+  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(entries);
+}
 
 function toWorkspaceSpecifier(specifier) {
   if (specifier.startsWith("@omega/")) return specifier;

@@ -206,7 +206,7 @@ test("a file of your own imports @omega/core by name inside the checkout, and by
 test("Installation's Node-in-your-home-folder steps put the unpacked node first on PATH, with no root", (t) => {
   const home = freshDir();
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const block = pageBlock("installation.md", "### If Node is older than 22.18");
+  const block = pageBlock("installation.md", "### If Node is missing or old");
   const file = /node-v[\d.]+-linux-x64\.tar\.xz/.exec(block)?.[0];
   assert.ok(file, "the block names the tarball");
   // A stand-in tarball with the layout nodejs.org ships (bin/node), so the steps run offline.

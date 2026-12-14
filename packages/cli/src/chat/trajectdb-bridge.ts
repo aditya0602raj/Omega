@@ -37,6 +37,12 @@ export const DEFAULT_TRAJECTDB_LOOPBACK_URL = "http://127.0.0.1:8090";
 export const TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS = 300;
 export const MAX_PRIOR_TRAJECTORIES_K = 3;
 export const MAX_PRIOR_TRAJECTORIES_CHARS = 1_500;
+export const TRAJECTDB_TURN_INGEST_TIMEOUT_MS = 15_000;
+export const TRAJECTDB_TURN_INGEST_MAX_RETRIES = 2;
+/** After a dropped chat-turn record, later turns skip the server for this long (still counted as dropped). */
+export const TRAJECTDB_TURN_INGEST_COOLDOWN_MS = 60_000;
+/** Once the cooldown ends, one fast attempt (no retries) checks the server before the full policy comes back. */
+export const TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS = 2_500;
 const MAX_LOCAL_JSONL_READ_BYTES = 8 * 1024 * 1024;
 const MAX_IN_MEMORY_TRAJECTORY_CACHE = 200;
 
@@ -115,11 +121,27 @@ export interface TrajectDbBridgeStatus {
   readonly workspaceTrajectories: number;
   readonly lastRecordedId?: string;
   readonly lastProbeError?: string;
+  /**
+   * Set when a per-user store (`--user`) hides trajectories that an older
+   * release wrote to the shared profile store without an owner. They cannot be
+   * shown under a user without exposing shared history, so the CLI says where
+   * they are and how to see them instead.
+   */
+  readonly legacyRecoveryNotice?: string;
+  /** Chat-turn records that could not be sent to the TrajectDB server in this process (kept only in the local JSONL store). */
+  readonly droppedRemoteRecords: number;
+  /** Redacted reason for the most recent dropped chat-turn record. */
+  readonly lastRemoteError?: string;
+}
+
+export interface TrajectDbIngestOptions {
+  readonly timeoutMs?: number;
+  readonly maxRetries?: number;
 }
 
 export interface TrajectDbRemoteTransport {
   health(url: string, timeoutMs: number): Promise<boolean>;
-  ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void>;
+  ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string, options?: TrajectDbIngestOptions): Promise<void>;
   searchHybrid(url: string, query: string, limit: number, apiKey?: string): Promise<readonly TrajectHybridSearchHit[]>;
 }
 
@@ -137,6 +159,8 @@ export interface CreateTrajectDbBridgeOptions {
   readonly persistConfig?: boolean;
   readonly probeTimeoutMs?: number;
   readonly transport?: TrajectDbRemoteTransport;
+  /** Clock for the post-drop cooldown (tests). */
+  readonly now?: () => number;
 }
 
 export interface TrajectDbBridge {
@@ -491,12 +515,15 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
         client.close();
       }
     },
-    async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void> {
+    async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string, options?: TrajectDbIngestOptions): Promise<void> {
+      // Same retry policy as the runtime trace sink (TrajectClient defaults: 15 s timeout, retries on
+      // timeouts, network errors and 429/502/503/504 with backoff). A 2.5 s single attempt dropped about
+      // half of the chat-turn records with 500 concurrent agents (OME-2462).
       const client = new TrajectClient({
         baseUrl: url,
         ...(apiKey !== undefined ? { apiKey } : {}),
-        timeoutMs: 2_500,
-        maxRetries: 0
+        timeoutMs: options?.timeoutMs ?? TRAJECTDB_TURN_INGEST_TIMEOUT_MS,
+        maxRetries: options?.maxRetries ?? TRAJECTDB_TURN_INGEST_MAX_RETRIES
       });
       try {
         const traceId = deriveTrajectTraceId(record.id);
@@ -610,6 +637,33 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       // Best-effort legacy migration; never block bridge creation.
     }
   }
+  // Under `--user`, rows written by v1.0.1 to the shared store have no owner, so the migration
+  // above cannot attribute them to this user. Tell the user where they are instead of hiding
+  // them silently. Never migrated or shown here: that would expose shared history to one user.
+  let legacyNoticeStatKey: string | undefined;
+  let legacyNotice: string | undefined;
+  const computeLegacyRecoveryNotice = (): string | undefined => {
+    if (scopedUserId === undefined || path.resolve(storePath) === path.resolve(legacyDefaultStorePath)) {
+      return undefined;
+    }
+    try {
+      const st = statSync(legacyDefaultStorePath);
+      const key = `${st.size}:${st.mtimeMs}`;
+      if (key === legacyNoticeStatKey) return legacyNotice;
+      const unowned = readLocalTrajectories(legacyDefaultStorePath)
+        .filter((rec) => ownField(rec, "userId") === undefined).length;
+      legacyNoticeStatKey = key;
+      legacyNotice = unowned > 0
+        ? `${unowned} older ${unowned === 1 ? "trajectory has" : "trajectories have"} no user and ${unowned === 1 ? "is" : "are"} hidden under --user. `
+          + `${unowned === 1 ? "It is" : "They are"} still in ${legacyDefaultStorePath}; run omega without --user to see ${unowned === 1 ? "it" : "them"}.`
+        : undefined;
+      return legacyNotice;
+    } catch {
+      legacyNoticeStatKey = undefined;
+      legacyNotice = undefined;
+      return undefined;
+    }
+  };
   let cachedStatKey: string | undefined;
   let cachedLocalRecords: ChatTrajectoryRecord[] = [];
   let cachedTotalCount = 0;
@@ -674,6 +728,12 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   let connected = false;
   let lastRecordedId: string | undefined;
   let lastProbeError: string | undefined;
+  let droppedRemoteRecords = 0;
+  let lastRemoteError: string | undefined;
+  const now = options.now ?? Date.now;
+  // Set after a dropped send: until then later turns do not wait on the server at all, and the first
+  // send after it is a single fast attempt. Cleared by any successful send or health probe.
+  let remoteRetryAt: number | undefined;
 
   const probeAndConnect = async (
     targetUrl?: string,
@@ -697,6 +757,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       activeUrl = normalized;
       connected = true;
       lastProbeError = undefined;
+      remoteRetryAt = undefined;
       let persisted = false;
       if ((opts?.persist ?? options.persistConfig) === true && targetUrl !== undefined) {
         persisted = persistUserChatTrajectDbConfig({ url: normalized }, env).saved;
@@ -721,6 +782,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     storePath,
     getStatus(): TrajectDbBridgeStatus {
       const all = loadScopedLocalTrajectories();
+      const legacyRecoveryNotice = computeLegacyRecoveryNotice();
       return {
         protocol: TRAJECTDB_BRIDGE_PROTOCOL,
         mode: connected && activeUrl !== undefined ? "connected" : "local-fallback",
@@ -734,7 +796,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         ...(lastRecordedId !== undefined
           ? { lastRecordedId }
           : all.length > 0 ? { lastRecordedId: all[all.length - 1]!.id } : {}),
-        ...(lastProbeError !== undefined ? { lastProbeError } : {})
+        ...(lastProbeError !== undefined ? { lastProbeError } : {}),
+        ...(legacyRecoveryNotice !== undefined ? { legacyRecoveryNotice } : {}),
+        droppedRemoteRecords,
+        ...(lastRemoteError !== undefined ? { lastRemoteError } : {})
       };
     },
     isRecallEnabled: () => recallEnabled,
@@ -767,12 +832,36 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       } catch {
         // Local persistence is best-effort and must never break a chat turn.
       }
-      if (connected && activeUrl !== undefined) {
+      // An explicitly configured server (option, env or config) is always tried: the 300 ms start-up
+      // probe can miss a busy server, and one failed send must not silently stop every later turn
+      // from reaching TrajectDB (OME-2462). Auto-detected loopback servers still need a healthy probe.
+      const sendUrl = activeUrl !== undefined && (connected || activeUrl === explicitUrl)
+        ? activeUrl
+        : undefined;
+      // recordTurn is awaited in the turn path, so after a drop later turns must not each pay the full
+      // retry budget again (about 45 s against a server that hangs): skip the server during a cooldown,
+      // then recheck it with one fast attempt; the full retry policy returns after a successful send.
+      if (sendUrl !== undefined && remoteRetryAt !== undefined && now() < remoteRetryAt) {
+        droppedRemoteRecords += 1;
+      } else if (sendUrl !== undefined) {
+        const recheck = remoteRetryAt !== undefined;
         try {
-          await transport.ingest(activeUrl, record, apiKey);
-        } catch {
-          // Remote server dropped; keep local JSONL store authoritative without disrupting chat.
+          await transport.ingest(
+            sendUrl,
+            record,
+            apiKey,
+            recheck ? { timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 } : undefined
+          );
+          connected = true;
+          lastProbeError = undefined;
+          remoteRetryAt = undefined;
+        } catch (err) {
+          // Keep the local JSONL store authoritative without disrupting chat, but count the loss.
           connected = false;
+          droppedRemoteRecords += 1;
+          remoteRetryAt = now() + TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+          const reason = err instanceof Error ? err.message : String(err);
+          lastRemoteError = `chat-turn record ${record.id} not sent to ${sendUrl}: ${redactSensitiveText(reason).slice(0, 160)}`;
         }
       }
       return record;
@@ -879,6 +968,7 @@ export interface TrajectDbSlashCommandInput {
 
 function formatStatusHuman(status: TrajectDbBridgeStatus): string {
   const statusUrl = ownField(status, "url");
+  const lastRemoteError = ownField(status, "lastRemoteError");
   const conn = status.connected && statusUrl !== undefined
     ? `connected (${statusUrl})`
     : `local-fallback${statusUrl !== undefined ? ` (server unreachable: ${statusUrl})` : ""}`;
@@ -889,6 +979,10 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
     `  trajectories     : ${status.totalTrajectories} total (${status.workspaceTrajectories} in this workspace)`,
     `  pre-turn recall  : ${status.recallEnabled ? "on" : "off"}  (toggle: /trajectdb recall on|off)`,
     ...(status.lastRecordedId !== undefined ? [`  latest trace     : ${status.lastRecordedId}  (inspect: /trajectdb inspect ${status.lastRecordedId})`] : []),
+    ...(status.legacyRecoveryNotice !== undefined ? [`  older history    : ${status.legacyRecoveryNotice}`] : []),
+    ...(status.droppedRemoteRecords > 0
+      ? [`  dropped records  : ${status.droppedRemoteRecords} chat turn(s) not sent to the server (kept in the local store)${lastRemoteError !== undefined ? `; last: ${lastRemoteError}` : ""}`]
+      : []),
     "  commands         : /trajectdb status | recent [n] | search <query> | inspect <id> | connect <url> | recall on|off",
     ""
   ].join("\n") + "\n";
@@ -1004,6 +1098,10 @@ export function createTrajectDbSlashCommand<Ctx>(
           })}\n`);
         } else {
           writeOut(input.io, formatRecentHuman(records));
+          const legacyRecoveryNotice = records.length === 0 ? input.bridge.getStatus().legacyRecoveryNotice : undefined;
+          if (legacyRecoveryNotice !== undefined) {
+            writeOut(input.io, `  ${legacyRecoveryNotice}\n\n`);
+          }
         }
         return;
       }
@@ -1061,6 +1159,7 @@ export function createTrajectDbSlashCommand<Ctx>(
         }
         const record = input.bridge.inspect(id);
         if (record === undefined) {
+          const legacyRecoveryNotice = input.bridge.getStatus().legacyRecoveryNotice;
           if (inlineJson) {
             writeOut(input.io, `${JSON.stringify({
               trajectdb: {
@@ -1068,11 +1167,16 @@ export function createTrajectDbSlashCommand<Ctx>(
                 action: "inspect",
                 ok: false,
                 id,
-                error: `Trajectory "${id}" not found.`
+                error: `Trajectory "${id}" not found.`,
+                ...(legacyRecoveryNotice !== undefined ? { legacyRecoveryNotice } : {})
               }
             })}\n`);
           } else {
-            writeOut(input.io, `Trajectory "${id}" not found. Use /trajectdb recent to list ids.\n`);
+            writeOut(
+              input.io,
+              `Trajectory "${id}" not found. Use /trajectdb recent to list ids.\n`
+                + (legacyRecoveryNotice !== undefined ? `${legacyRecoveryNotice}\n` : "")
+            );
           }
           return;
         }

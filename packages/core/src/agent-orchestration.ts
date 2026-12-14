@@ -375,6 +375,23 @@ export function createAgentOrchestrationPlan(input: CreateAgentOrchestrationPlan
   const quorumSize = input.quorumSize !== undefined ? Math.max(1, Math.floor(input.quorumSize)) : undefined;
   const learningLoop = normalizeLearningLoop(input.learningLoop);
   const workItems = input.workItems.map((workItem) => normalizeWorkItem(workItem, participantMap));
+  if (mergeStrategy === "quorum_gate" && quorumSize !== undefined) {
+    for (const workItem of workItems) {
+      const eligible = participants.filter(
+        (participant) =>
+          participant.endpoint.id !== workItem.owner.id
+          && (participant.role === "reviewer"
+            || participant.role === "critic"
+            || participant.role === "operator"
+            || participant.role === "integrator")
+      ).length;
+      if (quorumSize > eligible) {
+        throw new RangeError(
+          `quorumSize (${quorumSize}) exceeds eligible non-owner reviewers (${eligible}) for work item ${workItem.id}.`
+        );
+      }
+    }
+  }
   const expectedEvidenceRefs = uniqueStrings([
     ...(input.expectedEvidenceRefs ?? []),
     ...workItems.flatMap((workItem) => workItem.expectedEvidence)
@@ -1035,8 +1052,13 @@ function collectOrchestrationFacts(
       .map((participant) => participant.endpoint.id)
   );
   const workItemOwnerById = new Map(plan.workItems.map((workItem) => [workItem.id, workItem.owner.id]));
+  const operatorDecisionsByWorkId = new Map<string, Map<string, "approved" | "rejected">>();
+  const orderedEvents = trace.events
+    .map((event, index) => ({ event, index, ts: Date.parse(event.timestamp) }))
+    .sort((a, b) => (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts ? a.ts - b.ts : a.index - b.index))
+    .map((entry) => entry.event);
 
-  for (const event of trace.events) {
+  for (const event of orderedEvents) {
     addEvidenceRefs(facts.evidenceRefs, event.metadata);
     const workItemId = eventWorkItemId(event);
     if (event.contextLease !== undefined) {
@@ -1075,15 +1097,15 @@ function collectOrchestrationFacts(
           ? (event.message.content as JsonObject)
           : undefined;
       const decisionStatus = msgContentObj !== undefined ? ownField(msgContentObj, "status") : undefined;
+      const senderId = event.message.from.id;
+      const ownerId = workItemId !== undefined ? workItemOwnerById.get(workItemId) : undefined;
       const isRejected = decisionStatus === "rejected" || decisionStatus === "denied";
-      const isOperatorSender =
-        operatorParticipantIds.has(event.message.from.id) || event.message.from.kind === "human";
+      // Only declared plan operators/human participants (never an outsider spoofing kind:"human" and never the work item owner) satisfy operator_gate.
+      const isOperatorSender = operatorParticipantIds.has(senderId) && senderId !== ownerId;
       const isOperatorApprovalFlag =
         event.message.metadata?.operatorApproval === true || msgContentObj?.operatorApproval === true || msgPhase === "operator_approval";
 
       if (workItemId !== undefined && (msgPhase === "review" || msgPhase === "operator_approval")) {
-        const senderId = event.message.from.id;
-        const ownerId = workItemOwnerById.get(workItemId);
         if (!isRejected) {
           if (quorumEligibleParticipantIds.has(senderId)) {
             facts.reviewedWorkIds.add(workItemId);
@@ -1091,19 +1113,27 @@ function collectOrchestrationFacts(
               const voters = facts.reviewApprovalsByWorkId.get(workItemId) ?? new Set<string>();
               voters.add(senderId);
               facts.reviewApprovalsByWorkId.set(workItemId, voters);
+              facts.reviewRejectionsByWorkId.get(workItemId)?.delete(senderId);
             }
           } else if (plan.mergeStrategy !== "quorum_gate") {
             facts.reviewedWorkIds.add(workItemId);
           }
           if (isOperatorSender && (event.message.intent === "approval" || isOperatorApprovalFlag)) {
-            facts.operatorApprovedWorkIds.add(workItemId);
+            const opMap = operatorDecisionsByWorkId.get(workItemId) ?? new Map<string, "approved" | "rejected">();
+            opMap.set(senderId, "approved");
+            operatorDecisionsByWorkId.set(workItemId, opMap);
           }
         } else {
+          if (quorumEligibleParticipantIds.has(senderId) && senderId !== ownerId) {
+            facts.reviewApprovalsByWorkId.get(workItemId)?.delete(senderId);
+          }
           const rejectors = facts.reviewRejectionsByWorkId.get(workItemId) ?? new Set<string>();
           rejectors.add(senderId);
           facts.reviewRejectionsByWorkId.set(workItemId, rejectors);
           if (isOperatorSender) {
-            facts.operatorRejectedWorkIds.add(workItemId);
+            const opMap = operatorDecisionsByWorkId.get(workItemId) ?? new Map<string, "approved" | "rejected">();
+            opMap.set(senderId, "rejected");
+            operatorDecisionsByWorkId.set(workItemId, opMap);
           }
         }
       }
@@ -1137,6 +1167,16 @@ function collectOrchestrationFacts(
     }
   }
 
+  for (const [workId, decisions] of operatorDecisionsByWorkId) {
+    let hasApproval = false;
+    let hasRejection = false;
+    for (const verdict of decisions.values()) {
+      if (verdict === "approved") hasApproval = true;
+      else if (verdict === "rejected") hasRejection = true;
+    }
+    if (hasApproval && !hasRejection) facts.operatorApprovedWorkIds.add(workId);
+    if (hasRejection) facts.operatorRejectedWorkIds.add(workId);
+  }
   return facts;
 }
 

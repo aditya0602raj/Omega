@@ -13,7 +13,7 @@ import { e2eEngines, type EngineName } from "./harness.js";
 import { PHONE, polishBlock, sideways, WIDE, type Size } from "./s2-polish.js";
 import { mapSettled } from "./u3-map.js";
 
-const HINT = "To pause before a step, click the ring at the top right of its card.";
+const HINT = "Top-right ring of a card: pause before that step. Bottom-right ring: pause after it.";
 const statusOf = (page: Page) => page.locator('.bp-bar > [role="status"]').innerText().then((text) => text.replace(/\s+/g, " ").trim());
 
 async function showMap(page: Page, phone: boolean): Promise<void> {

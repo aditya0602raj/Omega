@@ -45,7 +45,7 @@ describe("omega memory erase --blocks (OME-1160)", () => {
     expect(lines[0]).toBe("erase: 1 record and 1 block match (workspace dana) in memory.json");
     expect(lines).toContainEqual(expect.stringMatching(new RegExp(`^  block ${dana.split("-")[0]} erased \\(workspace/goal\\) · audit redacted=\\d+ · verified ✓$`, "u")));
     expect(lines.at(-2)).toBe(`1 erased, 1 verified · 1 block erased, 1 verified · 2 receipts in ${receipts}/`);
-    expect(lines.at(-1)).toBe("not erased here: chat transcripts (docs: how-to/memory/erase-a-users-data.md)");
+    expect(lines.at(-1)).toBe("not erased here: chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)");
     expect(result.stdout).not.toContain(GOAL);
     const remaining = (await new FileMemoryStore(file).listBlocks()).map((block) => block.id).sort();
     expect(remaining).toEqual([ravi, owned].sort());
@@ -69,7 +69,7 @@ describe("omega memory erase --blocks (OME-1160)", () => {
     const { file, receipts } = await seed();
     const result = await run(["erase", "--workspace-id", "dana", "--store", file, "--receipt-dir", receipts]);
     expect(result.code).toBe(0);
-    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)");
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)");
     expect(await new FileMemoryStore(file).listBlocks()).toHaveLength(3);
   });
 

@@ -11,8 +11,8 @@
  * `omega workflow run router.workflow.json --spec agents/<id>.agent.json ... --input-json '<ticket>'`.
  * router.workflow.json is this file's graph written out as JSON (the test checks they match).
  *
- * Keyless by default. With OMEGA_LIVE_VERTEX=1 it routes two tickets on Gemini through Vertex AI:
- * two model calls.
+ * Keyless by default. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
+ * for Gemini on Vertex AI) it routes two tickets on that model: two model calls.
  *
  *     node examples/cookbook/36-support-ticket-router/index.mjs
  */

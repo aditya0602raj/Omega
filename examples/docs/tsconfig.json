@@ -12,6 +12,468 @@
       "node"
     ],
     "paths": {
+      "@future-agi/omega": [
+        "../../packages/cli/dist/index.d.ts"
+      ],
+      "@future-agi/omega-agent-harness": [
+        "../../packages/agent-harness/dist/index.d.ts"
+      ],
+      "@future-agi/omega-agent-harness/agent": [
+        "../../packages/agent-harness/dist/agent/index.d.ts"
+      ],
+      "@future-agi/omega-agent-harness/agents": [
+        "../../packages/agent-harness/dist/agents/index.d.ts"
+      ],
+      "@future-agi/omega-agent-server": [
+        "../../packages/agent-server/dist/index.d.ts"
+      ],
+      "@future-agi/omega-agent-server/deploy-client": [
+        "../../packages/agent-server/dist/deploy/client.d.ts"
+      ],
+      "@future-agi/omega-bench": [
+        "../../packages/bench/dist/index.d.ts"
+      ],
+      "@future-agi/omega-browser-tools-provider": [
+        "../../packages/browser-tools-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-code-worker-adapter": [
+        "../../packages/code-worker-adapter/dist/index.d.ts"
+      ],
+      "@future-agi/omega-code-worker-adapter/cli": [
+        "../../packages/code-worker-adapter/dist/cli.d.ts"
+      ],
+      "@future-agi/omega-computer-use-provider": [
+        "../../packages/computer-use-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-core": [
+        "../../packages/core/dist/index.d.ts"
+      ],
+      "@future-agi/omega-core/a2a-client": [
+        "../../packages/core/dist/a2a-client.d.ts"
+      ],
+      "@future-agi/omega-core/agent-communication": [
+        "../../packages/core/dist/agent-communication.d.ts"
+      ],
+      "@future-agi/omega-core/agent-contract": [
+        "../../packages/core/dist/agent-contract.d.ts"
+      ],
+      "@future-agi/omega-core/agent-mailbox": [
+        "../../packages/core/dist/agent-mailbox.d.ts"
+      ],
+      "@future-agi/omega-core/agent-orchestration": [
+        "../../packages/core/dist/agent-orchestration.d.ts"
+      ],
+      "@future-agi/omega-core/agent-society-session": [
+        "../../packages/core/dist/agent-society-session.d.ts"
+      ],
+      "@future-agi/omega-core/architecture-graph-proposal-queue": [
+        "../../packages/core/dist/architecture-graph-proposal-queue.d.ts"
+      ],
+      "@future-agi/omega-core/builder": [
+        "../../packages/core/dist/builder.d.ts"
+      ],
+      "@future-agi/omega-core/capability-packs": [
+        "../../packages/core/dist/capability-packs.d.ts"
+      ],
+      "@future-agi/omega-core/communication-trace-summary": [
+        "../../packages/core/dist/communication-trace-summary.d.ts"
+      ],
+      "@future-agi/omega-core/connector-catalog": [
+        "../../packages/core/dist/connector-catalog/index.d.ts"
+      ],
+      "@future-agi/omega-core/connectors": [
+        "../../packages/core/dist/connectors.d.ts"
+      ],
+      "@future-agi/omega-core/contexts": [
+        "../../packages/core/dist/contexts.d.ts"
+      ],
+      "@future-agi/omega-core/evolution": [
+        "../../packages/core/dist/evolution.d.ts"
+      ],
+      "@future-agi/omega-core/framework": [
+        "../../packages/core/dist/framework.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-agent-browser": [
+        "../../packages/core/dist/harness-os-agent-browser.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-agent-definition": [
+        "../../packages/core/dist/harness-os-agent-definition.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-artifact-fs": [
+        "../../packages/core/dist/harness-os-artifact-fs.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-contracts": [
+        "../../packages/core/dist/harness-os-contracts.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-deck": [
+        "../../packages/core/dist/harness-os-deck.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-deliverables": [
+        "../../packages/core/dist/harness-os-deliverables.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-forge": [
+        "../../packages/core/dist/harness-os-forge.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-managed-agents": [
+        "../../packages/core/dist/harness-os-managed-agents.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-managed-sandbox": [
+        "../../packages/core/dist/harness-os-managed-sandbox.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-eval": [
+        "../../packages/core/dist/harness-os-memory-eval.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-event-log": [
+        "../../packages/core/dist/harness-os-memory-event-log.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-graph": [
+        "../../packages/core/dist/harness-os-memory-graph.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-guards": [
+        "../../packages/core/dist/harness-os-memory-guards.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-mgmt": [
+        "../../packages/core/dist/harness-os-memory-mgmt.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-read": [
+        "../../packages/core/dist/harness-os-memory-read.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-service": [
+        "../../packages/core/dist/harness-os-memory-service.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-memory-strategy": [
+        "../../packages/core/dist/harness-os-memory-strategy.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-model-planner": [
+        "../../packages/core/dist/harness-os-model-planner.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-process-kernel": [
+        "../../packages/core/dist/harness-os-process-kernel.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-process-queue": [
+        "../../packages/core/dist/harness-os-process-queue.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-promotion-kernel": [
+        "../../packages/core/dist/harness-os-promotion-kernel.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-reality-harness": [
+        "../../packages/core/dist/harness-os-reality-harness.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-realtime-rooms": [
+        "../../packages/core/dist/harness-os-realtime-rooms.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-runtime": [
+        "../../packages/core/dist/harness-os-runtime.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-sandbox": [
+        "../../packages/core/dist/harness-os-sandbox.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-sandbox-conformance": [
+        "../../packages/core/dist/harness-os-sandbox-conformance.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-sandbox-docker": [
+        "../../packages/core/dist/harness-os-sandbox-docker.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-sandbox-secrets": [
+        "../../packages/core/dist/harness-os-sandbox-secrets.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-sdk": [
+        "../../packages/core/dist/harness-os-sdk.d.ts"
+      ],
+      "@future-agi/omega-core/harness-os-society-scheduler": [
+        "../../packages/core/dist/harness-os-society-scheduler.d.ts"
+      ],
+      "@future-agi/omega-core/learning": [
+        "../../packages/core/dist/learning.d.ts"
+      ],
+      "@future-agi/omega-core/live-proof-suite": [
+        "../../packages/core/dist/live-proof-suite.d.ts"
+      ],
+      "@future-agi/omega-core/native-runtime-session": [
+        "../../packages/core/dist/native-runtime-session.d.ts"
+      ],
+      "@future-agi/omega-core/online-eval-worker": [
+        "../../packages/core/dist/online-eval-worker.d.ts"
+      ],
+      "@future-agi/omega-core/online-evals": [
+        "../../packages/core/dist/online-evals.d.ts"
+      ],
+      "@future-agi/omega-core/oss-telemetry": [
+        "../../packages/core/dist/oss-telemetry.d.ts"
+      ],
+      "@future-agi/omega-core/permissions": [
+        "../../packages/core/dist/permissions.d.ts"
+      ],
+      "@future-agi/omega-core/personal-process": [
+        "../../packages/core/dist/personal-process.d.ts"
+      ],
+      "@future-agi/omega-core/personal-tools": [
+        "../../packages/core/dist/personal-tools.d.ts"
+      ],
+      "@future-agi/omega-core/portable-trace-replay": [
+        "../../packages/core/dist/portable-trace-replay.d.ts"
+      ],
+      "@future-agi/omega-core/prompts": [
+        "../../packages/core/dist/prompts.d.ts"
+      ],
+      "@future-agi/omega-core/proof-receipt-store": [
+        "../../packages/core/dist/proof-receipt-store.d.ts"
+      ],
+      "@future-agi/omega-core/proof-receipts": [
+        "../../packages/core/dist/proof-receipts.d.ts"
+      ],
+      "@future-agi/omega-core/prototype-readiness": [
+        "../../packages/core/dist/prototype-readiness.d.ts"
+      ],
+      "@future-agi/omega-core/realtime": [
+        "../../packages/core/dist/realtime.d.ts"
+      ],
+      "@future-agi/omega-core/realtime-replay": [
+        "../../packages/core/dist/realtime-replay.d.ts"
+      ],
+      "@future-agi/omega-core/realtime-turn-signals": [
+        "../../packages/core/dist/realtime-turn-signals.d.ts"
+      ],
+      "@future-agi/omega-core/releases": [
+        "../../packages/core/dist/releases.d.ts"
+      ],
+      "@future-agi/omega-core/run-output-files": [
+        "../../packages/core/dist/run-output-files.d.ts"
+      ],
+      "@future-agi/omega-core/runtime-adapters": [
+        "../../packages/core/dist/runtime-adapters.d.ts"
+      ],
+      "@future-agi/omega-core/runtime-session-communication-evals": [
+        "../../packages/core/dist/runtime-session-communication-evals.d.ts"
+      ],
+      "@future-agi/omega-core/schema": [
+        "../../packages/core/dist/schema.d.ts"
+      ],
+      "@future-agi/omega-core/schema-versioning": [
+        "../../packages/core/dist/schema-versioning.d.ts"
+      ],
+      "@future-agi/omega-core/sdk-bindings": [
+        "../../packages/core/dist/sdk-bindings.d.ts"
+      ],
+      "@future-agi/omega-core/sdk-codegen": [
+        "../../packages/core/dist/sdk-codegen.d.ts"
+      ],
+      "@future-agi/omega-core/subagents": [
+        "../../packages/core/dist/subagents.d.ts"
+      ],
+      "@future-agi/omega-core/testing": [
+        "../../packages/core/dist/testing.d.ts"
+      ],
+      "@future-agi/omega-core/transport-common": [
+        "../../packages/core/dist/transport-common.d.ts"
+      ],
+      "@future-agi/omega-core/workflow": [
+        "../../packages/core/dist/workflow.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-communication-policies": [
+        "../../packages/core/dist/workflow-communication-policies.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-dispatch-policy-receipt-store": [
+        "../../packages/core/dist/workflow-dispatch-policy-receipt-store.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-dispatch-policy-receipts": [
+        "../../packages/core/dist/workflow-dispatch-policy-receipts.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-evals": [
+        "../../packages/core/dist/workflow-evals.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-optimization": [
+        "../../packages/core/dist/workflow-optimization.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-runs": [
+        "../../packages/core/dist/workflow-runs.d.ts"
+      ],
+      "@future-agi/omega-core/workflow-validation": [
+        "../../packages/core/dist/workflow-validation.d.ts"
+      ],
+      "@future-agi/omega-gateway": [
+        "../../packages/gateway/dist/index.d.ts"
+      ],
+      "@future-agi/omega-hub": [
+        "../../packages/hub/index.d.ts"
+      ],
+      "@future-agi/omega-hub/schema/omega.hub.schema.json": [
+        "../../packages/hub/schema/omega.hub.schema.json"
+      ],
+      "@future-agi/omega-langchain-adapter": [
+        "../../packages/langchain-adapter/dist/index.d.ts"
+      ],
+      "@future-agi/omega-memory": [
+        "../../packages/memory/dist/index.d.ts"
+      ],
+      "@future-agi/omega-memory/backends": [
+        "../../packages/memory/dist/backends/index.d.ts"
+      ],
+      "@future-agi/omega-memory/barmem": [
+        "../../packages/memory/dist/barmem/index.d.ts"
+      ],
+      "@future-agi/omega-memory/conformance": [
+        "../../packages/memory/dist/memory-store-conformance.d.ts"
+      ],
+      "@future-agi/omega-memory/dreaming": [
+        "../../packages/memory/dist/dreaming/index.d.ts"
+      ],
+      "@future-agi/omega-memory/eval": [
+        "../../packages/memory/dist/eval/index.d.ts"
+      ],
+      "@future-agi/omega-memory/event-log": [
+        "../../packages/memory/dist/event-log/index.d.ts"
+      ],
+      "@future-agi/omega-memory/extract": [
+        "../../packages/memory/dist/extract/index.d.ts"
+      ],
+      "@future-agi/omega-memory/graph": [
+        "../../packages/memory/dist/graph/index.d.ts"
+      ],
+      "@future-agi/omega-memory/guards": [
+        "../../packages/memory/dist/guards/index.d.ts"
+      ],
+      "@future-agi/omega-memory/ingest": [
+        "../../packages/memory/dist/ingest/index.d.ts"
+      ],
+      "@future-agi/omega-memory/lexical": [
+        "../../packages/memory/dist/lexical/index.d.ts"
+      ],
+      "@future-agi/omega-memory/living": [
+        "../../packages/memory/dist/living-exports.d.ts"
+      ],
+      "@future-agi/omega-memory/machinery": [
+        "../../packages/memory/dist/machinery.d.ts"
+      ],
+      "@future-agi/omega-memory/mgmt": [
+        "../../packages/memory/dist/mgmt/index.d.ts"
+      ],
+      "@future-agi/omega-memory/multimodal": [
+        "../../packages/memory/dist/multimodal/index.d.ts"
+      ],
+      "@future-agi/omega-memory/ontology": [
+        "../../packages/memory/dist/ontology/index.d.ts"
+      ],
+      "@future-agi/omega-memory/quarantine": [
+        "../../packages/memory/dist/memory-quarantine.d.ts"
+      ],
+      "@future-agi/omega-memory/rank": [
+        "../../packages/memory/dist/rank/index.d.ts"
+      ],
+      "@future-agi/omega-memory/read": [
+        "../../packages/memory/dist/read/index.d.ts"
+      ],
+      "@future-agi/omega-memory/service": [
+        "../../packages/memory/dist/service/index.d.ts"
+      ],
+      "@future-agi/omega-memory/stores": [
+        "../../packages/memory/dist/stores/memory.d.ts"
+      ],
+      "@future-agi/omega-memory/strategy": [
+        "../../packages/memory/dist/strategy/index.d.ts"
+      ],
+      "@future-agi/omega-memory/temporal": [
+        "../../packages/memory/dist/temporal/index.d.ts"
+      ],
+      "@future-agi/omega-memory/types": [
+        "../../packages/memory/dist/types.d.ts"
+      ],
+      "@future-agi/omega-model-chat-provider": [
+        "../../packages/model-chat-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-model-provider-adapter": [
+        "../../packages/model-provider-adapter/dist/index.d.ts"
+      ],
+      "@future-agi/omega-model-provider-adapter/cli": [
+        "../../packages/model-provider-adapter/dist/cli.d.ts"
+      ],
+      "@future-agi/omega-model-response-provider": [
+        "../../packages/model-response-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-realtime-adapter": [
+        "../../packages/realtime-adapter/dist/index.d.ts"
+      ],
+      "@future-agi/omega-realtime-adapter/cli": [
+        "../../packages/realtime-adapter/dist/cli.d.ts"
+      ],
+      "@future-agi/omega-realtime-room-provider": [
+        "../../packages/realtime-room-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-realtime-telephony-provider": [
+        "../../packages/realtime-telephony-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-realtime-web-provider": [
+        "../../packages/realtime-web-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-robotics-adapter": [
+        "../../packages/robotics-adapter/dist/index.d.ts"
+      ],
+      "@future-agi/omega-robotics-adapter/cli": [
+        "../../packages/robotics-adapter/dist/cli.d.ts"
+      ],
+      "@future-agi/omega-robotics-ros2-provider": [
+        "../../packages/robotics-ros2-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-sandbox-hosted-provider": [
+        "../../packages/sandbox-hosted-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-sandbox-hosted-provider/testing": [
+        "../../packages/sandbox-hosted-provider/dist/testing.d.ts"
+      ],
+      "@future-agi/omega-sdk": [
+        "../../packages/sdk/dist/index.d.ts"
+      ],
+      "@future-agi/omega-sdk/langgraph": [
+        "../../packages/sdk/dist/langgraph/index.d.ts"
+      ],
+      "@future-agi/omega-sdk/react": [
+        "../../packages/sdk/dist/react/index.d.ts"
+      ],
+      "@future-agi/omega-studio": [
+        "../../packages/studio/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-omega-agents": [
+        "../../packages/studio-adapter-omega-agents/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio-adapter-omega-agents/browser": [
+        "../../packages/studio-adapter-omega-agents/dist/browser.d.ts"
+      ],
+      "@future-agi/omega-studio-protocol": [
+        "../../packages/studio-protocol/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio-protocol/client": [
+        "../../packages/studio-protocol/dist/client/index.d.ts"
+      ],
+      "@future-agi/omega-studio-protocol/testing": [
+        "../../packages/studio-protocol/dist/testing/index.d.ts"
+      ],
+      "@future-agi/omega-studio-protocol/zone": [
+        "../../packages/studio-protocol/dist/run-analytics-zone.d.ts"
+      ],
+      "@future-agi/omega-studio-ui": [
+        "../../packages/studio-ui/dist/index.d.ts"
+      ],
+      "@future-agi/omega-studio/testing": [
+        "../../packages/studio/dist/testing.d.ts"
+      ],
+      "@future-agi/omega-workflow-graph-provider": [
+        "../../packages/workflow-graph-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-workflow-local-provider": [
+        "../../packages/workflow-local-provider/dist/index.d.ts"
+      ],
+      "@future-agi/omega-workflow-runtime-adapter": [
+        "../../packages/workflow-runtime-adapter/dist/index.d.ts"
+      ],
+      "@future-agi/omega-workflow-runtime-adapter/cli": [
+        "../../packages/workflow-runtime-adapter/dist/cli.d.ts"
+      ],
+      "@future-agi/omega/code-worker-command": [
+        "../../packages/cli/dist/code-worker-command.d.ts"
+      ],
+      "@future-agi/omega/os-serve-provider": [
+        "../../packages/cli/dist/os-serve-provider.d.ts"
+      ],
       "@omega/agent-harness": [
         "../../packages/agent-harness/dist/index.d.ts"
       ],
@@ -96,9 +558,6 @@
       "@omega/studio": [
         "../../packages/studio/dist/index.d.ts"
       ],
-      "@omega/studio/testing": [
-        "../../packages/studio/dist/testing.d.ts"
-      ],
       "@omega/studio-adapter-omega-agents": [
         "../../packages/studio-adapter-omega-agents/dist/index.d.ts"
       ],
@@ -119,6 +578,9 @@
       ],
       "@omega/studio-ui": [
         "../../packages/studio-ui/dist/index.d.ts"
+      ],
+      "@omega/studio/testing": [
+        "../../packages/studio/dist/testing.d.ts"
       ],
       "@omega/workflow-runtime-adapter": [
         "../../packages/workflow-runtime-adapter/dist/index.d.ts"

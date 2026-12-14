@@ -42,7 +42,7 @@ export function main(harness: HarnessHandle) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/society/scheduler.ts:230-240`.
+`packages/core/src/harness-os/society/scheduler.ts:231-241`.
 
 </details>
 

@@ -1,7 +1,8 @@
 // The README's TypeScript notes: the docs preload is offline only, and a live checkout run uses
-// `node --import tsx` with no preload. The preload resolves the workspace names but also installs the
-// docs network guard, a test stand-in for model calls, so with it a run never reaches a provider. Without
-// it, the `@omega/core` imports of the README snippets still resolve in a built checkout.
+// `node --import tsx` with the resolver-only workspace preload. The docs preload resolves the package names
+// but also installs the docs network guard, a test stand-in for model calls, so with it a run never reaches
+// a provider. The resolver-only preload maps the README snippets' published `@future-agi/omega-core`
+// imports to the built workspace packages and installs no guard.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -12,8 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const STAND_IN_CODE = "OMEGA_MODEL_FETCH_TEST_STAND_IN";
 const PRELOAD = "./examples/docs/_shared/preload.ts";
+const RESOLVER_PRELOAD = "./examples/docs/_shared/workspace-preload.mjs";
 const SNIPPET = "examples/docs/orchestration/crew/crew.ts";
-const LIVE_COMMAND = `node --import tsx ${SNIPPET}`;
+const LIVE_COMMAND = `node --import tsx --import ${RESOLVER_PRELOAD} ${SNIPPET}`;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const readme = readFileSync(join(root, "README.md"), "utf8");
 
@@ -35,14 +37,14 @@ test("the README says the docs preload is offline only and shows the live comman
   assert.ok(note, "README has the offline-only preload note");
   assert.ok(note.includes(PRELOAD), note);
   assert.ok(note.includes("network guard") && note.includes(STAND_IN_CODE) && note.includes("NetworkBlockedError"), note);
-  // The live command runs the README's crew snippet with tsx alone: no preload on that line.
+  // The live command runs the README's crew snippet with tsx and the resolver-only preload: no docs preload on that line.
   const live = [...readme.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]!).find((code) => code.includes(LIVE_COMMAND));
   assert.ok(live, `README shows \`${LIVE_COMMAND}\``);
   assert.ok(!live.includes("preload.ts"), live);
-  assert.match(readme, /keep the `@omega\/\*` names for live runs in a checkout/);
-  // The snippet the live command names is the one the README includes, and it imports a workspace name.
+  assert.match(readme, /snippets below import the published `@future-agi\/omega-core` package/);
+  // The snippet the live command names is the one the README includes, and it imports the published name.
   assert.ok(readme.includes(`<!-- include: ${SNIPPET}#`));
-  assert.match(readFileSync(join(root, SNIPPET), "utf8"), /from "@omega\/core"/);
+  assert.match(readFileSync(join(root, SNIPPET), "utf8"), /from "@future-agi\/omega-core"/);
 });
 
 test("with the preload, the crew snippet uses the stand-in and its model call is blocked", async () => {
@@ -56,9 +58,9 @@ test("with the preload, the crew snippet uses the stand-in and its model call is
   assert.match(run.stderr, /NetworkBlockedError/);
 });
 
-test("without the preload, the crew snippet resolves @omega/core and uses no stand-in", async () => {
+test("with the resolver-only preload, the crew snippet resolves @future-agi/omega-core and uses no stand-in", async () => {
   // No key at all, so the run stops on the missing key before any model request.
-  const run = await runNode(["--import", "tsx", SNIPPET]);
+  const run = await runNode(["--import", "tsx", "--import", RESOLVER_PRELOAD, SNIPPET]);
   assert.notEqual(run.code, 0, run.stdout);
   assert.doesNotMatch(run.stderr, /ERR_MODULE_NOT_FOUND/);
   assert.doesNotMatch(run.stderr, new RegExp(STAND_IN_CODE));

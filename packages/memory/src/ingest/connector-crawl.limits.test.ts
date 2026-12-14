@@ -113,7 +113,7 @@ describe("httpCrawlFetch against a body that never ends", () => {
   });
 
   it("stops reading near maxBytes instead of downloading the whole body", async () => {
-    const response = await httpCrawlFetch({ maxBytes: 100_000, timeoutMs: 20_000 })(`${base}/endless`);
+    const response = await httpCrawlFetch({ maxBytes: 100_000, timeoutMs: 20_000, allowPrivateNetwork: true })(`${base}/endless`);
     expect(response.body).toHaveLength(100_000);
     await new Promise((r) => setTimeout(r, 100));
     expect(written).toBeLessThan(20 * 1024 * 1024);
@@ -123,7 +123,7 @@ describe("httpCrawlFetch against a body that never ends", () => {
     const stalled = createServer((_req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.write("<html>"); });
     await new Promise<void>((resolve) => stalled.listen(0, "127.0.0.1", resolve));
     const port = (stalled.address() as AddressInfo).port;
-    await expect(httpCrawlFetch({ timeoutMs: 300 })(`http://127.0.0.1:${port}/`)).rejects.toThrow();
+    await expect(httpCrawlFetch({ timeoutMs: 300, allowPrivateNetwork: true })(`http://127.0.0.1:${port}/`)).rejects.toThrow();
     stalled.closeAllConnections();
     await new Promise<void>((resolve) => stalled.close(() => resolve()));
   }, 10_000);

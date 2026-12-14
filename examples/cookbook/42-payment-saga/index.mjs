@@ -8,8 +8,8 @@
  * and re-drive the checkout. The re-drive replays the card charge from the journal instead of
  * charging again. A second order whose shipment is rejected gets refunded and released.
  *
- * Keyless by default: no model is needed for the saga itself, and a scripted model plays the
- * reviewer. With OMEGA_LIVE_VERTEX=1 the reviewer runs on Gemini through Vertex AI (one call).
+ * Keyless by default: no model is needed for the saga itself, and a scripted model plays the reviewer. With
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the reviewer runs on that model: one call.
  *
  *     node examples/cookbook/42-payment-saga/index.mjs
  */

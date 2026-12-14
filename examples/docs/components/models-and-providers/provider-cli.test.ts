@@ -54,7 +54,7 @@ test("add, list, check, capabilities, catalog, default and remove a provider acc
   assert.match(readFileSync(file, "utf8"), /"secret": "placeholder-docs-example-key"/);
 
   assert.equal(omega(home, ["provider", "remove", id]).out, `Removed ${id}.`);
-  assert.equal(omega(home, ["provider", "list"]).out, "No provider accounts configured. Add one: omega providers add <provider> --key-stdin");
+  assert.equal(omega(home, ["provider", "list"]).out, "No provider accounts configured. Add one: omega provider add <provider> --key-stdin");
 });
 
 test("check finds the key in the vendor's variable when no account is stored, and fails without one", (t) => {

@@ -171,11 +171,11 @@ lane-api: the restarted worker claimed the re-delivered copy
   last turns: 2 of 40 upload tests still fail; fixing the jitter in the backoff
   key event: drafted a backoff fix (carried_artifacts)
   delegations: acknowledged, acknowledged
-chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 2 ready, 2 blocked.
+chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 3 ready, 1 blocked.
   chaos-worker-kill-after-claim: ready (expected ready)
   chaos-recovery-reconciler-restart: ready (expected ready)
   chaos-mailbox-missing-original: blocked (expected blocked)
-  chaos-unsafe-replan-after-partial-recovery: blocked (expected blocked)
+  chaos-unsafe-replan-after-partial-recovery: ready (expected ready)
 ```
 
 The `api` worker last spoke nine minutes before the boot, past the five-minute limit, so it is restarted and its delegation re-delivered. The `docs` worker finished a minute before, so it resumes. The `ui` worker did not reply, so it waits for a person: nothing re-delivers its work, and the lead has to send it again.

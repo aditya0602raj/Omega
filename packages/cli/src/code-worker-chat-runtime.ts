@@ -54,7 +54,7 @@ import {
 } from "@omega/core";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { forgeCallsByName, reducedRunStopFor } from "./chat/reduced-run-stop.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import {
-  firstApprovalRequirement, reducedForgeApprovalRequirement, reducedNetworkApprovalRequirement, reducedTrustSessionNotice,
+  firstApprovalRequirement, RE_DECIDE_WITH_OMEGA_CHAT, reducedForgeApprovalRequirement, reducedNetworkApprovalRequirement, reducedTrustSessionNotice,
   unattendedReducedTrustDecision, type ForgeToolMembership
 } from "./chat/unattended-trust-gate.js";
 import {
@@ -705,7 +705,8 @@ async function runAlphaParityCodeWorkerChatRuntime(
     approveTool: async (request: ToolApprovalRequest, context?: unknown): Promise<ToolApprovalDecision> => {
       const withheld = unattendedReducedTrustDecision({
         request,
-        trustAllowsAutoApprovals: codeWorkerTrustGate()
+        trustAllowsAutoApprovals: codeWorkerTrustGate(),
+        hint: RE_DECIDE_WITH_OMEGA_CHAT
       });
       const reducedStop = codeWorkerReducedRunStop(request, withheld, input);
       if (reducedStop !== undefined) return reducedStop;
@@ -1780,7 +1781,7 @@ function codeWorkerReducedApproveTool(
       ...(isForgeCall !== undefined ? { isForgeCall } : {})
     });
     if (stop !== undefined) throw stop;
-    const withheld = unattendedReducedTrustDecision({ request, trustAllowsAutoApprovals: trust() });
+    const withheld = unattendedReducedTrustDecision({ request, trustAllowsAutoApprovals: trust(), hint: RE_DECIDE_WITH_OMEGA_CHAT });
     return withheld !== undefined && !withheld.approved
       ? withheld
       : governed !== undefined ? governed(request, context as RuntimeContext) : { approved: false, reason: "Tool approval is required, but no approval handler is configured." };

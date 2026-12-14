@@ -207,7 +207,7 @@ CI runs `omega hub check` on every entry:
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `this form requires an Omega checkout` | The CLI is not running from a checkout | Run the checkout's `packages/cli/dist/index.js`. `omega hub add hub:<publisher>/<name>@<version>` needs no checkout |
+| `this form requires an Omega checkout` | The CLI is not running from a checkout | `list`, `search`, `show` and `add` read the public catalog with no checkout: add `--from github:<owner>/<repo>@<tag>` (for example the tag of your Omega release). `omega hub add hub:<publisher>/<name>@<version>` needs no checkout either. `run`, `new`, `check` and `index` need one: run the checkout's `packages/cli/dist/index.js` |
 | `It imports @omega/core, which ... cannot resolve` | Your project does not link Omega's packages | Use `omega hub run <id>`, which resolves them from your checkout |
 | `R15 ... the recording is stale at line N` | The run's output changed | `omega hub check <id> --record`; print fixed dates and ids, or add a `demo.redact` pattern |
 | `OPENAI_API_KEY  missing` | The key is not in your shell or `--env-file` | Set it, then run again |

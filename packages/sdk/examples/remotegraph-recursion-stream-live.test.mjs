@@ -17,6 +17,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { connect, remoteGraph } from "../dist/index.js";
+import { serveUrl } from "./serve-url.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = join(REPO, "packages/cli/dist/index.js");
@@ -69,6 +70,17 @@ function launch(command, args, options) {
   return handle;
 }
 
+/** The URL `omega serve` prints once it listens: it binds the port it is given, and port 0 picks a free one. */
+async function served(handle) {
+  const deadline = Date.now() + 90_000;
+  while (handle.child.exitCode === null && handle.child.signalCode === null && Date.now() < deadline) {
+    const url = serveUrl(handle.log);
+    if (url !== "") return url;
+    await sleep(100);
+  }
+  throw new Error(`omega serve printed no URL:\n${handle.log}`);
+}
+
 async function until(handle, url, path) {
   const deadline = Date.now() + 90_000;
   while (handle.child.exitCode === null && handle.child.signalCode === null && Date.now() < deadline) {
@@ -87,7 +99,9 @@ async function serveProject(name, files, withVenv) {
   if (withVenv) symlinkSync(dirname(dirname(PYTHON)), join(dir, ".venv"), "dir");
   const home = mkdtempSync(join(tmpdir(), "omega-interrupt-live-"));
   scratch.push(home);
-  const p = await port();
+  // omega serve binds port 0 itself and prints the URL; a port picked here and closed first can be taken by a test
+  // file run in parallel. OMEGA_LIVE_PORT_BASE still fixes it.
+  const p = process.env.OMEGA_LIVE_PORT_BASE === undefined ? 0 : await port();
   const env = {
     PATH: [dirname(process.execPath), dirname(PYTHON), "/usr/bin", "/bin"].join(":"), HOME: home, TMPDIR: tmpdir(),
     OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1", NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
@@ -95,7 +109,7 @@ async function serveProject(name, files, withVenv) {
   };
   const handle = launch(process.execPath, [CLI, "serve", "--project", dir, "--host", "127.0.0.1", "--port", String(p),
     "--store", join(home, "runs.sqlite")], { cwd: REPO, env });
-  const url = `http://127.0.0.1:${p}`;
+  const url = await served(handle);
   await until(handle, url, "/health");
   return { url, client: connect(url, { token: TOKEN }), handle };
 }

@@ -91,6 +91,21 @@ jobs:
           token=$(docker compose exec -T omega-studio cat /data/serve-token)
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:4110/studio/v1/threads)" = "200"
 
+      # OME-2619: the "Next:" line omega-server prints, run as printed (inside the container, where `omega` is the CLI
+      # entrypoint), must start a run the bundled support sample accepts. CI has no model key, so the run may fail at
+      # the model call; it must never fail on its input ("Invalid input for lookup_order").
+      - name: omega-server's printed Next line starts a run its sample accepts
+        run: |
+          set -euo pipefail
+          docker compose logs --no-log-prefix omega-server > "$RUNNER_TEMP/omega-server.log"
+          next=$(grep '^Next: omega runs create ' "$RUNNER_TEMP/omega-server.log" | head -n 1 | sed 's/^Next: omega //')
+          echo "Next line: omega $next"
+          case "$next" in *"--input '{"*) ;; *) echo "the Next line does not send an object input"; exit 1 ;; esac
+          out=$(docker compose exec -T omega-server sh -c "node /app/packages/cli/dist/index.js $next --wait" 2>&1) || true
+          printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q 'workflow_run_\|run_' || { echo "no run was started"; exit 1; }
+          if printf '%s\n' "$out" | grep -qi 'invalid input'; then echo "the printed Next line failed on its input"; exit 1; fi
+
       - name: omega-cli prints help and its version as node
         run: |
           set -euo pipefail

@@ -796,6 +796,12 @@ Import from `@omega/core`; declared in `packages/core/src/semantic-media-plane.t
 
 Fields: `partialInput`, `predictedEndAt`, `startAt`, `triggerSignal`, `governorDecision`, `metadata`, `idFactory`.
 
+## BeginTrajectoryInput
+
+Import from `@omega/core`; declared in `packages/core/src/trajectdb.ts`; reached from `createTrajectDB().beginTrajectory(input) (@omega/core API imported by a docs example)`.
+
+Fields: `trajectoryId`, `runId`, `agentId`, `orgId`, `tenantId`, `surface`, `promptPrefix`, `createdAt`, `parentTrajectoryId`, `forkedFromStep`, `interventionLabel`, `metadata`.
+
 ## BenchAdapter
 
 Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/bench/types.ts`; reached from `createAdapter() (@omega/agent-harness API imported by a docs example) result (documented by a fields region)`.
@@ -1227,6 +1233,12 @@ Fields: `accountId`, `ownerId`, `metadata`.
 Import from `@omega/core`; declared in `packages/core/src/tool-skill.ts`; reached from `compile(config) (@omega/core API imported by a docs example)`.
 
 Fields: `k`, `newId`.
+
+## CompileTrajectEvalOptions
+
+Import from `@omega/core`; declared in `packages/core/src/trajectdb.ts`; reached from `createTrajectDB().compileEvalCase(options) (@omega/core API imported by a docs example)`.
+
+Fields: `pivotStepIndex`, `rootCauseSummary`, `expectedFixSummary`, `forbiddenErrorSubstrings`, `requiredStateKeys`, `expectedActionName`, `minReward`, `requirePcaeReceiptForIrreversible`, `customSensitiveStrings`.
 
 ## CompleteWorkOptions
 
@@ -8259,6 +8271,24 @@ Fields: `name`, `kind`, `metadata`, `captureInput`, `captureOutput`.
 Import from `@omega/core`; declared in `packages/core/src/retriever-tracing.ts`; reached from `seed type`.
 
 Fields: `name`.
+
+## TrajectDBOptions
+
+Import from `@omega/core`; declared in `packages/core/src/trajectdb.ts`; reached from `createTrajectDB(options) (@omega/core API imported by a docs example)`.
+
+Fields: `maxTrajectories`, `maxStepsPerTrajectory`, `persistPath`, `remoteClient`, `remoteUrl`, `remoteApiKey`, `now`.
+
+## TrajectListFilter
+
+Import from `@omega/core`; declared in `packages/core/src/trajectdb.ts`; reached from `createTrajectDB().listTrajectories(filter) (@omega/core API imported by a docs example)`.
+
+Fields: `tenantId`, `orgId`, `agentId`, `surface`, `status`, `limit`.
+
+## TrajectStepCheckpointInput
+
+Import from `@omega/core`; declared in `packages/core/src/trajectdb.ts`; reached from `createTrajectDB().recordStep(input) (@omega/core API imported by a docs example)`.
+
+Fields: `stepIndex`, `timestamp`, `action`, `cowStateSnapshot`, `domOrScreenMaterial`, `domOrScreenHash`, `memoryIdsRead`, `pcaeReceiptId`, `pcaeCertificate`, `vcrCalls`, `outcome`.
 
 ## TransitionOmegaWorktreeLeaseInput
 

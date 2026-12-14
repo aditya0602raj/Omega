@@ -8,8 +8,8 @@
  * check push-notification payloads before acting on them.
  *
  * Keyless by default: the FX desk is a local node:http stand-in (peer.mjs), and a scripted model plays
- * your agent's LLM. With OMEGA_LIVE_VERTEX=1 your agent runs on Gemini through Vertex AI (three model
- * calls at most); the peer stays the local stand-in.
+ * your agent's LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex
+ * AI) your agent runs on that model (three model calls at most); the peer stays the local stand-in.
  *
  *     node examples/cookbook/69-a2a-client/index.mjs
  */

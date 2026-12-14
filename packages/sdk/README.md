@@ -4,7 +4,7 @@ A small, stable package for building governed agents with Omega: durable harness
 
 ## Install
 
-The SDK is not on npm. The package is `"private": true`, and the `@omega/sdk` and `@omega/core` names on the public npm registry belong to third parties: do not `npm install @omega/sdk`. Build the repository (`pnpm install && pnpm build` at the root) and import the built package, as the cookbooks do.
+Install `@future-agi/omega-sdk` from public npm with `npm install @future-agi/omega-sdk`. The hosted-server requirement for managed-agent specs, under "What is in it", still applies. To use it from a source checkout instead, follow the steps below.
 
 ### First run from a source checkout
 
