@@ -10,8 +10,8 @@ let cachedVersion: string | undefined;
 /**
  * The running Omega release, read from the nearest Omega package.json (`dist/../package.json`
  * in a workspace or installed package, or a sibling package.json in a flat bundle). Omega
- * packages are versioned in lockstep, so any `@omega/*` manifest gives the release. Used as the
- * default MCP `clientInfo`/`serverInfo` version and the default trace `service.version`.
+ * packages are versioned in lockstep, so any Omega package manifest gives the release. Used as
+ * the default MCP `clientInfo`/`serverInfo` version and the default trace `service.version`.
  */
 export function omegaVersion(): string {
   if (cachedVersion !== undefined) return cachedVersion;
