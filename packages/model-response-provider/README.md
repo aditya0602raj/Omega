@@ -2,7 +2,7 @@
 
 A ready Omega model provider for endpoints that speak an OpenAI-style Responses API: it posts to `<baseUrl>/responses`. It wraps core's `StructuredResponsesProvider` in [`@omega/model-provider-adapter`](../model-provider-adapter/README.md), so the provider carries a descriptor for conformance kits and the `omega model` tooling.
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package. No cookbook uses it yet; for a Chat Completions endpoint, use [`@omega/model-chat-provider`](../model-chat-provider/README.md), which [cookbook 04](../../examples/cookbook/04-openai-compatible-endpoint/README.md) covers.
+Published on npm under Apache-2.0 as `@future-agi/omega-model-response-provider` (`npm install @future-agi/omega-model-response-provider`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package. No cookbook uses it yet; for a Chat Completions endpoint, use [`@omega/model-chat-provider`](../model-chat-provider/README.md), which [cookbook 04](../../examples/cookbook/04-openai-compatible-endpoint/README.md) covers.
 
 ## What is in it
 

@@ -14,12 +14,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { serveUrl } from "./serve-url.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = join(REPO, "packages/cli/dist/index.js");
@@ -78,32 +78,27 @@ pair = build(("first", first), ("second", second))
 const servers = [];
 const scratch = [];
 
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
 /** Starts `omega serve` on a project folder; resolves with its URL once /health answers. */
 async function startServe(project, label) {
   const root = mkdtempSync(join(tmpdir(), `omega-interrupt-ids-py-${label}-`));
   scratch.push(root);
-  const port = await freePort();
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, TMPDIR: tmpdir(), OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
     NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
     ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS })
   };
-  const child = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", String(port),
+  const child = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", "0",
     "--store", join(root, "runs.sqlite")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
-  const server = { child, log: "", url: `http://127.0.0.1:${port}` };
+  const server = { child, log: "", url: "" };
   child.stdout.setEncoding("utf8").on("data", (chunk) => { server.log += chunk; });
   child.stderr.setEncoding("utf8").on("data", (chunk) => { server.log += chunk; });
   servers.push(server);
   const deadline = Date.now() + 90_000;
   while (child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
+    if (server.url === "") {
+      server.url = serveUrl(server.log);
+      if (server.url === "") { await sleep(100); continue; }
+    }
     const left = Math.max(1, Math.min(2_000, deadline - Date.now()));
     if ((await fetch(`${server.url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))?.status === 200) return server;
     await sleep(100);

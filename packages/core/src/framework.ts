@@ -1,8 +1,10 @@
+import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 import {
   EchoModelProvider,
   ChatCompletionsCompatibleProvider,
+  withRefusedRetry,
   StructuredResponsesProvider,
   ProviderRegistry,
   createProviderFromModel,
@@ -1495,6 +1497,8 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
+  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  readonly retry?: boolean | ModelRetryOptions;
 }
 
 export interface OmegaGatewayModelEnvironment {
@@ -4307,12 +4311,30 @@ export function echoModel(id = "echo"): ModelProvider {
  * A model provider for an OpenAI-compatible Chat Completions endpoint. The id defaults to
  * `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.
  */
+function wrapDefaultSdkModelRetry(
+  provider: ModelProvider,
+  retry: boolean | ModelRetryOptions | undefined,
+  env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
+): ModelProvider {
+  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
+  return createRetryingModelProvider(
+    provider,
+    withRefusedRetry({
+      maxRetries: 6,
+      jitter: "full",
+      ...(typeof retry === "object" ? retry : {})
+    })
+  );
+}
+
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
-  return new ChatCompletionsCompatibleProvider({
-    ...options,
-    id: options.id ?? "chat-completions",
-    baseUrl: options.baseUrl ?? "https://models.example/v1"
+  const { retry, ...providerOptions } = options;
+  const provider = new ChatCompletionsCompatibleProvider({
+    ...providerOptions,
+    id: providerOptions.id ?? "chat-completions",
+    baseUrl: providerOptions.baseUrl ?? "https://models.example/v1"
   });
+  return wrapDefaultSdkModelRetry(provider, retry);
 }
 
 /**
@@ -4322,7 +4344,7 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
  * source.
  */
 export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {
-  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, ...providerOptions } = options;
+  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, ...providerOptions } = options;
   const configuredEnv = env ?? currentOmegaModelEnvironment();
   const configuredApiKey = apiKey ?? configuredEnv.OMEGA_MODEL_API_KEY;
   const resolvedId = id ?? configuredEnv.OMEGA_MODEL_PROVIDER_ID ?? "gateway";
@@ -4333,7 +4355,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     resolvedApiMode === "responses" ||
     (resolvedApiMode === "auto" && isResponsesPreferredModel(resolvedModel))
   ) {
-    return createOpenAIAdaptiveProvider({
+    const adaptive = createOpenAIAdaptiveProvider({
       ...providerOptions,
       id: resolvedId,
       model: resolvedModel,
@@ -4343,14 +4365,16 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
       ...(promptCacheKey !== undefined ? { promptCacheKey } : {}),
       ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
     });
+    return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
-  return chatCompletionsModel({
+  const provider = new ChatCompletionsCompatibleProvider({
     ...providerOptions,
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
     ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
   });
+  return wrapDefaultSdkModelRetry(provider, retry, configuredEnv);
 }
 
 /**

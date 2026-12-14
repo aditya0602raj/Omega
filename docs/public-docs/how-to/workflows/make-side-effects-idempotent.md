@@ -119,7 +119,7 @@ export function checkout(order: Order, journal: OmegaDurableTaskJournalStore, ta
 
 <details><summary>Source</summary>
 
-The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:857-1063`. The key: `packages/core/src/durable-task.ts:2193-2204`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1613-1621`.
+The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1613-1621`.
 
 </details>
 
@@ -147,7 +147,7 @@ export async function recover(order: Order, journal: OmegaDurableTaskJournalStor
 
 <details><summary>Source</summary>
 
-Replay: `packages/core/src/durable-task.ts:1072-1126`. The plan's decisions, in order, and the default window: `packages/core/src/durable-task.ts:1373-1402`, `packages/core/src/durable-task.ts:51`.
+Replay: `packages/core/src/durable-task.ts:1077-1131`. The plan's decisions, in order, and the default window: `packages/core/src/durable-task.ts:1378-1407`, `packages/core/src/durable-task.ts:54`.
 
 </details>
 
@@ -176,7 +176,7 @@ export function undo(order: Order, journal: OmegaDurableTaskJournalStore) {
 
 <details><summary>Source</summary>
 
-Compensation: `packages/core/src/durable-task.ts:2108-2190`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:402-409`.
+Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:402-409`.
 
 </details>
 
@@ -226,7 +226,7 @@ The scheduler submits one durable run per recovery action, skips an action it al
 
 <details><summary>Source</summary>
 
-A step's own `idempotencyKey` replaces the derived key: `packages/core/src/durable-task.ts:878`. A succeeded activity returns before its input is compared: `packages/core/src/durable-task.ts:885-891`. The `omega durable-task` commands are `schedule-plan` and `due-run` only: `packages/cli/src/durable-task-command.ts:30-41`.
+A step's own `idempotencyKey` replaces the derived key: `packages/core/src/durable-task.ts:883`. A succeeded activity returns before its input is compared: `packages/core/src/durable-task.ts:890-896`. The `omega durable-task` commands are `schedule-plan` and `due-run` only: `packages/cli/src/durable-task-command.ts:30-41`.
 
 </details>
 

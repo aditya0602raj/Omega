@@ -39,6 +39,8 @@ import { useConnection } from "../connection/ConnectionProvider.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { DecisionRefusal, refusedLineId } from "./decision-refused.js";
 import { approvalInputSchemaOf } from "./approval-edit.js";
+import { splitUnenforcedGuardrails } from "./unenforced-guardrails.js";
+import { UnenforcedGuardrailNotes } from "./UnenforcedGuardrailNotes.js";
 import "./interrupts.css";
 
 export interface DecisionCardProps {
@@ -348,6 +350,8 @@ export function DecisionCard({
   // An approval card that edits its input shows that input in its form, so the step's same output is not quoted above it:
   // that second copy of each field went stale as soon as the person edited one.
   const ledInForm = back === undefined && approvalInputSchemaOf(interrupt) && JSON.stringify(led?.output) === JSON.stringify(interrupt.input);
+  // Unenforced guardrail results are shown apart from what is being approved (OME-2097).
+  const approving = splitUnenforcedGuardrails(led?.output);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Nothing to decide from the keys either; the page's own ⌘↵ is never taken.
     if (back !== undefined || refusal !== null) return;
@@ -419,9 +423,10 @@ export function DecisionCard({
         {interrupt.kind === "approval" && led !== undefined && !ledInForm && (
           <div className="decision-approving" data-testid="decision-approving">
             <span className="field-label">{canApprove ? "What you are approving" : "What you are reviewing"} (from {title(led.nodeId)})</span>
-            <AnswerView agent={title(led.nodeId)} output={led.output} />
+            <AnswerView agent={title(led.nodeId)} output={approving.output} />
           </div>
         )}
+        {interrupt.kind === "approval" && led !== undefined && !ledInForm && <UnenforcedGuardrailNotes rules={approving.unenforced} />}
         {interrupt.kind === "tool" && (
           <ToolDecisionForm interrupt={interrupt} busy={state.busy} problems={state.problems}
             decide={(decision, reason, edits, response) => state.decide(decision, reason, undefined, edits, undefined, response)} />

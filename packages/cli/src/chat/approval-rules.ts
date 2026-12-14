@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { normalizeWhitespace } from "./operator-state.js";
@@ -352,7 +353,7 @@ function writeApprovalRules(
   quarantined: readonly ApprovalRulesQuarantine[]
 ): void {
   const file = approvalRulesPath(workspaceRoot);
-  mkdirSync(path.dirname(file), { recursive: true });
+  ensurePrivateOmegaDir(path.dirname(file));
   writeFileAtomic(file, `${JSON.stringify({
     protocol: APPROVAL_RULES_PROTOCOL,
     ...(quarantined.length > 0 ? { quarantined } : {}),

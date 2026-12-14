@@ -45,7 +45,7 @@ import { parseReport } from "./lib/api-report-model.mjs";
 import { isChangesetPath, parseChangeset } from "./lib/changesets.mjs";
 import { listFilesAt, mergeBase, readFileAt, resolveCommit } from "./lib/git.mjs";
 import { REPO_ROOT, REPORTS_DIRECTORY, STABILITY_FILE, VERSION_POLICY_FILE, entriesAcross, entryIndex, releasablePackages, releasablePackagesAcross } from "./lib/policy.mjs";
-import { appendedReleases, dryRunOf } from "./lib/recorded-releases.mjs";
+import { appendedReleases, dryRunOf, isBackfill } from "./lib/recorded-releases.mjs";
 import { releaseRecordProblems } from "./lib/release-history.mjs";
 import { bumpRank, maxBump } from "./lib/semver.mjs";
 import { reportKey } from "./lib/stability.mjs";
@@ -170,22 +170,27 @@ function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorde
  * plan made there, against the releases recorded before it, must be the version recorded and pass.
  * Returns one row per release for the summary; its problems go to `problems`.
  */
-function recordedReleasePlans(root, releases, recorded, problems) {
+function recordedReleasePlans(root, releases, recorded, problems, baseReleases = []) {
   const rows = [];
   for (const release of recorded.filter((candidate) => candidate.admitted)) {
     const at = `${VERSION_POLICY_FILE}: releases[${release.index}] (${release.version}) at ${release.commit.slice(0, 12)}`;
     const options = dryRunOf(releases, release.index);
     const command = `release-plan.mjs${options.line ? ` --line ${options.line}` : ""} --version ${release.version}`;
+    // A backfilled release (lib/recorded-releases.mjs isBackfill) was published before the record
+    // existed: its tag admits it, and what its dry-run finds is kept as notes.
+    const backfill = isBackfill(root, release, baseReleases);
+    const notes = [];
+    const sink = backfill ? notes : problems;
     let plan;
     try {
       plan = planRelease({ root, tree: commitTree(root, release.commit), ...options });
     } catch (error) {
-      problems.push(`${at}: the release dry-run (${command}) cannot run at that commit: ${error.message}`);
-      rows.push({ version: release.version, commit: release.commit, plan: null, problems: 1 });
+      sink.push(`${at}: the release dry-run (${command}) cannot run at that commit: ${error.message}`);
+      rows.push({ version: release.version, commit: release.commit, plan: null, problems: backfill ? 0 : 1, backfill, notes });
       continue;
     }
-    for (const problem of plan.problems) problems.push(`${at}: the release dry-run there (${command}, with the releases recorded before it) fails, so the record cannot say it was released: ${problem}`);
-    rows.push({ version: release.version, commit: release.commit, plan: plan.version, problems: plan.problems.length });
+    for (const problem of plan.problems) sink.push(`${at}: the release dry-run there (${command}, with the releases recorded before it) fails, so the record cannot say it was released: ${problem}`);
+    rows.push({ version: release.version, commit: release.commit, plan: plan.version, problems: backfill ? 0 : plan.problems.length, backfill, notes });
   }
   return rows;
 }
@@ -207,7 +212,7 @@ export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD" }) {
     const appended = appendedReleases(root, releases.head, releases.base.length);
     problems.push(...appended.problems.map((problem) => `${VERSION_POLICY_FILE}: ${problem}`));
     recorded = appended.recorded;
-    releasePlans = recordedReleasePlans(root, releases.head, recorded, problems);
+    releasePlans = recordedReleasePlans(root, releases.head, recorded, problems, releases.base);
   }
   // Packages the base ships and the head does not, while no release is recorded yet (see weakenedBy): gone from the
   // head's stability file AND from the head's distribution ship list (its libraries and its CLI), so removing only the
@@ -277,7 +282,11 @@ function main() {
   if (values.json) writeFileSync(values.json, `${JSON.stringify(summary, null, 2)}\n`);
   const range = `${summary.base.slice(0, 12)}..${summary.head.slice(0, 12)}`;
   if (summary.note) process.stdout.write(`${summary.note}\n`);
-  for (const row of summary.releasePlans) process.stdout.write(`recorded ${row.version} at ${row.commit.slice(0, 12)}: the dry-run there plans ${row.plan ?? "nothing it can run"}${row.problems ? `, with ${row.problems} problem(s)` : ", and passes"}\n`);
+  for (const row of summary.releasePlans) {
+    const outcome = row.backfill ? `; backfilled (published before the record, its tag v${row.version} names this commit)${row.notes.length ? `, with ${row.notes.length} note(s)` : ""}` : row.problems ? `, with ${row.problems} problem(s)` : ", and passes";
+    process.stdout.write(`recorded ${row.version} at ${row.commit.slice(0, 12)}: the dry-run there plans ${row.plan ?? "nothing it can run"}${outcome}\n`);
+    for (const note of row.notes) process.stdout.write(`NOTE ${note}\n`);
+  }
   for (const [name, { needs, offered }] of Object.entries(summary.packages)) process.stdout.write(`${name}: API changes need ${needs}; added changesets bump ${offered}\n`);
   for (const problem of summary.problems) process.stdout.write(`FAIL ${problem}\n`);
   process.stdout.write(`check-api-changes [${summary.mode}] ${range}: ${summary.findings.length} API finding(s), ${summary.changesets.length} added changeset(s), ${summary.problems.length} problem(s)\n`);

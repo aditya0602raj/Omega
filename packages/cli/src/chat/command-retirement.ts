@@ -27,7 +27,7 @@ export const CHAT_RETIRED_COMMANDS: Readonly<Record<string, string>> = {
   "/disable": "there are no feature flags to switch in chat; /config shows the settings",
   "/voice": "there is no voice input; use your system's dictation",
   "/cd": "a chat's folder is fixed: start omega chat --workspace <path>",
-  "/image": "images cannot be attached here; /add <path> shares a file",
+  "/image": "attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V",
   "/heapdump": "heap dumps are not taken from chat; /doctor checks the chat's health",
   "/setup-bedrock": "there is no Amazon Bedrock backend; /models lists the providers you can use",
   "/setup-vertex": "point OMEGA_VERTEX_CREDS at a service-account key, then start omega chat --backend vertex",

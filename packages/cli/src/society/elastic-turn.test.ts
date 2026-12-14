@@ -173,15 +173,16 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     const provider = new ElasticFixtureProvider(["good unit one", "FAIL_ME unit two", "good unit three"]);
     const result = await runElasticSocietyChatTurn({ text: "three parts, one fails", provider });
 
-    // all three members were spawned (the tree shows the fan-out)...
-    expect(result.tree.totalAgents).toBe(3);
-    // ...and exactly one is marked failed in the tree (the captured member error surfaces, not swallowed).
+    // all three members were spawned in round 1 and the failed unit was retried in subsequent rounds...
+    expect(result.tree.totalAgents).toBeGreaterThanOrEqual(3);
+    // ...failed attempts surface in the tree (not swallowed) and the turn is marked non-deliverable.
     const root = result.tree.nodes.get("elastic-root");
     const failed = root?.agents.filter((a) => a.status === "failed") ?? [];
-    expect(failed.length).toBe(1);
+    expect(failed.length).toBeGreaterThanOrEqual(1);
     expect(failed[0]?.activity ?? "").toContain("member failed");
-    // the turn still produced the joined answer from the two survivors.
-    expect(result.text).toBe("MERGED FINAL ANSWER");
+    expect(result.deliverable).toBe(false);
+    expect(result.text).toContain("Partial result:");
+    expect(result.text).toContain("u1");
   });
 
   it("surfaces each member's tool calls onto the tree (agent.tool → toolCount + lastTool per member)", async () => {

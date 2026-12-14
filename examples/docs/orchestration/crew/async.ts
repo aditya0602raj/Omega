@@ -1,6 +1,6 @@
 // Tasks marked `asyncExecution` start together. The next task without it waits for both, then reads
 // their outputs through `context`; the results keep declaration order.
-import { agent, createOmega, defineCrew } from "@omega/core";
+import { agent, createOmega, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
   const app = createOmega({ // the agents name no model, so they use the built-in echo model
