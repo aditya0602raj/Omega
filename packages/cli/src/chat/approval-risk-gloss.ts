@@ -85,6 +85,8 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "the tool is annotated as critical risk";
     case "unknown_tool_risk":
       return "the tool approval lacks enough safety metadata, so it is gated conservatively";
+    case "unconfined_shell":
+      return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
     default:
       return undefined;
   }

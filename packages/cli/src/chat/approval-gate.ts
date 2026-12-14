@@ -48,6 +48,7 @@ import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import {
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
+import { chatShellUnconfined } from "./shell-confinement-posture.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
@@ -978,9 +979,13 @@ async function approveTerminalCommand(
   sandbox: LocalSandbox,
   addApprovedCommandPrefix?: (prefix: string) => void,
   durableApprovalRules?: () => readonly ApprovalRule[],
-  trustAllowsAutoApprovals?: () => boolean,
+  directoryTrustAllowsAutoApprovals?: () => boolean,
   options: TerminalCommandApprovalOptions = {}
 ): Promise<ToolApprovalDecision> {
+  // OME-1579: where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
+  // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
+  const shellUnconfined = directoryTrustAllowsAutoApprovals?.() === true && chatShellUnconfined(sandbox);
+  const trustAllowsAutoApprovals = shellUnconfined ? () => false : directoryTrustAllowsAutoApprovals;
   const honorRememberedApprovals = options.honorRememberedApprovals ?? true;
   const command = commandLineFromArgs(request.arguments);
   // Display/classification retain the historical projection. Grants use the executor's canonical
@@ -1055,7 +1060,7 @@ async function approveTerminalCommand(
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? REDUCED_DIRECTORY_COMMAND_FACTOR : assessment.factors[0]);
+  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? (shellUnconfined ? UNCONFINED_SHELL_COMMAND_FACTOR : REDUCED_DIRECTORY_COMMAND_FACTOR) : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -2152,6 +2157,9 @@ export function chatApprovalRequirement(
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
 const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
+/** OME-1579: a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
+const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell";
+
 
 /**
  * What a chat assembly hands its runtime: the `approvalRequired` posture ({@link chatApprovalRequirement}) and the same
