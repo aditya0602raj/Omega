@@ -168,8 +168,8 @@ function ownEnv(name: string): string | undefined {
 }
 
 /**
- * This build's version, read as cli-main's `cliVersion()` reads it: the `version` of the package.json beside or above
- * the code, else "0.0.0-dev". The bin looks in its own folder first, then its parent, so it reads the file cli-main reads
+ * This build's version, read as `cliVersion()` (cli-version.ts) reads it: the `version` of the package.json beside or above
+ * the code, else "0.0.0-dev". The bin looks in its own folder first, then its parent, so it reads the file cliVersion() reads
  * in both layouts: in the workspace build cli-main.js sits beside index.js in dist/, which has no package.json, so both
  * read dist/../package.json; in the bundle the entry (omega.mjs) sits beside the release-stamped package.json and
  * cli-main one folder down in chunks/, so both read the entry's own folder's package.json.
