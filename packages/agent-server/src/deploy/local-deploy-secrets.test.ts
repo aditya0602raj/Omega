@@ -75,6 +75,21 @@ describe("local deployment secret store", () => {
     expect(() => readLocalDeploySecrets(scope())).toThrow(/not a regular file/);
   });
 
+  it.skipIf(process.platform === "win32")("names the chmod fix for a group-writable home that chat made under umask 0002 (OME-2601)", () => {
+    const omegaHome = path.join(home, ".omega");
+    mkdirSync(omegaHome, { recursive: true });
+    chmodSync(omegaHome, 0o775);
+    let message = "";
+    try { writeLocalDeploySecrets(scope(), { API_KEY: "fixture-private-a" }); } catch (error) { message = (error as Error).message; }
+    expect(message).toMatch(/writable by other users/);
+    expect(message).toContain("chmod 700");
+    expect(message).toContain(omegaHome);
+    expect(existsSync(path.join(omegaHome, "local-deploy-secrets"))).toBe(false);
+    chmodSync(omegaHome, 0o700);
+    writeLocalDeploySecrets(scope(), { API_KEY: "fixture-private-a" });
+    expect(readLocalDeploySecrets(scope())).toEqual({ API_KEY: "fixture-private-a" });
+  });
+
   it("refuses a home within the project even through an alias", () => {
     const alias = path.join(base, "aliased-home");
     symlinkSync(projectRoot, alias, "dir");

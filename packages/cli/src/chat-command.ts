@@ -471,6 +471,9 @@ async function runChatCommand(
   // stdin below, so this is read first. An in-process caller keeps its signals and its exit: one that
   // injects stdin or stdout, and an in-process main() that passes no io.
   const ownsProcessSignals = commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined;
+  // Make the Omega home 0700 before any chat writer creates it under the user's umask (Ubuntu's 0002 left it 0775,
+  // which local deploy then refuses). Only the bin does this; an in-process caller owns its own home.
+  if (ownsProcessSignals && io.env === undefined) ensurePrivateOmegaHome(process.env);
 
   // Reserve stdout for the live protocol. Session notices, slash commands and approval
   // prompts still reach the operator without getting mixed into event records.
@@ -2912,6 +2915,7 @@ import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type Livi
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
 import { ownField } from "./own-fields.js";
+import { ensurePrivateOmegaHome } from "./private-omega-home.js";
 import {
   CHAT_VERIFY_TREE_ENV,
   createVerifyTreeController,
