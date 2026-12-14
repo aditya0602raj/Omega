@@ -44,7 +44,7 @@ test("the build: no Open-in or repository links by default; Open-in under an abs
   const plain = await makeFixture(t);
   assert.equal((await build(plain)).ok, true);
   const page = await read(plain, "guides/agents");
-  assert.doesNotMatch(page, /Open in (Claude|ChatGPT|Cursor)|Open on GitHub|Suggest an edit|Report a problem|\/edit\/dev\//);
+  assert.doesNotMatch(page, /Open in (Claude|ChatGPT|Cursor)|Open on GitHub|Suggest an edit|Report a problem|\/edit\/(?:dev|main)\//);
 
   const hosted = await makeFixture(t);
   assert.equal((await build(hosted, { baseUrl: "https://docs.example.com" })).ok, true);
@@ -58,8 +58,8 @@ test("the build: no Open-in or repository links by default; Open-in under an abs
   const open = await makeFixture(t);
   assert.equal((await build(open, { repoPublic: true, docVersion: SHA })).ok, true);
   const openPage = await read(open, "guides/agents");
-  assert.match(openPage, new RegExp(`<a href="${REPO}/blob/dev/docs/public-docs/guides/agents.md" target="_blank" rel="noopener noreferrer">.*Open on GitHub`));
-  assert.match(openPage, /<div class="page-foot"><span class="pf-ask">Something wrong\?<\/span><a href="[^"]*issues\/new\?[^"]*"[^>]*>.*?Report a problem<\/a><a href="[^"]*\/edit\/dev\/docs\/public-docs\/guides\/agents\.md"[^>]*>.*?Suggest an edit<\/a><\/div>/);
+  assert.match(openPage, new RegExp(`<a href="${REPO}/blob/main/docs/public-docs/guides/agents.md" target="_blank" rel="noopener noreferrer">.*Open on GitHub`));
+  assert.match(openPage, /<div class="page-foot"><span class="pf-ask">Something wrong\?<\/span><a href="[^"]*issues\/new\?[^"]*"[^>]*>.*?Report a problem<\/a><a href="[^"]*\/edit\/main\/docs\/public-docs\/guides\/agents\.md"[^>]*>.*?Suggest an edit<\/a><\/div>/);
   assert.ok(openPage.includes(encodeURIComponent(`Doc version: ${SHA}`)), "the report names the doc version");
   assert.match(openPage, /<p class="last-changed">Built from <code title="0123456789abcdef0123456789abcdef01234567">0123456789ab<\/code><\/p>/);
   assert.doesNotMatch(await readFile(path.join(open.out, "404.html"), "utf8"), /class="page-foot"|class="last-changed"/);

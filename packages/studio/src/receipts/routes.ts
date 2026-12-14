@@ -38,6 +38,10 @@ async function listReceipts(context: StudioRouteContext): Promise<void> {
         !state.devStore.threads.linkOf(receipt.runId ?? "")) {
         return threadScopeCovers(state.devStore.threads.get(receipt.threadId)?.metadata, scope);
       }
+      if (key === "runId" && value === receipt.runId && receipt.action === "run.steer" &&
+        Object.hasOwn(detail, "parentRunId") && typeof (detail as Record<string, unknown>).parentRunId === "string") {
+        return runInThreadScope(state, (detail as Record<string, unknown>).parentRunId as string, scope);
+      }
       if (key === "plan" && value !== null && typeof value === "object" && !Array.isArray(value)) return !Object.hasOwn(value, "runId") ||
         (typeof value.runId === "string" && runInThreadScope(state, value.runId, scope));
       if (!["runId", "threadId", "fromThreadId", "parentRunId", "deletedRunIds", "keptRunIds"].includes(key) || value === null) return true;

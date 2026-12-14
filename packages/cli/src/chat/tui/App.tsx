@@ -57,6 +57,7 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
+import { answerLinks } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -2706,6 +2707,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       pasteClipboardIntoPrompt();
       return;
     }
+    if (/^\/links(?:\s|$)/u.test(line)) {
+      dispatch({ type: "localEcho", text: line });
+      const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
+      const links = answerLinks(reply?.text ?? "", workspaceRoot);
+      const copy = /^\/links copy (\d+)$/u.exec(line);
+      if (copy) {
+        const target = links[Number(copy[1]) - 1];
+        if (!target) dispatch({ type: "system", text: "No such link. Use /links to list targets." });
+        else {
+          const delivery = deliverCopy(target.label);
+          const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
+          dispatch({ type: "system", text: `${result}: ${target.label}` });
+        }
+      } else if (line !== "/links" || !links.length) {
+        dispatch({ type: "system", text: links.length ? "Use /links or /links copy N." : "No web links or workspace files in the last answer." });
+      } else {
+        dispatch({ type: "message", message: { id: `links-${state.messages.length}`, role: "system",
+          text: links.map(({ label }, i) => `${i + 1}. ${label}`).join("\n"), answerLinks: links } });
+      }
+      return;
+    }
     const pagerCommand = parsePagerCommand(line);
     if (pagerCommand !== undefined) {
       dispatch({ type: "localEcho", text: line });
@@ -4194,7 +4216,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // the draft. Gates the composer (overlayActive) until the user decides (decideDirectoryTrust).
         <TrustPrompt
           theme={theme}
-          ceremony={trustCeremony} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
+          ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}

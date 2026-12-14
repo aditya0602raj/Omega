@@ -184,3 +184,27 @@ test("node examples/cookbook/47-research-review-society/index.mjs prints the ass
   assert.match(run.stdout, /^status: completed$/m);
   assert.match(run.stdout, /^---\nREVIEW: 3 of 3 facts supported; each cites a source\.$/m);
 });
+
+// Runs `body` in a child node process that has imported this recipe as `recipe` and scriptedModel, so a
+// test sees the exit code the script itself would end with. Keyless: the live switches are removed.
+function runScript(body) {
+  const env = { ...process.env };
+  delete env.OMEGA_LIVE_VERTEX;
+  delete env.OMEGA_LIVE_MODEL;
+  const script = [
+    `import * as recipe from ${JSON.stringify(new URL("./index.mjs", import.meta.url).href)};`,
+    `import { scriptedModel } from ${JSON.stringify(import.meta.resolve("@omega/core/testing"))};`,
+    body
+  ].join("\n");
+  return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { env, encoding: "utf8" });
+}
+
+test("the script exits 1 when the society fails, and names each failed subtask's reason on stderr", () => {
+  const run = runScript(`await recipe.main({ worker: scriptedModel({ id: "scripted-members", turns: [new Error("429 rate limited")] }) });`);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /^subtask research: ana failed \(attempts 1\)$/m);
+  assert.match(run.stdout, /^status: failed$/m);
+  assert.match(run.stderr, /^subtask research failed: .*429 rate limited/m);
+  assert.match(run.stderr, /^subtask review failed: /m);
+  assert.match(run.stderr, /^society failed/m);
+});

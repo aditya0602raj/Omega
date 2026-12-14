@@ -261,6 +261,28 @@ test("node examples/cookbook/72-local-web-gui/index.mjs prints the tour", () => 
   assert.match(run.stdout, /^cross-site POST: 403 forbidden; DNS-rebinding GET \/api\/traces: 403, GET \/: 403; Host localhost: 200$/m);
   assert.match(run.stdout, /^model calls during the refused requests: 0; runs recorded: 2$/m);
   assert.match(run.stdout, /^stopped with SIGINT: exit 0$/m);
+
+  // The browser_* tools depend on the machine, so they are counted apart and the notes line says why they are missing.
+  const offered = /^model calls: 2, stream=true,true; tools offered: (\d+) \+ (\d+) browser_\*$/m.exec(run.stdout);
+  assert.ok(offered, run.stdout);
+  assert.match(run.stdout, new RegExp(`^/api/tools: ${offered[1]} \\+ ${offered[2]} browser_\\* tools; `, "m"));
+  const notes = /^\/api\/tools notes: (.*)$/m.exec(run.stdout)?.[1];
+  assert.ok(notes !== undefined, run.stdout);
+  assert.equal(notes.split("; ").some((note) => note.startsWith("browser: unavailable")), offered[2] === "0", `notes "${notes}" with ${offered[2]} browser tools`);
+
+  // the README's output block, through its own masking filter, is what this machine printed, with or without a browser.
+  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8").split("\n");
+  const marker = readme.findIndex((line) => line.startsWith("<!-- output-of: node examples/cookbook/72-local-web-gui/index.mjs"));
+  assert.notEqual(marker, -1, "README has the output-of block");
+  const filter = /^<!-- output-of: node examples\/cookbook\/72-local-web-gui\/index\.mjs \| (.*) -->$/.exec(readme[marker])[1];
+  const closing = readme.indexOf("```", marker + 2);
+  const shown = readme.slice(marker + 2, closing);
+  const masked = spawnSync("sh", ["-c", filter], { input: run.stdout, encoding: "utf8" });
+  assert.equal(masked.status, 0, masked.stderr);
+  assert.deepEqual(masked.stdout.replace(/\n$/, "").split("\n"), shown);
+  const core = /tools offered: (\d+) \+ B browser_\*$/m.exec(shown.join("\n"))?.[1];
+  assert.equal(core, offered[1]);
+  assert.ok(readme.join("\n").includes(`The model is offered ${core} tools, plus the \`browser_*\` tools`), "the prose gives the block's count");
 });
 
 test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), with a cookie that is HttpOnly and SameSite=Strict", () => {

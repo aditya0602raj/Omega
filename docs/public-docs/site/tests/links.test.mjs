@@ -23,8 +23,8 @@ test("links are rewritten relative to each page, across directories and into the
     "tutorials/01-first.html",
     "reference/memory/index.html#memory-overview",
     "reference/memory/index.html",
-    `${REPO}/blob/dev/packages/x/src/file.ts#L2`,
-    `${REPO}/tree/dev/examples`,
+    `${REPO}/blob/main/packages/x/src/file.ts#L2`,
+    `${REPO}/tree/main/examples`,
     "contributing/docs-site.html",
     "#start",
     "https://example.com/page.md"
@@ -39,7 +39,7 @@ test("links are rewritten relative to each page, across directories and into the
   assert.deepEqual(await articleHrefs(fixture, "tutorials/01-first"), [
     "02-second.html",
     "../reference/memory/index.html",
-    `${REPO}/blob/dev/docs/developer-guide/examples/demo.mjs`,
+    `${REPO}/blob/main/docs/developer-guide/examples/demo.mjs`,
     "../contributing/open-core-boundary.html",
     "../installation.html"
   ]);
@@ -48,16 +48,16 @@ test("links are rewritten relative to each page, across directories and into the
 
   // Provenance comments caption their fence with a link to the file CI runs.
   const hello = await read(fixture, "cookbook/01-hello");
-  assert.match(hello, new RegExp(`Source: <a href="${REPO}/blob/dev/examples/cookbook/01-hello/index.mjs#L1-L2"`));
-  assert.match(hello, new RegExp(`Verified by: <a href="${REPO}/blob/dev/examples/cookbook/01-hello/index.test.mjs"`));
+  assert.match(hello, new RegExp(`Source: <a href="${REPO}/blob/main/examples/cookbook/01-hello/index.mjs#L1-L2"`));
+  assert.match(hello, new RegExp(`Verified by: <a href="${REPO}/blob/main/examples/cookbook/01-hello/index.test.mjs"`));
   assert.doesNotMatch(hello, /&lt;!--/);
 
   // Every page links its own source at the same ref, once the repository is public
   // (`--repo-public`, A4 E12); until then the page chrome writes no repository links.
-  assert.doesNotMatch(await read(fixture, "tutorials/01-first"), new RegExp(`href="${REPO}/blob/dev/docs/developer-guide/01-first.md"`));
+  assert.doesNotMatch(await read(fixture, "tutorials/01-first"), new RegExp(`href="${REPO}/blob/main/docs/developer-guide/01-first.md"`));
   const publicSite = await makeFixture(t);
   assert.equal((await build(publicSite, { repoPublic: true })).ok, true);
-  assert.match(await read(publicSite, "tutorials/01-first"), new RegExp(`href="${REPO}/blob/dev/docs/developer-guide/01-first.md"`));
+  assert.match(await read(publicSite, "tutorials/01-first"), new RegExp(`href="${REPO}/blob/main/docs/developer-guide/01-first.md"`));
   // Every link above went through the gate: 28 page links, 3 repository links,
   // 7 anchors (6 on pages, #L2 in a source file) and the 2 provenance captions.
   assert.deepEqual(result.checked, { pageLinks: 28, repositoryLinks: 3, anchors: 7, sources: 2 });
@@ -71,7 +71,7 @@ test("marked repository links are text in private builds and links in public bui
       "<!-- cards -->", "- [Source card](../../../packages/x/src/file.ts?repo-public#L2)", "<!-- /cards -->", ""
     ].join("\n")
   });
-  const url = `${REPO}/blob/dev/packages/x/src/file.ts#L2`;
+  const url = `${REPO}/blob/main/packages/x/src/file.ts#L2`;
   const twin = () => readFile(path.join(fixture.out, "guides", "agents.md"), "utf8");
   assert.equal((await build(fixture)).ok, true);
   assert.deepEqual(await articleHrefs(fixture, "guides/agents"), []);

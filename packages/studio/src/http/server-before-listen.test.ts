@@ -114,7 +114,10 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the shutdown join for a failed listen or missing TCP address.
     // Plus the optional `privateAskPrincipal` option (ask handle principals from the serve front only) and the asked run store and ask handle fields of each entry's execution context.
     // Plus the optional `scriptApprovals` option (chat script approvals, crossUserApprove default off): its field and its own-field state copy. The previous pin was 2b1ddb65.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("50b80eb42198c4928ab6f9380a60ceefb3f8cbdce85b3323d2e21a8f344f9dda");
+    // Plus the optional telemetry option (OSS product analytics): its field, the controller built before the server state, the
+    // handleRequest telemetry parameter and its route dispatch, the server started and stopped hooks, and the routes import.
+    // The previous pin was 50b80eb4.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("28ead551674bebc43681699984b8de89672b78f1a4ef9ac36125ec786f59166e");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

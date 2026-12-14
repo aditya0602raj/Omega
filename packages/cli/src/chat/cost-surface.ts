@@ -1,3 +1,4 @@
+import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -11,6 +12,7 @@ import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 const COST_PROTOCOL = "omega-chat-cost/v0";
 
 export interface ChatCostSnapshot {
+  readonly outcomes?: TurnOutcomes;
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly usd: number;
@@ -58,6 +60,7 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
     return `${JSON.stringify({
       cost: {
         protocol: COST_PROTOCOL,
+        ...(cost.outcomes ? { outcomes: cost.outcomes } : {}),
         inputTokens: cost.inputTokens,
         outputTokens: cost.outputTokens,
         priced: cost.priced,
@@ -73,6 +76,7 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
     ? ` \u00b7 ${approximateChatCostUsd(cost.usd)}${unpricedTurns > 0 ? ` (${unpricedTurns} ${unpricedTurns === 1 ? "turn" : "turns"} unpriced)` : ""}`
     : ` \u00b7 (${reason ?? "price unknown for this model"})`;
   return "\n" +
+    (cost.outcomes ? `  ${outcomeLine(cost.outcomes)}\n` : "") +
     `  session: ${cost.inputTokens} tok in \u00b7 ${cost.outputTokens} out${dollars}` +
     `${workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : ""}\n`;
 }

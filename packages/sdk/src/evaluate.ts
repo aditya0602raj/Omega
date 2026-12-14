@@ -230,7 +230,7 @@ function summarize(rows: readonly EvaluateRow[], total: number): EvaluateResult[
  * entry in `evaluatorErrors` and the other evaluators' scores stay. Results are in the data's order. When `signal`
  * aborts, it returns the examples that finished with `aborted: true`.
  */
-export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult> {
+export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult> { return withSdkEvaluateTelemetry(async () => {
   const { name, concurrency } = checked(options);
   const { target, evaluators, signal } = options;
   const examples = await examplesOf(options);
@@ -303,4 +303,6 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult
   }
   const finished = finalizeRows(pending.filter((entry): entry is PendingRow => entry !== undefined), staticKeys);
   return { name, startedAt, durationMs: performance.now() - clock, aborted: stopped(), results: finished, summary: summarize(finished, examples.length) };
-}
+}); }
+
+import { withSdkEvaluateTelemetry } from "./telemetry.js";

@@ -8,7 +8,7 @@
       "packages/agent-server/src/serve/agent-server.ts:352-355": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
       "packages/agent-server/src/serve/agent-server.ts:396-402": [{ "text": "devStore = await StudioDevStore.open({", "sha": "ae7b65d84cbb" }],
       "packages/agent-server/src/serve/agent-server.ts:556-557": [{ "text": "const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });", "sha": "4c32ae74ee7f" }],
-      "packages/agent-server/src/serve/agent-server.ts:610-624": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "9b8e726740a2" }],
+      "packages/agent-server/src/serve/agent-server.ts:610-624": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "00c7b7b6729d" }],
       "packages/agent-server/src/serve/run-events/config.ts:105-118": [{ "text": "const notices: StudioRunEventsOptions = { environment, revision, ...(directOrigins === undefined ? {} : { directOrigins }) };", "sha": "901a8b7711cd" }],
       "packages/agent-server/src/serve/run-events/config.ts:131-144": [{ "text": "function consumeSecretFile(file: string, unlink: (file: string) => void): SecretRead {", "sha": "ea173003565a" }],
       "packages/agent-server/src/serve/run-events/config.ts:146-195": [{ "text": "/** Validate only after consumption and environment stripping; never expose parse errors or header values. */", "sha": "7e025c8342d8" }],
