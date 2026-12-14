@@ -190,7 +190,7 @@ describe.each(e2eEngines())("W8 fork, replay and copy in %s (built omega dev; fu
       await page.locator('[data-testid="node-fork-replay"]').click();
       const replayLines = page.locator('[data-testid="fork-preview-lines"][data-state="ready"] .fork-line');
       await replayLines.first().waitFor();
-      expect(await replayLines.first().innerText()).toBe("Next: Fast lane (unchanged)");
+      expect(await replayLines.first().innerText()).toBe("Next step is still Fast lane");
       await page.locator('[data-testid="fork-confirm"]').click();
       await expect.poll(() => runIdOf(page)).not.toBe(run.id);
       await waitForRunStatus(page, "succeeded");

@@ -16,7 +16,7 @@ import { listCommand, loadCatalog, searchCommand, showCommand } from "./hub-list
 import { newCommand } from "./hub-new.js";
 import { runCommand } from "./hub-run.js";
 import { checkoutRequired, findCheckout, type HubCheckout } from "./hub-runner.js";
-import { checkoutCommit, resolveSource } from "./hub-source.js";
+import { checkoutCommit, parseGithubFrom, resolveSource } from "./hub-source.js";
 import { registryCommand, usesRegistry } from "./hub-registry-command.js";
 import { checkLocalCopy } from "./registry/blocklist.js";
 import { DEFAULT_REGISTRY } from "./registry/config.js";
@@ -124,6 +124,9 @@ export function parseHubArgs(args: readonly string[], allowed: readonly string[]
   return { positional, values, flags, passthrough };
 }
 
+/** The next step after add with no checkout: running entry code needs the checkout's runner. */
+const noCheckoutRun = (id: string) => `running it needs an Omega checkout (git clone https://github.com/future-agi/omega, then pnpm install and pnpm build there); its CLI runs it with node packages/cli/dist/index.js hub run ${id}`;
+
 /** `publisher/name[@version]` written without `hub:`: never a local id (ids have no slash). */
 const BARE_REF = /^[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[^\s/]+)?$/;
 
@@ -166,11 +169,23 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
     return 2;
   }
   const found = findCheckout(env, io.repoRoot);
-  if ("error" in found) {
+  // list, search, show and add read a github: source with nothing but this CLI; the rest run or write
+  // into the checkout and need one.
+  // Read --from straight from the arguments, so a flag the subcommand rejects (reported by its own parse) cannot hide it.
+  const own = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
+  const fromAt = own.findIndex((arg) => arg === "--from" || arg.startsWith("--from="));
+  const fromArg = fromAt < 0 ? undefined : own[fromAt] === "--from" ? own[fromAt + 1] : own[fromAt]?.slice("--from=".length);
+  const fromValue = ["list", "search", "show", "add"].includes(sub) ? fromArg : undefined;
+  const readsGithub = fromValue !== undefined && parseGithubFrom(fromValue) !== null;
+  if ("error" in found && !readsGithub) {
     out(checkoutRequired(sub, found.error));
     return 2;
   }
-  const checkout: HubCheckout = found;
+  const checkout: HubCheckout | null = "error" in found ? null : found;
+  const runner = (): HubCheckout => {
+    if (checkout === null) throw new Error("this form requires an Omega checkout");
+    return checkout;
+  };
   const parse = (allowed: string[]) => {
     const parsed = parseHubArgs(rest, allowed);
     if (parsed.error) out(`omega hub ${sub}: ${parsed.error}\n`);
@@ -204,7 +219,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         return 2;
       }
       const from = await source(parsed);
-      const shown = showCommand(loadCatalog(from), from, id, parsed.flags.has("--json"));
+      const shown = showCommand(loadCatalog(from), from, id, parsed.flags.has("--json"), checkout !== null);
       out(shown.text);
       return shown.code;
     }
@@ -231,7 +246,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         mcp: io.delegates?.mcp ?? ((mcpArgs) => mcpCommand(mcpArgs, { cwd, env }))
       };
       const dir = parsed.values.get("--dir");
-      return await addCommand(entry, from, checkout, { ...(dir !== undefined ? { dir } : {}), install: parsed.flags.has("--install"), yes: parsed.flags.has("--yes"), force: parsed.flags.has("--force") }, { cwd, out, now: io.now ?? (() => new Date().toISOString()), delegates });
+      return await addCommand(entry, from, checkout, { ...(dir !== undefined ? { dir } : {}), ...(checkout === null ? { runHint: noCheckoutRun(entry.id) } : {}), install: parsed.flags.has("--install"), yes: parsed.flags.has("--yes"), force: parsed.flags.has("--force") }, { cwd, out, now: io.now ?? (() => new Date().toISOString()), delegates });
     }
     if (sub === "run") {
       const parsed = parse(["--live", "--any-model", "--env-file", "--yes", "--local", "--allow-removed"]);
@@ -243,7 +258,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
       }
       const live = parsed.values.get("--live");
       const envFile = parsed.values.get("--env-file");
-      return await runCommand(id, checkout, { ...(live !== undefined ? { live } : {}), ...(envFile !== undefined ? { envFile } : {}), anyModel: parsed.flags.has("--any-model"), yes: parsed.flags.has("--yes"), allowRemoved: parsed.flags.has("--allow-removed"), args: parsed.passthrough }, {
+      return await runCommand(id, runner(), { ...(live !== undefined ? { live } : {}), ...(envFile !== undefined ? { envFile } : {}), anyModel: parsed.flags.has("--any-model"), yes: parsed.flags.has("--yes"), allowRemoved: parsed.flags.has("--allow-removed"), args: parsed.passthrough }, {
         cwd, env, out, isTty: io.isTty ?? Boolean(process.stdin.isTTY), confirm: io.confirm ?? promptYesNo, ...(io.spawn ? { spawn: io.spawn } : {})
       });
     }
@@ -258,7 +273,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
       const kind = parsed.values.get("--kind");
       const remix = parsed.values.get("--from");
       const author = parsed.values.get("--author");
-      return newCommand(id, { ...(kind !== undefined ? { kind } : {}), ...(remix !== undefined ? { from: remix } : {}), ...(author !== undefined ? { author } : {}), dir: path.resolve(cwd, parsed.values.get("--dir") ?? checkout.hubDir), sourceHubDir: checkout.hubDir, ...(io.today ? { today: io.today } : {}) }, out);
+      return newCommand(id, { ...(kind !== undefined ? { kind } : {}), ...(remix !== undefined ? { from: remix } : {}), ...(author !== undefined ? { author } : {}), dir: path.resolve(cwd, parsed.values.get("--dir") ?? runner().hubDir), sourceHubDir: runner().hubDir, ...(io.today ? { today: io.today } : {}) }, out);
     }
     if (sub === "check") {
       const parsed = parse(["--all", "--record", "--jobs", "--base", "--pr-author", "--pr-labels", "--live", "--stamp", "--json"]);
@@ -271,7 +286,7 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
       const base = parsed.values.get("--base");
       const prAuthor = parsed.values.get("--pr-author");
       const live = parsed.values.get("--live");
-      return await checkCommand(checkout, {
+      return await checkCommand(runner(), {
         ids: parsed.positional, all: parsed.flags.has("--all"), record: parsed.flags.has("--record"), jobs, json: parsed.flags.has("--json"), stamp: parsed.flags.has("--stamp"),
         prLabels: (parsed.values.get("--pr-labels") ?? "").split(",").map((label) => label.trim()).filter(Boolean),
         ...(base ? { base } : {}), ...(prAuthor ? { prAuthor } : {}), ...(live ? { live } : {}), ...(io.today ? { today: io.today } : {})
@@ -285,8 +300,8 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         out("Usage: omega hub index --out <file> [--commit sha]\n");
         return 2;
       }
-      const root = path.dirname(checkout.hubDir);
-      const catalog = buildCatalog(root, { commit: parsed.values.get("--commit") ?? checkoutCommit(root), hubDir: path.basename(checkout.hubDir) });
+      const root = path.dirname(runner().hubDir);
+      const catalog = buildCatalog(root, { commit: parsed.values.get("--commit") ?? checkoutCommit(root), hubDir: path.basename(runner().hubDir) });
       const target = path.resolve(cwd, file);
       mkdirSync(path.dirname(target), { recursive: true });
       writeFileSync(target, `${JSON.stringify(catalog, null, 2)}\n`);

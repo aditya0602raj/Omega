@@ -11,8 +11,8 @@
  * built-in echo model for comparison.
  *
  * Keyless by default: a scripted model plays the LLM, with one short script per task. With
- * OMEGA_LIVE_VERTEX=1 your agent runs on Gemini through Vertex AI on the read-file task only,
- * capped at three model calls.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI)
+ * your agent runs on that model on the read-file task only, capped at three model calls.
  *
  *     node examples/cookbook/60-bench-your-agent/index.mjs
  */

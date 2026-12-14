@@ -42,8 +42,8 @@ describe("worker recovery chaos suite", () => {
       scenarios: 4,
       passed: 4,
       failed: 0,
-      ready: 2,
-      blocked: 2
+      ready: 3,
+      blocked: 1
     });
 
     const kill = scenario(suite, "orchestrator_kill_after_claim");
@@ -88,15 +88,15 @@ describe("worker recovery chaos suite", () => {
 
     const replan = scenario(suite, "unsafe_replan_after_partial_recovery");
     expect(replan).toMatchObject({
-      expectedPosture: "blocked",
-      posture: "blocked",
+      expectedPosture: "ready",
+      posture: "ready",
       passed: true,
       metrics: {
         originalDeliveries: 1,
-        duplicateRedeliveryChildren: 1
+        duplicateRedeliveryChildren: 0
       }
     });
-    expect(replan.findings.join("\n")).toContain("duplicate");
+    expect(replan.findings).toEqual([]);
 
     expect(isOmegaWorkerRecoveryChaosSuite(suite)).toBe(true);
     expect(parseOmegaWorkerRecoveryChaosSuite(suite)).toBe(suite);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "../config.js";
 import os from "node:os";
 import path from "node:path";
 import type { TuiTheme } from "./theme.js";
@@ -428,7 +429,7 @@ export function savePersistedThemeToConfig(
   const normalized = themeName.trim().toLowerCase();
   try {
     const dir = path.dirname(cfgPath);
-    mkdirSync(dir, { recursive: true });
+    ensurePrivateOmegaDir(dir);
     const existing = readConfigRecord(cfgPath);
     const next = {
       ...existing,

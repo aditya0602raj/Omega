@@ -227,7 +227,7 @@ async function runUnsafeReplanScenario(at: string, staleAfterMs: number): Promis
   return scenarioResult({
     scenarioId: "chaos-unsafe-replan-after-partial-recovery",
     kind: "unsafe_replan_after_partial_recovery",
-    expectedPosture: "blocked",
+    expectedPosture: "ready",
     plan: secondPlan,
     executions: [first, second],
     metrics: await collectMetrics(fixture.mailbox, fixture.sessionId, ["d-replan"], [first, second], 0),

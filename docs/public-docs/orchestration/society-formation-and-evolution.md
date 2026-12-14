@@ -565,7 +565,7 @@ Issues are found for every phase, and only the checked phases get gates, which i
 
 <details><summary>Source</summary>
 
-`createAgentSocietySessionPlan` and `createAgentSocietySessionReceipt` (`packages/core/src/agent-society-session.ts:326-409`); the dissent roles (`packages/core/src/agent-society-session.ts:1145-1152`).
+`createAgentSocietySessionPlan` and `createAgentSocietySessionReceipt` (`packages/core/src/agent-society-session.ts:327-410`); the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`).
 
 </details>
 

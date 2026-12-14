@@ -1587,3 +1587,49 @@ describe("workspace status relay", () => {
     expect(relayed.requestedModel!.name).toContain("fable");
   });
 });
+
+describe("remote workspace ready probe (A11)", () => {
+  it("reports ready only after the session list answers", async () => {
+    const listed = deferred<Response>();
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url) === "https://api.omega.test/workspace/conversations") return listed.promise;
+      throw new Error(`Unexpected fetch: ${String(url)}`);
+    });
+    const seen = collectHandlers();
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      probeOnStart: true
+    });
+
+    controller.start(seen.handlers);
+    expect(seen.status.at(-1)).toMatchObject({ statusLabel: "connecting to remote workspace" });
+    expect(seen.status.some((status) => status.statusLabel === "remote workspace ready")).toBe(false);
+
+    listed.resolve(jsonResponse(200, { conversations: [] }));
+    await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ statusLabel: "remote workspace ready" }));
+    controller.stop();
+  });
+
+  it("reports an error, not ready, when the session list fails", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(503, { error: "down" }));
+    const seen = collectHandlers();
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test",
+      fetch: fetchMock as unknown as typeof fetch,
+      probeOnStart: true
+    });
+
+    controller.start(seen.handlers);
+    await vi.waitFor(() => expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "error" }));
+    controller.stop();
+
+    expect(seen.status.some((status) => status.statusLabel === "remote workspace ready")).toBe(false);
+    expect(seen.messages.at(-1)?.text).toContain("session list failed");
+  });
+
+  it("is enabled for CLI-resolved remote workspace sessions", () => {
+    const selection = resolveWorkspaceTuiControllerSelection(["--tui", "--workspace-server", "http://127.0.0.1:8787/"], {});
+    expect(selection?.options.probeOnStart).toBe(true);
+  });
+});

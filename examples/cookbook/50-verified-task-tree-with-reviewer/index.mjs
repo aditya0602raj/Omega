@@ -13,9 +13,9 @@
  *   reviewer  gate     refuses any verdict that is not backed by an executed check; it must come
  *                      from a different lineage than the solver, or it fails the tree closed
  *
- * Keyless by default: a scripted model plays the estimator. With OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) the estimator is Gemini on Vertex AI, capped at six calls (two attempts). If
- * the live model gets the total right, the root verifies at once and nothing is decomposed.
+ * Keyless by default: a scripted model plays the estimator. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the estimator is that model, capped at six calls (two
+ * attempts). If the live model gets the total right, the root verifies at once and nothing is decomposed.
  *
  *     node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs
  */

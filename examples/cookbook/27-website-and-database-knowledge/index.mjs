@@ -7,9 +7,9 @@
  * happens in the database, and every row keeps its key for citation. Both land under one tenancy
  * binding that the caller supplies, never the source. The agent only recalls; it writes nothing.
  *
- * Keyless by default: the "website" is a fake transport serving pages from memory, the database is
- * an in-memory node:sqlite database, and a scripted model plays the LLM. With OMEGA_LIVE_VERTEX=1 the
- * answer comes from Gemini on Vertex AI (one model call). The crawl and the database stay local.
+ * Keyless by default: the "website" is a fake transport serving pages from memory, the database is an in-memory
+ * node:sqlite database, and a scripted model plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
+ * for Gemini on Vertex AI) the answer comes from that model (one model call). The crawl and the database stay local.
  *
  *     node examples/cookbook/27-website-and-database-knowledge/index.mjs
  */

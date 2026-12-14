@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1467-1475`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:1965-1969`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1468-1476`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:1966-1970`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -830,7 +830,7 @@ This affects `EvalRunner`'s `trace.includes`, `trace.excludes`, `trace.max_turns
 
 <details><summary>Source</summary>
 
-The judges that read the trace and the reason (`packages/core/src/eval-judge-checks.ts:10-38`); `AgentOptimizer` runs `EvalRunner` (`packages/core/src/optimization.ts:193`); the workflow judges that read the trace (`packages/core/src/workflow-evals.ts:5686-5752`).
+The judges that read the trace and the reason (`packages/core/src/eval-judge-checks.ts:10-38`); `AgentOptimizer` runs `EvalRunner` (`packages/core/src/optimization.ts:193`); the workflow judges that read the trace (`packages/core/src/workflow-evals.ts:5707-5773`).
 
 </details>
 

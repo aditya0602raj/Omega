@@ -129,7 +129,7 @@ export const readSchedule = (dir) => JSON.parse(readFileSync(join(dir, SCHEDULE_
 
 <details><summary>Source</summary>
 
-The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:67`, `packages/core/src/durable-task.ts:2443-2458`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7523-7528`, `packages/cli/src/cli-main.ts:5734-5740`.
+The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:70`, `packages/core/src/durable-task.ts:2543-2558`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7524-7529`, `packages/cli/src/cli-main.ts:5735-5741`.
 
 </details>
 
@@ -163,7 +163,7 @@ The run is queued under the key `scheduleId::taskId::epochId`, stored in the run
 
 <details><summary>Source</summary>
 
-Due or not: `packages/core/src/durable-task.ts:1179-1243`. The epoch named after the due time: `packages/core/src/durable-task.ts:1138-1140`, `packages/core/src/durable-task.ts:2508-2516`. The run key: `packages/core/src/durable-task.ts:1341-1347`. The look-up before submit: `packages/core/src/runs.ts:1724-1762`. The input template: `packages/cli/src/durable-task-command.ts:364-371`.
+Due or not: `packages/core/src/durable-task.ts:1184-1248`. The epoch named after the due time: `packages/core/src/durable-task.ts:1143-1145`, `packages/core/src/durable-task.ts:2608-2616`. The run key: `packages/core/src/durable-task.ts:1346-1352`. The look-up before submit: `packages/core/src/runs.ts:1724-1762`. The input template: `packages/cli/src/durable-task-command.ts:364-371`.
 
 </details>
 
@@ -195,7 +195,7 @@ Each queued run carries the schedule's due state in its metadata, including `nex
 
 <details><summary>Source</summary>
 
-The one-shot worker: `packages/cli/src/cli-main.ts:5774-5795`, `packages/cli/src/cli-main.ts:5831-5837`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2174-2201`.
+The one-shot worker: `packages/cli/src/cli-main.ts:5775-5796`, `packages/cli/src/cli-main.ts:5832-5838`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2174-2201`.
 
 </details>
 
@@ -256,7 +256,7 @@ Tick every 15 minutes, so a missed 02:00 firing is picked up by the next one. Th
 
 <details><summary>Source</summary>
 
-`never_run` and its epoch: `packages/core/src/durable-task.ts:1216-1225`, `packages/core/src/durable-task.ts:2508-2516`. Look up, then submit: `packages/core/src/runs.ts:1724-1762`. `--force` sets no `nextRunAt`: `packages/core/src/durable-task.ts:1191-1199`. Declared tools become stubs: `packages/core/src/project-capabilities.ts:6-24`, `packages/core/src/project-capabilities.ts:140-144`.
+`never_run` and its epoch: `packages/core/src/durable-task.ts:1221-1230`, `packages/core/src/durable-task.ts:2608-2616`. Look up, then submit: `packages/core/src/runs.ts:1724-1762`. `--force` sets no `nextRunAt`: `packages/core/src/durable-task.ts:1196-1204`. Declared tools become stubs: `packages/core/src/project-capabilities.ts:6-24`, `packages/core/src/project-capabilities.ts:140-144`.
 
 </details>
 

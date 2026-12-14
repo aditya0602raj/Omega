@@ -255,14 +255,23 @@ export async function applyOmegaWorkerRecoveryPlan(
       continue;
     }
     const redeliveryId = recoveryRedeliveryId(plan.fingerprint, original.id);
-    const existing = await deps.mailbox.getDelivery(redeliveryId);
+    const existingById = await deps.mailbox.getDelivery(redeliveryId);
+    const listDeliveries = (deps.mailbox as { listDeliveries?: (filter?: { readonly sessionId?: string }) => Promise<readonly AgentMailboxDelivery[]> }).listDeliveries;
+    const existing = existingById ?? (typeof listDeliveries === "function"
+      ? (await listDeliveries.call(deps.mailbox, { sessionId: original.sessionId })).find(
+        (candidate) =>
+          candidate.parentDeliveryId === original.id &&
+          isJsonObject(candidate.metadata) &&
+          candidate.metadata.recoveryRedeliveredFrom === original.id
+      )
+      : undefined);
     if (existing !== undefined) {
       redeliveries.push(
         cleanObject<OmegaWorkerRecoveryRedeliveryRecord>({
           deliveryId,
           outcome: "already_redelivered",
-          redeliveryId,
-          reason: `re-delivery ${redeliveryId} already present; plan re-applied without duplication`
+          redeliveryId: existing.id,
+          reason: `re-delivery ${existing.id} already present; plan re-applied without duplication`
         })
       );
       continue;
