@@ -6,9 +6,15 @@ A zero-dependency Python 3.10+ client for an Omega deployment (`omega serve` / `
 
 Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`). On minimal Debian/Ubuntu images where `venv` or `pip` is not preinstalled, install `python3-venv` (or the package matching your interpreter, such as `python3.12-venv`) before creating a virtual environment:
 
+On Debian/Ubuntu (skip this step on other systems):
+
 ```bash
-# Minimal Debian/Ubuntu prerequisite (if `python3 -m venv` is unavailable):
-# sudo apt-get update && sudo apt-get install -y python3-venv
+sudo apt-get update && sudo apt-get install -y python3-venv
+```
+
+Then, on any system:
+
+```bash
 python3 -m venv .venv && . .venv/bin/activate
 
 python3 -m pip install omega-client
@@ -85,25 +91,29 @@ refusal status, code and details remain unchanged; the factories add no retries.
 ## Operations
 
 - `info()`, `entries()` and `request(method, path, body=..., headers=...)`.
-- `assistants.list`, `get`, `create`, `create_version`, `update`, `activate`, `diff`, `set_default`, `delete`.
+- `http.get`, `post`, `put`, `patch`, `delete` (langgraph-sdk's `client.http`) send to any server path through `request()`; `params` is added to the query and `json` is the body; `on_response` is refused.
+- `assistants.list`, `search`, `count`, `get`, `get_versions`, `get_graph`, `get_schemas`, `get_subgraphs`, `create`, `create_version`, `update`, `activate`, `diff`, `set_default`, `set_latest`, `delete`.
 - `evaluators.list`, `get`, `get_version`, `create`, `delete` for named, versioned experiment evaluators.
-- `experiments.start`, `list`, `get`, `compare` to run a dataset through an entry and read the scored result.
-- `datasets.list`, `get`, `delete`, `add_row`, `update_row`, `delete_row` for the local datasets `omega serve` keeps, and `runs.test_row(run_id, node_id=..., superstep=None)` for the row that keeping a step as a test would write (nothing is stored); one request each, no idempotency key, no retries.
+- `experiments.start`, `wait`, `list`, `get`, `compare` to run a dataset through an entry and read the scored result.
+- `datasets.list`, `get`, `delete`, `add_row`, `add_rows`, `update_row`, `delete_row` for the local datasets `omega serve` keeps, and `runs.test_row(run_id, node_id=..., superstep=None)` for the row that keeping a step as a test would write (nothing is stored); one request each, no idempotency key, no retries.
 - [`datasets.add_rows(name, rows, batch_size=2, idempotency_key=upload_id)`](https://github.com/future-agi/omega/blob/main/docs/public-docs/how-to/deploy/add-dataset-rows-in-bulk.md) sends validated rows in batches with a key per batch and no automatic retries. Save a unique upload ID (1 to 200 visible ASCII characters); the default is random per call. `replayed` counts acknowledged batches from an earlier submission. First-batch SDK errors expose `batch`, `first_row`, `row_count`, `refused`, `outcome` and `idempotency_key`. Later failures return a plain `{name, message, status, code, outcome}` in `result["errors"][0]["error"]`. A 4xx refuses the current attempt, except a 409 without `invalid_dataset` has outcome `unknown`. For an unknown write, [replay the complete original upload with the saved ID](https://github.com/future-agi/omega/blob/main/docs/public-docs/how-to/deploy/add-dataset-rows-in-bulk.md#reconcile-an-uncertain-write). If the server reports an invalid token file at startup, [use a fresh path and keep the store](https://github.com/future-agi/omega/blob/main/docs/public-docs/how-to/deploy/add-dataset-rows-in-bulk.md#use-a-fresh-token-file).
-- `interrupts.list`, `get`, `resolve`; list filters use `run_id` and `thread_id`.
 - `interrupts.list`, `get`, `resolve`, `resolve_many`; list filters use `run_id` and `thread_id`.
-- `threads.create`, `list`, `search`, `count`, `get`, `update`, `delete`, `state`, `history`, `get_state`, `get_history`, `update_state`, `copy`, `stream`.
+- `threads.create`, `list`, `search`, `count`, `get`, `update`, `delete`, `state`, `history`, `get_state`, `get_history`, `update_state`, `copy`, `prune`, `stream`.
 - `threads.chat.get`, `send`, `edit`, `retry` read a thread's chat and write turns; each write answers a run (`background`, `idempotency_key`), whose reply streams on `runs.join_stream`.
 - `threads.create(body=None, *, thread_id=None, if_exists=None, metadata=None, graph_id=None, ttl=None, supersteps=None, idempotency_key=None)` and `threads.update(thread_id, body=None, *, metadata=None, ttl=None)` (also async) take LangGraph's keywords: `graph_id` is sent as `entryId`, and `ttl` (an int number of minutes or `{"strategy": "delete", "ttl": minutes}`, as a keyword or in the body) as `{"strategy": "delete", "ttlMinutes": minutes}`, 1 to 525600. Under `omega serve` a sweep deletes the thread once that many minutes pass without activity and every run on it has finished (succeeded, failed or cancelled); an interrupted or waiting run keeps it. On `threads.update`, a body `{"ttl": None}` clears it. Other strategies, non-int or out-of-range minutes, a field set in both the body and a keyword, `supersteps`, and an update with nothing to change raise `ValueError` before any request.
-- `crons.create`, `create_for_thread`, `list`, `count`, `get`, `update`, `run`, `pause`, `resume`, `delete`.
-
-- `crons.create`, `create_for_thread`, `list`, `count`, `search`, `get`, `pause`, `resume`, `delete`.
+- `crons.create`, `create_for_thread`, `list`, `count`, `search`, `get`, `update`, `run`, `pause`, `resume`, `delete`.
+- `receipts.list`, `verify`.
+- `traces.get`.
+- `prompts.list`, `get`, `create`, `versions`, `pull`, `push`, `tag`, `tags`, `untag`.
+- `memory.dream`, `dream_history`, `schedule_dream`, `rollback_dream` (the camelCase `dreamHistory`, `scheduleDream` and `rollbackDream` are aliases).
 - `receipts.list(*, run_id=None, thread_id=None, interrupt_id=None, limit=None)` (also async) reads the audit trail of writes, newest first (`ReceiptList`), and `receipts.verify()` checks its hash chain (`ReceiptVerification`); filters and `limit` (1 to 1000) are checked before any request, and neither call retries.
-- `runs.create`, `wait`, `stream`, `get`, `list`, `join`, `join_stream`, `cancel`, `state`, `get_breakpoints`, `set_breakpoints`, `evaluate`, `evaluations`, `delete`: `runs.delete(run_id, *, idempotency_key=None)` (also async) sends a bodyless DELETE with an encoded run id and optional `Idempotency-Key`, returns the 200 body (`RunDeleted` in `omega_client.types`), with `receiptId` added when the server names the write receipt the deletion left in `studio-receipt-id`, and is not retried; empty/non-string ids fail before dispatch. LangGraph's `runs.delete(thread_id, run_id)` also works: the run id alone selects the run (see "LangGraph-style run calls").
+- `runs.create`, `wait`, `stream`, `get`, `list`, `join`, `join_stream`, `cancel`, `state`, `get_breakpoints`, `set_breakpoints`, `evaluate`, `evaluations`, `cancel_many`, `create_batch`, `fork`, `preview_fork`, `rerun`, `resume`, `continue_run`, `iterate`, `checkpoint`, `checkpoints`, `drift`, `test_row`, `get_memory`, `create_memory`, `delete_memory`, `delete`: `runs.delete(run_id, *, idempotency_key=None)` (also async) sends a bodyless DELETE with an encoded run id and optional `Idempotency-Key`, returns the 200 body (`RunDeleted` in `omega_client.types`), with `receiptId` added when the server names the write receipt the deletion left in `studio-receipt-id`, and is not retried; empty/non-string ids fail before dispatch. LangGraph's `runs.delete(thread_id, run_id)` also works: the run id alone selects the run (see "LangGraph-style run calls").
+- `runs.feedback.create`, `list`, `delete`.
 - `runs.create`, `wait` and `stream` take `after_seconds=` (also async): a whole number of seconds from 0, sent as `afterSeconds`, before the run starts; the run is `queued` until then and `0` starts it now. Bool, float and negative values, and a body that already has `afterSeconds`, raise `ValueError` before any request.
 - `runs.create`, `wait` and `stream` take `if_not_exists=` (`"create"` or `"reject"`; thread runs only), `on_disconnect=` (`"cancel"` or `"continue"`) and `durability=` (`"sync"` or `"exit"`) (also async), each sent as its camelCase body field (`ifNotExists`, `onDisconnect`, `durability`) only when not `None`; `if_not_exists="create"` creates the thread with that id together with the run. Another value, a body that already has the field, `if_not_exists` without `thread_id`, and any of them with `command=` raise `RemoteAgentError` `invalid_request` before any request. `runs.create_batch` raises `ValueError` before the request for a body with `ifNotExists`, as for the other thread fields.
 - `runs.cancel_many(*, thread_id=None, run_ids=None, status=None, action="interrupt")` (also async): cancel 1–100 runs by id (list or tuple), or a thread's `pending` (queued), `running` or `all` (queued and running) runs, in one `POST /studio/v1/runs/cancel`; return the server's `{"cancelled": [...], "skipped": [...]}` (`RunsCancelled` in `omega_client.types`). Neither or both selectors, `status` with `run_ids`, a missing `status` with `thread_id`, another status or action, and blank, duplicate or more than 100 ids raise `RemoteAgentError` `invalid_request` before dispatch; no retries.
 - `runs.create_batch(runs, *, idempotency_key=None)` (also async): start 1–100 stateless run dictionaries in a list/tuple with one batch POST; return the ordered `runs` list. Invalid containers/items raise `TypeError`, invalid sizes or any `threadId`/`thread_id`/`thread` field (even null) raise `ValueError` before dispatch; other fields pass through as in `runs.create`. The key covers the whole batch; server errors retain status, code and details, with no retries.
+- `store.put_item`, `get_item`, `delete_item`, `search_items`, `list_namespaces`.
 - `store.put_item(namespace, key, value, *, index=None, ttl=None, ttl_seconds=None)`: `ttl` is minutes, as in LangGraph, sent as whole `ttlSeconds` (at most 525600 minutes; decimal minutes such as 2.05 are sent as 123 seconds); `None` sends no TTL, so the item does not expire; a value that is not positive, not whole seconds or above a year, or giving both `ttl` and `ttl_seconds`, raises `RemoteAgentError` `invalid_request` before any request.
 - `store.put_item`, `get_item`, `delete_item`, `search_items` and `list_namespaces` take a keyword-only `headers=None`: extra request headers for that call, sent over the client's `headers` (the call's value wins for the same name in any case). They follow the rule of `connect`'s `headers`, so the call keeps its JSON headers, and `None` leaves a header out; refused ones raise `RemoteAgentError` `invalid_request` before any request.
 

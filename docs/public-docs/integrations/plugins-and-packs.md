@@ -185,7 +185,7 @@ export async function main(omegaHome: string, env: Record<string, string | undef
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/ix2/plugins/use-from-code-output.ts -->
 ```text
-not started: acme.notes: needs-config (set NOTES_FILE)
+not started: acme.notes: needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)
 acme.notes.notes: acme.notes.notes_add_note, acme.notes.notes_list_notes
 list_notes: {"notes":["Plugins run out of process."]}
 ```

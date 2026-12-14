@@ -219,7 +219,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "release", summary: "build and promote releases", aliases: ["releases"] },
     { name: "deployment", summary: "check deployment health", aliases: ["deployments"] },
-    { name: "dev", summary: "open local Studio for a project" },
+    { name: "dev", summary: "open local Studio for a project", aliases: ["studio"] },
     { name: "agents", summary: "run Omega Agents on a workspace task", subcommands: [
       { name: "run", summary: "run one bounded task with an explicit model and workspace" }
     ] },

@@ -813,7 +813,7 @@ export type ModelProviderBillingSource = "managed" | "caller" | "unknown";
  * and provider framing. Hard budgets reject providers that do not declare this capability.
  */
 export interface ModelProviderHardBudgetCapability {
-  estimateInputTokens(request: ModelRequest): number;
+  estimateInputTokens(request: ModelRequest, options?: { readonly requiresUsdPricing?: boolean }): number;
 }
 
 /**

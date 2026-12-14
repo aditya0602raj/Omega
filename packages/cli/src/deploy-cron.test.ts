@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";
 import { deployCommand, deployHelp } from "./deploy-command.js";
 import { controlPlaneTokenStore } from "./deploy-control-plane-token.js";
-import { deployCronCommand, parseDeployCronArgs } from "./deploy-cron.js";
+import { cronUsage, deployCronCommand, parseDeployCronArgs } from "./deploy-cron.js";
 
 describe("deploy cron parser own URL data", () => {
   it("retains an own undefined URL slot for control-plane targets", () => {
@@ -163,7 +163,7 @@ describe("omega deploy cron: refusals before any request", () => {
       [["create", ...url, "--schedule", "* * * * *", "--input", "{}", "--input-file", "x.json"], "Choose one: --input or --input-file."],
       [["create", ...url, "--schedule", "* * * * *", "--input", "{not json"], "--input must be JSON, such as '{\"name\": \"Ada\"}'."],
       [["list", ...url, "--schedule", "* * * * *"], "--schedule is for omega deploy cron create."],
-      [["pause", ...url], "omega deploy cron pause needs the cron's id, as omega deploy cron list prints it. omega deploy cron pause|resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]"],
+      [["pause", ...url], "omega deploy cron pause needs the cron's id, as omega deploy cron list prints it. omega deploy cron pause|resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]"],
       [["delete", "cron_a", ...url], "omega deploy cron delete removes the cron, and it starts no more runs; add --yes to confirm."]
     ];
     for (const [args, sentence] of cases) {
@@ -196,6 +196,16 @@ describe("omega deploy cron: refusals before any request", () => {
     const help = deployHelp();
     expect(help).not.toContain("omega dev runs no crons");
     expect(help).toContain("in place of --control-plane, --token-file and --name (omega serve, or omega dev).");
+  });
+
+  it("shows the --url form of list, pause, resume and delete, so a cron made in Studio can be stopped (OME-2615)", () => {
+    const help = deployHelp();
+    expect(help).toContain("omega deploy cron list --url <served url> --token-file <path> [--json]");
+    expect(help).toContain("omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]");
+    expect(help).toContain("omega deploy cron delete <cron-id> --url <served url> --token-file <path> --yes [--json]");
+    for (const verb of ["create", "list", "pause", "resume", "delete", "update", "run"] as const) {
+      expect(cronUsage(verb)).toContain("--url <served url> --token-file <path>");
+    }
   });
 });
 

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { evaluateWorkflowJudge } from "./workflow-evals.js";
 import {
   createAgentCommitment,
   createAgentDeliberationContribution,
   createAgentEndpoint,
   createAgentInteractionEvent,
+  agentDeliberationContributionToJson,
+  agentSocietyDecisionToJson,
+  agentSocietyToJson,
   createAgentSociety,
   createAgentSocietyDecision,
   createAgentSocietySessionPlan,
@@ -380,5 +384,159 @@ describe("agent society session protocol", () => {
       "attach_a2a_peer_trust_evidence_refs",
       "create_memory_learning_or_protocol_consolidation_refs"
     ]));
+  });
+
+  it("deduplicates repeated voters and ignores inflated participantCount consistently across session receipt and society_quorum eval", async () => {
+    const members = ["a", "b", "c", "d", "e"].map((id) => ({ id, kind: "agent" as const, name: id }));
+    const society = createAgentSociety({
+      id: "society:quorum-dedup",
+      name: "Quorum Dedup Society",
+      policy: { decisionRule: "quorum", quorum: 3 },
+      members: members.map((member, index) => ({
+        endpoint: member,
+        role: index === 0 ? "owner" : "reviewer",
+        required: true
+      }))
+    });
+    const plan = createAgentSocietySessionPlan({
+      society,
+      topicId: "topic:quorum-dedup",
+      question: "Approve the deployment?",
+      quorum: 3,
+      requireDissentCapture: false
+    });
+
+    const buildTrace = (decision: ReturnType<typeof createAgentSocietyDecision>, speakers = members): InteractionTrace => {
+      const deliberations = speakers.map((speaker, idx) =>
+        createAgentDeliberationContribution({
+          id: "delib:" + idx,
+          societyId: society.id,
+          topicId: plan.topicId,
+          from: speaker,
+          stance: "support",
+          summary: "Contribution from " + speaker.id
+        })
+      );
+      return {
+        id: "trace:" + decision.id,
+        startedAt: "2026-12-13T10:00:00.000Z",
+        endpoints: members,
+        events: [
+          createAgentInteractionEvent("agent.society.formed", { id: "evt:formed", society, timestamp: "2026-12-13T10:00:00.000Z" }),
+          ...deliberations.map((deliberation, idx) =>
+            createAgentInteractionEvent("agent.society.deliberation", {
+              id: "evt:delib:" + idx,
+              deliberation,
+              timestamp: "2026-12-13T10:00:0" + (idx + 1) + ".000Z"
+            })
+          ),
+          createAgentInteractionEvent("agent.society.decision", { id: "evt:decision", decision, timestamp: "2026-12-13T10:00:30.000Z" })
+        ]
+      };
+    };
+
+    const runQuorumEval = async (decision: ReturnType<typeof createAgentSocietyDecision>, speakers = members) => {
+      const traceEvents = [
+        ...speakers.map((speaker, idx) => ({
+          id: "te:delib:" + idx,
+          kind: "agent.society.deliberation" as const,
+          timestamp: "2026-12-13T10:00:01.000Z",
+          data: {
+            deliberation: agentDeliberationContributionToJson(
+              createAgentDeliberationContribution({
+                id: "delib:" + idx,
+                societyId: society.id,
+                topicId: plan.topicId,
+                from: speaker,
+                stance: "support",
+                summary: "Contribution from " + speaker.id
+              })
+            )
+          }
+        })),
+        {
+          id: "te:decision",
+          kind: "agent.society.decision" as const,
+          timestamp: "2026-12-13T10:00:30.000Z",
+          data: { decision: agentSocietyDecisionToJson(decision) }
+        }
+      ];
+      return evaluateWorkflowJudge(
+        { id: "quorum", kind: "workflow.agent.society_quorum", params: { quorum: 3 } },
+        { id: "quorum-dedup-test", name: "quorum-dedup-test", steps: [] } as never,
+        { output: "ok", steps: [] } as never,
+        traceEvents as never
+      );
+    };
+
+    const dupDecision = createAgentSocietyDecision({
+      id: "decision:dup",
+      societyId: society.id,
+      topicId: plan.topicId,
+      question: plan.question,
+      status: "approved",
+      rule: "quorum",
+      quorum: 3,
+      votes: [
+        { voter: members[0]!, stance: "support" },
+        { voter: members[0]!, stance: "support" },
+        { voter: members[0]!, stance: "support" }
+      ]
+    });
+    const dupReceipt = createAgentSocietySessionReceipt({ plan, trace: buildTrace(dupDecision), now: "2026-12-13T10:01:00.000Z" });
+    expect(dupReceipt.metrics.quorumObserved).toBe(1);
+    expect(dupReceipt.issues.some((issue) => issue.code === "quorum_not_met")).toBe(true);
+    expect((await runQuorumEval(dupDecision)).passed).toBe(false);
+
+    const inflatedDecision = createAgentSocietyDecision({
+      id: "decision:inflated",
+      societyId: society.id,
+      topicId: plan.topicId,
+      question: plan.question,
+      status: "approved",
+      rule: "quorum",
+      quorum: 3,
+      participantCount: 5,
+      votes: [{ voter: members[0]!, stance: "support" }]
+    });
+    const inflatedReceipt = createAgentSocietySessionReceipt({ plan, trace: buildTrace(inflatedDecision), now: "2026-12-13T10:01:00.000Z" });
+    expect(inflatedReceipt.metrics.quorumObserved).toBe(1);
+    expect(inflatedReceipt.issues.some((issue) => issue.code === "quorum_not_met")).toBe(true);
+    expect((await runQuorumEval(inflatedDecision)).passed).toBe(false);
+
+    const noVotesInflated = createAgentSocietyDecision({
+      id: "decision:no-votes-inflated",
+      societyId: society.id,
+      topicId: plan.topicId,
+      question: plan.question,
+      status: "approved",
+      rule: "quorum",
+      quorum: 3,
+      participantCount: 5,
+      votes: []
+    });
+    const noVotesReceipt = createAgentSocietySessionReceipt({ plan, trace: buildTrace(noVotesInflated, [members[0]!]), now: "2026-12-13T10:01:00.000Z" });
+    expect(noVotesReceipt.metrics.quorumObserved).toBe(1);
+    expect(noVotesReceipt.issues.some((issue) => issue.code === "quorum_not_met")).toBe(true);
+    expect((await runQuorumEval(noVotesInflated, [members[0]!])).passed).toBe(false);
+
+    const validDecision = createAgentSocietyDecision({
+      id: "decision:valid",
+      societyId: society.id,
+      topicId: plan.topicId,
+      question: plan.question,
+      status: "approved",
+      rule: "quorum",
+      quorum: 3,
+      votes: [
+        { voter: members[0]!, stance: "support" },
+        { voter: members[1]!, stance: "support" },
+        { voter: members[2]!, stance: "support" }
+      ]
+    });
+    const validReceipt = createAgentSocietySessionReceipt({ plan, trace: buildTrace(validDecision), now: "2026-12-13T10:01:00.000Z" });
+    expect(validReceipt.metrics.quorumObserved).toBe(3);
+    expect(validReceipt.issues.some((issue) => issue.code === "quorum_not_met")).toBe(false);
+    expect((await runQuorumEval(validDecision)).passed).toBe(true);
   });
 });

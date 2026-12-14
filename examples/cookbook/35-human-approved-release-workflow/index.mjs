@@ -9,8 +9,8 @@
  * and saves it back. A branch edge on `output.approved` picks publish or hold. Then your service
  * reads the finished run and acts on it.
  *
- * Keyless by default. With OMEGA_LIVE_VERTEX=1 the release writer runs on Gemini through Vertex
- * AI: one model call per release, two in total. The approval steps never call a model.
+ * Keyless by default. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the
+ * release writer runs on that model: one model call per release, two in total. The approval steps never call a model.
  *
  *     node examples/cookbook/35-human-approved-release-workflow/index.mjs
  */

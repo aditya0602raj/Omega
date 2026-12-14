@@ -89,7 +89,7 @@ function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
  * (device code / API key / gateway URL) instead of the legacy BYOK vendor login (`omega login openai`).
  */
 export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.ProcessEnv = process.env): boolean {
-  if (hasFlag(args, "--device") || hasFlag(args, "--gateway-url")) {
+  if (hasFlag(args, "--gateway-url")) {
     return true;
   }
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
@@ -98,9 +98,18 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
     if (lower === "gateway" || lower === "futureagi" || lower === "future-agi") {
       return true;
     }
+    // `omega login <vendor> --oauth --device` is a vendor OAuth device-code login, not Gateway login.
     if (vendorForBackend(lower) !== undefined) {
       return false;
     }
+  }
+  // A vendor named as a flag (`omega login --openai --device`) is a vendor login, not Gateway login.
+  if (args.some((arg) => vendorForBackend(/^--([^=]+)$/.exec(arg)?.[1]) !== undefined)) {
+    return false;
+  }
+  // `--device` alone is the Gateway device login; with `--oauth` it is a vendor OAuth flag.
+  if (hasFlag(args, "--device") && !hasFlag(args, "--oauth")) {
+    return true;
   }
   // `omega login --api-key <key>` with no BYOK vendor targets Future AGI Gateway.
   if (valueAfter(args, "--api-key") !== undefined) {

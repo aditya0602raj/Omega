@@ -27,7 +27,7 @@ export async function learnCommand(args: string[], io: LearnCommandIo = { stdout
   const command = args[0];
   const rest = args.slice(1);
 
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printLearnHelp(io);
     return 0;
   }

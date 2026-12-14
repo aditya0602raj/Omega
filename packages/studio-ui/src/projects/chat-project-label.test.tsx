@@ -42,7 +42,7 @@ describe("ChatProject", () => {
     host = new ActionHost(() => <ChatProject value="" onChange={vi.fn()} />);
     await turns();
     expect(controls(host.tree, "chat-project-create")).toHaveLength(0);
-    expect(renderToStaticMarkup(host.tree)).not.toContain("No projects yet");
+    expect(renderToStaticMarkup(host.tree)).not.toContain("No tracing projects yet");
   });
 
   it("offers to create one when the read finds no projects", async () => {

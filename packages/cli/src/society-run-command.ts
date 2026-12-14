@@ -27,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, type ModelProvider, type Sandbox } from "@omega/core";
+import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
@@ -118,8 +118,8 @@ export async function resolveSocietyModel(
     // only: unlike the chat's startup load, this never migrates the project config file.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], loadChatConfig(workspace, env)));
     if (!chat.ok) return { ok: false, message: chat.message };
-    return chat.keylessFallback === true ? { ok: false, message: NO_MODEL }
-      : { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
+    return { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
@@ -153,6 +153,8 @@ export interface SocietyRunMember {
   readonly role: string;
   readonly nodeId: string;
   readonly status: string;
+  /** Short failure reason when status is "failed". */
+  readonly reason?: string;
 }
 
 /** Execution-verification summary for `--route tree` when a runnable code block is present. */
@@ -216,7 +218,11 @@ function reasonInText(text: string): string | undefined {
 function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
-    for (const agent of node.agents) members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status });
+    for (const agent of node.agents) {
+      const rawReason = agent.status === "failed" && agent.activity !== undefined ? agent.activity.replace(/^member failed:\s*/i, "").trim() : undefined;
+      const reason = rawReason !== undefined && rawReason.length > 0 ? cutForDisplay(rawReason.replace(/\s+/gu, " "), 160) : undefined;
+      members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}) });
+    }
   }
   return members;
 }
@@ -261,6 +267,12 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const explicitDockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE;
   const dockerImage = explicitDockerImage ?? "python:3.12-slim";
 
+  try {
+    resolveSocietyFanOutConcurrency(io.env);
+  } catch (e) {
+    return usage(err, e instanceof Error ? e.message : String(e));
+  }
+
   const spec = valueAfter(args, "--model");
   const model = await io.resolveModel(spec, io.env);
   if (!model.ok) return usage(err, model.message);
@@ -290,7 +302,19 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   };
 
   const startedAt = Date.now();
-  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  const interruptController = new AbortController();
+  let interrupted = false;
+  const onSigint = (): void => {
+    interrupted = true;
+    interruptController.abort(new Error("interrupted by SIGINT"));
+  };
+  process.on("SIGINT", onSigint);
+  let ran: RouteOutcome;
+  try {
+    ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  } finally {
+    process.off("SIGINT", onSigint);
+  }
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -332,7 +356,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
-  return budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
+  return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
 }
 
 /** What every route is given: `--max-agents` (when set), the whole run's wall clock in milliseconds and its budget. */
@@ -346,6 +370,7 @@ interface RouteLimits {
   readonly sandboxMode?: SocietyRunSandboxMode;
   readonly dockerImage?: string;
   readonly explicitDockerImage?: string;
+  readonly signal?: AbortSignal;
 }
 
 function isDockerDaemonReachable(): boolean {
@@ -366,15 +391,20 @@ export function createDockerVerifierSandbox(scratch: string, defaultImage: strin
     return pythonSandbox;
   }
   const nodeSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: "node:22-slim", network: "none", timeoutMs: 30_000 });
+  const targetFor = (command: { readonly command: string }): DockerSandbox => {
+    const cmd = command.command.trim();
+    return cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
+  };
   return {
     mode: "docker",
     readFile: (target) => pythonSandbox.readFile(target),
     writeFile: (target, content) => pythonSandbox.writeFile(target, content),
     listFiles: (dir) => pythonSandbox.listFiles(dir),
-    inspectCommand: (command) => { const cmd = command.command.trim(); return (cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox).inspectCommand(command); },
+    inspectCommand(command) {
+      return targetFor(command).inspectCommand(command);
+    },
     run(command) {
-      const cmd = command.command.trim();
-      return (cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox).run(command);
+      return targetFor(command).run(command);
     }
   };
 }
@@ -438,14 +468,14 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
     const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked,
-      ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
+      ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
       ...(deadline ? { timeLimit: true } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
@@ -453,8 +483,14 @@ async function runRoute(
   if (route === "elastic") {
     const { runElasticSocietyChatTurn } = await import("./society/elastic-turn.js");
     // As omega chat's elastic route: the decomposition sets the width, at most --max-agents members.
+    const explicitEnvWidth = env?.OMEGA_SOCIETY_FAN_OUT_CONCURRENCY;
+    const maxConcurrent = explicitEnvWidth !== undefined && explicitEnvWidth.trim().length > 0
+      ? resolveSocietyFanOutConcurrency(env)
+      : maxAgents !== undefined
+        ? Math.min(maxAgents, OMEGA_FAN_OUT_MAX_CONCURRENCY)
+        : undefined;
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1,
-      deadlineMs: maxWallClockMs, ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}) });
+      deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(maxConcurrent !== undefined ? { maxConcurrent } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
@@ -490,7 +526,7 @@ async function runRoute(
       return verdict;
     };
     const result = await runSociety({ text: goal }, { provider: counted, verifyNode, maxWallClockMs, ...blocked,
-      ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
+      ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
     let verification: SocietyRunVerificationReport | undefined;
     const finalBlock = result.text.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
     if (finalBlock !== undefined) {

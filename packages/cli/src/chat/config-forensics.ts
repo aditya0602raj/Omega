@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import type { ChatConfig } from "./config.js";
 
@@ -156,7 +157,7 @@ export function appendConfigHistory(
     };
     const entry: ConfigHistoryEntry = { ...unhashed, hash: entryHash(unhashed) };
     const file = configHistoryPath(workspaceRoot);
-    mkdirSync(path.dirname(file), { recursive: true });
+    ensurePrivateOmegaDir(path.dirname(file));
     const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
     writeFileSync(
       tmp,

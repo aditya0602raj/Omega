@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
 import { societyCommand } from "./society-command.js";
-import type { SocietyModelResolver, SocietyRunReport } from "./society-run-command.js";
+import { createDockerVerifierSandbox, type SocietyModelResolver, type SocietyRunReport } from "./society-run-command.js";
 
 function capture() {
   let out = "";
@@ -114,6 +114,18 @@ describe("OME-1582: omega society run --route tree verification reporting", () =
     expect(report.verification?.hint).toContain("--sandbox docker");
     expect(report.verification?.hint).toContain("macOS only");
   }, 30_000);
+
+  it("default two-image docker verifier wrapper exposes inspectCommand and delegates to the target container", async () => {
+    const sandbox = createDockerVerifierSandbox(process.cwd(), "python:3.12-slim");
+    expect(sandbox.mode).toBe("docker");
+    expect(typeof sandbox.inspectCommand).toBe("function");
+    const pyCheck = await sandbox.inspectCommand!({ command: "python3", args: ["-c", "assert 1 == 2"] });
+    expect(pyCheck.refusal).toBeUndefined();
+    const shCheck = await sandbox.inspectCommand!({ command: "sh", args: ["-c", "exit 3"] });
+    expect(shCheck.refusal).toBeUndefined();
+    const nodeCheck = await sandbox.inspectCommand!({ command: "node", args: ["-e", "process.exit(1)"] });
+    expect(nodeCheck.refusal).toBeUndefined();
+  });
 
   it("refuses an unknown --sandbox mode with exit 2 before any model call", async () => {
     let calls = 0;

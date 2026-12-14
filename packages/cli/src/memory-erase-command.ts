@@ -33,6 +33,7 @@
  * thrown failure; 2 a usage refusal (no selector, an unknown flag); 3 erased with at least one receipt verified=false after the
  * re-check (a result, not a refusal).
  */
+import { omegaDocsUrl } from "./docs-urls.js";
 import { constants } from "node:fs";
 import { access, chmod, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -617,11 +618,15 @@ function transcriptsBody(transcripts: SelectedTranscripts, receipts: ReadonlyArr
   };
 }
 
+export const MEMORY_ERASE_USER_DATA_DOCS = omegaDocsUrl("how-to/memory/erase-a-users-data");
+
 /** The trailing line: what this erase leaves, by what it was asked to erase. */
 function notErasedHereLine(blocks: boolean, transcripts: boolean): string {
   if (blocks && transcripts) return "not erased here: nothing";
-  if (transcripts) return "not erased here: memory blocks (docs: how-to/memory/erase-a-users-data.md)";
-  return blocks ? "not erased here: chat transcripts (docs: how-to/memory/erase-a-users-data.md)" : "not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)";
+  if (transcripts) return `not erased here: memory blocks (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
+  return blocks
+    ? `not erased here: chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`
+    : `not erased here: memory blocks and chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
 }
 
 // ---- OME-1254: the verified=false lines come from each receipt's own cause ----
