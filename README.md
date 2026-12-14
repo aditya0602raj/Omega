@@ -123,7 +123,7 @@ docker compose exec omega-studio cat /data/serve-token # Studio bearer token for
 docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```
 
-Open `http://localhost:4110` and paste the Studio token; use the separate `omega-server` token for API calls to `http://localhost:4100` (the two tokens differ). `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
+Open `http://localhost:4110` and paste the Studio token; use the separate `omega-server` token for API calls to `http://localhost:4100` (the two tokens differ). `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project`. If your host UID is not `1000`, export `OMEGA_STORE_KEY=$(openssl rand -base64 32)` and pass `--user "$(id -u):$(id -g)" -e HOME=/tmp -e OMEGA_STORE_KEY` when bind-mounting host paths into `omega-cli` ([Keep state and pass credentials](docs/public-docs/deploy/docker.md#keep-state-and-pass-credentials)).
 
 | Service | Image & Dockerfile | Start command |
 | --- | --- | --- |

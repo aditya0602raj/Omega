@@ -1115,6 +1115,149 @@ class DeploymentClientTests(unittest.TestCase):
                 self.error(lambda: self.invoke(self.client(server), method), "invalid_response")
                 self.wire(server, [self.path(method)])
 
+    # ---- delete and logs (OME-2238: the Python client lacked both) ----
+
+    def receipt(self, key, **extra):
+        return {"deployment": {"id": ID, "name": "fixture"},
+                "operation": {"id": "op-1", "kind": "delete", "status": "deleting", "idempotencyKey": key}, **extra}
+
+    def test_delete_is_one_keyed_delete_and_returns_the_receipt(self):
+        server = self.fixture([json_reply(self.receipt("retry-key-1", deleted={"containers": 2, "images": 1, "volume": True}))])
+        result = self.client(server).delete(ID, idempotency_key="retry-key-1")
+        self.assertEqual(result, {"deployment": {"id": ID, "name": "fixture"},
+                                  "operation": {"id": "op-1", "kind": "delete", "status": "deleting", "idempotencyKey": "retry-key-1"},
+                                  "deleted": {"containers": 2, "images": 1, "volume": True}})
+        call = server.calls[0]
+        self.assertEqual((call["method"], call["path"], call["body"]), ("DELETE", BASE_PATH + COLLECTION + "/" + ID, b""))
+        self.assertEqual(call["headers"].get("idempotency-key"), "retry-key-1")
+        self.assertEqual(call["headers"].get("authorization"), "Bearer " + TOKEN)
+        self.assertNotIn("content-type", call["headers"])
+
+    def test_delete_sends_a_fresh_key_and_checks_it_comes_back(self):
+        server = self.fixture()
+        client = self.client(server)
+        # The fixture cannot echo the fresh key, so a receipt for any other key is refused as not answering this call.
+        server.replies.append(json_reply(self.receipt("someone-elses-key")))
+        self.error(lambda: client.delete(ID), "invalid_response", message="The control plane returned an invalid delete receipt.")
+        self.assertRegex(server.calls[0]["headers"].get("idempotency-key"),
+                         r"^omega-delete-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+        failed = self.receipt("k", deleted={"containers": 1})
+        failed["operation"].update(status="failed", error="engine down", errorCode="engine_unavailable")
+        server.replies.append(json_reply(failed))
+        result = client.delete(ID, idempotency_key="k")
+        self.assertEqual(result["operation"]["errorCode"], "engine_unavailable")
+        self.assertIsNone(result["deleted"])
+
+    def test_delete_refuses_bad_receipts_and_input(self):
+        bad = (self.receipt("k", deployment={"id": "other", "name": "fixture"}), self.receipt("k", deployment={"id": ID}),
+               {**self.receipt("k"), "operation": {**self.receipt("k")["operation"], "kind": "deploy"}},
+               {**self.receipt("k"), "operation": {**self.receipt("k")["operation"], "status": "gone"}},
+               {**self.receipt("k"), "operation": {**self.receipt("k")["operation"], "error": 7}}, [], {"deployment": None})
+        for body in bad:
+            with self.subTest(body=repr(body)):
+                server = self.fixture([json_reply(body)])
+                self.error(lambda: self.client(server).delete(ID, idempotency_key="k"), "invalid_response")
+        server = self.fixture()
+        client = self.client(server)
+        for args, options in (((("a/b"),), {}), ((7,), {}), ((ID,), {"idempotency_key": ""}), ((ID,), {"idempotency_key": " k"}),
+                              ((ID,), {"idempotency_key": "k" * 257}), ((ID,), {"idempotency_key": "a\nb"})):
+            with self.subTest(args=args, options=options):
+                self.error(lambda: client.delete(*args, **options), "invalid_request")
+        self.assertEqual(server.calls, [])
+
+    def test_delete_refusal_is_fixed_and_never_retried(self):
+        server = self.fixture([json_reply({"error": {"code": "deployment_busy", "message": BODY_MARKER}}, 409)])
+        error = self.error(lambda: self.client(server).delete(ID), "conflict", 409)
+        self.assertEqual(error.server_code, "deployment_busy")
+        self.assertEqual(len(server.calls), 1)
+
+    def sse(self, *chunks, content_type="text/event-stream; charset=utf-8", **options):
+        return Reply(200, b"", {"Content-Type": content_type}, chunks=tuple(chunk.encode("utf-8") for chunk in chunks), **options)
+
+    def test_logs_reads_build_events_to_the_end(self):
+        line = lambda seq, text: json.dumps({"seq": seq, "at": "2026-12-14T00:00:00Z", "line": text, "source": "build", "revision": 3})
+        server = self.fixture([self.sse(": keepalive\n\n", f"id: 4\nevent: log\ndata: {line(4, 'step one')}\n\n",
+                                        # CRLF, a CR alone, and a CRLF split across two chunks all end lines.
+                                        f"event: log\r\ndata: {line(5, 'café')}\r", "\n\revent: end\rdata: ",
+                                        '{"reason":"complete"}\n\n', "event: log\ndata: {}\n\n", chunked=True)])
+        events = self.client(server).logs(ID, source="build", revision=3, after=3)
+        self.assertEqual(events, [
+            {"kind": "line", "seq": 4, "at": "2026-12-14T00:00:00Z", "line": "step one", "source": "build", "revision": 3},
+            {"kind": "line", "seq": 5, "at": "2026-12-14T00:00:00Z", "line": "café", "source": "build", "revision": 3},
+            {"kind": "end", "reason": "complete"}])
+        call = server.calls[0]
+        self.assertEqual((call["method"], call["path"]), ("GET", BASE_PATH + COLLECTION + "/" + ID + "/logs?source=build&revision=3&after=3"))
+        self.assertEqual(call["headers"].get("accept"), "text/event-stream")
+        self.assertEqual(call["headers"].get("authorization"), "Bearer " + TOKEN)
+        self.assertNotIn("idempotency-key", call["headers"])
+
+    def test_logs_reads_runtime_output_without_following(self):
+        data = json.dumps({"at": "t", "line": "hello", "source": "runtime"})
+        server = self.fixture([self.sse(f"event: log\ndata: {data}\n\nevent: end\ndata: {{\"reason\": \"nothing is running\"}}\n\n"),
+                               self.sse("event: end\ndata: not json\n\n")])
+        client = self.client(server)
+        self.assertEqual(client.logs(ID, source="runtime", tail=20), [
+            {"kind": "line", "seq": None, "at": "t", "line": "hello", "source": "runtime", "revision": None},
+            {"kind": "end", "reason": "nothing is running"}])
+        self.assertEqual(client.logs(ID, source="runtime"), [{"kind": "end", "reason": ""}])
+        self.assertEqual([call["path"] for call in server.calls],
+                         [BASE_PATH + COLLECTION + "/" + ID + "/logs?source=runtime&follow=false&tail=20",
+                          BASE_PATH + COLLECTION + "/" + ID + "/logs?source=runtime&follow=false"])
+
+    def test_logs_refuses_bad_streams(self):
+        cases = (("stream_closed", self.sse('event: log\ndata: {"at":"t","line":"x","source":"build"}\n\n')),
+                 ("invalid_response", self.sse("event: log\ndata: {\"line\": 1}\n\n")),
+                 ("invalid_response", self.sse("event: log\ndata: {\"at\":\"t\",\"line\":\"x\",\"source\":\"other\"}\n\n")),
+                 ("invalid_response", self.sse("event: end\ndata: {}\n\n", content_type="application/json")),
+                 ("not_found", json_reply({"error": {"code": "deployment_not_found", "message": BODY_MARKER}}, 404)))
+        for code, reply in cases:
+            with self.subTest(code=code, reply=reply.body or reply.chunks):
+                server = self.fixture([reply])
+                self.error(lambda: self.client(server).logs(ID, source="build"), code, 404 if code == "not_found" else None)
+                self.assertEqual(len(server.calls), 1)
+
+    def test_logs_sends_after_zero_skips_a_bom_and_reports_a_cut_chunked_stream(self):
+        server = self.fixture([self.sse(chr(0xFEFF) + "event: end\ndata: {\"reason\":\"complete\"}\n\n")])
+        client = self.client(server)
+        self.assertEqual(client.logs(ID, source="build", after=0), [{"kind": "end", "reason": "complete"}])
+        self.assertEqual(server.calls[0]["path"], BASE_PATH + COLLECTION + "/" + ID + "/logs?source=build&after=0")
+        # A chunked stream cut before its terminator needs a raw socket: the fixture always finishes its framing.
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        self.addCleanup(listener.close)
+        def serve():
+            connection, _ = listener.accept()
+            connection.recv(65_536)
+            event = b'event: log\ndata: {"at":"t","line":"x","source":"build"}\n\n'
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+                               + f"{len(event):x}\r\n".encode() + event + b"\r\n")
+            connection.close()
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        cut = self.Client(f"http://127.0.0.1:{listener.getsockname()[1]}", TOKEN, timeout=1.5)
+        self.error(lambda: cut.logs(ID, source="build"), "stream_closed")
+        thread.join(timeout=2)
+
+    def test_logs_bound_one_event_and_the_whole_read(self):
+        server = self.fixture([self.sse("event: log\ndata: " + "x" * 1_048_577 + "\n\n")])
+        self.error(lambda: self.client(server).logs(ID, source="build"), "invalid_response",
+                   message="The control plane returned an invalid log event.")
+        stalled = self.fixture([self.sse("event: log\n", chunked=True, stall_after_body=True)])
+        started = time.monotonic()
+        self.error(lambda: self.client(stalled, timeout=DEADLINE).logs(ID, source="build"), "timeout")
+        self.assertLess(time.monotonic() - started, DEADLINE + DEADLINE_MARGIN)
+
+    def test_logs_refuses_bad_input_before_io(self):
+        server = self.fixture()
+        client = self.client(server)
+        for args, options in (((ID,), {"source": "stdout"}), (("a/b",), {"source": "build"}), ((ID,), {"source": "build", "revision": 0}),
+                              ((ID,), {"source": "build", "after": -1}), ((ID,), {"source": "runtime", "tail": True}),
+                              ((ID,), {"source": "runtime", "tail": "5"})):
+            with self.subTest(args=args, options=options):
+                self.error(lambda: client.logs(*args, **options), "invalid_request")
+        self.assertEqual(server.calls, [])
+
 
 class JsonResult(unittest.TextTestResult):
     """One report row per unittest case, retaining failures from subtests."""

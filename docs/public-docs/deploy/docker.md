@@ -613,7 +613,7 @@ ENTRYPOINT ["node", "/app/examples/multinode/node.mjs"]
 | `No API key for openai. Set OPENAI_API_KEY and run again. …`, exit 1 | No key reached the container | Pass `-e OPENAI_API_KEY`, or use `--env-file` |
 | `omega update — no release server is configured …`, exit 1 | The image is not a git checkout, and no valid release source is available from the environment, user config or an accepted installer record | Rebuild the image from a newer checkout |
 | The published port of `omega web` gives no reply | It listens on the container's loopback | Add `--host 0.0.0.0 --allow-remote` and publish on `127.0.0.1` |
-| `EACCES: permission denied, mkdir '/work/.omega'` | uid 1000 cannot write the mounted directory | Pass `--user "$(id -u):$(id -g)"` |
+| `EACCES: permission denied, mkdir '/work/.omega'` | uid 1000 cannot write the mounted directory | Pass `--user "$(id -u):$(id -g)" -e HOME=/tmp -e OMEGA_STORE_KEY` (with `OMEGA_STORE_KEY` exported) |
 | Harness container cannot enter `/workspace`, or its first workspace read/write reports `permission denied` / `EACCES` | The sandbox image defaults to `node`; a root-owned private bind mount hides the image-layer ownership | Verify the mount identity; on root-mapped private mounts explicitly set `container.user: "0:0"`, keeping capability drop and no-new-privileges. See [Harness sandbox workspace identity](#harness-sandbox-workspace-identity). |
 
 [Deployment troubleshooting](../help/troubleshooting/deploy.md) collects deployment errors.

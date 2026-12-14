@@ -11,6 +11,7 @@
  *     the same availability rule connectors use for an unconfigured provider.
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
 
@@ -183,6 +184,37 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
   return 0;
 }
 
+/**
+ * A Hub plugin folder keeps its manifest one level down (`omega.hub.json` maps `install.plugin`, by
+ * convention `plugin/`). When `plugins add` is pointed at the Hub folder itself, name the directory that
+ * does hold the manifest instead of leaving the operator with a bare "cannot read" error. Only a
+ * subdirectory INSIDE `root` is ever suggested.
+ */
+export function nestedPluginManifestHint(
+  root: string,
+  target: string
+): { readonly suggestedPath: string; readonly hubId?: string } | undefined {
+  if (existsSync(path.join(root, OMEGA_PLUGIN_MANIFEST_FILE))) return undefined;
+  let hubId: string | undefined;
+  let subdir = "plugin";
+  try {
+    const hub = JSON.parse(readFileSync(path.join(root, "omega.hub.json"), "utf8")) as {
+      id?: unknown;
+      install?: { plugin?: unknown };
+    };
+    if (typeof hub.id === "string" && /^[a-z0-9][a-z0-9._-]*$/i.test(hub.id)) hubId = hub.id;
+    if (typeof hub.install?.plugin === "string" && hub.install.plugin.length > 0) subdir = hub.install.plugin;
+  } catch {
+    // No (readable) Hub card: fall back to the conventional `plugin/` folder.
+  }
+  const nested = path.resolve(root, subdir);
+  const relative = path.relative(root, nested);
+  if (relative.length === 0 || relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
+  if (!existsSync(path.join(nested, OMEGA_PLUGIN_MANIFEST_FILE))) return undefined;
+  const suggestedPath = path.isAbsolute(target) ? nested : path.join(target, relative);
+  return hubId === undefined ? { suggestedPath } : { suggestedPath, hubId };
+}
+
 async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
   const unknown = unknownFlags(args, ADD_FLAGS);
   if (unknown.length > 0) {
@@ -204,6 +236,11 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     }
     out(`Nothing was installed — ${OMEGA_PLUGIN_MANIFEST_FILE} is not valid:\n`);
     for (const error of loaded.errors) out(`  - ${maskEchoedSpan(error)}\n`);
+    const hint = nestedPluginManifestHint(root, target);
+    if (hint !== undefined) {
+      out(`  Did you mean: omega plugins add ${maskEchoedSpan(hint.suggestedPath)}\n`);
+      if (hint.hubId !== undefined) out(`  (or install it from the Hub: omega hub add ${maskEchoedSpan(hint.hubId)} --install)\n`);
+    }
     return 1;
   }
   const { manifest, integrity } = loaded;

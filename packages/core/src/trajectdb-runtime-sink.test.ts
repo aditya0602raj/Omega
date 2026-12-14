@@ -390,4 +390,27 @@ describe("OmegaRuntime -> TrajectDB trace sink integration", () => {
       await trajectServer.close();
     }
   });
+
+  it("records a tool span for tool.repeat_suppressed events so span count matches reported tool calls + 1", async () => {
+    const trajectServer = await startTrajectCaptureServer();
+    const client = new TrajectClient({ baseUrl: trajectServer.baseUrl, maxRetries: 0 });
+    try {
+      const db = createTrajectDB({ remoteClient: client });
+      const sink = createTrajectDBTraceSink(db, { agentId: "repeat-agent" });
+      const ts = new Date().toISOString();
+      sink.record({ traceId: "tr-rep", runId: "run-rep", timestamp: ts, kind: "tool.finished", data: { name: "find_files", callId: "c1", ok: true } });
+      sink.record({ traceId: "tr-rep", runId: "run-rep", timestamp: ts, kind: "tool.repeat_suppressed", data: { name: "find_files", callId: "c2", priorCallId: "c1" } });
+      sink.record({ traceId: "tr-rep", runId: "run-rep", timestamp: ts, kind: "run.finished", data: { status: "completed" } });
+      await db.flushRemote(true);
+
+      const toolSpans = trajectServer.captured.spans.filter((s) => s["tool_name"] === "find_files");
+      const agentSpans = trajectServer.captured.spans.filter((s) => s["kind"] === "AGENT" && s["agent_name"] === "repeat-agent");
+      expect(toolSpans.length).toBe(2);
+      expect(toolSpans.every((s) => s["status"] === "OK")).toBe(true);
+      expect(agentSpans.length).toBe(1);
+    } finally {
+      client.close();
+      await trajectServer.close();
+    }
+  });
 });

@@ -706,8 +706,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_RUN_TIMEOUT_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:87` | `@omega/cli` |
 | `OMEGA_SAMPLE_MODEL` | `packages/studio/src/keys/routes.ts:111` | `packages/studio` |
 | `OMEGA_SANDBOX_API_URL` | `packages/sandbox-hosted-provider/src/omega.ts:513`; named at `packages/cli/src/sandbox-command.ts:669`, `packages/cli/src/sandbox-command.ts:725` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
-| `OMEGA_SERVE_MAX_CONCURRENT_RUNS` | named only: `packages/agent-server/src/serve/overload-gate.ts:13` | `packages/agent-server` |
-| `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | named only: `packages/agent-server/src/serve/overload-gate.ts:16` | `packages/agent-server` |
+| `OMEGA_SERVE_MAX_CONCURRENT_RUNS` | named only: `packages/agent-server/src/serve/overload-gate.ts:15` | `packages/agent-server` |
+| `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | named only: `packages/agent-server/src/serve/overload-gate.ts:18` | `packages/agent-server` |
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `packages/studio` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:267` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:426` | `@omega/cli` |

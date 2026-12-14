@@ -1,20 +1,39 @@
 # omega team
 <!-- page: type=reference status=ready -->
 
-Stop one agent's reply in an agent-team room from the terminal, while the agent is still answering.
+Manage the agents on an entry's team on a Studio server, and stop one agent's reply in an agent-team room from the terminal.
 
-The agent stays in the team and the other agents' replies keep going. The room shows the reply as stopped, with who stopped it and the reason.
-
-The command talks to the Omega server your `omega account` session is signed in to. Team rooms are part of the Future AGI product's server, which the open-source packages do not include.
+- `omega team add` and `omega team list` talk to a Studio server, such as the one `omega serve` runs locally. They work with the open-source packages.
+- `omega team stop-reply` talks to the Omega server your `omega account` session is signed in to. Team rooms are part of the hosted Future AGI product's server, which the open-source packages do not include.
 
 ## Synopsis
 
 <!-- verified-by: packages/cli/src/team-command.test.ts -->
 ```text
+omega team add <agentId> --entry <id> [--json] [--server <url> --token-file <path>]
+omega team list --entry <id> [--json] [--server <url> --token-file <path>]
 omega team stop-reply <teamId> <messageId> [--reason <text>]
 ```
 
-`omega team --help` prints the family's help without reading a session or sending a request. Any other subcommand fails with `Unknown team command: <name>` (exit 2).
+`omega team --help` prints the family's help without reading a session or sending a request. Any other subcommand is a usage error (exit 2).
+
+## Connecting to a Studio server
+
+`add` and `list` take the server and token file as a matched pair: from `--server` and `--token-file`, else from `OMEGA_TEAM_SERVER` and `OMEGA_TEAM_TOKEN_FILE`, else from the active profile. The first source with any value is used and must be complete; sources are never mixed.
+
+## omega team list
+
+Reads `GET /studio/v1/entries` and prints the agents of the entry `--entry <id>`, one per line: `<id>  <name>  on the team`, or `<id>  <name>  not on the team · add it: omega team add <id> --entry <entry>`. An entry with no agents prints `(no agents)`, and an entry the server does not have exits 1. `--json` prints `{ "entryId": "<entry>", "agents": [...] }`, the agents of that one entry as the server listed them.
+
+## omega team add
+
+Adds the agent `<agentId>` to the team of the entry `--entry <id>` with one `POST /studio/v1/entries/<entry>/team`, sent once and never retried. It prints the server's receipt as it came, or the whole answer with `--json`. The agent id is 1 to 200 characters and not blank.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The server answered. |
+| 1 | The server refused the request, could not be reached, or answered in a shape the command does not accept. |
+| 2 | A usage error: a missing `--entry`, a blank agent id, or an unknown or repeated option. |
 
 ## omega team stop-reply
 

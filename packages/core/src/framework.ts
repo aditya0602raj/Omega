@@ -2996,6 +2996,7 @@ export function createOmegaAppFromBrief(brief: string, options: OmegaAppFromBrie
   const {
     id,
     model,
+    env,
     category, defaultCategory,
     providers,
     tools,
@@ -3006,20 +3007,38 @@ export function createOmegaAppFromBrief(brief: string, options: OmegaAppFromBrie
   } = options; carryRuntimeGateOptions(options, runtimeOptions); const validateToolInput = takeOwnAppOption(options, runtimeOptions, "validateToolInput"); // the gate options as new OmegaRuntime reads them (PPOLL-RUNTIME-OPTS); validateToolInput as the caller's options hold it (-b)
   const plan = createAgentBuilderPlanFromBrief(brief, {
     ...(id !== undefined ? { id } : {}),
-    model: model ?? "echo",
+    ...(model !== undefined ? { model } : {}),
+    ...(env !== undefined ? { env } : {}),
     ...(category !== undefined ? { category } : {}), ...(defaultCategory !== undefined ? { defaultCategory } : {})
   });
   const generatedTools = briefScaffoldTools(plan);
   const generatedSkills = briefScaffoldSkills(plan);
-  const generatedAgent: OmegaAgent = { spec: plan.agent, tools: generatedTools };
+  const scaffoldToolNames = generatedTools.map((item) => item.name);
+  const scaffoldSkillNames = generatedSkills.map((item) => item.name);
+  const scaffoldSpec: AgentSpec = {
+    ...plan.agent,
+    ...(scaffoldToolNames.length > 0 ? { tools: scaffoldToolNames } : {}),
+    ...(scaffoldSkillNames.length > 0 ? { skills: scaffoldSkillNames } : {})
+  };
+  const generatedAgent: OmegaAgent = { spec: scaffoldSpec, tools: generatedTools };
   const smokeInput = plan.summary.trim().length > 0 ? plan.summary : brief;
   const toolRegistry = toolRegistryWithBriefScaffolds(tools, generatedTools, validateToolInput);
   // A tool you pass replaces the scaffold of that name, so the app's copy of the agent carries only the
   // scaffolds that were actually registered (the bundle keeps every scaffold).
-  const appAgent: OmegaAgent = { spec: plan.agent, tools: generatedTools.filter((tool) => toolRegistry.get(tool.name) === tool) };
+  const appAgent: OmegaAgent = { spec: scaffoldSpec, tools: generatedTools.filter((tool) => toolRegistry.get(tool.name) === tool) };
+  const hasProviders = providers !== undefined && (!Array.isArray(providers) || providers.length > 0);
+  let inferredProvider: ModelProvider | undefined;
+  if (!hasProviders && plan.agent.model.includes(":")) {
+    try {
+      inferredProvider = createProviderFromModel(plan.agent.model, env !== undefined ? { env } : {});
+    } catch {
+      inferredProvider = undefined;
+    }
+  }
+  const effectiveProviders = inferredProvider !== undefined ? [inferredProvider] : providers;
   const app = createOmega({
     ...runtimeOptions,
-    ...(providers !== undefined ? { providers } : {}),
+    ...(effectiveProviders !== undefined ? { providers: effectiveProviders } : {}),
     ...(validateToolInput !== undefined ? { validateToolInput } : {}),
     tools: toolRegistry,
     skills: skillRegistryWithBriefScaffolds(skills, generatedSkills),
@@ -5476,7 +5495,7 @@ function normalizeTools(value: OmegaAppOptions["tools"], validateToolInput?: boo
 }
 
 function briefScaffoldTools(plan: AgentBuilderBriefPlan): ToolDefinition[] {
-  return uniqueStrings(plan.agent.tools ?? []).map((name) => defineTool({
+  return uniqueStrings([...(plan.agent.tools ?? []), ...(plan.recommendedTools ?? [])]).map((name) => defineTool({
     name,
     description: `Generated scaffold for ${name}. Replace this with a real governed tool implementation before release.`,
     inputSchema: { type: "object", additionalProperties: true },
@@ -5505,7 +5524,7 @@ function briefScaffoldTools(plan: AgentBuilderBriefPlan): ToolDefinition[] {
 }
 
 function briefScaffoldSkills(plan: AgentBuilderBriefPlan): ReturnType<typeof defineSkill>[] {
-  return uniqueStrings(plan.agent.skills ?? []).map((name) => defineSkill({
+  return uniqueStrings([...(plan.agent.skills ?? []), ...(plan.recommendedSkills ?? [])]).map((name) => defineSkill({
     name,
     version: "0.0.0-brief-scaffold",
     description: `Generated scaffold for ${name}. Replace with a reviewed skill manifest before release.`,

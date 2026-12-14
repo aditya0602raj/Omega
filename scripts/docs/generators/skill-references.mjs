@@ -81,7 +81,7 @@ export function sdkExportsPage(exportsJson, eeJson) {
     }
   }
   if (badged) {
-    lines.push("", `A name marked "${HOSTED}" talks to a hosted Omega server and does nothing useful without one. This repository does not ship that server; it is part of the hosted Future AGI product, which is not available in this release.`);
+    lines.push("", `A name marked "${HOSTED}" talks to a hosted Omega server and does nothing useful without one. This repository does not ship that server; it is part of the hosted Future AGI product, which the open-source packages do not include.`);
   }
   lines.push("");
   return lines.join("\n");

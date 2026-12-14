@@ -2126,6 +2126,7 @@ export class TrajectDBTraceSink implements TraceSink {
 
       if (
         kind === "tool.finished" ||
+        kind === "tool.repeat_suppressed" ||
         kind === "tool.completed" ||
         kind === "tool.failed" ||
         kind === "tool.error" ||

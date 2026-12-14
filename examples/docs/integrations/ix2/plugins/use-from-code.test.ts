@@ -15,7 +15,7 @@ test("skipped without its config; its tools answer with it", async (t) => {
   assert.deepEqual(Object.keys(configured.servers[0]!.env ?? {}), ["NOTES_FILE"]);
   assert.equal(configured.servers[0]!.trusted, false);
   assert.deepEqual(log.mock.calls.map((call) => String(call.arguments[0])), [
-    "not started: acme.notes: needs-config (set NOTES_FILE)",
+    "not started: acme.notes: needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)",
     "acme.notes.notes: acme.notes.notes_add_note, acme.notes.notes_list_notes",
     'list_notes: {"notes":["Plugins run out of process."]}'
   ]);

@@ -1,6 +1,8 @@
 /**
  * Automatic, backup-before-migrate, idempotent user-data upgrade for `~/.omega/`
- * and `<workspace>/.omega/` local state when upgrading from v1.0.0/v1.0.1 to v1.0.2+.
+ * and `<workspace>/.omega/` local state when upgrading from the v1.0.0/v1.0.1 layout to state schema 2.
+ * The receipt, backup folder and notice are labelled with the running CLI's own version (`omega --version`),
+ * and a CLI run on data stamped by a newer release or schema prints a one-line warning.
  *
  * Guarantees:
  * - Zero manual migration commands required on upgrade.
@@ -29,10 +31,10 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js";
 
-/** Current `~/.omega/` state schema version (v1.0.2). */
+/** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
-export const OMEGA_USER_DATA_TARGET_RELEASE = "1.0.2";
 const STATE_VERSION_FILE = "state-version.json";
 const BACKUPS_DIR_NAME = "backups";
 const DIR_MODE = 0o700;
@@ -52,6 +54,8 @@ export interface OmegaUserDataMigrationResult {
   readonly items: readonly MigratedUserDataItem[];
   readonly skipped: readonly { readonly path: string; readonly reason: string }[];
   readonly notice?: string;
+  /** Set when `state-version.json` was written by a newer release or schema than this CLI (also sent to `notice`). */
+  readonly newerDataWarning?: string;
 }
 
 export interface EnsureOmegaUserDataMigratedOptions {
@@ -60,6 +64,8 @@ export interface EnsureOmegaUserDataMigratedOptions {
   readonly extraMemoryStorePaths?: readonly string[];
   readonly now?: () => Date;
   readonly notice?: (line: string) => void;
+  /** The running CLI's version, used to label the receipt, backup folder and notice (default: `cliVersion()`). */
+  readonly release?: string;
 }
 
 interface StateVersionReceipt {
@@ -68,6 +74,8 @@ interface StateVersionReceipt {
   readonly migratedAt: string;
   readonly backupDir?: string;
   readonly migratedCount: number;
+  /** "cli": `release` is the version of the CLI that wrote it. Older receipts carry a fixed label ("1.0.2") instead. */
+  readonly releaseSource?: "cli";
 }
 
 function isRegularNonSymlinkFile(filePath: string): boolean {
@@ -138,7 +146,8 @@ function readStateVersionReceipt(omegaHome: string): StateVersionReceipt | undef
         release: typeof parsed.release === "string" ? parsed.release : "",
         migratedAt: typeof parsed.migratedAt === "string" ? parsed.migratedAt : "",
         ...(typeof parsed.backupDir === "string" ? { backupDir: parsed.backupDir } : {}),
-        migratedCount: typeof parsed.migratedCount === "number" ? parsed.migratedCount : 0
+        migratedCount: typeof parsed.migratedCount === "number" ? parsed.migratedCount : 0,
+        ...(parsed.releaseSource === "cli" ? { releaseSource: "cli" as const } : {})
       };
     }
   } catch {
@@ -149,6 +158,7 @@ function readStateVersionReceipt(omegaHome: string): StateVersionReceipt | undef
 
 function writeStateVersionReceipt(
   omegaHome: string,
+  release: string,
   now: Date,
   migratedCount: number,
   backupDir?: string
@@ -156,10 +166,11 @@ function writeStateVersionReceipt(
   const receiptPath = path.join(omegaHome, STATE_VERSION_FILE);
   const receipt: StateVersionReceipt = {
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
-    release: OMEGA_USER_DATA_TARGET_RELEASE,
+    release,
     migratedAt: now.toISOString(),
     ...(backupDir !== undefined ? { backupDir } : {}),
-    migratedCount
+    migratedCount,
+    releaseSource: "cli"
   };
   writePrivateAtomic(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
 }
@@ -170,7 +181,8 @@ class BackupSession {
 
   constructor(
     private readonly backupRoot: string,
-    private readonly now: Date
+    private readonly now: Date,
+    private readonly release: string
   ) {}
 
   get dir(): string | undefined {
@@ -182,7 +194,7 @@ class BackupSession {
       const candidate = path.join(
         this.backupRoot,
         BACKUPS_DIR_NAME,
-        `upgrade-v${OMEGA_USER_DATA_TARGET_RELEASE}-${formatBackupStamp(this.now)}`
+        `upgrade-v${this.release}-${formatBackupStamp(this.now)}`
       );
       mkdirSync(candidate, { recursive: true, mode: DIR_MODE });
       safeChmod(path.dirname(candidate), DIR_MODE);
@@ -471,15 +483,17 @@ export async function ensureMemoryStoreMigrated(
     readonly env?: NodeJS.ProcessEnv;
     readonly now?: () => Date;
     readonly notice?: (line: string) => void;
+    readonly release?: string;
   } = {}
 ): Promise<OmegaUserDataMigrationResult> {
   const env = options.env ?? process.env;
   const now = (options.now ?? (() => new Date()))();
+  const release = options.release ?? cliVersion();
   const omegaHome = connectHomeDir(env);
-  const backupSession = new BackupSession(omegaHome, now);
+  const backupSession = new BackupSession(omegaHome, now, release);
   const res = await migratePlaintextMemoryStoreFile(filePath, backupSession, env);
   if (res.status === "migrated") {
-    const noticeLine = `[omega] Upgraded local memory store to encrypted v${OMEGA_USER_DATA_TARGET_RELEASE} format (backup: ${backupSession.dir}).`;
+    const noticeLine = `[omega] Upgraded local memory store to encrypted v${release} format (backup: ${backupSession.dir}).`;
     options.notice?.(noticeLine);
     return {
       migrated: true,
@@ -499,8 +513,30 @@ export async function ensureMemoryStoreMigrated(
 }
 
 /**
+ * The one-line warning for a `state-version.json` written by a newer release (or a newer state schema) than
+ * this CLI, or undefined when the data is not newer.
+ */
+export function newerUserDataWarning(
+  receipt: { readonly schemaVersion: number; readonly release: string; readonly backupDir?: string; readonly releaseSource?: "cli" },
+  release: string,
+  omegaHome: string
+): string | undefined {
+  const newerSchema = receipt.schemaVersion > OMEGA_USER_DATA_SCHEMA_VERSION;
+  // Only a receipt whose release names the CLI that wrote it is compared by release: receipts from before
+  // OME-2611 all say "1.0.2" whatever build wrote them, so they are compared by state schema alone.
+  const newerRelease = receipt.releaseSource === "cli" && isNewerRelease(receipt.release, release);
+  if (!newerSchema && !newerRelease) {
+    return undefined;
+  }
+  const writer = receipt.release.length > 0 ? `omega v${receipt.release}` : "a newer omega";
+  const schema = newerSchema ? ` (state schema ${receipt.schemaVersion}; this CLI reads ${OMEGA_USER_DATA_SCHEMA_VERSION})` : "";
+  const backup = receipt.backupDir !== undefined ? `; the pre-upgrade backup is ${receipt.backupDir}` : "";
+  return `[omega] Warning: ${omegaHome} was upgraded by ${writer}${schema}, newer than this CLI (v${release}). Update omega if something looks wrong${backup}.`;
+}
+
+/**
  * Automatically upgrade existing `~/.omega/` (and optional `<workspace>/.omega/`) user data
- * from v1.0.0/v1.0.1 to v1.0.2 format on first CLI/TUI invocation.
+ * from the v1.0.0/v1.0.1 layout to state schema 2 on first CLI/TUI invocation.
  *
  * - Idempotent: stamped via `<omegaHome>/state-version.json`.
  * - Backup-before-migrate: original files are copied to `<omegaHome>/backups/...` (0700/0600).
@@ -513,12 +549,18 @@ export async function ensureOmegaUserDataMigrated(
 ): Promise<OmegaUserDataMigrationResult> {
   const env = options.env ?? process.env;
   const now = (options.now ?? (() => new Date()))();
+  const release = options.release ?? cliVersion();
   const omegaHome = connectHomeDir(env);
   const baseHome = connectBaseHomeDir(env);
   const homeExists = existsSync(omegaHome);
   const receipt = homeExists ? readStateVersionReceipt(omegaHome) : undefined;
   const homeAlreadyCurrent =
     receipt !== undefined && receipt.schemaVersion >= OMEGA_USER_DATA_SCHEMA_VERSION;
+  const newerDataWarning = receipt !== undefined ? newerUserDataWarning(receipt, release, omegaHome) : undefined;
+  if (newerDataWarning !== undefined) {
+    options.notice?.(newerDataWarning);
+  }
+  const warned = newerDataWarning !== undefined ? { newerDataWarning } : {};
 
   const memoryCandidates = new Set<string>();
   if (!homeAlreadyCurrent && homeExists) {
@@ -552,7 +594,8 @@ export async function ensureOmegaUserDataMigrated(
       migrated: false,
       schemaVersion: receipt.schemaVersion,
       items: [],
-      skipped: []
+      skipped: [],
+      ...warned
     };
   }
   if (!homeExists && memoryCandidates.size === 0 && !hasWorkspaceConfig) {
@@ -564,7 +607,7 @@ export async function ensureOmegaUserDataMigrated(
     };
   }
 
-  const backupSession = new BackupSession(omegaHome, now);
+  const backupSession = new BackupSession(omegaHome, now, release);
   const items: MigratedUserDataItem[] = [];
   const skipped: { readonly path: string; readonly reason: string }[] = [];
 
@@ -614,14 +657,14 @@ export async function ensureOmegaUserDataMigrated(
   // Stamp state-version.json only when at least one file was actually migrated.
   if (items.length > 0) {
     try {
-      writeStateVersionReceipt(omegaHome, now, items.length, backupSession.dir);
+      writeStateVersionReceipt(omegaHome, release, now, items.length, backupSession.dir);
     } catch {
       // Never block CLI startup on a read-only home directory.
     }
   }
 
   if (items.length > 0) {
-    const noticeLine = `[omega] Upgraded local user data to v${OMEGA_USER_DATA_TARGET_RELEASE} (${items.length} file${items.length === 1 ? "" : "s"} migrated; backup: ${backupSession.dir}).`;
+    const noticeLine = `[omega] Upgraded local user data to v${release} (${items.length} file${items.length === 1 ? "" : "s"} migrated; backup: ${backupSession.dir}).`;
     options.notice?.(noticeLine);
     return {
       migrated: true,
@@ -629,7 +672,8 @@ export async function ensureOmegaUserDataMigrated(
       ...(backupSession.dir !== undefined ? { backupDir: backupSession.dir } : {}),
       items,
       skipped,
-      notice: noticeLine
+      notice: noticeLine,
+      ...warned
     };
   }
 
@@ -637,6 +681,7 @@ export async function ensureOmegaUserDataMigrated(
     migrated: false,
     schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
     items,
-    skipped
+    skipped,
+    ...warned
   };
 }

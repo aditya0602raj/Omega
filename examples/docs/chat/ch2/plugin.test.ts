@@ -19,9 +19,9 @@ test("a plugin's server starts only once configured, untrusted, with the manifes
 
   assert.deepEqual(describe(run), [
     "$ omega plugins add ./tracker --yes",
-    "exit 0; Status: needs-config (set TRACKER_FILE)",
+    "exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)",
     "$ omega chat",
-    "  startup note: plugin docs.tracker: needs-config (set TRACKER_FILE)",
+    "  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)",
     "  bridged tools: 0",
     "$ TRACKER_FILE=$PWD/tracker.json omega chat",
     "  server docs.tracker.tracker, trusted false",

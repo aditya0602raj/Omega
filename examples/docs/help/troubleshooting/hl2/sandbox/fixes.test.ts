@@ -152,11 +152,16 @@ test("fix-confinement: auto confines where the host can, runs everywhere, and re
     await assert.rejects(required.run({ command: "node", args: ["--version"] }), (error: Error) => {
       assert.match(error.message, /^Sandbox shell confinement is required but unavailable, so the command was refused: /);
       if (process.platform !== "darwin") {
+        const expectedRecovery =
+          process.platform === "linux"
+            ? " Recovery: enable unprivileged user namespaces (e.g. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`), run inside a container with CAP_SYS_ADMIN, or set OMEGA_SHELL_CONFINEMENT=auto to run with interactive approval prompts."
+            : " Recovery: set OMEGA_SHELL_CONFINEMENT=auto to run with interactive approval prompts.";
         assert.equal(
           error.message,
           "Sandbox shell confinement is required but unavailable, so the command was refused: " +
             `No supported OS confinement mechanism on platform "${process.platform}". ` +
-            "Omega only claims kernel-enforced shell confinement where it has one (currently macOS seatbelt)."
+            "Omega only claims kernel-enforced shell confinement where it has one (currently macOS seatbelt)." +
+            expectedRecovery
         );
       }
       return true;

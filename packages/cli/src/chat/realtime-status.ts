@@ -408,7 +408,7 @@ export function formatChatRealtimeStatus(
     return [
       ...chatLines,
       `    model/provider     : ${status.model} / ${status.providerId}`,
-      "    remote realtime    : none. Remote sessions (voice, rooms, live events) run on a hosted Omega server, which is part of the hosted Future AGI product, not available in this release.",
+      "    remote realtime    : none. Remote sessions (voice, rooms, live events) run on a hosted Omega server, which is part of the hosted Future AGI product, not included in the open-source packages.",
       "                         With one: /realtime --server <url> shows its sessions and the commands that drive them.",
       ""
     ].join("\n");
@@ -836,7 +836,7 @@ function chatRealtimeCommands(status: ChatRealtimeStatus): ChatRealtimeCommands 
   const remote = `${serverArgs}${authArgs}`;
   const state = `--state ${shellArg(status.statePath)}`;
   return {
-    hostedServer: "/realtime --server <url> names a hosted Omega server (part of the hosted Future AGI product, not available in this release)",
+    hostedServer: "/realtime --server <url> names a hosted Omega server (part of the hosted Future AGI product, not included in the open-source packages)",
     list: `omega realtime list ${remote} --json`,
     start: `omega realtime start ${remote} --agent-id ${status.agentId} --session-id ${status.chatSessionId}-realtime --transport realtime-room --json`,
     get: `omega realtime get <sessionId> ${remote} --json`,

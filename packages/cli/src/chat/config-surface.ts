@@ -801,14 +801,22 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
           ...kernelRuleLines(confinement, input.workspaceRoot),
           "    shell reads      : NOT CONFINED beyond those — a command can read any other file this user can read"
         ]
-      : [
-          "    shell            : NOT CONFINED — a command can read AND write outside these roots",
-          `    ↳ why            : ${confinement.shell.reason ?? "no OS confinement mechanism available"}`,
-          `    shell reads      : NOT kernel-confined — a command can read any file this user can read, the home credential stores (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}) included`,
-          "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
-          "    text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them",
-          "    protected paths  : text guard only — it checks the command line, not what a started program opens"
-        ]),
+      : ownField(confinement.shell, "mountNamespace")?.enforced === true
+        ? [
+            "    shell            : PARTIALLY CONFINED — Linux mount + PID namespaces hide home credential stores; writes outside the workspace and network remain unconfined",
+            `    shell reads      : home credential stores hidden (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}); other user-readable files remain readable`,
+            "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
+            "    text guard       : still applies — it refuses a command line that names a protected path",
+            "    protected paths  : Linux mount namespace hides home credential stores + text guard checks command lines"
+          ]
+        : [
+            "    shell            : NOT CONFINED — a command can read AND write outside these roots",
+            `    ↳ why            : ${confinement.shell.reason ?? "no OS confinement mechanism available"}`,
+            `    shell reads      : NOT kernel-confined — a command can read any file this user can read, the home credential stores (${CHAT_HOME_SECRET_DIRS.map((entry) => `~/${entry}`).join(", ")}) included`,
+            "    shell writes     : NOT kernel-confined — a command can write anywhere this user can write",
+            "    text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them",
+            "    protected paths  : text guard only — it checks the command line, not what a started program opens"
+          ]),
     ...(ownField(confinement, "network") !== undefined ? [`    network          : ${ownField(confinement, "network")!.summary.replace(/^network: /u, "")}`] : []),
     ...(networkNone.enforceable ? [] : [`    network "none"   : ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    extra read dirs  : ${input.operator.extraReadDirs.length > 0 ? input.operator.extraReadDirs.join(", ") : "none"}`,

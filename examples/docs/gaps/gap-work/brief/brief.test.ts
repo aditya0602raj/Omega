@@ -100,7 +100,7 @@ test("connectors: the catalog by kind, a resolved list, an unknown id, and a kit
   assert.equal(kit.agent.model, "echo");
   assert.deepEqual(kit.connectors.map((c) => c.id), ["channel.webchat", "tool.web-search", "tool.files"]);
   // The agent gets only tools with an executor; the planned ones are recorded, not given to it.
-  assert.deepEqual(kit.agent.tools, ["web_search", "file_list", "file_read", "file_write", "file_delete", "file_move"]);
+  assert.deepEqual(kit.recommendedTools, ["web_search", "file_list", "file_read", "file_write", "file_delete", "file_move"]);
   assert.ok(lines.includes("planned, not given to the agent: gateway_receive, message_send, file_search, apply_patch"));
 });
 
