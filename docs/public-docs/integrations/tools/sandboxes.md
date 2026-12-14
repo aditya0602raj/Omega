@@ -50,7 +50,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 "Partial" means a docs example checks the parts that need no container and no macOS kernel; the `DockerSandbox` example also runs real containers where a runtime answers. The packages' own tests exercise the rest, and skip it where Docker or macOS is absent.
 
 - **Import:** `import { createLocalSandboxProvider, runSandboxConformance } from "@omega/core"`. `@omega/sdk` re-exports the provider contract types.
-- **Managed sandbox services:** Daytona and E2B ship ([Managed sandboxes](hosted-sandboxes.md)). For another, implement `SandboxProvider` and prove it with the kit, as below.
+- **Managed sandbox services:** Daytona and E2B ship ([Managed sandboxes](hosted-sandboxes.md)), and so do Modal and Omega backends without live tests ([exports](../../reference/packages/sandbox-hosted-provider.md)). For another, implement `SandboxProvider` and prove it with the kit, as below.
 - **Reference:** [Sandbox options](../../components/sandbox-options.md) documents every sandbox policy and the local and container providers' options; [MachineExecSandboxProviderOptions](#machineexecsandboxprovideroptions) below covers the machine provider.
 
 <details><summary>Source</summary>
@@ -64,12 +64,11 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 - **Run shell commands in a fresh container, off the network:** [Run commands in a container](#run-commands-in-a-container).
 - **Develop on your machine with nothing to install:** `LocalSandbox` ([Sandbox](../../components/sandbox.md)).
 - **Give a governed harness throwaway workspaces:** a `SandboxProvider` ([Minimal example](#minimal-example)).
-- **Run on Daytona or E2B:** [Managed sandboxes](hosted-sandboxes.md). **Wrap another service, such as Modal:** [Bring your own backend](#bring-your-own-backend).
+- **Run on Daytona or E2B:** [Managed sandboxes](hosted-sandboxes.md). **Wrap another service:** [Bring your own backend](#bring-your-own-backend).
 
 ## When not to use
 
 - **Untrusted code with no container runtime:** the local sandbox is not isolation ([Limits](#limits)).
-- **Expecting a ready adapter for a managed service besides Daytona and E2B:** [Bring your own backend](#bring-your-own-backend).
 - **Only file reads and writes in one folder:** use the [built-in toolkit](built-in-toolkit.md)'s file tools.
 
 ## Set up
@@ -941,7 +940,7 @@ The options and their defaults (`packages/core/src/harness-os/machine/machine-ex
 > [!WARNING]
 > **Limits.**
 > - `mode: "remote"` needs `provider` (`e2b` or `daytona`), registered in the process: `omega` registers both, an SDK program calls `registerHostedSandboxProviders()`. See [Managed sandboxes](hosted-sandboxes.md#use-it-from-a-spec).
-> - Only Daytona and E2B ship as managed providers ([Managed sandboxes](hosted-sandboxes.md)); write any other.
+> - Only Daytona and E2B are live-tested ([Managed sandboxes](hosted-sandboxes.md)); Modal and Omega backends also ship ([exports](../../reference/packages/sandbox-hosted-provider.md)); write any other.
 > - The local provider shares the host's network; a `LocalSandbox` does unless `network` is `"none"` or `"egress"`. See [Known issues](../../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
 > - The kit checks the contract, not the isolation strength: the local provider passes it without any OS isolation.
 > - Workspaces inside one provisioned machine are not isolated from each other; the machine is the boundary.
