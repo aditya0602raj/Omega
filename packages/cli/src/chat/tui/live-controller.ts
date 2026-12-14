@@ -4604,7 +4604,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // W4-09 — OS sleep inhibitor: hold the machine awake while a model turn OR a background lane is in
   // flight, release the instant nothing is. Pure policy + platform command table live in
   // sleep-inhibitor.ts; here we inject the real `spawn` (stdio ignored, watching our own pid so a
-  // crash can't leak a caffeinate) and a single dim degrade note when the inhibitor binary is missing.
+  // crash can't leak a caffeinate) and a single status-line note when the inhibitor binary is missing.
   const sleepInhibitor = createSleepInhibitor({
     spawn: (command, args) => spawn(command, args, { stdio: "ignore", windowsHide: true }),
     platform: process.platform,
@@ -4616,7 +4616,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     enabled: process.stdout.isTTY === true
       && (options.io.env ?? process.env)["OMEGA_NO_SLEEP_INHIBITOR"] !== "1"
       && !options.args.includes("--no-sleep-inhibitor"),
-    onUnavailable: (text) => { handlers?.onMessage({ id: `sleep-${createIdentifierSuffix()}`, role: "system", text }); },
+    // Shown once in the status line, never as a chat line: the transcript holds only the conversation
+    // (OME-2555). The next HUD update replaces it.
+    onUnavailable: (text) => { handlers?.onStatus({ statusLabel: text }); },
   });
   // Reconcile the hold against LIVE work: a turn in flight, or any running background lane. Called at
   // turn start, on the settle frame, on interrupt, on lane settle, and on teardown — sync() is

@@ -38,7 +38,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; below 22.18, [install a newer Node in your home folder](#if-node-is-older-than-2218) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13, and Omega loads TypeScript through type stripping, which Node turns on by default from 22.18. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; below 22.18, [install a newer Node in your home folder](#if-node-is-older-than-2218) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |

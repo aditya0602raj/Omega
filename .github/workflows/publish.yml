@@ -226,6 +226,18 @@ jobs:
           python -m build sdks/python/omega_client --outdir "$RUNNER_TEMP/pypi-dist"
           twine check "$RUNNER_TEMP/pypi-dist"/*
           python - <<'PY'
+          # The wheel must carry the Apache-2.0 text its metadata declares (OME-2555).
+          import glob, os, zipfile
+          wheels = glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "pypi-dist", "*.whl"))
+          if not wheels:
+              raise SystemExit("no omega-client wheel was built")
+          for wheel in wheels:
+              names = zipfile.ZipFile(wheel).namelist()
+              if not any(n.split("/")[0].endswith(".dist-info") and "LICENSE" in n.rsplit("/", 1)[-1] for n in names):
+                  raise SystemExit(f"{os.path.basename(wheel)} ships no LICENSE file in its .dist-info")
+              print(f"verified LICENSE in {os.path.basename(wheel)}")
+          PY
+          python - <<'PY'
           import os, re, tomllib
           from pathlib import Path
           expected = os.environ["VERSION"]
