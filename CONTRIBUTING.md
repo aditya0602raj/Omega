@@ -17,7 +17,7 @@ pnpm build
 Then make your change and check it:
 
 1. **Run the narrow checks first**, for the package you changed: `pnpm --filter <package> test` and `pnpm --filter <package> typecheck` (for example `pnpm --filter ./packages/core test`).
-2. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key. CI installs Playwright's Chromium before it (`pnpm --filter ./packages/browser-tools-provider exec playwright install chromium`); do the same if the browser-tools tests cannot find a browser.
+2. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key. Prepare your machine first as [Machine setup for the tests](#machine-setup-for-the-tests) says; CI does the same steps.
 3. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`), which public CI does not run yet because it fails today; the failures are being fixed.
 4. **Fill in the pull request template.** List the commands you ran and their outcome, and say plainly which checks you did not run and why. An honest gap is fine; an unstated one is not.
 
@@ -26,6 +26,21 @@ Then make your change and check it:
 Two ways the suites mislead under load. A package build replaces `dist/` file by file, so a test that imports a package while that package is building can load a mix of old and new files and fail with a missing-export error; do not build and test the same checkout at the same time. The TUI tests can time out under heavy CPU load. Re-run a failing file on its own before believing it.
 
 Tests never sign in to anything. A test must not open a browser, read the macOS Keychain, or start the real `codex` or `claude` CLI: on a developer's machine each of those opens a sign-in window or an OS prompt. The sign-in guard (`scripts/lib/no-sign-in-guard.mjs`) enforces this. Every package's vitest setup (`packages/core/vitest.setup.ts`), the docs snippet runner, the cookbook runner, the docs output checker, the developer-guide examples runner (`pnpm check:guide-examples`), the memory-doc snippet runner (`pnpm check:memory-snippets`), `pnpm test:sdk-examples` and `pnpm docs:mcp-test` load it, and it fails the test or example that tried, naming the command. It looks through `env`, `sudo`, `npx`, `pnpm exec` and similar launchers. It also reaches the Node processes a test starts, such as the built CLI: they load the guard through `NODE_OPTIONS` and report each refusal back, so the test fails even when it ignores the child's exit status. Two cases stay outside it: a child started with an explicit environment that drops `NODE_OPTIONS`, and a command that a non-Node program (a shell script, Python) runs by itself. Inject the seam instead: pass `openBrowser` to an OAuth flow, `keychainRead` to a credential reader, or put a stand-in `codex` or `claude` in a temp directory first on `PATH` (a stand-in under the temp directory or the checkout is allowed; anything under `node_modules` counts as the real CLI). A test fails if a package that runs vitest has no config loading that setup. The guard's own tests: `pnpm --filter ./packages/core exec vitest run src/sign-in-guard.test.ts` and `node --test scripts/lib/no-sign-in-preload.test.mjs`. The two example runners' tests break an example on purpose and check that the runner goes red: `node --test docs/developer-guide/examples/run-all.test.mjs docs/memory/scripts/check-snippets.test.mjs`.
+
+### Machine setup for the tests
+
+CI prepares three things before `pnpm verify`. Do the same once on your machine, or the suites below fail for reasons that are not bugs:
+
+- **Chromium and its system libraries** (browser-tools-provider). Install the browser with its libraries: `pnpm --filter ./packages/browser-tools-provider exec playwright install --with-deps chromium`. On Linux `--with-deps` installs the system packages Chromium needs (it asks for `sudo`); without them the browser downloads but cannot start (`error while loading shared libraries: libnspr4.so`).
+- **The ASGI test venvs** (studio-adapter-bridge, agent-server). The ASGI tests run real uvicorn and Starlette from a hash-locked venv and fail, not skip, without one. Build them with Python 3.12 and its `venv` module (on Ubuntu, `sudo apt install python3-venv`), then export their paths in the shell that runs the tests:
+
+  ```bash
+  bash scripts/python-fixtures/setup-venvs.sh "$HOME/.cache/omega-python-fixtures" asgi asgi-nouvicorn
+  export ASGI_TEST_VENV="$HOME/.cache/omega-python-fixtures/asgi"
+  export ASGI_NOUVICORN_VENV="$HOME/.cache/omega-python-fixtures/asgi-nouvicorn"
+  ```
+
+- **Umask 022.** The official-results readers refuse group- or world-writable files. The bench tests set umask 022 for themselves (`packages/bench/vitest.umask.setup.ts`), so Ubuntu's default 0002 is fine there; if another suite reports a group-writable file, run it under `umask 022`.
 
 ## Where a change belongs
 
