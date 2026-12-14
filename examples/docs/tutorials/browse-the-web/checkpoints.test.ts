@@ -2,16 +2,31 @@
 // practice sites on loopback. Each checks the step's Checkpoint lines, what the sites received, and
 // what the model was shown.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { resolveChromiumExecutablePath } from "@omega/browser-tools-provider";
 import { createProviderFromModel, runAgent, type RunOutput, type ToolApprovalRequest } from "@omega/core";
 import { MODELS } from "../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange } from "@omega/core/testing";
 import { createShopBrowser, INSTRUCTIONS } from "./01-allow-one-site.ts";
 import { main as browseAndExtract } from "./02-browse-and-extract.ts";
 import { AGENTS } from "./03-refuse-a-redirect.ts";
 import { approveWithAPerson, askOnTheTerminal } from "./04-approve-a-form-post.ts";
-import { main as checkpoint, modelView, scriptedPerson, STEPS } from "./checkpoint.ts";
+import {
+  browserStartFailure,
+  INSTALL_CHROMIUM,
+  main as checkpoint,
+  modelView,
+  scriptedPerson,
+  STEPS,
+  withBrowserReplay as withReplay
+} from "./checkpoint.ts";
+import type { RecordedRequest } from "@omega/core/testing";
 import { providerFromCommandLine, withPracticeSites } from "./model.ts";
 import {
   BROWSER_TOOLS,
@@ -246,4 +261,48 @@ test("model.ts: a vendor:model argument picks the provider; the practice sites r
   assert.deepEqual(lines(log), ["the shop received: GET /", "the other site received: GET /nothing"]);
   await assert.rejects(fetch(shop), "the sites are stopped");
   assert.deepEqual(Object.keys(STEPS), ["1", "2", "3", "4"]);
+});
+
+/** What the model is shown after a browser_open whose Chromium did not start, as Playwright words it. */
+const failedOpen = (error: string) =>
+  [{ view: { toolResults: [{ callId: "call_s1-1", output: JSON.stringify({ ok: false, error }) }] } }] as unknown as RecordedRequest[];
+
+test("a browser that did not start: the checkpoint says why and what to install, not the replay's mismatch", () => {
+  const missing = browserStartFailure(
+    failedOpen(
+      "browserType.launch: Executable doesn't exist at /home/me/.cache/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell\n" +
+        "╔══════╗\n║ Looks like Playwright was just installed or updated. ║\n║     npx playwright install     ║\n╚══════╝"
+    )
+  );
+  assert.ok(missing !== undefined && missing.startsWith("Chromium is not installed"), missing);
+  assert.ok(missing.includes(`\n  ${INSTALL_CHROMIUM}\n`), "the install command from Before you start, on its own line");
+  assert.match(missing, /Executable doesn't exist at \/home\/me\/\.cache\/ms-playwright\/chromium_headless_shell-1223\/chrome-headless-shell\)/);
+  assert.doesNotMatch(missing, /npx playwright install|╔/, "Playwright's own banner is left out");
+  const noLibraries = browserStartFailure(
+    failedOpen("browserType.launch: Target page, context or browser has been closed\nerror while loading shared libraries: libnss3.so")
+  );
+  assert.ok(noLibraries !== undefined && noLibraries.startsWith("Chromium did not start"), noLibraries);
+  assert.ok(noLibraries.includes("playwright install --with-deps chromium"));
+  const page = JSON.stringify({ ok: true, title: "Lamp shop" });
+  assert.equal(browserStartFailure([{ view: { toolResults: [{ callId: "c", output: page }] } }] as unknown as RecordedRequest[]), undefined);
+});
+
+test("checkpoint 1 with no Chromium installed exits non-zero with the install command", (t) => {
+  const browsers = mkdtempSync(join(tmpdir(), "no-chromium-"));
+  t.after(() => rmSync(browsers, { recursive: true, force: true }));
+  // An empty PLAYWRIGHT_BROWSERS_PATH hides Playwright's Chromium; the provider would still find a system Chrome.
+  const system = resolveChromiumExecutablePath({ bundledPath: join(browsers, "none") });
+  if (system !== undefined) return t.skip(`a system browser is installed (${system}), so Chromium cannot be missing here`);
+  const repo = fileURLToPath(new URL("../../../../", import.meta.url));
+  const env: NodeJS.ProcessEnv = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsers };
+  delete env.NODE_TEST_CONTEXT; // set inside a node --test child; the checkpoint is a plain program
+  const run = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "--import", "./examples/docs/_shared/preload.ts", "examples/docs/tutorials/browse-the-web/checkpoint.ts", "1"],
+    { cwd: repo, env, encoding: "utf8", timeout: 120_000 }
+  );
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /^Chromium is not installed, so the checkpoint cannot open the practice sites \(browserType\.launch: Executable doesn't exist at /);
+  assert.ok(run.stderr.includes(`\n  ${INSTALL_CHROMIUM}\n`), run.stderr);
+  assert.doesNotMatch(`${run.stdout}${run.stderr}`, /Wire replay/, "the replay's mismatch is not what the reader sees");
 });

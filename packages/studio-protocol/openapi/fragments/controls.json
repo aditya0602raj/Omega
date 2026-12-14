@@ -1224,7 +1224,8 @@
             "deployment.resume",
             "thread.copy",
             "thread.import",
-            "run.pause"
+            "run.pause",
+            "run.steer"
           ]
         },
         "operationId": {
@@ -1362,7 +1363,8 @@
             "deployment.resume",
             "thread.copy",
             "thread.import",
-            "run.pause"
+            "run.pause",
+            "run.steer"
           ]
         },
         "operationId": {

@@ -39,6 +39,7 @@ import { shownInput } from "./shown-input.js";
 import { RunStartedLine } from "./run-started.js";
 import { StepsGroup } from "./StepsGroup.js";
 import { TurnAsks, turnAsked } from "./TurnAsks.js";
+import { directTurnSteers, TurnSteers } from "./TurnSteers.js";
 import { TurnMenu } from "./TurnMenu.js";
 import { exportName, runningTurnActions, turnActionsFor, type TurnAction } from "./turn-actions.js";
 import { isOpenDecision, type StoryPrimary } from "./primary.js";
@@ -255,6 +256,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
           onSelectNode={(nodeId, occurrence) => props.onSelectNode(version.runId, nodeId, occurrence)} />
       )}
       {level !== "raw" && turnAsked(view) && <TurnAsks runId={version.runId} view={view} agent={agent} running={running} changed={`${status}:${view.updatedAt}`} />}
+      {level !== "raw" && <TurnSteers steers={directTurnSteers(view)} />}
       <Decisions decisions={decisions} view={view} title={title} onDecided={props.onDecided} canOpenRecord={props.canOpenRecord} status={status}
         active={props.activeDecision} onChoose={props.onChooseDecision} onSelectNode={(nodeId) => props.onSelectNode(version.runId, nodeId)}
         following={props.following} blockedFile={props.blockedFile} graph={graph} />
