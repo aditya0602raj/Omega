@@ -29101,6 +29101,9 @@ export function describeDesktopControlHost(input?: DesktopControlHostInput): Des
 export function describeKernelRules(rules: SandboxKernelRules, root: string): string;
 
 // @public
+export function describeMcpError(error: unknown): string;
+
+// @public
 export function describeModelRoute(modelSpec: string, options?: DescribeModelRouteOptions): ModelRouteDescription;
 
 // @public
