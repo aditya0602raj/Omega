@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/deploy/self-hosting.md": {
       "docs/public-docs/get-started/installation.md:79-104": [{ "text": "### Clone and build", "sha": "b859131f93fb" }],
-      "package.json:106": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "package.json:118": [{ "text": "\"packageManager\": \"pnpm@10.12.1\",", "sha": "f987455b4bc2" }],
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
       "packages/cli/src/auth-command.ts:773-777": [{ "text": "}", "sha": "2d7ceb459c47" }],
       "packages/cli/src/cli-main.ts:1483-1497": [{ "text": "", "sha": "20739745493e" }],

@@ -474,7 +474,7 @@ Pinecone's kit has passed against Pinecone Local, and its managed service has pa
 
 <details><summary>Source</summary>
 
-The command is the `memory:live-conformance` script in `package.json:29`, which runs `scripts/memory-hosted-live-conformance.mjs`. A store with a missing variable is reported SKIPPED in `packages/memory/src/memory-hosted-live-conformance.ts:534-537`, and a live run lists `F-stored-perturb` in `notRun` (`packages/memory/src/memory-hosted-live-conformance.ts:572`). Each managed store's fake is the `*-fake.ts` file beside it in `packages/memory/src/backends/` (Vertex AI Vector Search's is in `packages/core/src/`), and its `*.test.ts` runs the kit against that fake in CI. The by-hand runs of 2026-10-13 are recorded in `docs/programs/memory-eval/BACKENDS-2026-10-13.md`.
+The command is the `memory:live-conformance` script in `package.json:34`, which runs `scripts/memory-hosted-live-conformance.mjs`. A store with a missing variable is reported SKIPPED in `packages/memory/src/memory-hosted-live-conformance.ts:534-537`, and a live run lists `F-stored-perturb` in `notRun` (`packages/memory/src/memory-hosted-live-conformance.ts:572`). Each managed store's fake is the `*-fake.ts` file beside it in `packages/memory/src/backends/` (Vertex AI Vector Search's is in `packages/core/src/`), and its `*.test.ts` runs the kit against that fake in CI. The by-hand runs of 2026-10-13 are recorded in `docs/programs/memory-eval/BACKENDS-2026-10-13.md`.
 
 </details>
 
