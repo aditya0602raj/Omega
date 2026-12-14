@@ -171,3 +171,35 @@ describe("V3: the audit trail lists every stored row, keyed by its audit entry i
     expect((await again.list()).receipts.map((receipt) => receipt.rowId)).toEqual(rows);
   });
 });
+
+describe("run.steer receipt action", () => {
+  it("appends, lists, and verifies run.steer audit receipts in the hash chain without message text", async () => {
+    const memory = await StudioReceiptLog.open(":memory:", clock);
+    logs.push(memory);
+    const written = await memory.append({
+      action: "run.steer",
+      operationId: "steerRun",
+      actor: "local",
+      summary: "Steered Researcher at step 4",
+      runId: "run_child_1",
+      threadId: "thread_1",
+      detail: {
+        runId: "run_child_1",
+        parentRunId: "workflow_run_1",
+        agent: { id: "researcher", name: "Researcher" },
+        status: "delivered",
+        step: 4,
+        afterTool: "web_search",
+        source: "runtime",
+        messageLength: 18,
+        messageSha256: `sha256:${"a".repeat(64)}`,
+        time: "2026-10-14T00:00:00.000Z"
+      }
+    });
+    expect(written.action).toBe("run.steer");
+    expect((await memory.verify()).ok).toBe(true);
+    const listed = await memory.list({ runId: "run_child_1" });
+    expect(listed.receipts).toHaveLength(1);
+    expect(listed.receipts[0]).toMatchObject({ action: "run.steer", runId: "run_child_1", threadId: "thread_1" });
+  });
+});

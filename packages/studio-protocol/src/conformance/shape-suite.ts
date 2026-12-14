@@ -232,8 +232,16 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push("cancelRun 202");
   // The 30 s cancel deadline (503) needs a step that ignores the abort; cancel-round3.test.ts exercises it with an injected deadline.
   notApplicable.push("cancelRun 503");
-  // A steer needs an agent turn that is executing; the Studio steer-route test exercises each answer.
-  notApplicable.push("steerRun 200", "steerRun 400", "steerRun 404", "steerRun 409");
+  // Steer 400/404 and finished-run 200 (not_delivered + run.steer receipt + StudioRunView.steers); 409 needs a non-executing non-terminal run.
+  await call("POST", "/studio/v1/runs/no-such-run/steer", { body: { message: "" } });
+  await call("POST", "/studio/v1/runs/no-such-run/steer", { body: { message: "check shape" } });
+  if (samples?.runId !== undefined) {
+    await call("POST", `/studio/v1/runs/${encodeURIComponent(samples.runId)}/steer`, { body: { message: "shape check" } });
+    await get(`/studio/v1/runs/${encodeURIComponent(samples.runId)}`);
+  } else {
+    notApplicable.push("steerRun 200");
+  }
+  notApplicable.push("steerRun 409");
   // A team add needs an agent the entry carries; the Studio team-route test exercises each answer.
   notApplicable.push("addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409");
   if (runnable !== undefined) await exerciseControls(call, runnable, approvalEntryOf(graphs));

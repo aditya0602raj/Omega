@@ -25,7 +25,7 @@
       "packages/core/src/spend-budget.ts:45-105": [{ "text": "/** USD price for one model, per million tokens (input vs output priced separately). */", "sha": "7674d79720d4" }],
       "packages/core/src/spend-budget.ts:454-461": [{ "text": "if (mode === \"warn\") {", "sha": "6f1fc50e3fbf" }],
       "packages/core/src/spend-budget.ts:666-672": [{ "text": "/** Resolve a valid exact custom rate, or a conservative built-in only when no custom table exists. */", "sha": "5309e6a02814" }],
-      "packages/core/src/spend-budget.ts:775-921": [{ "text": "/**", "sha": "8852c55036d0" }]
+      "packages/core/src/spend-budget.ts:775-921": [{ "text": "/**", "sha": "dae0f2c0fead" }]
     }
   }
 }

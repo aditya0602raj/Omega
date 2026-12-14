@@ -11,7 +11,7 @@ Run a cookbook recipe on the model you use, from OpenAI to a local server. One e
 
 <details><summary>Source</summary>
 
-The live test runs recipe 01 on Ollama (`openai-compatible:qwen2.5:3b`) and Vertex AI, and the keyed commands when their keys are set. `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts`. CI does not run it. Recorded: both keyless runs called `get_weather` and answered "sunny, 24 degrees". `qwen2.5:3b` sometimes misreports the number, so the Ollama case checks only the tool call and "sunny". Keyed runs: not recorded.
+The live test runs recipe 01 on Ollama (`openai-compatible:qwen2.5:3b`) and Vertex AI, and the keyed commands when their keys are set, including recipe 23 on `openai:gpt-4o-mini`, directly and through OpenRouter. `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts`. CI does not run it. Recorded: both keyless runs called `get_weather` and answered "sunny, 24 degrees". `qwen2.5:3b` sometimes misreports the number, so the Ollama case checks only the tool call and "sunny". Keyed runs: not recorded.
 
 </details>
 

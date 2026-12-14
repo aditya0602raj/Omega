@@ -144,7 +144,7 @@ test("changelog.atom holds the changelog's dated entries, and only a site with a
   assert.equal(entries.length, 2);
   assert.match(atom, /^<\?xml version="1\.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom">\n/);
   assert.match(atom, /\n {2}<updated>2026-09-24T00:00:00Z<\/updated>\n/);
-  const source = `${REPO}/blob/dev/CHANGELOG.md`;
+  const source = `${REPO}/blob/main/CHANGELOG.md`;
   assert.match(atom, new RegExp(`\\n {2}<id>${source}</id>\\n`));
   assert.match(entries[0], /<title>2026-09-24 · Markdown twins<\/title>/);
   assert.match(entries[0], new RegExp(`<id>${source}#2026-09-24--markdown-twins</id>`));

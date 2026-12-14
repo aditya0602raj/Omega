@@ -126,9 +126,11 @@ export async function priceOrder({ ports = createPorts(), hooks = createOrgans()
   return { result, events };
 }
 
-if (isMain(import.meta.url)) {
+// 6. The script: print the tree, and exit 1 when the root is not verified, so a gate that checks the
+//    exit code sees the failure.
+export async function main({ reviewerLineage } = {}) {
   const auditLog = [];
-  const { result, events } = await priceOrder({ hooks: createOrgans({ auditLog }) });
+  const { result, events } = await priceOrder({ hooks: createOrgans({ auditLog, ...(reviewerLineage !== undefined ? { reviewerLineage } : {}) }) });
   const label = (goal) => (lineOf(goal) === undefined ? "PO-7 total" : goal);
   for (const event of events.filter((e) => ["certify", "decompose", "compose_certify", "verified", "abandon"].includes(e.kind))) {
     console.log(`${event.kind.padEnd(15)} ${label(event.goal).padEnd(11)} ${event.detail ?? ""}`.trimEnd());
@@ -136,4 +138,11 @@ if (isMain(import.meta.url)) {
   console.log(`verified=${result.verified} total=${result.root.output} (${result.root.evidence})`);
   const reviews = (result.lifecycleEvents ?? []).filter((e) => e.organId === "reviewer" && e.kind === "completed").length;
   console.log(`reviewer judged ${reviews} verdicts; audit saw ${auditLog.length} lifecycle points`);
+  if (result.verified !== true) {
+    console.error(`not verified: ${result.reason ?? "no reason recorded"}`);
+    process.exitCode = 1;
+  }
+  return { result, events };
 }
+
+if (isMain(import.meta.url)) await main();

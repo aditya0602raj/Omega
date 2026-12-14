@@ -2719,7 +2719,7 @@
     "/studio/v1/runs/{runId}/steer": {
       "post": {
         "operationId": "steerRun",
-        "summary": "Steer a running agent turn: the message is added to the agent's conversation at its next tool boundary. The id may be an asked agent's run.",
+        "summary": "Steer a running agent turn: the message is added to the agent's conversation at its next tool boundary. The id may be an asked agent's run. Every answered steer writes one run.steer audit receipt (message length and sha256 only, never the message text) and appears on the run inspection view under steers; refused steers write no receipt.",
         "tags": [
           "Runs"
         ],
@@ -2747,7 +2747,7 @@
         ],
         "responses": {
           "200": {
-            "description": "What happened to the message: delivered at a step, queued (the wait ran out), or not delivered because the agent finished first (the answer carries the command that sends it again).",
+            "description": "What happened to the message: delivered at a step, queued (the wait ran out), or not delivered because the agent finished first (the answer carries the command that sends it again). Sets studio-receipt-id to the run.steer audit receipt.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4821,6 +4821,166 @@
         }
       ]
     },
+    "StudioRunSteer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "actor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "agent": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "status": {
+              "const": "delivered"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "afterTool": {
+              "type": "string",
+              "minLength": 1
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "runId",
+            "actor",
+            "agent",
+            "status",
+            "step",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "actor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "agent": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "status": {
+              "const": "queued"
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "runId",
+            "actor",
+            "agent",
+            "status",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "actor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "agent": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "status": {
+              "const": "not_delivered"
+            },
+            "reason": {
+              "const": "finished_first"
+            },
+            "resend": {
+              "type": "string",
+              "minLength": 1
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "runId",
+            "actor",
+            "agent",
+            "status",
+            "reason",
+            "resend",
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "StudioBulkCancelRequest": {
       "anyOf": [
         {
@@ -5190,6 +5350,13 @@
           "items": {
             "$ref": "#/components/schemas/StudioRunPendingAsk"
           }
+        },
+        "steers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioRunSteer"
+          },
+          "minItems": 1
         },
         "model": {
           "type": "object",

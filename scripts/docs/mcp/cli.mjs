@@ -91,7 +91,7 @@ export async function runCommand(command, words, ctx, { write = (text) => proces
       }
       case "status": {
         const state = ctx.inspect();
-        write(`${JSON.stringify({ site: state.dir, built: state.exists, "doc-version": state.stamp?.docVersion ?? null, head: state.head, current: state.fresh, problem: state.problem }, null, 2)}\n`);
+        write(`${JSON.stringify({ site: state.dir, built: state.exists, "doc-version": state.stamp?.docVersion ?? null, head: state.head, source: state.source, current: state.fresh, problem: state.problem }, null, 2)}\n`);
         return state.fresh ? 0 : 1;
       }
       case "search": {

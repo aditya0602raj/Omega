@@ -87,8 +87,12 @@ async function mount() {
   expect((await connection.probe()).kind).toBe("ready");
   host = new ActionHost(() => <App />); await host.settle();
 }
-// Schedules requests only: the info read and the page-wide deployment stop read (deployment/DeploymentStopNotice.tsx) are not.
-const requests = () => http.mock.calls.filter(([input]) => !["/studio/v1/info", "/studio/v1/deployment/stop"].includes(new URL(String(input)).pathname));
+// Schedules requests only: the info read, the page-wide deployment stop read (deployment/DeploymentStopNotice.tsx) and the
+// app's telemetry status sync (/api/telemetry/*, telemetry/client.ts) are not.
+const requests = () => http.mock.calls.filter(([input]) => {
+  const pathname = new URL(String(input), "http://127.0.0.1").pathname;
+  return !["/studio/v1/info", "/studio/v1/deployment/stop"].includes(pathname) && !pathname.startsWith("/api/telemetry/");
+});
 // ActionHost does not render Suspense. Let the real panel chunk finish loading before the tests open it.
 beforeAll(() => vi.dynamicImportSettled());
 

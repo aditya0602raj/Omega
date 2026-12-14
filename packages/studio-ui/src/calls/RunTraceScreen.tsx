@@ -1,6 +1,7 @@
 // A standalone, read-only trace, addressed by run ID even if its agent has no Studio entry.
 
-import type { ReactElement } from "react";
+import { useEffect, useRef, type ReactElement } from "react";
+import { studioTelemetry } from "../telemetry/client.js";
 import type { StudioAskedBy } from "@omega/studio-protocol/client";
 import { RunGoneNote } from "../app/asked-run.js";
 import { useLoad } from "../app/hooks.js";
@@ -24,6 +25,13 @@ export function RunTraceScreen({ runId, entryId, from }: {
   readonly runId: string; readonly entryId: string; readonly from: string | undefined;
 }): ReactElement {
   const loaded = useRunTrace(runId, undefined, true);
+  const inspectedRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (loaded.state === "ready" && inspectedRef.current !== runId) {
+      inspectedRef.current = runId;
+      studioTelemetry.capture("studio_run_inspected", { inspect_kind: "trace", run_status: "unknown" });
+    }
+  }, [loaded.state, runId]);
   const asker = loaded.state === "ready" && Object.hasOwn(loaded.tree, "askedBy") ? loaded.tree.askedBy : undefined;
   // An asked agent can run without a registered entry. Its label is optional, not a prerequisite for the trace.
   // The heading names the agent the run itself recorded (its top agent step), not whichever entry the address names.

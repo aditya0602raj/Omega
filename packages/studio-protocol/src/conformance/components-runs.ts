@@ -89,6 +89,12 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     object({ runId: text, status: { const: "not_delivered" }, reason: { const: "finished_first" }, agent: steerAgent, receipt: text, resend: text }),
     object({ runId: text, status: { const: "queued" }, agent: steerAgent, receipt: text }, ["agent"])
   ] },
+  StudioRunSteer: { oneOf: [
+    object({ runId: text, actor: text, agent: steerAgent, status: { const: "delivered" }, step: { type: "integer", minimum: 1 }, afterTool: text, at: text },
+      ["afterTool"]),
+    object({ runId: text, actor: text, agent: steerAgent, status: { const: "queued" }, at: text }),
+    object({ runId: text, actor: text, agent: steerAgent, status: { const: "not_delivered" }, reason: { const: "finished_first" }, resend: text, at: text })
+  ] },
   StudioBulkCancelRequest: { anyOf: [
     object({ runIds: { ...list({ type: "string", pattern: "\\S" }), minItems: 1, maxItems: 100, uniqueItems: true },
       action: { enum: ["interrupt", "rollback"], default: "interrupt" }, reason: controlReason }, ["action", "reason"]),
@@ -123,6 +129,7 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     metadata: jsonObject, lastCheckpointId: text, pause: jsonObject, interruptedAt: text, origin: { const: "legacy" },
     threadId: nullableText, entryId: nullable(entryId), policy: ref("StudioRunPolicyView"),
     askCalls: list(ref("StudioRunAskCall")), pendingAsks: list(ref("StudioRunPendingAsk")),
+    steers: { ...list(ref("StudioRunSteer")), minItems: 1 },
     model: object({ requested: model, effective: text, source: { enum: ["run", "thread", "preset", "agent"] } }, ["requested"]),
     preset: ref("StudioRunPreset"), presetIncarnation: text, lineage: ref("StudioRunLineage"), stopReason: ref("StudioRunStopReason"),
     request: ref("StudioRunRequestView"), askedBy: ref("StudioAskedBy"),
@@ -135,7 +142,7 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
       description: "The policy object (inferred as fixed for an id sent alone), the requested id if supplied, and the effective subagent model. Effective is omitted for inherit when the entry has no single changeable agent. The entire field is omitted if the run specifies neither option." },
     // Run control: the last control action (a control route's answer carries its whole record here), the run-record status, and why it ended so.
     control: { anyOf: [ref("StudioRunControl"), ref("RunControlRecord")] }, recordStatus: { enum: [...RUN_RECORD_STATUSES] }, statusReason: text
-  }, ["approvals", "metadata", "lastCheckpointId", "pause", "interruptedAt", "origin", "policy", "preset", "presetIncarnation", "lineage", "stopReason", "outputTruncation", "model", "request", "askCalls", "pendingAsks", "askedBy", "startedBy", "runRecord", "subagentModel", "files", "filesDroppedUrls", "control", "recordStatus", "statusReason"]),
+  }, ["approvals", "metadata", "lastCheckpointId", "pause", "interruptedAt", "origin", "policy", "preset", "presetIncarnation", "lineage", "stopReason", "outputTruncation", "model", "request", "askCalls", "pendingAsks", "steers", "askedBy", "startedBy", "runRecord", "subagentModel", "files", "filesDroppedUrls", "control", "recordStatus", "statusReason"]),
   // One file of a run's final output (core run-output-files.ts RunOutputFile).
   StudioRunFile: object({
     index: count, name: text, mediaType: text, size: { type: ["integer", "null"], minimum: 0 }, sha256: { type: ["string", "null"], pattern: "^[0-9a-f]{64}$" },

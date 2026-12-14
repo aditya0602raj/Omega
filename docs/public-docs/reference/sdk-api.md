@@ -67,7 +67,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/core` subpath exports
 
-`packages/core/package.json` exports 81 entry points: the package root (`@omega/core`) and 80 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
+`packages/core/package.json` exports 82 entry points: the package root (`@omega/core`) and 81 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
@@ -152,5 +152,6 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/framework` | No module comment. Values include `FileThreadStore`, `InMemoryThreadStore`, `OmegaApp`, `OmegaSession`, `PostgresThreadStore` and 44 more. | `packages/core/src/framework.ts` | 49 |
 | `@omega/core/prototype-readiness` | No module comment. Values include `OMEGA_NO_UI_ARTIFACT_PRODUCER_PLAN_PROTOCOL`, `OMEGA_NO_UI_PROTOTYPE_READINESS_PROTOCOL`, `createOmegaNoUiPrototypeReadiness`, `createOmegaNoUiPrototypeReadinessFromArtifacts`, `isOmegaNoUiPrototypeReadiness` and 4 more. | `packages/core/src/prototype-readiness.ts` | 9 |
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
+| `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 21 |
 
 Each subpath's value export names are listed in `scripts/docs/sdk-reference.exports.json`.

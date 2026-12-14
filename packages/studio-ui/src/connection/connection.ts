@@ -336,6 +336,18 @@ export class StudioConnection {
     return gate;
   }
 
+  /** Authenticated same-origin request using this session's active bearer token. */
+  requestJson(path: string, init: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (this.key !== undefined && this.key.length > 0) {
+      headers.set("authorization", `Bearer ${this.key}`);
+    }
+    if (init.body !== undefined && !headers.has("content-type")) {
+      headers.set("content-type", "application/json");
+    }
+    return fetch(`${this.baseUrl}${path}`, { ...init, headers });
+  }
+
   private makeClient(): StudioClient {
     // The page's own client: the runs it starts are stamped as a person's Studio start, not an API client's (startedBy).
     return new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });

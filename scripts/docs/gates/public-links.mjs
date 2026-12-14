@@ -18,9 +18,9 @@
  * message. Every finding is a warning (A4 rule E13.8), so a pull request passes and a release
  * build fails until the builder drops these links without `--repo-public`.
  *
- * The flag, not a probe (A4-CR3.6): with OMEGA_DOCS_REPO_PUBLIC=1 (set by the release workflow
- * only when `gh repo view future-agi/omega --json visibility` prints PUBLIC) the links are
- * allowed and the gate checks nothing. The gate never makes a network call.
+ * The flag, not a probe (A4-CR3.6): the repository is public, so unless OMEGA_DOCS_REPO_PUBLIC
+ * is `0`, `false` or `no` (gates/_site.mjs repoPublicFlag) the links are allowed and the gate
+ * checks nothing. The gate never makes a network call.
  */
 
 import { REPO_PUBLIC_ENV, anchors, pagesInScope, siteOrReport } from "./_site.mjs";
@@ -74,8 +74,8 @@ export const gate = {
           page.sourcePath,
           0,
           kind,
-          `${page.slug}.html has ${hrefs.length} ${WHAT[kind]} (first: ${hrefs[0]}); the repository is not declared public, so a reader gets a 404. ` +
-            `Build them only with --repo-public (set ${REPO_PUBLIC_ENV}=1 when the release workflow finds the repository PUBLIC)`,
+          `${page.slug}.html has ${hrefs.length} ${WHAT[kind]} (first: ${hrefs[0]}); ${REPO_PUBLIC_ENV} declares the repository private, so a reader gets a 404. ` +
+            `Build them only with --repo-public (unset ${REPO_PUBLIC_ENV} while the repository is public)`,
           { key: kind, severity: "warning" }
         );
       }
