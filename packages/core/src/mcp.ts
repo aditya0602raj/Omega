@@ -2225,13 +2225,34 @@ function mcpHttpCauseSummary(error: unknown): string | undefined {
   return lastCode;
 }
 
+/** The only cause a transport error carries: an allow-listed socket or undici code, never the raw rejection. */
+interface McpHttpTransportCause {
+  readonly code: string;
+}
+
 class McpHttpTransportError extends Error {
   readonly code = MCP_HTTP_ERROR_CODE;
+  /** The server's origin (scheme, host and port); never its path, query or userinfo. */
+  readonly server?: string;
+  declare readonly cause?: McpHttpTransportCause;
 
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, details: { readonly server?: string | undefined; readonly causeCode?: string | undefined } = {}) {
+    super(message, details.causeCode === undefined ? undefined : { cause: { code: details.causeCode } });
     this.name = "McpHttpTransportError";
+    if (details.server !== undefined) this.server = details.server;
   }
+}
+
+/**
+ * The fixed "MCP HTTP request failed." error for a request that got no response. The message stays fixed (the CLI
+ * bridge matches it, and a rejection may reflect a credential); the server's origin and the allow-listed cause code,
+ * such as `UND_ERR_SOCKET` for a pooled connection the server closed, ride on `server` and `cause.code`.
+ */
+function mcpHttpRequestFailed(url: string, error: unknown): McpHttpTransportError {
+  return new McpHttpTransportError("MCP HTTP request failed.", {
+    server: mcpHttpServerLabel(url),
+    causeCode: mcpHttpCauseSummary(error)
+  });
 }
 
 /** A provider ask shared by every request waiting on it. */
@@ -2957,7 +2978,7 @@ export class McpHttpClient implements McpClient {
         throw new McpHttpTransportError("MCP HTTP request timed out.");
       }
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
@@ -5457,7 +5478,7 @@ export class McpSseClient implements McpClient {
       if (providerFailure !== undefined && error === providerFailure) throw error;
       if (deadline.timedOut()) throw new McpHttpTransportError("MCP HTTP request timed out.");
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.signal.removeEventListener("abort", onTimeout);
       deadline.dispose();
@@ -5723,7 +5744,7 @@ export class McpSseClient implements McpClient {
         throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
       }
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
@@ -5788,7 +5809,7 @@ export class McpSseClient implements McpClient {
           continue;
         }
         if (isMcpHttpTransportError(fetchError)) throw fetchError;
-        throw new McpHttpTransportError("MCP HTTP request failed.");
+        throw mcpHttpRequestFailed(this.url, fetchError);
       }
     }
     if (response.redirected) {
