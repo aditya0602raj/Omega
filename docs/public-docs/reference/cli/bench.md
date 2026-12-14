@@ -23,9 +23,9 @@ omega bench tau-plan --agent omega --agent-llm <omega model> --user-llm openai/<
 
 - **Domains:** telecom only (the bridge drives telecom tasks); `--domain retail` or `airline` with `--agent omega` is refused. Without `--domain` the Omega route plans telecom.
 - **Split:** the pinned telecom `base` split; `--num-tasks` and `--task-id` pick a subset.
-- **Models:** `--agent-llm` is the model the Omega CLI runs (`--model`); `--user-llm` is the tau2 user simulator's model, an OpenAI model (`openai/<model>` or `<model>`), read from `OPENAI_API_KEY`.
+- **Models:** `--agent-llm` is the model the Omega CLI runs (`--model`); `--user-llm` is the tau2 user simulator's model, an OpenAI model (`openai/<model>` or `<model>`). The simulator signs in with your stored ChatGPT login (`omega login openai --oauth`); an OpenAI API key alone is refused.
 - **Checkout:** `--tau2-checkout <path>` points at the tau2-bench checkout (default `research/repos/tau2-bench`); the runner refuses a checkout at any other commit.
 - **Not taken on the Omega route:** `--tau`, `--user`, `--task-set-name`, `--max-steps`, `--max-errors`, `--max-concurrency`, `--seed`, `--timeout`, `--retrieval-config` and the audio-native flags.
-- The runner writes each trial's batch spec under `.omega/tau2-omega-runs/` (or `TUI_SIM_RUN_DIR`) and runs `batch-drive.mjs` once per trial; `--dry-run` on the runner prints the commands without running them. An Omega-route plan is never a leaderboard candidate: it covers one domain.
+- The runner writes the run's batch spec under `.omega/tau2-omega-runs/` (or `TUI_SIM_RUN_DIR`) and runs `batch-drive.mjs` once per trial; `--dry-run` on the runner prints the commands without running them. An Omega-route plan is never a leaderboard candidate: it covers one domain.
 
 Source: `packages/bench/src/tau-bench.ts`, `packages/cli/src/bench-tau-command.ts`, `bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs`.

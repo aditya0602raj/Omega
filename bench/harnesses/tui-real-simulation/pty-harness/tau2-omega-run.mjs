@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { materialTaskEvidenceFingerprints } from "./corpus-task-fingerprint.mjs";
 
 export const TAU2_OMEGA_RUN_DOMAIN = "telecom";
 export const TAU2_OMEGA_RUN_SPLIT = "base";
@@ -102,6 +103,15 @@ export function selectTau2OmegaTasks(tasks, { taskIds = [], numTasks } = {}) {
   return selected;
 }
 
+/**
+ * batch-drive.mjs runs only spec tasks that carry a material evidence binding. Bind each selected task
+ * to the source it came from: the locked tau2 telecom task set, whose SHA-256 (corpus-sources.lock.json)
+ * loadTau2Tasks has already checked against the checkout.
+ */
+export function bindTau2OmegaSpecTasks(tasks, sourceCorpusSha256) {
+  return tasks.map((task) => ({ ...task, fingerprints: materialTaskEvidenceFingerprints(task, sourceCorpusSha256) }));
+}
+
 /** One batch-drive.mjs invocation per trial; batch-drive runs each spec task once. */
 export function tau2OmegaBatchCommands({ specPath, label, numTrials, agentLlm, extraOmegaArgs = [] }) {
   return Array.from({ length: numTrials }, (_, index) => [
@@ -129,7 +139,7 @@ async function main(argv) {
   const lock = JSON.parse(readFileSync(resolve(here, "corpus-sources.lock.json"), "utf8"));
   const source = { ...lock.sources.tau2, checkout };
   const tasks = loadTau2Tasks("/", source).map(({ task, splitMembership }) => tau2Task(task, splitMembership, source));
-  const selected = selectTau2OmegaTasks(tasks, options);
+  const selected = bindTau2OmegaSpecTasks(selectTau2OmegaTasks(tasks, options), source.taskSet.sha256);
   const label = options.label ?? `tau_omega_${TAU2_OMEGA_RUN_DOMAIN}`;
   const runRoot = resolve(process.env.TUI_SIM_RUN_DIR ?? resolve(process.cwd(), ".omega", "tau2-omega-runs"));
   mkdirSync(runRoot, { recursive: true });

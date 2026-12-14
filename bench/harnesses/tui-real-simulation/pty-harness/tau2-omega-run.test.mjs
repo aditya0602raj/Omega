@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { batchResultIdentity } from "./batch-drive.mjs";
+import { tau2Task } from "./build-corpus-10k.mjs";
 import {
+  bindTau2OmegaSpecTasks,
   parseTau2OmegaRunArgs,
   selectTau2OmegaTasks,
   tau2OmegaBatchCommands,
@@ -51,4 +54,19 @@ test("runs batch-drive once per trial with the Omega model", () => {
   assert.match(commands[0][1], /batch-drive\.mjs$/);
   assert.deepEqual(commands[0].slice(2), ["/tmp/spec.json", "run-trial1", "--model", "m", "--x"]);
   assert.equal(commands[1][3], "run-trial2");
+});
+
+test("binds each spec task to the locked tau2 task set so batch-drive accepts it", () => {
+  const source = { runtime: "tau2-native-runtime/v1", commit: "c".repeat(40), taskSplit: { name: "base" } };
+  const row = {
+    id: "synthetic-1",
+    user_scenario: { instructions: { reason_for_call: "My phone has no service.", known_info: "Line 1" } },
+    initial_state: null,
+    evaluation_criteria: { actions: [] },
+  };
+  const task = tau2Task(row, ["base"], source);
+  assert.throws(() => batchResultIdentity(task), /material evidence binding: missing-fingerprints/);
+  const [bound] = bindTau2OmegaSpecTasks([task], "ab".repeat(32));
+  assert.equal(bound.id, task.id);
+  assert.equal(batchResultIdentity(bound).fingerprints.sourceCorpusSha256, "ab".repeat(32));
 });

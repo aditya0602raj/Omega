@@ -880,7 +880,7 @@ By default a tau-bench plan runs tau2's own `llm_agent`: that measures tau2's ba
 3. Plan the run: `omega bench tau-plan --agent omega --agent-llm <omega model> --user-llm openai/<model> --num-trials 4 --out tau-omega.json`.
 4. Run the printed command from the omega checkout root.
 
-`--agent-llm` is the model the Omega CLI runs; `--user-llm` is the user simulator's OpenAI model, read from `OPENAI_API_KEY`. The runner refuses a tau2 checkout at any other commit, writes each trial's batch spec under `.omega/tau2-omega-runs/`, and runs one batch per trial. The [`omega bench` reference](../reference/cli/bench.md#run-tau2-with-omega-not-tau2s-baseline-agent) lists the flags the Omega route does not take.
+`--agent-llm` is the model the Omega CLI runs; `--user-llm` is the user simulator's OpenAI model. The simulator signs in with your stored ChatGPT login (`omega login openai --oauth`) and refuses an OpenAI API key alone. The runner refuses a tau2 checkout at any other commit, writes the run's batch spec under `.omega/tau2-omega-runs/`, and runs one batch per trial. The [`omega bench` reference](../reference/cli/bench.md#run-tau2-with-omega-not-tau2s-baseline-agent) lists the flags the Omega route does not take.
 
 ## Import and gate SIA runs
 
