@@ -9,6 +9,8 @@ import { MODEL_KEY_REFUSED_DOCS, MODEL_NETWORK_ERROR_DOCS } from "./model-networ
 import { LOCAL_SUMMARY_DOCS_URL } from "./deploy-command.js";
 import { DEPLOY_REFERENCE_PAGE } from "./deploy-walk-output.js";
 import { STUDIO_GUIDE_URL } from "./dev/dev-human-print.js";
+import { FIRST_RUN_SANDBOX_HOST_DOCS } from "./first-run-command.js";
+import { ERASE_A_USERS_DATA_DOCS } from "./memory-erase-command.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const PUBLIC_DOCS_ROOT = path.join(REPO_ROOT, "docs", "public-docs");
@@ -18,6 +20,7 @@ function walkTsFiles(dir: string): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (entry.name === "node_modules") continue;
       out.push(...walkTsFiles(full));
     } else if ((entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) && !entry.name.includes(".test.")) {
       out.push(full);
@@ -75,4 +78,100 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
     }
     expect(legacyHtmlLinks).toEqual([]);
   });
+
+  it("points every docs URL in the sources at an existing page and heading anchor (sitemap check)", () => {
+    const refs = printedDocsRefs();
+    expect(refs.length).toBeGreaterThan(20);
+    const broken: string[] = [];
+    for (const { file, ref } of refs) {
+      const [pagePath, anchor] = ref.split("#") as [string, string | undefined];
+      if (pagePath === "" || UNIFIED_SITE_ONLY_PAGES.has(pagePath)) continue;
+      const page = docsPageFile(pagePath);
+      if (page === undefined) {
+        broken.push(`${file}: ${ref} (no page)`);
+      } else if (anchor !== undefined && !anchorsOf(page).has(anchor)) {
+        broken.push(`${file}: ${ref} (no #${anchor} heading)`);
+      }
+    }
+    expect(broken).toEqual([]);
+  });
+
+  it("links the first-run sandbox refusal to the page that holds the launch checklist", () => {
+    expect(FIRST_RUN_SANDBOX_HOST_DOCS).toBe(omegaDocsUrl("get-started/project-structure-reference#the-launch-checklist"));
+    expect(anchorsOf(docsPageFile("get-started/project-structure-reference")!).has("the-launch-checklist")).toBe(true);
+  });
+
+  it("points the memory erase trailer at the published guide, not a repository path", () => {
+    expect(ERASE_A_USERS_DATA_DOCS).toBe("https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data");
+    expect(docsPageFile("how-to/memory/erase-a-users-data")).toBeDefined();
+  });
+
+  it("prints no repository docs paths as (docs: <page>.md) pointers in CLI or core sources", () => {
+    const repoPaths: string[] = [];
+    for (const pkg of ["cli", "core"]) {
+      for (const file of walkTsFiles(path.join(REPO_ROOT, "packages", pkg, "src"))) {
+        const content = readFileSync(file, "utf8");
+        for (const match of content.matchAll(/\((?:docs|see):\s*[^\s)]+\.mdx?(?:#[^\s)]*)?\)|docs\/public-docs\/[^\s"'`]+\.md/g)) {
+          const line = content.slice(content.lastIndexOf("\n", match.index) + 1, content.indexOf("\n", match.index));
+          if (/^\s*(?:\*|\/\/|\/\*)/.test(line)) continue;
+          repoPaths.push(`${path.relative(REPO_ROOT, file)}: ${match[0]}`);
+        }
+      }
+    }
+    expect(repoPaths).toEqual([]);
+  });
 });
+
+/** Pages served on the unified docs site but authored outside this repository's docs tree. */
+const UNIFIED_SITE_ONLY_PAGES = new Set(["components/studio"]);
+
+/** Every `/docs/omega/...` URL literal and `omegaDocsUrl("...")` argument in non-test package sources. */
+function printedDocsRefs(): Array<{ file: string; ref: string }> {
+  const refs: Array<{ file: string; ref: string }> = [];
+  const packagesDir = path.join(REPO_ROOT, "packages");
+  for (const pkg of readdirSync(packagesDir)) {
+    const src = path.join(packagesDir, pkg, "src");
+    if (!existsSync(src)) continue;
+    for (const file of walkTsFiles(src)) {
+      const content = readFileSync(file, "utf8");
+      const rel = path.relative(REPO_ROOT, file);
+      for (const match of content.matchAll(/https:\/\/docs\.futureagi\.com\/docs\/omega([^\s"'`)<>\]]*)/g)) {
+        refs.push({ file: rel, ref: match[1]!.replace(/^\//, "").replace(/[.,;:]+$/, "") });
+      }
+      for (const match of content.matchAll(/omegaDocsUrl\("([^"]*)"\)/g)) {
+        refs.push({ file: rel, ref: match[1]! });
+      }
+    }
+  }
+  return refs;
+}
+
+/** The docs file that serves `/docs/omega/<pagePath>`, if any. */
+function docsPageFile(pagePath: string): string | undefined {
+  return [path.join(PUBLIC_DOCS_ROOT, `${pagePath}.md`), path.join(PUBLIC_DOCS_ROOT, pagePath, "index.md")].find((candidate) => existsSync(candidate));
+}
+
+/** The anchors a page renders: GitHub-style heading slugs plus explicit id/name attributes. */
+function anchorsOf(file: string): Set<string> {
+  const markdown = readFileSync(file, "utf8");
+  const anchors = new Set<string>();
+  let fenced = false;
+  for (const line of markdown.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced) continue;
+    const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    if (heading !== null) anchors.add(headingSlug(heading[1]!));
+  }
+  for (const match of markdown.matchAll(/\b(?:id|name)="([^"]+)"/g)) anchors.add(match[1]!);
+  return anchors;
+}
+
+function headingSlug(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+}

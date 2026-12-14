@@ -293,7 +293,7 @@ erase: 3 records match (owner dana or session dana-2) in memory.json
   memory mem_2 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
   memory mem_3 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
 3 erased, 3 verified · 3 receipts in .omega/erase-receipts/
-not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)
+not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)
 
 $ omega memory list
 Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).
@@ -314,7 +314,7 @@ re-checked 1 receipt(s) after the set: 0 verified
   memory mem_5: a copy is still held by record mem_6
 1 erased, 0 verified · 1 receipts in .omega/erase-receipts/
 1 receipt(s) read verified=false: another record outside this request holds the same text; erase it too, then re-check with omega memory delete <id> --erase
-not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)
+not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)
 (exit status 3)
 
 $ omega memory delete mem_6 --erase
@@ -339,7 +339,7 @@ erase: 2 records match (workspace gus) in memory.json: 1 chat turn, 1 remembered
   memory mem_8 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
 re-checked 1 receipt(s) after the set: 1 verified
 2 erased, 2 verified · 2 receipts in .omega/erase-receipts/
-not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)
+not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)
 
 $ omega memory erase --verify-receipts
   memory mem_5: its erase receipt reads verified=false · VERIFY FAILED ✗

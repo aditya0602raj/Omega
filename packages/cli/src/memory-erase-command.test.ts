@@ -217,7 +217,7 @@ describe("OME-1123 omega memory erase: one set erase, one receipt per record, no
     expect(lines.filter((line) => /^ {2}memory \S+ erased/.test(line)), "3 receipt lines").toHaveLength(3);
     expect(lines).toContain(`  … 9 more receipts in ${receipts}/`);
     expect(lines).toContain(`12 erased, 12 verified · 12 receipts in ${receipts}/`);
-    expect(lines.at(-1)).toBe("not erased here: memory blocks and chat transcripts (docs: how-to/memory/erase-a-users-data.md)");
+    expect(lines.at(-1)).toBe("not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)");
     expect(result.stdout).not.toContain("ZZ1123");
     expect(result.stdout).not.toContain("parcel");
     expect(await receiptFiles(receipts)).toHaveLength(12);

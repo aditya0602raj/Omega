@@ -9,7 +9,7 @@ import {
   type SandboxNetworkNoneHostInput
 } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { firstRunCommand, type FirstRunStatusResult } from "./first-run-command.js";
+import { FIRST_RUN_SANDBOX_HOST_DOCS, firstRunCommand, type FirstRunStatusResult } from "./first-run-command.js";
 import { firstRunChecksSummary } from "./first-run-checks.js";
 import { initCommand } from "./init-command.js";
 import { expectedInitChecksLine } from "./init-checks-line.test-helper.js";
@@ -54,7 +54,7 @@ const HEALTHY: ReadonlyArray<readonly [string, SandboxNetworkNoneHostInput]> = [
   ["Ubuntu where Docker answers (omega init writes a docker sandbox)", UBUNTU_DOCKER]
 ];
 
-const SEE_DOCS = " See docs/public-docs/get-started/project-structure.md#the-launch-checklist.";
+const SEE_DOCS = ` See ${FIRST_RUN_SANDBOX_HOST_DOCS}.`;
 const ECHO_COMPLETE = "echo model uses the local provider and does not require an external model secret";
 const HOLDS_SUMMARY = 'network "none": a local sandbox enforces it on this host (linux-network-namespace)';
 
