@@ -5,16 +5,18 @@ Demonstrates: [Extraction and graph](../../../docs/public-docs/memory/extraction
 
 Two incident notes go into memory, and on the way in each runs through the extraction cascade: patterns and cue words find and type entities and claim relations, then a model may propose more. You read the typed graph back off the stored records, then follow it from a question about the ETL job to the on-call note, which never mentions the ETL job.
 
-The cascade keeps only what it can check:
+The cascade checks entities against the text and relations against the ontology's types:
 
 - a company the model names that is not in the text is refused, and so is every relation that mentions it;
 - a claim that breaks the ontology ("the database owns Dana Reyes", `works_at`) is demoted to a plain co-occurrence, with the claimed predicate and the reason kept.
+
+No relation is checked against the text. A relation between two entities that are in the text, with types that fit, is kept even when the text never states it.
 
 ## When to use
 
 - **Notes name systems, people and teams, and you need the links between them.** See [3. Read the graph back](#3-read-the-graph-back).
 - **A question should reach a note that never names what was asked.** See [4. Follow it to a related note](#4-follow-it-to-a-related-note).
-- **Only relations that can be checked should be kept.** See [2. Ingest with the model stage on](#2-ingest-with-the-model-stage-on).
+- **Only relations that fit your ontology's types should be kept.** See [2. Ingest with the model stage on](#2-ingest-with-the-model-stage-on).
 
 ## When not to use
 
@@ -38,15 +40,15 @@ ingested inc-2291: 9 entities, 3 typed relations, 2 demoted
 ingested oncall-week-39: 5 entities, 3 typed relations, 0 demoted
   inc-2291: model proposed 2 entities, refused 1 not in the text; modelAcceptedEntities 2 (entities admitted plus types filled)
   oncall-week-39: model proposed 0 entities, refused 0 not in the text; modelAcceptedEntities 0 (entities admitted plus types filled)
-graph:
-  Dana Reyes -owns-> Nightly ETL  [ontology, unverified]
-  Dana Reyes -owns-> Nightly ETL job  [ontology, unverified]
-  Nightly ETL job -requires-> Billing Ledger database  [model, verified]
+graph (type-checked = both ends are typed and fit the ontology; the text is not checked):
+  Dana Reyes -owns-> Nightly ETL  [ontology, untyped]
+  Dana Reyes -owns-> Nightly ETL job  [ontology, untyped]
+  Nightly ETL job -requires-> Billing Ledger database  [model, type-checked]
   Billing Ledger database -co_occurs_with-> Dana Reyes  [model, demoted (was "owns")]
   Priya Nair -co_occurs_with-> Globex  [model, demoted (was "works_at")]
-  Priya Nair -uses-> Billing Ledger  [ontology, unverified]
-  Priya Nair -uses-> Billing Ledger database  [ontology, unverified]
-  Priya Nair -owns-> Billing Ledger database  [model, unverified]
+  Priya Nair -uses-> Billing Ledger  [ontology, untyped]
+  Priya Nair -uses-> Billing Ledger database  [ontology, untyped]
+  Priya Nair -owns-> Billing Ledger database  [model, untyped]
 related to "Who is on call for the Nightly ETL job?":
   inc-2291: 0 hop(s) via "nightly etl"
   oncall-week-39: 1 hop(s) via "billing ledger"
@@ -66,7 +68,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/28
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/28-knowledge-graph-extraction/index.mjs
 ```
 
-The live run makes two model calls, one per note. The live model proposes its own entities and relations, so the `model` lines of the graph differ from the keyless run; the pattern-stage lines stay the same.
+The live run makes two model calls, one per note. The live model proposes its own entities and relations, so the `model` lines of the graph differ from the keyless run; the pattern-stage lines stay the same. A live model can propose relations the notes do not state, such as `Priya Nair -part_of-> Billing Ledger database`. When both ends are typed and fit the ontology, they print as `type-checked`: the label vouches for the types, not for the text.
 <!-- /tabs -->
 
 ## How it works
@@ -169,7 +171,7 @@ The model stage reaches the cascade: `packages/memory/src/ingest/pipeline.ts:315
 
 // 3. Read the graph back. Relations name entities by id (`ent:<kind>:<folded name>`); only typed
 //    entities are listed with their name and type, so an untyped endpoint's name is read off its id
-//    and its casing recovered from the text. The status says how far the ontology vouched for an edge.
+//    and its casing recovered from the text. An edge is type-checked only when both ends are typed and fit; the text is never asked.
 const nameFromId = (id) => id.split(":").slice(2).join(":");
 
 function displayName(id, names, text) {
@@ -192,7 +194,7 @@ export function knowledgeGraph(records) {
         object: displayName(relation.objectId, names, record.content),
         stage: relation.stage,
         confidence: relation.confidence,
-        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "unverified" : "verified",
+        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined || !names.has(relation.subjectId) || !names.has(relation.objectId) ? "untyped" : "type-checked",
         ...(relation.claimedPredicate !== undefined ? { claimed: relation.claimedPredicate } : {}),
         ...(relation.demotedReason !== undefined ? { reason: relation.demotedReason } : {}),
         document: record.metadata.ingest.documentId
@@ -202,7 +204,9 @@ export function knowledgeGraph(records) {
   return edges;
 ```
 
-Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extraction.entities` lists only the typed ones, so the recipe reads an untyped endpoint's name off its id and recovers its casing from the text. The stored relation has no conformance field: `claimedPredicate` means demoted, `demotedReason` alone means unverified, and neither means verified.
+Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extraction.entities` lists only the typed ones, so the recipe reads an untyped endpoint's name off its id and recovers its casing from the text. The stored relation has no conformance field: `claimedPredicate` means demoted, and `demotedReason` alone means an end is untyped (the library's `unverified`). Neither means the library's `verified`, which the recipe prints as `type-checked` only when both ends are in the typed-entities list. `co_occurs_with` admits any entity, typed or not, so the library verifies it even with an untyped end; the recipe prints that edge as `untyped`.
+
+`type-checked` means both ends of the relation are typed and fit the ontology's domain and range. It does not mean the text states the relation. The cascade never compares a relation with the text, so check a model relation against its source before you rely on it.
 
 <details><summary>Source</summary>
 

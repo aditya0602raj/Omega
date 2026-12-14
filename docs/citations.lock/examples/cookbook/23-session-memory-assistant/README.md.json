@@ -15,7 +15,8 @@
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
       "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
       "packages/memory/src/stores/memory.ts:325-336": [{ "text": "* The most records one search scores from each of its three candidate lists once the query admits more than this many:", "sha": "3c5fee85d044" }],
-      "packages/memory/src/stores/memory.ts:5522-5547": [{ "text": "readonly score: number;", "sha": "f79b0e754efd" }]
+      "packages/memory/src/stores/memory.ts:5522-5547": [{ "text": "readonly score: number;", "sha": "f79b0e754efd" }],
+      "packages/memory/src/types.ts:88-89": [{ "text": "/** Pin an editable block that the agent updates with `update_working_memory`, kept per session (`session`) or per user (`user`) for later runs of the same agent; an enabled policy whose `scopes` list `session` gets a session block by default, and `false` turns it off. The block's `scope` must also be in `scopes`: otherwise the run gets no working-memory block and no update tool, without an error. `validateAgentSpec` warns at `$.memory.workingMemory` only when memory is enabled and an explicit `workingMemory` object names a scope missing from `scopes`. An agent update longer than the block's `limit`, or 8,000 characters when the block sets none, is refused; an operator changes the cap per block with the block API's `limit`. */", "sha": "e05718e5effd" }]
     }
   }
 }

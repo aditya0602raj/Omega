@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
 import { tempDir } from "../_shared/fixtures.mjs";
-import { NODE_SCRIPT, runMultinodeDrill } from "./index.mjs";
+import { NODE_SCRIPT, runMultinodeDrill, startProcess, stopProcess } from "./index.mjs";
 import { createPsqlQueryClient } from "../../multinode/pg-client.mjs";
 
 // No model is involved; this keeps the file in line with the other cookbooks.
@@ -190,4 +190,21 @@ test("node examples/cookbook/73-multinode-tenant-lease/index.mjs prints the dril
   assert.match(run.stdout, /^router: acme hashes to node-b; request 1 answered by node-a in 2 hop\(s\), request 2 in 1$/m);
   assert.match(run.stdout, /^node-a restarted with claims \[acme\]; its late write: 409 fenced_out, owner node-b$/m);
   assert.match(run.stdout, /^acme journal: a-1@node-a#1 router-1@node-a#1 router-2@node-a#1 b-takeover@node-b#2 a-after-handover@node-a#3 a-resumed@node-a#3$/m);
+});
+
+// Node 22 prints an ExperimentalWarning when node:sqlite loads (Node 26 does not). run-all.mjs hides it
+// with NODE_NO_WARNINGS; a reader running the README's command by hand does not, so the page names it.
+const NODE_SQLITE_WARNING = /^\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature.*\n(\(Use `node --trace-warnings \.\.\.`.*\n)?/gm;
+
+test("the README's one-node command prints on stderr only the SQLite warning the page explains", async () => {
+  const dir = tempDir("omega-cookbook-73-by-hand-");
+  const env = { PATH: process.env.PATH, OMEGA_NODE_ID: "node-a", OMEGA_PORT: "0", OMEGA_LEASE_SQLITE: join(dir, "control-plane.sqlite"), OMEGA_LEASE_TTL_MS: "3000", OMEGA_LEASE_RENEW_MS: "1000", OMEGA_STATE_DIR: join(dir, "state") };
+  const node = await startProcess(NODE_SCRIPT, env, "OMEGA_NODE_READY");
+  const stopped = await stopProcess(node, "SIGTERM");
+  assert.equal(stopped.code, 0, node.output.stderr);
+  assert.equal(node.output.stderr.replace(NODE_SQLITE_WARNING, ""), "");
+  const readme = readFileSync(fileURLToPath(new URL("./README.md", import.meta.url)), "utf8");
+  if (/ExperimentalWarning: SQLite/.test(node.output.stderr)) {
+    assert.ok(readme.includes("`ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`"), "the README names the warning");
+  }
 });

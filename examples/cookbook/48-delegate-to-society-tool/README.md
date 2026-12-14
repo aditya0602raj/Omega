@@ -54,7 +54,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/48
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/48-delegate-to-society-tool/index.mjs
 ```
 
-The `PRICES:` and `LIMITS:` lines are then the live model's. The lead stays scripted, because a live lead needs two more calls, and so does the admission drill, which is about which proposals run rather than what members write.
+The `PRICES:` and `LIMITS:` lines are then the live model's. Members have no tools and no product data of their own, so each lane's objective carries the plan catalog (`CATALOG` in step 2), and you can check the live answer against it. The lead stays scripted, because a live lead needs two more calls, and so does the admission drill, which is about which proposals run rather than what members write. If the delegation does not succeed, the recipe prints why on stderr and exits 1.
 <!-- /tabs -->
 
 ## How it works
@@ -103,13 +103,15 @@ The member's agent and its system prompt: `packages/core/src/society-runtime.ts:
 
 ### 2. The tool, with a fixed plan
 
-<!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L38-L53 -->
+<!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L38-L55 -->
 ```js
 // 2. The tool. The plan is fixed here (two independent lanes); leave decompositionProvider out and
 //    the tool plans the task itself. defaultDepth 0 and maxPeerRounds 0 keep it to one call per lane.
+//    Members have no tools, so each objective carries the catalog the member answers from.
+export const CATALOG = "Starter $10/month, 3 seats; Team $25/month, 20 seats; Business $60/month, unlimited seats";
 export const LANES = [
-  { id: "prices", objective: "List the monthly price of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
-  { id: "limits", objective: "List the seat limit of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
+  { id: "prices", objective: `List the monthly price of each plan tier, using only this catalog: ${CATALOG}`, role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
+  { id: "limits", objective: `List the seat limit of each plan tier, using only this catalog: ${CATALOG}`, role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
 ];
 
 export function createSocietyTool({ worker = createWorker() } = {}) {
@@ -128,6 +130,7 @@ export function createSocietyTool({ worker = createWorker() } = {}) {
 The options set here keep the run small and predictable:
 
 - **`decompositionProvider`** fixes the plan to two independent lanes. Leave it out and the society plans the task itself.
+- **The lane objectives** carry the plan catalog. A member runs with no tools, so its objective is all it knows about the product; without the catalog a live model invents prices. A member sees the first 200 characters of its objective, so keep the data short.
 - **`defaultDepth: 0`** stops the society from growing helper sub-societies. The default is 2. A model may ask for up to 3 with `depth`; the input schema refuses a larger number before the tool runs.
 - **`maxPeerRounds: 0`** turns off the peer review inside each lane, which costs two more member calls per lane at the tool's default of 1: the peer's reply and the member's revision.
 - **`termination`** bounds the whole run, as in `runSociety`.
@@ -142,7 +145,7 @@ The factory, its defaults and its checks: `packages/core/src/delegate-society-to
 
 ### 3. The lead, and what it checks
 
-<!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L55-L81 -->
+<!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L57-L83 -->
 ```js
 // 3. The lead. Its model (always scripted here) delegates on the first turn and answers from the
 //    tool result on the second. It checks executionSucceeded, not just that the tool returned.
@@ -193,7 +196,7 @@ The result and `executionSucceeded`: `packages/core/src/delegate-society-tool.ts
 
 ### 4. Fan-out admission: the model names the lanes
 
-<!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L83-L116 -->
+<!-- include: examples/cookbook/48-delegate-to-society-tool/index.mjs#L85-L118 -->
 ```js
 // 4. Fan-out admission. The model must name 2-8 lanes, each with a specialist role, a scope and a
 //    success criterion that quotes the exact text a member's tools should return. One tool instance

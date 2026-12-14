@@ -355,7 +355,7 @@ async function startWithProjectAuth(
   });
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
-  let studio: StudioServerHandle | undefined;
+  let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;
   let custom: Awaited<ReturnType<typeof createCustomMount>> | undefined;
   const slack: ReturnType<typeof createSlackChannelMount>[] = [];
   const gmail: ReturnType<typeof createGmailChannelMount>[] = [];
@@ -421,7 +421,7 @@ async function startWithProjectAuth(
     // Every sidecar kind this server reaches outside the shared file; none is fenced by it, so a cutover refuses overlap.
     if (managed !== undefined && revisionOverlapEnabled()) await devStore.revisionLedger.declareRevisionSidecars(managed.identity, ["control", "file", "mcp", "trace"]);
     const runtime = managed?.identity ?? (stamp === null ? undefined : await devStore.revisionLedger.ownership.activeRuntime(stamp.name, stamp.revision));
-    studio = await startStudioServer({
+    const telemetryOptions = Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : undefined; telemetry = createAgentServerTelemetryMount({ env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) }); studio = await startStudioServer({ telemetry: { skipLifecycle: true, env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) },
       dev: worker, devStore, host: "127.0.0.1", port: 0, token: studioToken, trustedRunBodyBytes: CHANNEL_RUN_BODY_BYTES, ...(projectMemory === undefined ? {} : { projectMemory }), startStopped: stopped === "1" || stopped === "true",
       outputTruncationBytes: outputTruncation, privateAskPrincipal: true,
       ...(runtime === undefined ? {} : { runtime }), ...(revisionDigest === undefined ? {} : { revisionDigest }),
@@ -495,7 +495,7 @@ async function startWithProjectAuth(
         const activity = readServeActivity(worker, studio!);
         return activity === undefined ? worker.inFlight : activity.running + activity.queued;
       },
-      ...(dreaming === undefined ? {} : { onActivity: () => { dreaming?.recordActivity(); } }),
+      ...(dreaming === undefined ? {} : { onActivity: () => { dreaming?.recordActivity(); } }), onUnhandledError: (error) => { telemetry?.serverClient.captureException(error, { component: "http.request", handled: false }); },
       // Named after its run store: two deployments sharing a directory never share continuations.
       // A managed revision owns its own continuation store while the previous revision still serves; a call paused
       // there is answered "expired by redeploy" here (earlier stores are only read), never resumed twice or lost silently.
@@ -513,7 +513,7 @@ async function startWithProjectAuth(
       worker: () => ({ ...worker.info(), inFlight: worker.inFlight }), env: options.env ?? process.env,
       ...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),
         ...(omegaMemoryStore === undefined ? [] : [serveMemories(devStore, omegaMemoryStore, storePolicy)]), crons.mount, threadPruneMount, presetDeleteMount, createLocalDeploymentsMount({ projectRoot: root, project: () => worker.project.name, onReadError: (name, error) => { process.stderr.write(`omega serve: the local deployment record ${name} could not be read (${error instanceof Error ? `${error.name}: ${error.message}` : "error"})\n`); },
-          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, ...SERVE_MOUNTS],
+          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, telemetry.mount, ...SERVE_MOUNTS],
       ...(authenticate === undefined ? {} : { authenticate }),
       authUserEmail: authUserEmailOn(options, options.env ?? process.env),
       threadExists: async id => await devStore!.records.threads.get(id) !== undefined,
@@ -546,12 +546,12 @@ async function startWithProjectAuth(
       await studio?.close();
       await managed?.revokeAsync();
     } catch { managed?.stop(); }
-    storeMove.abort();
+    await telemetry?.shutdown().catch(() => undefined); storeMove.abort();
     devStore?.close();
     throw error;
   }
   const store = devStore;
-  const inner = studio;
+  const inner = studio; const stopTelemetry = startAgentServerTelemetryLifecycle({ telemetry: telemetry!, mode: managed !== undefined ? "managed" : "serve", studioPage, disabledGroups: langGraphHttp?.disabled ?? [], langGraphEnabled: langGraphHttp !== undefined, channelCount: slack.length + gmail.length + teams.length + telegram.length + whatsapp.length, mountCount: SERVE_MOUNTS.length + slack.length + gmail.length + teams.length + telegram.length + whatsapp.length + 6, entryKinds: worker.project.entries.map((entry) => entry.kind), authEnabled: authenticate !== undefined || projectAuth !== undefined, storeExternal: store.runStoreExternal, storeLocation: store.location });
   // Notices Studio queued at its start (runs a previous server left running) go out with the rest.
   const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });
   sender?.start();
@@ -621,7 +621,7 @@ async function startWithProjectAuth(
           await projectAuth?.close?.();
         } finally { managed?.stop(); }
       }
-      try { await managed?.revokeAsync(); } finally { storeMove.abort(); store.close(); }
+      await stopTelemetry(report.unfinished === 0); try { await managed?.revokeAsync(); } finally { storeMove.abort(); store.close(); }
       return pendingNotices === undefined ? report : { ...report, pendingNotices };
     })();
     return closePromise;
@@ -746,7 +746,7 @@ export interface AgentServerOptions {
    */
   readonly platformCredentialDigest?: string;
   /** Internal: the staged code-ready listener a candidate waits at until its admission is enabled. */
-  readonly stage?: AgentServerStage;
+  readonly stage?: AgentServerStage; readonly telemetry?: AgentServerTelemetryOptions;
 }
 
 /** Whether `host` is a loopback address, so only this machine can reach the page. */
@@ -754,3 +754,5 @@ function isLoopbackHost(host: string): boolean {
   const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
   return name === "localhost" || name === "::1" || name === "::ffff:127.0.0.1" || /^127(\.\d{1,3}){3}$/.test(name);
 }
+
+import { createAgentServerTelemetryMount, startAgentServerTelemetryLifecycle, type AgentServerTelemetryOptions } from "./mounts/telemetry.js";

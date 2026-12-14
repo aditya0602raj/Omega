@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createDelegateSocietyTool } from "@omega/core";
 import { scriptedModel, withCallBudget } from "@omega/core/testing";
-import { createSocietyTool, createWorker, LANE_ANSWERS, laneTurn, leadTurns, PROPOSALS, runAdmissionDrill, runLead } from "./index.mjs";
+import { CATALOG, createSocietyTool, createWorker, LANE_ANSWERS, laneTurn, leadTurns, PROPOSALS, runAdmissionDrill, runLead } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -51,6 +51,27 @@ test("the lead delegates once; one member per lane runs, and the lead answers fr
   const shown = JSON.parse(lead.requests[1].messages.find((message) => message.role === "tool").content);
   assert.equal(shown.mergedArtifact, MERGED);
   assert.equal(result.content, `From 2 specialists:\n${MERGED}`);
+});
+
+test("each member is given the plan catalog in its prompt, so a live model answers from it", async () => {
+  // Members run with no tools: their system prompt is all they know about the product. Without the
+  // catalog a live model invents tiers and prices; the prompt keeps only the first 200 characters of
+  // the objective, so every catalog fact must survive that cut.
+  const worker = createWorker();
+  await runLead({ tool: createSocietyTool({ worker }) });
+  assert.equal(worker.calls, 2);
+  const facts = ["Starter $10/month", "Team $25/month", "Business $60/month", "3 seats", "20 seats", "unlimited seats"];
+  for (const request of worker.requests) {
+    const system = systemOf(request);
+    assert.ok(system.includes(`${CATALOG}.`), `catalog missing or cut from: ${system}`);
+    for (const fact of facts) assert.ok(system.includes(fact), `${fact} missing from: ${system}`);
+  }
+  // The scripted answers say only what the catalog says.
+  for (const fact of ["$10/month", "$25/month", "$60/month"]) assert.ok(LANE_ANSWERS.prices.includes(fact) && CATALOG.includes(fact));
+  for (const [tier, seats] of [["Starter", "3"], ["Team", "20"], ["Business", "unlimited"]]) {
+    assert.ok(LANE_ANSWERS.limits.includes(`${tier} ${seats} seats`));
+    assert.match(CATALOG, new RegExp(`${tier} \\$\\d+/month, ${seats} seats`));
+  }
 });
 
 test("a failed member fails the delegation, and the runtime prefixes the lead's answer with a notice", async () => {
@@ -178,4 +199,25 @@ test("node examples/cookbook/48-delegate-to-society-tool/index.mjs prints the de
   assert.match(run.stdout, /^ {2}a criterion with no quoted text: rejected \(uncheckable-criterion\)/m);
   assert.match(run.stdout, /^ {2}two valid lanes: admitted \(accepted\); ran pricing, limits; executionSucceeded=true$/m);
   assert.match(run.stdout, /^ {2}a second delegation: rejected \(delegation-limit\)/m);
+});
+
+// Runs `body` in a child node process that has imported this recipe as `recipe` and scriptedModel, so a
+// test sees the exit code the script itself would end with. Keyless: the live switches are removed.
+function runScript(body) {
+  const env = { ...process.env };
+  delete env.OMEGA_LIVE_VERTEX;
+  delete env.OMEGA_LIVE_MODEL;
+  const script = [
+    `import * as recipe from ${JSON.stringify(new URL("./index.mjs", import.meta.url).href)};`,
+    `import { scriptedModel } from ${JSON.stringify(import.meta.resolve("@omega/core/testing"))};`,
+    body
+  ].join("\n");
+  return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { env, encoding: "utf8" });
+}
+
+test("the script exits 1 when the delegation fails, and prints why on stderr", () => {
+  const run = runScript(`await recipe.main({ worker: scriptedModel({ id: "scripted-members", turns: [recipe.laneTurn, () => new Error("429 rate limited")] }) });`);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /^delegate_to_society: executionSucceeded=false members=1 nodes=1$/m);
+  assert.match(run.stderr, /^delegation failed: .*1 member lane failed: limits \(429 rate limited\)/m);
 });

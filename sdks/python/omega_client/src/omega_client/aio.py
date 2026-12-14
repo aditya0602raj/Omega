@@ -20,7 +20,7 @@ import collections.abc
 import functools
 import inspect
 
-from . import EventStream, connect, get_sync_client
+from . import EventStream, _telemetry, connect, get_sync_client
 from .fleet import (
     AsyncFleetClient,
     AsyncFleetEventStream,
@@ -252,6 +252,18 @@ class AsyncClient(_Proxy):
 
     ``await client.aclose()`` or ``async with`` closes the wrapped client.
     """
+
+    def __init__(self, target):
+        super().__init__(target)
+        try:
+            target._sdk_client_kind = "async"
+        except Exception:
+            pass
+        _telemetry.track_init(
+            "async",
+            has_custom_headers=bool(getattr(target, "_headers", None)),
+            has_connect_timeout=getattr(target, "connect_timeout", None) is not None,
+        )
 
     @property
     def fleet(self) -> AsyncFleetClient:

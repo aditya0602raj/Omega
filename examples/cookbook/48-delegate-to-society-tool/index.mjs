@@ -37,9 +37,11 @@ export function createWorker() {
 
 // 2. The tool. The plan is fixed here (two independent lanes); leave decompositionProvider out and
 //    the tool plans the task itself. defaultDepth 0 and maxPeerRounds 0 keep it to one call per lane.
+//    Members have no tools, so each objective carries the catalog the member answers from.
+export const CATALOG = "Starter $10/month, 3 seats; Team $25/month, 20 seats; Business $60/month, unlimited seats";
 export const LANES = [
-  { id: "prices", objective: "List the monthly price of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
-  { id: "limits", objective: "List the seat limit of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
+  { id: "prices", objective: `List the monthly price of each plan tier, using only this catalog: ${CATALOG}`, role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
+  { id: "limits", objective: `List the seat limit of each plan tier, using only this catalog: ${CATALOG}`, role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
 ];
 
 export function createSocietyTool({ worker = createWorker() } = {}) {
@@ -122,13 +124,22 @@ export function describeAdmission(toolResult) {
   return `${admission.decision} (${admission.reason}); control returns to the lead; nothing ran`;
 }
 
-if (isMain(import.meta.url)) {
-  const lead = await runLead();
+// 5. The script: print both runs, and exit 1 when the delegation did not succeed, so a gate that
+//    checks the exit code sees the failure.
+export async function main({ worker } = {}) {
+  const lead = await runLead(worker !== undefined ? { tool: createSocietyTool({ worker }) } : {});
   const [delegation] = lead.toolResults;
-  const { executionSucceeded, completedMemberCount, totalNodes } = delegation.content;
+  const { executionSucceeded, completedMemberCount, totalNodes } = delegation?.content ?? {};
   console.log(`delegate_to_society: executionSucceeded=${executionSucceeded} members=${completedMemberCount} nodes=${totalNodes}`);
   console.log(`answer: ${lead.content}`);
   console.log("fan-out admission:");
   const { result } = await runAdmissionDrill();
   result.toolResults.forEach((toolResult, index) => console.log(`  ${PROPOSALS[index][0]}: ${describeAdmission(toolResult)}`));
+  if (executionSucceeded !== true) {
+    console.error(`delegation failed: ${delegation?.content?.answerConstraint ?? delegation?.error ?? "the lead never called delegate_to_society"}`);
+    process.exitCode = 1;
+  }
+  return { lead, delegation };
 }
+
+if (isMain(import.meta.url)) await main();

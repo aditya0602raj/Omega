@@ -56,6 +56,8 @@ OMEGA_LEASE_TTL_MS=3000 OMEGA_LEASE_RENEW_MS=1000 OMEGA_STATE_DIR=/tmp/omega-nod
 node examples/multinode/node.mjs
 ```
 
+The node may first print two lines on stderr: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them whenever a program loads `node:sqlite`, on releases where that module is still experimental. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them. The recipe's own run above does not show them: it captures its nodes' stderr and prints only what it reports.
+
 ## How it works
 
 ### 1. One control plane, unique node ids

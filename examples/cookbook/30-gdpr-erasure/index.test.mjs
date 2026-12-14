@@ -41,7 +41,7 @@ test("control: without erasure, the same session recalls the phone number", asyn
   const { store, model, first } = await populated();
   assert.deepEqual(first.memoriesWritten.map((record) => [record.scope, record.ownerId, record.sessionId, record.content]), [["session", "alice", "chat-1", TELL]]);
   const again = await chat(store, model, ASK);
-  assert.ok(model.requests[1].messages[0].content.includes(PHONE));
+  assert.ok(JSON.stringify(model.requests[2].messages).includes(PHONE));
   assert.equal(again.content, `I have ${PHONE} on file for you.`);
 });
 
@@ -76,10 +76,11 @@ test("afterwards the file on disk holds none of her data, and nobody else's data
 
   const reopened = await new FileMemoryStore(join(dir, ".omega", "memory.json")).list();
   assert.deepEqual(reopened.map((record) => record.content).sort(), ["Alice Martins reported the invoice bug on 12 September.", "Bob prefers SMS."]);
-  // The operation log keeps each erased record's entries, redacted to a short fingerprint.
+  // The operation log keeps each erased record's and block's entries, redacted to a short fingerprint:
+  // 8 for the records and their link, 2 for the working-memory block.
   const ops = await store.listOperations();
   const redacted = ops.filter((op) => op.metadata?.redacted === true);
-  assert.equal(redacted.length, 8);
+  assert.equal(redacted.length, 10);
   assert.ok(redacted.every((op) => !("after" in op) && !("before" in op)));
 });
 
@@ -88,8 +89,11 @@ test("the erasure log proves what was removed without holding it", async () => {
   const logFile = join(dir, "erasure-log.jsonl");
   await eraseSubject(store, REQUEST, { logFile });
   const lines = readJsonLines(logFile);
-  assert.equal(lines.length, 3);
-  assert.ok(lines.every((line) => line.protocol === "omega-memory-deletion/v0" && /^[0-9a-f]{64}$/.test(line.contentSha256)));
+  assert.equal(lines.length, 4);
+  assert.ok(lines.every((line) => line.protocol === "omega-memory-deletion/v0"));
+  // Three record receipts with a keyed digest, then one block receipt with the block id and counts.
+  assert.ok(lines.slice(0, 3).every((line) => /^[0-9a-f]{64}$/.test(line.contentSha256)));
+  assert.deepEqual([typeof lines[3].blockId, lines[3].found, lines[3].verified, "contentSha256" in lines[3]], ["string", true, true, false]);
   assert.equal(readFileSync(logFile, "utf8").includes(PHONE), false);
   assert.ok(lines.some((line) => line.contentSha256 === keyedDigest(dir, TELL)));
   assert.ok(lines.every((line) => line.contentSha256 !== sha256(TELL)));
@@ -114,10 +118,37 @@ test("after the erasure the assistant is shown nothing about her phone number, i
   const { dir, store, model } = await populated();
   await eraseSubject(store, REQUEST, { logFile: join(dir, "erasure-log.jsonl") });
   const after = await chat(openStore(dir), model, ASK);
-  assert.equal(model.calls, 2);
-  assert.equal(model.requests[1].messages[0].content.includes(PHONE), false);
+  assert.equal(model.calls, 3);
+  assert.equal(JSON.stringify(model.requests[2]).includes(PHONE), false);
   assert.equal(after.memoriesRecalled, undefined);
   assert.equal(after.content, "I don't have a phone number on file for you.");
+});
+
+test("the working-memory block the assistant wrote is hers too, and it is erased with a receipt", async () => {
+  const { dir, store, model, file } = await populated();
+  // The scripted assistant called update_working_memory in its first turn, as live models do.
+  assert.ok(model.requests[0].tools.some((tool) => tool.name === "update_working_memory"));
+  const [block, ...more] = await store.listBlocks();
+  assert.deepEqual([more.length, block.scope, block.ownerId, block.content.includes(PHONE)], [0, "session", "alice", true]);
+  assert.equal(JSON.stringify(JSON.parse(await file(".omega/memory.json")).blocks).includes(PHONE), true);
+
+  const { blockReceipts } = await eraseSubject(store, REQUEST, { logFile: join(dir, "erasure-log.jsonl") });
+  assert.deepEqual(blockReceipts.map((receipt) => [receipt.blockId, receipt.found, receipt.verified, receipt.auditContentResidual]), [[block.id, true, true, false]]);
+  assert.ok(blockReceipts[0].auditEntriesRedacted > 0);
+  assert.deepEqual(await openStore(dir).listBlocks(), []);
+  assert.equal((await file(".omega/memory.json")).includes(PHONE), false);
+});
+
+test("trap: erasing her records alone leaves the block, and the assistant still tells her the number", async () => {
+  const { dir, store, model, file } = await populated();
+  for (const record of (await store.list()).filter((record) => record.ownerId === "alice")) {
+    assert.equal((await verifiablyDeleteMemory(store, record.id)).verified, true);
+  }
+  assert.equal((await openStore(dir).list()).some((record) => record.ownerId === "alice"), false);
+  assert.equal((await openStore(dir).listBlocks()).length, 1);
+  assert.equal((await file(".omega/memory.json")).includes(PHONE), true);
+  const after = await chat(openStore(dir), model, ASK);
+  assert.equal(after.content, `I have ${PHONE} on file for you.`);
 });
 
 test("a backup exported before the erasure still holds her data", async () => {
@@ -202,7 +233,9 @@ test("node examples/cookbook/30-gdpr-erasure/index.mjs erases, reviews, and show
   assert.match(run.stdout, /^erased user record: keyed digest 64 hex, links cascaded 1, audit entries redacted 4, verified true$/m);
   assert.match(run.stdout, /^erased session record: keyed digest 64 hex, links cascaded 0, audit entries redacted 2, verified true$/m);
   assert.match(run.stdout, /^for review \(workspace record, not hers\): Alice Martins reported the invoice bug on 12 September\.$/m);
+  assert.match(run.stdout, /^erased working-memory block: audit entries redacted [1-9]\d*, verified true$/m);
   assert.match(run.stdout, /^cli: erased workspace record, found true, verified true$/m);
+  assert.match(run.stdout, /^working-memory blocks she still owns: 0$/m);
   assert.match(run.stdout, /^after: I don't have a phone number on file for you\.$/m);
   assert.match(run.stdout, /^phone number in \.omega\/memory\.json: false; in backup\.json: true$/m);
 });
