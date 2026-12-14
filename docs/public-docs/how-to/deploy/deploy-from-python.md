@@ -13,7 +13,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 - **From a terminal:** use `omega deploy` ([Deployments quickstart](../../deploy/quickstart.md)).
 - **To call a deployed agent:** use [Connect from Python](../../deploy/connect-from-python.md).
-- **For health, logs, token rotation or deletion:** use `omega deploy` or the [Deployments API](../../deploy/deployments-api.md).
+- **For health, token rotation, or a log you follow as it grows:** use `omega deploy` or the [Deployments API](../../deploy/deployments-api.md). `DeploymentClient.logs(id, source="build" | "runtime")` reads a log once, to its end, and `DeploymentClient.delete(id)` deletes a deployment and returns its deletion receipt.
 
 ## Before you start
 
@@ -150,7 +150,7 @@ Every failure raises `DeploymentClientError`:
 
 | Attribute | What it holds |
 |---|---|
-| `code` | The category: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `rate_limited`, `unavailable`, `server_error`, `refused`, `timeout`, `network`, `invalid_request` or `invalid_response` |
+| `code` | The category: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `rate_limited`, `unavailable`, `server_error`, `refused`, `timeout`, `network`, `stream_closed` (a log stream that closed before its end event), `invalid_request` or `invalid_response` |
 | `status` | The HTTP status of a refusal |
 | `server_code` | The control plane's own error code, such as `revision_conflict`, `deployment_busy` or `wrong_region` |
 | `live_revision` | The revision a refused change reports as live |
@@ -162,7 +162,7 @@ Messages do not repeat the token or the server's text; `endpoint` is set only wh
 
 <details><summary>Source</summary>
 
-The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:229-255`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:79-105`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:272-294`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:257-270`, `sdks/python/omega_client/src/omega_client/deployments.py:296-298`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:300-319`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:60-77`, `sdks/python/omega_client/src/omega_client/deployments.py:369-380`. The bundler, its exclusions and limits: `sdks/python/omega_client/src/omega_client/bundle.py:30-47`, `sdks/python/omega_client/src/omega_client/bundle.py:95-138`.
+The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:233-259`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:83-109`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:276-298`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:261-274`, `sdks/python/omega_client/src/omega_client/deployments.py:300-302`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:304-323`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:325-352`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:64-81`, `sdks/python/omega_client/src/omega_client/deployments.py:410-421`. The bundler, its exclusions and limits: `sdks/python/omega_client/src/omega_client/bundle.py:30-47`, `sdks/python/omega_client/src/omega_client/bundle.py:95-138`.
 
 </details>
 
