@@ -8,6 +8,53 @@ import {
   benchTauPlanCommand
 } from "./bench-tau-command.js";
 
+describe("bench tau-plan agent route (OME-2087)", () => {
+  it("labels the default plan as tau2's baseline agent in JSON and text, and names the Omega flag", async () => {
+    const args = ["--agent-llm", "futureagi/omega-frontier", "--user-llm", "openai/gpt-5.2", "--num-trials", "4", "--save-to-prefix", "omega-tau", "--dataset-version", "1746a25"];
+    const output = await captureJson(() => benchTauPlanCommand([...args, "--json"]));
+    expect(output.manifest).toMatchObject({
+      id: "tau_ref_manifest_42f83568c3557d0b",
+      agent: "llm_agent",
+      agentRoute: "tau2-builtin",
+      agentLabel: "tau2 built-in baseline agent (not Omega)",
+      omegaAgentFlag: "--agent omega"
+    });
+    const text = await captureText(() => benchTauPlanCommand(args));
+    expect(text).toContain("Agent: tau2 built-in baseline agent (not Omega)");
+    expect(text).toContain("To run Omega instead: add --agent omega");
+  });
+
+  it("plans an Omega-driven telecom run with --agent omega", async () => {
+    const args = ["--agent", "omega", "--agent-llm", "openai/gpt-5.5", "--user-llm", "openai/gpt-4.1", "--num-trials", "2", "--tau2-checkout", "/src/tau2-bench"];
+    const output = await captureJson(() => benchTauPlanCommand([...args, "--json"]));
+    expect(output.manifest).toMatchObject({ agent: "omega", agentRoute: "omega", domains: ["telecom"] });
+    expect(output.manifest.agentLabel).toMatch(/^Omega agent/);
+    expect(output.manifest.omegaAgentFlag).toBeUndefined();
+    const command: string[] = output.manifest.commands[0].command;
+    expect(command.slice(0, 4)).toEqual(["node", "bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs", "--tau2-checkout", "/src/tau2-bench"]);
+    expect(command).not.toContain("llm_agent");
+    const text = await captureText(() => benchTauPlanCommand(args));
+    expect(text).toMatch(/^Agent: Omega agent/m);
+    expect(text).not.toContain("To run Omega instead");
+    await expect(benchTauPlanCommand([...args, "--domain", "retail"])).rejects.toThrow(/telecom domain only/);
+  });
+});
+
+async function captureText(run: () => Promise<number>): Promise<string> {
+  const chunks: string[] = [];
+  const originalWrite = process.stdout.write;
+  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
+    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    return true;
+  }) as typeof process.stdout.write;
+  try {
+    expect(await run()).toBe(0);
+    return chunks.join("");
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+}
+
 describe("bench tau CLI commands", () => {
   it("plans tau-bench repeated-trial runs from the CLI", async () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-cli-tau-plan-"));

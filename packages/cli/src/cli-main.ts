@@ -10012,7 +10012,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench sia-inspect <taskDir> [--task-id id] [--shared-dir path] [--out inspection.json] [--json]
   omega bench sia-import <runDir> [--task-inspection inspection.json] [--manifest manifest.json] [--primary-metric accuracy] [--out evidence.json] [--json]
   omega bench sia-gate evidence.json [--primary-metric accuracy] [--min-primary-metric n] [--require-improvement] [--out eval-result.json] [--json]
-  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
+  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--agent omega [--tau2-checkout path]] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
   omega bench tau-import <resultsDir|results.json|submission.json...> [--manifest manifest.json] [--dataset-version version] [--out evidence.json] [--json]
   omega bench tau-gate evidence.json [--min-pass-at-k 4:0.5] [--require-core-domains] [--require-dataset-pinned] [--out eval-result.json] [--json]
   omega bench submission-package --evidence evidence.json --manifest manifest.json --agent-url https://example.com/omega-terminal-agent --agent-name "Omega Terminal Agent" --agent-org "Future AGI" --model-name futureagi/omega-terminal [--out submission-package.json] [--materialize --destination-root ./leaderboard-submission --materialization-out materialization.json] [--json]
@@ -10209,7 +10209,7 @@ Commands:
   sia-inspect             Inspect a SIA task directory public/private boundary.
   sia-import              Import SIA run generations into Omega evidence.
   sia-gate                Convert SIA evidence into an EvalSuiteResult gate.
-  tau-plan                Print a tau-bench repeated-trial command plan.
+  tau-plan                Print a tau-bench repeated-trial command plan (tau2's baseline agent; --agent omega runs Omega).
   tau-import              Import tau-bench results/submission metrics into Omega evidence.
   tau-gate                Convert tau-bench evidence into an EvalSuiteResult gate.
   submission-package      Build a redacted benchmark proof package plan for review/submission.
