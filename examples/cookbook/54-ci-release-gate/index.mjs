@@ -14,7 +14,7 @@
  *     node examples/cookbook/54-ci-release-gate/index.mjs gate <project-dir> --health-url <url>   # one gate run
  */
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +109,23 @@ export function copyAgent() {
   return dir;
 }
 
+// The files `gate` reads from a project directory. Returns the one-line reason the directory cannot be
+// gated, or undefined when it can, so the command line stops with a usage error, not a Node stack trace.
+const PROJECT_FILES = ["omega.agent.json", "omega.eval.json"];
+export function projectProblem(dir) {
+  const needs = `it needs ${PROJECT_FILES.join(" and ")}`;
+  let isDir = false;
+  try {
+    isDir = statSync(dir).isDirectory();
+  } catch {
+    // Missing, or not readable: both are "not found" to the gate.
+  }
+  if (!isDir) return `project folder not found: ${dir} (${needs})`;
+  const missing = PROJECT_FILES.filter((file) => !existsSync(join(dir, file)));
+  if (missing.length > 0) return `project folder ${dir} has no ${missing.join(" or ")} (${needs})`;
+  return undefined;
+}
+
 function detail(step, run) {
   const json = run.json;
   if (step === "eval" && json) return evalDetail(json);
@@ -153,8 +170,15 @@ if (isMain(import.meta.url)) {
     // One gate run in a real project directory, for a CI step. Exits 1 unless it promoted.
     const flag = process.argv.indexOf("--health-url");
     const healthUrl = flag > 0 ? process.argv[flag + 1] : undefined;
+    const usage = "usage: node index.mjs gate <project-dir> --health-url <url>";
     if (!projectDir || !healthUrl) {
-      console.error("usage: node index.mjs gate <project-dir> --health-url <url>");
+      console.error(usage);
+      process.exit(2);
+    }
+    const problem = projectProblem(projectDir);
+    if (problem) {
+      console.error(problem);
+      console.error(usage);
       process.exit(2);
     }
     const gate = await runReleaseGate({ dir: projectDir, healthUrl });

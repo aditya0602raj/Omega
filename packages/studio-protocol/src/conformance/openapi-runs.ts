@@ -303,9 +303,9 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
   },
   {
     operationId: "steerRun", method: "post", path: "/studio/v1/runs/{runId}/steer", tag: "Runs", parameters: [runId], requestBody: "StudioRunSteerRequest",
-    summary: "Steer a running agent turn: the message is added to the agent's conversation at its next tool boundary. The id may be an asked agent's run.",
+    summary: "Steer a running agent turn: the message is added to the agent's conversation at its next tool boundary. The id may be an asked agent's run. Every answered steer writes one run.steer audit receipt (message length and sha256 only, never the message text) and appears on the run inspection view under steers; refused steers write no receipt.",
     responses: {
-      200: { description: "What happened to the message: delivered at a step, queued (the wait ran out), or not delivered because the agent finished first (the answer carries the command that sends it again).", body: "StudioRunSteerResult" },
+      200: { description: "What happened to the message: delivered at a step, queued (the wait ran out), or not delivered because the agent finished first (the answer carries the command that sends it again). Sets studio-receipt-id to the run.steer audit receipt.", body: "StudioRunSteerResult" },
       400: error("The body is not exactly {message}, or the message is empty or longer than 2000 characters."), ...guarded, 404: noRun,
       409: error("run_not_steerable: the run is not executing in this server.")
     }
