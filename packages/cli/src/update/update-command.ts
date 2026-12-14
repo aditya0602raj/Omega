@@ -45,6 +45,8 @@ export type InstallMethod =
   | { readonly kind: "npm-bundle"; readonly version?: string }
   /** The release package npm installed from a registry (its manifest carries the release identity): npm owns its files. */
   | { readonly kind: "npm-registry"; readonly packageName: string; readonly version?: string }
+  /** Installed by Homebrew into a Cellar prefix: Homebrew owns its files (`brew upgrade future-agi/tap/omega`). */
+  | { readonly kind: "homebrew"; readonly formula: string; readonly version?: string }
   | { readonly kind: "git-checkout"; readonly root: string }
   | { readonly kind: "unknown" };
 
@@ -78,12 +80,23 @@ export interface InstallFacts {
  * only the package scripts/release stages for a registry carries a release identity, so only that one
  * is npm's. A checkout is anything whose entry lives inside a git repo.
  */
+const HOMEBREW_FORMULA = "future-agi/tap/omega";
+
+function isHomebrewCellarPath(entryPath: string | undefined): boolean {
+  if (entryPath === undefined || entryPath.length === 0) return false;
+  const normalized = entryPath.replace(/\\/g, "/").toLowerCase();
+  return normalized.includes("/cellar/omega/");
+}
+
 export function classifyInstall(facts: InstallFacts): InstallMethod {
   const entryBase = facts.entryPath === undefined ? undefined : path.basename(facts.entryPath);
   const bin = facts.nearestPackage?.bin;
   const binOmega = bin !== null && typeof bin === "object" ? (bin as Record<string, unknown>)["omega"] : undefined;
   if (entryBase === "omega.mjs" || binOmega === "./omega.mjs" || facts.ownedByInstaller === true) {
     const version = facts.nearestPackage?.version;
+    if (facts.ownedByInstaller !== true && isHomebrewCellarPath(facts.entryPath)) {
+      return { kind: "homebrew", formula: HOMEBREW_FORMULA, ...(version !== undefined ? { version } : {}) };
+    }
     const publishedAs = facts.nearestPackage?.publishedAs;
     if (publishedAs !== undefined && facts.ownedByInstaller !== true) {
       return { kind: "npm-registry", packageName: publishedAs, ...(version !== undefined ? { version } : {}) };
@@ -166,6 +179,10 @@ export function updateInstructionFor(method: InstallMethod): string {
       const version = method.version !== undefined ? ` ${method.version}` : "";
       return `omega update — installed by npm from your package registry (${method.packageName}${version}); npm manages these files.\n  update with: \`npm install -g ${method.packageName}@latest\` (a global install) or \`npm install ${method.packageName}@latest\` in your project.\n`;
     }
+    case "homebrew": {
+      const version = method.version !== undefined ? ` ${method.version}` : "";
+      return `omega update — installed by Homebrew (${method.formula}${version}); Homebrew manages these files.\n  update with: \`brew upgrade ${method.formula}\`.\n`;
+    }
     case "git-checkout":
       return `omega update — the running CLI is a source checkout at ${method.root}.\n  update with: \`omega update\` (pulls + rebuilds that checkout) or git -C ${method.root} pull --ff-only, then pnpm --filter @omega/cli build.\n`;
     case "unknown":
@@ -185,6 +202,37 @@ export interface UpdateCommandSeams {
   readonly installDir?: string;
   /** Override bundle update seams (fetch, sha256, swap, owner check) in tests. */
   readonly bundleSeams?: BundleUpdateSeams;
+  /** Override latest-version lookup for npm-registry and homebrew `--check` in tests. */
+  readonly fetchLatestVersion?: (target: {
+    readonly kind: "npm-registry" | "homebrew";
+    readonly packageName?: string;
+    readonly formula?: string;
+  }) => Promise<string | undefined>;
+}
+
+async function fetchLatestPublishedVersion(target: {
+  readonly kind: "npm-registry" | "homebrew";
+  readonly packageName?: string;
+  readonly formula?: string;
+}): Promise<string | undefined> {
+  const pkg = target.packageName ?? "@future-agi/omega";
+  try {
+    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5_000)
+    });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as unknown;
+    if (data !== null && typeof data === "object" && Object.hasOwn(data, "version")) {
+      const ver = (data as Record<string, unknown>)["version"];
+      if (typeof ver === "string" && ver.trim().length > 0) {
+        return ver.trim();
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 /** The npm prefix that owns the running registry install, when it is a global one. */
@@ -224,20 +272,56 @@ export async function runUpdateCommand(
     writeOut(io, `omega update — unknown option: ${unknownArg} (supported: --check, --yes, rollback)\n`);
     return 2;
   }
-  if (method.kind === "npm-registry") {
-    // npm owns these files: replacing them in place would leave npm's tree describing a version that is
-    // not there. The update is npm's, so say which command does it, and never download or swap.
-    if (hasFlag(args, BACKGROUND_REFRESH_FLAG)) {
+  if (method.kind === "npm-registry" || method.kind === "homebrew") {
+    const isCheck = hasFlag(args, "--check");
+    const isBg = hasFlag(args, BACKGROUND_REFRESH_FLAG);
+    if (isBg) {
+      return 0;
+    }
+    if (isCheck) {
+      const lookup = seams.fetchLatestVersion ?? fetchLatestPublishedVersion;
+      const latest = await lookup(
+        method.kind === "npm-registry"
+          ? { kind: "npm-registry", packageName: method.packageName }
+          : { kind: "homebrew", formula: method.formula }
+      );
+      if (latest === undefined) {
+        if (!isBg) {
+          writeOut(io, "omega update — couldn't check for the latest version (offline or registry unreachable).\n");
+        }
+        return isBg ? 0 : 1;
+      }
+      const current = method.version;
+      const updateAvailable = current !== undefined && isNewerVersion(current, latest);
+      persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: latest, updateAvailable }, env);
+      if (!isBg) {
+        if (updateAvailable) {
+          const upgradeCmd = method.kind === "homebrew"
+            ? `brew upgrade ${method.formula}`
+            : `npm install -g ${method.packageName}@latest`;
+          writeOut(io, `omega update — ${latest} is available (you have ${current}).\n  update with: \`${upgradeCmd}\`.\n`);
+        } else {
+          writeOut(io, `omega update — up to date (${current ?? latest}).\n`);
+        }
+      }
+      return 0;
+    }
+    if (isBg) {
       return 0;
     }
     writeOut(io, updateInstructionFor(method));
-    // Record what the npm command will replace, so `omega update rollback` can put it back.
-    const prefix = registryPrefix(method, seams);
-    if (prefix !== undefined && method.version !== undefined) {
-      recordRegistryInstall(env, { packageName: method.packageName, version: method.version, prefix });
+    if (method.kind === "npm-registry") {
+      // Record what the npm command will replace, so `omega update rollback` can put it back.
+      const prefix = registryPrefix(method, seams);
+      if (prefix !== undefined && method.version !== undefined) {
+        recordRegistryInstall(env, { packageName: method.packageName, version: method.version, prefix });
+      }
     }
     if (confirmedYes(args)) {
-      writeOut(io, "  not replacing files npm manages; run the npm command above.\n");
+      const msg = method.kind === "homebrew"
+        ? `  not replacing files Homebrew manages; run \`brew upgrade ${method.formula}\`.\n`
+        : "  not replacing files npm manages; run the npm command above.\n";
+      writeOut(io, msg);
       return 1;
     }
     return 0;
@@ -606,6 +690,7 @@ export type RollbackPlan =
   | { readonly kind: "kept-install"; readonly installer?: InstallerReleaseSource }
   /** A source checkout: move its branch back to the commit the last `omega update` pulled from. */
   | { readonly kind: "checkout-record"; readonly root: string }
+  | { readonly kind: "homebrew-command"; readonly formula: string }
   | { readonly kind: "unsupported" };
 
 /** Decide the rollback route. Pure. */
@@ -618,6 +703,9 @@ export function decideRollback(method: InstallMethod, meta: ReleaseMeta | undefi
   }
   if (method.kind === "npm-bundle") {
     return installer === undefined ? { kind: "kept-install" } : { kind: "kept-install", installer };
+  }
+  if (method.kind === "homebrew") {
+    return { kind: "homebrew-command", formula: method.formula };
   }
   if (method.kind === "git-checkout") {
     return { kind: "checkout-record", root: method.root };
@@ -641,6 +729,8 @@ export function formatRollbackInstruction(plan: RollbackPlan): string {
       return plan.installer !== undefined
         ? `  To install a specific version, run \`${installerCommand(plan.installer, "<version>")}\`.\n`
         : "  To install a specific version, check out that release in the Omega checkout you installed from and run `sh install.sh` again.\n";
+    case "homebrew-command":
+      return `omega rollback — Homebrew manages these files. Reinstall or pin a prior version with Homebrew (e.g. \`brew reinstall ${plan.formula}\`).\n`;
     case "checkout-record":
       return `  To go back to an earlier commit, check it out and rebuild: git -C ${plan.root} checkout <commit>, then pnpm install && pnpm build.\n`;
     case "unsupported":
@@ -881,8 +971,8 @@ async function runAutoBundleUpdate(input: {
 function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod): boolean {
   try {
     const kind = detectMethod().kind;
-    if (kind === "npm-registry") {
-      return true; // npm owns the update: omega never checks a release server for a registry install
+    if (kind === "npm-registry" || kind === "homebrew") {
+      return true; // package manager owns the update: omega never checks a release server for it
     }
     if (resolveReleaseSource(env).baseUrl.length > 0) {
       return false;

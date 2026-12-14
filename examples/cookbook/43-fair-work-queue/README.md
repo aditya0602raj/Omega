@@ -50,7 +50,7 @@ redrive: deduped=false, new item=true
 replay: 31 of 31 events, same state=true
 ```
 
-The SQLite run prints the same lines apart from the first.
+The SQLite run prints the same lines apart from the first. On Node <!-- n: node-tested -->22<!-- /n --> it also prints two lines on stderr, twice: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them in each process that loads `node:sqlite`: the recipe, and the worker it kills. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them.
 <!-- tab: Your provider -->
 This recipe has no live mode: it makes no model call, so `OMEGA_LIVE_MODEL` changes nothing. The job handler is a plain function, and that function is where a real desk calls `runAgent`, as in [01 · Your first agent](../01-first-agent/README.md).
 <!-- /tabs -->

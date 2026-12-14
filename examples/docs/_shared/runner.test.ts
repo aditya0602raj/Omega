@@ -168,3 +168,23 @@ test("the tsconfig paths check names a missing and a stale entry", async () => {
     'paths has "@omega/core", which is linked at the repo root or no longer exported; remove it'
   ]);
 });
+
+test("the tsconfig paths cover the published @future-agi/omega* names the README snippets import", async () => {
+  const runnerModule = (await import(RUNNER)) as RunnerModule;
+  const docsDir = join(REPO, "examples/docs");
+  const config = JSON.parse(readFileSync(join(docsDir, "tsconfig.json"), "utf8")) as {
+    compilerOptions: { paths: Record<string, string[]> };
+  };
+  // `@omega/core` is linked at the repo root, so only its published name needs a type path.
+  assert.deepEqual(config.compilerOptions.paths["@future-agi/omega-core"], ["../../packages/core/dist/index.d.ts"]);
+  assert.deepEqual(config.compilerOptions.paths["@future-agi/omega"], ["../../packages/cli/dist/index.d.ts"]);
+
+  // Dropping the published core entry is reported, so the docs typecheck cannot silently lose it again.
+  const paths: Record<string, string[]> = {};
+  for (const [specifier, [target]] of Object.entries(config.compilerOptions.paths)) {
+    if (specifier !== "@future-agi/omega-core") paths[specifier] = [relative(scratch, resolve(docsDir, target!)).split("\\").join("/")];
+  }
+  const copy = join(scratch, "tsconfig-published.json");
+  writeFileSync(copy, JSON.stringify({ compilerOptions: { paths } }));
+  assert.deepEqual(runnerModule.pathsProblems(copy).map((p) => p.why.split(" to ")[0]), ['paths must map "@future-agi/omega-core"']);
+});

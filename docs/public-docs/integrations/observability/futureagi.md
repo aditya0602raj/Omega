@@ -240,7 +240,7 @@ Building the sink or the exporter yourself is for code that cannot use the envir
 | `retry` | `OtelEgressRetryPolicy` | No | `{ maxAttempts: 3, backoffMs: 250, maxBackoffMs: 1000, retryOn: "transient" }` | Retry policy for a failed POST. |
 | `requestTimeoutMs` | `number` | No | `5000` | Deadline for each POST attempt, in milliseconds. |
 | `flushIntervalMs` | `number` | No | `5000` | How long a running trace may sit idle before the spans that have ended are sent, in milliseconds. A span still open (a slow model or tool call) waits for its end, so each span is sent once and whole. |
-| `maxQueue` | `number` | No | `2048` | Most events buffered across unsent traces; past it the oldest trace is dropped whole and counted. |
+| `maxQueue` | `number` | No | `100000` | Most events buffered across unsent traces; past it the oldest trace is dropped whole and counted. |
 | `flushOnExit` | `boolean` | No | `true` | Flush what is still buffered when the process is about to exit. |
 | `fetch` | `typeof globalThis.fetch` | No | — | `fetch` for the POSTs, injected for tests. When absent, the global `fetch`. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Waits between retries, injected for tests. |
@@ -379,7 +379,7 @@ With the keys also in the environment, the same run is traced twice: once by the
 
 <details><summary>Source</summary>
 
-The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `packages/core/src/otel-egress.ts:800-808`, `packages/core/src/futureagi-tracing.ts:242-244`); a delivered post adds to `exported`, a failed one to `post_failed` (`packages/core/src/otel-egress.ts:902-920`); the shared sink (`packages/core/src/futureagi-tracing.ts:303-318`); the stderr notice (`packages/core/src/futureagi-tracing.ts:406-415`); the project name (`packages/core/src/futureagi-spans.ts:99-106`); run id (`packages/core/src/futureagi-spans.ts:393`) and trace id attributes (`packages/core/src/otel-genai-spans.ts:176`); the wire trace id (`packages/core/src/otel-egress.ts:372-378`); the base URL override (`packages/core/src/futureagi-tracing.ts:78`, `packages/core/src/futureagi-tracing.ts:91-94`).
+The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `packages/core/src/otel-egress.ts:824-832`, `packages/core/src/futureagi-tracing.ts:242-244`); a delivered post adds to `exported`, a failed one to `post_failed` (`packages/core/src/otel-egress.ts:926-944`); the shared sink (`packages/core/src/futureagi-tracing.ts:303-318`); the stderr notice (`packages/core/src/futureagi-tracing.ts:406-415`); the project name (`packages/core/src/futureagi-spans.ts:99-106`); run id (`packages/core/src/futureagi-spans.ts:393`) and trace id attributes (`packages/core/src/otel-genai-spans.ts:176`); the wire trace id (`packages/core/src/otel-egress.ts:372-378`); the base URL override (`packages/core/src/futureagi-tracing.ts:78`, `packages/core/src/futureagi-tracing.ts:91-94`).
 
 </details>
 
@@ -393,7 +393,7 @@ The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `pac
 
 <details><summary>Source</summary>
 
-The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:502-546`); the exit flush (`packages/core/src/otel-egress.ts:485-488`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
+The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:505-549`); the exit flush (`packages/core/src/otel-egress.ts:488-491`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
 
 </details>
 

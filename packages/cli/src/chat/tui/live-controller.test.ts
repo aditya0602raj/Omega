@@ -5390,6 +5390,63 @@ describe("live TUI controller (real runtime turn)", () => {
     30000,
   );
 
+  it("does not run start() again when /retry-start follows a start that threw after the runtime was built", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-thrown-start-retry-"));
+    trustTestWorkspace(root);
+    const fixturePath = path.join(root, "fixture.json");
+    await writeFile(fixturePath, `${JSON.stringify({
+      kind: "omega-tui-sim-tool-fixture/v2",
+      domain: "tau2-telecom",
+      bridgePath: "./unused-bridge.mjs",
+      statePath: "./unused-state.json",
+      tools: [{
+        name: CANDIDATE_RESOLUTION_TOOL_NAMES[0],
+        nativeName: "reserved_collision",
+        requestor: "assistant",
+        description: "collision fixture",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        readOnly: true,
+      }],
+    })}\n`);
+    const c = collector();
+    const lifecycle: LiveControllerLifecycleEvent[] = [];
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("ready"),
+        memory: new InMemoryMemoryStore(),
+        workspace: root,
+      },
+      args: ["--model", "fixture", "--tui-sim-tool-fixture", fixturePath],
+      workspaceRoot: root,
+      onLifecycleEvent: (event) => lifecycle.push(event),
+    });
+
+    try {
+      await controller.start(c.handlers);
+      expect(c.messages.map((message) => message.text).join("\n")).toContain("TUI-STARTUP-002");
+      expect(controller.hasStartupFailure?.()).toBe(true);
+      const startupErrors = (): number => lifecycle.filter((event) => event.stage === "startup.error").length;
+      expect(startupErrors()).toBe(1);
+
+      const retried = await controller.retryStart!();
+      expect(retried.ok).toBe(false);
+      expect(retried.reason).toContain("omega chat");
+      expect(controller.hasStartupFailure?.()).toBe(true);
+
+      const before = c.messages.length;
+      controller.dispatchSlash!("/retry-start");
+      await vi.waitFor(() => expect(c.messages.length).toBeGreaterThanOrEqual(before + 2));
+      expect(c.messages.slice(before).map((message) => message.text).join("\n")).toContain("Restart: omega chat");
+
+      // A second start() would have thrown on the same collision and emitted a second startup.error.
+      expect(startupErrors()).toBe(1);
+      expect(controller.hasStartupFailure?.()).toBe(true);
+    } finally {
+      await controller.shutdown?.();
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }, 30000);
+
   it("fails computed-result fidelity when the submitted-turn audit budget denies correction", () => {
     expect(computedResultFidelityCorrectionFailure({
       correctionAdmitted: false,

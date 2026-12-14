@@ -125,6 +125,8 @@ export interface OmegaGraphWorkflowRuntimeProviderConfig
   readonly journal?: RuntimeJournalOptions | false;
   readonly onEvent?: OmegaGraphWorkflowRuntimeEventHandler;
   readonly metadata?: JsonObject;
+  /** Maximum number of invocations cached in memory (LRU eviction). Default: 512. */
+  readonly maxCachedRuns?: number;
 }
 
 export interface OmegaGraphWorkflowRuntimeProvider extends OmegaLocalWorkflowRuntimeProvider {
@@ -336,11 +338,14 @@ export function createOmegaGraphWorkflowRuntimeHandler(
   // A tool node's journal: the one given, none for `false`, else a file beside a file run store. With none, the
   // runner uses the runtime's own `journal` or the process default, or warns once that tool calls re-run on resume.
   const runStoreJournal = config.journal === undefined ? workflowRunStoreToolJournal(config.workflowStore, `workflow-${config.workflow.id}`) : undefined;
-  const runs = new Map<string, StoredGraphWorkflowRun>();
-  const latestByConversation = new Map<string, string>();
+  const maxCachedRuns = typeof config.maxCachedRuns === "number" && Number.isSafeInteger(config.maxCachedRuns) && config.maxCachedRuns >= 1
+    ? config.maxCachedRuns
+    : 512;
+  const runs = createBoundedLruMap<string, StoredGraphWorkflowRun>(maxCachedRuns);
+  const latestByConversation = createBoundedLruMap<string, string>(maxCachedRuns);
   // Keyed by checkpoint id: ids are minted once per checkpoint, and a resumed run carries the
   // checkpoint it continued in its own history, so the id alone names "this wait was answered".
-  const resumedCheckpoints = new Map<string, GraphCheckpointResumer>();
+  const resumedCheckpoints = createBoundedLruMap<string, GraphCheckpointResumer>(maxCachedRuns * 2);
   const approvals = new GraphWorkflowApprovalLedger(config.workflowStore);
   const checkpointOperations = new GraphCheckpointOperations();
   const approve = async (value: OmegaGraphWorkflowApprovalDecision): Promise<OmegaGraphWorkflowApproval> => {
@@ -1209,12 +1214,40 @@ async function resolvePreviousGraphRun(
   return inMemory ?? await resolvePersistedGraphRunByConversation(workflowStore, conversationId);
 }
 
+function createBoundedLruMap<K, V>(maxEntries: number): Map<K, V> {
+  const map = new Map<K, V>();
+  const origGet = map.get.bind(map);
+  const origSet = map.set.bind(map);
+  map.get = (key: K): V | undefined => {
+    if (!map.has(key)) return undefined;
+    const val = origGet(key)!;
+    map.delete(key);
+    origSet(key, val);
+    return val;
+  };
+  map.set = (key: K, value: V): Map<K, V> => {
+    if (map.has(key)) map.delete(key);
+    origSet(key, value);
+    while (map.size > maxEntries) {
+      const oldest = map.keys().next();
+      if (oldest.done) break;
+      map.delete(oldest.value);
+    }
+    return map;
+  };
+  return map;
+}
+
 async function resolvePersistedGraphRunByInvocationId(
   workflowStore: WorkflowRunStore | undefined,
   invocationId: string
 ): Promise<StoredGraphWorkflowRun | undefined> {
   if (workflowStore === undefined) {
     return undefined;
+  }
+  if (typeof workflowStore.findByMetadata === "function") {
+    const matched = await workflowStore.findByMetadata("adapterInvocationId", invocationId, { limit: 1 });
+    return storedGraphWorkflowRunFromRecord(matched[0]);
   }
   const records = await workflowStore.list();
   return records
@@ -1229,6 +1262,18 @@ async function resolvePersistedGraphRunByConversation(
 ): Promise<StoredGraphWorkflowRun | undefined> {
   if (workflowStore === undefined) {
     return undefined;
+  }
+  if (typeof workflowStore.findByMetadata === "function") {
+    const candidates = (await workflowStore.findByMetadata("conversationId", conversationId, { limit: 50 }))
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    for (const record of candidates) {
+      if (record.status !== "waiting") continue;
+      const waitingCheckpoint = [...record.run.checkpoints].reverse().find((checkpoint) => checkpoint.phase === "waiting");
+      if (waitingCheckpoint === undefined) return storedGraphWorkflowRunFromRecord(record);
+      const resumer = await resolvePersistedCheckpointResumer(workflowStore, waitingCheckpoint.id);
+      if (resumer === undefined) return storedGraphWorkflowRunFromRecord(record);
+    }
+    return storedGraphWorkflowRunFromRecord(candidates[0]);
   }
   const records = await workflowStore.list();
   const answeredCheckpointIds = new Set(
@@ -1258,6 +1303,13 @@ async function resolvePersistedCheckpointResumer(
 ): Promise<GraphCheckpointResumer | undefined> {
   if (workflowStore === undefined) {
     return undefined;
+  }
+  if (typeof workflowStore.findByMetadata === "function") {
+    const matched = await workflowStore.findByMetadata("resumedFromCheckpointId", checkpointId, { limit: 1 });
+    const record = matched[0];
+    if (record === undefined) return undefined;
+    const invocationId = stringMetadata(record.metadata, "adapterInvocationId");
+    return { runId: record.id, ...(invocationId !== undefined ? { invocationId } : {}) };
   }
   const record = (await workflowStore.list())
     .find((candidate) => stringMetadata(candidate.metadata, "resumedFromCheckpointId") === checkpointId);

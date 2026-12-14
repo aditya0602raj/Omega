@@ -284,35 +284,47 @@ export function detectPlainLanguageContradictions(
       byClaimKey.set(item.claim.key, bucket);
     }
 
+    const MAX_FINDINGS_PER_KEY = 1_000;
+    const MAX_TOTAL_FINDINGS = 10_000;
+
     for (const [claimKey, bucket] of byClaimKey) {
+      if (findings.length >= MAX_TOTAL_FINDINGS) break;
       if (bucket.length < 2) continue;
       const ordered = [...bucket].sort(
         (a, b) => recordTimestampMs(a.record) - recordTimestampMs(b.record) || a.index - b.index
       );
-      for (let i = 0; i < ordered.length; i += 1) {
-        for (let j = i + 1; j < ordered.length; j += 1) {
-          const left = ordered[i]!;
-          const right = ordered[j]!;
-          if (left.claim === undefined || right.claim === undefined) continue;
-          if (left.claim.value === right.claim.value) continue;
-          if (left.normalizedContent === right.normalizedContent) continue;
+      // Linear O(K) pass: maintain the current chronological winner and compare each incoming
+      // record against it instead of comparing all K*(K-1)/2 pairs.
+      let currentWinner = ordered[0]!;
+      let keyFindings = 0;
+      for (let i = 1; i < ordered.length; i += 1) {
+        if (keyFindings >= MAX_FINDINGS_PER_KEY || findings.length >= MAX_TOTAL_FINDINGS) break;
+        const right = ordered[i]!;
+        const left = currentWinner;
+        if (left.claim === undefined || right.claim === undefined) {
+          currentWinner = right;
+          continue;
+        }
+        if (left.claim.value === right.claim.value || left.normalizedContent === right.normalizedContent) {
+          currentWinner = right;
+          continue;
+        }
 
-          // Determine supersession direction: explicit supersession cue overrides tie-breaking.
-          const rightSupersedesLeft =
-            right.claim.explicitSupersession
-            || right.claim.negatedValues.some((neg) => left.claim!.value.includes(neg) || left.normalizedContent.includes(neg));
-          const leftSupersedesRight =
-            !rightSupersedesLeft
-            && (left.claim.explicitSupersession
-              || left.claim.negatedValues.some((neg) => right.claim!.value.includes(neg) || right.normalizedContent.includes(neg)));
+        // Determine supersession direction: explicit supersession cue overrides tie-breaking.
+        const rightSupersedesLeft =
+          right.claim.explicitSupersession
+          || right.claim.negatedValues.some((neg) => left.claim!.value.includes(neg) || left.normalizedContent.includes(neg));
+        const leftSupersedesRight =
+          !rightSupersedesLeft
+          && (left.claim.explicitSupersession
+            || left.claim.negatedValues.some((neg) => right.claim!.value.includes(neg) || right.normalizedContent.includes(neg)));
 
-          const newer = leftSupersedesRight ? left.record : right.record;
-          const older = leftSupersedesRight ? right.record : left.record;
-          const explicitSupersession = rightSupersedesLeft || leftSupersedesRight;
-          const pairKey = [older.id, newer.id].sort().join(":");
-          if (seenPairs.has(pairKey)) continue;
+        const newer = leftSupersedesRight ? left.record : right.record;
+        const older = leftSupersedesRight ? right.record : left.record;
+        const explicitSupersession = rightSupersedesLeft || leftSupersedesRight;
+        const pairKey = older.id < newer.id ? `${older.id}:${newer.id}` : `${newer.id}:${older.id}`;
+        if (!seenPairs.has(pairKey)) {
           seenPairs.add(pairKey);
-
           const newerClaim = leftSupersedesRight ? left.claim : right.claim;
           const olderClaim = leftSupersedesRight ? right.claim : left.claim;
           findings.push({
@@ -325,37 +337,53 @@ export function detectPlainLanguageContradictions(
               ? `Superseding update for "${claimKey}": "${newerClaim.value.slice(0, 60)}" replaces "${olderClaim.value.slice(0, 60)}"`
               : `Conflicting values for "${claimKey}": "${olderClaim.value.slice(0, 60)}" vs "${newerClaim.value.slice(0, 60)}"`
           });
+          keyFindings += 1;
+        }
+        if (!leftSupersedesRight) {
+          currentWinner = right;
         }
       }
     }
 
     // Secondary pass: explicit "no longer <phrase>" negation targeting an earlier record sharing the subject.
+    // Pre-extract negated phrases in O(N) so tenants without negation statements incur 0 pair comparisons.
     const orderedAll = [...indexed].sort(
       (a, b) => recordTimestampMs(a.record) - recordTimestampMs(b.record) || a.index - b.index
     );
-    for (let i = 0; i < orderedAll.length; i += 1) {
-      const older = orderedAll[i]!;
-      for (let j = i + 1; j < orderedAll.length; j += 1) {
-        const newer = orderedAll[j]!;
-        if (older.normalizedContent === newer.normalizedContent) continue;
-        const pairKey = [older.record.id, newer.record.id].sort().join(":");
-        if (seenPairs.has(pairKey)) continue;
-        const negated = extractNegatedValues(newer.record.content);
-        if (negated.length === 0) continue;
-        const matchedNeg = negated.find((val) => val.length >= 3 && older.normalizedContent.includes(val));
-        if (matchedNeg === undefined) continue;
-        // Require a shared subject token (first content word of older record appears in newer record).
-        const subjectToken = older.normalizedContent.split(/[^a-z0-9]+/)[0];
-        if (!subjectToken || subjectToken.length < 2 || !newer.normalizedContent.includes(subjectToken)) continue;
-        seenPairs.add(pairKey);
-        findings.push({
-          older: older.record,
-          newer: newer.record,
-          subject: `${subjectToken}::supersession`,
-          kind: "supersession",
-          explicitSupersession: true,
-          reason: `Plain-language supersession: newer record states "${subjectToken}" no longer matches "${matchedNeg}"`
-        });
+    const negatingEntries: Array<{ readonly pos: number; readonly item: (typeof orderedAll)[number]; readonly negated: readonly string[] }> = [];
+    for (let j = 1; j < orderedAll.length; j += 1) {
+      const item = orderedAll[j]!;
+      const negated = extractNegatedValues(item.record.content);
+      if (negated.length > 0) {
+        negatingEntries.push({ pos: j, item, negated });
+      }
+    }
+    if (negatingEntries.length > 0 && findings.length < MAX_TOTAL_FINDINGS) {
+      for (const { pos, item: newer, negated } of negatingEntries) {
+        if (findings.length >= MAX_TOTAL_FINDINGS) break;
+        for (let i = 0; i < pos; i += 1) {
+          if (findings.length >= MAX_TOTAL_FINDINGS) break;
+          const older = orderedAll[i]!;
+          if (older.normalizedContent === newer.normalizedContent) continue;
+          const pairKey = older.record.id < newer.record.id
+            ? `${older.record.id}:${newer.record.id}`
+            : `${newer.record.id}:${older.record.id}`;
+          if (seenPairs.has(pairKey)) continue;
+          const matchedNeg = negated.find((val) => val.length >= 3 && older.normalizedContent.includes(val));
+          if (matchedNeg === undefined) continue;
+          // Require a shared subject token (first content word of older record appears in newer record).
+          const subjectToken = older.normalizedContent.split(/[^a-z0-9]+/)[0];
+          if (!subjectToken || subjectToken.length < 2 || !newer.normalizedContent.includes(subjectToken)) continue;
+          seenPairs.add(pairKey);
+          findings.push({
+            older: older.record,
+            newer: newer.record,
+            subject: `${subjectToken}::supersession`,
+            kind: "supersession",
+            explicitSupersession: true,
+            reason: `Plain-language supersession: newer record states "${subjectToken}" no longer matches "${matchedNeg}"`
+          });
+        }
       }
     }
   }

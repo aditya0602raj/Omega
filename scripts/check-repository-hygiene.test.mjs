@@ -818,6 +818,23 @@ test("checker reports a personal path in a tracked Markdown file by file:line an
   assert.match(cli.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
 });
 
+test("checker flags a README code block that imports @omega/* and accepts @future-agi/omega-*", (t) => {
+  const repositoryRoot = temporaryDirectory(t);
+  const fence = (specifier) => `# Public\n\n\`\`\`ts\nimport { agent } from "${specifier}";\n\`\`\`\n`;
+  execFileSync("git", ["init", "--quiet"], { cwd: repositoryRoot });
+  const check = (specifier) => {
+    writeFileSync(join(repositoryRoot, "README.md"), fence(specifier));
+    execFileSync("git", ["add", "README.md"], { cwd: repositoryRoot });
+    const result = checkRepositoryHygiene(repositoryRoot, { publicProgramFiles: new Set(), contentAllowlist: [] });
+    return result.contentViolations
+      .filter(({ category }) => category === "readme-published-scope")
+      .map(({ path, category }) => [path, category]);
+  };
+
+  assert.deepEqual(check("@omega/core"), [["README.md", "readme-published-scope"]]);
+  assert.deepEqual(check("@future-agi/omega-core"), []);
+});
+
 test("checker reports one finding, not two, when the source rule and the content rule agree", (t) => {
   const repositoryRoot = temporaryDirectory(t);
   mkdirSync(join(repositoryRoot, "src"));

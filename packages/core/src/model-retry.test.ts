@@ -64,13 +64,13 @@ describe("model transport retry policy", () => {
 });
 
 describe("createRetryingModelProvider - jitter", () => {
-  it.each(["default", "none"] as const)("preserves capped timings with %s jitter", async (jitter) => {
+  it("preserves capped timings with none jitter", async () => {
     let calls = 0;
     const delays: number[] = [];
     const random = vi.fn(() => 0);
     const failure = { status: 503, replaySafe: true };
     const options = {
-      ...(jitter === "none" ? { jitter: "none" as const } : {}),
+      jitter: "none" as const,
       random,
       maxRetries: 4,
       baseDelayMs: 100,
@@ -83,6 +83,26 @@ describe("createRetryingModelProvider - jitter", () => {
     expect(delays).toEqual([100, 200, 250, 250]);
     expect(calls).toBe(5);
     expect(random).not.toHaveBeenCalled();
+  });
+
+  it("applies full jitter by default", async () => {
+    let calls = 0;
+    const delays: number[] = [];
+    const random = vi.fn(() => 0.5);
+    const failure = { status: 503, replaySafe: true };
+    const options = {
+      random,
+      maxRetries: 4,
+      baseDelayMs: 100,
+      maxDelayMs: 250,
+      sleep: async (ms: number) => { delays.push(ms); }
+    };
+    const p = createRetryingModelProvider(provider(async () => { calls += 1; throw failure; }), options);
+
+    await expect(p.generate(REQ)).rejects.toBe(failure);
+    expect(delays).toEqual([50, 100, 125, 125]);
+    expect(calls).toBe(5);
+    expect(random).toHaveBeenCalledTimes(4);
   });
 
   it.each([0, 0.5, 0.999])("scales each capped delay with full jitter sample %s", async (sample) => {
@@ -144,7 +164,7 @@ describe("createRetryingModelProvider - jitter", () => {
     const p = createRetryingModelProvider(provider(async () => { throw failure; }), options);
 
     await expect(p.generate(REQ)).rejects.toBe(failure);
-    expect(delays).toEqual([100, 200, 250].map((cap) => Math.max(sample * cap, 150)));
+    expect(delays).toEqual([100, 200, 250].map((cap) => Math.max(sample * cap, 150 + sample * 75)));
   });
 
   it("rejects invalid jitter values before calling the provider", () => {
@@ -302,7 +322,7 @@ describe("createRetryingModelProvider - generate", () => {
     const failure = { status: 503, replaySafe: true };
     const p = createRetryingModelProvider(
       provider(async () => { calls += 1; throw failure; }),
-      { sleep: async (delayMs) => { delays.push(delayMs); }, maxRetries: 4, baseDelayMs: 100, maxDelayMs: 250 }
+      { jitter: "none", sleep: async (delayMs) => { delays.push(delayMs); }, maxRetries: 4, baseDelayMs: 100, maxDelayMs: 250 }
     );
     await expect(p.generate(REQ)).rejects.toEqual(failure);
     expect(calls).toBe(5);
@@ -633,7 +653,7 @@ describe("createRetryingModelProvider - reasoning-only stream replay", () => {
       const stream = scripted({ failure: Object.assign(reset(), { replaySafe: true }) }, { events: [thinking], failure }, { events: [done] });
       const delays: number[] = [];
       const p = createRetryingModelProvider(provider(async () => OK, stream), {
-        baseDelayMs: 10, totalRetryBudgetMs: budget, sleep: async (ms) => { delays.push(ms); }
+        jitter: "none", baseDelayMs: 10, totalRetryBudgetMs: budget, sleep: async (ms) => { delays.push(ms); }
       });
       const result = collectModelStream(p.stream!(REQ));
       if (budget === 29) {
@@ -722,6 +742,7 @@ describe("createRetryingModelProvider - retry lifecycle callbacks", () => {
       {
         maxRetries: 2,
         baseDelayMs: 5,
+        jitter: "none",
         sleep: async (ms) => { order.push(`sleep ${ms}`); },
         onRetry: ({ attempt, delayMs, request }) => {
           order.push(`retry ${attempt} ${delayMs}`);

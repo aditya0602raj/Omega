@@ -92,7 +92,7 @@ describe("a socket closed before any response byte is sent again (OME-128)", () 
 
   it("is bounded by totalRetryBudgetMs: a wait beyond the remainder is not taken", async () => {
     const transport = scripted(closes("ECONNRESET"));
-    const provider = createRetryingModelProvider(chat(transport.fetch), { totalRetryBudgetMs: 700, baseDelayMs: 500, sleep: async () => {} });
+    const provider = createRetryingModelProvider(chat(transport.fetch), { totalRetryBudgetMs: 700, baseDelayMs: 500, jitter: "none", sleep: async () => {} });
     await expect(provider.generate(request)).rejects.toBeInstanceOf(TypeError);
     // 500 ms is spent on the first wait; the second (1000 ms) exceeds the 200 ms left.
     expect(transport.sent()).toBe(2);

@@ -150,7 +150,7 @@ describe("/copy-context --json in the TUI keeps the scripting contract", () => {
 });
 
 describe("after a FAILED startup, slash commands tell the truth about the dead session", () => {
-  it("/retry-start is not answered by the offline stand-in's 'Startup already succeeded'", async () => {
+  it("/retry-start re-runs startup in process and reports that it still failed (never 'Startup already succeeded')", async () => {
     const workspaceRoot = await createGitTestWorkspace("omega-tui-failed-start-");
     const home = await mkdtemp(path.join(tmpdir(), "omega-tui-failed-start-home-"));
     const c = collector();
@@ -171,9 +171,14 @@ describe("after a FAILED startup, slash commands tell the truth about the dead s
     const before = c.messages.length;
     controller.dispatchSlash!("/retry-start");
     await vi.waitFor(() => expect(c.messages.length).toBeGreaterThan(before), { timeout: 20_000 });
+    expect(systemText(c.messages.slice(before))).toContain("retrying session startup");
+    // The retry is fire-and-forget: wait for its outcome before tearing the home down. Nothing changed,
+    // so the second start fails the same way and the session stays in the failed-start state.
+    await vi.waitFor(() => expect(c.messages.some((m, i) => i >= before && m.id.startsWith("sys-retry-fail-"))).toBe(true), { timeout: 20_000 });
     const reply = systemText(c.messages.slice(before));
     expect(reply).not.toContain("Startup already succeeded");
-    expect(reply).toContain("can't re-run a start that failed");
+    expect(reply).not.toContain("session started");
+    expect(controller.hasStartupFailure?.()).toBe(true);
     await rm(home, { recursive: true, force: true });
   }, 60_000);
 });

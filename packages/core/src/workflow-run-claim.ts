@@ -4,12 +4,17 @@
 // it has any side effect. The claim is a metadata marker, so the run's status stays `waiting` and
 // list filters are unchanged.
 
+import { hostname } from "node:os";
 import { createId } from "./id.js";
+import { ownField } from "./own-fields.js";
 import type { JsonObject } from "./types.js";
 import type { WorkflowRunCreate, WorkflowRunRecord, WorkflowRunStore } from "./workflow-runs.js";
 
 /** Metadata key of the claim marker on a stored run. `continueWorkflowRunRecord` drops it. */
 export const WORKFLOW_RUN_CLAIM_METADATA_KEY = "workflowRunClaim";
+
+/** Default claim lease duration (5 minutes) before an abandoned claim may be reclaimed. */
+export const DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS = 300_000;
 
 /** Why a claim, or a save under a claim, was refused. */
 export type WorkflowRunClaimRefusal = "not_found" | "not_waiting" | "already_claimed" | "checkpoint_changed" | "claim_lost";
@@ -37,6 +42,13 @@ export interface WorkflowRunClaimOptions {
    * from the earlier copy.
    */
   readonly expectedCheckpointId?: string;
+  /**
+   * Claim lease duration in milliseconds. After this window without renewal, another caller or
+   * expiry sweep may atomically reclaim the waiting run. Default: no lease; the claim holds until saved or released.
+   */
+  readonly leaseMs?: number;
+  /** Clock override in epoch milliseconds for lease calculation. Default: `Date.now`. */
+  readonly now?: () => number;
 }
 
 /** A claimed waiting run: the stored record (with the marker) and the claim id to save under. */
@@ -47,8 +59,39 @@ export interface WorkflowRunClaim {
 
 /** The claim marker on a stored run, if any. */
 export function workflowRunClaimId(record: WorkflowRunRecord | undefined): string | undefined {
-  const marker = record?.metadata?.[WORKFLOW_RUN_CLAIM_METADATA_KEY];
-  return isJsonObject(marker) && typeof marker.claimId === "string" ? marker.claimId : undefined;
+  const marker = record?.metadata === undefined ? undefined : ownField(record.metadata, WORKFLOW_RUN_CLAIM_METADATA_KEY);
+  if (!isJsonObject(marker)) return undefined;
+  const claimId = ownField(marker, "claimId");
+  return typeof claimId === "string" ? claimId : undefined;
+}
+
+/**
+ * Returns true when a stored run carries a claim whose lease has expired at `atMs`.
+ * A claim with no `leaseExpiresAt` (made without `leaseMs`, or written before leases existed) never expires.
+ */
+export function workflowRunClaimIsExpired(
+  record: WorkflowRunRecord | undefined,
+  atMs: number = Date.now(),
+  _defaultLeaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
+): boolean {
+  const marker = record?.metadata === undefined ? undefined : ownField(record.metadata, WORKFLOW_RUN_CLAIM_METADATA_KEY);
+  if (!isJsonObject(marker) || typeof ownField(marker, "claimId") !== "string") return false;
+  const leaseExpiresAt = ownField(marker, "leaseExpiresAt");
+  if (typeof leaseExpiresAt === "string") {
+    const parsed = Date.parse(leaseExpiresAt);
+    if (Number.isFinite(parsed)) return parsed <= atMs;
+  }
+  // Legacy claimedAt-only claims and claims created without an explicit leaseMs do not silently expire.
+  return false;
+}
+
+/** Returns true when a stored run has a claim whose lease has not expired at `atMs`. */
+export function workflowRunHasActiveClaim(
+  record: WorkflowRunRecord | undefined,
+  atMs: number = Date.now(),
+  defaultLeaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
+): boolean {
+  return workflowRunClaimId(record) !== undefined && !workflowRunClaimIsExpired(record, atMs, defaultLeaseMs);
 }
 
 /** A record's create input with metadata replaced (identity and times preserved). */
@@ -105,15 +148,29 @@ async function conditionalSave(
  * checkpoint the caller read. Resume from the returned record, then write the result with
  * {@link saveClaimedWorkflowRun}; on failure, call {@link releaseWorkflowRunClaim}.
  */
+function resolveClaimLeaseMs(leaseMs: number | undefined): number {
+  return typeof leaseMs === "number" && Number.isFinite(leaseMs) && leaseMs > 0
+    ? Math.floor(leaseMs)
+    : DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS;
+}
+
 export async function claimWaitingWorkflowRun(
   store: WorkflowRunStore,
   id: string,
   options: WorkflowRunClaimOptions = {}
 ): Promise<WorkflowRunClaim> {
   const claimId = options.claimId ?? createId("workflow_claim");
+  const nowMs = (options.now ?? Date.now)();
+  const explicitLeaseMs =
+    typeof options.leaseMs === "number" && Number.isFinite(options.leaseMs) && options.leaseMs > 0
+      ? Math.floor(options.leaseMs)
+      : undefined;
   const marker: JsonObject = {
     claimId,
-    claimedAt: new Date().toISOString(),
+    claimedAt: new Date(nowMs).toISOString(),
+    ...(explicitLeaseMs !== undefined ? { leaseExpiresAt: new Date(nowMs + explicitLeaseMs).toISOString() } : {}),
+    ownerPid: process.pid,
+    ownerHost: hostname(),
     ...(options.source !== undefined ? { source: options.source } : {})
   };
   const result = await conditionalSave(
@@ -124,7 +181,7 @@ export async function claimWaitingWorkflowRun(
       ? "not_found"
       : current.status !== "waiting"
         ? "not_waiting"
-        : workflowRunClaimId(current) !== undefined
+        : workflowRunHasActiveClaim(current, nowMs)
           ? "already_claimed"
           : options.expectedCheckpointId !== undefined && current.run.checkpoints.at(-1)?.id !== options.expectedCheckpointId
             ? "checkpoint_changed"
@@ -165,6 +222,33 @@ export async function saveClaimedWorkflowRun(
   return result.record;
 }
 
+/** Extends the lease on a claim this caller currently holds. Returns false when the claim was lost. */
+export async function renewWorkflowRunClaim(
+  store: WorkflowRunStore,
+  id: string,
+  claimId: string,
+  options: { readonly leaseMs?: number; readonly now?: () => number } = {}
+): Promise<boolean> {
+  const nowMs = (options.now ?? Date.now)();
+  const leaseMs = resolveClaimLeaseMs(options.leaseMs);
+  const result = await conditionalSave(
+    store,
+    id,
+    (current) => {
+      const existing = current.metadata === undefined ? undefined : ownField(current.metadata, WORKFLOW_RUN_CLAIM_METADATA_KEY);
+      const nextMarker: JsonObject = {
+        ...(isJsonObject(existing) ? existing : { claimId }),
+        claimId,
+        renewedAt: new Date(nowMs).toISOString(),
+        leaseExpiresAt: new Date(nowMs + leaseMs).toISOString()
+      };
+      return withMetadata(current, { ...(current.metadata ?? {}), [WORKFLOW_RUN_CLAIM_METADATA_KEY]: nextMarker });
+    },
+    (current) => current === undefined ? "not_found" : workflowRunClaimId(current) === claimId ? undefined : "claim_lost"
+  );
+  return "record" in result;
+}
+
 /** Drops a claim this caller holds, so the run can be resumed again. Returns false when it was not held. */
 export async function releaseWorkflowRunClaim(store: WorkflowRunStore, id: string, claimId: string): Promise<boolean> {
   const result = await conditionalSave(
@@ -172,6 +256,20 @@ export async function releaseWorkflowRunClaim(store: WorkflowRunStore, id: strin
     id,
     (current) => withMetadata(current, withoutClaim(current.metadata)),
     (current) => current === undefined ? "not_found" : workflowRunClaimId(current) === claimId ? undefined : "claim_lost"
+  );
+  return "record" in result;
+}
+
+/**
+ * Operator force-release: drops any claim currently on `id` regardless of claim id.
+ * Returns true if a claim was present and cleared, false if the run was missing or unclaimed.
+ */
+export async function forceReleaseWorkflowRunClaim(store: WorkflowRunStore, id: string): Promise<boolean> {
+  const result = await conditionalSave(
+    store,
+    id,
+    (current) => withMetadata(current, withoutClaim(current.metadata)),
+    (current) => current === undefined ? "not_found" : workflowRunClaimId(current) !== undefined ? undefined : "claim_lost"
   );
   return "record" in result;
 }

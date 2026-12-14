@@ -12,6 +12,7 @@ import * as testing from "@omega/core/testing";
 import { runAgent } from "@omega/core";
 import * as fixtures from "./fixtures.mjs";
 import * as model from "./model.mjs";
+import { envShowingWarnings, printedWarnings, unexplainedWarnings } from "./warnings.mjs";
 
 const { appendJsonLine, isMain, readJsonLines, tempDir } = fixtures;
 
@@ -155,4 +156,21 @@ test("run-all --live runs on the model OMEGA_LIVE_MODEL names, else needs Vertex
   const named = spawnSync(process.execPath, [runAll, "--live"], { env: { ...env, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" }, encoding: "utf8" });
   assert.equal(named.status, 2);
   assert.match(named.stderr, /--live must log every call/);
+});
+
+test("printedWarnings names each warning once, by code or else by type; unexplainedWarnings keeps the ones a README never names", () => {
+  const stderr = [
+    "(node:3476) [OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal.",
+    "(Use `node --trace-warnings ...` to show where the warning was created)",
+    "(node:3476) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "(node:3477) ExperimentalWarning: SQLite is an experimental feature and might change at any time",
+    "not a warning: Warning: this line has no (node:pid) prefix"
+  ].join("\n");
+  assert.deepEqual(printedWarnings(stderr), ["OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT", "ExperimentalWarning"]);
+  assert.deepEqual(printedWarnings(""), []);
+  const readme = join(tempDir("cookbook-warnings-"), "README.md");
+  writeFileSync(readme, "Node prints `ExperimentalWarning` when it loads node:sqlite.\n");
+  assert.deepEqual(unexplainedWarnings(stderr, readme), ["OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT"]);
+  const env = envShowingWarnings({ NODE_NO_WARNINGS: "1", OMEGA_LIVE_VERTEX: "1", PATH: "/bin" });
+  assert.deepEqual(env, { PATH: "/bin" });
 });

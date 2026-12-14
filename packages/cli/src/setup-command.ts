@@ -3,6 +3,8 @@ import path from "node:path";
 import { EchoModelProvider, LocalSandbox } from "@omega/core";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
+import { getProviderCredential, normalizeProviderId } from "./auth/keyring.js";
 import {
   API_KEY_ENV,
   CONNECT_VENDORS,
@@ -99,7 +101,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   }
 
   // 1. Already configured?
-  const ready = detectReadySetupBackends(config, env).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
+  const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
   if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode)) {
     writeOut(io, `Not used: ${UNUSED_CLAUDE_TOKEN_REASON}\n\n`);
   }
@@ -181,7 +183,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     const key = (await prompt(keyPrompt, { masked: true })).trim();
     if (key.length === 0) {
       if (keyless && isLocalServerVendor(vendor)) {
-        return await saveLocalServerChoice(io, vendor, env, workspaceRoot);
+        return await saveLocalServerChoice(io, vendor, env, workspaceRoot, args.includes("--default") || args.includes("--set-default"));
       }
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
@@ -195,9 +197,10 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (overToken === "none") {
       await store.setCredential(credential);
     }
-    persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor]);
+    const makeDefault = args.includes("--default") || args.includes("--set-default");
+    const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor], { onlyIfUnset: !makeDefault });
     const refreshed = await store.load();
-    const refreshedReady = detectReadySetupBackends(refreshed, env);
+    const refreshedReady = await detectReadySetupBackends(refreshed, env, store.dir);
     const receipt = buildSetupChatOnboardingReceipt({
       ready: refreshedReady,
       workspaceRoot,
@@ -205,6 +208,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       env
     });
     writeOut(io, `✓ Stored ${vendor} API key.\n`);
+    if (!defaultUpdated && !makeDefault) {
+      writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
+    }
     writeOut(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey"));
     if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
     return 0;
@@ -231,7 +237,8 @@ async function saveLocalServerChoice(
   io: AuthCommandIo,
   vendor: "ollama" | "lmstudio",
   env: NodeJS.ProcessEnv,
-  workspaceRoot: string
+  workspaceRoot: string,
+  makeDefault = false
 ): Promise<number> {
   const probe = await probeLocalServer(vendor, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
   const modelEnv = VENDOR_PROFILES[vendor].modelEnv;
@@ -247,17 +254,27 @@ async function saveLocalServerChoice(
     ? `${vendor} is running at ${probe.origin} (${count} model${count === 1 ? "" : "s"} installed).\n`
     : `${vendor} answered at ${probe.origin} without a model list, so ${choice.model} is saved without checking that it is installed.\n`);
   const file = userChatConfigPath(env);
+  let defaultUpdated = false;
   try {
     const raw = readChatConfigFileForWrite(file);
-    const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
       ? raw.chat as Record<string, unknown>
       : raw;
-    target.backend = vendor;
-    target.model = choice.model;
-    writeChatConfigFileAtomically(file, raw);
+    const existingBackend = Object.hasOwn(target, "backend") && typeof target.backend === "string" ? target.backend.trim() : "";
+    const sameBackend = existingBackend.toLowerCase() === vendor.toLowerCase();
+    if (makeDefault || existingBackend.length === 0 || sameBackend) {
+      target.backend = vendor;
+      target.model = choice.model;
+      writeChatConfigFileAtomically(file, raw);
+      defaultUpdated = true;
+    }
   } catch (error) {
     writeOut(io, `Could not save the choice: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
+  }
+  if (!defaultUpdated) {
+    writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default). Start with: omega chat --backend ${vendor} --model ${choice.model}\n`);
+    return 0;
   }
   const effective = loadChatConfig(workspaceRoot, env);
   if (effective.backend === vendor && effective.model === choice.model) {
@@ -362,8 +379,17 @@ interface SetupChatOnboardingReceipt {
   };
 }
 
-function detectReadySetupBackends(config: Awaited<ReturnType<OmegaConnectStore["load"]>>, env: NodeJS.ProcessEnv): readonly ReadySetupBackend[] {
+async function detectReadySetupBackends(
+  config: Awaited<ReturnType<OmegaConnectStore["load"]>>,
+  env: NodeJS.ProcessEnv,
+  storeDir?: string
+): Promise<readonly ReadySetupBackend[]> {
   const ready: ReadySetupBackend[] = [];
+  const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+    ? new OmegaProviderStore({ env })
+    : storeDir !== undefined
+      ? new OmegaProviderStore({ env, dir: storeDir })
+      : new OmegaProviderStore({ env });
   for (const vendor of VENDORS) {
     const stored = config.credentials[vendor];
     // A Claude subscription token an earlier version stored is never sent, so it is not ready.
@@ -375,16 +401,37 @@ function detectReadySetupBackends(config: Awaited<ReturnType<OmegaConnectStore["
         source: "stored",
         startCommand: `omega chat --backend ${vendor}`
       });
-    } else {
-      const envKey = vendorEnvApiKey(vendor, env);
-      if (envKey !== undefined) {
-        ready.push({
-          backend: vendor,
-          label: `${vendor} (apiKey via ${envKey.envVar})`,
-          source: "env",
-          startCommand: `omega chat --backend ${vendor}`
-        });
-      }
+      continue;
+    }
+    const accounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+    if (accounts.length > 0) {
+      ready.push({
+        backend: vendor,
+        label: `${vendor} (apiKey, stored account)`,
+        source: "stored",
+        startCommand: `omega chat --backend ${vendor}`
+      });
+      continue;
+    }
+    const authId = normalizeProviderId(vendor);
+    const keyringCred = authId !== undefined ? getProviderCredential(authId, env) : undefined;
+    if (keyringCred !== undefined && !isUnusedClaudeToken(vendor, keyringCred.authMethod === "oauth_pkce" || keyringCred.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+      ready.push({
+        backend: vendor,
+        label: `${vendor} (${keyringCred.authMethod}, stored)`,
+        source: "stored",
+        startCommand: `omega chat --backend ${vendor}`
+      });
+      continue;
+    }
+    const envKey = vendorEnvApiKey(vendor, env);
+    if (envKey !== undefined) {
+      ready.push({
+        backend: vendor,
+        label: `${vendor} (apiKey via ${envKey.envVar})`,
+        source: "env",
+        startCommand: `omega chat --backend ${vendor}`
+      });
     }
   }
   return ready;

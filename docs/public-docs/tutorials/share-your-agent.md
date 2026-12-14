@@ -388,7 +388,7 @@ npx skills add your-account/translation-team --list
 
 <details><summary>Source</summary>
 
-The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10251`).
+The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10266`).
 
 </details>
 
@@ -632,7 +632,7 @@ Every tree event goes to `onEvent` as it happens (`packages/core/src/verified-ta
 
 Three things to do, from quickest to most lasting.
 
-**Show and tell.** Post in [Show and tell](https://github.com/future-agi/omega/discussions/categories/show-and-tell), a category of the repository's Discussions: what the project does, the GIF with its caption, the link, and which check decides when the work is done. The form asks whether it runs with no API key, and offers to have a maintainer add it to the Hub for you.
+**Show and tell.** Post in [Show and tell](https://github.com/orgs/future-agi/discussions/categories/show-and-tell), a category of the Future AGI Discussions: what the project does, the GIF with its caption, the link, and which check decides when the work is done. The form asks whether it runs with no API key, and offers to have a maintainer add it to the Hub for you.
 
 **The Omega Hub.** An entry is one folder, `hub/<id>/`, in a pull request of its own: the manifest, the files, a README, a keyless test and a recording of the keyless run ([Use the Omega Hub](../how-to/tools/use-the-omega-hub.md)). Scaffold it in your fork of the Omega repository, then move the team's two files in:
 

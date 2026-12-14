@@ -4328,6 +4328,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // This holds the failure so both entry points can tell the truth and repeat the fix. It is set on BOTH
   // failure paths (refusal and thrown exception) because a person at the prompt cannot tell them apart.
   let startupFailure: StartupFailureCard | undefined;
+  let activeBootArgs: readonly string[] = options.args;
+  const offlineBridgeControllers = new Set<AbortController>();
   /**
    * X-8 — A RESUMED SESSION MUST LOOK RESUMED.
    *
@@ -5403,6 +5405,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       readonly afterApply?: () => void;
     } = {},
   ): Promise<TuiModelSwitchResult> => {
+    if (startupFailure !== undefined) {
+      return {
+        ok: false,
+        reason: "this session never started — no model was switched. Run /login to connect a provider, or restart with `omega chat`.",
+      };
+    }
     if (switchOptions.automatic !== true && modelTurnActive) {
       return {
         ok: false,
@@ -5608,15 +5616,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             authRoute: requestedAuthRoute,
           });
         }
-        const startup = await resolveChatStartupRuntime(options.args, options.io);
+        const startup = await resolveChatStartupRuntime(activeBootArgs, options.io);
         if (!startup.ok) {
           // ONE short card: the cause, the next action, the stable code. The setup-required guidance
           // and live-terminal-UX receipts (~150 lines measured for `--backend bogus`, the card then
           // printed twice) stay on their own surfaces (`/setup check`, `/status`); an unknown model is
           // never answered with sign-in advice.
+          const rawFixes = startup.actionable.fixes.map((fix) => (fix.label.length > 0 ? `${fix.label}: ${fix.text}` : fix.text));
+          const hasPlainRestart = rawFixes.some((f) => f.includes("omega chat") && !f.includes("--backend"));
+          const isUnknownModel =
+            startup.actionable.summary.startsWith('model "') &&
+            startup.actionable.summary.includes(' is not available on ');
+          const fixes = hasPlainRestart || isUnknownModel
+            ? rawFixes
+            : [...rawFixes, "Restart: run `omega chat` (or run `/login <vendor>` to connect a provider in this session)"];
           recordStartupFailure(h, {
             summary: startup.actionable.summary,
-            fixes: startup.actionable.fixes.map((fix) => (fix.label.length > 0 ? `${fix.label}: ${fix.text}` : fix.text)),
+            fixes,
             code: TUI_STARTUP_REFUSED_CODE,
           });
           h.onStatus({ busy: false, statusLabel: "no backend" });
@@ -11794,14 +11810,28 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // A command whose offline answer would contradict the failure (`/retry-start` → "startup
           // already succeeded") gets the truth instead; a slow one says it is working, and every one
           // answers or times out (backend-bridge.ts) rather than vanishing.
+          if (slashToken === "/retry-start" || slashToken === "/restart-chat") {
+            h.onMessage({ id: `sys-retry-start-${createIdentifierSuffix()}`, role: "system", text: "retrying session startup…" });
+            void controller.retryStart?.().then((res) => {
+              if (res.ok) {
+                h.onMessage({ id: `sys-retry-ok-${createIdentifierSuffix()}`, role: "system", text: "✓ session started — ready for prompts." });
+              } else {
+                h.onMessage({ id: `sys-retry-fail-${createIdentifierSuffix()}`, role: "system", text: res.reason ?? "Startup still failed — check credentials or run /login." });
+              }
+            });
+            return;
+          }
           const offlineRefusal = offlineSlashRefusal(line);
           if (offlineRefusal !== undefined) {
             h.onMessage({ id: `sys-noboot-refuse-${createIdentifierSuffix()}`, role: "system", text: `${offlineRefusal}\n${formatStartupFailureCard(failure)}` });
             return;
           }
+          const bridgeAbort = new AbortController();
+          offlineBridgeControllers.add(bridgeAbort);
           void dispatchBackendSlashCommand(line, {
             workspaceRoot: options.workspaceRoot,
             ...(options.io.env !== undefined ? { env: options.io.env } : {}),
+            signal: bridgeAbort.signal,
             onSlow: () => h.onMessage({ id: `sys-noboot-slow-${createIdentifierSuffix()}`, role: "system", text: `⋯ ${slashToken ?? "command"} is still running offline (no backend) — its answer, or a time-out notice, appears here.` }),
             onLateResult: (output) => h.onMessage({
               id: `sys-noboot-late-${createIdentifierSuffix()}`,
@@ -11822,6 +11852,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 role: "system",
                 text: `That command needs a started session, and this one never started.\n${formatStartupFailureCard(failure)}`
               });
+            })
+            .finally(() => {
+              offlineBridgeControllers.delete(bridgeAbort);
             });
           return;
         }
@@ -12005,6 +12038,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     interrupt() {
       connectorSetup?.abort();
+      for (const ac of offlineBridgeControllers) {
+        ac.abort();
+      }
+      offlineBridgeControllers.clear();
       // W1-04 — Esc/Ctrl-C is user input: clear a notification title, including a pending approval's
       // "● action required" (its prompt dies with this turn).
       if (pendingApprovals.size > 0) { notifiedTitlePending = true; }
@@ -12828,11 +12865,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     setPermissionMode(mode: ChatPermissionMode) {
+      if (startupFailure !== undefined) return;
       setPermissionModeImpl(mode);
     },
 
     cyclePermissionMode(): ChatPermissionMode {
       const current = permissionModeFn();
+      if (startupFailure !== undefined) return current;
       const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
@@ -12845,7 +12884,58 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     setBrowserAutonomy(mode: "auto" | "approve") {
+      if (startupFailure !== undefined) return;
       setBrowserAutonomyImpl(mode);
+    },
+
+    hasStartupFailure(): boolean {
+      return startupFailure !== undefined;
+    },
+
+    async retryStart(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }> {
+      if (stopped) {
+        return { ok: false, reason: "Session is stopping." };
+      }
+      if (startupFailure === undefined) {
+        return { ok: true };
+      }
+      // Only a REFUSED start (backend/model/credential) is safe to run again in process: it returns
+      // before anything is built. A THROWN start may already have opened the society brain, MCP
+      // bridges, the tool runtime or the browser; a second start() would reassign them without
+      // closing them, so that session is restarted from the shell instead.
+      if (startupFailure.code !== TUI_STARTUP_REFUSED_CODE) {
+        return {
+          ok: false,
+          reason: "This session never finished starting and cannot be restarted in place. Restart: omega chat",
+        };
+      }
+      const h = handlers;
+      if (h === undefined) {
+        return { ok: false, reason: "Controller has not been mounted yet." };
+      }
+      if (overrideVendor !== undefined && overrideVendor.trim().length > 0) {
+        const cleaned: string[] = [];
+        for (let i = 0; i < activeBootArgs.length; i += 1) {
+          const a = activeBootArgs[i]!;
+          if (a === "--backend" || a === "--model") {
+            i += 1;
+            continue;
+          }
+          if (a.startsWith("--backend=") || a.startsWith("--model=")) {
+            continue;
+          }
+          cleaned.push(a);
+        }
+        activeBootArgs = [...cleaned, "--backend", overrideVendor.trim()];
+      }
+      startupFailure = undefined;
+      await controller.start(h);
+      const nextFailure = (): StartupFailureCard | undefined => startupFailure;
+      const failedAgain = nextFailure();
+      if (failedAgain !== undefined) {
+        return { ok: false, reason: failedAgain.summary };
+      }
+      return { ok: true };
     },
 
     syncDisplayPreferences(prefs: TuiDisplayPreferences) {
@@ -13183,6 +13273,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const shutdown = (async (): Promise<TuiShutdownResult> => {
         let cleanupCompleted = false;
         try {
+          for (const ac of offlineBridgeControllers) { ac.abort(); }
+          offlineBridgeControllers.clear();
           await Promise.all([stopBackgroundRuntime(), closeBrowser(), childSweep]);
           // If stop won a race with start(), start sees `stopped` and either returns before runtime
           // creation or closes the runtime it just made. Await it before taking the final teardown pass.

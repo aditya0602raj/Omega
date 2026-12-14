@@ -1,6 +1,8 @@
 import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
+import { getProviderCredential, maskSecret, normalizeProviderId } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
   clearGatewayAuth,
@@ -374,6 +376,9 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
     } catch {
       storedCreds = {};
     }
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, dir: store.dir });
     for (const vendor of CONNECT_VENDORS) {
       const cred = Object.hasOwn(storedCreds, vendor) ? storedCreds[vendor] : undefined;
       if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode)) {
@@ -382,6 +387,27 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
           source: "store",
           authMode: cred.authMode,
           preview: cred.secret.preview()
+        });
+        continue;
+      }
+      const accounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+      if (accounts.length > 0) {
+        localProviders.push({
+          vendor,
+          source: "store",
+          authMode: "apiKey",
+          preview: "****"
+        });
+        continue;
+      }
+      const authId = normalizeProviderId(vendor);
+      const keyringCred = authId !== undefined ? getProviderCredential(authId, env) : undefined;
+      if (keyringCred !== undefined && !isUnusedClaudeToken(vendor, keyringCred.authMethod === "oauth_pkce" || keyringCred.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+        localProviders.push({
+          vendor,
+          source: "store",
+          authMode: keyringCred.authMethod,
+          preview: maskSecret(keyringCred.accessToken)
         });
         continue;
       }

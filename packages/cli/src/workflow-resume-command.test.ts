@@ -201,7 +201,7 @@ describe("a resume or approval read before the run moved on to a later wait", ()
     expect(moved.status).toBe("waiting");
 
     // Opening the store runs the expiry sweep, which lists the waiting runs first; this run has no deadline, so it marks nothing.
-    vi.spyOn(FileWorkflowRunStore.prototype, "list").mockResolvedValueOnce([]).mockResolvedValueOnce([stale]);
+    vi.spyOn(FileWorkflowRunStore.prototype, "list").mockResolvedValueOnce([stale]);
     vi.spyOn(FileWorkflowRunStore.prototype, "get").mockResolvedValueOnce(stale);
     const resume = vi.spyOn(AgentWorkflowRunner.prototype, "resume");
     await expect(main(["workflow", "approve", id, "--approval", "refund", "--run-store", storePath, "--json"]))

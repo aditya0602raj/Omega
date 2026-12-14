@@ -17,6 +17,7 @@ import {
   resumeFailedResearch,
   runResearch
 } from "./index.mjs";
+import { envShowingWarnings, unexplainedWarnings } from "../_shared/warnings.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -234,10 +235,10 @@ test("a branch that fails its retry fails the run; resuming re-runs only that br
 });
 
 test("node examples/cookbook/37-parallel-research-fanout/index.mjs prints the supersteps and the brief", () => {
-  const env = { ...process.env };
-  delete env.OMEGA_LIVE_VERTEX;
+  const env = envShowingWarnings(); // what a reader sees: run-all.mjs sets NODE_NO_WARNINGS
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(unexplainedWarnings(run.stderr, new URL("./README.md", import.meta.url)), [], "README.md names every warning the run prints on stderr");
   assert.match(run.stdout, /^superstep 1: advocate, skeptic, facts$/m);
   assert.match(run.stdout, /^superstep 2: brief$/m);
   assert.match(run.stdout, /^status: succeeded$/m);

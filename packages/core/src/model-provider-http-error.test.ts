@@ -77,7 +77,10 @@ describe("a provider that throws ModelProviderHttpError is retried by createRetr
     const provider = createRetryingModelProvider(inner, { isAdditionalReplaySafe: isRefusedModelRequest, sleep: async (ms) => void waits.push(ms) });
     expect((await provider.generate({ messages: [] } as never)).content).toBe("ok");
     expect(calls()).toBe(2);
-    expect(waits).toEqual([2000]);
+    // Default full jitter lengthens a Retry-After wait by up to half; it never waits less than asked.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThanOrEqual(2000);
+    expect(waits[0]).toBeLessThanOrEqual(3000);
   });
 
   it("does not wait longer than maxRetryAfterMs: it throws the vendor's error instead", async () => {

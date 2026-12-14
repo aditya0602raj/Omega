@@ -42,6 +42,7 @@ async function runCase(options: ModelRetryOptions, statuses: readonly number[]):
   try {
     await withReplay({ exchanges }, () => {
       const provider = createRetryingModelProvider(createProviderFromModel(MODELS.openai), {
+        jitter: "none",
         ...options,
         sleep: async (ms) => { waits.push(ms); }
       });

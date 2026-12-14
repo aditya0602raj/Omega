@@ -72,7 +72,7 @@ describe("a refused call is sent again", () => {
   it("waits Retry-After when it asks for longer than the backoff, else exponential backoff", async () => {
     const s = sequence([[429, { "retry-after": "2" }], 503, 503, 200]);
     const w = waits();
-    await groq(s.fetch, { maxRetries: 4, baseDelayMs: 100, maxDelayMs: 5_000, sleep: w.sleep }).generate(request("groq:m"));
+    await groq(s.fetch, { maxRetries: 4, baseDelayMs: 100, maxDelayMs: 5_000, jitter: "none", sleep: w.sleep }).generate(request("groq:m"));
     expect(w.log).toEqual([2_000, 100 * 2 ** 1, 100 * 2 ** 2]);
   });
 

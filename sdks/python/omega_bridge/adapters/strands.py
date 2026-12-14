@@ -1,4 +1,5 @@
 """Strands 1.65 native snapshots; original Agent configuration is never cloned."""
+import asyncio
 from copy import deepcopy
 from pathlib import Path
 import re
@@ -52,13 +53,18 @@ async def run(agent, input, thread_state):
 
     if not isinstance(agent, Agent) or thread_state["resume"] is not None:
         raise ValueError("Unsupported Strands invocation")
-    # Registration never captures snapshots; all state access is under this lock.
+    # Registration never captures snapshots; serialize concurrent turns per agent
+    # cooperatively on the running event loop so overlapping requests queue instead of failing.
+    loop = asyncio.get_running_loop()
     with _slots_lock:
-        slot = _slots.setdefault(agent, [Lock(), None])
-    lock = slot[0]
-    if not lock.acquire(blocking=False):
-        raise RuntimeError("Strands agent is already in use")
+        slot = _slots.setdefault(agent, [WeakKeyDictionary(), None])
+        loop_locks = slot[0]
+        async_lock = loop_locks.get(loop)
+        if async_lock is None:
+            async_lock = asyncio.Lock()
+            loop_locks[loop] = async_lock
     stream, baseline = None, None
+    await async_lock.acquire()
     try:
         _validate(agent)
         directory = Path(thread_state["dataDir"])
@@ -103,4 +109,4 @@ async def run(agent, input, thread_state):
                 if baseline is not None:
                     agent.load_snapshot(deepcopy(baseline))
             finally:
-                lock.release()
+                async_lock.release()

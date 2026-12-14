@@ -54,7 +54,7 @@ function build(fetch: typeof globalThis.fetch, retry: core.CreateProviderFromMod
   return core.createProviderFromModel(spec, { env: { AGENTCC_API_KEY: KEY, AGENTCC_BASE_URL: ROOT }, fetch, retry });
 }
 function policy() {
-  return { maxRetries: 1, baseDelayMs: 0, maxDelayMs: 0, sleep: vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined), onRetry: vi.fn() };
+  return { maxRetries: 1, baseDelayMs: 0, maxDelayMs: 0, jitter: "none" as const, sleep: vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined), onRetry: vi.fn() };
 }
 function backup() {
   return { id: "r6c-user-listed-backup", supports: ["text"] as const, generate: vi.fn<ModelProvider["generate"]>().mockResolvedValue({ content: "fallback", toolCalls: [] }) };

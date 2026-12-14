@@ -588,3 +588,106 @@ describe("remote A2A agent in an app with an adversarial verifier", () => {
     expect(verified).toBe(0);
   });
 });
+
+describe("remote A2A agent followTimeoutMs and best-effort CancelTask on failure", () => {
+  it("sends returnImmediately: true and completes a task that outlasts the per-request timeoutMs when followTimeoutMs is longer", async () => {
+    const calls: Array<{ method: string; params: JsonObject; options: A2AClientRequestOptions }> = [];
+    let polls = 0;
+    const client: RemoteA2aAgentClient = {
+      async requestV1(method, params, options = {}) {
+        calls.push({ method, params, options });
+        if (method === "SendMessage") {
+          return { task: { id: "t-long", contextId: "c-long", status: { state: "TASK_STATE_WORKING" } } };
+        }
+        if (method === "GetTask") {
+          polls += 1;
+          if (polls < 3) {
+            return { id: "t-long", contextId: "c-long", status: { state: "TASK_STATE_WORKING" } };
+          }
+          return {
+            id: "t-long",
+            contextId: "c-long",
+            status: { state: "TASK_STATE_COMPLETED" },
+            artifacts: [{ artifactId: "a1", parts: [{ text: "long task finished" }] }]
+          };
+        }
+        return { id: "t-long", status: { state: "TASK_STATE_CANCELED" } };
+      }
+    };
+    const spec = remoteA2aAgent({
+      id: "remote",
+      client,
+      requestOptions: () => ({ timeoutMs: 300 }),
+      followTimeoutMs: 5_000
+    });
+    const app = createOmega({ providers: [local], agents: [spec] });
+    const output = await app.run("remote", "run long analysis");
+    expect(output.content).toBe("long task finished");
+    expect(output.metadata?.remoteA2a).toEqual({ taskId: "t-long", contextId: "c-long", state: "TASK_STATE_COMPLETED" });
+    expect((calls[0]!.params.configuration as JsonObject).returnImmediately).toBe(true);
+    const getCalls = calls.filter((c) => c.method === "GetTask");
+    expect(getCalls.length).toBe(3);
+    expect(getCalls.every((c) => (c.options.timeoutMs ?? Infinity) <= 300)).toBe(true);
+    expect(calls.filter((c) => c.method === "CancelTask")).toHaveLength(0);
+  }, 10_000);
+
+  it("sends best-effort CancelTask and attaches taskId when followTimeoutMs expires", async () => {
+    const calls: Array<{ method: string; params: JsonObject }> = [];
+    const client: RemoteA2aAgentClient = {
+      async requestV1(method, params) {
+        calls.push({ method, params });
+        if (method === "SendMessage") {
+          return { task: { id: "t-expire", contextId: "c-expire", status: { state: "TASK_STATE_WORKING" } } };
+        }
+        if (method === "CancelTask") {
+          return { id: "t-expire", status: { state: "TASK_STATE_CANCELED" } };
+        }
+        return { id: "t-expire", contextId: "c-expire", status: { state: "TASK_STATE_WORKING" } };
+      }
+    };
+    const spec = remoteA2aAgent({ id: "remote", client, followTimeoutMs: 350 });
+    const app = createOmega({ providers: [local], agents: [spec] });
+    let caught: unknown;
+    try {
+      await app.run("remote", "never finishes");
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toMatch(/task t-expire still TASK_STATE_WORKING after 350 ms/);
+    expect((caught as { taskId?: string }).taskId).toBe("t-expire");
+    const cancels = calls.filter((c) => c.method === "CancelTask");
+    expect(cancels).toHaveLength(1);
+    expect(cancels[0]!.params).toEqual({ id: "t-expire" });
+  }, 10_000);
+
+  it("sends best-effort CancelTask and attaches taskId when GetTask hits a transport error", async () => {
+    const calls: Array<{ method: string; params: JsonObject }> = [];
+    const client: RemoteA2aAgentClient = {
+      async requestV1(method, params) {
+        calls.push({ method, params });
+        if (method === "SendMessage") {
+          return { task: { id: "t-err", contextId: "c-err", status: { state: "TASK_STATE_WORKING" } } };
+        }
+        if (method === "GetTask") {
+          throw new Error("socket hang up");
+        }
+        return { id: "t-err", status: { state: "TASK_STATE_CANCELED" } };
+      }
+    };
+    const spec = remoteA2aAgent({ id: "remote", client, followTimeoutMs: 5_000 });
+    const app = createOmega({ providers: [local], agents: [spec] });
+    let caught: unknown;
+    try {
+      await app.run("remote", "flaky peer");
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toContain("socket hang up");
+    expect((caught as { taskId?: string }).taskId).toBe("t-err");
+    const cancels = calls.filter((c) => c.method === "CancelTask");
+    expect(cancels).toHaveLength(1);
+    expect(cancels[0]!.params).toEqual({ id: "t-err" });
+  }, 10_000);
+});

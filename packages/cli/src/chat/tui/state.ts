@@ -12,6 +12,7 @@ import type {
   TuiTool,
   TuiToolCard
 } from "./types.js";
+import { looksLikeDiff, summarizeDiff } from "./markdown-format.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { deriveTuiToolState } from "./tool-result-status.js";
 
@@ -98,6 +99,15 @@ function capSettledToolText(text: string): string {
 }
 
 function toolCardFromEvent(tool: TuiTool): TuiToolCard {
+  const fullDiffSource =
+    tool.raw !== undefined && looksLikeDiff(tool.raw) && tool.raw.length > (tool.output?.length ?? 0)
+      ? tool.raw
+      : tool.output !== undefined && looksLikeDiff(tool.output)
+        ? tool.output
+        : undefined;
+  const diffTruncated = fullDiffSource !== undefined && fullDiffSource.length > MAX_SETTLED_TOOL_CARD_CHARS;
+  const diffSummary = diffTruncated ? summarizeDiff(fullDiffSource) : undefined;
+  const diffTotalLines = diffTruncated ? fullDiffSource.split("\n").length : undefined;
   return {
     name: tool.name,
     state: tool.state,
@@ -105,7 +115,10 @@ function toolCardFromEvent(tool: TuiTool): TuiToolCard {
     ...(tool.output !== undefined ? { output: capSettledToolText(tool.output) } : {}),
     ...(tool.raw !== undefined ? { raw: capSettledToolText(tool.raw) } : {}),
     ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
-    ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {})
+    ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+    ...(diffSummary !== undefined ? { diffSummary } : {}),
+    ...(diffTruncated ? { diffTruncated: true } : {}),
+    ...(diffTotalLines !== undefined ? { diffTotalLines } : {})
   };
 }
 

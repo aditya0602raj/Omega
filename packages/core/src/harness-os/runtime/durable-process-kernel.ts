@@ -348,6 +348,7 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
   private readonly snapshotsRef: string;
   private readonly processesRef: string;
   private readonly eventsRef: string;
+  private readonly lastPersistedProcesses = new Map<string, { readonly payloadJson: string; readonly eventCount: number }>();
 
   private constructor(input: {
     readonly client: AgentProcessKernelPostgresQueryClient;
@@ -388,7 +389,15 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
     if (row === undefined) {
       return undefined;
     }
-    return JSON.parse(String(row["payload_json"])) as AgentProcessKernelSnapshot;
+    const snapshot = JSON.parse(String(row["payload_json"])) as AgentProcessKernelSnapshot;
+    this.lastPersistedProcesses.clear();
+    for (const record of snapshot.processes) {
+      this.lastPersistedProcesses.set(record.ref.id, {
+        payloadJson: JSON.stringify(record),
+        eventCount: record.events.length
+      });
+    }
+    return snapshot;
   }
 
   saveSnapshot(snapshot: AgentProcessKernelSnapshot): void {
@@ -402,9 +411,26 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
       ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}::jsonb);
     `);
     params.push(snapshot.capturedAt, snapshot.processes.length, JSON.stringify(snapshot));
-    parts.push(`DELETE FROM ${this.eventsRef};`);
-    parts.push(`DELETE FROM ${this.processesRef};`);
+    // Keep snapshot history bounded so omega_process_kernel_snapshots never grows without limit.
+    parts.push(`
+      DELETE FROM ${this.snapshotsRef}
+      WHERE snapshot_seq < (SELECT COALESCE(MAX(snapshot_seq), 0) - 9 FROM ${this.snapshotsRef});
+    `);
+
+    const nextIds = new Set<string>();
+    const nextCache = new Map<string, { readonly payloadJson: string; readonly eventCount: number }>();
+
     for (const record of snapshot.processes) {
+      const pid = record.ref.id;
+      nextIds.add(pid);
+      const payloadJson = JSON.stringify(record);
+      nextCache.set(pid, { payloadJson, eventCount: record.events.length });
+
+      const prev = this.lastPersistedProcesses.get(pid);
+      if (prev !== undefined && prev.payloadJson === payloadJson) {
+        continue;
+      }
+
       parts.push(`
         INSERT INTO ${this.processesRef} (
           process_id,
@@ -433,10 +459,39 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
           end_reason_category,
           event_count,
           payload_json
-        ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}, $${params.length + 5}, $${params.length + 6}, $${params.length + 7}, $${params.length + 8}, $${params.length + 9}, $${params.length + 10}, $${params.length + 11}, $${params.length + 12}, $${params.length + 13}, $${params.length + 14}, $${params.length + 15}, $${params.length + 16}, $${params.length + 17}, $${params.length + 18}, $${params.length + 19}, $${params.length + 20}, $${params.length + 21}, $${params.length + 22}, $${params.length + 23}, $${params.length + 24}, $${params.length + 25}, $${params.length + 26}::jsonb);
+        ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}, $${params.length + 5}, $${params.length + 6}, $${params.length + 7}, $${params.length + 8}, $${params.length + 9}, $${params.length + 10}, $${params.length + 11}, $${params.length + 12}, $${params.length + 13}, $${params.length + 14}, $${params.length + 15}, $${params.length + 16}, $${params.length + 17}, $${params.length + 18}, $${params.length + 19}, $${params.length + 20}, $${params.length + 21}, $${params.length + 22}, $${params.length + 23}, $${params.length + 24}, $${params.length + 25}, $${params.length + 26}::jsonb)
+        ON CONFLICT (process_id) DO UPDATE SET
+          kind = EXCLUDED.kind,
+          status = EXCLUDED.status,
+          agent_id = EXCLUDED.agent_id,
+          agent_name = EXCLUDED.agent_name,
+          society_id = EXCLUDED.society_id,
+          session_id = EXCLUDED.session_id,
+          trace_id = EXCLUDED.trace_id,
+          parent_process_id = EXCLUDED.parent_process_id,
+          host = EXCLUDED.host,
+          role = EXCLUDED.role,
+          duty = EXCLUDED.duty,
+          cost_usd = EXCLUDED.cost_usd,
+          tokens = EXCLUDED.tokens,
+          wall_ms = EXCLUDED.wall_ms,
+          created_at = EXCLUDED.created_at,
+          started_at = EXCLUDED.started_at,
+          updated_at = EXCLUDED.updated_at,
+          heartbeat_at = EXCLUDED.heartbeat_at,
+          stale_since = EXCLUDED.stale_since,
+          orphaned_since = EXCLUDED.orphaned_since,
+          ended_at = EXCLUDED.ended_at,
+          end_reason = EXCLUDED.end_reason,
+          end_reason_category = EXCLUDED.end_reason_category,
+          event_count = EXCLUDED.event_count,
+          payload_json = EXCLUDED.payload_json;
       `);
       params.push(...postgresProcessParams(record));
-      for (const event of record.events) {
+
+      const startEventIndex = prev !== undefined && prev.eventCount <= record.events.length ? prev.eventCount : 0;
+      for (let eIdx = startEventIndex; eIdx < record.events.length; eIdx += 1) {
+        const event = record.events[eIdx]!;
         parts.push(`
           INSERT INTO ${this.eventsRef} (
             process_id,
@@ -448,13 +503,34 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
             to_status,
             category,
             payload_json
-          ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}, $${params.length + 5}, $${params.length + 6}, $${params.length + 7}, $${params.length + 8}, $${params.length + 9}::jsonb);
+          ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}, $${params.length + 5}, $${params.length + 6}, $${params.length + 7}, $${params.length + 8}, $${params.length + 9}::jsonb)
+          ON CONFLICT (process_id, event_seq) DO UPDATE SET
+            event_id = EXCLUDED.event_id,
+            event_type = EXCLUDED.event_type,
+            at = EXCLUDED.at,
+            from_status = EXCLUDED.from_status,
+            to_status = EXCLUDED.to_status,
+            category = EXCLUDED.category,
+            payload_json = EXCLUDED.payload_json;
         `);
         params.push(...postgresEventParams(event));
       }
     }
+
+    for (const prevId of this.lastPersistedProcesses.keys()) {
+      if (!nextIds.has(prevId)) {
+        parts.push(`DELETE FROM ${this.processesRef} WHERE process_id = $${params.length + 1};`);
+        params.push(prevId);
+      }
+    }
+
     parts.push("COMMIT;");
     this.client.query(parts.join("\n"), params);
+
+    this.lastPersistedProcesses.clear();
+    for (const [k, v] of nextCache) {
+      this.lastPersistedProcesses.set(k, v);
+    }
   }
 
   close(): void {

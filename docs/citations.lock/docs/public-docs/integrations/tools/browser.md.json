@@ -48,7 +48,7 @@
       "packages/browser-tools-provider/src/index.ts:954-1065": [{ "text": "readonly totalColumns: number;", "sha": "05b990c1f6ef" }],
       "packages/core/src/framework.ts:1715": [{ "text": "private readonly agentOutputs = new Map<AgentId, OmegaStructuredOutputSpec<unknown>>();", "sha": "d69ca06b8176" }],
       "packages/core/src/framework.ts:1854-1869": [{ "text": "", "sha": "23a84363c013" }],
-      "packages/core/src/framework.ts:2121-2151": [{ "text": "const out = await withRunInjectionRecord(ownField(pending, \"injectionTaint\"), () => this.run(toAgentId, identity, runOptions)); // OME-151: the record's taint", "sha": "c12540dd9529" }],
+      "packages/core/src/framework.ts:2121-2151": [{ "text": "const out = await withRunInjectionRecord(ownField(pending, \"injectionTaint\"), () => this.run(toAgentId, identity, runOptions)); // OME-151: the record's taint", "sha": "2f5b2e15ccf3" }],
       "packages/core/src/framework.ts:2246-2289": [{ "text": "if (error instanceof OmegaStructuredOutputError && hopRuns.length > 0) throw error.withRepairs(error.repairs, routedCallUsage(hopRuns, error.run, error.usage));", "sha": "feaba3d16b56" }],
       "packages/core/src/framework.ts:2923-2948": [{ "text": "* @param input - The user turn: a string, content parts, or a full `RunInput` (`{ input, sessionId,", "sha": "40f0f9dfe103" }],
       "packages/core/src/framework.ts:2946-2971": [{ "text": "* });", "sha": "3d03e88d6eb4" }],

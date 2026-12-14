@@ -36,7 +36,9 @@ describe("createProviderFromModel retries rate limits by default", () => {
     const { fetchImpl } = stub([() => limited({ "retry-after": "5" }), ok]);
     const provider = createProviderFromModel("groq:openai/gpt-oss-20b", { apiKey: "k", fetch: fetchImpl, retry: { sleep } });
     await provider.generate(request);
-    expect(waits).toEqual([5000]);
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThanOrEqual(5000);
+    expect(waits[0]).toBeLessThanOrEqual(7500);
 
     const day = stub([() => limited({ "retry-after": "86400" })]);
     const capped = createProviderFromModel("groq:openai/gpt-oss-20b", { apiKey: "k", fetch: day.fetchImpl, retry: { sleep } });

@@ -11,8 +11,13 @@
  * - with no run yet, a new run starts.
  */
 import { createId } from "./id.js";
+import {
+  compressWorkflowCheckpoints,
+  encodeWorkflowCheckpointDelta,
+  retainWorkflowCheckpoints
+} from "./workflow-checkpoint-delta.js";
 import { ownField } from "./own-fields.js";
-import { claimWaitingWorkflowRun, releaseWorkflowRunClaim, saveClaimedWorkflowRun } from "./workflow-run-claim.js";
+import { DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS, claimWaitingWorkflowRun, releaseWorkflowRunClaim, renewWorkflowRunClaim, saveClaimedWorkflowRun } from "./workflow-run-claim.js";
 import { continueWorkflowRunRecord } from "./workflow-run-lineage.js";
 import {
   InMemoryWorkflowRunStore,
@@ -53,12 +58,29 @@ export interface WorkflowCheckpointerOptions {
    * @default "sync"
    */
   readonly durability?: WorkflowCheckpointDurability;
+  /**
+   * Claim lease duration in milliseconds for resuming waiting runs on a thread.
+   * A live resumer renews its lease periodically; a crashed resumer's claim expires after this window.
+   *
+   * @default 300000
+   */
+  readonly claimLeaseMs?: number;
+  /**
+   * Maximum number of checkpoints retained per run record (default: 10).
+   * Older checkpoints are pruned automatically while keeping the latest resumable checkpoint.
+   * Pass `Infinity` to keep every checkpoint of a run.
+   *
+   * @default 10
+   */
+  readonly maxCheckpoints?: number;
 }
 
 /** A checkpointer from {@link createWorkflowCheckpointer}: pass it as `checkpointer` to `app.runWorkflow`. */
 export interface WorkflowCheckpointer {
   readonly store: WorkflowRunStore;
   readonly durability: WorkflowCheckpointDurability;
+  readonly claimLeaseMs?: number;
+  readonly maxCheckpoints?: number;
 }
 
 /** One checkpoint of a thread: a {@link WorkflowStateSnapshot} with the run it belongs to. */
@@ -112,6 +134,9 @@ export interface WorkflowThreadRun {
 /** Metadata key of the marker a record carries while its run is between rounds; the value is the writer's token. */
 export const WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY = "workflowCheckpointRunning";
 
+/** Default maximum number of checkpoints retained per run by a workflow checkpointer. */
+export const DEFAULT_WORKFLOW_CHECKPOINTER_MAX_CHECKPOINTS = 10;
+
 const SOURCE = "workflow-checkpointer";
 const DURABILITY: readonly WorkflowCheckpointDurability[] = ["sync", "async", "exit"];
 
@@ -137,7 +162,27 @@ export function createWorkflowCheckpointer(options: WorkflowCheckpointerOptions)
   }
   const durability = ownField(options, "durability") ?? "sync";
   if (!DURABILITY.includes(durability)) throw new TypeError("checkpointer durability must be sync, async or exit.");
-  const checkpointer: WorkflowCheckpointer = Object.freeze({ store, durability });
+  const rawClaimLeaseMs = ownField(options, "claimLeaseMs");
+  const claimLeaseMs = typeof rawClaimLeaseMs === "number" && Number.isFinite(rawClaimLeaseMs) && rawClaimLeaseMs > 0
+    ? Math.floor(rawClaimLeaseMs)
+    : undefined;
+  const rawMaxCheckpoints = ownField(options, "maxCheckpoints");
+  let maxCheckpoints: number | undefined;
+  if (rawMaxCheckpoints !== undefined) {
+    if (rawMaxCheckpoints === Infinity) {
+      maxCheckpoints = Infinity;
+    } else if (typeof rawMaxCheckpoints === "number" && Number.isSafeInteger(rawMaxCheckpoints) && rawMaxCheckpoints >= 1) {
+      maxCheckpoints = rawMaxCheckpoints;
+    } else {
+      throw new RangeError("checkpointer maxCheckpoints must be a positive safe integer or Infinity.");
+    }
+  }
+  const checkpointer: WorkflowCheckpointer = Object.freeze({
+    store,
+    durability,
+    ...(claimLeaseMs !== undefined ? { claimLeaseMs } : {}),
+    ...(maxCheckpoints !== undefined ? { maxCheckpoints } : {})
+  });
   books.set(checkpointer, { live: new Set(), liveThreads: new Map(), threads: new Map() });
   return checkpointer;
 }
@@ -265,8 +310,12 @@ async function runWorkflowOnThreadUnmarked(
   const { run, createdAt } = await execute(context, input, undefined, (built) => seed === undefined
     ? built.run(workflow, input)
     : built.resume(workflow, input, seedResume(workflow, input, seed)));
+  const maxCp = checkpointer.maxCheckpoints ?? DEFAULT_WORKFLOW_CHECKPOINTER_MAX_CHECKPOINTS;
+  const retainedRun = run.checkpoints.length > maxCp
+    ? { ...run, checkpoints: retainWorkflowCheckpoints(run.checkpoints, maxCp) }
+    : run;
   const saved = await checkpointer.store.save({
-    workflow, input, run, ...(threadId !== undefined ? { metadata: { threadId } } : {}), ...(createdAt !== undefined ? { createdAt } : {})
+    workflow, input, run: retainedRun, ...(threadId !== undefined ? { metadata: { threadId } } : {}), ...(createdAt !== undefined ? { createdAt } : {})
   });
   rememberThreadRun(book, threadId, saved.id);
   return run;
@@ -319,23 +368,55 @@ async function execute(
     }
     await context.onEvent?.(event);
   };
+  const effectiveMaxCheckpoints = checkpointer.maxCheckpoints ?? DEFAULT_WORKFLOW_CHECKPOINTER_MAX_CHECKPOINTS;
+  let lastCheckpoint: AgentWorkflowCheckpoint | undefined = durable?.checkpoints.at(-1);
+  let appendedFirst = durable !== undefined;
   const onCheckpoint = async (checkpoint: AgentWorkflowCheckpoint, at: Readonly<Pick<AgentWorkflowStreamEvent, "workflowId" | "workflowRunId" | "traceId">>) => {
     if (rootRunId === undefined || at.workflowRunId !== rootRunId) return;
-    seen.push(checkpoint);
     const running = checkpoint.phase === "after_superstep";
-    const steps = ownField(checkpoint.state, "steps");
     const shared = ownField(checkpoint.state, "state");
+    const status = checkpoint.phase === "finished" ? "succeeded" : checkpoint.phase === "waiting" ? "waiting" : "failed";
+    const metadata: JsonObject = { ...withoutRunning(durable?.metadata), ...(threadId !== undefined ? { threadId } : {}),
+      ...(running ? { [WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY]: token } : {}) };
+    const appendFn = ownField(checkpointer.store, "appendCheckpoint");
+    if (typeof appendFn === "function") {
+      const deltaCp = encodeWorkflowCheckpointDelta(lastCheckpoint, checkpoint);
+      lastCheckpoint = checkpoint;
+      const saved = await (appendFn as NonNullable<WorkflowRunStore["appendCheckpoint"]>).call(checkpointer.store, {
+        workflow,
+        input,
+        runId: recordId!,
+        workflowId: at.workflowId,
+        traceId: at.traceId,
+        status,
+        startedAt: startedAt ?? checkpoint.createdAt,
+        endedAt: checkpoint.createdAt,
+        supersteps: Math.max(0, checkpoint.superstep + 1),
+        ...(isJsonObject(shared) ? { state: shared } : {}),
+        metadata,
+        ...(createdAt !== undefined ? { createdAt } : {}),
+        checkpoint: deltaCp,
+        maxCheckpoints: effectiveMaxCheckpoints,
+        isFirst: !appendedFirst
+      });
+      appendedFirst = true;
+      createdAt ??= saved.createdAt;
+      rememberThreadRun(book, threadId, saved.id);
+      return;
+    }
+    seen.push(checkpoint);
+    lastCheckpoint = checkpoint;
+    const steps = ownField(checkpoint.state, "steps");
+    const kept = retainWorkflowCheckpoints([...(durable?.checkpoints ?? []), ...seen], effectiveMaxCheckpoints);
     const run: AgentWorkflowRunOutput = {
       id: recordId!, workflowId: at.workflowId, traceId: at.traceId,
-      status: checkpoint.phase === "finished" ? "succeeded" : checkpoint.phase === "waiting" ? "waiting" : "failed",
+      status,
       startedAt: startedAt ?? checkpoint.createdAt, endedAt: checkpoint.createdAt,
       supersteps: Math.max(0, checkpoint.superstep + 1), output: null,
       steps: (Array.isArray(steps) ? steps : []) as unknown as AgentWorkflowStepResult[],
-      checkpoints: [...(durable?.checkpoints ?? []), ...seen],
+      checkpoints: compressWorkflowCheckpoints(kept),
       ...(isJsonObject(shared) ? { state: shared } : {})
     };
-    const metadata: JsonObject = { ...withoutRunning(durable?.metadata), ...(threadId !== undefined ? { threadId } : {}),
-      ...(running ? { [WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY]: token } : {}) };
     const saved = await checkpointer.store.save({ workflow, input, run, metadata, ...(createdAt !== undefined ? { createdAt } : {}) });
     createdAt ??= saved.createdAt;
     rememberThreadRun(book, threadId, saved.id);
@@ -352,7 +433,17 @@ async function execute(
 async function resumeWaitingRun(context: RunContext, head: WorkflowRunRecord, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {
   const { checkpointer } = context;
   const latest = head.run.checkpoints.at(-1)?.id;
-  const claim = await claimWaitingWorkflowRun(checkpointer.store, head.id, { source: SOURCE, ...(latest !== undefined ? { expectedCheckpointId: latest } : {}) });
+  const leaseMs = checkpointer.claimLeaseMs ?? DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS;
+  const claim = await claimWaitingWorkflowRun(checkpointer.store, head.id, {
+    source: SOURCE,
+    leaseMs,
+    ...(latest !== undefined ? { expectedCheckpointId: latest } : {})
+  });
+  const renewEveryMs = Math.max(50, Math.floor(leaseMs / 3));
+  const heartbeat = setInterval(() => {
+    void renewWorkflowRunClaim(checkpointer.store, head.id, claim.claimId, { leaseMs }).catch(() => false);
+  }, renewEveryMs);
+  heartbeat.unref?.();
   try {
     const record = claim.record;
     const checkpoint = workflowRunCheckpoint(record, "latest");
@@ -369,6 +460,8 @@ async function resumeWaitingRun(context: RunContext, head: WorkflowRunRecord, in
   } catch (error) {
     await releaseWorkflowRunClaim(checkpointer.store, head.id, claim.claimId).catch(() => false);
     throw error;
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 

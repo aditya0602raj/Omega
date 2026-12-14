@@ -28,9 +28,15 @@ export const fixture: ReplayFixture = {
 };
 
 export async function main() {
-  const { result, requests } = await withReplay(fixture, task);
-  console.log(`requests sent: ${requests.length}`);
-  return { result, requests };
+  const origRandom = Math.random;
+  Math.random = () => 1;
+  try {
+    const { result, requests } = await withReplay(fixture, task);
+    console.log(`requests sent: ${requests.length}`);
+    return { result, requests };
+  } finally {
+    Math.random = origRandom;
+  }
 }
 
 if (process.argv[1] === import.meta.filename) await main();

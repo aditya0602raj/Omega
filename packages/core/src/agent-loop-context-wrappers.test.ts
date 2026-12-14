@@ -121,7 +121,7 @@ describe("agent loop: wrappers and middleware", () => {
     const delays: number[] = [];
     const transient = Object.assign(new Error("overloaded"), { status: 503 });
     const inner = scriptedModel({ turns: [transient, transient, "ok"] });
-    const retrying = createRetryingModelProvider(inner, { maxRetries: 3, baseDelayMs: 10, maxDelayMs: 1000, sleep: async (ms) => { delays.push(ms); }, isAdditionalReplaySafe: () => true });
+    const retrying = createRetryingModelProvider(inner, { maxRetries: 3, baseDelayMs: 10, maxDelayMs: 1000, jitter: "none", sleep: async (ms) => { delays.push(ms); }, isAdditionalReplaySafe: () => true });
     expect((await retrying.generate(req())).content).toBe("ok");
     expect(inner.calls).toBe(3);
     expect(delays).toEqual([10, 20]);

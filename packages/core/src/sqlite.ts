@@ -201,6 +201,8 @@ import {
   type WorkflowRunListQuery,
   workflowRunRecord,
   type WorkflowRunCreate,
+  type WorkflowRunExpiryCandidate,
+  type WorkflowRunMetadataIndexKey,
   type WorkflowRunRecord,
   type WorkflowRunStore
 } from "./workflow-runs.js";
@@ -1799,6 +1801,42 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
       ? this.db.prepare("SELECT payload_json FROM omega_workflow_runs ORDER BY created_at ASC, rowid ASC").all()
       : this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
     return rows.map(workflowRunRecordFromRow);
+  }
+
+  async findByMetadata(
+    key: WorkflowRunMetadataIndexKey,
+    value: string,
+    options?: { readonly limit?: number }
+  ): Promise<WorkflowRunRecord[]> {
+    if (key !== "resumedFromCheckpointId" && key !== "adapterInvocationId" && key !== "conversationId") {
+      throw new RangeError(`Unsupported metadata index key: ${String(key)}`);
+    }
+    const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : 100;
+    const rows = this.db.prepare(
+      `SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.${key}') = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
+    ).all(value, limit);
+    return rows.map(workflowRunRecordFromRow);
+  }
+
+  async listWaitingExpiryCandidates(options?: {
+    readonly limit?: number;
+    readonly offset?: number;
+  }): Promise<readonly WorkflowRunExpiryCandidate[]> {
+    const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : 200;
+    const offset = options?.offset !== undefined && Number.isSafeInteger(options.offset) && options.offset >= 0
+      ? options.offset
+      : 0;
+    const rows = this.db.prepare(
+      "SELECT id FROM omega_workflow_runs WHERE status = 'waiting' ORDER BY created_at ASC, rowid ASC LIMIT ? OFFSET ?"
+    ).all(limit, offset) as Array<{ id?: unknown }>;
+    return rows
+      .map((row) => row.id)
+      .filter((id): id is string => typeof id === "string")
+      .map((id) => ({ id }));
   }
 
   async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {

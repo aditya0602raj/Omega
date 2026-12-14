@@ -34,6 +34,8 @@ export interface BackendSlashOptions {
    * user was told it may yet finish, and must see whether it did.
    */
   readonly onLateResult?: (output: string) => void;
+  /** Optional abort signal so Ctrl-C / Esc / stop cancels waiting on an offline bridged command. */
+  readonly signal?: AbortSignal;
 }
 
 /** A bridged command that has not answered by now gets an honest time-out instead of silence. */
@@ -51,7 +53,7 @@ export const BACKEND_SLASH_SLOW_AFTER_MS = 1_500;
 /** Commands that mutate live session state or spawn subprocesses and must never run in a throwaway offline bridge. */
 const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
   "/model", "/models", "/mode", "/browser", "/add", "/approve", "/add-dir",
-  "/goal", "/agent", "/agents", "/run", "/test", "/lint", "/effort",
+  "/goal", "/agent", "/agents", "/run", "/test", "/lint", "/git", "/effort",
   "/think", "/fast", "/plan", "/delegate", "/compact", "/rewind",
   "/undo", "/redo", "/fork", "/verify", "/review", "/commit", "/branch",
   "/permissions", "/pin", "/unpin", "/schedule", "/bg", "/cancel-task", "/merge-task"
@@ -59,9 +61,6 @@ const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
 
 export function offlineSlashRefusal(command: string): string | undefined {
   const token = command.trim().split(/\s+/, 1)[0]?.toLowerCase();
-  if (token === "/retry-start" || token === "/restart-chat") {
-    return `${token} can't re-run a start that failed in this process — fix the cause below, then leave with /exit and run omega chat again (saved chats are kept).`;
-  }
   if (token !== undefined && OFFLINE_MUTATING_OR_EXEC_SLASHES.has(token)) {
     return `${token} requires an active session, and this session never started — no changes were applied. Fix the backend below, then restart omega chat (or run /login first).`;
   }
@@ -129,6 +128,17 @@ export async function dispatchBackendSlashCommand(
     timer = setTimeout(() => resolve("timeout"), timeoutMs);
     timer.unref?.();
   });
+  let onAbort: (() => void) | undefined;
+  const aborted = options.signal !== undefined
+    ? new Promise<"aborted">((resolve) => {
+        if (options.signal!.aborted) {
+          resolve("aborted");
+          return;
+        }
+        onAbort = () => resolve("aborted");
+        options.signal!.addEventListener("abort", onAbort, { once: true });
+      })
+    : undefined;
   // X-6 (a) — never render a bare "(no output)": it looked identical whether the command ran quietly
   // or was never a command at all.
   const rendered = (): string => {
@@ -138,7 +148,12 @@ export async function dispatchBackendSlashCommand(
   try {
     // `echo` backend: slash commands are command-only, so no real model is needed and it stays offline.
     const running = run(["--backend", "echo"], io);
-    const outcome = await Promise.race([running, timedOut]);
+    const outcome = await Promise.race(aborted !== undefined ? [running, timedOut, aborted] : [running, timedOut]);
+    if (outcome === "aborted") {
+      running.catch(() => {});
+      const token = command.trim().split(/\s+/, 1)[0] ?? "the command";
+      return `${safeTuiText(token)} cancelled.`;
+    }
     if (outcome === "timeout") {
       const onLate = options.onLateResult;
       if (onLate !== undefined) {
@@ -158,6 +173,9 @@ export async function dispatchBackendSlashCommand(
   } finally {
     if (timer !== undefined) clearTimeout(timer);
     if (slowTimer !== undefined) clearTimeout(slowTimer);
+    if (onAbort !== undefined && options.signal !== undefined) {
+      options.signal.removeEventListener("abort", onAbort);
+    }
   }
   return rendered();
 }

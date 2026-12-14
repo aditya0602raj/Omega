@@ -125,10 +125,10 @@ export interface ModelRetryOptions {
    */
   readonly maxDelayMs?: number;
   /**
-   * "full" multiplies the capped exponential delay by a fresh random sample before applying the
-   * vendor's Retry-After floor. "none" preserves deterministic backoff.
+   * "full" multiplies the capped exponential delay by a fresh random sample and lengthens a vendor
+   * Retry-After wait by up to half. "none" preserves deterministic backoff and waits exactly what Retry-After asks.
    *
-   * @default "none"
+   * @default "full"
    */
   readonly jitter?: "none" | "full";
   /** Random source for "full" jitter only; must return a finite value in [0, 1). Default: Math.random. */
@@ -361,7 +361,7 @@ export function modelRetryDelayMs(attempt: number, baseDelayMs: number, maxDelay
  */
 export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {
   const budget = Object.hasOwn(options, "totalRetryBudgetMs") ? ownField(options, "totalRetryBudgetMs") : undefined;
-  const jitter = options.jitter === undefined ? "none" : options.jitter;
+  const jitter = options.jitter === undefined ? "full" : options.jitter;
   if (jitter !== "none" && jitter !== "full") throw new TypeError('Model retry jitter must be "none" or "full".');
   const random = options.random ?? Math.random;
   // Wrapping a retrying provider replaces its policy instead of stacking a second one (3 x 3 attempts). A layer over
@@ -416,7 +416,15 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     const exponentialCap = modelRetryDelayMs(attempt, baseDelayMs, maxDelayMs);
     // A stream-cut resend waits with jitter whatever `jitter` is, and at least half the backoff for its attempt: no resend loop.
     const scheduled = connection !== undefined ? connectionWaitMs(connection, maxDelayMs, remaining, random) : cut !== undefined ? exponentialCap / 2 + random() * (exponentialCap / 2) : jitter === "full" ? random() * exponentialCap : exponentialCap;
-    const delay = Math.max(scheduled, askedMs(error) ?? 0);
+    const asked = askedMs(error);
+    let askedWithJitter = asked ?? 0;
+    if (asked !== undefined && asked > 0 && jitter !== "none") {
+      const maxBonus = remaining !== undefined && asked <= remaining
+        ? Math.min(asked * 0.5, Math.max(0, remaining - asked))
+        : asked * 0.5;
+      askedWithJitter = Math.min(maxRetryAfterMs, asked + random() * maxBonus);
+    }
+    const delay = Math.max(scheduled, askedWithJitter);
     const delayMs = remaining === undefined ? delay : Math.max(1, Math.ceil(delay));
     if (remaining !== undefined && (!Number.isFinite(delayMs) || delayMs > remaining)) throw markModelTransportFinal(error, attempt > 0);
     onRetry?.({ attempt: attempt + 1, delayMs, error, request, ...cut, ...connectionInfo(connection) });

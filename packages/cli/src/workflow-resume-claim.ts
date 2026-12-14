@@ -362,9 +362,12 @@ function childApprovalStep(parent: unknown, parentStep: unknown, path: readonly 
 
 export const CLI_APPROVAL_CLAIM_SOURCE = "omega-cli-approval";
 export const CLI_RESUME_CLAIM_SOURCE = "omega-cli-resume";
+export const WORKFLOW_CHECKPOINTER_CLAIM_SOURCE = "workflow-checkpointer";
 
 function isCliClaimSource(source: JsonValue | undefined): boolean {
-  return source === CLI_APPROVAL_CLAIM_SOURCE || source === CLI_RESUME_CLAIM_SOURCE;
+  return source === CLI_APPROVAL_CLAIM_SOURCE
+    || source === CLI_RESUME_CLAIM_SOURCE
+    || source === WORKFLOW_CHECKPOINTER_CLAIM_SOURCE;
 }
 
 function workflowRunClaimRecovery(source: JsonValue | undefined): string {

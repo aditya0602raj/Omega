@@ -85,6 +85,9 @@ export async function runScenario(name, { turns = SCENARIOS[name], baseDelayMs }
 }
 
 if (isMain(import.meta.url)) {
+  const origRandom = Math.random;
+  Math.random = () => 1;
+  try {
   for (const name of Object.keys(SCENARIOS)) {
     const { answer, route, retries, primaryRequests } = await runScenario(name);
     console.log(`[${name}] ${answer}`);
@@ -92,5 +95,8 @@ if (isMain(import.meta.url)) {
     console.log(`  primary HTTP requests: ${primaryRequests}, retries: ${retries.length}${waits ? ` (waited ${waits})` : ""}`);
     console.log(`  answered by: ${route.providerId} (route ${route.attempt} of ${route.rankedProviderIds.length})`);
     for (const failure of route.fallbackFailures ?? []) console.log(`  failed over from: ${failure}`);
+  }
+  } finally {
+    Math.random = origRandom;
   }
 }

@@ -322,3 +322,88 @@ describe("runElasticSociety — maxConcurrent is capped by maxMembers", () => {
     expect(scale?.[1]).toMatchObject({ maxConcurrent: 3, waves: 4 });
   });
 });
+
+
+describe("runElasticSociety — hung members, signal propagation, and failure-ratio circuit breaker", () => {
+  it("returns promptly at deadlineMs when one member hangs and aborts ctx.signal", async () => {
+    const seenSignals: AbortSignal[] = [];
+    const started = Date.now();
+    const r = await runElasticSociety({
+      decomposeParallel: async () => [0, 1, 2, 3].map((i) => ({ id: `u${i}`, subtask: `unit ${i}` })),
+      solveMember: async (u, ctx) => {
+        if (ctx.signal) seenSignals.push(ctx.signal);
+        if (u.id === "u2") return new Promise<string>(() => {});
+        return `ok ${u.id}`;
+      },
+      collaborate: async () => {},
+      verify: async () => ({ passed: true }),
+      maxMembers: 4,
+      deadlineMs: started + 150,
+    });
+    const elapsedMs = Date.now() - started;
+    expect(elapsedMs).toBeLessThan(1000);
+    expect(r.accepted).toBe(false);
+    expect(r.rounds).toBe(1);
+    expect(r.lastVerdict?.inconclusive).toBe(true);
+    expect(r.lastVerdict?.reason).toContain("deadline");
+    expect(seenSignals.length).toBe(4);
+    expect(seenSignals.every((s) => s.aborted)).toBe(true);
+  });
+
+  it("returns promptly when outer signal aborts while a member hangs", async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 100);
+    const seenSignals: AbortSignal[] = [];
+    const r = await runElasticSociety({
+      decomposeParallel: async () => [0, 1].map((i) => ({ id: `u${i}`, subtask: `unit ${i}` })),
+      solveMember: async (u, ctx) => {
+        if (ctx.signal) seenSignals.push(ctx.signal);
+        if (u.id === "u1") return new Promise<string>(() => {});
+        return `ok ${u.id}`;
+      },
+      collaborate: async () => {},
+      verify: async () => ({ passed: true }),
+      maxMembers: 2,
+      signal: controller.signal,
+    });
+    const elapsedMs = Date.now() - started;
+    expect(elapsedMs).toBeLessThan(1000);
+    expect(r.accepted).toBe(false);
+    expect(r.lastVerdict?.inconclusive).toBe(true);
+    expect(r.lastVerdict?.reason).toBe("elastic society aborted by the caller");
+    expect(seenSignals.every((s) => s.aborted)).toBe(true);
+  });
+
+  it("trips the circuit breaker by default when 90% of members fail each round", async () => {
+    let calls = 0;
+    const r = await runElasticSociety({
+      decomposeParallel: async () => Array.from({ length: 10 }, (_, i) => ({ id: `u${i}`, subtask: `u${i}` })),
+      solveMember: async (u) => {
+        calls += 1;
+        if (u.id !== "u0") throw new Error("429");
+        return "ok";
+      },
+      collaborate: async () => {},
+      verify: async () => ({ passed: false, reason: "not yet" }),
+      maxMembers: 10,
+    });
+    expect(r.accepted).toBe(false);
+    expect(r.rounds).toBe(3);
+    expect(calls).toBe(30);
+    expect(r.lastVerdict?.inconclusive).toBe(true);
+    expect(r.lastVerdict?.reason).toContain("failure ratio");
+  });
+
+  it("validates circuitBreakerFailureRatio bounds", async () => {
+    await expect(
+      runElasticSociety({
+        decomposeParallel: async () => [{ id: "u0", subtask: "s" }],
+        solveMember: async () => "ok",
+        collaborate: async () => {},
+        verify: async () => ({ passed: true }),
+        circuitBreakerFailureRatio: 0,
+      }),
+    ).rejects.toThrow(RangeError);
+  });
+});

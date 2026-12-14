@@ -20,6 +20,7 @@ import {
   resumeFromDisk,
   writerSpec
 } from "./index.mjs";
+import { envShowingWarnings, unexplainedWarnings } from "../_shared/warnings.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -153,10 +154,10 @@ test("if the saver throws, the run fails at that checkpoint instead of carrying 
 });
 
 test("node examples/cookbook/39-crash-safe-workflow/index.mjs prints the crash and the resume", () => {
-  const env = { ...process.env };
-  delete env.OMEGA_LIVE_VERTEX;
+  const env = envShowingWarnings(); // what a reader sees: run-all.mjs sets NODE_NO_WARNINGS
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 60_000 });
   assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(unexplainedWarnings(run.stderr, new URL("./README.md", import.meta.url)), [], "README.md names every warning the run prints on stderr");
   assert.match(run.stdout, /^crash: workflow child killed by SIGKILL during book_courier$/m);
   assert.match(run.stdout, /^saved checkpoint: after_superstep at superstep 2, completed \[input, check_stock, charge_card\], next \[book_courier\]$/m);
   assert.match(run.stdout, /^resumed: succeeded; ran after the resume: book_courier, confirm, final$/m);

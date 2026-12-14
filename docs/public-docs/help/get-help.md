@@ -44,7 +44,7 @@ Questions and ideas go to the Discussions tab of the `future-agi/omega` reposito
 
 <details><summary>Source</summary>
 
-The issue forms and their links: `.github/ISSUE_TEMPLATE/config.yml:1-11` and `.github/ISSUE_TEMPLATE/bug_report.yml:1-60`.
+The issue forms and their links: `.github/ISSUE_TEMPLATE/config.yml:1-14` and `.github/ISSUE_TEMPLATE/bug_report.yml:1-60`.
 
 </details>
 

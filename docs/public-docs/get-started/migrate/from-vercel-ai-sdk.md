@@ -944,7 +944,7 @@ The tests check two retried 503s, then success, and no retry for a 400. Their no
 
 <details><summary>Source</summary>
 
-The wrapper sends a call again only when its error is transient and either replay-safe or accepted by `isAdditionalReplaySafe` (`packages/core/src/model-retry.ts:362-389`, `packages/core/src/model-retry.ts:444-461`). The wait starts at `baseDelayMs`, 500 ms by default, and doubles up to `maxDelayMs` (`packages/core/src/model-retry.ts:100-112`, `packages/core/src/model-retry.ts:350-355`).
+The wrapper sends a call again only when its error is transient and either replay-safe or accepted by `isAdditionalReplaySafe` (`packages/core/src/model-retry.ts:362-389`, `packages/core/src/model-retry.ts:452-469`). The wait starts at `baseDelayMs`, 500 ms by default, and doubles up to `maxDelayMs` (`packages/core/src/model-retry.ts:100-112`, `packages/core/src/model-retry.ts:350-355`).
 
 </details>
 

@@ -14,7 +14,7 @@ describe("T0 R4 bounded transport replay", () => {
       () => Response.json({ error: { message: "fixture bad gateway" } }, { status: 502 })
     ]);
     const waits: number[] = [];
-    const provider = createRetryingModelProvider(raw, { maxRetries: 1, baseDelayMs: 50, maxDelayMs: 100,
+    const provider = createRetryingModelProvider(raw, { maxRetries: 1, baseDelayMs: 50, maxDelayMs: 100, jitter: "none",
       sleep: async (ms) => { waits.push(ms); }, isAdditionalReplaySafe: isRefusedModelRequest });
     const rows: Array<{ id: string; response?: unknown; error?: unknown }> = [];
     for (const id of ["task-200", "task-502"]) {
@@ -46,7 +46,7 @@ describe("T0 R4 bounded transport replay", () => {
     let calls = 0;
     const waits: number[] = [];
     const provider = createRetryingModelProvider(physical(async () => { if (++calls === 1) throw tls; return completed(); }), {
-      maxRetries: 1, baseDelayMs: 25, sleep: async (ms) => { waits.push(ms); }
+      maxRetries: 1, baseDelayMs: 25, jitter: "none", sleep: async (ms) => { waits.push(ms); }
     });
     await expect(provider.generate(REQUEST)).resolves.toMatchObject({ content: "done" });
     expect(calls).toBe(2);
@@ -61,7 +61,7 @@ describe("T0 R4 bounded transport replay", () => {
     const provider = createSpendBudgetedModelProvider(createRetryingModelProvider(physical(async () => {
       if (++calls === 1) throw error;
       return completed();
-    }), { maxRetries: 1, sleep: async (ms) => { clock += ms; }, isAdditionalReplaySafe: isRefusedModelRequest }), value);
+    }), { maxRetries: 1, jitter: "none", sleep: async (ms) => { clock += ms; }, isAdditionalReplaySafe: isRefusedModelRequest }), value);
     await provider.generate(REQUEST);
     expect(clock).toBe(2000);
     expect(calls).toBe(2);

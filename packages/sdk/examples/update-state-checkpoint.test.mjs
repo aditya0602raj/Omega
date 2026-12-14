@@ -9,7 +9,6 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -56,13 +55,9 @@ let url = "";
 let serve;
 let serveLog = "";
 
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
+// serve binds port 0 itself and prints the URL it listens on. A port picked here and closed before serve binds it can be
+// taken in between by another test file run in parallel (EADDRINUSE).
+const LISTEN_URL = /^ {2}URL {5}(http:\/\/127\.0\.0\.1:\d+) /m;
 
 /** The operations the server logged after `mark`, once its output has been read. */
 async function operationsSince(mark) {
@@ -81,20 +76,22 @@ before(async () => {
   writeFileSync(join(project, "entries/subgraph-answer.ts"), SUBGRAPH_ENTRY);
   writeFileSync(join(project, "omega.studio.json"), JSON.stringify(MANIFEST, null, 2));
   writeFileSync(join(project, "auth.mjs"), AUTH_MODULE);
-  const port = await freePort();
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, TMPDIR: tmpdir(), OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
     NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
     ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS })
   };
-  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", String(port),
+  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", "0",
     "--store", join(root, "runs.sqlite")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
   serve.stdout.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
   serve.stderr.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
-  url = `http://127.0.0.1:${port}`;
-  // One overall startup budget; each probe is bounded by what is left of it.
+  // One overall startup budget for the URL line and then /health; each probe is bounded by what is left of it.
   const deadline = Date.now() + 60_000;
   while (serve.exitCode === null && serve.signalCode === null && Date.now() < deadline) {
+    if (url === "") {
+      url = LISTEN_URL.exec(serveLog)?.[1] ?? "";
+      if (url === "") { await sleep(100); continue; }
+    }
     const left = Math.max(1, Math.min(2_000, deadline - Date.now()));
     if ((await fetch(`${url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))?.status === 200) return;
     await sleep(100);

@@ -247,7 +247,7 @@ describe.each(["stream", "generate"] as const)("gateway-status resend grant thro
     const waits: number[] = [];
     const wire = scripted({ status: 503, retryAfter: "2" }, "ok");
     const log: ModelRetryInfo[] = [];
-    const { error } = await call(retrying(customProvider(trackModelFetch(wire.fetch)), log, { sleep: async (ms: number) => { waits.push(ms); } }), mode);
+    const { error } = await call(retrying(customProvider(trackModelFetch(wire.fetch)), log, { jitter: "none", sleep: async (ms: number) => { waits.push(ms); } }), mode);
     expect(error).toBeUndefined();
     expect(log.map((info) => info.delayMs)).toEqual([2_000]);
     expect(waits).toEqual([2_000]);

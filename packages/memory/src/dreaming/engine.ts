@@ -983,8 +983,22 @@ export class DreamingEngine {
       const processedConflictPairs = new Set<string>();
       const newlySupersededIds = new Set<string>();
 
+      const MAX_P2_FINDINGS_PER_KEY = 1_000;
+      const MAX_P2_FINDINGS_PER_DREAM = 5_000;
+      let totalP2Findings = 0;
+      let lastYieldMs = performance.now();
+      const yieldEventLoop = async (): Promise<void> => {
+        if (performance.now() - lastYieldMs < 25) return;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        lastYieldMs = performance.now();
+      };
+
       for (const tenantKey of [...recordsByTenant.keys()].sort()) {
-        if (p2Capped) break;
+        if (p2Capped || budget.exhausted) {
+          p2Capped = true;
+          break;
+        }
+        await yieldEventLoop();
         const tenantRecords = recordsByTenant.get(tenantKey) ?? [];
         const existingSuperseded = supersededMemoryIds(tenantRecords);
         const activeRecords = tenantRecords.filter((r) => !existingSuperseded.has(r.id));
@@ -999,7 +1013,9 @@ export class DreamingEngine {
 
         // Detect opposing claims within this tenancy (structured fact key or opposing content predicate).
         const byClaimKey = new Map<string, Array<{ readonly record: MemoryRecord; readonly value: string }>>();
-        for (const record of activeRecords) {
+        for (let idx = 0; idx < activeRecords.length; idx += 1) {
+          if (idx > 0 && idx % 500 === 0) await yieldEventLoop();
+          const record = activeRecords[idx]!;
           const extracted = extractFactKey(record) ?? extractHeuristicClaim(record);
           if (extracted === undefined) continue;
           const bucket = byClaimKey.get(extracted.key) ?? [];
@@ -1008,8 +1024,15 @@ export class DreamingEngine {
         }
 
         const detectedPairMeta = new Map<string, { readonly subject: string; readonly reason: string; readonly explicitSupersession?: boolean; readonly winnerId?: string; readonly loserId?: string }>();
+        await yieldEventLoop();
         for (const plain of detectPlainLanguageContradictions(activeRecords)) {
-          const pairKey = [plain.older.id, plain.newer.id].sort().join(":");
+          if (totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
+            p2Capped = true;
+            break;
+          }
+          const pairKey = plain.older.id < plain.newer.id
+            ? `${plain.older.id}:${plain.newer.id}`
+            : `${plain.newer.id}:${plain.older.id}`;
           detectedPairMeta.set(pairKey, {
             subject: plain.subject,
             reason: plain.reason,
@@ -1024,19 +1047,35 @@ export class DreamingEngine {
               combinedSignals.set(plain.older.id, { ...cur, contradictsPeerId: plain.newer.id });
             }
           }
+          totalP2Findings += 1;
         }
         for (const [claimKey, entries] of byClaimKey) {
+          if (p2Capped || budget.exhausted) break;
           if (entries.length < 2) continue;
+          await yieldEventLoop();
           const sortedEntries = [...entries].sort(
             (a, b) => Date.parse(a.record.updatedAt) - Date.parse(b.record.updatedAt) || (a.record.id < b.record.id ? -1 : 1)
           );
-          for (let i = 0; i < sortedEntries.length; i += 1) {
-            for (let j = i + 1; j < sortedEntries.length; j += 1) {
-              const a = sortedEntries[i]!;
-              const b = sortedEntries[j]!;
-              if (a.value === b.value) continue;
-              const pairKey = [a.record.id, b.record.id].sort().join(":");
-              if (detectedPairMeta.has(pairKey)) continue;
+          // Linear O(K) pass per claim key: compare each record with the current chronological winner
+          // rather than comparing all K*(K-1)/2 pairs.
+          let currentWinner = sortedEntries[0]!;
+          let keyFindings = 0;
+          for (let i = 1; i < sortedEntries.length; i += 1) {
+            if (i % 500 === 0) await yieldEventLoop();
+            if (keyFindings >= MAX_P2_FINDINGS_PER_KEY || totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
+              p2Capped = true;
+              break;
+            }
+            const b = sortedEntries[i]!;
+            const a = currentWinner;
+            if (a.value === b.value) {
+              currentWinner = b;
+              continue;
+            }
+            const pairKey = a.record.id < b.record.id
+              ? `${a.record.id}:${b.record.id}`
+              : `${b.record.id}:${a.record.id}`;
+            if (!detectedPairMeta.has(pairKey)) {
               detectedPairMeta.set(pairKey, {
                 subject: claimKey,
                 reason: `Conflicting values for "${claimKey}": "${a.value.slice(0, 60)}" vs "${b.value.slice(0, 60)}"`
@@ -1049,14 +1088,21 @@ export class DreamingEngine {
                   combinedSignals.set(a.record.id, { ...cur, contradictsPeerId: b.record.id });
                 }
               }
+              keyFindings += 1;
+              totalP2Findings += 1;
             }
+            currentWinner = b;
           }
         }
 
+        await yieldEventLoop();
         // Call our REAL reconcileMemory organ for contradiction resolution & homeostasis re-weighting.
+        // Phase 2 only consumes contradictionResolutionProposals and reweightingProposals, so skip
+        // abstraction clustering here to avoid unnecessary quadratic similarity scans.
         const recon = reconcileMemory(activeRecords, {
           now: startedAt,
           signals: combinedSignals,
+          clusterer: { cluster: () => [] },
           idFactory: (prefix, idx) => idFactory(`${dreamId}_${prefix}`, idx)
         });
 
