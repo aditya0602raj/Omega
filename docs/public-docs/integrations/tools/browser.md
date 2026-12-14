@@ -70,7 +70,7 @@ The model chose both opens itself; the gate refused the second before the browse
 <!-- steps -->
 ### Install a browser
 
-Build the checkout, then install Playwright's Chromium once per machine:
+Build the checkout, then install Playwright's Chromium once per machine (Linux: add `--with-deps`):
 
 <!-- verified-by: examples/docs/_shared/setup-commands.test.mjs -->
 ```text title="CI verifies this command offline after installing Chromium"
@@ -78,6 +78,10 @@ pnpm --filter ./packages/browser-tools-provider exec playwright install chromium
 ```
 
 Without it, the provider launches an installed Chrome, Chromium or Edge; with neither, the first page call fails with `Executable doesn't exist`. `launchOptions.executablePath` or `launchOptions.channel` picks the browser.
+
+| Linux symptom | Fix |
+| --- | --- |
+| The first page call fails with `browserType.launch: Target page, context or browser has been closed`, and the browser log shows `error while loading shared libraries` (for example `libnspr4.so`). | Chromium is installed but its system libraries are not. Rerun the install with `--with-deps` after `install`, as CI does, or run `pnpm --filter ./packages/browser-tools-provider exec playwright install-deps chromium`. Both need `sudo`. |
 
 ### List the sites the agent may use
 

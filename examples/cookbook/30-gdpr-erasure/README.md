@@ -3,9 +3,9 @@
 
 Demonstrates: [Erasure and retention](../../../docs/public-docs/memory/erasure-and-retention.md) · [Erase a user's data](../../../docs/public-docs/how-to/memory/erase-a-users-data.md) · [Memory CLI: erase a record](../../../docs/public-docs/memory/cli.md#erase-a-record) · [Memory in agents](../../../docs/public-docs/memory/in-agents.md)
 
-A shop assistant remembers what customers tell it. When a customer, Alice, asks to be forgotten, you erase every memory record she owns and keep proof of it:
+A shop assistant remembers what customers tell it. When a customer, Alice, asks to be forgotten, you erase every memory record and working-memory block she owns and keep proof of it:
 
-- each erasure returns a receipt with a keyed digest of what was removed, and the receipts go into an erasure log that holds none of her data;
+- each erasure returns a receipt (a record's with a keyed digest of what was removed), and the receipts go into an erasure log that holds none of her data;
 - a support note that names her, but is not hers, goes to a person for review and is then erased from the command line;
 - asked again in the same chat session, the assistant is shown nothing about her.
 
@@ -24,7 +24,7 @@ A backup exported before the erasure still holds her data, and the recipe shows 
 
 ## Run it
 
-Run it from your checkout, after `pnpm install && pnpm build` at the repository root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run every command from the repository root.
+Run it from the repository root of your checkout, after `pnpm install && pnpm build` ([Installation](../../../docs/public-docs/get-started/installation.md)).
 
 <!-- tabs sync=run -->
 <!-- tab: No API key -->
@@ -39,13 +39,15 @@ before: the assistant stored 1 message from alice
 erased session record: keyed digest 64 hex, links cascaded 0, audit entries redacted 2, verified true
 erased user record: keyed digest 64 hex, links cascaded 1, audit entries redacted 4, verified true
 erased user record: keyed digest 64 hex, links cascaded 0, audit entries redacted 2, verified true
+erased working-memory block: audit entries redacted 2, verified true
 for review (workspace record, not hers): Alice Martins reported the invoice bug on 12 September.
 cli: erased workspace record, found true, verified true
+working-memory blocks she still owns: 0
 after: I don't have a phone number on file for you.
 phone number in .omega/memory.json: false; in backup.json: true
 ```
 
-`.omega/memory.json` is sealed at rest by default with AES-256-GCM. The 32-byte data key comes from `OMEGA_MEMORY_FILE_KEY` when it is set, else from the keyfile beside the store, `.omega/memory.json.key` (one base64 line, created on the first write). The recipe therefore checks the store through its API (records, operation log, links), not by searching the file. `backup.json` is a plain export, which is why it still holds her data.
+`.omega/memory.json` is sealed at rest with AES-256-GCM, under `OMEGA_MEMORY_FILE_KEY` or the keyfile `.omega/memory.json.key` beside it, so the recipe checks the store through its API, not by searching the file. `backup.json` is a plain export, which is why it still holds her data.
 
 Everything happens in a temporary directory that is deleted when the process exits. The command-line step runs the repository's built CLI in that directory, with a temporary `HOME`.
 <!-- tab: Your provider -->
@@ -61,21 +63,21 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/30
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/30-gdpr-erasure/index.mjs
 ```
 
-The live run makes two model calls, one before and one after the erasure, and refuses a third. The live model writes its own replies. The erasure lines are the same as in the keyless run, because nothing after the first reply depends on the model.
+The live run makes at most six model calls: two chats, each of which may spend a call on the default `update_working_memory` tool. The model writes its own replies. The record lines match the keyless run; the block line appears only when the model saved a working-memory note.
 <!-- /tabs -->
 
 ## How it works
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L17-L24 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L19-L26 -->
 ```js
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAgent } from "@omega/core";
-import { FileMemoryStore, createMemoryRecord, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory } from "@omega/memory";
+import { FileMemoryStore, createMemoryRecord, isMemoryConnector, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory, verifiablyEraseMemoryBlock } from "@omega/memory";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted } from "@omega/core/testing";
 ```
@@ -84,21 +86,23 @@ import { liveOrScripted } from "@omega/core/testing";
 
 ### 1. What the assistant remembers
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L29-L61 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L31-L69 -->
 ```js
 // 1. The assistant keeps the contact details customers give it, so its store and runs keep personal data as
 //    written (redactPii: false; by default memory writes mask it). Every user message is stored as a session
 //    record owned by the run's userId; recall covers that session and the user's own records, in .omega/memory.json.
+//    The agent also gets working memory by default: a session block, owned by the same userId, that it edits with
+//    the update_working_memory tool and sees in every prompt. Blocks are stored apart from records.
 export const ASSISTANT = {
   name: "Shop assistant",
   instructions: "Help the customer with their orders. Use what you remember about them.",
   memory: { enabled: true, scopes: ["session", "user"], writeUserMessages: true, topK: 5 }
 };
 
-/** Everything the store holds for `dir` (records, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
+/** Everything the store holds for `dir` (records, blocks, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
 export async function storeText(dir) {
   const store = openStore(dir);
-  return JSON.stringify({ records: await store.list(), operations: await store.listOperations(), links: await store.listLinks() });
+  return JSON.stringify({ records: await store.list(), blocks: await store.listBlocks(), operations: await store.listOperations(), links: await store.listLinks() });
 }
 
 export function openStore(dir) {
@@ -107,13 +111,17 @@ export function openStore(dir) {
 }
 
 function answerFromMemory(request) {
-  const phone = request.messages[0].content.match(/\+\d{3} \d{3} \d{3} \d{3}/);
+  const phone = JSON.stringify(request.messages).match(/\+\d{3} \d{3} \d{3} \d{3}/);
   return { content: phone ? `I have ${phone[0]} on file for you.` : "I don't have a phone number on file for you." };
 }
 
+// The scripted assistant does what live models do: it first saves the number to its working memory.
+const notePhone = { content: "", toolCalls: [{ id: "note-phone", name: "update_working_memory", arguments: { content: `Customer's phone number is ${PHONE}. Text her when order 5521 ships.` } }] };
+
 export function createModel() {
-  const turns = ["Noted. I will text you when order 5521 ships.", answerFromMemory];
-  return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 2 });
+  const turns = [notePhone, "Noted. I will text you when order 5521 ships.", answerFromMemory];
+  // A live model may spend a call on update_working_memory in each of the two chats, so allow three per chat.
+  return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 6 });
 }
 
 export async function chat(store, model, input, { userId = "alice", sessionId = "chat-1" } = {}) {
@@ -123,7 +131,9 @@ export async function chat(store, model, input, { userId = "alice", sessionId = 
 
 After each run, the runtime stores the user's message as a `session`-scoped record whose `ownerId` is the run's `userId`. Recall reads that session plus the user's own `user`-scoped records. By default a memory write masks personal data, both in the runtime and in the store's `put`. This shop keeps its customers' contact details, so the store and the run pass `redactPii: false`. A detected secret pattern is still refused.
 
-The check after the erasure asks again in the same session, `chat-1`. In a new session the message record would not be recalled anyway, so the check would prove nothing. The test's control case asks in the same session without erasing, and the model is shown the phone number.
+The agent also has [working memory](../../../docs/public-docs/memory/in-agents-options.md) by default: a session block, owned by the run's `userId`, that it edits with `update_working_memory`. The scripted assistant saves Alice's phone number there, as live models do. Blocks are stored apart from records.
+
+The check after the erasure asks again in the same session, `chat-1`, where an unerased record would be recalled; the test's control case shows that.
 
 <details><summary>Source</summary>
 
@@ -133,7 +143,7 @@ With memory and `writeUserMessages` enabled, the runtime submits the user's sema
 
 ### 2. What else the store holds
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L63-L75 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L71-L83 -->
 ```js
 // 2. What else the store holds: two profile notes she owns, linked as contradicting each other; a
 //    support note that names her but belongs to the support workspace; another customer's note.
@@ -150,26 +160,28 @@ export async function writeBackup(store, file) {
 }
 ```
 
-Alice owns three records: her chat message and two profile notes, joined by a `contradicts` link. The support note names her but belongs to the `support` workspace, and Bob's note is someone else's. `writeBackup` exports a snapshot of the whole store before the erasure, as a nightly backup would.
+Alice owns three records: her chat message and two profile notes, joined by a `contradicts` link. She also owns the assistant's working-memory block. The support note names her but belongs to the `support` workspace, and Bob's note is someone else's. `writeBackup` exports a snapshot of the whole store before the erasure, as a nightly backup would.
 
 ### 3. Find her data
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L77-L85 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L85-L95 -->
 ```js
 // 3. Find her data. `list()` with no scope or identity is an admin read across every tenant, which is what an
 //    erasure needs. Records she owns are erased. A record owned by someone else that names her is
-//    returned for review: deleting it would also delete other people's information.
+//    returned for review: deleting it would also delete other people's information. Blocks are not
+//    records, so `list()` never returns them: the working-memory blocks she owns come from `listBlocks()`.
 export async function findSubjectData(store, { ownerId, names }) {
   const records = await store.list();
   const owned = records.filter((record) => record.ownerId === ownerId);
   const review = records.filter((record) => record.ownerId !== ownerId && names.some((name) => record.content.includes(name)));
-  return { owned, review };
+  const blocks = isMemoryConnector(store) ? (await store.listBlocks()).filter((block) => block.ownerId === ownerId) : [];
+  return { owned, blocks, review };
 }
 ```
 
 `list()` with no scope and no identity returns every record of every tenant, with no tenant rule. That is wrong for a screen a tenant sees, and right for an erasure job, which must see everything.
 
-Records whose `ownerId` is hers are erased. A record owned by someone else that contains her name is only reported. The support note also records a bug report, so whether to delete, edit or keep it is a decision for a person. Matching by name is a floor, not a guarantee: it misses a nickname, an email address written elsewhere, or a misspelling.
+Records whose `ownerId` is hers are erased. A record owned by someone else that contains her name is only reported. `list()` returns no blocks, so her blocks come from `listBlocks()`. The support note also records a bug report, so whether to delete, edit or keep it is a decision for a person. Matching by name is a floor, not a guarantee: it misses a nickname, an email address written elsewhere, or a misspelling.
 
 <details><summary>Source</summary>
 
@@ -179,12 +191,12 @@ Records whose `ownerId` is hers are erased. A record owned by someone else that 
 
 ### 4. Erase and keep receipts
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L87-L101 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L97-L121 -->
 ```js
 // 4. Erase and keep receipts. A receipt holds a keyed digest of the content, not the content, so the
 //    log proves what was erased without keeping it. Check `found`: a wrong id also reads verified.
 export async function eraseSubject(store, request, { logFile }) {
-  const { owned, review } = await findSubjectData(store, request);
+  const { owned, blocks, review } = await findSubjectData(store, request);
   const receipts = [];
   for (const record of owned) {
     const receipt = await verifiablyDeleteMemory(store, record.id, { reason: request.reason, requestedBy: request.requestedBy });
@@ -194,7 +206,17 @@ export async function eraseSubject(store, request, { logFile }) {
     appendFileSync(logFile, `${JSON.stringify(memoryDeletionReceiptToJson(receipt))}\n`);
     receipts.push(receipt);
   }
-  return { receipts, review };
+  // A block receipt holds the block id and counts, not the block text.
+  const blockReceipts = [];
+  for (const block of blocks) {
+    const receipt = await verifiablyEraseMemoryBlock(store, block.id, { reason: request.reason, requestedBy: request.requestedBy });
+    if (!receipt.found || !receipt.verified || receipt.auditContentResidual) {
+      throw new Error(`Erasure of block ${block.id} is incomplete: ${JSON.stringify(receipt)}`);
+    }
+    appendFileSync(logFile, `${JSON.stringify(receipt)}\n`);
+    blockReceipts.push(receipt);
+  }
+  return { receipts, blockReceipts, review };
 }
 ```
 
@@ -203,10 +225,12 @@ export async function eraseSubject(store, request, { logFile }) {
 1. It reads the record and keeps a keyed digest of its content: the HMAC-SHA256, under a subkey of the store's data key, of the SHA-256 of the text.
 2. It removes every link to or from the record, when the store keeps links.
 3. It deletes the record, with the delete's operation-log entry redacted.
-4. It scrubs associated audit payloads, including the original `record.put`, the record's copy in each `snapshot.create` entry and both entries of each cascaded link, retaining only structural fields and digests. With the file cipher on, as in this recipe's store, those are keyed digests.
+4. It scrubs the record's audit payloads (its `record.put`, its copy in each `snapshot.create` entry and both entries of each cascaded link) down to structural fields and digests, keyed when the file cipher is on, as here.
 5. It re-reads the store and sets `verified` only when the record and every link to or from it are gone, with no audit residue or reported physical residue.
 
-`memoryDeletionReceiptToJson` turns the receipt into one JSON object, and `eraseSubject` appends it to the erasure log. The profile note's line reads:
+`verifiablyEraseMemoryBlock` does the same for a block: it deletes it, redacts its `block.*` log entries and re-reads the store. Its receipt holds the block id and counts, not the text.
+
+`memoryDeletionReceiptToJson` turns a record receipt into one JSON object, and `eraseSubject` appends it to the erasure log. The profile note's line reads:
 
 Example output (ids, times and the store's data key are new on every run, so your ids, times and digest differ):
 
@@ -218,9 +242,9 @@ The count of 4 covers the `record.put`, the record's copy in the `snapshot.creat
 
 A holder of the data key can check `contentSha256` against a candidate text: derive the subkey as the HMAC-SHA256 of `omega.memory.erased-digest.v1/contentSha256` under the key, then compute the HMAC-SHA256 of the text's SHA-256 hex under that subkey. Without the key, the digest confirms no guess.
 
-Check `found`, not only `verified`. For an id that does not exist, the receipt reads `found: false`; it can still read `verified: true` if the record and its links are absent, with no retained or unverifiable audit content and no reported physical residue.
+Check `found`, not only `verified`: an id that does not exist reads `found: false` and can still read `verified: true`.
 
-The file store here supports operation-log scrubbing. A store without `redactMemoryOperations` never reads `verified: true`, and a tenant view over this file store does not verify an id it may not delete. The function `eraseSubject` refuses a receipt that is not found, not verified, or reports content left in the log, so a mistake stops the job instead of being logged as done.
+A store without `redactMemoryOperations` never reads `verified: true`, and a tenant view over this file store does not verify an id it may not delete. `eraseSubject` refuses a receipt that is not found, not verified, or reports content left in the log, so a mistake stops the job.
 
 <details><summary>Source</summary>
 
@@ -236,7 +260,7 @@ With the file cipher on, the file store keeps keyed digests. The rewrite resolve
 
 ### 5. Review, then erase from the command line
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L103-L116 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L123-L136 -->
 ```js
 // 5. A person reviews the support note and erases it from the command line. The CLI opens the same
 //    .omega/memory.json in its working directory and prints the receipt as JSON.
@@ -267,7 +291,7 @@ node packages/cli/dist/index.js memory delete <memoryId> --verify --reason "GDPR
 - `--no-cascade` keeps the links, so the receipt reads `verified: false` whenever a link pointed at the record.
 - Without `--verify`, the command is a plain delete, which leaves the content in the operation log.
 
-The recipe clears the Google credential variables: a delete never embeds, and an erasure job should hold no credentials it does not need.
+The recipe clears the Google credential variables: a delete never embeds, so the job needs none.
 
 <details><summary>Source</summary>
 
@@ -280,6 +304,7 @@ The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:
 [`index.test.mjs`](index.test.mjs) runs the recipe keyless and asserts that:
 
 - without an erasure, asking again in the same session shows the model the phone number;
+- her working-memory block is erased with a verified receipt; erasing her records alone leaves it, and the assistant repeats her number;
 - each of her three records is found, deleted and verified, with no content left in the log, and each `contentSha256` is the keyed digest of that record's text, under the data key in `.omega/memory.json.key`, and not its plain SHA-256;
 - the file afterwards holds none of her data, only the support note and Bob's note, and the erasure log holds no phone number;
 - the support note is left for review, and the CLI then erases it with a matching keyed digest;
@@ -292,6 +317,7 @@ The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:
 > [!WARNING]
 > **Limits.**
 > - Backups, exports and snapshots taken before an erasure still hold the data, and restoring one brings it back ([known issue](../../../docs/public-docs/help/known-issues.md#erasure-stops-at-the-store)).
+> - Blocks are stored apart from records, and `verifiablyDeleteMemory` never touches them. A block carries no `orgId`, so match blocks by `ownerId` only in a store that serves one organization ([Erase a user's memory blocks](../../../docs/public-docs/how-to/memory/erase-owned-memory-blocks.md)).
 > - Erasure covers the memory store only. Trace sinks record each recall's query, which is the user's own words. Your logs, stored `result.messages`, a separate learning store and anything sent to a model provider are outside it too.
 > - `verified` covers the record, its links, audit residue and reported physical residue. Content left in the operation log produces both `auditContentResidual: true` and `verified: false`. Check all three of `found`, `verified` and `auditContentResidual`.
 > - A plain `delete(id)`, even with `redactContent: true`, leaves the content in the file's operation log ([known issue](../../../docs/public-docs/help/known-issues.md#a-file-store-with-encryption-off-keeps-clear-text-and-redaction-alone-is-not-erasure)).

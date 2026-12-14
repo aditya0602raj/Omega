@@ -64,7 +64,7 @@ The confirmation writer makes one model call, after the resume: the killed run n
 
 <details><summary>Source</summary>
 
-The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:34-44`.
+The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:39-49`.
 
 </details>
 

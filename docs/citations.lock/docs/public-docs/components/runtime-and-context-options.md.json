@@ -199,7 +199,7 @@
       "packages/core/src/runtime.ts:5631-5685": [{ "text": "tools.length > 0 &&", "sha": "de75fef81f4e" }],
       "packages/core/src/runtime.ts:5923-5924": [{ "text": "// A repeat or replacement is refused, with nothing admitted, recorded or sent, while an earlier send of", "sha": "1d75df072703" }],
       "packages/core/src/runtime.ts:6028-6036": [{ "text": "}));", "sha": "91219cc0bc59" }],
-      "packages/core/src/runtime.ts:6037-6079": [{ "text": "for (let index = 0; index < transcript.length; index += 1) {", "sha": "3c8155bd4e91" }],
+      "packages/core/src/runtime.ts:6037-6079": [{ "text": "for (let index = 0; index < transcript.length; index += 1) {", "sha": "57db6215ca57" }],
       "packages/core/src/runtime.ts:6161-6170": [{ "text": "}), () => ({", "sha": "c9d910272787" }],
       "packages/core/src/runtime.ts:6197-6223": [{ "text": "", "sha": "f7473142ee7b" }],
       "packages/core/src/runtime.ts:6227-6252": [{ "text": "? { metadata: { ...turnTruncationFields(response, turnProviderTruncation), ...providerTurnMetadata(response).metadata } }", "sha": "ae712f8d485a" }],

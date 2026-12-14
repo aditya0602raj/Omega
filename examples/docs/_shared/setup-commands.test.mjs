@@ -92,6 +92,21 @@ if (process.env[CHILD] !== "1") {
     }
   });
 
+  test("both browser pages give the Linux system-library step next to the Chromium install", () => {
+    // A fresh Ubuntu machine has Chromium's binary after `playwright install chromium` but not its
+    // shared libraries, and the launch error does not name them.
+    for (const file of ["docs/public-docs/integrations/tools/browser.md", "docs/public-docs/tutorials/browse-the-web.md"]) {
+      const lead = readFileSync(path.join(ROOT, file), "utf8").split(MARKER)[0].trimEnd();
+      const intro = lead.slice(lead.lastIndexOf("\n\n"));
+      assert.match(intro, /Linux[:,] add `--with-deps`/, `${file}: Linux --with-deps step before the install command`);
+    }
+    const page = readFileSync(path.join(ROOT, "docs/public-docs/integrations/tools/browser.md"), "utf8");
+    assert.ok(page.includes("Target page, context or browser has been closed"), "browser.md names the launch-error symptom");
+    assert.ok(page.includes("error while loading shared libraries"), "browser.md names the missing-library log line");
+    assert.ok(page.includes("pnpm --filter ./packages/browser-tools-provider exec playwright install-deps chromium"),
+      "browser.md gives the install-deps fix");
+  });
+
   test("both browser pages' exact Chromium install command succeeds with the provisioned cache offline", () => {
     const expected = [["pnpm", "--filter", "./packages/browser-tools-provider", "exec", "playwright", "install", "chromium"]];
     const first = commands("docs/public-docs/integrations/tools/browser.md");

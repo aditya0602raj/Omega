@@ -47,6 +47,8 @@ export interface ChatHealthSlashCommandInput {
   readonly preactionDeny: boolean;
   readonly getModel: () => string;
   readonly getProviderId: () => string;
+  /** the backend serving the next turn NOW (after a live `/model` switch); absent ⇒ the startup `--backend`. */
+  readonly getBackend?: () => string | undefined;
   readonly getTurn: () => number;
   readonly getHistoryMessages: () => number;
   readonly getCost: () => ChatUsageStatusInput["cost"];
@@ -184,7 +186,7 @@ export function createHealthSlashCommands<Ctx>(
         }
         const receipt = formatDoctorStatus({
           json: parsed.json,
-          backend: valueAfter(input.cfgArgs, "--backend") ?? "echo",
+          backend: input.getBackend?.() ?? valueAfter(input.cfgArgs, "--backend") ?? "echo",
           model: input.getModel(),
           providerId: input.getProviderId(),
           workspaceRoot: input.workspaceRoot,

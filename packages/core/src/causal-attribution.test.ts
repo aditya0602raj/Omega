@@ -775,6 +775,36 @@ describe("extractMemoryReadsFromTrace — the runtime's aggregate memory.recalle
     ]);
   });
 
+  it("prefers pre-fusion additiveScore over rank-only RRF score when fusion signals are present", () => {
+    const reads = extractMemoryReadsFromTrace([
+      recalled({
+        memoryIds: ["mem-rrf", "mem-plain"],
+        scopes: ["session"],
+        contextPack: {
+          entries: [
+            {
+              memoryId: "mem-rrf",
+              scope: "session",
+              score: 0.01639344,
+              retrieval: {
+                score: 0.01639344,
+                signals: {
+                  additiveScore: 1.25,
+                  fusion: { method: "rrf", legs: [{ leg: "lexical", rank: 1, rawScore: 1.25, contribution: 0.01639344 }] }
+                }
+              }
+            },
+            { memoryId: "mem-plain", scope: "session", score: 0.62 }
+          ]
+        }
+      })
+    ]);
+    expect(reads).toEqual([
+      { eventId: "evt-recall", memoryBlockId: "mem-rrf", scope: "session", retrievalScore: 1 },
+      { eventId: "evt-recall", memoryBlockId: "mem-plain", scope: "session", retrievalScore: 0.62 }
+    ]);
+  });
+
   it("falls back to memoryIds/blockIds when the single searched scope names every entry's scope", () => {
     const reads = extractMemoryReadsFromTrace([recalled({ memoryIds: ["mem-a"], blockIds: ["blk-1"], scopes: ["agent"] })]);
     expect(reads.map((read) => [read.memoryBlockId, read.scope, read.retrievalScore])).toEqual([

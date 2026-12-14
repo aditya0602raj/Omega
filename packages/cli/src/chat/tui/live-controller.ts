@@ -2009,7 +2009,7 @@ export async function persistAcceptedConversationMemory(options: {
   readonly trace: TraceSink;
   readonly agent: AgentSpec;
   readonly sessionId: string;
-  /** OME-1160: the chat's `--user`, stamped as `ownerId` like the runtime's automatic writes. */
+  /** the chat's `--user`, stamped as `ownerId` like the runtime's automatic writes. */
   readonly ownerId?: string;
   readonly userText: string;
   readonly assistantText?: string;
@@ -3951,7 +3951,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let runtimeCapabilityManifest: ChatRuntimeCapabilityManifest | undefined;
   // The tool surface the runtime sends (bound at startup), so every rebuilt agent prompt agrees with it.
   let liveToolSurface: ChatToolSurface | undefined;
-  // OME-1160: the chat's `--user`, resolved once at startup beside `workspaceId`; absent names no user.
+  // the chat's `--user`, resolved once at startup beside `workspaceId`; absent names no user.
   let userId: string | undefined;
   let liveRegisteredSlashCommandsFn: () => readonly string[] = () =>
     TUI_NATIVE_COMMANDS.map((command) => command.name);
@@ -4341,7 +4341,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    *
    * Captured at session bind (where the record is in scope) and painted once the session is ready.
    */
-  let resumedTranscript: readonly TuiMessage[] = []; let resumedTurnCount: TranscriptTurnCount = { live: 0, summarized: 0, summaries: 0, uncountedSummaries: 0 }; // its turns, for the notice (OME-1102)
+  let resumedTranscript: readonly TuiMessage[] = []; let resumedTurnCount: TranscriptTurnCount = { live: 0, summarized: 0, summaries: 0, uncountedSummaries: 0 }; // its turns, for the notice
   /** X-8b — the id the operator explicitly asked to resume, if any. Undefined for a normal fresh start. */
   const requestedSessionId = valueAfter(options.args, "--session");
   /**
@@ -4863,7 +4863,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // or `/trust` applies to the very next turn. Set once the runtime has assembled them; until then the startup
   // assembly below reads the decision itself.
   let reloadLiveProjectInstructions: (() => ReturnType<typeof collectProjectInstructions>) | undefined; let liveInstructionTrust: boolean | undefined;
-  let registerLiveProvider: ((provider: ModelProvider) => void) | undefined; let liveMemoryBlockSection = ""; let liveMemoryBlockSend: ChatMemoryBlockSendSetting | undefined; let refreshLiveMemoryBlockSection: (() => Promise<void>) | undefined; let refreshLiveLearnedSkills: (() => Promise<void>) | undefined; let liveLearnedSkillsReload: Promise<void> | undefined; /* a trust decision in the session reads the learned skills again before the next model turn */ /* OME-1160: the project memory-block section the composed prompt ends with ("" sends none) */ const liveInstructionTrustChanged = () => liveInstructionTrust !== undefined && liveInstructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
+  let registerLiveProvider: ((provider: ModelProvider) => void) | undefined; let liveMemoryBlockSection = ""; let liveMemoryBlockSend: ChatMemoryBlockSendSetting | undefined; let refreshLiveMemoryBlockSection: (() => Promise<void>) | undefined; let refreshLiveLearnedSkills: (() => Promise<void>) | undefined; let liveLearnedSkillsReload: Promise<void> | undefined; /* a trust decision in the session reads the learned skills again before the next model turn */ /* the project memory-block section the composed prompt ends with ("" sends none) */ const liveInstructionTrustChanged = () => liveInstructionTrust !== undefined && liveInstructionTrust !== directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env });
   let registerLiveAgent: ((nextAgent: OmegaAgent) => void) | undefined;
   let registerExactLiveAgent: ((nextAgent: OmegaAgent) => void) | undefined;
   let liveMemberBaseAgentSpec: AgentSpec | undefined;
@@ -5124,7 +5124,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let memoryStore: MemoryStore | undefined;
   // The last recalled fact-set signature — so the "💭 recalled …" chip fires only when what's applied CHANGES,
   // not every turn (a stable fact like your name would otherwise re-announce on every message).
-  let lastRecallSig = ""; let turnRecalledFactCount = 0; // OME-1160 chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
+  let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
@@ -6116,7 +6116,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const sessionSearchTools = [createSessionSearchTool({
           listRecords: async () => sessionStore === undefined ? [] : sessionStore.list(),
           getCurrentSessionId: () => currentSessionId(), getProjectId: () => activeProjectId,
-          // OME-1160: only this chat's user's sessions (the project filter is the live project, OME-1135).
+          // only this chat's user's sessions (the project filter is the live project, active route).
           ...(userId !== undefined ? { userId } : {}),
         })];
         toolRuntime.addSearchableTools(memoryStatusTools);
@@ -6662,7 +6662,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           omega.app.registerAgent(agent);
         };
         agent = buildComposedLiveAgent();
-        liveMemoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readLiveMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId: workspaceId, agentId: CHAT_AGENT_ID })); refreshLiveMemoryBlockSection = async (): Promise<void> => { const next = liveMemoryBlockSend?.enabled === true ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readLiveMemoryBlocks().catch(() => undefined)) ?? [], liveMemoryBlockSend.capTokens)) : ""; if (next === liveMemoryBlockSection) return; liveMemoryBlockSection = next; if (!agent || !liveMemberBaseAgentSpec) return; agent = adoptLiveAgent({ ...agent, spec: liveMemberBaseAgentSpec }); omega.app.registerAgent(agent); }; // OME-1160: read at each turn start, as line mode does, so a block made mid-session reaches the next turn
+        liveMemoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readLiveMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId: workspaceId, agentId: CHAT_AGENT_ID })); refreshLiveMemoryBlockSection = async (): Promise<void> => { const next = liveMemoryBlockSend?.enabled === true ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readLiveMemoryBlocks().catch(() => undefined)) ?? [], liveMemoryBlockSend.capTokens)) : ""; if (next === liveMemoryBlockSection) return; liveMemoryBlockSection = next; if (!agent || !liveMemberBaseAgentSpec) return; agent = adoptLiveAgent({ ...agent, spec: liveMemberBaseAgentSpec }); omega.app.registerAgent(agent); }; // read at each turn start, as line mode does, so a block made mid-session reaches the next turn
         // Directory trust changed in this session (the trust card, `/trust`, another process): read the learned skills again,
         // so a project skill the folder withheld reaches the index and `load_skill` before the next model turn.
         refreshLiveLearnedSkills = async (): Promise<void> => {
@@ -6983,7 +6983,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         loadTranscriptFn = async (id: string) => {
           const record = findChatSessionRecord(await session.sessionStore.list(), id, undefined, userId);
           if (record === undefined) { return []; }
-          // OME-1102 — the same repaint as a startup resume: a `/compact` summary is a labelled summary
+          // the same repaint as a startup resume: a `/compact` summary is a labelled summary
           // row (its stored text kept as is), not a user bubble; steering rows stay hidden.
           return resumedTranscriptMessages(restoreTranscript(record));
         };
@@ -7371,7 +7371,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
           },
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts,
-          getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // OME-74 — /scripts
+          getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
           getSocietyLanes: () => societyLaneTree.summary(),
           persistPinnedContexts: () => persistPinnedContexts(session.sessionStore, session.sessionRecord.id, pinnedContexts),
           healthRuntime,
@@ -7383,6 +7383,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           clearActiveTurnQueue: () => turnQueue.clear(),
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
+          // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
+          getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
           prepareProvider: prepareLiveProvider,
           getProvider: () => committedLiveProvider ?? startupProvider,
           setProvider: (next) => {
@@ -7397,7 +7399,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ? { ok: true, model: result.model, providerId: result.providerId }
               : { ok: false, reason: result.reason };
           },
-          getAgent: () => agent!, ...(liveMemoryBlockSend !== undefined ? { getMemoryBlockSend: () => liveMemoryBlockSend! } : {}), setAgent: (next) => { // OME-1160: /context reads the send the turns make
+          getAgent: () => agent!, ...(liveMemoryBlockSend !== undefined ? { getMemoryBlockSend: () => liveMemoryBlockSend! } : {}), setAgent: (next) => { // /context reads the send the turns make
             const adopted = adoptLiveAgent(next);
             omega.app.registerAgent(adopted);
           },
@@ -7948,7 +7950,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const id = result.id ?? result.name;
               const physicallySettled = outstandingForegroundToolCalls.get(id)?.physicallySettled === true;
               outstandingForegroundToolCalls.delete(id);
-              turnScriptRunId = orchestrationScriptRunIdOf(result.name, result.content) ?? turnScriptRunId; emitLifecycle("tool.result", result.name); const secretNotice = liveRuntimeTrace === undefined ? undefined : takeToolSecretNotice(result, runtimeContext?.call?.arguments, liveRuntimeTrace.events); if (secretNotice !== undefined) h.onMessage({ id: `tool-secret-${id}-${createIdentifierSuffix()}`, role: "system", text: secretNotice }); // OME-1160: the secret screen masked this result before the model read it; one line under its card, once
+              turnScriptRunId = orchestrationScriptRunIdOf(result.name, result.content) ?? turnScriptRunId; emitLifecycle("tool.result", result.name); const secretNotice = liveRuntimeTrace === undefined ? undefined : takeToolSecretNotice(result, runtimeContext?.call?.arguments, liveRuntimeTrace.events); if (secretNotice !== undefined) h.onMessage({ id: `tool-secret-${id}-${createIdentifierSuffix()}`, role: "system", text: secretNotice }); // the secret screen masked this result before the model read it; one line under its card, once
               // Phase N (failure-memory organ): a FAILED tool call → distill a durable "AVOID …" lesson so the
               // agent recalls "this tool failed before, try another" on a later similar action. The distiller
               // drops trivial/contentless outcomes itself.
@@ -8084,7 +8086,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 args: runtimeContext.call.arguments,
               });
               const evidenceSnapshotBeforeResult = evidenceLedger.snapshot();
-              noteScriptDeclined(evidenceLedger, result); // OME-74: a script deny only words the withheld-answer card.
+              noteScriptDeclined(evidenceLedger, result); // a script deny only words the withheld-answer card.
               // Only a SUCCESSFUL result turns the reconciled target into evidence (a failed open proves nothing about where it came from).
               evidenceLedger.noteToolResult({
                 id,
@@ -8284,8 +8286,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
         if (resumedTranscript.length > 0) {
           const shown = resumedTranscriptTail(resumedTranscript, RESUMED_TRANSCRIPT_PAINT_LIMIT);
-          const hidden = resumedTranscript.length - shown.length; const shownTurns = countResumedTurns(shown); // OME-1135 S5: the cut tail is named in turns too
-          const restoredTurnsText = formatTranscriptTurnCount(resumedTurnCount, "restored"); // OME-1102: turns, as `--no-tui` and `/history` count them
+          const hidden = resumedTranscript.length - shown.length; const shownTurns = countResumedTurns(shown); // active route S5: the cut tail is named in turns too
+          const restoredTurnsText = formatTranscriptTurnCount(resumedTurnCount, "restored"); // turns, as `--no-tui` and `/history` count them
           h.onMessage({
             id: `sys-resumed-${createIdentifierSuffix()}`,
             role: "system",
@@ -8671,7 +8673,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnAgentCount = 0;
       void (async () => {
         try {
-          if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // OME-1160: this turn sends the blocks as stored at its start
+          if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // this turn sends the blocks as stored at its start
           let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : text;
           let directContinuationHistory: Message[] | undefined;
           let directContinuationNoTools = false;
@@ -8766,7 +8768,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // pick a search type and never say why a result came back. Suffix only — omitted
                   // entirely when the store reported no law, so the line never over-claims.
                   const law = memoryResultStrategyName((hits as unknown[])[0]);
-                  const via = law === undefined ? "" : ` · ranked as ${memoryRankingShape(law)}`; // OME-1160: user terms, not the strategy name
+                  const via = law === undefined ? "" : ` · ranked as ${memoryRankingShape(law)}`; // user terms, not the strategy name
                   h.onMessage({ id: `mem-${turn}`, role: "system", text: `💭 recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
@@ -11253,7 +11255,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const memoryMaskedNotice = formatMemoryMaskedNotice(out?.memoriesMasked);
           if (memoryMaskedNotice !== undefined) {
             h.onMessage({ id: `memory-masked-${turn}-${createIdentifierSuffix()}`, role: "system", text: memoryMaskedNotice });
-          } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // OME-1160: a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
+          } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
@@ -13329,10 +13331,10 @@ function controllerHeldAdmissionRefusal(): Error | undefined {
 // Browser file uploads: imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
 // A file the user attaches to a turn is added to the session's upload store and the model reads its id.
 import { registerTurnUploadAttachments, withUploadApprovalPreview, type ChatUploadAttachmentInput, type ChatUploadAttachmentStore } from "../browser-upload-attachments.js";
-// OME-1160 (S4): the full-screen chat sends the project memory blocks each turn, as line mode does; appended so no line above moves.
+// active route (S4): the full-screen chat sends the project memory blocks each turn, as line mode does; appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection, type ChatMemoryBlockSendSetting } from "../memory-block-send.js"; import { resolveChatMemoryBlockSend } from "../memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "../memory-transparency-surface.js";
-// OME-1300 (creation-time turn author): appended so no line above moves.
+// active route (creation-time turn author): appended so no line above moves.
 import { withChatTurnAuthor } from "../session-controls.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
