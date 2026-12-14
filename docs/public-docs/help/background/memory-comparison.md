@@ -6,7 +6,7 @@ How Omega's memory layer compares with cognee, Mem0, Zep and Graphiti, Letta, an
 > [!NOTE]
 > **Historical default-store baseline (July–August 2026) vs. opt-in reconstructive Omega Memory (`reconstructive: true`, December 2026):** Every head-to-head measurement here ran between 2026-07-29 and 2026-08-12 on Omega's default store mode (`reconstructive: false` in `packages/core/src/contexts.ts`, kept default for byte-identical compatibility).
 >
-> Opt-in reconstructive **Omega Memory** (`reconstructive: true`, `packages/memory/src/barmem/*`) shipped in December 2026. Separate LongMemEval-S, LoCoMo10, BEAM 10M, and MAB @262K runs (internal evaluation, not independently verified; raw artifacts on request; [Memory benchmarks](../../memory/benchmarks.md#opt-in-reconstructive-mode-10m-token-horizon), [repository README](../../../../README.md)) do not supersede these default-store measurements.
+> Opt-in reconstructive **Omega Memory** (`reconstructive: true`, `packages/memory/src/barmem/*`) shipped in December 2026. Separate LongMemEval-S, LoCoMo10, BEAM 10M, and MAB @262K runs (internal evaluation, not independently verified; raw artifacts on request; [Memory benchmarks](../../memory/benchmarks.md#opt-in-reconstructive-mode), [repository README](../../../../README.md)) do not supersede these default-store measurements.
 
 ## How to read this page
 
