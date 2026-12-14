@@ -12,3 +12,4 @@ export { StudioRunRecorder } from "./runs/checkpoint-persistence.js";
 export { StudioRunScheduler, type StudioExecutionStarter } from "./runs/schedule.js";
 export { runtimeKey, type RuntimeIdentity } from "./store/revision-ownership.js";
 export { createPostgresStudioRunStore, dropPostgresStudioRunStoreSchema } from "./runs/postgres-run-store.js";
+export { setSteerWaitMsForTesting } from "./runs/steer.js";

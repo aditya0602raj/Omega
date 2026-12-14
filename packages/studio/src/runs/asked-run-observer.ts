@@ -1,11 +1,12 @@
-import { agentWorkflowStreamEventToJson, type AgentWorkflowStreamEvent, type AskedAgentRunObserver, type JsonValue } from "@omega/core";
-import { STUDIO_MODEL_DELTA_EVENT_KIND } from "@omega/studio-protocol";
+import { agentWorkflowStreamEventToJson, type AgentWorkflowStreamEvent, type AskedAgentRunObserver, type JsonObject, type JsonValue } from "@omega/core";
+import { STUDIO_MODEL_DELTA_EVENT_KIND, STUDIO_RUN_STEER_EVENT_KIND } from "@omega/studio-protocol";
 import { entryToolLookup, forgetStudioRunAsks, studioCallStepHooks } from "../calls/step-hooks.js";
 import { askedRunLaneEvent } from "../content-lane/content-lane.js";
 import { studioProviderLookup } from "../prices/local-model.js";
 import type { StudioWorkflowFixture } from "../server.js";
 import type { StudioAskedRunRecorder } from "./asked-run-store.js";
 import { markStudioAskedRun } from "./agent-run-tap.js";
+import { registerAskedRunSteerEmitter } from "./steer-tap.js";
 
 /** Each observed invocation has one agent step and its own call hooks and event sequence. */
 export function studioAskedRunObserver(fixture: StudioWorkflowFixture, record: StudioAskedRunRecorder, contentLane: boolean): AskedAgentRunObserver {
@@ -32,6 +33,9 @@ export function studioAskedRunObserver(fixture: StudioWorkflowFixture, record: S
       try { keeping = await record({ kind: "event", id, seq: ++seq, event: agentWorkflowStreamEventToJson(laned) }); }
       catch { keeping = false; }
     };
+    const untapSteers = registerAskedRunSteerEmitter(id, (record) => {
+      void emit({ ...base, kind: STUDIO_RUN_STEER_EVENT_KIND as AgentWorkflowStreamEvent["kind"], timestamp: record.at, metadata: record as unknown as JsonObject });
+    });
     await emit({ ...base, kind: "workflow.started", timestamp: startedAt });
     await emit({ ...base, ...step, kind: "workflow.step.started", timestamp: startedAt });
     const hooks = await studioCallStepHooks({ emit, toolOf: entryToolLookup(fixture.definition, fixture.app),
@@ -48,6 +52,7 @@ export function studioAskedRunObserver(fixture: StudioWorkflowFixture, record: S
         await emit({ ...base, ...step, kind: status === "succeeded" ? "workflow.step.finished" : "workflow.step.failed", timestamp,
           step: result });
         await emit({ ...base, kind: status === "succeeded" ? "workflow.finished" : "workflow.failed", timestamp, metadata: { status } });
+        untapSteers();
         forgetStudioRunAsks(id);
       }
     };

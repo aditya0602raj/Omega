@@ -52,7 +52,7 @@ export function TurnAsks({ runId, view, agent, running, changed }: TurnAsksProps
   return (
     <div className="chat-asks turn-asks" data-testid="turn-asks">
       <ul className="chat-calls" aria-label="Asks">
-        {rows.map((row, index) => <AskRow key={`${index}:${row.id}`} row={row} call={calls[index]} names={names} />)}
+        {rows.map((row, index) => <AskRow key={`${index}:${row.id}`} row={row} call={calls[index]} names={names} steers={view.steers} />)}
       </ul>
     </div>
   );

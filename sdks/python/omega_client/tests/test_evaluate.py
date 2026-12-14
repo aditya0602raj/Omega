@@ -346,6 +346,43 @@ class EvaluateRepairCases(helpers.RemoteClientTests):
             self.assertEqual([e["evaluator"] for e in run["results"][1]["evaluatorErrors"]], ["exact", "length"])
             self.assertEqual(run["summary"]["evaluatorErrors"], {"exact": 1, "length": 1})
 
+    def test_multiple_unnamed_evaluators_get_unique_score_keys(self):
+        evaluators = [lambda output: 1.0, lambda output: 0.25, lambda output: 0.5]
+        for run in (self.mod.evaluate(lambda n: n, [{"input": 1}, {"input": 2}], evaluators),
+                    asyncio.run(self.mod.aevaluate(lambda n: n, [{"input": 1}, {"input": 2}], evaluators))):
+            for row in run["results"]:
+                self.assertEqual(
+                    [(s["key"], s["score"]) for s in row["scores"]],
+                    [("score", 1.0), ("score_2", 0.25), ("score_3", 0.5)],
+                )
+            self.assertEqual(
+                run["summary"]["scores"],
+                {
+                    "score": {"count": 2, "mean": 1.0, "min": 1.0, "max": 1.0},
+                    "score_2": {"count": 2, "mean": 0.25, "min": 0.25, "max": 0.25},
+                    "score_3": {"count": 2, "mean": 0.5, "min": 0.5, "max": 0.5},
+                },
+            )
+
+    def test_unnamed_evaluator_avoids_colliding_with_named_score_evaluator(self):
+        def score(output):
+            return 1.0
+
+        for run in (self.mod.evaluate(lambda n: n, [{"input": 1}], [score, lambda output: 0.0]),
+                    asyncio.run(self.mod.aevaluate(lambda n: n, [{"input": 1}], [score, lambda output: 0.0]))):
+            self.assertEqual(
+                [(s["key"], s["score"]) for s in run["results"][0]["scores"]],
+                [("score", 1.0), ("score_2", 0.0)],
+            )
+
+    def test_package_exposes_version_matching_pyproject(self):
+        import re
+        pkg = importlib.import_module("omega_client")
+        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+        expected = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, re.MULTILINE).group(1)
+        self.assertIsInstance(pkg.__version__, str)
+        self.assertEqual(pkg.__version__, expected)
+
 
 class WaitCases(helpers.RemoteClientTests):
     def test_reads_until_the_status_is_not_running_and_returns_that_answer(self):
