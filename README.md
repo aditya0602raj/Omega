@@ -63,6 +63,7 @@ npm i -g @future-agi/omega
 npx @future-agi/omega --version
 
 # Or via Homebrew (macOS / Linux)
+# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
 brew install future-agi/tap/omega
 
 # TypeScript runtime, SDK, and Memory libraries (npm)
