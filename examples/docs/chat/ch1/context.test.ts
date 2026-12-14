@@ -36,7 +36,7 @@ test("pinned and mentioned files reach the model; a learned convention outlives 
     "> /learned",
     "  always use pnpm, never npm  (corrected, gate: promote)",
     "> /memory",
-    "  2 records (1 convention) · scopes project 2 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network"
+    "  1 record (1 convention) · scopes project 1 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network"
   ]);
   const page = readFileSync(new URL("../../../../docs/public-docs/chat/sessions-and-context-details.md", import.meta.url), "utf8");
   const output = /<!-- output-of: [^\n]*\bcontext\.ts[^\n]*-->\s*```text\n([\s\S]*?)\n```/.exec(page);
