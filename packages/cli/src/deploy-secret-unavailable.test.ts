@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deployCommand } from "./deploy-command.js";
 import { wrongRegionMessage } from "./deploy-region.js";
 
-const TOKEN = "Yh3kWn8tRb5mQc2vLs9pFd4g"; // gitleaks:allow -- fixture
-const SECRET = "Xv8pGt3nKm6wRb2qHs5cJd9f"; // gitleaks:allow -- fixture
+const TOKEN = "synthetic-deploy-token-for-secret-unavailable";
+const SECRET = "synthetic-vault-value-for-secret-unavailable";
 const REFUSED = "The control plane refused the deploy (400, secret_unavailable): ";
 
 const roots: string[] = [];
