@@ -256,7 +256,7 @@ export function societyPlannerSystemPrompt(
     ...(canExecute ? [] : [NO_EXECUTION_RULE]),
     KIND_TEXT,
     "- \"owner\" is the id of the member who should do the subtask, from THE MEMBERS above.",
-    "- Give every subtask a concrete success criterion that the member's own written answer can meet.",
+    "- Give every subtask a concrete success criterion that the member's own written answer can meet.", ...GOAL_SIZE_RULES,
     "- id must be \"subtask-N\" (N from 1); dependsOn lists the ids that must finish first; list subtasks so that",
     "  dependencies come first; the first subtask(s) have an empty dependsOn; at most 6 subtasks.",
     ...partsRuleLines(options.maxConcurrentSubtasks, canExecute),
@@ -540,3 +540,15 @@ export interface DecomposeSocietyGoalInput {
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
+
+/**
+ * Planner rules that keep a small goal small and every named item covered: a five-bullet goal gets a bullet per
+ * member, not five guides (a society run's time limit stopped one), and no item the goal names is dropped.
+ * Declared last so the cited lines above keep their numbers.
+ */
+const GOAL_SIZE_RULES: readonly string[] = [
+  "- Size each subtask to the goal. When the goal asks for a short answer (a few bullets, a short list, a",
+  "  paragraph), each subtask's deliverable is its small piece of that answer, such as one bullet, not a guide or",
+  "  a document.",
+  "- Every item the goal names belongs to one subtask's objective, so none is left out of the answer.",
+];

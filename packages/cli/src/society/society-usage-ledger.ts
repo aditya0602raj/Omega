@@ -12,7 +12,7 @@
  * before each member call, and a society stops starting members once the session's spend passes
  * `--token-budget` or `--cost-budget-usd`, keeping the work its members finished.
  */
-import type { ModelProvider, ModelRequest, ModelUsage } from "@omega/core";
+import type { ModelProvider, ModelRequest, ModelResponse, ModelUsage } from "@omega/core";
 import { createUsageCountingProvider, type UsageCountingProvider, type UsageTotals } from "./usage-counter.js";
 import type { ElasticMemberRunner } from "./elastic-turn.js";
 import type { FixedSocietyMemberRunner } from "./tool-member-runner.js";
@@ -155,12 +155,12 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     const reason = blockReason();
     if (reason !== undefined) throw new SocietySpendBudgetError(reason);
   };
-  let runnerReported = false;
-  const ledger: SocietyUsageLedger = {
+  let runnerReported = false; const memberOutputs = new Map<string, string>();
+  const ledger: SocietyUsageLedger = { memberOutputs: () => memberOutputs,
     provider(inner) {
-      const counted = createUsageCountingProvider(inner, (usage, request) => {
+      const counted = createUsageCountingProvider(inner, (usage, request, response) => {
         const who = attributeSocietyCall(request);
-        record(who.participant, who.role, usage);
+        record(who.participant, who.role, usage); const text = who.role === "member" ? responseText(response) : ""; if (text !== "") memberOutputs.set(who.participant, text);
       }, (request) => refuseMemberPastBudget(attributeSocietyCall(request).role));
       return Object.assign(counted, { totals, ledger });
     },
@@ -235,4 +235,25 @@ export function formatSocietyParticipantUsage(participants: readonly SocietyPart
 export function withSocietyUsageRecap(recap: string | undefined, members: readonly SocietyParticipantUsage[] | undefined): string | undefined {
   const line = members === undefined ? undefined : formatSocietyParticipantUsage(members);
   return recap === undefined || line === undefined ? recap : `${recap}\n  ${line}`;
+}
+
+/** The text of a model response: its string content, or its text parts joined; empty for a tool-call-only turn. */
+function responseText(response: ModelResponse | undefined): string {
+  const content: unknown = response?.content;
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part: unknown) => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "text"
+      && typeof (part as { text?: unknown }).text === "string" ? (part as { text: string }).text : "")
+    .join("")
+    .trim();
+}
+
+/** `memberOutputs`, merged into the `SocietyUsageLedger` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyUsageLedger {
+  /**
+   * Each member's latest non-empty answer text, by member id, from the calls made through `provider`. A run
+   * stopped at its time limit prints the finished members' answers from it as its partial result.
+   */
+  memberOutputs(): ReadonlyMap<string, string>;
 }

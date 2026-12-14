@@ -12,6 +12,7 @@ import {
   projectModelRequestForProviderToolResultMedia,
   type ModelProvider,
   type ModelRequest,
+  type ModelResponse,
   type ModelStreamEvent,
   type ModelUsage
 } from "@omega/core";
@@ -31,7 +32,7 @@ export interface UsageCountingProvider extends ModelProvider {
  * none) and the request it was made for (its `agent` names who asked). A society usage ledger attributes the
  * call from it (`society-usage-ledger.ts`).
  */
-export type UsageCallObserver = (usage: ModelUsage | undefined, request: ModelRequest) => void;
+export type UsageCallObserver = (usage: ModelUsage | undefined, request: ModelRequest, response?: ModelResponse) => void;
 
 /**
  * Wrap a provider so every `generate`/`stream` call's reported usage is accumulated (totals() to read it).
@@ -46,8 +47,8 @@ export function createUsageCountingProvider(
 ): UsageCountingProvider {
   let inputTokens = 0;
   let outputTokens = 0;
-  const add = (usage: ModelUsage | undefined, request: ModelRequest): void => {
-    onCall?.(usage, request);
+  const add = (usage: ModelUsage | undefined, request: ModelRequest, response?: ModelResponse): void => {
+    onCall?.(usage, request, response);
     if (usage === undefined) { return; }
     inputTokens += usage.inputTokens ?? 0;
     outputTokens += usage.outputTokens ?? 0;
@@ -60,7 +61,7 @@ export function createUsageCountingProvider(
     async generate(request) {
       beforeCall?.(request);
       const response = await inner.generate(projectModelRequestForProviderToolResultMedia(inner, request));
-      add(response.usage, request);
+      add(response.usage, request, response);
       return response;
     },
     totals() {
@@ -75,7 +76,7 @@ export function createUsageCountingProvider(
       const physicalRequest = projectModelRequestForProviderToolResultMedia(inner, request);
       for await (const event of innerStream(physicalRequest)) {
         if (event.kind === "model.stream.completed") {
-          add(event.response?.usage, request);
+          add(event.response?.usage, request, event.response);
         }
         yield event;
       }
