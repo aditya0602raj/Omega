@@ -11,6 +11,7 @@ import {
   createAgentBuilderFirstRunEvalSuite,
   createAgentBuilderFirstRunSimulationScenario,
   createAgentBuilderPlanFromBrief,
+  withRecommendedCapabilities,
   createAgentBlueprintFromSpec,
   createFrameworkBundle,
   frameworkBundleToFiles,
@@ -134,7 +135,8 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     explicitLocal: requestedSandbox === "local",
     ...(io.sandboxNetworkHost !== undefined ? { host: io.sandboxNetworkHost } : {})
   });
-  const agentSpec = scaffoldAgentFromBriefPlan(briefPlan.agent, {
+  // An init project scaffolds the brief's tools and skills, so its spec declares the plan's recommendations.
+  const agentSpec = scaffoldAgentFromBriefPlan(withRecommendedCapabilities(briefPlan.agent), {
     brief,
     id,
     name,

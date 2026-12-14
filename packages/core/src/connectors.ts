@@ -13,7 +13,7 @@
  * is meant to have that none exports in this release is in `plannedTools`, which a kit records and keeps from its agent.
  */
 
-import { createAgentBlueprintFromSpec, resolveDefaultBuilderModel, type AgentBlueprint } from "./builder.js";
+import { createAgentBlueprintFromSpec, OMEGA_RECOMMENDED_CAPABILITIES_METADATA_KEY, resolveDefaultBuilderModel, type AgentBlueprint } from "./builder.js";
 import {
   describeSandboxNetworkNoneHost,
   sandboxPolicyForNetworkNoneHost,
@@ -230,13 +230,20 @@ export interface OmegaPersonalAgentKitOptions {
 /** Everything `createPersonalAgentKit` produces. Nothing is written or started; with Desktop Control among the connectors it asks Docker (see `createPersonalAgentKit`). */
 export interface OmegaPersonalAgentKit {
   /**
-   * The agent spec: the connectors' tools, skills and modalities, user/agent/workspace/session memory,
+   * The agent spec: the connectors' modalities, user/agent/workspace/session memory,
    * candidate-mode learning, a sandbox rooted at the workspace with no network (local, or docker with image
    * `node:22-bookworm` where a local one cannot hold no network and Docker can), and `guardrails`
    * entries for external actions and secrets. The runtime stores `guardrails` on the spec but does not
-   * enforce them. The connectors are recorded under `metadata.omegaConnectors`.
+   * enforce them. The connectors are recorded under `metadata.omegaConnectors`. The connectors' tools and
+   * skills are not in `tools`/`skills` (the stock runtime registers none of them, so the spec runs unedited);
+   * they are {@link recommendedTools} and {@link recommendedSkills}, also recorded under
+   * `metadata.omegaRecommended`, which `omega run --spec` promotes for the built-ins it registers.
    */
   readonly agent: AgentSpec;
+  /** The connectors' tools, recommended for the agent (see {@link agent}). */
+  readonly recommendedTools: readonly string[];
+  /** The connectors' skills, recommended for the agent (see {@link agent}). */
+  readonly recommendedSkills: readonly string[];
   /** The agent blueprint built from the spec. */
   readonly blueprint: AgentBlueprint;
   /**
@@ -1286,8 +1293,6 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
     model: options.model ?? resolveDefaultBuilderModel(options.env),
     description: options.description ?? "Local-first personal agent kit with tools, skills, memory, and an approval workflow.",
     modalities,
-    tools,
-    skills,
     memory: {
       enabled: true,
       scopes: ["user", "agent", "workspace", "session"],
@@ -1348,6 +1353,7 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
       }
     ],
     metadata: {
+      [OMEGA_RECOMMENDED_CAPABILITIES_METADATA_KEY]: { tools: [...tools], skills: [...skills] },
       omegaConnectors: connectors.map(connectorToMetadata),
       omegaPersonalKit: {
         profile: "local-first-personal-agent",
@@ -1421,6 +1427,8 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
   const frameworkManifestPath = `${frameworkDir}/omega.framework.json`;
   return {
     agent,
+    recommendedTools: [...tools],
+    recommendedSkills: [...skills],
     blueprint,
     workflow,
     connectors,

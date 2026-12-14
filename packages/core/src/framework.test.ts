@@ -9,6 +9,7 @@ import {
   contentParts,
   createOmegaAppFromBrief,
   createAgentBuilderPlanFromBrief,
+  withRecommendedCapabilities,
   createFrameworkReleaseCommandPlanStatus,
   createOmega,
   createRetryingModelProvider,
@@ -3143,7 +3144,9 @@ describe("app run options and structured output contracts", () => {
 describe("framework bundle workflow eval cases", () => {
   it("pre-approves approval gates so the omega init scaffold's generated workflow eval passes on echo", async () => {
     // The same plan `omega init --model echo` scaffolds: input -> agent -> approval (required) -> output.
-    const plan = createAgentBuilderPlanFromBrief("Build a reliable local agent for Demo.", { id: "demo", model: "echo" });
+    const briefPlan = createAgentBuilderPlanFromBrief("Build a reliable local agent for Demo.", { id: "demo", model: "echo" });
+    // omega init declares the plan's recommended tools and skills on the scaffolded spec.
+    const plan = { ...briefPlan, agent: withRecommendedCapabilities(briefPlan.agent) };
     expect(plan.workflow.nodes.find((node) => node.kind === "approval")?.config).toMatchObject({
       approvalId: "policy-approval",
       required: true

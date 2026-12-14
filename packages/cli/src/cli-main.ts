@@ -426,6 +426,7 @@ import {
   createRegressionSuiteFromEvalResult,
   createPermissionApprovalHandler,
   parseAgentSpec,
+  withRecommendedCapabilities,
   effectiveAgentTools,
   parseEvalSuite,
   parseWorkflowEvalSuite,
@@ -1526,7 +1527,12 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  // A generated spec (brief plan, personal kit) lists its scaffold tools and skills as recommendations
+  // (metadata.omegaRecommended): the ones this CLI registers are promoted into the run; the rest stay listed only.
+  const agent = await runFile.prepareRunSpecSandbox(withRecommendedCapabilities(parseAgentSpec(await runFile.readRunSpecJson(specPath)), {
+    tool: (name) => capabilities.tools.get(name) !== undefined,
+    skill: (name) => capabilities.skills?.get(name) !== undefined
+  }), specPath);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies

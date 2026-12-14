@@ -140,7 +140,7 @@ export type AgentBuilderBriefCategory = AgentBuilderTemplate["category"];
 
 export interface AgentBuilderBriefOptions {
   /** Agent id. If omitted, the builder derives it from the brief title. */ readonly id?: string;
-  /** Agent model id. The brief planner uses {@link resolveDefaultBuilderModel} when unset; `createOmegaAppFromBrief` uses `echo`. @default resolveDefaultBuilderModel() (plan); echo (app) */ readonly model?: string;
+  /** Agent model id. The brief planner, the templates, the personal kit and `createOmegaAppFromBrief` all use {@link resolveDefaultBuilderModel} when unset (`echo` when no model is configured). @default resolveDefaultBuilderModel(env) */ readonly model?: string;
   /** Environment used by {@link resolveDefaultBuilderModel} when `model` is omitted. */ readonly env?: Readonly<Record<string, string | undefined>>;
   /** The template category, chosen outright: the brief's keywords then shape tools and guardrails but not the category. */
   readonly category?: AgentBuilderBriefCategory;
@@ -195,6 +195,13 @@ export interface AgentBuilderBriefPlan {
   readonly tools: readonly string[];
   readonly guardrails: readonly string[];
   readonly firstRun: AgentBuilderFirstRunProof;
+  /**
+   * Tools the brief recommends. They are not in `agent.tools`, so the plan's agent runs unedited on the stock
+   * runtime; register them (or call {@link withRecommendedCapabilities}) to give the agent these capabilities.
+   */
+  readonly recommendedTools: readonly string[];
+  /** Skills the brief recommends, kept out of `agent.skills` for the same reason as {@link recommendedTools}. */
+  readonly recommendedSkills: readonly string[];
   readonly firstRunEvalSuite: EvalSuite;
   readonly firstRunSimulationScenario: SimulationScenario;
 }
@@ -287,14 +294,18 @@ export interface CreateAgentWorkflowOptions {
   readonly outputNodeId?: string;
 }
 
-/** Default `vendor:model` id for agent builder templates, brief plans, and personal kits. */
+/** Default `vendor:model` id for agent builder templates, brief plans, and personal kits when an Anthropic key or `AGENTCC_API_KEY` is configured. */
 export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
 
+/** The offline model every builder path falls back to when no model is configured: it needs no key and no network. */
+export const OMEGA_OFFLINE_BUILDER_MODEL = "echo";
+
 /**
- * Resolve a recognized `vendor:model` default for agent builder templates, brief plans, and personal kits.
+ * The one default model for agent builder templates, brief plans, personal kits and `createOmegaAppFromBrief`.
  * Honors `OMEGA_MODEL` (when in `vendor:model` form), otherwise selects a flagship model matching the
- * first configured provider key in `env`, falling back to {@link OMEGA_DEFAULT_BUILDER_MODEL} (which also
- * routes through the Future AGI one-key gateway when `AGENTCC_API_KEY` is configured).
+ * first configured provider key in `env` (`AGENTCC_API_KEY` selects {@link OMEGA_DEFAULT_BUILDER_MODEL}, routed
+ * through the Future AGI one-key gateway), and otherwise {@link OMEGA_OFFLINE_BUILDER_MODEL} (`echo`), so a
+ * generated agent runs offline with no key.
  */
 export function resolveDefaultBuilderModel(
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
@@ -306,7 +317,39 @@ export function resolveDefaultBuilderModel(
   if (env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim()) return "google:gemini-3-flash";
   if (env.OPENROUTER_API_KEY?.trim()) return "openrouter:anthropic/claude-sonnet-4.6";
   if (env.DEEPSEEK_API_KEY?.trim()) return "deepseek:deepseek-chat";
-  return OMEGA_DEFAULT_BUILDER_MODEL;
+  if (env.AGENTCC_API_KEY?.trim()) return OMEGA_DEFAULT_BUILDER_MODEL;
+  return OMEGA_OFFLINE_BUILDER_MODEL;
+}
+
+/** Where a generated spec records the tools and skills its builder recommends (not contract-checked). */
+export const OMEGA_RECOMMENDED_CAPABILITIES_METADATA_KEY = "omegaRecommended";
+
+/** The tools and skills a generated spec recommends, read from its metadata. */
+export function recommendedCapabilitiesOf(spec: AgentSpec): { readonly tools: readonly string[]; readonly skills: readonly string[] } {
+  const value = (spec.metadata as Record<string, unknown> | undefined)?.[OMEGA_RECOMMENDED_CAPABILITIES_METADATA_KEY];
+  const list = (field: unknown): string[] => Array.isArray(field) ? field.filter((item): item is string => typeof item === "string") : [];
+  return value !== null && typeof value === "object"
+    ? { tools: list((value as Record<string, unknown>).tools), skills: list((value as Record<string, unknown>).skills) }
+    : { tools: [], skills: [] };
+}
+
+/**
+ * The spec with its recommended tools and skills added to `tools` and `skills`. With `available`, only the
+ * names it accepts are added (a runtime adds the ones it registers); without it, all are added.
+ */
+export function withRecommendedCapabilities(spec: AgentSpec, available: {
+  readonly tool?: (name: string) => boolean;
+  readonly skill?: (name: string) => boolean;
+} = {}): AgentSpec {
+  const recommended = recommendedCapabilitiesOf(spec);
+  const tools = recommended.tools.filter((name) => available.tool === undefined || available.tool(name));
+  const skills = recommended.skills.filter((name) => available.skill === undefined || available.skill(name));
+  if (tools.length === 0 && skills.length === 0) return spec;
+  return {
+    ...spec,
+    ...(tools.length > 0 ? { tools: uniqueStrings([...(spec.tools ?? []), ...tools]) } : {}),
+    ...(skills.length > 0 ? { skills: uniqueStrings([...(spec.skills ?? []), ...skills]) } : {})
+  };
 }
 
 export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.freeze([
@@ -579,8 +622,9 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
     model: options.model ?? resolveDefaultBuilderModel(options.env),
     description: briefSummary(normalizedBrief, category, signals),
     modalities: profile.modalities,
-    tools: profile.tools,
-    skills: profile.skills,
+    // The brief's tools and skills are recommendations (plan.recommendedTools / recommendedSkills and
+    // metadata.omegaRecommended): the stock runtime registers none of them, and the agent contract refuses
+    // an unregistered tool or skill, so the plan's agent must not require them.
     ...(profile.handoffs.length > 0 ? { handoffs: profile.handoffs } : {}),
     memory: {
       enabled: true,
@@ -609,11 +653,13 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
         signals,
         tools: profile.tools,
         guardrails: guardrails.map((guardrail) => guardrail.id)
-      }
+      },
+      [OMEGA_RECOMMENDED_CAPABILITIES_METADATA_KEY]: { tools: [...profile.tools], skills: [...profile.skills] }
     }
   };
 
-  const workflow = createWorkflowFromBuilderBrief(agent, signals);
+  // The workflow plans around the recommended tools (an approval step for approval_request, for one).
+  const workflow = createWorkflowFromBuilderBrief(withRecommendedCapabilities(agent), signals);
   const firstRun = createAgentBuilderFirstRunProof(agent, workflow);
   const planBase = {
     agent,
@@ -624,7 +670,9 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
     signals,
     tools: profile.tools,
     guardrails: guardrails.map((guardrail) => guardrail.id),
-    firstRun
+    firstRun,
+    recommendedTools: [...profile.tools],
+    recommendedSkills: [...profile.skills]
   };
   return {
     ...planBase,

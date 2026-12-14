@@ -93,6 +93,7 @@ import {
   createAgentBuilderPlanFromBrief,
   createAgentBuilderFirstRunReceiptEvidence,
   emptyAgentBuilderFirstRunEvidencePacket,
+  withRecommendedCapabilities,
   type AgentBuilderBriefOptions,
   type AgentBuilderBriefPlan,
   type AgentBuilderFirstRunEvidencePacket,
@@ -2983,7 +2984,8 @@ export async function runAgent(
 /**
  * Builds a starter app from a plain-language brief, with no model call: a plan, one agent, scaffold
  * tools and skills, a workflow, a first-run eval suite and simulation scenario, and (unless
- * `options.bundle` is `false`) a framework bundle. The agent uses `options.model`, or `echo`.
+ * `options.bundle` is `false`) a framework bundle. The agent uses `options.model`, or the shared builder default
+ * (`resolveDefaultBuilderModel(options.env ?? process.env)`: `echo` when no model or provider key is configured).
  *
  * @remarks The generated tools are scaffolds that do nothing real. Replace each one with a real,
  * governed tool before release.
@@ -2992,6 +2994,7 @@ export function createOmegaAppFromBrief(brief: string, options: OmegaAppFromBrie
   const {
     id,
     model,
+    env,
     category, defaultCategory,
     providers,
     tools,
@@ -3000,11 +3003,13 @@ export function createOmegaAppFromBrief(brief: string, options: OmegaAppFromBrie
     // validateToolInput: read below, as the caller's options hold it (PPOLL-RUNTIME-OPTS-b)
     ...runtimeOptions
   } = options; carryRuntimeGateOptions(options, runtimeOptions); const validateToolInput = takeOwnAppOption(options, runtimeOptions, "validateToolInput"); // the gate options as new OmegaRuntime reads them (PPOLL-RUNTIME-OPTS); validateToolInput as the caller's options hold it (-b)
-  const plan = createAgentBuilderPlanFromBrief(brief, {
+  const briefPlan = createAgentBuilderPlanFromBrief(brief, {
     ...(id !== undefined ? { id } : {}),
-    model: model ?? "echo",
+    ...(model !== undefined ? { model } : {}), env: env ?? (typeof process !== "undefined" ? process.env : {}),
     ...(category !== undefined ? { category } : {}), ...(defaultCategory !== undefined ? { defaultCategory } : {})
   });
+  // The app registers a scaffold for each recommended tool and skill, so its agent declares them.
+  const plan: AgentBuilderBriefPlan = { ...briefPlan, agent: withRecommendedCapabilities(briefPlan.agent) };
   const generatedTools = briefScaffoldTools(plan);
   const generatedSkills = briefScaffoldSkills(plan);
   const generatedAgent: OmegaAgent = { spec: plan.agent, tools: generatedTools };
