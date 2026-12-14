@@ -1,4 +1,4 @@
-import { suspendableTool } from "./tool-suspension.js";
+import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -63,7 +63,7 @@ export interface McpStdioClientOptions {
    * @default false
    */
   readonly cacheToolsList?: boolean;
-  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.0.1" }`. */
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. */
   readonly clientInfo?: McpClientInfo;
   /**
    * How long each request waits for its response before it fails, in milliseconds.
@@ -1382,7 +1382,7 @@ export class McpStdioClient implements McpClient {
     mcpLogLevelOption(options.logLevel);
     this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.0.1" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   }
 
@@ -2114,7 +2114,7 @@ export interface McpHttpClientOptions {
    * @default false
    */
   readonly cacheToolsList?: boolean;
-  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. */
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. */
   readonly clientInfo?: McpClientInfo;
   /**
    * How long each request waits for its response, in milliseconds, at most 5 minutes.
@@ -2346,7 +2346,7 @@ export class McpHttpClient implements McpClient {
     try { serverLabel = new URL(options.url).origin; } catch { /* the first request reports the URL */ }
     this.serverLabel = serverLabel;
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption(
       "maxResponseBytes",
@@ -5210,7 +5210,7 @@ export class McpSseClient implements McpClient {
       ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
     };
     this.protocolVersion = options.protocolVersion ?? MCP_SSE_PROTOCOL_VERSION;
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
     let headers: Headers;

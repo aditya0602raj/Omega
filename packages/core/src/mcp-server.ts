@@ -6,7 +6,7 @@
  * cannot answer Omega's approval prompt. `serveMcpStdio` and `serveMcpHttp`
  * (mcp-server-transports.ts) put a server on standard streams or on Streamable HTTP.
  */
-import type { MemoryStore } from "@omega/memory/stores";
+import type { MemoryStore } from "@omega/memory/stores"; import { omegaVersion } from "./omega-version.js";
 import { editedCallMessage, settleApprovalDecision, withNestedToolCallRunner } from "./approval-arguments.js";
 import { approvalRefusal, nestedCallRegistry, nestedResultOutcome, type NestedToolCallOutcome } from "./nested-tool-call.js";
 import { contentText } from "./futureagi-content.js";
@@ -82,7 +82,7 @@ export interface McpToolServerOptions {
   /**
    * The server version reported to clients in `initialize`.
    *
-   * @default "0.0.1"
+   * @default this Omega release
    */
   readonly version?: string;
   /** Text sent to clients in `initialize` as `instructions`, for example when to use these tools. */
@@ -188,7 +188,7 @@ export function createMcpToolServer(options: McpToolServerOptions): McpToolServe
   });
   for (const tool of options.tools instanceof ToolRegistry ? options.tools.list() : options.tools) registry.register(tool);
   const name = options.name ?? "omega";
-  const version = options.version ?? "0.0.1";
+  const version = options.version ?? omegaVersion();
   const threshold = serverGateOption(options, "approvalRiskThreshold") ?? "high"; // the server's own options, by rule R (PPOLL-RUNTIME-OPTS-b)
   const unannotated = serverGateOption(options, "unannotatedTools") ?? "allow", approver = ownField(options, "approveTool"); // the server's own approver only: absent, a tool that needs approval is withheld
   const onInternalError = ownField(options, "onInternalError"); // an own hook only, never Object.prototype.onInternalError

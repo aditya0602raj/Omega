@@ -43,7 +43,7 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `env` | `Record<string, string>` | No | — | Explicit child environment grants, added to a fixed minimal execution environment. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.0.1" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <installed Omega version> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response before it fails, in milliseconds. |
 | `stderr` | `(chunk: string) => void` | No | — | Receives the server's stderr output as it arrives. |
 | `sampling` | `{ provider, policy, maxTokens }` | No | — | Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. |
@@ -117,7 +117,7 @@ export async function main(dir: string) {
 
 #### `protocolVersion`, `clientInfo` and `stderr`
 
-`protocolVersion` is the MCP revision the client announces in `initialize`, `2025-06-18` by default, and it is also sent as `_meta.protocolVersion` on every request. Change it only for a server that refuses the default. `clientInfo` is the name and version the client reports, `omega` `0.0.1` by default; set it so a server's logs name your application.
+`protocolVersion` is the MCP revision the client announces in `initialize`, `2025-06-18` by default, and it is also sent as `_meta.protocolVersion` on every request. Change it only for a server that refuses the default. `clientInfo` is the name and version the client reports, `omega` and the installed Omega version by default; set it so a server's logs name your application.
 
 `stderr` receives what the server writes to standard error. Without it that output is discarded, so a server that fails to start leaves no trace but the exit message. Here a server that logs each request to standard error shows what the client sent:
 
