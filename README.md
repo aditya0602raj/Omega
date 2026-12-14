@@ -17,13 +17,13 @@
 
 <br>
 
-[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Sealed internal evaluations](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
 ---
 
-Legacy agent frameworks were built for single-turn chatbots: you prompt, they answer, and the process dies. They wait to be poked, lose state on a crash, forget across sessions, and break down the moment real work spans hours, days, or a team of specialists.
+Many agent frameworks are built around a single request and response: you prompt, the agent answers, and the process ends. Work that spans hours or days, survives a crash, remembers across sessions, or involves a team of specialists needs more than that. Omega is built for that kind of work; [Why Omega](docs/public-docs/get-started/why-omega.md) compares it with other frameworks, including where they lead.
 
 **Omega is the next-generation open-source TypeScript framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
 
@@ -446,7 +446,7 @@ Every showcase and cookbook recipe below runs from a checkout with no API key an
 
 Stop stitching together an orchestration wrapper, a separate memory SaaS, a workflow engine, an MCP proxy, and a bespoke coding CLI. **Omega is built to be the one next-generation framework you reach for on every AI agent project** — from a single always-on assistant to an entire autonomous organization running 24/7 ([architecture comparison](docs/public-docs/get-started/why-omega.md#how-omega-compares)):
 
-| What you're building | Why Omega is the ultimate framework |
+| What you're building | What Omega provides |
 | --- | --- |
 | **Ever-running, proactive autonomous agents** | Durable crash-resumable workflows, webhooks, Slack/WhatsApp handlers, sleep-time memory dreaming, and multi-node tenant leases — engineered to run for weeks, not seconds. |
 | **Multi-agent teams & autonomous organizations** | Dynamic role-based societies, specialist delegation, peer debate, elastic parallel crews, hierarchical goal trees, and shared USD spend budgets in one runtime. |
