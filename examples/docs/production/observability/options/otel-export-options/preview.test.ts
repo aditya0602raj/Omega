@@ -1,8 +1,12 @@
 // The labels land on the resource; semconvStability changes one attribute and no span; point spans
 // keep only allowlisted event data unless eventDataAllowlist is "all".
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { main } from "./preview.ts";
+
+// With no serviceVersion, the export is labelled with the installed Omega release.
+const OMEGA_VERSION: string = JSON.parse(readFileSync(new URL("../../../../../../packages/core/package.json", import.meta.url), "utf8")).version;
 
 test("labels, the semconv label and the filtered point span", async (t) => {
   const log = t.mock.method(console, "log", () => {});
@@ -17,7 +21,7 @@ test("labels, the semconv label and the filtered point span", async (t) => {
     log.mock.calls.map((call) => String(call.arguments[0])),
     [
       "latest: order-desk 2.3.0, gen_ai_latest_experimental",
-      "compat: omega 0.0.1, omega_compat",
+      `compat: omega ${OMEGA_VERSION}, omega_compat`,
       "spans: invoke_agent order-desk, memory.recalled",
       "memory.recalled carries the query: no",
       'with "all": Where is A-1042?'

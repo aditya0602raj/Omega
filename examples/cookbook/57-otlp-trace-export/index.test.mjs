@@ -1,6 +1,7 @@
 // Keyless test for cookbook 57. Run: node --test examples/cookbook/57-otlp-trace-export/index.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { InMemoryMemoryStore, OTEL_SPAN_ATTRIBUTE_ALLOWLIST, runAgent, toOtelSpans } from "@omega/core";
@@ -22,6 +23,8 @@ for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_EN
   delete process.env[name];
 }
 
+// With no serviceVersion, the exporter reports the installed Omega release.
+const OMEGA_VERSION = JSON.parse(readFileSync(new URL("../../../packages/core/package.json", import.meta.url), "utf8")).version;
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX16 = /^[0-9a-f]{16}$/;
 
@@ -50,7 +53,7 @@ test("the SDK run posts one OTLP batch with the header, service name, span tree 
     assert.equal(post.headers.authorization, "Bearer demo-token");
     assert.equal(post.headers["content-type"], "application/json");
     const resource = Object.fromEntries(JSON.parse(post.body).resourceSpans[0].resource.attributes.map((item) => [item.key, item.value.stringValue]));
-    assert.deepEqual(resource, { "service.name": "order-desk", "service.version": "0.0.1", "telemetry.sdk.name": "omega" });
+    assert.deepEqual(resource, { "service.name": "order-desk", "service.version": OMEGA_VERSION, "telemetry.sdk.name": "omega" });
 
     // The span tree: the run is the root; model calls and the tool call are its children.
     const spans = collector.spans();

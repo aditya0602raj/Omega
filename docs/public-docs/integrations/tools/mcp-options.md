@@ -43,7 +43,7 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `env` | `Record<string, string>` | No | — | Explicit child environment grants, added to a fixed minimal execution environment. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <installed Omega version> }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response before it fails, in milliseconds. |
 | `stderr` | `(chunk: string) => void` | No | — | Receives the server's stderr output as it arrives. |
 | `sampling` | `{ provider, policy, maxTokens }` | No | — | Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. |
@@ -237,7 +237,7 @@ The options and their defaults are `packages/core/src/mcp.ts:39-112` and `packag
 | `authTokenProvider` | `McpHttpAuthTokenProvider` | No | — | Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token. Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it returns replaces any `authorization` entry in `headers`. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
@@ -377,7 +377,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 | `redact` | `string[]` | No | — | Credential values to redact from every error, whatever header carries them. |
 | `authTokenProvider` | `McpHttpAuthTokenProvider` | No | — | Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token. Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it returns replaces any `authorization` entry in `headers`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |
@@ -403,7 +403,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 | `redact` | `string[]` | No | — | Credential values to redact from every error, whatever header carries them. |
 | `authTokenProvider` | `McpHttpAuthTokenProvider` | No | — | Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token. Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it returns replaces any `authorization` entry in `headers`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |

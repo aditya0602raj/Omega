@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=0.0.1
+resource: service.name=order-desk, service.version=1.0.1
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -123,7 +123,7 @@ Where each setting lives:
 | `appendTracesPath` | `boolean` | No | `true` | Whether to append `/v1/traces` to `endpoint` when it does not already end with it. Pass false to post to `endpoint` exactly as given, which is what `resolveOtelEgressFromEnv` does for `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, as the OpenTelemetry specification requires. |
 | `headers` | `Readonly<Record<string, string>>` | No | — | Collector authentication headers supplied to the HTTP transport. Review span attributes separately for sensitive values. |
 | `serviceName` | `string` | No | `DEFAULT_OTEL_SERVICE_NAME ("omega")` | The `service.name` resource attribute on every export. |
-| `serviceVersion` | `string` | No | `"0.0.1"` | The `service.version` resource attribute, also used as the instrumentation scope version. |
+| `serviceVersion` | `string` | No | `this Omega release` | The `service.version` resource attribute, also used as the instrumentation scope version. |
 | `batchSize` | `number` | No | `128` | The most spans one POST carries. A trace with more spans is sent as several POSTs, each retried once on its own. |
 | `requestTimeoutMs` | `number` | No | `10000` | How long one POST attempt may take, in milliseconds, before it is aborted and counted as a failed post. Each POST is tried up to `OtelEgressOptions.retry`'s `maxAttempts` times (twice by default), so a collector that accepts the connection and never answers holds one POST for up to that many times this, plus any backoff. The POSTs of a trace larger than `OtelEgressOptions.batchSize` are sent one after another, so such a trace can hold `OtelEgressSink.flush` for up to that many POSTs times that. A value that is not a positive finite number falls back to the default. The Future AGI sink passes 5000. |
 | `flushIntervalMs` | `number` | No | `5000` | How long a trace may sit IDLE — no new events — before it is shipped without waiting for a terminal event. Not a wall-clock ticker over live traces. |
@@ -193,7 +193,7 @@ export async function main(collector = "http://localhost:4318") {
 
 #### `serviceName` and `serviceVersion`
 
-They label every export: the resource attributes `service.name` and `service.version`, and the version of the `@omega/core` instrumentation scope. They default to `omega` (`DEFAULT_OTEL_SERVICE_NAME`, the same default as `toOpenTelemetryGenAIExport` and `FutureAgiTraceExporter`) and `0.0.1`. Set both, so a collector that receives traces from several services can tell yours apart, and so a deploy shows up as a version change.
+They label every export: the resource attributes `service.name` and `service.version`, and the version of the `@omega/core` instrumentation scope. They default to `omega` (`DEFAULT_OTEL_SERVICE_NAME`, the same default as `toOpenTelemetryGenAIExport` and `FutureAgiTraceExporter`) and the installed Omega version. Set both, so a collector that receives traces from several services can tell yours apart, and so a deploy shows up as a version change.
 
 <!-- include: examples/docs/production/observability/options/otel-egress-options/service.ts#L11-L15 -->
 ```ts
@@ -205,7 +205,7 @@ export async function main(collector = "http://localhost:4318", labelled = true)
 ```
 
 <!-- annotations -->
-1. The collector receives `service.name=support-api` and `service.version=2.3.0`. Omitted, it receives `omega` and `0.0.1`.
+1. The collector receives `service.name=support-api` and `service.version=2.3.0`. Omitted, it receives `omega` and the installed Omega version.
 
 #### `sampleRatio`
 
@@ -944,13 +944,13 @@ Future AGI has its own sink, on by default when `FI_API_KEY` and `FI_SECRET_KEY`
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `serviceName` | `string` | No | `DEFAULT_OTEL_SERVICE_NAME ("omega")` | The `service.name` resource attribute. The default is the same as `OtelEgressSink`'s. |
-| `serviceVersion` | `string` | No | `"0.0.1"` | The `service.version` resource attribute and the scope version. |
+| `serviceVersion` | `string` | No | `this Omega release` | The `service.version` resource attribute and the scope version. |
 | `semconvStability` | `"gen_ai_latest_experimental"` \| `"omega_compat"` | No | `"gen_ai_latest_experimental"` | The value of the `otel.semconv_stability.opt_in` resource attribute. It labels the export only; the span mapping is the same either way. |
 | `eventDataAllowlist` | `ReadonlySet<string>` \| `"all"` | No | `OTEL_SPAN_ATTRIBUTE_ALLOWLIST` | Which keys of each event's own `data` the export keeps: on point spans (spread into the attributes) and on span events (the root span's timeline and a tool span's started and finished events). The default is the OTLP sink's closed list, `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`: counts, ids and labels, never free text such as a memory query or a tool's arguments and result. Pass `"all"` to export every field as recorded. The mapped `gen_ai.*` and `omega.*` attributes are kept either way. |
 
 <!-- /fields -->
 
-`serviceName` and `serviceVersion` label the document: `service.name`, and `service.version` plus the scope version. Each defaults to `omega` (`DEFAULT_OTEL_SERVICE_NAME`; no environment variable is read) and `0.0.1`. `eventDataAllowlist` picks which keys of each event's `data` the document keeps (default `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`). `semconvStability` sets the `otel.semconv_stability.opt_in` resource attribute to `gen_ai_latest_experimental` (the default) or `omega_compat`. It only labels the document: the spans are the same either way.
+`serviceName` and `serviceVersion` label the document: `service.name`, and `service.version` plus the scope version. Each defaults to `omega` (`DEFAULT_OTEL_SERVICE_NAME`; no environment variable is read) and the installed Omega version. `eventDataAllowlist` picks which keys of each event's `data` the document keeps (default `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`). `semconvStability` sets the `otel.semconv_stability.opt_in` resource attribute to `gen_ai_latest_experimental` (the default) or `omega_compat`. It only labels the document: the spans are the same either way.
 
 <!-- include: examples/docs/production/observability/options/otel-export-options/preview.ts#L12-L31 -->
 ```ts
@@ -985,7 +985,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 0.0.1, omega_compat
+compat: omega 1.0.1, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?
