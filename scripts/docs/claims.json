@@ -17,7 +17,7 @@
       "from": "examples/cookbook/<nn>-<slug>/README.md"
     },
     "core-subpaths": {
-      "value": "80",
+      "value": "81",
       "noun": "subpaths",
       "from": "packages/core/package.json exports"
     },

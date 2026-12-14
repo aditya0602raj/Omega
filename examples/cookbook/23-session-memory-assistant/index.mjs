@@ -17,7 +17,7 @@ import { liveOrScripted } from "@omega/core/testing";
 // 1. The memory policy lives on the agent. After each run the runtime stores the user's turn and the
 //    answer (`writeUserMessages`, `writeAssistantMessages`). Before each run it recalls up to `topK`
 //    records from the listed `scopes` into the system prompt. A session-scoped record is recalled
-//    only by a run that passes the same `sessionId`.
+//    only by a run that passes the same `sessionId`. `workingMemory: false` offers the model no tool, so each turn is one call.
 export function tripAssistant(model) {
   return {
     id: "trip-assistant",
@@ -26,7 +26,7 @@ export function tripAssistant(model) {
       "You keep track of one traveller's trip. When they tell you a detail, confirm it in one short sentence. " +
       "When they ask a question, answer from the memory context if it holds the answer; otherwise say you have nothing noted.",
     model: model.id,
-    memory: { enabled: true, scopes: ["session"], writeUserMessages: true, writeAssistantMessages: true, topK: 5 }
+    memory: { enabled: true, scopes: ["session"], writeUserMessages: true, writeAssistantMessages: true, topK: 5, workingMemory: false }
   };
 }
 

@@ -352,7 +352,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const runId = run.gone === undefined ? route.runId : undefined;
   // What belongs to the run (its totals, its trace tree) is read once the run itself was: a link to a run that is gone
   // would only answer 404 to those reads too, before its own read says it is gone.
-  const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined;
+  const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined; const inspectedRunRef = useRef<string | undefined>(undefined); useEffect(() => { if (readRunId !== undefined && run.model !== undefined && inspectedRunRef.current !== `${readRunId}:${route.step ?? ""}`) { inspectedRunRef.current = `${readRunId}:${route.step ?? ""}`; trackEntryRunInspected(readRunId, route.step, run.model.status); } }, [readRunId, route.step, run.model]); const prevMapOpenRef = useRef<boolean | undefined>(undefined); useEffect(() => { trackEntryMapToggle(prevMapOpenRef.current, mapOpen); prevMapOpenRef.current = mapOpen; }, [mapOpen]);
   const presets = usePresets(entryId);
   const modelChoice = useModelChoice(entryId);
   // Run settings offer a reasoning effort only where the run's model sends one (an `openai:` model): the chosen one, else the agents'.
@@ -976,3 +976,5 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
 function BarColumn({ bar, children }: { readonly bar: ReactNode; readonly children: ReactNode }): ReactElement {
   return bar === undefined ? <>{children}</> : <div className="workspace-column">{bar}{children}</div>;
 }
+
+import { trackEntryMapToggle, trackEntryRunInspected } from "../telemetry/client.js";

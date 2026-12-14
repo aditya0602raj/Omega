@@ -898,10 +898,10 @@ The hand-off events (`packages/core/src/workflow.ts:3210-3317`); the summary and
 $ omega attribute --trace run-output.json
 attribution  run=run_<id>  trace=trace_<id>
 fingerprint  <fingerprint>
-summary      top cause: memory_block "mem_<id>" (score=0.166) — 1 candidate(s) ranked
+summary      top cause: memory_block "mem_<id>" (score=1.000) — 1 candidate(s) ranked
 candidates   1
 
-  [1] id=ca-memory_block-<id>  kind=memory_block  score=0.1664
+  [1] id=ca-memory_block-<id>  kind=memory_block  score=1.0000
       artifact=mem_<id>
       label=memory:mem_<id>
       rollback.opKind=restore_memory  rollback.targetId=mem_<id>  rollback.secondaryRef=session

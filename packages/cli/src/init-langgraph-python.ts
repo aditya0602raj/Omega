@@ -82,6 +82,7 @@ A LangGraph graph that opens in Omega Studio as it is. It calls no model and nee
 ## Run it
 
 1. Create the environment: \`uv venv --python 3.12 && uv pip install -r requirements.txt\`
+   Without uv, use the standard library with Python 3.12: \`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt\` (on Debian/Ubuntu, run \`sudo apt install python3-venv python3-pip\` first).
 2. Open Studio in this folder: \`omega dev\`
 3. Pick the \`agent\` graph and send \`{"changeme": "hello"}\`. It ends with \`{"changeme": "output from call_model for: hello"}\`.
 
@@ -104,6 +105,13 @@ export const LANGGRAPH_PYTHON_NEXT_COMMANDS: readonly string[] = [
   "uv venv --python 3.12 && uv pip install -r requirements.txt",
   "omega dev"
 ];
+
+/** The first step without uv: the standard library venv and pip (Debian/Ubuntu need python3-venv and python3-pip). */
+export const LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND = "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt";
+
+/** The receipt line that gives the stdlib fallback for the uv step. */
+export const LANGGRAPH_PYTHON_WITHOUT_UV_LINE =
+  `Without uv: ${LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND} (Python 3.12; on Debian/Ubuntu, sudo apt install python3-venv python3-pip first).\n`;
 
 export async function ensureStarterDirectory(targetDir: string): Promise<void> {
   await mkdir(targetDir, { recursive: true });

@@ -6,7 +6,7 @@
  * find and type entities and claim relations, then an optional model stage may ADD entities and
  * relations. A model entity must appear verbatim in the text, and a relation must fit the ontology's
  * domain and range, or it is demoted to a plain co-occurrence with the reason kept. Nothing a model
- * says can delete or re-type what the deterministic stages found.
+ * says can delete or re-type what the deterministic stages found. No relation is checked against the text.
  *
  * Keyless by default: a scripted model plays the extractor. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
  * for Gemini on Vertex AI) that model proposes the entities and relations instead: one model call per note, two in total.
@@ -94,7 +94,7 @@ export async function ingestNotes(store, { model = createModel(), notes = NOTES 
 
 // 3. Read the graph back. Relations name entities by id (`ent:<kind>:<folded name>`); only typed
 //    entities are listed with their name and type, so an untyped endpoint's name is read off its id
-//    and its casing recovered from the text. The status says how far the ontology vouched for an edge.
+//    and its casing recovered from the text. An edge is type-checked only when both ends are typed and fit; the text is never asked.
 const nameFromId = (id) => id.split(":").slice(2).join(":");
 
 function displayName(id, names, text) {
@@ -117,7 +117,7 @@ export function knowledgeGraph(records) {
         object: displayName(relation.objectId, names, record.content),
         stage: relation.stage,
         confidence: relation.confidence,
-        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "unverified" : "verified",
+        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined || !names.has(relation.subjectId) || !names.has(relation.objectId) ? "untyped" : "type-checked",
         ...(relation.claimedPredicate !== undefined ? { claimed: relation.claimedPredicate } : {}),
         ...(relation.demotedReason !== undefined ? { reason: relation.demotedReason } : {}),
         document: record.metadata.ingest.documentId
@@ -160,7 +160,7 @@ if (isMain(import.meta.url)) {
     console.log(`  ${record.metadata.ingest.documentId}: model proposed ${stats.modelProposedEntities} entities, refused ${stats.modelRejectedUngrounded} not in the text; modelAcceptedEntities ${stats.modelAcceptedEntities} (entities admitted plus types filled)`);
   }
 
-  console.log("graph:");
+  console.log("graph (type-checked = both ends are typed and fit the ontology; the text is not checked):");
   for (const edge of knowledgeGraph(records)) {
     const why = edge.status === "demoted" ? ` (was "${edge.claimed}")` : "";
     console.log(`  ${edge.subject} -${edge.predicate}-> ${edge.object}  [${edge.stage}, ${edge.status}${why}]`);

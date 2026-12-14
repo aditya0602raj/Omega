@@ -49,6 +49,21 @@ test("turn 2 answers from the memory the runtime recalled into the system prompt
   assert.equal(asked.content, "Your flight leaves at 07:40 from gate B12.");
 });
 
+// The live run is capped at two calls, one per turn. An enabled session policy offers the model an
+// `update_working_memory` tool by default, and a model that calls it spends a second call on turn 1,
+// so the cap refuses turn 2. The recipe turns working memory off: the model is offered no tool.
+test("the model is offered no tool, so each turn is one model call on any model", async () => {
+  const model = createModel();
+  await runTurn({ storePath: newStorePath(), model, sessionId: "trip-1", input: FACT });
+  assert.deepEqual(model.requests[0].tools.map((tool) => tool.name), []);
+
+  const withBlock = scriptedModel({ id: "scripted-working-memory", turns: ["Noted."] });
+  const { workingMemory: _off, ...defaults } = tripAssistant(withBlock).memory;
+  const agent = { ...tripAssistant(withBlock), memory: defaults };
+  await runTurn({ storePath: newStorePath(), model: withBlock, agent, sessionId: "trip-1", input: FACT });
+  assert.ok(withBlock.requests[0].tools.some((tool) => tool.name === "update_working_memory"), "the default this recipe turns off");
+});
+
 test("the memory is a sealed file that a fresh store reads back", async () => {
   const storePath = newStorePath();
   const model = createModel();

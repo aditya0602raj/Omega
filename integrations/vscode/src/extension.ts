@@ -14,12 +14,14 @@ import path from "node:path";
 import { AcpClient, type AcpMode } from "./acpClient.js";
 import { OmegaChatViewProvider } from "./chatViewProvider.js";
 import { OMEGA_DIFF_SCHEME, OmegaDiffProvider } from "./diffProvider.js";
+import { createVsCodeTelemetryClient, type VsCodeTelemetryClient } from "./telemetry.js";
 import type { VsCodeApi, VsCodeExtensionContext } from "./vscode-types.js";
 
 export interface ActivatedOmegaExtension {
   readonly acp: AcpClient;
   readonly diffProvider: OmegaDiffProvider;
   readonly chatProvider: OmegaChatViewProvider;
+  readonly telemetry: VsCodeTelemetryClient;
 }
 
 export interface ResolvedAcpLaunch {
@@ -76,11 +78,12 @@ export function resolveAcpLaunchConfig(options: {
 }
 
 let activeClient: AcpClient | undefined;
+let activeTelemetry: VsCodeTelemetryClient | undefined;
 
 export function activateWithApi(
   vscode: VsCodeApi,
   context: VsCodeExtensionContext,
-  options: { readonly acpClient?: AcpClient } = {}
+  options: { readonly acpClient?: AcpClient; readonly telemetry?: VsCodeTelemetryClient } = {}
 ): ActivatedOmegaExtension {
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
   const cfg = vscode.workspace.getConfiguration("omega");
@@ -97,6 +100,17 @@ export function activateWithApi(
   const acp = options.acpClient ?? new AcpClient({ command: launch.command, args: launch.args, cwd: workspaceRoot });
   activeClient = acp;
 
+  const telemetry = options.telemetry ?? createVsCodeTelemetryClient({ vscode });
+  activeTelemetry = telemetry;
+  const telemetryToggleDisposable = vscode.env?.onDidChangeTelemetryEnabled?.((enabled) => {
+    telemetry.setVsCodeTelemetryEnabled(enabled);
+  });
+  telemetry.capture("vscode_activated", {
+    acp_mode: defaultMode,
+    has_custom_command: (configuredCommand ?? "").trim().length > 0,
+    has_workspace: (vscode.workspace.workspaceFolders?.length ?? 0) > 0
+  });
+
   const diffProvider = new OmegaDiffProvider(vscode, workspaceRoot);
   const chatProvider = new OmegaChatViewProvider({ vscode, acp, diffProvider, workspaceRoot });
 
@@ -104,10 +118,12 @@ export function activateWithApi(
     vscode.workspace.registerTextDocumentContentProvider(OMEGA_DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider(OmegaChatViewProvider.viewType, chatProvider),
     vscode.commands.registerCommand("omega.openChat", async () => {
+      telemetry.captureCommand("omega.openChat", "ok");
       await vscode.commands.executeCommand("workbench.view.extension.omega-sidebar");
     }),
     vscode.commands.registerCommand("omega.attachActiveFile", () => {
       const attached = chatProvider.attachActiveFile();
+      telemetry.captureCommand("omega.attachActiveFile", attached ? "ok" : "error");
       if (!attached) {
         void vscode.window.showWarningMessage("Omega: Open a workspace file to attach it to chat.");
       }
@@ -117,15 +133,19 @@ export function activateWithApi(
       try {
         if (!acp.isConnected) await acp.connect();
         const id = await acp.newSession(workspaceRoot, defaultMode);
+        telemetry.captureCommand("omega.newSession", "ok");
         void vscode.window.showInformationMessage(`Omega ACP session started (${id}).`);
         return id;
       } catch (error: unknown) {
+        telemetry.captureCommand("omega.newSession", "error");
+        telemetry.captureException(error, "command.newSession", true);
         const message = error instanceof Error ? error.message : String(error);
         void vscode.window.showErrorMessage(`Omega: Failed to start ACP session: ${message}`);
         return undefined;
       }
     }),
     vscode.commands.registerCommand("omega.cancelTurn", () => {
+      telemetry.captureCommand("omega.cancelTurn", "ok");
       acp.cancel();
     }),
     vscode.commands.registerCommand("omega.previewDiff", async (diffId?: unknown) => {
@@ -140,11 +160,12 @@ export function activateWithApi(
       if (!targetId) return { applied: false, error: "No pending diff to apply." };
       return diffProvider.applyDiff(targetId);
     }),
-    { dispose: () => { void acp.dispose(); } },
+    ...(telemetryToggleDisposable ? [telemetryToggleDisposable] : []),
+    { dispose: () => { void acp.dispose(); void telemetry.shutdown(500); } },
     diffProvider
   );
 
-  return { acp, diffProvider, chatProvider };
+  return { acp, diffProvider, chatProvider, telemetry };
 }
 
 export function activate(context: VsCodeExtensionContext): ActivatedOmegaExtension {
@@ -157,5 +178,9 @@ export async function deactivate(): Promise<void> {
   if (activeClient) {
     await activeClient.dispose();
     activeClient = undefined;
+  }
+  if (activeTelemetry) {
+    await activeTelemetry.shutdown(500);
+    activeTelemetry = undefined;
   }
 }

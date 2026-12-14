@@ -236,15 +236,31 @@ export function treeSummary(tree) {
   });
 }
 
-if (isMain(import.meta.url)) {
+// 10. The script: print both runs, and exit 1 when the tree did not succeed or the elastic society
+//     did not accept its notes, so a gate that checks the exit code sees the failure.
+export async function main({ sectionModel } = {}) {
   const tree = await runVendorTree({ workers: createWorkerModel({ ignoreDeadline: true }) });
   console.log(`tree: ${tree.metrics.totalNodes} nodes, depth ${tree.metrics.maxDepthReached}, succeeded=${tree.rootResult.succeeded}`);
   for (const line of treeSummary(tree)) console.log(`  ${line}`);
-  console.log(`  final: ${[...tree.rootResult.mergedArtifact.matchAll(/^RECOMMEND .*$/gm)].at(-1)[0]}`);
+  console.log(`  final: ${[...tree.rootResult.mergedArtifact.matchAll(/^RECOMMEND .*$/gm)].at(-1)?.[0] ?? "(no RECOMMEND line)"}`);
 
   const live = isLive();
-  const { result, notes, trace } = await runReleaseNotes(live ? { packages: ["api", "web"] } : {});
+  const { result, notes, trace } = await runReleaseNotes({
+    ...(live ? { packages: ["api", "web"] } : {}),
+    ...(sectionModel !== undefined ? { model: sectionModel } : {})
+  });
   console.log(`elastic: accepted=${result.accepted} rounds=${result.rounds} peakMembers=${result.peakMembers} peakInFlight=${trace.peakInFlight}`);
   for (const round of trace.rounds) console.log(`  round ${round.round}: ${round.units.join(", ")}`);
   console.log(notes);
+  if (tree.rootResult.succeeded !== true) {
+    console.error("tree failed: the root did not succeed");
+    process.exitCode = 1;
+  }
+  if (result.accepted !== true) {
+    console.error(`elastic society not accepted: ${result.lastVerdict?.reason ?? "no verdict"}${result.lastVerdict?.observed !== undefined ? ` (${result.lastVerdict.observed})` : ""}`);
+    process.exitCode = 1;
+  }
+  return { tree, result };
 }
+
+if (isMain(import.meta.url)) await main();

@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/20-measure-before-trust-tools/README.md": {
       "examples/cookbook/20-measure-before-trust-tools/index.mjs:206": [{ "text": "process.env[SKILL_KEY_ENV] ||= \"cookbook-20-demo-key\";", "sha": "0c2de7fcbd19" }],
-      "examples/cookbook/_shared/fixtures.mjs:34-44": [{ "text": "export function tempDir(prefix = \"omega-cookbook-\") {", "sha": "f926b5373603" }],
+      "examples/cookbook/_shared/fixtures.mjs:39-49": [{ "text": "export function tempDir(prefix = \"omega-cookbook-\") {", "sha": "f926b5373603" }],
       "packages/core/src/capability-empowerment.ts:23-28": [{ "text": "export interface OutcomeProbe {", "sha": "9feff1bb6d09" }],
       "packages/core/src/harness-os/promotion/rules.ts:176-186": [{ "text": "{", "sha": "2e2e36d334f3" }],
       "packages/core/src/harness-os/promotion/tool-admission.ts:157-191": [{ "text": "function checkForProbe(", "sha": "4e924202efd4" }],

@@ -73,7 +73,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/49
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs
 ```
 
-A section usually takes one call. An empty reply costs one or two more, and a section that still fails is retried in the next round, so the recipe caps the run at six calls. The tree stays scripted: one tree run makes nine to twelve model calls.
+A section usually takes one call. An empty reply costs one or two more, and a section that still fails is retried in the next round, so the recipe caps the run at six calls. The tree stays scripted: one tree run makes nine to twelve model calls. If the tree does not succeed or the elastic society does not accept its notes, the recipe prints why on stderr and exits 1.
 <!-- /tabs -->
 
 ## How it works

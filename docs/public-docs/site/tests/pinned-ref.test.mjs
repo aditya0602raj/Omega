@@ -77,7 +77,7 @@ test("mode B from a git checkout: every repository file link carries the built c
   for (const [page, href] of hrefs) assert.ok(href.includes(`/${sha}/`), `${page}: ${href} does not carry ${sha}`);
 
   const agentsHtml = await readFile(path.join(fixture.out, "guides", "agents.html"), "utf8");
-  assert.match(agentsHtml, new RegExp(`href="${REPO}/edit/dev/docs/public-docs/guides/agents\\.md"`), "the edit link targets the branch");
+  assert.match(agentsHtml, new RegExp(`href="${REPO}/edit/main/docs/public-docs/guides/agents\\.md"`), "the edit link targets the branch");
 });
 
 test("mode B with an explicit --repo-ref keeps that ref", async (t) => {
@@ -90,4 +90,28 @@ test("mode B with an explicit --repo-ref keeps that ref", async (t) => {
   commitAll(dev.root);
   assert.equal((await build(dev, { repoPublic: true, repoRef: "dev" })).ok, true);
   for (const [page, href] of await repositoryFileHrefs(dev.out)) assert.ok(href.includes("/dev/"), `an explicit --repo-ref dev is kept: ${page}: ${href}`);
+});
+
+// `pnpm docs:site` (mode A, no --repo-ref) linked 12,042 files at `blob/dev/`, a branch
+// the public repository does not have. The default never names `dev`.
+test("mode A from a git checkout with no --repo-ref: repository file links carry the built commit's sha, none dev", async (t) => {
+  const fixture = await makeFixture(t, { "docs/public-docs/guides/agents.md": PAGE });
+  const sha = commitAll(fixture.root);
+  const result = await build(fixture);
+  assert.equal(result.ok, true, JSON.stringify(result.problems));
+  const hrefs = await repositoryFileHrefs(fixture.out);
+  assert.ok(hrefs.length > 0, "mode A still writes code title bar and Verified by links");
+  for (const [page, href] of hrefs) {
+    assert.ok(href.includes(`/${sha}/`), `${page}: ${href} does not carry ${sha}`);
+    assert.ok(!href.includes("/dev/"), `${page}: ${href} names the dev branch`);
+  }
+});
+
+test("no git checkout and no --repo-ref: repository file links use main, never dev", async (t) => {
+  const fixture = await makeFixture(t, { "docs/public-docs/guides/agents.md": PAGE });
+  const result = await build(fixture);
+  assert.equal(result.ok, true, JSON.stringify(result.problems));
+  const hrefs = await repositoryFileHrefs(fixture.out);
+  assert.ok(hrefs.length > 0);
+  for (const [page, href] of hrefs) assert.ok(/\/(?:blob|tree|raw)\/main\//.test(href), `${page}: ${href}`);
 });

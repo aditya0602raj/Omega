@@ -97,13 +97,25 @@ export async function runResearchReview({ worker = createWorker(), plan = PLAN, 
   });
 }
 
-if (isMain(import.meta.url)) {
+// 5. The script: print the run, and exit 1 when the society did not complete, naming each failed
+//    subtask's reason on stderr, so a gate that checks the exit code sees the failure.
+export async function main({ worker } = {}) {
   const events = [];
-  const result = await runResearchReview({ onMemberEvent: (event) => events.push(event) });
+  const result = await runResearchReview({ ...(worker !== undefined ? { worker } : {}), onMemberEvent: (event) => events.push(event) });
   for (const event of events) console.log(`${event.kind} ${event.subtaskId} -> ${event.memberId}`);
   for (const step of result.subtaskExecution) {
     console.log(`subtask ${step.subtaskId}: ${step.assignee} ${step.state} (attempts ${step.attempts})`);
   }
   console.log(`status: ${result.status}`);
   console.log(`merged artifact:\n${result.mergedArtifact}`);
+  if (result.status !== "completed") {
+    for (const step of result.subtaskExecution.filter((entry) => entry.state !== "done")) {
+      console.error(`subtask ${step.subtaskId} ${step.state}: ${step.failReason ?? "no reason recorded"}`);
+    }
+    console.error(`society ${result.status}${result.terminatedBy !== undefined ? ` (${result.terminatedBy})` : ""}`);
+    process.exitCode = 1;
+  }
+  return result;
 }
+
+if (isMain(import.meta.url)) await main();

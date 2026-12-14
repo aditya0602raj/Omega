@@ -106,7 +106,7 @@ test("the JSON API: pages, symbols, options, examples and errors, each in its do
 
   const open = await makeFixture(t, DATA_TREE);
   await build(open, { repoPublic: true });
-  assert.match((await json(open, "api/pages.json")).pages[0].sourceUrl, /^https:\/\/github\.com\/future-agi\/omega\/blob\/dev\//);
+  assert.match((await json(open, "api/pages.json")).pages[0].sourceUrl, /^https:\/\/github\.com\/future-agi\/omega\/blob\/main\//);
   assert.equal((await json(open, "api/examples.json")).examples[0].evidence.status, "no-evidence-file");
 });
 
