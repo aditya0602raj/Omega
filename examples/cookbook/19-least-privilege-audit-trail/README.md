@@ -64,12 +64,12 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/19
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/19-least-privilege-audit-trail/index.mjs
 ```
 
-The live run gives the model one tool turn (`maxTurns: 1`) and stops at three model calls. Whatever the model calls on its tool turn, the grant decides and the ledger records it. A live model that calls no tool leaves an empty ledger, and the recipe stops after `verifyChain`.
+The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so it can read the ticket and still attempt `post_webhook` (a one-turn run often stops after reading and never reaches the grant). Whatever the model calls, the grant decides and the ledger records it; exact phrasing varies by model, and if a live model never attempts `post_webhook`, the recipe prints a warning and exits non-zero.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-261`.
+Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The live guard and early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265`.
 
 </details>
 

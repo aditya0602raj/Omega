@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11624-11633
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11625-11634
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,

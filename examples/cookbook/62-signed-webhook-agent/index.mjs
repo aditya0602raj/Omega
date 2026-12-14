@@ -39,7 +39,7 @@ export function createModel() {
       turns: [
         (request) => {
           const asked = request.messages.findLast((message) => message.role === "user").content;
-          return { content: `Thanks. I have logged your message ("${asked}") and a person will reply today.` };
+          return { content: `Thanks for telling us about this ("${asked}"). Sorry for the trouble.` };
         }
       ]
     },

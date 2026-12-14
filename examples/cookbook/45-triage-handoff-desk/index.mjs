@@ -7,7 +7,7 @@
  * `requireApproval`, so the app refuses to route it and says why; the recipe then asks an operator
  * and, only on a yes, runs the specialist itself with the same transcript.
  *
- * Keyless by default: one scripted model plays all three agents. With OMEGA_LIVE_VERTEX=1 the
+ * Keyless by default: one scripted model plays all three agents. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the
  * refund conversation runs on Gemini through Vertex AI: two model calls, triage then billing.
  *
  *     node examples/cookbook/45-triage-handoff-desk/index.mjs
@@ -67,7 +67,7 @@ export function deskTurn(request) {
 }
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 2 });
+  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 4 });
 }
 
 // 3. Run the desk. maxHandoffs is how many hops app.run may route in one call (unset: one per

@@ -25,7 +25,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 const PROTOCOL = "studio-annotation-queue/1";
 const queueOf = (extra: Partial<StudioAnnotationQueue> = {}): StudioAnnotationQueue => ({
   protocol: PROTOCOL, id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null,
-  createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts: { pending: 0, done: 0 }, ...extra
+  createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts: { pending: 0, done: 0 }, ...extra
 } as StudioAnnotationQueue);
 const listItem = (id: string, status = "succeeded") => ({
   id, workflowId: "wf", traceId: `trace-${id}`, status, createdAt: "2026-11-19T10:00:00.000Z", updatedAt: "2026-11-19T10:00:05.000Z",

@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA `v1.0.0` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA `v1.0.1` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
@@ -307,8 +307,9 @@ services:
   omega-cli:
     profiles: [cli]
     build: .
-    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.0}
+    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.1}
     command: ["help"]
+    user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,
@@ -322,7 +323,7 @@ services:
       context: .
       dockerfile: docker/sandbox.Dockerfile
       tags: ["omega-agent-sandbox:latest"]
-    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:1.0.0}
+    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.0.1}}
     command: ["sleep", "infinity"]
     network_mode: none
     read_only: true
@@ -340,7 +341,7 @@ services:
     profiles: [computer-use]
     build:
       context: docker/computer-use
-    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.0}
+    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}
     network_mode: none
     read_only: true
     user: "1000:1000"
@@ -412,7 +413,7 @@ OMEGA_STUDIO_PORT=4110
 
 # Execution sandbox image tag: `docker compose --profile sandbox build` builds docker/sandbox.Dockerfile
 # under this name; name the same tag as the `image` of a DockerSandbox or harness container provider
-OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0
+OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
 
 # Optional: hosted Omega Sandbox / platform API credentials
 # FUTUREAGI_OMEGA_API_KEY=

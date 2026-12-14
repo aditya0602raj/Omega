@@ -12,7 +12,7 @@
  */
 import { constants } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
+import { envProxyFetch, maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 import { cutForDisplay, maskForDisplay } from "../display-cut.js";
 import { ownField, regExpExec, regExpReplace, regExpTest } from "../own-fields.js";
 import { bearerSource, serverUrl, UsageError } from "../runs-remote.js";
@@ -333,7 +333,7 @@ export async function runServerChecks(options: ServerCheckOptions): Promise<Serv
   const get = async (path: string, signal: AbortSignal): Promise<Outcome> => {
     const started = performance.now();
     try {
-      const response = await fetch(`${url.origin}${base}${path}`, {
+      const response = await envProxyFetch(`${url.origin}${base}${path}`, {
         method: "GET",
         headers: { accept: "application/json", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
         redirect: "manual",

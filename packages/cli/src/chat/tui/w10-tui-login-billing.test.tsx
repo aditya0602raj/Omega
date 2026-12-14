@@ -49,7 +49,7 @@ function gatewayStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
     statusLabel: "ready",
     gateway: {
       authenticated: true,
-      userName: "Nikhil",
+      userName: "Alex",
       userEmail: "dev@example.com",
       orgName: "Future AGI",
       plan: "pro",
@@ -71,7 +71,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
   it("renders GatewayStatusHeader and StatusBar cleanly across 80x24 and 180x50 viewports", () => {
     const status = gatewayStatus();
     const wide = plain(render(<GatewayStatusHeader theme={defaultTuiTheme} status={status} columns={180} />).lastFrame() ?? "");
-    expect(wide).toContain("Nikhil · Future AGI");
+    expect(wide).toContain("Alex · Future AGI");
     expect(wide).toContain("anthropic/claude-sonnet-4-5");
     expect(wide).toContain("$24.82 cr · -$0.014");
     expect(wide).toContain("dream ready");
@@ -95,7 +95,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(guest).toContain("Guest · /login");
 
     const bar = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={140} />).lastFrame() ?? "");
-    expect(bar).toContain("Nikhil · Future AGI");
+    expect(bar).toContain("Alex · Future AGI");
     expect(bar).toContain("$24.82 cr · -$0.014");
     expect(bar).toContain("2,048 tools");
     expect(bar).toContain("ctx 16%");

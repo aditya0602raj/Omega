@@ -13,7 +13,7 @@ vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await origi
 const PROTOCOL = "studio-annotation-queue/1";
 const queue = {
   id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null,
-  createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts: { pending: 1, done: 2 }
+  createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts: { pending: 1, done: 2 }
 } as unknown as StudioAnnotationQueue;
 const listItem = (id: string) => ({
   id, workflowId: "wf", traceId: `trace-${id}`, status: "succeeded", createdAt: "2026-11-19T10:00:00.000Z", updatedAt: "2026-11-19T10:00:05.000Z",
@@ -25,7 +25,7 @@ const runView = (id: string, output: string) => ({
 });
 const feedbackOf = (runId: string, key: string, up: boolean | null, comment: string | null) => ({
   protocol: "studio-run-feedback/1", id: `fb_${runId}_${key}`, runId, key, score: up === null ? null : up ? 1 : 0, value: up, comment, correction: null,
-  source: "studio", actor: "nikhil", createdAt: "2026-11-19T11:00:00.000Z"
+  source: "studio", actor: "alex", createdAt: "2026-11-19T11:00:00.000Z"
 });
 // Newest first, as the server lists them.
 const stored = [
@@ -42,7 +42,7 @@ const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> =
   const body = typeof init?.body === "string" ? JSON.parse(init.body) as unknown : undefined;
   calls.push({ method, path: url.pathname, body });
   if (method === "GET" && url.pathname === "/studio/v1/annotation-queues/queue_1/items") {
-    const items = url.searchParams.get("status") === "done" ? [{ id: "item_y", runId: "run_y", status: "done", addedAt: "x", reviewedAt: "y", reviewer: "nikhil" }] : [];
+    const items = url.searchParams.get("status") === "done" ? [{ id: "item_y", runId: "run_y", status: "done", addedAt: "x", reviewedAt: "y", reviewer: "alex" }] : [];
     return json(200, { protocol: PROTOCOL, items, nextCursor: null });
   }
   if (method === "GET" && url.pathname === "/studio/v1/runs/run_y/feedback") return json(200, { protocol: "studio-run-feedback/1", feedback: stored, nextCursor: null });

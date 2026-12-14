@@ -38,7 +38,8 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && test -d /runtime/packages/studio/dist \
  && test -d /runtime/packages/studio-ui/dist \
  && mkdir -p /runtime/project \
- && cp -a packages/studio/samples/support-desk/. /runtime/project/
+ && cp -a packages/studio/samples/support-desk/. /runtime/project/ \
+ && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
 ARG OMEGA_VERSION=1.0.1
@@ -55,7 +56,6 @@ WORKDIR /app
 ENV NODE_ENV=production \
     SUPPORT_DESK_OUTBOX=/data/outbox
 COPY --from=build /runtime ./
-RUN chmod -R a+rX,go-w /app
 USER node
 VOLUME ["/data"]
 EXPOSE 4110

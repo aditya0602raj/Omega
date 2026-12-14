@@ -29,7 +29,7 @@ node examples/cookbook/62-signed-webhook-agent/index.mjs
 
 <!-- output-of: node examples/cookbook/62-signed-webhook-agent/index.mjs -->
 ```text
-signed    200 {"ok":true,"status":"ok","sessionKey":"echo:dm:cust-1","reply":"Thanks. I have logged your message (\"Invoice INV-2207 was charged twice.\") and a person will reply today."}
+signed    200 {"ok":true,"status":"ok","sessionKey":"echo:dm:cust-1","reply":"Thanks for telling us about this (\"Invoice INV-2207 was charged twice.\"). Sorry for the trouble."}
 replayed  200 {"ok":true,"status":"duplicate","sessionKey":"echo:dm:cust-1"}
 unsigned  401 {"ok":false,"reason":"invalid_signature"}
 tampered  401 {"ok":false,"reason":"invalid_signature"}

@@ -100,6 +100,10 @@ export interface StudioServerOptions {
   readonly port?: number;
   readonly beforeListen?: () => void;
   readonly maxRequestBodyBytes?: number;
+  /** Maximum time in ms to receive the full request headers (default 15 s). */
+  readonly headersTimeoutMs?: number;
+  /** Maximum time in ms to receive the full request headers and body (default 20 s). */
+  readonly requestTimeoutMs?: number;
   /**
    * omega serve only: a larger limit, in bytes, for a run-create request from the serve's own channel clients (it carries
    * the trusted header, which the front removes from outside requests). Every other request keeps `maxRequestBodyBytes`.
@@ -390,7 +394,10 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   });
   const connections = new Set<ServerResponse>();
   let closing = false;
-  const server = createServer((req, res) => {
+  const requestTimeout = options.requestTimeoutMs ?? 20_000;
+  const headersTimeout = Math.min(options.headersTimeoutMs ?? 15_000, requestTimeout);
+  const connectionsCheckingInterval = Math.min(1_000, Math.max(50, Math.floor(requestTimeout / 2)));
+  const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, (req, res) => {
     connections.add(res);
     res.once("close", () => connections.delete(res));
     // Consult the flag at header commit: an async handler (including SSE) can outlive close().

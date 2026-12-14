@@ -185,6 +185,16 @@ test("node examples/cookbook/47-research-review-society/index.mjs prints the ass
   assert.match(run.stdout, /^---\nREVIEW: 3 of 3 facts supported; each cites a source\.$/m);
 });
 
+test("runResearchReview disables ask_member by default so live runs stay within two model calls", async () => {
+  const worker = createWorker();
+  const result = await runResearchReview({ worker });
+  assert.equal(result.status, "completed");
+  assert.equal(worker.requests.length, 2);
+  for (const req of worker.requests) {
+    assert.equal((req.tools ?? []).some((tool) => tool.name === "ask_member"), false);
+  }
+});
+
 // Runs `body` in a child node process that has imported this recipe as `recipe` and scriptedModel, so a
 // test sees the exit code the script itself would end with. Keyless: the live switches are removed.
 function runScript(body) {

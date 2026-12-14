@@ -6,6 +6,7 @@ import { loadChatConfig } from "../chat/config.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { collectDoctorChecks, formatDoctorCheckRows, runDoctorCommand } from "./doctor-command.js";
 import type { DoctorReport } from "./doctor-command.js";
+import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 
 describe("DX-04: doctor measures the effective user-then-project chat config", () => {
   let workspace: string;
@@ -39,7 +40,7 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
   async function command(args: string[]): Promise<{ code: number; text: string }> {
     let text = "";
     const code = await runDoctorCommand(args, {
-      env, workspace, stdout: { write(value: string) { text += value; return true; } }
+      ...CONFINING_HOST, env, workspace, stdout: { write(value: string) { text += value; return true; } }
     });
     return { code, text };
   }

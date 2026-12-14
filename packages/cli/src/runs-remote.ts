@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { isIP } from "node:net";
-import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
+import { envProxyFetch, maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 import { ownField, regExpReplace, regExpTest } from "./own-fields.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { captureProfileRequester, loadProfileRegistry, profileConnection, profileHome, type ProfileConnection } from "./chat/profiles.js";
@@ -380,7 +380,7 @@ export async function request(url: URL, token: string, options: {
   const method = Object.hasOwn(options, "method") ? options.method : undefined, onStatus = Object.hasOwn(options, "onStatus") ? options.onStatus : undefined;
   const cap = Object.hasOwn(options, "maxBytes") && options.maxBytes !== undefined ? options.maxBytes : CAP;
   const respondAsync = method === undefined && body !== undefined && options.respondAsync !== false;
-  const response = await fetch(url, {
+  const response = await envProxyFetch(url, {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: { authorization: `Bearer ${token}`, accept: "application/json", ...projectAuthHeaders(),
       ...(body === undefined ? {} : { "content-type": "application/json", ...(respondAsync ? { prefer: "respond-async" } : {}) }),

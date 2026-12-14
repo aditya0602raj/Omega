@@ -13,6 +13,8 @@
  *                         @omega/core's Vertex AI Vector Search driver
  *                         (packages/core/src/memory-vertex-vector-search.ts)
  *   cookbook-recipes      examples/cookbook/<nn>-<slug>/ folders with a README.md
+ *   cookbook-timeout-seconds  the per-file limit of the cookbook runner, in seconds: `TIMEOUT_MS`
+ *                         of examples/cookbook/run-all.mjs divided by 1000
  *   cli-families          families in the CLI's main() dispatch (packages/cli/src/cli-main.ts,
  *                         read with generate-cli-reference.mjs's reader)
  *   mcp-catalog-servers   entries of MCP_SERVER_CATALOG (packages/core/src/mcp-registry-catalog.generated.ts)
@@ -182,6 +184,15 @@ function integrationPages(root, relative = "docs/public-docs") {
   return count;
 }
 
+/** Seconds from the cookbook runner's `const TIMEOUT_MS = <n>;` (digit separators allowed). Throws when absent or not whole seconds. */
+export function cookbookTimeoutSeconds(source) {
+  const match = /^const\s+TIMEOUT_MS\s*=\s*([\d_]+)\s*;/m.exec(source);
+  if (!match) throw new Error("examples/cookbook/run-all.mjs has no `const TIMEOUT_MS = <number>;`");
+  const ms = Number(match[1].replace(/_/g, ""));
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms % 1000 !== 0) throw new Error(`examples/cookbook/run-all.mjs TIMEOUT_MS (${match[1]}) is not a whole number of seconds`);
+  return ms / 1000;
+}
+
 const distinct = (values) => [...new Set(values.filter(Boolean).map(String))].sort().join(", ");
 
 /** `{ key: { value, noun?, from } }` for the tree at `root`. Throws when a source is unreadable. */
@@ -240,6 +251,8 @@ export function computeClaims(root = REPO_ROOT) {
   if (core?.exports && typeof core.exports === "object") {
     claims["core-subpaths"] = { value: String(Object.keys(core.exports).filter((key) => key !== ".").length), noun: "subpaths", from: "packages/core/package.json exports" };
   }
+  const runner = read(root, "examples/cookbook/run-all.mjs");
+  if (runner !== null) claims["cookbook-timeout-seconds"] = { value: String(cookbookTimeoutSeconds(runner)), noun: "seconds", from: "examples/cookbook/run-all.mjs TIMEOUT_MS" };
   const surface = read(root, "packages/sdk/src/surface.ts");
   if (surface !== null) claims["sdk-values"] = { value: String(literalCount(surface, "PUBLIC_SDK_VALUE_EXPORTS")), noun: "values", from: "packages/sdk/src/surface.ts PUBLIC_SDK_VALUE_EXPORTS" };
   const rootManifest = JSON.parse(need("package.json"));

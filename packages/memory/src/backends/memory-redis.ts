@@ -1,3 +1,4 @@
+import { queryTenantBuckets, recordTenantBucket } from "./memory-tenant-buckets.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
   createMemoryRecord,
@@ -131,6 +132,7 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
     try {
       const store = new RedisMemoryStore(client, options);
       await store.learnSequence();
+      await store.backfillTenantBuckets();
       return store;
     } catch (error) {
       // `open` never returned the store, so nothing else can close the connection it made. A client
@@ -144,6 +146,12 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
 
   private recordsKey(): string {
     return `${this.prefix}:records`;
+  }
+  private bucketsKey(): string {
+    return `${this.prefix}:buckets`;
+  }
+  private bucketIndexKey(bucket: string): string {
+    return `${this.prefix}:idx:${bucket}`;
   }
   private seqKey(): string {
     return `${this.prefix}:seq`;
@@ -166,6 +174,18 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
         this.seqById.set(id, seq);
         this.nextSeq = Math.max(this.nextSeq, seq + 1);
       }
+    }
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const records = await this.loadAll();
+    for (const record of records) {
+      const existing = await this.client.send("HGET", this.bucketsKey(), record.id);
+      if (typeof existing === "string" && existing.length > 0) continue;
+      const bucket = recordTenantBucket(record);
+      await this.client.send("SADD", this.bucketIndexKey(bucket), record.id);
+      await this.client.send("HSET", this.bucketsKey(), record.id, bucket);
     }
   }
 
@@ -199,8 +219,15 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
     // A replaced record keeps its seq; a new one is next — same rule as the other three drivers.
     const seq = this.seqById.get(record.id) ?? this.nextSeq++;
     this.seqById.set(record.id, seq);
+    const bucket = recordTenantBucket(record);
+    const previousBucket = await this.client.send("HGET", this.bucketsKey(), record.id);
+    if (typeof previousBucket === "string" && previousBucket !== bucket) {
+      await this.client.send("SREM", this.bucketIndexKey(previousBucket), record.id);
+    }
     await this.client.send("HSET", this.recordsKey(), record.id, JSON.stringify(record));
     await this.client.send("HSET", this.seqKey(), record.id, String(seq));
+    await this.client.send("HSET", this.bucketsKey(), record.id, bucket);
+    await this.client.send("SADD", this.bucketIndexKey(bucket), record.id);
     return record;
   }
 
@@ -212,6 +239,11 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
     if (!(await memoryCallerMayDeleteId(id, opts, () => this.loadAll(), this.tenancy))) {
       return false;
+    }
+    const oldBucket = await this.client.send("HGET", this.bucketsKey(), id);
+    if (typeof oldBucket === "string") {
+      await this.client.send("SREM", this.bucketIndexKey(oldBucket), id);
+      await this.client.send("HDEL", this.bucketsKey(), id);
     }
     const removed = await this.client.send("HDEL", this.recordsKey(), id);
     await this.client.send("HDEL", this.seqKey(), id);
@@ -232,7 +264,7 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
   /** The identical retrieval law, over records that happen to live in Redis — the same body as the
    * pgvector, Qdrant and Chroma drivers, which is the seam's whole claim. */
   async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {
-    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAll(); // multi-tenant: the query is checked first
+    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAdmissible(query); // multi-tenant: the query is checked first
     const admitted = admittedMemoryRecords(records, query);
     const embedding = await resolveMemoryVectorSearchOptions(this, query, admitted, this.embeddingWeight);
     const plan = resolveMemoryRetrievalPlan(query);
@@ -247,8 +279,34 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
       lexical,
       embedder: this.embedder,
       gistCache: this.gistCache,
-      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAll()
+      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAdmissible(query)
     });
+  }
+
+  private async loadAdmissible(query: MemoryQuery): Promise<MemoryRecord[]> {
+    admittedMemoryRecords([], query);
+    const buckets = queryTenantBuckets(query);
+    if (buckets.length === 0) return [];
+    const keys = buckets.map((bucket) => this.bucketIndexKey(bucket));
+    const reply = keys.length === 1
+      ? await this.client.send("SMEMBERS", keys[0]!)
+      : await this.client.send("SUNION", ...keys);
+    const ids = Array.isArray(reply) ? reply.filter((id): id is string => typeof id === "string") : [];
+    if (ids.length === 0) return [];
+    const values = await this.client.send("HMGET", this.recordsKey(), ...ids);
+    const list = Array.isArray(values) ? values : [];
+    const rows: { seq: number; record: MemoryRecord }[] = [];
+    for (let i = 0; i < ids.length; i += 1) {
+      const value = list[i];
+      if (typeof value !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(value); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      rows.push({ seq: this.seqById.get(record.id) ?? Number.MAX_SAFE_INTEGER, record: record as MemoryRecord });
+    }
+    rows.sort((a, b) => a.seq - b.seq);
+    return rows.map((row) => row.record);
   }
 
   private async loadAll(): Promise<MemoryRecord[]> {

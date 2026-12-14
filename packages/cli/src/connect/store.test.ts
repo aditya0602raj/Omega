@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { inspect } from "node:util";
@@ -104,6 +105,36 @@ describe("OmegaConnectStore (machine-global, fail-closed perms)", () => {
     // Make it world-readable — the store must refuse it.
     chmodSync(file, 0o644);
     await expect(store().load()).rejects.toThrow(/group\/other-accessible|chmod 600/);
+  });
+
+  it("FAIL-CLOSED: refuses to load a symlinked connect.json", async () => {
+    if (process.platform === "win32") return;
+    const targetDir = mkdtempSync(path.join(tmpdir(), "omega-connect-target-"));
+    try {
+      const target = path.join(targetDir, "target-connect.json");
+      writeFileSync(
+        target,
+        JSON.stringify({
+          version: 1,
+          tosAcknowledged: false,
+          credentials: { anthropic: { vendor: "anthropic", authMode: "apiKey", secret: RAW } }
+        }),
+        { encoding: "utf8", mode: 0o600 }
+      );
+      symlinkSync(target, path.join(home, "connect.json"));
+      await expect(store().load()).rejects.toThrow(/symbolic link/i);
+    } finally {
+      rmSync(targetDir, { recursive: true, force: true });
+    }
+  });
+
+  it("FAIL-CLOSED: refuses a FIFO connect.json immediately without hanging", async () => {
+    if (process.platform === "win32") return;
+    const fifo = path.join(home, "connect.json");
+    execFileSync("mkfifo", ["-m", "644", fifo]);
+    const started = Date.now();
+    await expect(store().load()).rejects.toThrow(/not a regular file/i);
+    expect(Date.now() - started).toBeLessThan(2_000);
   });
 
   it("round-trips an OAuth credential with refresh token + expiry, all redacted", async () => {

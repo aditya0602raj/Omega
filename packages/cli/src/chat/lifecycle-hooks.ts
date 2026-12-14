@@ -92,6 +92,13 @@ export type ParseLifecycleHooksConfigResult =
   | {
       readonly ok: false;
       readonly errors: readonly string[];
+      /**
+       * Present only when every error is scoped to individual entries (unsupported event or key,
+       * bad field, bad matcher): the hooks from the entries that validated cleanly. The runtime
+       * loads these so one bad entry never disables a valid guard; absent for whole-file errors.
+       */
+      readonly hooksByEvent?: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]>;
+      readonly totalHooks?: number;
     };
 
 export interface LoadWorkspaceHooksResult {
@@ -102,6 +109,8 @@ export interface LoadWorkspaceHooksResult {
   readonly hooksByEvent?: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]>;
   readonly totalHooks: number;
   readonly errors?: readonly string[];
+  /** True when some entries were invalid and skipped while the valid ones in `hooksByEvent` still load. */
+  readonly partial?: boolean;
 }
 
 export interface LifecycleHookExecutionOutcome {
@@ -402,6 +411,9 @@ function parseRuleListForEvent(
   for (let index = 0; index < rawList.length; index += 1) {
     const entry = rawList[index];
     const entryLabel = `${label}[${index}]`;
+    // An entry (or nested hook) that produced any error is skipped as a whole: a hook whose
+    // definition was not fully understood never runs, while its valid siblings still load.
+    const entryErrorStart = errors.length;
     if (!isPlainRecord(entry) || hasForbiddenKeys(entry)) {
       errors.push(`${entryLabel} must be a plain object without reserved prototype keys.`);
       continue;
@@ -429,9 +441,11 @@ function parseRuleListForEvent(
         errors.push(`${entryLabel}.hooks must be a non-empty array.`);
         continue;
       }
+      const outerValid = errors.length === entryErrorStart;
       for (let subIndex = 0; subIndex < nestedHooks.length; subIndex += 1) {
         const sub = nestedHooks[subIndex];
         const subLabel = `${entryLabel}.hooks[${subIndex}]`;
+        const subErrorStart = errors.length;
         if (!isPlainRecord(sub) || hasForbiddenKeys(sub)) {
           errors.push(`${subLabel} must be a plain object without reserved prototype keys.`);
           continue;
@@ -448,7 +462,7 @@ function parseRuleListForEvent(
         }
         const cmd = parseCommandSpec(sub, subLabel, errors);
         const timeoutMs = parseTimeoutMs(sub, subLabel, errors);
-        if (matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
+        if (outerValid && errors.length === subErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
           target.push({
             event,
             matchers,
@@ -464,7 +478,7 @@ function parseRuleListForEvent(
 
     const cmd = parseCommandSpec(entry, entryLabel, errors);
     const timeoutMs = parseTimeoutMs(entry, entryLabel, errors);
-    if (matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
+    if (errors.length === entryErrorStart && matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
       target.push({
         event,
         matchers,
@@ -538,6 +552,7 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
       }
     } else {
       errors.push("hooks field must be an object keyed by event name or an array of hook rules.");
+      return { ok: false, errors };
     }
   } else {
     for (const key of rootKeys) {
@@ -552,19 +567,24 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
     }
   }
 
+  // Limit overflows invalidate the whole file: no partial hook set is returned for them.
+  const limitErrors: string[] = [];
   let totalHooks = 0;
   for (const [event, list] of buckets) {
     if (list.length > MAX_HOOKS_PER_EVENT) {
-      errors.push(`${event} defines ${list.length} hooks, exceeding maximum of ${MAX_HOOKS_PER_EVENT}.`);
+      limitErrors.push(`${event} defines ${list.length} hooks, exceeding maximum of ${MAX_HOOKS_PER_EVENT}.`);
     }
     totalHooks += list.length;
   }
   if (totalHooks > MAX_HOOKS_TOTAL) {
-    errors.push(`hooks.json defines ${totalHooks} hooks, exceeding maximum of ${MAX_HOOKS_TOTAL}.`);
+    limitErrors.push(`hooks.json defines ${totalHooks} hooks, exceeding maximum of ${MAX_HOOKS_TOTAL}.`);
   }
 
+  if (limitErrors.length > 0) {
+    return { ok: false, errors: [...errors, ...limitErrors] };
+  }
   if (errors.length > 0) {
-    return { ok: false, errors };
+    return { ok: false, errors, hooksByEvent: buckets, totalHooks };
   }
   return { ok: true, hooksByEvent: buckets, totalHooks };
 }
@@ -742,6 +762,19 @@ export function loadWorkspaceLifecycleHooks(input: {
   }
 
   const parsed = parseLifecycleHooksConfig(parsedJson);
+  if (!parsed.ok && parsed.hooksByEvent !== undefined && (parsed.totalHooks ?? 0) > 0) {
+    // Skip only the invalid entries: the valid hooks (including PreToolUse guards) still run,
+    // and the errors travel with every audit record so the session can warn about them.
+    return {
+      ok: false,
+      trusted: true,
+      partial: true,
+      configPath,
+      hooksByEvent: parsed.hooksByEvent,
+      totalHooks: parsed.totalHooks ?? 0,
+      errors: parsed.errors
+    };
+  }
   if (!parsed.ok) {
     return {
       ok: false,
@@ -1186,6 +1219,7 @@ export async function runWorkspaceLifecycleHooks(
     };
   }
 
+  const auditConfigErrors = loaded.errors !== undefined ? { errors: loaded.errors } : {};
   const eventHooks = loaded.hooksByEvent.get(input.event) ?? [];
   const target = matcherTargetForEvent(input);
   const matching = eventHooks.filter((hook) => hook.enabled && matchesHookPattern(hook.matchers, target));
@@ -1197,7 +1231,8 @@ export async function runWorkspaceLifecycleHooks(
       trusted: true,
       hooksEvaluated: eventHooks.length,
       hooksExecuted: 0,
-      blocked: false
+      blocked: false,
+      ...auditConfigErrors
     };
     input.onAudit?.(audit);
     return {
@@ -1250,7 +1285,8 @@ export async function runWorkspaceLifecycleHooks(
         hooksEvaluated: eventHooks.length,
         hooksExecuted: outcomes.length,
         blocked: true,
-        blockReason
+        blockReason,
+        ...auditConfigErrors
       };
       input.onAudit?.(audit);
       return {
@@ -1277,7 +1313,8 @@ export async function runWorkspaceLifecycleHooks(
     trusted: true,
     hooksEvaluated: eventHooks.length,
     hooksExecuted: outcomes.length,
-    blocked: false
+    blocked: false,
+    ...auditConfigErrors
   };
   input.onAudit?.(audit);
   return {
@@ -1409,5 +1446,52 @@ export function createChatLifecycleHooksMiddleware(
       }
       return undefined;
     }
+  };
+}
+
+const HOOK_CONFIG_WARNING_MAX_ERRORS = 5;
+
+/** The first few hooks.json validation errors joined for one line, with a "(+N more)" tail. */
+export function lifecycleHookErrorSummary(errors: readonly string[]): string {
+  const shown = errors.slice(0, HOOK_CONFIG_WARNING_MAX_ERRORS).join("; ");
+  const more = errors.length > HOOK_CONFIG_WARNING_MAX_ERRORS ? ` (+${errors.length - HOOK_CONFIG_WARNING_MAX_ERRORS} more)` : "";
+  const summary = `${shown}${more}`;
+  return summary.endsWith(".") ? summary.slice(0, -1) : summary;
+}
+
+/**
+ * The one-line warning for a `.omega/hooks.json` that failed validation, or `undefined` when the
+ * record carries no config errors. Names the skipped entries and whether the valid hooks still run.
+ */
+export function lifecycleHookConfigWarning(record: {
+  readonly skipped?: LifecycleHookSkipReason;
+  readonly errors?: readonly string[];
+}): string | undefined {
+  const errors = record.errors ?? [];
+  if (errors.length === 0 || record.skipped === "untrusted_workspace" || record.skipped === "not_configured") {
+    return undefined;
+  }
+  const summary = lifecycleHookErrorSummary(errors);
+  if (record.skipped !== undefined) {
+    return `.omega/hooks.json is invalid, so NO workspace hooks will run: ${summary}. Run \`omega doctor\` for details.`;
+  }
+  return `.omega/hooks.json has ${errors.length} validation error${errors.length === 1 ? "" : "s"}; those entries are skipped and the valid hooks still run: ${summary}. Run \`omega doctor\` for details.`;
+}
+
+/**
+ * Build an audit observer that writes {@link lifecycleHookConfigWarning} once per distinct set of
+ * config errors (hook audits fire on every tool call and turn end).
+ */
+export function createLifecycleHookConfigWarner(
+  write: (line: string) => void
+): (audit: Pick<LifecycleHookAuditRecord, "skipped" | "errors">) => void {
+  let lastKey: string | undefined;
+  return (audit) => {
+    const warning = lifecycleHookConfigWarning(audit);
+    if (warning === undefined) return;
+    const key = `${audit.skipped ?? "partial"}\u0000${(audit.errors ?? []).join("\u0000")}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    write(warning);
   };
 }

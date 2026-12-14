@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DOCTOR_CHECK_IDS } from "./checks.js";
 import { collectDoctorChecks, formatDoctorCheckRows, runDoctorCommand } from "./doctor-command.js";
+import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 
 /**
  * RC walk R8 (UX grade 3.6): in an `omega init` project, `omega doctor` says what init found about the sandbox (a row
@@ -71,6 +72,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
   const run = async (args: string[], extra: Record<string, string> = {}, cwd: string = workspace): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, {
+      ...CONFINING_HOST,
       env: env(extra),
       workspace: cwd,
       stdout: { write(value: string) { out += value; return true; } }

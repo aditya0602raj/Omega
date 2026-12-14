@@ -281,4 +281,22 @@ describe("OME57-DOCKER: managed cutover names the candidate's activation refusal
     expect(settled.revision).toBe(3);
     expect(readLocalRecord(root, NAME)?.pendingCutover).toBeUndefined();
   });
+
+  it("retries transient Revision admission refused: tickets under steady traffic and succeeds once tickets settle", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let ticketRefusals = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId && ticketRefusals < 3) {
+        ticketRefusals += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const deployed = await deploy(18081);
+    expect(ticketRefusals).toBe(3);
+    expect(deployed.revision).toBe(2);
+    expect(readLocalRecord(root, NAME)?.current).toBe(2);
+    expect(readLocalRecord(root, NAME)?.pendingCutover).toBeUndefined();
+  });
 });

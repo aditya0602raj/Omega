@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { validateReadmeBenchmarkClaims } from "./benchmark-claims-guard.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const page = (path) => readFileSync(join(root, "docs/public-docs", `${path}.md`), "utf8");
@@ -240,42 +241,10 @@ test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citatio
   assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
 });
 
-test("README uses honest sealed Dec-2026 single-model benchmarks with per-row labels and zero unverified ranking claims", () => {
+test("README benchmark section uses honest sealed Dec-2026 evaluations with per-row and collapsed-list labels and zero unverified ranking claims", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  // Reject any bare ranking / superhuman claim anywhere in README.md unless paired on the same line with a public URL AND explicit unverified disclaimer
-  const rankingPattern = /\b(?:14\s+full-suite|no\.?\s*1\b|number\s+1\b|ranks?\s+(?:first|#1|no\.?\s*1)|statistically\s+superhuman)\b|#1\b/i;
-  for (const [idx, line] of readme.split(/\r?\n/u).entries()) {
-    if (rankingPattern.test(line)) {
-      const hasPublicUrl = /https?:\/\/\S+/i.test(line);
-      const hasUnverifiedLabel = /not independently audited|internal evaluation|unverified/i.test(line);
-      assert.ok(
-        hasPublicUrl && hasUnverifiedLabel,
-        `README.md:${idx + 1} makes an unlabelled or unlinked ranking claim: ${line.trim()}`
-      );
-    }
-  }
-  // Every data row in the sealed internal evaluations table must carry an explicit per-row label (or public archive link)
-  const sealedStart = readme.indexOf("Sealed internal evaluations");
-  assert.ok(sealedStart !== -1, "README.md must contain the Sealed internal evaluations section");
-  const sealedSection = readme.slice(sealedStart, readme.indexOf("\n## ", sealedStart + 1));
-  const tableRows = sealedSection
-    .split(/\r?\n/u)
-    .filter(
-      (line) =>
-        line.startsWith("|") &&
-        !line.startsWith("| ---") &&
-        !line.startsWith("|---") &&
-        !line.startsWith("| Domain") &&
-        !line.startsWith("| Benchmark") &&
-        !line.startsWith("| Suite")
-    );
-  assert.ok(tableRows.length >= 6, `Expected >= 6 sealed evaluation table rows, found ${tableRows.length}`);
-  for (const row of tableRows) {
-    assert.ok(
-      /not independently audited|internal evaluation|https?:\/\/\S+/i.test(row),
-      `Sealed benchmark table row lacks a per-row unverified label or public artifact URL: ${row}`
-    );
-  }
+  const errors = validateReadmeBenchmarkClaims(readme);
+  assert.deepEqual(errors, [], errors.join("\n"));
   for (const required of [
     "claude-opus-5-5",
     "48/66",
@@ -295,6 +264,94 @@ test("README uses honest sealed Dec-2026 single-model benchmarks with per-row la
   ]) {
     assert.ok(readme.includes(required), `README.md must contain ${required}`);
   }
+});
+
+test("README benchmark claims guard fails closed on unlabelled/unlinked rows, collapsed items, and SOTA/1st/superhuman wording", () => {
+  const baseline = readFileSync(join(root, "README.md"), "utf8");
+  assert.deepEqual(validateReadmeBenchmarkClaims(baseline), []);
+
+  // 1. Bare ranking / SOTA / superhuman phrases must fail in both table rows and collapsed bullets
+  for (const forbidden of [
+    "#1 · 85.39%",
+    "1st place overall",
+    "World SOTA on coding",
+    "SOTA memory score",
+    "Superhuman GAIA",
+    "top of the leaderboard"
+  ]) {
+    const mutatedTable = baseline.replace("| **72.73%** (`48/66`) |", `| **${forbidden}** |`);
+    assert.ok(
+      validateReadmeBenchmarkClaims(mutatedTable).length > 0,
+      `Expected table mutation with "${forbidden}" to fail`
+    );
+    const mutatedCollapsed = baseline.replace(
+      "  - **LongMemEval-S**",
+      `  - **LongMemEval-S** (${forbidden})`
+    );
+    assert.ok(
+      validateReadmeBenchmarkClaims(mutatedCollapsed).length > 0,
+      `Expected collapsed-list mutation with "${forbidden}" to fail`
+    );
+  }
+
+  // 2. Removing both unverified label and public link from a table row must fail; restoring either passes
+  const tableRowTarget =
+    "Sealed internal Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems (not independently audited; artifacts on request)";
+  assert.ok(baseline.includes(tableRowTarget));
+  const strippedTable = baseline.replace(
+    tableRowTarget,
+    "Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems"
+  );
+  assert.ok(validateReadmeBenchmarkClaims(strippedTable).length > 0);
+  const restoredTableWithLabel = strippedTable.replace(
+    "Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems",
+    "Dec-2026 pure single-model run (not independently verified)"
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredTableWithLabel), []);
+  const restoredTableWithUrl = strippedTable.replace(
+    "Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems",
+    "Dec-2026 pure single-model run (https://example.org/evals/gm100.json)"
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredTableWithUrl), []);
+
+  // 3. Removing both unverified label and public link from a collapsed <details> bullet must fail; restoring either passes
+  const collapsedTarget =
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop; internal evaluation, not independently verified).";
+  assert.ok(baseline.includes(collapsedTarget));
+  const strippedCollapsed = baseline.replace(
+    collapsedTarget,
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop)."
+  );
+  assert.ok(validateReadmeBenchmarkClaims(strippedCollapsed).length > 0);
+  const restoredCollapsedWithLabel = strippedCollapsed.replace(
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).",
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (not independently verified)."
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredCollapsedWithLabel), []);
+  const restoredCollapsedWithUrl = strippedCollapsed.replace(
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).",
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (https://example.org/evals/mab.json)."
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredCollapsedWithUrl), []);
+});
+
+test("README presents Omega as a TypeScript framework with a Python client and framework adapters", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const lines = readme.split("\n");
+  const badge = lines.find((line) => line.includes("img.shields.io/badge/TypeScript"));
+  assert.ok(badge, "README.md must keep a language badge");
+  assert.doesNotMatch(badge.replace(/Python(?: |%20)client/g, ""), /Python/, "the badge may name Python only as a client");
+  const taglineIndex = lines.findIndex((line) => line.startsWith("**Omega is the next-generation open-source"));
+  assert.ok(taglineIndex !== -1, "README.md must keep its tagline");
+  assert.doesNotMatch(lines[taglineIndex], /Python/, "the tagline must not call Omega a Python framework");
+  assert.doesNotMatch(readme, /TypeScript (?:and|&) Python framework|SDKs-TypeScript%20%26%20Python/);
+  const below = lines.slice(taglineIndex + 1, taglineIndex + 4).join("\n");
+  for (const target of ["docs/public-docs/deploy/connect-from-python.md", "docs/public-docs/deploy/frameworks/index.md"]) {
+    assert.ok(below.includes(`](${target})`), `the lines under the tagline must link ${target}`);
+    assert.ok(existsSync(join(root, target)), `${target} must exist`);
+  }
+  assert.match(below, /pip install omega-client/);
+  assert.match(below, /defined in TypeScript/);
 });
 
 test("README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
@@ -374,4 +431,28 @@ test("login docs never list Anthropic as an OAuth or subscription sign-in vendor
   assert.doesNotMatch(vendors, /anthropic|claude/i);
   assert.match(row, /`anthropic`, which takes an API key only/);
   assert.match(text, /Omega does not sign in to Claude plans/);
+});
+
+test("the coding-agents page calls Omega generally available and names its npm packages", () => {
+  const text = page("get-started/coding-agents");
+  assert.doesNotMatch(text, /pre-release/i);
+  assert.doesNotMatch(text, /`0\.\d+\.\d+`/);
+  const lead = text.split("\n## ")[0];
+  assert.match(lead, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(lead.includes(name), `the lead names ${name}`);
+  const prompt = text.split("<!-- prompt: Build the Omega quickstart with your coding agent -->")[1]?.split("\n```\n")[0] ?? "";
+  assert.match(prompt, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core`", "@future-agi/omega-sdk`"]) assert.ok(prompt.includes(name), `the prompt names ${name.trim()}`);
+  assert.match(prompt, /Read its docs\s+before writing code, not your memory\./);
+});
+
+test("the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
+  const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
+  assert.doesNotMatch(skill, /pre-release|not on npm/i);
+  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);
+  for (const file of ["scripts/docs/mcp/prompts.mjs", "scripts/docs/mcp/protocol.mjs"]) {
+    const source = readFileSync(join(root, file), "utf8");
+    assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);
+    assert.match(source, /Omega changes quickly/, `${file} keeps the prefer-the-docs instruction`);
+  }
 });

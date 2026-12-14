@@ -6,7 +6,7 @@ describe("run control on the Studio wire", () => {
   it("derives the actor from the server's receipt actor, never a body", () => {
     expect(studioRunControlActor("local")).toEqual({ kind: "user", display: "you" });
     expect(studioRunControlActor("token")).toEqual({ kind: "operator", display: "operator key" });
-    expect(studioRunControlActor("user:u_1", "Nikhil")).toEqual({ kind: "user", display: "Nikhil", id: "u_1" });
+    expect(studioRunControlActor("user:u_1", "Alex")).toEqual({ kind: "user", display: "Alex", id: "u_1" });
     expect(studioRunControlActor("user:channel:slack:T1:U42")).toEqual({ kind: "user", display: "U42 in Slack", id: "channel:slack:T1:U42" });
     expect(studioRunControlActor("revision-control:omega deploy")).toEqual({ kind: "operator", display: "omega deploy" });
     expect(studioRunControlActor("service", "Platform service")).toEqual({ kind: "operator", display: "Future AGI operator", role: "Future AGI operator" });

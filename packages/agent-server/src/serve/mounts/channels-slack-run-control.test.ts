@@ -151,7 +151,7 @@ async function serve(channel: Partial<SlackChannelConfig> = {}, withControl = tr
 const proof: Record<string, unknown> = {};
 const keep = (name: string, value: Post | Post[]) => { proof[name] = value; };
 afterAll(async () => {
-  const dir = "/srv/fleet/out/nikhil-mbp-ome845rctl-09fe/proof";
+  const dir = "/tmp/omega-slack-control-proof";
   if (Object.keys(proof).length === 0) return;
   try { await mkdir(dir, { recursive: true }); await writeFile(`${dir}/channels-payloads.json`, `${JSON.stringify(proof, null, 2)}\n`); } catch { /* proof is optional */ }
 });

@@ -101,6 +101,7 @@ export async function startMongoStandIn(user?: User): Promise<MongoStandIn> {
         return { ok: 0, errmsg: `Command ${name} requires authentication`, code: 13, codeName: "Unauthorized" };
       }
       const docs = collection(database, String(command[name]));
+      if (name === "createIndexes") return { ok: 1 };
       if (name === "find") {
         const found = docs.filter((doc) => matches(doc, (command.filter ?? {}) as BsonDocument));
         return { ok: 1, cursor: { id: 0n, ns: `${database}.${command.find}`, firstBatch: found } };

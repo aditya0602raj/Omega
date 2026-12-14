@@ -5982,8 +5982,97 @@ const SANDBOX_CONFINEMENT_KILL_MESSAGE: Readonly<Record<NonNullable<SandboxComma
   "socket-watch-failed": "Sandbox killed the command: the watch for a re-created host socket this user's groups can reach stopped holding."
 });
 
-function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult> {
+const SPAWN_RESOURCE_ERROR_CODES = new Set(["EMFILE", "ENFILE", "EAGAIN"]);
+const LOCAL_SPAWN_MAX_CONCURRENCY = 128;
+
+interface SpawnQueueEntry {
+  readonly grant: () => void;
+}
+
+let activeLocalSpawns = 0;
+const pendingLocalSpawns: SpawnQueueEntry[] = [];
+
+function acquireLocalSpawnSlot(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) {
+    return Promise.resolve(false);
+  }
+  if (activeLocalSpawns < LOCAL_SPAWN_MAX_CONCURRENCY) {
+    activeLocalSpawns += 1;
+    return Promise.resolve(true);
+  }
   return new Promise((resolve) => {
+    let done = false;
+    const onAbort = () => {
+      if (done) return;
+      done = true;
+      const idx = pendingLocalSpawns.indexOf(entry);
+      if (idx >= 0) pendingLocalSpawns.splice(idx, 1);
+      resolve(false);
+    };
+    const entry: SpawnQueueEntry = {
+      grant: () => {
+        if (done) return;
+        done = true;
+        signal?.removeEventListener("abort", onAbort);
+        activeLocalSpawns += 1;
+        resolve(true);
+      }
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    pendingLocalSpawns.push(entry);
+  });
+}
+
+function releaseLocalSpawnSlot(): void {
+  activeLocalSpawns = Math.max(0, activeLocalSpawns - 1);
+  while (activeLocalSpawns < LOCAL_SPAWN_MAX_CONCURRENCY && pendingLocalSpawns.length > 0) {
+    const next = pendingLocalSpawns.shift();
+    if (next !== undefined) {
+      next.grant();
+      return;
+    }
+  }
+}
+
+function isSpawnResourceError(error: unknown): error is NodeJS.ErrnoException {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" && SPAWN_RESOURCE_ERROR_CODES.has(code);
+}
+
+function formatSpawnResourceError(error: NodeJS.ErrnoException, command: string): NodeJS.ErrnoException {
+  const code = error.code ?? "EMFILE";
+  const wrapped = new Error(
+    `Failed to spawn "${command}" (${code}): ${error.message}. Raise the open-file or process limit (e.g. ulimit -n) or lower concurrent command execution.`,
+    { cause: error }
+  ) as NodeJS.ErrnoException;
+  wrapped.code = code;
+  if (error.errno !== undefined) wrapped.errno = error.errno;
+  if (error.syscall !== undefined) wrapped.syscall = error.syscall;
+  return wrapped;
+}
+
+async function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult> {
+  const acquired = await acquireLocalSpawnSlot(options.signal);
+  if (!acquired) {
+    return {
+      exitCode: 130,
+      stdout: "",
+      stderr: "Command cancelled before start.",
+      timedOut: false,
+      timeoutMs: options.timeoutMs,
+      cancelled: true
+    };
+  }
+  try {
+    return await runSpawnedCommandImmediate(options);
+  } finally {
+    releaseLocalSpawnSlot();
+  }
+}
+
+function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxCommandResult> {
+  return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
       resolve({
         exitCode: 130,
@@ -5996,20 +6085,33 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
       return;
     }
     const detached = process.platform !== "win32";
-    const child = spawn(options.command, options.args, {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
-      detached
-    });
-    if (options.channel !== undefined) options.channel(child.stdio[3] as Duplex); const groupSettled = detached && child.pid !== undefined ? options.onSpawned?.(child.pid) : undefined; if (child.pid !== undefined) options.onSpawn?.(child.pid);
-    // The direct child is gone: so is anything it left running (a backgrounded process, a daemon that kept the group).
-    // Defence in depth only, and not race-free: by `exit` the leader has been reaped, so if its group is already empty its id may
-    // belong to an unrelated process group by the time this signal is sent (a window of microseconds, only with pid reuse). The
-    // PID namespace's init (the bridge, or `unshare --kill-child`) ending is what removes the namespace's processes.
-    if (options.reapGroup === true) child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+    let child: ChildProcess;
+    try {
+      child = spawn(options.command, options.args, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
+        detached
+      });
+    } catch (error) {
+      if (isSpawnResourceError(error)) {
+        reject(formatSpawnResourceError(error, options.command));
+        return;
+      }
+      resolve({
+        exitCode: 1,
+        stdout: "",
+        stderr: error instanceof Error ? error.message : String(error),
+        timedOut: false,
+        timeoutMs: options.timeoutMs
+      });
+      return;
+    }
+
     const stdout = new SandboxOutputCapture("stdout", options.maxOutputBytes);
     const stderr = new SandboxOutputCapture("stderr", options.maxOutputBytes);
+    const stdoutObserver = new SandboxOutputObserverDispatcher(options.onStdoutChunk);
+    const stderrObserver = new SandboxOutputObserverDispatcher(options.onStderrChunk);
     // Settled results carry the captured text; `truncated` and the byte totals only when bytes were dropped.
     const captured = (): Pick<SandboxCommandResult, "stdout" | "stderr" | "truncated" | "stdoutTotalBytes" | "stderrTotalBytes"> => {
       stdoutObserver.enqueue(stdout.endLive());
@@ -6030,15 +6132,11 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
     let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
     // The wrapper (`unshare`) and its group die at once; `unshare --kill-child` takes the PID namespace, and so everything in it, with it.
     let confinementKill: SandboxCommandResult["confinementKill"];
-    options.watchdog?.onTrip((reason) => {
-      if (settled) return;
-      confinementKill = reason;
-      terminateChild(child.pid, detached, "SIGKILL");
-    });
-    const stdoutObserver = new SandboxOutputObserverDispatcher(options.onStdoutChunk);
-    const stderrObserver = new SandboxOutputObserverDispatcher(options.onStderrChunk);
     const settleWithObservers = (result: SandboxCommandResult): void => {
       void Promise.all([stdoutObserver.close(), stderrObserver.close()]).then(() => resolve(result));
+    };
+    const rejectWithObservers = (error: unknown): void => {
+      void Promise.all([stdoutObserver.close(), stderrObserver.close()]).then(() => reject(error));
     };
 
     const timer = options.timeoutMs === 0
@@ -6066,22 +6164,18 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
       options.signal?.removeEventListener("abort", onAbort);
     };
 
-    // Raw bytes, so the cap counts what the command wrote; the capture decodes UTF-8 for the observers.
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdoutObserver.enqueue(stdout.push(chunk));
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderrObserver.enqueue(stderr.push(chunk));
-    });
-    child.stdin.on("error", () => {
-      // The child may exit before consuming stdin; close/error handlers settle the command.
-    });
+    // Attach the error listener immediately after spawn so async EMFILE/ENFILE/EAGAIN
+    // errors never become uncaught exceptions even when child pipes were not created.
     child.on("error", (error) => {
       if (settled) {
         return;
       }
       settled = true;
       cleanup();
+      if (!cancelled && isSpawnResourceError(error)) {
+        rejectWithObservers(formatSpawnResourceError(error, options.command));
+        return;
+      }
       const output = captured();
       const result = {
         exitCode: cancelled ? 130 : 1,
@@ -6094,6 +6188,24 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
       };
       settleWithObservers(result);
     });
+
+    options.watchdog?.onTrip((reason) => {
+      if (settled) return;
+      confinementKill = reason;
+      terminateChild(child.pid, detached, "SIGKILL");
+    });
+
+    if (options.channel !== undefined && child.stdio[3] !== undefined && child.stdio[3] !== null) {
+      options.channel(child.stdio[3] as Duplex);
+    }
+    const groupSettled = detached && child.pid !== undefined ? options.onSpawned?.(child.pid) : undefined;
+    if (child.pid !== undefined) options.onSpawn?.(child.pid);
+    // The direct child is gone: so is anything it left running (a backgrounded process, a daemon that kept the group).
+    // Defence in depth only, and not race-free: by `exit` the leader has been reaped, so if its group is already empty its id may
+    // belong to an unrelated process group by the time this signal is sent (a window of microseconds, only with pid reuse). The
+    // PID namespace's init (the bridge, or `unshare --kill-child`) ending is what removes the namespace's processes.
+    if (options.reapGroup === true) child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+
     const settleWithCode = (code: number | null): void => {
       if (settled) {
         return;
@@ -6113,12 +6225,33 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
         ...(confinementKill !== undefined ? { confinementKill } : {})
       };
       settleWithObservers(result);
-    }; child.on("close", settleWithCode); settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled);
+    };
+    child.on("close", settleWithCode);
+    settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled);
 
-    if (options.stdin !== undefined) {
-      child.stdin.write(options.stdin);
+    // When spawn fails with EMFILE/ENFILE/EAGAIN, Node returns a child without pipes
+    // and emits "error" on the next tick. Guard stream access so we wait for that error
+    // instead of throwing a TypeError before the listener runs.
+    if (child.stdout !== null && child.stdout !== undefined) {
+      // Raw bytes, so the cap counts what the command wrote; the capture decodes UTF-8 for the observers.
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdoutObserver.enqueue(stdout.push(chunk));
+      });
     }
-    child.stdin.end();
+    if (child.stderr !== null && child.stderr !== undefined) {
+      child.stderr.on("data", (chunk: Buffer) => {
+        stderrObserver.enqueue(stderr.push(chunk));
+      });
+    }
+    if (child.stdin !== null && child.stdin !== undefined) {
+      child.stdin.on("error", () => {
+        // The child may exit before consuming stdin; close/error handlers settle the command.
+      });
+      if (options.stdin !== undefined) {
+        child.stdin.write(options.stdin);
+      }
+      child.stdin.end();
+    }
   });
 }
 

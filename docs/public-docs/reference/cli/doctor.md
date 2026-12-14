@@ -36,6 +36,8 @@ Where Docker answers, its row reads `Docker: <version> answers; omega init write
 
 With `--json` the command prints one line of JSON, an `omega-doctor-sandbox/v1` document: `{ "protocol", "networkNone", "project", "chatShellMountNamespace", "line" }`. `networkNone` is the host report `/sandbox --json` carries; `project` is `{ "file", "mode", "network" }` or `null`; `chatShellMountNamespace` is `/sandbox --json`'s `enforcement.shell.mountNamespace`, or `null` off Linux; `line` is the launch line or `null`. The command exits 0, and 2 for an argument it does not take. The source is `packages/cli/src/doctor/sandbox-command.ts`.
 
+Plain `omega doctor` adds a `▲ shell sandbox` row to its `core` section where this report finds something not enforced: chat's shell without its Linux mount namespace, or a local sandbox that cannot hold network "none". The row names the cause, the `sudo sysctl -w` fix where a kernel setting is the cause, and `omega doctor sandbox` for every fix. It is a warning, so the command still exits 0, and where the host confines both there is no row.
+
 ## Check a Studio server
 
 <!-- verified-by: packages/cli/src/doctor/server-checks.test.ts -->

@@ -211,7 +211,7 @@ export async function runDoctorCommand(
   const fix = hasFlag(args, "--fix");
   const json = hasFlag(args, "--json");
 
-  let { results, chatConfigPath } = collectDoctorChecks(env, workspaceRoot);
+  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io);
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
   const fixLines: string[] = [];
@@ -225,7 +225,7 @@ export async function runDoctorCommand(
       }
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
-    results = collectDoctorChecks(env, workspaceRoot).results;
+    results = collectMachineDoctorChecks(env, workspaceRoot, io).results;
   }
 
   if (json) {
@@ -378,7 +378,7 @@ import { checkInitSandbox, withEchoProjectConnection } from "./checks.js";
 import { parseFirstRunProof } from "../first-run-command.js";
 
 // `omega doctor sandbox`, last so the lines the docs cite above stay where they are.
-import { runDoctorSandboxCommand } from "./sandbox-command.js";
+import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID, runDoctorSandboxCommand } from "./sandbox-command.js";
 
 /** `omega doctor`: `sandbox` prints this host's sandbox (sandbox-command.ts); anything else is this machine's checks or a server's. */
 export async function runDoctorCli(
@@ -386,4 +386,33 @@ export async function runDoctorCli(
   io: ChatCommandIo & { readonly stderr?: { write(value: string): boolean } } = {}
 ): Promise<number> {
   return args[0] === "sandbox" ? runDoctorSandboxCommand(args.slice(1), io) : runDoctorMachineOrServer(args, io);
+}
+
+/**
+ * Plain `omega doctor`'s rows: the shared registry (collectDoctorChecks, which chat's `/doctor` also renders), plus this
+ * host's sandbox row where `omega doctor sandbox` finds something not enforced (checkHostSandbox), so a host whose shell
+ * runs without isolation is not reported as all good. `io` carries the host probes' test seams. A probe that throws is
+ * reported as a warning rather than dropped.
+ */
+function collectMachineDoctorChecks(
+  env: NodeJS.ProcessEnv,
+  workspaceRoot: string,
+  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">
+): CollectedDoctorChecks {
+  const collected = collectDoctorChecks(env, workspaceRoot);
+  let row: DoctorCheckResult | undefined;
+  try {
+    row = checkHostSandbox(buildDoctorSandboxReport(workspaceRoot, { ...io, env }));
+  } catch (error) {
+    row = {
+      id: DOCTOR_HOST_SANDBOX_ID,
+      group: "core",
+      label: "shell sandbox",
+      status: "warn",
+      measured: `could not be checked: ${maskEchoedSpan(error instanceof Error ? error.message : String(error)).slice(0, 120)}`,
+      expected: "the host sandbox probe answers",
+      fixHint: "omega doctor sandbox"
+    };
+  }
+  return row === undefined ? collected : { ...collected, results: [...collected.results, row] };
 }

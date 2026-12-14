@@ -7,7 +7,7 @@
  * (P-POLL ruling 51) and stderr secret redaction.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
@@ -246,10 +246,52 @@ function resolveOmegaHome(env: NodeJS.ProcessEnv, homeDir?: string): string {
   return base;
 }
 
-function readJsonFileChecked(filePath: string): { readonly doc?: Record<string, unknown>; readonly error?: string } {
-  if (!existsSync(filePath)) return {};
+function readJsonFileChecked(
+  filePath: string,
+  options: { readonly requirePrivatePerms?: boolean } = {}
+): { readonly doc?: Record<string, unknown>; readonly error?: string } {
+  let linfo;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
+    linfo = lstatSync(filePath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return {};
+    const detail = err instanceof Error ? err.message : String(err);
+    return { error: detail.slice(0, 120) };
+  }
+  if (linfo.isSymbolicLink()) {
+    return { error: "symbolic links are not permitted for credential files" };
+  }
+  if (!linfo.isFile()) {
+    return { error: "not a regular file" };
+  }
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  let fd: number;
+  try {
+    fd = openSync(filePath, flags);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return {};
+    if (code === "ELOOP") {
+      return { error: "symbolic links are not permitted for credential files" };
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    return { error: detail.slice(0, 120) };
+  }
+  try {
+    const finfo = fstatSync(fd);
+    if (!finfo.isFile()) {
+      return { error: "not a regular file" };
+    }
+    if (options.requirePrivatePerms === true && process.platform !== "win32") {
+      const mode = finfo.mode & 0o777;
+      if ((mode & 0o077) !== 0) {
+        return {
+          error: `group/other-accessible (mode ${mode.toString(8)}); fix with: chmod 600 ${filePath}`
+        };
+      }
+    }
+    const parsed: unknown = JSON.parse(readFileSync(fd, "utf8"));
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return { doc: parsed as Record<string, unknown> };
     }
@@ -257,6 +299,12 @@ function readJsonFileChecked(filePath: string): { readonly doc?: Record<string, 
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return { error: detail.slice(0, 120) };
+  } finally {
+    try {
+      closeSync(fd);
+    } catch {
+      // Ignore close errors.
+    }
   }
 }
 
@@ -270,7 +318,7 @@ export function inspectFastAuthStatus(
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
-  const connectRead = readJsonFileChecked(storePath);
+  const connectRead = readJsonFileChecked(storePath, { requirePrivatePerms: true });
   const connectDoc = connectRead.doc;
   const authDoc = readJsonFileChecked(path.join(omegaHome, "auth.json")).doc;
   const explicitProvidersFile = ownEnv(env, "OMEGA_PROVIDERS_FILE")?.trim();

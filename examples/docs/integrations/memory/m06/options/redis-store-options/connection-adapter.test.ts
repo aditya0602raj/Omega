@@ -36,7 +36,7 @@ test("every command goes through the connection, and closing the store quits it"
   assert.deepEqual(records.map((record) => record.content), [
     "Certificates renew thirty days before they expire."
   ]);
-  assert.deepEqual(connection.sent, ["HGETALL", "HSET", "HSET", "HGETALL"]);
+  assert.deepEqual(connection.sent, ["HGETALL", "HGET", "HSET", "HSET", "HSET", "SADD", "HGETALL"]);
   assert.equal(connection.closed, true);
 });
 

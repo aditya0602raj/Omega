@@ -10,7 +10,7 @@
  *   - repeatPolicy "reuse-until-mutation": an identical read with no write since is not run again.
  *
  * Keyless by default (a scripted model plays the LLM and the library is in-memory). With
- * OMEGA_LIVE_VERTEX=1 it runs on Gemini through Vertex AI, capped at three model calls.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on your provider, capped at six model calls.
  *
  *     node examples/cookbook/21-parallel-readonly-research/index.mjs
  */
@@ -125,7 +125,7 @@ export const SCRIPTED_TURNS = [
 ];
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-research", turns: SCRIPTED_TURNS }, maxCalls: 3 });
+  return liveOrScripted({ scripted: { id: "scripted-research", turns: SCRIPTED_TURNS }, maxCalls: 6 });
 }
 
 // 3. The app. `toolConcurrency` lets up to four read-only calls of one turn run at once. `trace` is an
@@ -161,7 +161,7 @@ export async function runResearch({ model = createModel(), question = QUESTION, 
 }
 
 if (isMain(import.meta.url)) {
-  const { output, timeline, notes } = await runResearch(isLive() ? { maxTurns: 1 } : {});
+  const { output, timeline, notes } = await runResearch(isLive() ? { maxTurns: 4 } : {});
   console.log("answer:", output.content);
   for (const result of output.toolResults) {
     const tag = result.metadata?.repeatSuppressed ? ` (repeat of ${result.metadata.priorCallId}, not run)` : "";
@@ -174,4 +174,8 @@ if (isMain(import.meta.url)) {
     console.log(`search_papers returned ${search.content.hits.length} hits; the model was shown ${shown.content}`);
   }
   console.log("notes:", JSON.stringify(notes));
+  if (isLive() && !output.toolResults.some((result) => result.name === "save_note")) {
+    console.error("WARNING: no write tool call (save_note) was attempted; live run did not exercise the write step.");
+    process.exitCode = 1;
+  }
 }

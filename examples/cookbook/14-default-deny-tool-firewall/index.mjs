@@ -7,7 +7,7 @@
  * total refunded in one run. Both must allow a call; the first deny wins, and a denied call never
  * reaches the tool body. The model is told why, and every decision is in the trace.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on Gemini
  * through Vertex AI, capped at three model calls: a tool turn, an answer turn and one answer retry.
  *
  *     node examples/cookbook/14-default-deny-tool-firewall/index.mjs
@@ -120,7 +120,7 @@ export function createModel() {
         }
       ]
     },
-    maxCalls: 3
+    maxCalls: 6
   });
 }
 
@@ -152,11 +152,22 @@ export function firewallLog(trace) {
   return trace.events.filter((event) => event.kind === "tool.preaction.authorized").map((event) => event.data);
 }
 
-if (isMain(import.meta.url)) {
-  const { result, actions, trace } = await runSupportAgent(isLive() ? { maxTurns: 1 } : {});
+export async function runMain(options = {}) {
+  const live = options.live ?? isLive();
+  const { result, actions, trace } = await runSupportAgent(live ? { maxTurns: 3, ...options } : options);
+  const decisions = firewallLog(trace);
   console.log("answer:", result.content);
-  for (const decision of firewallLog(trace)) {
+  for (const decision of decisions) {
     console.log(`firewall ${decision.name} ${decision.callId}: ${decision.allowed ? "allowed" : `denied (${decision.reason})`}`);
   }
   console.log("ran:", actions.join("; "));
+  if (live && !decisions.some((decision) => decision.name === "issue_refund" || decision.name === "close_account")) {
+    console.error("WARNING: no gated tool call (issue_refund or close_account) reached the firewall in live mode.");
+    process.exitCode = 1;
+  }
+  return { result, actions, trace };
+}
+
+if (isMain(import.meta.url)) {
+  await runMain();
 }

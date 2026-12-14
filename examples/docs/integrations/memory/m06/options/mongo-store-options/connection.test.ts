@@ -33,5 +33,5 @@ test("without a username no authentication is attempted", async (t) => {
   t.after(() => server.close());
   const store = await MongoDbMemoryStore.open({ mongo: { port: server.port, password: "ignored" } });
   await store.close();
-  assert.deepEqual(server.commands.map((command) => command.name), ["hello", "find"]);
+  assert.deepEqual(server.commands.map((command) => command.name), ["hello", "createIndexes", "find"]);
 });

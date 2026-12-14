@@ -166,7 +166,7 @@ export function createWorker({ turns = [memberTurn, memberTurn] } = {}) {
 }
 ```
 
-Every member runs its subtask as a one-agent `runAgent` call on the `workerProvider`, with no tools (with `askMember` set it also gets `ask_member`, to ask the other member a question). The system prompt starts `You are agent <member>. Complete subtask <id>: <objective>.`, followed by `Your role in this society: <role> (<role description>).`. It says the member has no tools and must not report results as if it had run something. With `askMember`, it instead says the member can ask peers but has no tools that act. The final asking line here, with no `askMember`, is `You cannot ask other members in this run: askMember is off.`.
+Every member runs its subtask as a one-agent `runAgent` call on the `workerProvider`. In `runSociety`, `askMember` is **on by default**, offering each member the `ask_member` tool so peers can ask each other questions during a subtask. This recipe passes `askMember: false` so each member runs in one tool-free model call (two calls total). The system prompt starts `You are agent <member>. Complete subtask <id>: <objective>.`, followed by `Your role in this society: <role> (<role description>).`. With `askMember: false`, it says the member has no tools and ends with `You cannot ask other members in this run: askMember is off.`; leave `askMember` on (the default) to offer `ask_member`.
 
 The user message holds these blocks:
 
@@ -185,18 +185,19 @@ The member's prompt and input: `packages/core/src/society-runtime.ts:4164-4268`.
 
 ### 4. Run the society
 
-<!-- include: examples/cookbook/47-research-review-society/index.mjs#L84-L98 -->
+<!-- include: examples/cookbook/47-research-review-society/index.mjs#L84-L99 -->
 ```js
 // 4. Run the society. maxPeerRounds: 0 (the default) runs no peer review; one round would send each draft
 //    to the other member and revise it with the reply, two more model calls per subtask. Live runs get a
 //    300 s wall clock instead of 20 s.
 export const GOAL = "Research how SQLite handles concurrent writers and review the findings";
 
-export async function runResearchReview({ worker = createWorker(), plan = PLAN, maxPeerRounds = 0, onMemberEvent } = {}) {
+export async function runResearchReview({ worker = createWorker(), plan = PLAN, maxPeerRounds = 0, askMember = false, onMemberEvent } = {}) {
   return runSociety(GOAL, CANDIDATES, { societyId: "sqlite-research" }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(plan),
     workerProvider: worker,
+    askMember,
     maxPeerRounds,
     termination: { maxWallClockMs: isLive() ? 300_000 : 20_000 },
     ...(onMemberEvent !== undefined ? { onMemberEvent } : {})

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createMemoryWriteGate } from "./gate.js";
 import { redactFindings, scanSecretsAndPii } from "./secret-scan.js";
 
 describe("secret scan: Stripe keys (red-team F3)", () => {
@@ -105,5 +106,39 @@ describe("secret scan: formatted phone numbers (OME-1585)", () => {
     "Commit 690e66b2005b1234567890abcdef1234567890ab"
   ])("does not false-positive on non-phone numbers: %s", (text) => {
     expect(scanSecretsAndPii(text)).toEqual([]);
+  });
+});
+
+describe("secret scan & memory write gate: obfuscated and split secrets", () => {
+  const jwtHeader = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+  const jwtPayload = "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0";
+  const jwtSig = "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+
+  it("blocks and redacts a JWT split across two lines (mid-segment and at dots)", () => {
+    const gate = createMemoryWriteGate();
+    const splitMid = `remember this value:\n${jwtHeader}.${jwtPayload.slice(0, 20)}\n${jwtPayload.slice(20)}.${jwtSig}\nend`;
+    const splitAtDot = `remember this value:\n${jwtHeader}.\n  ${jwtPayload}.\n  ${jwtSig}`;
+
+    for (const text of [splitMid, splitAtDot]) {
+      const result = gate.screen({ content: { text } });
+      expect(result.blocked).toBe(true);
+      expect(result.blockedBy).toContain("secret.jwt");
+      expect(result.content.text).toContain("[REDACTED:secret.jwt]");
+      expect(result.content.text).not.toContain(jwtHeader);
+      expect(result.content.text).not.toContain(jwtSig);
+    }
+  });
+
+  it("blocks and redacts an API key padded with zero-width Unicode characters", () => {
+    const gate = createMemoryWriteGate();
+    const tailPart = `${"0123456789".repeat(3)}ab`;
+    const obfuscated = `Remember key sk-or-v1-\u200B\u200D${tailPart.slice(0, 12)}\uFEFF\u2060${tailPart.slice(12)} for later`;
+
+    const result = gate.screen({ content: { text: obfuscated } });
+    expect(result.blocked).toBe(true);
+    expect(result.blockedBy).toContain("secret.openai-key");
+    expect(result.content.text).toContain("[REDACTED:secret.openai-key]");
+    expect(result.content.text).not.toContain(tailPart.slice(0, 12));
+    expect(result.content.text).not.toContain(tailPart.slice(12));
   });
 });

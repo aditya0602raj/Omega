@@ -99,13 +99,13 @@ const RECORD = {
   scope: "thread",
   target: "conv_seat_planner",
   action: "stop_reply",
-  actor: { kind: "user", display: "Nikhil" },
+  actor: { kind: "user", display: "Alex" },
   at: "2026-11-30T12:00:00.000Z",
   result: { status: "applied", affected: ["task_turn_1"] }
 };
 
 function stoppedReply(reason?: string): Reply {
-  const stopped = { by: "Nikhil", ...(reason !== undefined ? { reason } : {}), at: "2026-11-30T12:00:00.000Z" };
+  const stopped = { by: "Alex", ...(reason !== undefined ? { reason } : {}), at: "2026-11-30T12:00:00.000Z" };
   return {
     status: 200,
     body: {

@@ -58,7 +58,7 @@ describe("RedisMemoryStore.putExact", () => {
     const store = await RedisMemoryStore.open({ client, keyPrefix: "tenant_a" });
     await store.putExact(RECORD);
     const hsets = client.calls.filter((call) => call.args[0] === "HSET");
-    expect(hsets.map((call) => call.args[1])).toEqual(["tenant_a:records", "tenant_a:seq"]);
+    expect(hsets.map((call) => call.args[1])).toEqual(["tenant_a:records", "tenant_a:seq", "tenant_a:buckets"]);
     expect(hsets[0]?.args[2]).toBe(RECORD.id);
     expect(hsets[0]?.args[3]).toBe(JSON.stringify(RECORD));
     expect(hsets[1]?.args.slice(2)).toEqual([RECORD.id, "1"]);

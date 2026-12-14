@@ -1,3 +1,4 @@
+import { queryTenantBuckets, recordTenantBucket } from "./memory-tenant-buckets.js";
 import {
   admittedMemoryRecords, memoryCallerMayDeleteId, memoryCallerList, memoryCallerQuery, memoryCallerRecord, memoryAdministratorRecord, memoryOperationActor, memoryVectorSearchRequest, resolveMemoryTenancy, type MemoryTenancy,
   createMemoryRecord,
@@ -148,8 +149,30 @@ export class MemgraphMemoryStore implements MemoryStore, MemoryVectorSource {
     // property is accepted, so there is nothing to swallow (unlike FalkorDB, which errors).
     await client.run("CREATE INDEX ON :OmegaRecord(rid)");
     await client.run("CREATE INDEX ON :OmegaVector(space)");
+    await client.run("CREATE INDEX ON :OmegaRecord(bucket)");
     await store.learnSequence();
+    await store.backfillTenantBuckets();
     return store;
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const result = await this.client.run(
+      "MATCH (r:OmegaRecord {prefix:$prefix}) WHERE r.bucket IS NULL RETURN r.rid AS rid, r.rec AS rec",
+      { prefix: this.prefix }
+    );
+    for (const [rid, raw] of result.values) {
+      if (typeof rid !== "string" || typeof raw !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      const bucket = recordTenantBucket(record as MemoryRecord);
+      await this.client.run(
+        "MATCH (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.bucket = $bucket",
+        { prefix: this.prefix, rid, bucket }
+      );
+    }
   }
 
   private space(): string {
@@ -199,11 +222,12 @@ export class MemgraphMemoryStore implements MemoryStore, MemoryVectorSource {
     // A replaced record keeps its seq; a new one is next — same rule as every sibling driver.
     const seq = this.seqById.get(record.id) ?? this.nextSeq++;
     this.seqById.set(record.id, seq);
-    await this.client.run("MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq", {
+    await this.client.run("MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket", {
       prefix: this.prefix,
       rid: record.id,
       rec: JSON.stringify(record),
-      seq
+      seq,
+      bucket: recordTenantBucket(record)
     });
     return record;
   }
@@ -236,7 +260,7 @@ export class MemgraphMemoryStore implements MemoryStore, MemoryVectorSource {
   /** The identical retrieval law, over records that happen to live in Memgraph — the same body as
    * every sibling driver, which is the seam's whole claim. */
   async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {
-    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAll(); // multi-tenant: the query is checked first
+    const query = memoryCallerQuery(given, this.tenancy), records = await this.loadAdmissible(query); // multi-tenant: the query is checked first
     const admitted = admittedMemoryRecords(records, query);
     const embedding = await resolveMemoryVectorSearchOptions(this, query, admitted, this.embeddingWeight);
     const plan = resolveMemoryRetrievalPlan(query);
@@ -251,8 +275,33 @@ export class MemgraphMemoryStore implements MemoryStore, MemoryVectorSource {
       lexical,
       embedder: this.embedder,
       gistCache: this.gistCache,
-      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAll()
+      selector: this.selectionOff ? undefined : this.selector, selection: this.selectionOff ? undefined : selection, reload: () => this.loadAdmissible(query)
     });
+  }
+
+  private async loadAdmissible(query: MemoryQuery): Promise<MemoryRecord[]> {
+    admittedMemoryRecords([], query);
+    const buckets = queryTenantBuckets(query);
+    if (buckets.length === 0) return [];
+    const result = buckets.length === 1
+      ? await this.client.run(
+          "MATCH (r:OmegaRecord {bucket:$bucket}) WHERE r.prefix = $prefix RETURN r.rec AS rec ORDER BY r.seq",
+          { prefix: this.prefix, bucket: buckets[0]! }
+        )
+      : await this.client.run(
+          "MATCH (r:OmegaRecord) WHERE r.bucket IN $buckets AND r.prefix = $prefix RETURN r.rec AS rec ORDER BY r.seq",
+          { prefix: this.prefix, buckets }
+        );
+    const out: MemoryRecord[] = [];
+    for (const [raw] of result.values) {
+      if (typeof raw !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof record.content !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      out.push(record as MemoryRecord);
+    }
+    return out;
   }
 
   /** The insertion order is the DATABASE's — `ORDER BY r.seq`, with a never-sequenced record

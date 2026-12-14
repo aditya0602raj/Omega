@@ -2,7 +2,7 @@
  * The keys and OAuth tokens saved in the connect store, read when a typed value is echoed back, so
  * the echo can mask a key that was saved there and never exported to the environment.
  */
-import { readFileSync, statSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, type Stats } from "node:fs";
 import { ownField } from "../own-fields.js";
 import { connectStorePath } from "./store.js";
 
@@ -64,7 +64,7 @@ export function readStoredSecretValues(env: NodeJS.ProcessEnv = process.env): St
   let info: Stats;
   try {
     file = connectStorePath(env);
-    info = statSync(file);
+    info = lstatSync(file);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     return code === "ENOENT" || code === "ENOTDIR" ? NO_STORE : unreadable("not readable");
@@ -72,11 +72,28 @@ export function readStoredSecretValues(env: NodeJS.ProcessEnv = process.env): St
   let parsed: unknown = undefined;
   let identity = "";
   try {
-    if (!info.isFile()) return unreadable("not a regular file");
+    if (info.isSymbolicLink() || !info.isFile()) return unreadable("not a regular file");
     if (info.size > STORE_MAX_BYTES) return unreadable("larger than 1 MiB");
     identity = storeIdentityOf(file, info);
     if (lastRead?.identity === identity) return lastRead.result;
-    const text = readFileSync(file, "utf8");
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+    let fd: number;
+    try {
+      fd = openSync(file, flags);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (code === "ELOOP") return unreadable("not a regular file");
+      return unreadable("not readable");
+    }
+    let text: string;
+    try {
+      const finfo = fstatSync(fd);
+      if (!finfo.isFile()) return unreadable("not a regular file");
+      if (finfo.size > STORE_MAX_BYTES) return unreadable("larger than 1 MiB");
+      text = readFileSync(fd, "utf8");
+    } finally {
+      try { closeSync(fd); } catch { /* ignore */ }
+    }
     try { parsed = JSON.parse(text); } catch { return unreadable("not JSON"); }
   } catch {
     return unreadable("not readable");
@@ -121,7 +138,7 @@ export function connectStoreIdentity(env: NodeJS.ProcessEnv = process.env): stri
   if (!env.OMEGA_HOME?.trim() && !home?.trim()) return "none";
   try {
     const file = connectStorePath(env);
-    return storeIdentityOf(file, statSync(file));
+    return storeIdentityOf(file, lstatSync(file));
   } catch (error) {
     return `none:${(error as NodeJS.ErrnoException | undefined)?.code ?? "error"}`;
   }

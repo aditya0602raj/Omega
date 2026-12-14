@@ -54,15 +54,137 @@ export function luhnValid(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+/** Zero-width and invisible Unicode characters that can split a secret without changing its visual rendering. */
+function isInvisibleSecretCharCode(code: number): boolean {
+  return (
+    code === 0x00ad ||
+    code === 0x034f ||
+    code === 0x061c ||
+    code === 0x115f ||
+    code === 0x1160 ||
+    code === 0x17b4 ||
+    code === 0x17b5 ||
+    (code >= 0x180b && code <= 0x180e) ||
+    (code >= 0x200b && code <= 0x200f) ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2060 && code <= 0x206f) ||
+    code === 0x3164 ||
+    (code >= 0xfe00 && code <= 0xfe0f) ||
+    code === 0xfeff ||
+    code === 0xffa0
+  );
+}
+
+let lastStripInput: string | undefined;
+let lastStripResult: { readonly clean: string; readonly origin?: readonly number[] } | undefined;
+
+/**
+ * Strip invisible/zero-width Unicode characters while preserving a UTF-16 offset map back into `text`.
+ * Fast-paths to the original string with zero allocations when no invisible character is present,
+ * and caches the most recent scan input so multi-detector passes strip at most once per scan.
+ */
+function stripInvisibleForSecretScan(text: string): { readonly clean: string; readonly origin?: readonly number[] } {
+  if (text === lastStripInput && lastStripResult !== undefined) {
+    return lastStripResult;
+  }
+  let firstInvisible = -1;
+  for (let i = 0; i < text.length; i += 1) {
+    if (isInvisibleSecretCharCode(text.charCodeAt(i))) {
+      firstInvisible = i;
+      break;
+    }
+  }
+  if (firstInvisible === -1) {
+    const result = { clean: text };
+    lastStripInput = text;
+    lastStripResult = result;
+    return result;
+  }
+  const chunks: string[] = [];
+  const origin: number[] = [];
+  if (firstInvisible > 0) {
+    chunks.push(text.slice(0, firstInvisible));
+    for (let i = 0; i < firstInvisible; i += 1) {
+      origin.push(i);
+    }
+  }
+  let runStart = -1;
+  for (let i = firstInvisible; i < text.length; i += 1) {
+    if (isInvisibleSecretCharCode(text.charCodeAt(i))) {
+      if (runStart !== -1) {
+        chunks.push(text.slice(runStart, i));
+        runStart = -1;
+      }
+    } else {
+      if (runStart === -1) {
+        runStart = i;
+      }
+      origin.push(i);
+    }
+  }
+  if (runStart !== -1) {
+    chunks.push(text.slice(runStart));
+  }
+  origin.push(text.length);
+  const result = { clean: chunks.join(""), origin };
+  lastStripInput = text;
+  lastStripResult = result;
+  return result;
+}
+
+function mapSpanToOrigin(start: number, end: number, origin: readonly number[] | undefined): GuardSpan {
+  if (origin === undefined) {
+    return { start, end };
+  }
+  const rawStart = origin[start] ?? start;
+  const rawEnd = end > start ? (origin[end - 1] ?? end - 1) + 1 : rawStart;
+  return { start: rawStart, end: rawEnd };
+}
+
+/**
+ * Collapse line breaks (and surrounding spaces/tabs) into a contiguous view with a UTF-16 offset map back
+ * into `text`, so secrets split across lines (such as multi-line JWTs) are still detected in linear time.
+ */
+function collapseLineBreaksForSecretScan(text: string): { readonly collapsed: string; readonly origin: readonly number[] } {
+  const chars: string[] = [];
+  const origin: number[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const code = text.charCodeAt(i);
+    if (code === 13 || code === 10) {
+      // Backtrack any horizontal spaces/tabs immediately preceding the line break in O(1) per char.
+      while (chars.length > 0) {
+        const prev = chars[chars.length - 1];
+        if (prev !== " " && prev !== "\t") break;
+        chars.pop();
+        origin.pop();
+      }
+      // Skip the line break run and any leading indentation on the continuation line.
+      while (i < text.length) {
+        const next = text.charCodeAt(i);
+        if (next !== 13 && next !== 10 && next !== 32 && next !== 9) break;
+        i += 1;
+      }
+      continue;
+    }
+    chars.push(text[i]!);
+    origin.push(i);
+    i += 1;
+  }
+  origin.push(text.length);
+  return { collapsed: chars.join(""), origin };
+}
+
 /** Build a detector from a regex whose every match is a finding. */
 function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): GuardDetector {
   return {
     id,
     class: klass,
     scan(text: string): readonly GuardFinding[] {
+      const { clean, origin } = klass === "secret" ? stripInvisibleForSecretScan(text) : { clean: text, origin: undefined };
       const findings: GuardFinding[] = [];
       // regExpMatchAll matches on its own copy of the pattern, made through the getters captured at load.
-      for (const match of regExpMatchAll(text, pattern)) {
+      for (const match of regExpMatchAll(clean, pattern)) {
         const value = match[0];
         if (match.index === undefined || value.length === 0) {
           continue;
@@ -70,7 +192,7 @@ function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): Gu
         findings.push({
           detector: id,
           class: klass,
-          span: { start: match.index, end: match.index + value.length },
+          span: mapSpanToOrigin(match.index, match.index + value.length, origin),
           redactedPreview: redactedPreviewOf(value)
         });
       }
@@ -78,6 +200,49 @@ function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): Gu
     }
   };
 }
+
+const JWT_COMPACT_PATTERN = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g;
+const JWT_SPACED_DOT_PATTERN = /\beyJ[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}[ \t]*\.[ \t]*[A-Za-z0-9_-]{4,}\b/g;
+
+/**
+ * JWT detector: catches standard JWTs, JWTs padded with zero-width/invisible characters, JWTs with
+ * whitespace around segment dots, and JWTs wrapped/split across multiple lines.
+ */
+const jwtDetector: GuardDetector = {
+  id: "secret.jwt",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    const { clean, origin } = stripInvisibleForSecretScan(text);
+    const findings: GuardFinding[] = [];
+    const seen = new Set<string>();
+    const record = (span: GuardSpan, value: string): void => {
+      const key = `${span.start}:${span.end}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      findings.push({
+        detector: "secret.jwt",
+        class: "secret",
+        span,
+        redactedPreview: redactedPreviewOf(value)
+      });
+    };
+    for (const match of regExpMatchAll(clean, JWT_SPACED_DOT_PATTERN)) {
+      const value = match[0];
+      if (match.index === undefined || value.length === 0) continue;
+      record(mapSpanToOrigin(match.index, match.index + value.length, origin), value);
+    }
+    if (clean.includes("\n") || clean.includes("\r")) {
+      const { collapsed, origin: collapsedOrigin } = collapseLineBreaksForSecretScan(clean);
+      for (const match of regExpMatchAll(collapsed, JWT_COMPACT_PATTERN)) {
+        const value = match[0];
+        if (match.index === undefined || value.length === 0) continue;
+        const cleanSpan = mapSpanToOrigin(match.index, match.index + value.length, collapsedOrigin);
+        record(mapSpanToOrigin(cleanSpan.start, cleanSpan.end, origin), value);
+      }
+    }
+    return findings;
+  }
+};
 
 /**
  * Credit-card detector: digit runs (optionally space/dash separated) of 13-19 digits that pass
@@ -345,8 +510,8 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   regexDetector("secret.huggingface-token", "secret", /\bhf_[A-Za-z0-9]{30,}\b/g),
   pemPrivateKeyDetector,
   assignedSecretDetector,
-  // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`).
-  regexDetector("secret.jwt", "secret", /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g),
+  // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`), including line-wrapped or zero-width-padded forms.
+  jwtDetector,
   // Credentials embedded in URLs: scheme://user:password@host...
   regexDetector("secret.basic-auth-url", "secret", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
   regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g),

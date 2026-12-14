@@ -64,6 +64,10 @@ const CREDENTIAL_HEADER_BYTES = 8192;
 export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly host: string;
   readonly port: number;
+  /** Maximum time in ms to receive request headers (default 15 s). */
+  readonly headersTimeoutMs?: number;
+  /** Maximum time in ms to receive the full request headers and body (default 20 s). */
+  readonly requestTimeoutMs?: number;
   /** Trusted HTTPS origin for advertised A2A URLs; falls back to OMEGA_SERVE_PUBLIC_ORIGIN, OMEGA_DEPLOY_PUBLIC_ORIGIN, then the bound loopback address; never request headers. */
   readonly publicOrigin?: string | undefined;
   /** A2A extensions this agent supports; falls back to the OMEGA_A2A_EXTENSIONS JSON array. Required ones must be declared by every request. */
@@ -276,7 +280,12 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   catch (error) { mcpContinuation.close(); throw error; }
   // Instance-local: caller-id creates share a key across principals until Studio finishes.
   const threadCreates = new Map<string, Set<() => void>>();
-  const server: Server = createServer(threadStreamServerOptions(() => options, (): Server => server), (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
+  const requestTimeout = options.requestTimeoutMs ?? 20_000;
+  const headersTimeout = Math.min(options.headersTimeoutMs ?? 15_000, requestTimeout);
+  const connectionsCheckingInterval = Math.min(1_000, Math.max(50, Math.floor(requestTimeout / 2)));
+  const server: Server = createServer(
+    { ...threadStreamServerOptions(() => options, (): Server => server), headersTimeout, requestTimeout, connectionsCheckingInterval },
+    (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
     runtimeMetrics.observe(req, res);
     void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.

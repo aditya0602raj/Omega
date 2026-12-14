@@ -132,7 +132,7 @@ echo "promoted $release to production"
 
 <details><summary>Source</summary>
 
-`omega eval` exits 1 on a failed suite: `packages/cli/src/cli-main.ts:6194`. `release create` exits 1 only for a blocked record: `packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`. Both policy flags default to `development`: `packages/cli/src/release-command.ts:422`, `packages/cli/src/release-command.ts:3912`. `releasePromote` refuses a record the gates or the contract cannot carry, and saves the promoted record: `packages/cli/src/release-command.ts:1434-1457`.
+`omega eval` exits 1 on a failed suite: `packages/cli/src/cli-main.ts:6158` (`packages/cli/src/eval-ci-gate.ts:239`). `release create` exits 1 only for a blocked record: `packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`. Both policy flags default to `development`: `packages/cli/src/release-command.ts:422`, `packages/cli/src/release-command.ts:3912`. `releasePromote` refuses a record the gates or the contract cannot carry, and saves the promoted record: `packages/cli/src/release-command.ts:1434-1457`.
 
 </details>
 

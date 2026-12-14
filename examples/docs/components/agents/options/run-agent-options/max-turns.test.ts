@@ -17,7 +17,7 @@ test("after maxTurns tool turns the runtime asks for the answer with tools off, 
   assert.equal(requests[2]!.body.tool_choice, "none");
   assert.match(requests[0]!.view.system, /\n\n\[BUDGET\] 2 turns remain in this run\./, "the last two tool turns carry a budget warning");
   assert.match(requests[1]!.view.system, /\n\n\[BUDGET\] 1 turn remain in this run\./);
-  assert.match(requests[2]!.view.system, /\n\n\[FINAL RESPONSE REQUIRED\] Tool execution is complete\./);
+  assert.match(requests[2]!.view.system, /\n\n\[FINAL RESPONSE REQUIRED\] Tool execution has ended\./);
 });
 
 test("a model that keeps calling tools gets maxTurns + 2 calls, then OmegaFinalResponseRequiredError", async () => {
@@ -61,7 +61,6 @@ test("the page's notices block: the budget notice on the last two tool turns, th
     budget("1 turn"),
     "",
     "request 3 (tool_choice: none) adds:",
-    "[FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the evidence already in the " +
-      "conversation. Do not call tools, describe future work, or leave the response empty."
+    "[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty."
   ]);
 });

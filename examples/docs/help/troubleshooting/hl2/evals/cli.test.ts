@@ -39,7 +39,7 @@ test("a failing case exits 1 and names only the judge; --json carries the reply 
   const failed = main("case-fails");
   assert.deepEqual(failed.statuses, [1]);
   assert.ok(failed.transcript.includes("Result: failed (0/1 cases, score 0.000)"));
-  assert.ok(failed.transcript.includes("- keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains\n(exit status 1)"));
+  assert.ok(failed.transcript.includes("- keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains\n  output: Echo: Ticket 4411: CSV export in Reports fails with error 500.\n(exit status 1)"));
   assert.ok(!failed.transcript.includes("expected text fragment"), "the text output gives no reason");
   const reasons = failedReasons();
   assert.deepEqual(reasons.statuses, [1, 0]);

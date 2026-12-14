@@ -15,7 +15,7 @@ vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
 const PROTOCOL = "studio-annotation-queue/1";
 const queueOf = (counts: { pending: number; done: number } | null): StudioAnnotationQueue => ({
   id: "queue_1", name: "Support replies", description: null, instructions: null, feedbackKeys: null,
-  createdAt: "2026-11-19T10:00:00.000Z", actor: "nikhil", counts
+  createdAt: "2026-11-19T10:00:00.000Z", actor: "alex", counts
 } as StudioAnnotationQueue);
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

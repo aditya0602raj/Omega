@@ -6,9 +6,9 @@ import {
 
 describe("omega.run-control/v1", () => {
   it("builds a record with the schema and without empty optional fields", () => {
-    const record = runControlRecord({ scope: "run", target: "run_1", action: "cancel", actor: { kind: "user", display: "Nikhil" }, reason: " ",
+    const record = runControlRecord({ scope: "run", target: "run_1", action: "cancel", actor: { kind: "user", display: "Alex" }, reason: " ",
       at: "2026-11-29T12:00:00.000Z", result: { status: "applied", affected: [{ runId: "run_1", from: "running", to: "cancelled" }] } });
-    expect(record).toEqual({ schema: RUN_CONTROL_SCHEMA, scope: "run", target: "run_1", action: "cancel", actor: { kind: "user", display: "Nikhil" },
+    expect(record).toEqual({ schema: RUN_CONTROL_SCHEMA, scope: "run", target: "run_1", action: "cancel", actor: { kind: "user", display: "Alex" },
       at: "2026-11-29T12:00:00.000Z", result: { status: "applied", affected: [{ runId: "run_1", from: "running", to: "cancelled" }] } });
   });
   it("maps refusal codes to their kind", () => {
@@ -30,15 +30,15 @@ describe("omega.run-control/v1", () => {
     expect(runControlReasonProblem(4)).toMatch(/string/);
   });
   it("says who stopped, resumed or cancelled, in the agreed words", () => {
-    const actor = { display: "Nikhil" };
-    expect(runStoppedText(actor, "bad deploy")).toBe("Stopped by Nikhil: bad deploy");
-    expect(runStoppedText(actor)).toBe("Stopped by Nikhil.");
+    const actor = { display: "Alex" };
+    expect(runStoppedText(actor, "bad deploy")).toBe("Stopped by Alex: bad deploy");
+    expect(runStoppedText(actor)).toBe("Stopped by Alex.");
     expect(runStoppedText(actor, "x", { viewer: true })).toBe("You stopped this run. What it finished is kept.");
-    expect(runEmergencyStoppedText(actor)).toBe("Stopped by Nikhil; the running reply was cancelled.");
-    expect(runEmergencyStoppedText(actor, "leak")).toBe("Stopped by Nikhil: leak. The running reply was cancelled.");
-    expect(runHeldWhileStoppedText(actor)).toBe("This agent is stopped by Nikhil. It will answer after it is resumed.");
-    expect(runResumedText(actor)).toBe("Resumed by Nikhil.");
-    expect(runCancelledReplyText(actor)).toBe("Stopped by Nikhil before it finished. Send your message again to run it.");
+    expect(runEmergencyStoppedText(actor)).toBe("Stopped by Alex; the running reply was cancelled.");
+    expect(runEmergencyStoppedText(actor, "leak")).toBe("Stopped by Alex: leak. The running reply was cancelled.");
+    expect(runHeldWhileStoppedText(actor)).toBe("This agent is stopped by Alex. It will answer after it is resumed.");
+    expect(runResumedText(actor)).toBe("Resumed by Alex.");
+    expect(runCancelledReplyText(actor)).toBe("Stopped by Alex before it finished. Send your message again to run it.");
     expect(runWorkingText()).toBe("Working…");
     expect(runWorkingText("search_web")).toBe("Working… search_web");
   });

@@ -1,7 +1,7 @@
 // Keyless test for cookbook 04. Run: node --test examples/cookbook/04-openai-compatible-endpoint/index.test.mjs
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -266,4 +266,71 @@ test("node examples/cookbook/04-openai-compatible-endpoint/index.mjs prints the 
   assert.match(run.stdout, /^tool get_order_status ok=true -> \{"orderId":"A-1001","status":"shipped","eta":"2026-09-26"\}$/m);
   assert.match(run.stdout, /^usage: \{"inputTokens":237,"outputTokens":39,"totalTokens":276\}$/m);
   assert.equal(run.stdout.match(/^wire: POST \/v1\/chat\/completions model=llama3\.2 stream=true auth=none$/gm)?.length, 2);
+});
+
+test("README section 5 omega eval block runs verbatim from repo root against shipped spec and suite", async () => {
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+  const section = readme.slice(readme.indexOf("### 5. From the CLI:"));
+  const match = section.match(/```bash\n([\s\S]*?)\n```/);
+  assert.ok(match, "README section 5 must contain a bash eval block");
+  const cmdLine = match[1].replace(/\\\n\s*/g, " ").trim();
+  const tokens = cmdLine.split(/\s+/);
+  assert.equal(tokens[0], "node");
+  assert.equal(tokens[1], "packages/cli/dist/index.js");
+
+  const dir = tempDir("omega-cookbook-04-shipped-home-");
+  const server = await startFakeOpenAIServer({ turns: [{ content: "Order A-1001 has shipped and arrives by 2026-09-26." }] });
+  const env = { ...process.env, HOME: dir, OMEGA_NO_UPDATE_CHECK: "1" };
+  delete env.GOOGLE_APPLICATION_CREDENTIALS;
+  for (const name of ["OMEGA_VERTEX_SA", "OMEGA_VERTEX_CREDS"]) delete env[name];
+  try {
+    const argv = tokens.slice(1).map((tok) => (tok === "http://127.0.0.1:11434/v1" ? server.baseUrl : tok));
+    const bound = await runNode(argv, { env, cwd: repoRoot });
+    assert.equal(bound.status, 0, bound.stderr);
+    assert.match(bound.stdout, /^Provider: chat-completions \(model qwen2\.5:7b-instruct, provider id local-llm\)$/m);
+    assert.match(bound.stdout, /^Result: passed \(1\/1 cases, score 1\.000\)$/m);
+
+    const missingSuite = await runNode([
+      OMEGA_BIN, "eval",
+      "--spec", "examples/cookbook/04-openai-compatible-endpoint/agent/omega.agent.json",
+      "--suite", "no-such-suite.eval.json"
+    ], { env, cwd: repoRoot });
+    assert.notEqual(missingSuite.status, 0);
+    assert.match(`${missingSuite.stdout}${missingSuite.stderr}`, /suite file not found: no-such-suite\.eval\.json/);
+    assert.doesNotMatch(`${missingSuite.stdout}${missingSuite.stderr}`, /ENOENT/);
+
+    const missingSpec = await runNode([
+      OMEGA_BIN, "eval",
+      "--spec", "no-such-spec.agent.json",
+      "--suite", "examples/cookbook/04-openai-compatible-endpoint/omega.eval.json"
+    ], { env, cwd: repoRoot });
+    assert.notEqual(missingSpec.status, 0);
+    assert.match(`${missingSpec.stdout}${missingSpec.stderr}`, /spec file not found: no-such-spec\.agent\.json/);
+    assert.doesNotMatch(`${missingSpec.stdout}${missingSpec.stderr}`, /ENOENT/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("failed judged eval case prints its model output in the text report", async () => {
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const dir = tempDir("omega-cookbook-04-failed-output-");
+  const server = await startFakeOpenAIServer({ turns: [{ content: "Order A-1001 is still awaiting pickup." }] });
+  const env = { ...process.env, HOME: dir, OMEGA_NO_UPDATE_CHECK: "1" };
+  delete env.GOOGLE_APPLICATION_CREDENTIALS;
+  for (const name of ["OMEGA_VERTEX_SA", "OMEGA_VERTEX_CREDS"]) delete env[name];
+  try {
+    const failed = await runNode([
+      OMEGA_BIN, "eval",
+      "--spec", "examples/cookbook/04-openai-compatible-endpoint/agent/omega.agent.json",
+      "--suite", "examples/cookbook/04-openai-compatible-endpoint/omega.eval.json",
+      "--provider", "chat-completions", "--base-url", server.baseUrl,
+      "--model", "qwen2.5:7b-instruct", "--provider-id", "local-llm"
+    ], { env, cwd: repoRoot });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /^  output: Order A-1001 is still awaiting pickup\.$/m);
+  } finally {
+    await server.close();
+  }
 });
