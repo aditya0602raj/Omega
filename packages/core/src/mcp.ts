@@ -3305,6 +3305,25 @@ function isMcpHttpTransportError(error: unknown): error is McpHttpTransportError
 }
 
 /**
+ * The operator-facing text of an MCP error: its message, plus the server origin and allow-listed cause code an MCP
+ * HTTP transport error carries (OME-2443), e.g. "MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).".
+ * Any other error, or a transport error without either detail, reads as its message. Match on `message`, not this text.
+ */
+export function describeMcpError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!isMcpHttpTransportError(error)) return message;
+  const server = Object.getOwnPropertyDescriptor(error, "server")?.value;
+  const cause = Object.getOwnPropertyDescriptor(error, "cause")?.value;
+  const causeCode = typeof cause === "object" && cause !== null ? Object.getOwnPropertyDescriptor(cause, "code")?.value : undefined;
+  const details = [
+    typeof server === "string" && server.length > 0 ? server : undefined,
+    typeof causeCode === "string" && MCP_SAFE_TRANSPORT_ERROR_CODES.has(causeCode) ? causeCode : undefined
+  ].filter((part): part is string => part !== undefined);
+  if (details.length === 0) return message;
+  return `${message.replace(/\.$/u, "")} (${details.join(", ")})${message.endsWith(".") ? "." : ""}`;
+}
+
+/**
  * Turns every tool an MCP server lists into an Omega tool that calls it. A result with `isError`
  * becomes a failed tool result.
  *

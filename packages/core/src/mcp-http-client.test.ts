@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { McpHttpClient, importMcpTools } from "./index.js";
+import { McpHttpClient, describeMcpError, importMcpTools } from "./index.js";
 import { MCP_MAX_LIST_PAGES } from "./mcp.js";
 
 /**
@@ -579,6 +579,9 @@ describe("McpHttpClient (remote MCP over Streamable HTTP)", () => {
     expect(failure.message).toBe("MCP HTTP request failed.");
     expect(failure.cause).toEqual({ code: "UND_ERR_SOCKET" });
     expect(failure.server).toBe("https://mcp.example:8443");
+    // The operator-facing text names the server and the socket cause (OME-2443), never the path, query or userinfo.
+    expect(describeMcpError(error)).toBe("MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).");
+    expect(describeMcpError(error)).not.toContain(secret);
     expect(`${failure.message}\n${failure.stack ?? ""}\n${JSON.stringify(failure)}\n${JSON.stringify(failure.cause)}`).not.toContain(secret);
   });
 
@@ -592,6 +595,13 @@ describe("McpHttpClient (remote MCP over Streamable HTTP)", () => {
     expect((error as Error).message).toBe("MCP HTTP request failed.");
     expect((error as Error & { cause?: unknown }).cause).toBeUndefined();
     expect((error as Error & { server?: unknown }).server).toBe("https://mcp.example");
+    expect(describeMcpError(error)).toBe("MCP HTTP request failed (https://mcp.example).");
+  });
+
+  it("describes any other error as its message", () => {
+    expect(describeMcpError(new Error("MCP stdio client closed."))).toBe("MCP stdio client closed.");
+    expect(describeMcpError(Object.assign(new Error("boom"), { server: "https://x.example", cause: { code: "ECONNRESET" } }))).toBe("boom");
+    expect(describeMcpError("plain")).toBe("plain");
   });
 
   it("denies redirects at fetch and response layers without retaining remote details", async () => {
