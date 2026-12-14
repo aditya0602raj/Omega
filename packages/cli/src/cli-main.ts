@@ -876,7 +876,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  // Profiles owns help for the entire family, including nested connection operations.
+  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
     return;
@@ -11716,4 +11716,18 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
   const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
   const truncated = cutForDisplay(masked, 240);
   return `  output: ${truncated}`;
+}
+
+/**
+ * `omega <family> ... --help` for a family that needs a Future AGI account or a hosted service (hosted-help.ts): its
+ * "(hosted)" lines come first, on every help page of it (OME-2603). A `--json` request is left alone. Defined last so
+ * the line numbers above, which the docs cite, are unchanged.
+ */
+async function writeHostedHelpBanner(command: string, args: readonly string[]): Promise<void> {
+  const own = args.includes("--") ? args.slice(1, args.indexOf("--")) : args.slice(1);
+  if (!requestsHelp(own) || own.includes("--json")) return;
+  const { hostedHelpBanner } = await import("./hosted-help.js");
+  const { canonicalHelpNames } = await import("./help-family-filter.js");
+  const banner = hostedHelpBanner(canonicalHelpNames(command).family);
+  if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
