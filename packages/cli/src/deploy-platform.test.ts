@@ -296,7 +296,7 @@ describe("omega deploy --platform: platform not serving Deployments", () => {
     for (const args of [["list"], ["status", "--name", "serve-fixture"], ["--project", await project()]]) {
       const run = capture(env);
       expect(await deployCommand([...args, "--platform", "--token-file", work.keyFile], run.io), args.join(" ")).toBe(1);
-      expect(run.err, args.join(" ")).toEqual([FA_LINE(fake.origin), `the Future AGI platform at ${host} does not serve Deployments yet (OMEGA_PLATFORM_URL selects another)`]);
+      expect(run.err, args.join(" ")).toEqual([FA_LINE(fake.origin), `the Future AGI platform at ${host} does not serve Deployments yet (OMEGA_PLATFORM_URL selects another). Self-hosted: set OMEGA_PLATFORM_FA_URL to the origin you open the Future AGI app on (it serves /omega/api), such as http://localhost:3080, not the API origin`]);
       expect(run.out.join("\n")).not.toContain("Deployed ");
     }
   });
@@ -305,7 +305,7 @@ describe("omega deploy --platform: platform not serving Deployments", () => {
     const { fake, work, env } = await setup({ platform: (_req, res) => { res.writeHead(405).end(); return true; } });
     const run = capture(env);
     expect(await deployCommand(["list", "--platform", "--token-file", work.keyFile], run.io)).toBe(1);
-    expect(run.err).toEqual([FA_LINE(fake.origin), `the Future AGI platform at ${new URL(fake.origin).host} does not serve Deployments yet (OMEGA_PLATFORM_URL selects another)`]);
+    expect(run.err).toEqual([FA_LINE(fake.origin), `the Future AGI platform at ${new URL(fake.origin).host} does not serve Deployments yet (OMEGA_PLATFORM_URL selects another). Self-hosted: set OMEGA_PLATFORM_FA_URL to the origin you open the Future AGI app on (it serves /omega/api), such as http://localhost:3080, not the API origin`]);
   });
 
   it("an unreachable platform prints the same one line and exits 1", async () => {
@@ -316,7 +316,7 @@ describe("omega deploy --platform: platform not serving Deployments", () => {
     // The deploy base is the sign-in origin, so an unreachable sign-in origin is an unreachable platform.
     const run = capture({ OMEGA_PLATFORM_FA_URL: deadOrigin });
     expect(await deployCommand(["list", "--platform", "--token-file", work.keyFile], run.io)).toBe(1);
-    expect(run.err).toEqual([`Future AGI key exchange: ${deadOrigin}`, `the Future AGI platform at ${new URL(deadOrigin).host} does not serve Deployments yet (OMEGA_PLATFORM_URL selects another)`]);
+    expect(run.err).toEqual([`Future AGI key exchange: ${deadOrigin}`, `the Future AGI platform at ${new URL(deadOrigin).host} does not serve Deployments yet (OMEGA_PLATFORM_URL selects another). Self-hosted: set OMEGA_PLATFORM_FA_URL to the origin you open the Future AGI app on (it serves /omega/api), such as http://localhost:3080, not the API origin`]);
     expect(requestsAt(live)).toEqual([]);
   });
 });

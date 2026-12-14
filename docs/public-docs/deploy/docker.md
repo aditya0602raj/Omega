@@ -160,6 +160,9 @@ Mount your project and make it the working directory with `-w`. This CLI durable
 
 Run `export OMEGA_STORE_KEY=$(openssl rand -base64 32)` once and save the value for later shells: it encrypts the store, and without it `--rm` deletes the container's own key, leaving the store unreadable.
 
+> [!WARNING]
+> A value passed with `-e`, and every `omega deploy --local-docker --secret` value, is a container environment variable. It stays out of logs, but anyone who can use the Docker socket on that host (which is root-equivalent) can read it with `docker inspect`. For secrets that are not readable from the container's configuration, deploy to a control plane; see [omega deploy](../reference/cli/deploy.md).
+
 > [!CAUTION]
 > This command calls OpenAI with your key, and OpenAI bills your account.
 
