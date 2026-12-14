@@ -2,7 +2,7 @@
 // ticket references, and runs the gitleaks scan when it is enabled.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,11 @@ function runHook({ withGitleaks, gitleaksExit = 0 }) {
     git("config", "user.email", "contributor@contributors.invalid.org");
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    const gitPath = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    // Resolve sh and git with the caller's PATH, before the hook PATH is narrowed below: on a
+    // machine where gitleaks lives in /usr/bin (merged-usr /bin too), those dirs are dropped.
+    const shPath = spawnSync("/bin/sh", ["-c", "command -v sh"], { encoding: "utf8" }).stdout.trim() || "/bin/sh";
+    const gitPath = spawnSync(shPath, ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    symlinkSync(shPath, join(bin, "sh"));
     writeFileSync(join(bin, "git"), `#!/bin/sh\nexec "${gitPath}" "$@"\n`);
     chmodSync(join(bin, "git"), 0o755);
     if (withGitleaks) {
@@ -41,7 +45,7 @@ function runHook({ withGitleaks, gitleaksExit = 0 }) {
       chmodSync(join(bin, "gitleaks"), 0o755);
     }
     const env = { HOME: dir, PATH: `${bin}:/usr/bin:/bin`.split(":").filter((p) => p === bin || !hasGitleaks(p)).join(":") };
-    const result = spawnSync("sh", [HOOK], { cwd: repo, env, encoding: "utf8" });
+    const result = spawnSync(shPath, [HOOK], { cwd: repo, env, encoding: "utf8" });
     let args = "";
     try { args = readFileSync(join(dir, "gitleaks-args"), "utf8"); } catch {}
     return { status: result.status, stderr: result.stderr, args };
