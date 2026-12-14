@@ -357,7 +357,7 @@ test("the coding-agents page calls Omega generally available and names its npm p
   for (const name of ["@future-agi/omega`", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(lead.includes(name), `the lead names ${name}`);
   const prompt = text.split("<!-- prompt: Build the Omega quickstart with your coding agent -->")[1]?.split("\n```\n")[0] ?? "";
   assert.match(prompt, /generally available on npm/);
-  for (const name of ["@future-agi/omega ", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(prompt.includes(name), `the prompt names ${name.trim()}`);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core`", "@future-agi/omega-sdk`"]) assert.ok(prompt.includes(name), `the prompt names ${name.trim()}`);
   assert.match(prompt, /Read its docs\s+before writing code, not your memory\./);
 });
 

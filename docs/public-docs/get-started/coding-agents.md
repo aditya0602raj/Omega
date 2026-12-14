@@ -176,7 +176,7 @@ The Omega checkout for this project is `<omega-checkout>`. Use the first of thes
 <!-- prompt: Build the Omega quickstart with your coding agent -->
 ```text
 I have a clone of the Omega repository at /path/to/omega. Omega is generally available on npm as
-@future-agi/omega (the CLI), @future-agi/omega-core and @future-agi/omega-sdk. Read its docs
+`@future-agi/omega` (the CLI), `@future-agi/omega-core` and `@future-agi/omega-sdk`. Read its docs
 before writing code, not your memory.
 
 1. In the checkout, run `pnpm install && pnpm build`, then build the docs:
