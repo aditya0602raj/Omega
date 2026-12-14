@@ -24,6 +24,8 @@ README = Path(__file__).resolve().parent.parent / "README.md"
 LEAD = re.compile(r"- `(?P<resource>[a-z_]+(?:\.[a-z_]+)*)\.(?P<first>[a-z_]+)`(?P<rest>(?:(?:, | and )`[a-z_]+`)+)")
 # Bullets that open with a few methods and then state a shared contract ("`runs.create`, `wait` and `stream` take ...").
 CONTRACT_VERB = re.compile(r"\s+(?:take|takes|accept|accepts)\b")
+# A resource with one method is listed by a bullet that is only that method: "- `traces.get`."
+SINGLE = re.compile(r"- `(?P<resource>[a-z_]+(?:\.[a-z_]+)*)\.(?P<first>[a-z_]+)`\.$")
 
 
 def operations_section(text):
@@ -36,6 +38,10 @@ def method_lists(section):
     """{resource: [list of method lists]}, one entry per listing bullet."""
     found = {}
     for line in section.splitlines():
+        single = SINGLE.match(line)
+        if single:
+            found.setdefault(single["resource"], []).append([single["first"]])
+            continue
         match = LEAD.match(line)
         if not match or CONTRACT_VERB.match(line[match.end():]):
             continue
@@ -47,7 +53,7 @@ def method_lists(section):
 def resources(obj, prefix=""):
     out = {}
     for name, value in vars(obj).items():
-        if name.startswith("_") or type(value).__module__ != omega_client.__name__ or not type(value).__name__.startswith("_"):
+        if name.startswith("_") or type(value).__module__.split(".")[0] != omega_client.__name__ or not type(value).__name__.startswith("_"):
             continue
         out[prefix + name] = value
         out.update(resources(value, prefix + name + "."))
@@ -55,7 +61,9 @@ def resources(obj, prefix=""):
 
 
 def public_methods(obj):
-    return sorted(name for name, value in inspect.getmembers(type(obj)) if not name.startswith("_") and callable(value))
+    # camelCase aliases kept for TS SDK parity (`memory.dreamHistory`) are not listed; their snake_case names are.
+    return sorted(name for name, value in inspect.getmembers(type(obj))
+                  if not name.startswith("_") and callable(value) and name == name.lower())
 
 
 class ReadmeOperations(unittest.TestCase):
