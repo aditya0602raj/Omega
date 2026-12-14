@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:44-53`
-- `packages/cli/src/society-run-command.ts:233-341`
+- `packages/cli/src/society-run-command.ts:45-54`
+- `packages/cli/src/society-run-command.ts:236-344`
 
 </details>
 
