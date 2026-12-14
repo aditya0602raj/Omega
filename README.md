@@ -306,7 +306,7 @@ Store a fact once in a `FileMemoryStore`, and a later run that opens the same fi
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agent, FileMemoryStore, runAgent, type ModelProvider } from "@omega/core";
+import { agent, FileMemoryStore, runAgent, type ModelProvider } from "@future-agi/omega-core";
 
 export async function main(path = join(mkdtempSync(join(tmpdir(), "omega-memory-")), "memory.json")) {
   const memory = new FileMemoryStore(path); // (1)
@@ -330,7 +330,7 @@ if (process.argv[1] === import.meta.filename) await main();
 3. The memory policy: recall searches the `user` scope, so the run for `userId: "ada"` gets Ada's records and no one else's.
 4. `memoriesRecalled` lists what recall put in front of the model.
 
-Run it from the checkout root with `node --import tsx examples/docs/readme/memory.ts`; it prints `recalled: Ada prefers aisle seats.` ([Omega Memory docs](docs/public-docs/memory/index.md)).
+Run it from the checkout root with `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/readme/memory.ts`; it prints `recalled: Ada prefers aisle seats.` ([Omega Memory docs](docs/public-docs/memory/index.md)).
 
 Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) (SDK-only: the `omega living-agents` CLI records runs and reports history, and the improvement tick runs from code, see [living agents](docs/public-docs/production/living-agents.md)) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
 

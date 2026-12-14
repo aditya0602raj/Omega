@@ -1,10 +1,10 @@
-// README "Omega Memory": a FileMemoryStore keeps a fact on disk, and an agent whose memory policy
-// recalls the "user" scope gets it back in a later run that opens the same file. The model is a local
-// stand-in, so it runs with no API key. From the checkout root: node --import tsx examples/docs/readme/memory.ts
+// README "Omega Memory": a FileMemoryStore keeps a fact on disk, and a later run whose memory policy recalls
+// the "user" scope gets it back. The model is a local stand-in, so no API key. From the checkout root:
+// node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/readme/memory.ts
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agent, FileMemoryStore, runAgent, type ModelProvider } from "@omega/core";
+import { agent, FileMemoryStore, runAgent, type ModelProvider } from "@future-agi/omega-core";
 
 export async function main(path = join(mkdtempSync(join(tmpdir(), "omega-memory-")), "memory.json")) {
   const memory = new FileMemoryStore(path); // (1)

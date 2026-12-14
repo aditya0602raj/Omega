@@ -34,7 +34,7 @@ test("a run for another user recalls nothing from the same file", async () => {
   try {
     const path = join(dir, "memory.json");
     await main(path);
-    const { agent, FileMemoryStore, runAgent } = await import("@omega/core");
+    const { agent, FileMemoryStore, runAgent } = await import("@future-agi/omega-core");
     const offline = { id: "offline", supports: ["text"] as const, generate: async () => ({ content: "Noted." }) };
     const concierge = agent({ name: "Concierge", instructions: "Answer from memory.", model: "offline", memory: { enabled: true, scopes: ["user"] } });
     const other = await runAgent(concierge, "Which seats do I like?", { providers: [offline], memory: new FileMemoryStore(path), run: { userId: "grace" } });
