@@ -1,7 +1,9 @@
 // Keyless test for cookbook 69. Run: node --test examples/cookbook/69-a2a-client/index.test.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
@@ -166,4 +168,76 @@ test("node examples/cookbook/69-a2a-client/index.mjs prints the agent's answer a
   assert.match(run.stdout, /^omega a2a task cancel task-2\s+exit 1 {2}A2A JSON-RPC error -32002: Task cannot be canceled$/m);
   assert.match(run.stdout, /^push accepted\s+exit 0 {2}accepted, HTTP 202$/m);
   assert.match(run.stdout, /^push replayed\s+exit 0 {2}duplicate acknowledged, HTTP 202 \(duplicate_delivery task-2\)$/m);
+});
+
+// README section 5, as a reader runs it: peer.mjs started on its own in one terminal, its export lines
+// pasted into a second one, then the command block top to bottom. Only the `omega` function is
+// repointed, to the built CLI by absolute path, so the commands can run in a scratch directory.
+function section5Fences() {
+  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+  const section = readme.slice(readme.indexOf("### 5. The same peer from the command line"), readme.indexOf("### 6. "));
+  return [...section.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].map((match) => match[1].trimEnd().split("\n"));
+}
+
+async function startPeerProcess() {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./peer.mjs", import.meta.url))], { stdio: ["ignore", "pipe", "pipe"] });
+  let stdout = "";
+  let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  const lines = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`peer.mjs printed no export lines in 20 s: ${stdout}${stderr}`)), 20_000);
+    child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`peer.mjs exited ${code} before printing: ${stderr}`)); });
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      const found = stdout.split("\n").filter((line) => line.startsWith("export "));
+      if (found.length >= 3) { clearTimeout(timer); resolve(found); }
+    });
+  });
+  child.removeAllListeners("exit");
+  return { child, lines, vars: Object.fromEntries(lines.map((line) => /^export ([A-Z]+)=(.*)$/.exec(line).slice(1))) };
+}
+
+test("README section 5 runs as written against node peer.mjs: every variable is defined and the task id is captured", async (t) => {
+  if (process.platform === "win32") return t.skip("the README block is bash");
+  const fences = section5Fences();
+  assert.equal(fences.length, 2);
+  assert.deepEqual(fences[0], ["node examples/cookbook/69-a2a-client/peer.mjs"]);
+  const block = fences[1];
+  assert.equal(block[0], 'omega() { node packages/cli/dist/index.js "$@"; }');
+  assert.doesNotMatch(block.join("\n"), /task-\d/, "no hard-coded task id");
+  const used = new Set([...block.join("\n").matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]));
+  assert.deepEqual([...used].sort(), ["CARD", "PEER", "TASK", "TOKEN"]);
+  assert.ok(block.some((line) => line.startsWith("TASK=$(")), "TASK is assigned in the block");
+
+  const peerProcess = await startPeerProcess();
+  const dir = mkdtempSync(join(tmpdir(), "omega-cookbook-69-readme-"));
+  try {
+    const { vars } = peerProcess;
+    assert.deepEqual(Object.keys(vars), ["PEER", "CARD", "TOKEN"]);
+    assert.match(vars.PEER, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal(vars.CARD, `${vars.PEER}/.well-known/agent-card.json`);
+    assert.equal(vars.TOKEN, PEER_TOKEN);
+
+    const omegaBin = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));
+    const script = ["set -o pipefail", ...peerProcess.lines, `omega() { node ${JSON.stringify(omegaBin)} "$@"; }`, ...block.slice(1).map((line) => `${line}\necho "::rc $?"`)].join("\n");
+    const env = { ...process.env, HOME: dir, OMEGA_NO_UPDATE_CHECK: "1" };
+    for (const name of ["OMEGA_LIVE_VERTEX", "OMEGA_TRACE_FILE", "PEER", "CARD", "TOKEN", "TASK"]) delete env[name];
+    const run = spawnSync("bash", ["-c", script], { cwd: dir, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(run.status, 0, run.stderr);
+    const exits = [...run.stdout.matchAll(/^::rc (\d+)$/gm)].map((match) => Number(match[1]));
+    // card-url, auth-profile, send without the token (refused), send, task get, task cancel (a finished task)
+    assert.deepEqual(exits, [0, 0, 1, 0, 0, 1], `${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /^Task: task-1$/m);
+    assert.match(run.stdout, /^Response: 100 USD = 79\.00 GBP at 0\.79$/m);
+    assert.match(run.stderr, /^A2A JSON-RPC error -32002: Task cannot be canceled$/m);
+    assert.doesNotMatch(run.stderr, /Task not found/);
+    assert.equal(existsSync(join(dir, "a2a-trace.json")), true);
+  } finally {
+    const { child } = peerProcess;
+    const exited = child.exitCode !== null ? [child.exitCode] : once(child, "exit");
+    child.kill("SIGTERM");
+    const [code] = await exited;
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(code, 0, "peer.mjs stops cleanly on SIGTERM");
+  }
 });

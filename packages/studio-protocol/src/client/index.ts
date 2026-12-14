@@ -46,6 +46,8 @@ export * from "../tree.js";
 export * from "../society.js";
 export * from "../handoffs.js";
 export * from "../agent-runs.js";
+export type { StudioRunSteer, StudioRunSteerAgent, StudioRunSteerRequest, StudioRunSteerResult, StudioRunSteerTraceRecord } from "../run-steer.js";
+export { STUDIO_RUN_STEER_EVENT_KIND, STUDIO_RUN_STEERS_PROTOCOL, parseStudioRunSteerTraceRecord, studioSteerResendTemplate } from "../run-steer.js";
 export type * from "../chat.js";
 export {
   STUDIO_CHAT_IMAGES_LIMIT_BYTES, STUDIO_CHAT_IMAGES_MAX, STUDIO_CHAT_IMAGE_TYPES, STUDIO_CHAT_PROTOCOL, STUDIO_CHAT_SEND_BODY_BYTES, studioChatStreamPieceOf
