@@ -5,7 +5,10 @@ import {
   type Message
 } from "@omega/core";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { isQuestionOnlyUserInput } from "./question-only.js";
 import { persistTranscript } from "./session-controls.js";
+
+export { isQuestionOnlyUserInput } from "./question-only.js";
 
 export const CHECKPOINT_SOURCE_METADATA_KEY = "checkpointSource";
 export const CHECKPOINT_SOURCE_METADATA_VALUE = "omega-chat/turn-checkpoint";
@@ -43,6 +46,11 @@ export interface CompletedTurnCheckpointInput {
    * project would recall it, and an erase by owner would leave it behind.
    */
   readonly userId?: string;
+  /**
+   * OME-2453: when true, a question-only turn (see `isQuestionOnlyUserInput`) stays in the session transcript and is
+   * not written as a workspace project note. In a shared project such copies outrank the facts that answer them.
+   */
+  readonly skipQuestionOnlyWorkspaceMemory?: boolean;
 }
 
 export interface CompletedTurnCheckpointResult {
@@ -78,7 +86,11 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   );
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 
-  if (input.correction !== undefined || input.userId !== undefined) {
+  if (
+    input.correction !== undefined
+    || input.userId !== undefined
+    || (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
+  ) {
     return { memoryRecorded: false, memorySkipped: true };
   }
 

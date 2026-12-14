@@ -1710,7 +1710,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         enabled: true,
         task: input,
         agentId: ranAgent.id,
-        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events),
+        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events, answer),
         summary: answer,
         traceEvents: trace.events,
         toolResults: output.toolResults
