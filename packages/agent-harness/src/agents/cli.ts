@@ -58,7 +58,9 @@ Usage: omega-agents run "<task>" --model <vendor:model|echo> --workspace <direct
 --memory-no-redact-pii  Keep personal data in memory notes as written; by
                         default it is masked and the tool result says so (a
                         detected secret pattern is refused either way)
---approval deny|prompt  Default deny; prompt asks for each write on a TTY
+--approval deny|prompt  prompt asks for each write; default prompt when stdin and
+                        stdout are a terminal, otherwise deny. Denied writes are
+                        counted and summarized after the run
 --max-turns <n>         Tool-bearing turn cap (500); finalization may follow
 --max-model-calls <n>   Hard model-call cap including finalization (600)
 --max-tool-calls <n>    Hard planned-tool cap, rejected calls included (5000)
@@ -79,7 +81,8 @@ omega agents purge --workspace <directory> --memory <scope> [--json]
 
 Exit codes: 0 completed, 130 canceled, 1 other run outcome (a budget stop prints
 how to continue), 2 refused before any model call (usage, configuration, or a
-busy, interrupted, invalid, over-limit or unwritable/locked session or battery state).
+busy, interrupted, invalid, over-limit or unwritable/locked session or battery state),
+3 completed but the default deny policy refused at least one action (--json adds "denied").
 Local sessions enable automatic memory in scope "default" unless --no-memory or --memory <scope> is set.
 --memory-max-bytes and --memory-no-redact-pii also tune automatic memory without --memory or --session.
 Memory tuning flags cannot be combined with --no-memory or --ephemeral.
@@ -91,6 +94,11 @@ Data residency: named sessions and memory stay in the explicit workspace under
 .omega/agents; provider credentials remain on the host. Trace egress is opt-in
 with OMEGA_AGENTS_TRACE=fi and FI credentials; otherwise no network trace export.
 `;
+
+/** Tool calls the approval policy refused during the run, from the run's own trace. */
+function deniedActions(result: OmegaAgentRunResult): number {
+  return (result.traceEvents ?? []).filter((event) => event.kind === "tool.approval.resolved" && event.data.approved === false).length;
+}
 
 async function promptWrite(request: Parameters<OmegaAgentApprovalHandler>[0], context: Parameters<OmegaAgentApprovalHandler>[1]): Promise<boolean> {
   if (!process.stdin.isTTY) {
@@ -189,7 +197,9 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
     if (positional.length !== 1 || !positional[0]!.trim()) throw new Error("Supply one quoted task");
     if (!values.get("--model")?.trim()) throw new Error("--model is required; no paid default");
     if (!values.get("--workspace")?.trim()) throw new Error("--workspace is required");
-    const approval = values.get("--approval") ?? "deny";
+    const approvalFlag = values.get("--approval");
+    // An interactive terminal asks; scripts and CI keep the non-interactive deny default.
+    const approval = approvalFlag ?? (process.stdin.isTTY && process.stdout.isTTY ? "prompt" : "deny");
     if (!["deny", "prompt"].includes(approval)) throw new Error("--approval must be deny or prompt");
     const numeric: { -readonly [K in keyof Pick<CreateOmegaAgentOptions, "maxTurns" | "maxModelCalls" | "maxToolCalls" | "maxDurationMs">]?: number } = {};
     for (const [flag, key] of [["--max-turns", "maxTurns"], ["--max-model-calls", "maxModelCalls"], ["--max-tool-calls", "maxToolCalls"], ["--timeout-ms", "maxDurationMs"]] as const) {
@@ -233,10 +243,16 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
           process.stderr.write("omega-agents: Starting run.\n");
         }
         result = await handle.run(input);
-        process.stdout.write(flags.has("--json") ? JSON.stringify(result) + "\n" : result.output + "\n");
+        const deniedCount = deniedActions(result);
+        process.stdout.write(flags.has("--json") ? JSON.stringify(deniedCount > 0 ? { ...result, denied: deniedCount } : result) + "\n" : result.output + "\n");
       }
       if (!result) throw new Error("Run did not produce a final result");
       process.stderr.write(`omega-agents: ${result.status}${result.error ? ` (${result.error})` : ""}\n`);
+      const denied = deniedActions(result);
+      if (denied > 0) {
+        process.stderr.write(`omega-agents: ${denied} ${denied === 1 ? "action was" : "actions were"} denied (${approvalFlag === undefined ? "default " : ""}--approval ${approval})`
+          + (approval === "deny" ? `; rerun in a terminal with --approval prompt to approve ${denied === 1 ? "it" : "them"}.\n` : ".\n"));
+      }
       const verification = verificationVerdictLine(result.verificationVerdict);
       if (verification !== undefined) process.stderr.write(`omega-agents: ${verification}\n`);
       if (result.stopReason === "turn_limit") {
@@ -251,6 +267,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       }
       if (result.persistence === "ephemeral") process.stderr.write("omega-agents: ephemeral (no session state persisted)\n");
       if (result.budget) process.stderr.write(`omega-agents: ${result.budget.dimension} budget reached (${result.budget.used}/${result.budget.limit}). ${result.budget.continuation}\n`);
+      if (result.status === "completed" && denied > 0 && approval === "deny" && approvalFlag === undefined) return 3;
       return result.status === "completed" ? 0 : result.status === "canceled" ? 130 : 1;
     } finally { process.off("SIGINT", cancel); process.off("SIGTERM", cancel); await handle.close(); }
   } catch (error) { process.stderr.write(`omega-agents: ${error instanceof Error ? error.message : String(error)}\n`); return 2; }
