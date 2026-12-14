@@ -193,7 +193,7 @@ export function BreakpointsScope({ value, children, hint = true }: {
     </div>
     {/* With no pause point shown, the bar says where the ring is: the ring alone is easy to miss (OME-40 step 4). */}
     {hint && refused === null && Object.hasOwn(value, "stepThrough") && value.stepThrough && shownSet(value).before.length === 0 && shownSet(value).after.length === 0 &&
-      <p className="bp-hint quiet" data-testid="pause-hint">To pause before a step, click the ring at the top right of its card.</p>}
+      <p className="bp-hint quiet" data-testid="pause-hint">Top-right ring of a card: pause before that step. Bottom-right ring: pause after it.</p>}
     </div>
     {children}
   </BreakpointsContext.Provider>;

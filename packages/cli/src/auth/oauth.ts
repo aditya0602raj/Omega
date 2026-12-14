@@ -51,7 +51,7 @@ export const MULTI_PROVIDER_PROFILES: Readonly<Record<AuthProviderId, ProviderOA
     supportsPkce: true,
     supportsDeviceCode: true,
     supportsApiKey: true,
-    docsNote: "Direct Future AGI AI Gateway credits & 39 frontier models ($0/seat, 0% BYOK markup)"
+    docsNote: "Direct Future AGI AI Gateway credits & 39 frontier models (0% model markup)"
   },
   openai: {
     id: "openai",

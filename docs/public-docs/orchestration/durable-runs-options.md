@@ -422,7 +422,7 @@ The runtime tool journal throws the same error, with `operation: "tool_replay"`,
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:77-139`, `packages/core/src/durable-task.ts:323-358`, `packages/core/src/durable-task.ts:857-1063`. The tenancy and the default keys that cover it: `packages/core/src/durable-task.ts:2887-2930`, `packages/core/src/durable-task.ts:2964-2996`.
+`packages/core/src/durable-task.ts:80-142`, `packages/core/src/durable-task.ts:328-363`, `packages/core/src/durable-task.ts:862-1068`. The tenancy and the default keys that cover it: `packages/core/src/durable-task.ts:2987-3030`, `packages/core/src/durable-task.ts:3064-3096`.
 
 </details>
 
@@ -624,7 +624,7 @@ Restoring puts the whole store back to its state before the write. A record writ
 
 <details><summary>Source</summary>
 
-The spec (`packages/core/src/durable-task.ts:211-235`), the step builder (`packages/core/src/durable-task.ts:1608-1631`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:900-941`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11398-11442`).
+The spec (`packages/core/src/durable-task.ts:216-240`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:905-946`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11406-11450`).
 
 </details>
 
@@ -724,7 +724,7 @@ The store checks the record when it is written, after the lease review and the s
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:159`, the write (`packages/core/src/durable-task.ts:1776-1807`), and the record's fields (`packages/memory/src/types.ts:238-273`).
+`packages/core/src/durable-task.ts:164`, the write (`packages/core/src/durable-task.ts:1776-1807`), and the record's fields (`packages/memory/src/types.ts:238-273`).
 
 </details>
 
@@ -844,7 +844,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/durable-task.ts:161-209`), the consolidation path (`packages/core/src/durable-task.ts:1762-1774`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2806-2846`, `packages/core/src/durable-task.ts:2869-2879`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:7033-7048`, `:5084-5102`, `:5187-5212`).
+The options (`packages/core/src/durable-task.ts:166-214`), the consolidation path (`packages/core/src/durable-task.ts:1779-1791`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2906-2946`, `packages/core/src/durable-task.ts:2969-2979`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:7041-7056`, `:5084-5102`, `:5187-5212`).
 
 </details>
 
@@ -1151,7 +1151,7 @@ export async function main() {
       metadata: { reason: "wrong release date" }
     })
   });
-  const [restore] = await memory.listOperations({ kind: "snapshot.restore" });
+  const [restore] = await memory.listOperations({ kind: "record.delete" });
   const { journalRecordId, ...recorded } = restore?.metadata ?? {};
   const reapplied = await applyOmegaDurableTaskMemoryWriteStep(write); // (5)
   return {
@@ -1209,7 +1209,7 @@ What it returns for a step names the bundle, the restored snapshot and the step'
 
 <details><summary>Source</summary>
 
-The inputs (`packages/core/src/durable-task.ts:237-274`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1608-1631`), the default key (`packages/core/src/durable-task.ts:2192-2204`) and the default input (`packages/core/src/durable-task.ts:2575-2606`). The epoch's key and replay (`packages/core/src/durable-task.ts:878-941`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:2964-2980`, `packages/core/src/durable-task.ts:3004-3014`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1641-1679`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1681-1723`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3016-3025`), the compensation order and record (`packages/core/src/durable-task.ts:2121-2152`), and the logged restore (`packages/memory/src/stores/memory.ts:3788-3821`).
+The inputs (`packages/core/src/durable-task.ts:242-279`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1613-1636`), the default key (`packages/core/src/durable-task.ts:2292-2304`) and the default input (`packages/core/src/durable-task.ts:2675-2706`). The epoch's key and replay (`packages/core/src/durable-task.ts:883-946`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:3064-3080`, `packages/core/src/durable-task.ts:3104-3114`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1658-1696`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1698-1740`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3116-3125`), the compensation order and record (`packages/core/src/durable-task.ts:2221-2252`), and the logged restore (`packages/memory/src/stores/memory.ts:3796-3829`).
 
 </details>
 
@@ -1438,7 +1438,7 @@ A step with no `rollbackRefs` is skipped, so give every side effect you may need
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:361-375`, `packages/core/src/durable-task.ts:560-593`, `packages/core/src/durable-task.ts:742-757`, `packages/core/src/durable-task.ts:808-824`, `packages/core/src/durable-task.ts:1072-1126`, `packages/core/src/durable-task.ts:1355-1599`, `packages/core/src/durable-task.ts:2115-2191`. The tenancy check: `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The scheduler: `packages/core/src/runs.ts:441-463`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2218`.
+`packages/core/src/durable-task.ts:366-380`, `packages/core/src/durable-task.ts:565-598`, `packages/core/src/durable-task.ts:747-762`, `packages/core/src/durable-task.ts:813-829`, `packages/core/src/durable-task.ts:1077-1131`, `packages/core/src/durable-task.ts:1360-1604`, `packages/core/src/durable-task.ts:2215-2291`. The tenancy check: `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The scheduler: `packages/core/src/runs.ts:441-463`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2218`.
 
 </details>
 

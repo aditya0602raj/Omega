@@ -7,9 +7,9 @@
  * the audio into text before the model sees it. Then the room provider goes through its conformance
  * kit, and `omega release create` refuses a release whose realtime provider is not ready.
  *
- * Keyless by default: a fake room object stands in for the room SDK, a fake speech-to-text turns
- * bytes into words, and a scripted model plays the LLM. With OMEGA_LIVE_VERTEX=1 the data-channel turn
- * (step 3) runs on Gemini through Vertex AI: three model calls at most. Everything else stays scripted.
+ * Keyless by default: a fake room object stands in for the room SDK, a fake speech-to-text turns bytes into words, and
+ * a scripted model plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex
+ * AI) the data-channel turn (step 3) runs on that model: three model calls at most. Everything else stays scripted.
  *
  *     node examples/cookbook/67-realtime-room-agent/index.mjs
  */

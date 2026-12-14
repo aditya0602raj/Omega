@@ -3249,6 +3249,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
   readonly restoreChecksExpectedState = true as const;
   /** Host-only capability: `search` honors `selection.pickLimit` (see {@link MemoryStore.selectionPickLimit}). */
   readonly selectionPickLimit = true as const;
+  private bulkMutationEpoch = 0;
   private mutationEpoch = {}; private nextIngestSeq = 0; // OME-1341: on this line so no line below it moves
   private records = new Map<string, MemoryRecord>();
   private blocks = new Map<string, MemoryBlock>();
@@ -3480,6 +3481,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const selector = this.selectionDisabled ? undefined : (selection === undefined ? undefined : ownField(selection, "selector")) ?? this.selector;
     const pickQuery = memorySelectionPickQuery(query, selector, selection);
     const epoch = this.mutationEpoch;
+    const bulkEpoch = this.bulkMutationEpoch;
     const selecting = memorySelectionQueryEnabled(pickQuery, selector);
     const everyAdmitted = admittedMemoryRecords(everyRecord, query);
     const tieOptions = ownDataTrue(ownField(query, "retrieval"), "ingestSeqTieBreak") ? { ingestSeq: true as const } : undefined; const pooled = this.recallPool.pool(everyAdmitted, memoryRecallPoolText(query), this.recallCandidateLimit, this.records, tieOptions), records = pooled ?? everyRecord, admitted = pooled ?? everyAdmitted; // beyond the limit, only the bounded pool is scored
@@ -3492,46 +3494,50 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       ...(plan?.graphDepth !== undefined ? { depth: plan.graphDepth } : {}),
       ...(plan?.graphWeight !== undefined ? { weight: plan.graphWeight } : {})
     });
-    // Old snapshots cannot maintain shared indexes. Selection can keep still-admitted captured rows.
-    if (epoch !== this.mutationEpoch && !selecting) return [];
-    const liveAdmitted = selecting ? admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query)) : admitted;
+    if (bulkEpoch !== this.bulkMutationEpoch && !selecting) return [];
+    // Per-row revalidation on concurrent writes: keep still-live admitted rows instead of dropping the whole search.
+    let liveAdmitted = (selecting || epoch !== this.mutationEpoch)
+      ? admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query))
+      : admitted;
     publishMemoryVectorBatch(liveAdmitted, pendingEmbedding, this.records, this.embeddingIndex);
     const lexical = resolveMemoryLexicalSearchOptions(this.lexicalRecall, query,
-      selecting ? Array.from(this.records.values()) : records, liveAdmitted);
+      (selecting || epoch !== this.mutationEpoch) ? Array.from(this.records.values()) : records, liveAdmitted);
     // gist and factKey derive from the embedding, so a rescore under another embedding derives them again.
     const rank = async (embeddingNow: MemoryEmbeddingSearchOptions | undefined) => {
       const pendingGist = new Map<string, number[]>();
       const sidecars: MemorySidecarUse = { check: memorySidecarValidator(memorySidecarSnapshot(Array.from(this.records.values()), query)), used: new Map() };
       const gist = await resolveMemoryGistSearchOptions(this.embedder, this.gistEmbeddingIndex, pendingGist, embeddingNow, query, liveAdmitted, sidecars);
-      if (epoch !== this.mutationEpoch && !selecting) return undefined;
       const factKey = await resolveMemoryFactKeySearchOptions(this.embedder, embeddingNow, query, liveAdmitted);
-      if (epoch !== this.mutationEpoch && !selecting) return undefined;
+      const currentLiveAdmitted = epoch !== this.mutationEpoch
+        ? liveAdmitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query))
+        : liveAdmitted;
       if (gist !== undefined) memorySidecarsLive(sidecars, this.records, query, gist);
-      publishMemoryVectorBatch(liveAdmitted, pendingGist, this.records, this.gistEmbeddingIndex);
+      publishMemoryVectorBatch(currentLiveAdmitted, pendingGist, this.records, this.gistEmbeddingIndex);
       const depth = pickQuery === query ? memorySearchDepth(query, selector) : Math.max(query.limit!, memorySearchDepth(pickQuery, selector));
       const discovery = query.retrieval?.contextKeys === true && query.retrieval.mode !== "exact"
         ? { check: memorySidecarValidator(memorySidecarSnapshot(Array.from(this.records.values()), query)), used: sidecars.used }
         : sidecars;
       const verdict: MemoryCertifiedWindowReport = {};
+      const liveRecords = epoch !== this.mutationEpoch ? records.filter((record) => this.records.get(record.id) === record) : records;
       // The reply gate protects the caller's result window, not the wider selection pool this pass scores.
       const ranked = withReplyGateWindow(query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT,
-        () => searchMemoryRecordsWithSidecars(records, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
-          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, selecting ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
+        () => searchMemoryRecordsWithSidecars(liveRecords, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
+          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, (selecting || epoch !== this.mutationEpoch) ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
       return { ranked, sidecars, verdict };
     };
     let scoredPass = await rank(embedding);
-    if (scoredPass === undefined) return [];
     if (embedding?.unreturnedCosineBound !== undefined && scoredPass.verdict.proven !== true) {
       // A bounded vector window that is not proven equal to the full scan: ask for every vector and rescore.
       const pendingRetry = new Map<string, number[]>();
       const full = await resolveMemoryEmbeddingSearchOptions(this.embedder, this.embeddingIndex, pendingRetry, this.embeddingWeight, query, admitted,
         this.vectorSource, { retry: true });
-      if (epoch !== this.mutationEpoch && !selecting) return [];
+      if (epoch !== this.mutationEpoch) {
+        liveAdmitted = admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query));
+      }
       if (full !== undefined) {
         publishMemoryVectorBatch(liveAdmitted, pendingRetry, this.records, this.embeddingIndex);
         embedding = full;
         scoredPass = await rank(full);
-        if (scoredPass === undefined) return [];
       }
     }
     const { ranked, sidecars } = scoredPass;
@@ -3540,11 +3546,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       const supported = memorySidecarsLive(sidecars, this.records, query);
       return (row: MemorySearchResult) => supported && live(row);
     }, undefined, pickQuery === query ? undefined : query.limit);
-    // Preserve the protected singleton lexical deletion contract as well as ordinary epoch fencing.
-    if (epoch !== this.mutationEpoch && (!selecting || (lexical !== undefined && pickQuery.limit === 1
+    // Preserve the protected singleton lexical deletion contract.
+    if (epoch !== this.mutationEpoch && selecting && lexical !== undefined && pickQuery.limit === 1
       && ranked.some((row) => !this.records.has(row.record.id))
       && selected.some((row) => row.selection?.named === 0 && (row.selection.removed ?? 0) > 0
-        && row.selection.error === undefined)))) return [];
+        && row.selection.error === undefined)) return [];
     // A ranking that leaned on a support removed since is fenced, not trimmed.
     if (!memorySidecarsLive(sidecars, this.records, query)) return [];
     return projectMemorySidecarResults(liveMemorySearchResults(selected, this.records, query, pickQuery !== query), this.records, query);
@@ -3744,6 +3750,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
    * `importPortableMemoryBundle`. Throws, changing nothing, on an invalid value or an id already held.
    */
   async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> {
+    this.bulkMutationEpoch += 1;
     const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); refuseParkedMemoryIds(this, prepared.records.map((record) => record.id), "import"); const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; /* OME-69 v3.8 H5 (review #18486 F-3): an own allowErased only, as restoreSnapshot reads it */ refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), prepared.records.map((record) => record.id), allowErased, "import"); /* OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): the File store's erased-id refusal of an import, before any change; allowErased re-adds */ const stored = scrubErasedIdsFromIncoming(prepared, memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this, this.records), ...memoryHeldErasedIds(this)], ownField(state, "erasedIds"), prepared.records), undefined, erasureIncomingGuard(this, new Map([...this.records, ...prepared.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)); // the copy that is stored is the copy that is screened; an id parked here refuses the whole import, before any change; C4: an id erased here leaves the incoming links and log entries first
     const heldBefore = this.lexicalRecall === undefined ? undefined : new Map(this.records);
     const priorLog = this.operations.length + this.records.size, appended = appendPortableMemoryState(

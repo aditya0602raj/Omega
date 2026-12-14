@@ -119,6 +119,54 @@ describe("omega providers list", () => {
   });
 });
 
+describe("omega provider list with an environment key (OME-2614)", () => {
+  it("shows the environment credential that auth status, doctor and chat use, marked not stored, never its value", async () => {
+    const env = { OPENROUTER_API_KEY: SENTINEL };
+    await providersCommand(["list"], io({ env }));
+    const text = all();
+    expect(text).not.toContain("No provider accounts configured");
+    expect(text).toContain("From the environment (env, not stored):");
+    expect(text).toContain("openrouter  apiKey (env OPENROUTER_API_KEY)");
+    expect(text).not.toContain(SENTINEL);
+
+    out = [];
+    err = [];
+    await providersCommand(["list", "--json"], io({ env }));
+    const parsed = JSON.parse(out.join("")) as { accounts: unknown[]; environment: Record<string, unknown>[] };
+    expect(parsed.accounts).toEqual([]);
+    expect(parsed.environment).toEqual([{ providerId: "openrouter", envVar: "OPENROUTER_API_KEY", stored: false }]);
+    expect(out.join("")).not.toContain(SENTINEL);
+  });
+
+  it("ignores a blank environment variable, and the empty hint uses the singular command help lists", async () => {
+    await providersCommand(["list"], io({ env: { OPENROUTER_API_KEY: "   " } }));
+    expect(all()).toBe("No provider accounts configured. Add one: omega provider add <provider> --key-stdin\n");
+  });
+
+  it("lists stored accounts and environment keys together", async () => {
+    await providersCommand(["add", "groq", "--key", "a"], io());
+    out = [];
+    err = [];
+    await providersCommand(["list"], io({ env: { OPENROUTER_API_KEY: SENTINEL } }));
+    const text = all();
+    expect(text).toContain("1 account(s):");
+    expect(text).toContain("openrouter  apiKey (env OPENROUTER_API_KEY)");
+    expect(text).not.toContain(SENTINEL);
+  });
+});
+
+describe("one spelling of the provider command in hints (OME-2614)", () => {
+  it("usage hints say `omega provider`, the spelling help lists", async () => {
+    for (const args of [["add"], ["remove"], ["default"], ["capabilities"], ["check"]]) {
+      out = [];
+      err = [];
+      await providersCommand(args, io());
+      expect(all(), args.join(" ")).toContain("omega provider ");
+      expect(all(), args.join(" ")).not.toMatch(/omega providers (add|remove|default|capabilities|check|catalog|list)\b/);
+    }
+  });
+});
+
 describe("omega providers catalog", () => {
   it("lists every provider and its endpoints", async () => {
     expect(await providersCommand(["catalog"], io())).toBe(0);
@@ -161,7 +209,7 @@ describe("omega providers catalog", () => {
       out = [];
       err = [];
       expect(await providersCommand(["catalog", flag], io()), flag).toBe(0);
-      expect(all(), flag).toContain("omega providers catalog [<provider>] [--json]");
+      expect(all(), flag).toContain("omega provider catalog [<provider>] [--json]");
     }
   });
 });

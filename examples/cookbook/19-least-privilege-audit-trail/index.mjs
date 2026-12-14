@@ -10,8 +10,8 @@
  * chain, lists the denials with `omega audit logs`, and tampers with copies of the ledger to show
  * what verification catches and what it does not.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or
- * OMEGA_LIVE_VERTEX=1 it runs on your provider, capped at six model calls.
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at six model calls.
  *
  *     node examples/cookbook/19-least-privilege-audit-trail/index.mjs
  */

@@ -339,14 +339,16 @@ describe("replay, recovery planning and compensation refuse an epoch of more tha
 });
 
 describe("the durable undo restores a sha256-v2 rollback bundle for its step's organization only", () => {
-  /** A rollback store that keeps each bundle as f49b64885 created it: sha256-v2, its orgIds outside its fingerprint. */
-  function v2RollbackStore(): OmegaDurableTaskMemoryRollbackBundleStore & { readonly kept: Map<string, MemorySnapshotBundle> } {
+  /** A rollback store that keeps each bundle as f49b64885 created it: a whole-store sha256-v2 snapshot with orgIds outside its fingerprint. */
+  function v2RollbackStore(preWriteBundle: () => Promise<MemorySnapshotBundle>): OmegaDurableTaskMemoryRollbackBundleStore & { readonly kept: Map<string, MemorySnapshotBundle> } {
     const kept = new Map<string, MemorySnapshotBundle>();
     return {
       kept,
       async save(bundle) {
-        const fingerprint = memorySnapshotBundleFingerprint({ ...bundle, fingerprintVersion: "sha256-v2" });
-        kept.set(bundle.id, { ...bundle, fingerprintVersion: "sha256-v2", fingerprint, id: `memb_${fingerprint}` });
+        const legacy = await preWriteBundle();
+        const combined: MemorySnapshotBundle = { ...legacy, snapshot: bundle.snapshot, metadata: bundle.metadata };
+        const fingerprint = memorySnapshotBundleFingerprint({ ...combined, fingerprintVersion: "sha256-v2" });
+        kept.set(bundle.id, { ...combined, fingerprintVersion: "sha256-v2", fingerprint, id: `memb_${fingerprint}` });
         return bundle;
       },
       async get(bundleId) { return kept.get(bundleId); }
@@ -354,8 +356,10 @@ describe("the durable undo restores a sha256-v2 rollback bundle for its step's o
   }
 
   it("a same-org compensation keeps working, and its snapshot.restore entry re-seals the bundle as sha256-v3", async () => {
-    const on = shared(v2RollbackStore());
+    let preWrite!: MemorySnapshotBundle;
+    const on = shared(v2RollbackStore(async () => preWrite));
     await on.memory.put({ scope: "org", orgId: "acme", content: "acme closes on the 25th", tags: [], importance: 0.5 });
+    preWrite = await on.memory.exportSnapshot({ includeOperations: true });
     await digest(on, { orgId: "acme" }, { tenancy: { orgId: "acme" }, mailFails: true });
     const v2 = [...(on.rollbackStore as ReturnType<typeof v2RollbackStore>).kept.values()][0]!;
     expect(v2.fingerprintVersion).toBe("sha256-v2");
@@ -366,13 +370,40 @@ describe("the durable undo restores a sha256-v2 rollback bundle for its step's o
   });
 
   it("a v2 rollback bundle naming another organization is refused: the compensation throws, and nothing changes", async () => {
-    const on = shared(v2RollbackStore());
+    let preWrite!: MemorySnapshotBundle;
+    const on = shared(v2RollbackStore(async () => preWrite));
     await on.memory.put({ scope: "org", orgId: "globex", content: "globex closes on the 3rd", tags: [], importance: 0.5 });
+    preWrite = await on.memory.exportSnapshot({ includeOperations: true });
     await digest(on, { orgId: "acme" }, { tenancy: { orgId: "acme" }, mailFails: true });
     const before = [await statuses(on), await on.memory.list()];
     const error = await compensateOmegaDurableTaskEpoch({ ...DIGEST, journal: on.journal, at: AT, compensate: compensator(on) }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(MemorySnapshotOrgRehomeError);
     expect(error).toMatchObject({ reason: "not-allowed", moves: [], restoringOrgId: "acme", unsealed: [{ orgId: "globex", count: 1 }] });
     expect([await statuses(on), await on.memory.list()]).toEqual(before);
+  });
+});
+
+describe("the record-scoped durable undo stays inside its step's organization", () => {
+  it("a journaled record id that now names another organization's record is refused: the compensation throws, and nothing changes", async () => {
+    const on = shared();
+    const globex = await on.memory.put({ scope: "org", orgId: "globex", content: "globex closes on the 3rd", tags: [], importance: 0.5 });
+    await digest(on, { orgId: "acme" }, { tenancy: { orgId: "acme" }, mailFails: true });
+    const remember = (await on.journal.list(DIGEST)).find((entry) => entry.stepId === "remember")!;
+    expect(remember.status).toBe("succeeded");
+    const pointedAtGlobex = { ...remember, rollbackRefs: { ...remember.rollbackRefs, memoryRecordIds: [globex.id] } };
+    const before = await on.memory.list();
+    const error = await compensator(on)(pointedAtGlobex).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(MemorySnapshotOrgRehomeError);
+    expect(error).toMatchObject({ reason: "not-allowed", restoringOrgId: "acme" });
+    expect(await on.memory.list()).toEqual(before);
+  });
+
+  it("a same-org record-scoped undo removes only the step's own record", async () => {
+    const on = shared();
+    await on.memory.put({ scope: "org", orgId: "acme", content: "acme closes on the 25th", tags: [], importance: 0.5 });
+    await digest(on, { orgId: "acme" }, { tenancy: { orgId: "acme" }, mailFails: true });
+    expect(await orgs(on)).toEqual(["acme", "acme"]);
+    expect((await compensateOmegaDurableTaskEpoch({ ...DIGEST, journal: on.journal, at: AT, compensate: compensator(on) })).compensated).toBe(1);
+    expect((await on.memory.list()).map((record) => [record.orgId, record.content])).toEqual([["acme", "acme closes on the 25th"]]);
   });
 });

@@ -1,0 +1,7 @@
+{
+  "name": "review-diff",
+  "summary": "Review the uncommitted changes",
+  "usage": "/user:review-diff [focus]",
+  "argumentHint": "optional area to focus on",
+  "prompt": "Review the uncommitted changes in this repository. List bugs first, then risky changes, then style notes. Cite file:line for each finding."
+}
