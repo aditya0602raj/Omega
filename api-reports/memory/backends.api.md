@@ -3003,6 +3003,7 @@ export interface PsqlBridgeOptions {
     readonly command?: string;
     readonly commandArgs?: readonly string[];
     readonly connectionString?: string;
+    readonly maxConnections?: number;
     readonly timeoutMs?: number;
 }
 
