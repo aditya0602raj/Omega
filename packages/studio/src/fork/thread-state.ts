@@ -332,9 +332,11 @@ async function planWrite(
   const declaration = typeof childWorkflow === "object" && childWorkflow !== null ? ownField(childWorkflow as { state?: { channels?: object } }, "state") : undefined;
   const reason = ownField(request, "reason"), acknowledgeDrift = ownField(request, "acknowledgeDrift");
   const allowGraphChange = ownField(request, "allowGraphChange"), allowUnfingerprinted = ownField(request, "allowUnfingerprintedCheckpoint");
+  const requestedBreakpoints = ownField(request as { readonly breakpoints?: unknown }, "breakpoints");
   const planned = await planStudioFork(state, runId, {
     checkpointId, patch: statePatch(request, asNode, declaration), ...(reason === undefined ? {} : { reason }),
     ...(acknowledgeDrift === undefined ? {} : { acknowledgeDrift }),
+    ...(requestedBreakpoints === undefined ? {} : { breakpoints: requestedBreakpoints as never }),
     ...(allowGraphChange === true ? { allowGraphChange: true } : {}), ...(allowUnfingerprinted === true ? { allowUnfingerprintedCheckpoint: true } : {})
   }, target, undefined, by);
   return { runId, request, planned, asNode };
@@ -365,7 +367,7 @@ export async function startStateWrite(
   const execution = route === undefined ? restoreStudioAskHandleBinding(state, planned.execution, planned.threadId, undefined)
     : withStudioAskHandleBinding(route, planned.execution, planned.threadId);
   const askPrincipal = execution.askHandles?.userId;
-  return startStudioExecution(execution, { kind: "fork", input, from: { ...planned.core, ...(options.pauseAtStart === true ? { pauseAtStart: true } : {}), ...(planned.allowUnfingerprintedCheckpoint === true ? { allowUnfingerprintedCheckpoint: true } : {}) } }, {
+  return startStudioExecution(execution, { kind: "fork", input, from: { ...planned.core, ...(options.pauseAtStart === true ? { pauseAtStart: true } : {}), ...(planned.allowUnfingerprintedCheckpoint === true ? { allowUnfingerprintedCheckpoint: true } : {}) }, ...(planned.breakpoints === undefined ? {} : { breakpoints: planned.breakpoints }) }, {
     ...(durability === undefined ? {} : { durability }),
     threadId: planned.threadId,
     onRunId: (id) => {

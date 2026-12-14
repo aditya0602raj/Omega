@@ -14,6 +14,8 @@ omega login claude [--key <value>] [--yes]
 omega login --reuse
 omega login --pair [--timeout <seconds>]
 omega login --api-key <key> [--gateway-url <url>]
+omega login --device
+omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]
 omega login --help
 ```
 
@@ -74,6 +76,26 @@ Pairs a headless machine (SSH/CI) by creating a pairing code approved from anoth
 
 Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models.
 
+`omega login --device` with no vendor and no `--oauth` runs the Future AGI AI Gateway device login. When a vendor is named or `--oauth` is passed (`omega login openai --oauth --device`), `--device` selects that vendor's device-code OAuth flow instead.
+
+### Multi-provider login (`omega login --provider <id>`)
+
+`--provider <id>` stores a credential in the multi-provider keyring `~/.omega/auth.json` (mode `0600`), which [`omega auth list|switch|remove|refresh`](auth.md#multi-provider-keyring-list-providers-switch-remove-refresh) manages. Provider IDs: `future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, `custom`.
+
+| Flag | Value | Description |
+| --- | --- | --- |
+| `--provider <id>` | provider ID | Required. Selects the provider. An unknown ID exits `1`. |
+| `--api-key <key>`, `--key <key>` | string | Store an API key. Without a key, method flag or `--oauth`/`--device`, the provider's API-key environment variable is used. |
+| `--token <token>` | string | Store a bearer token. |
+| `--oauth`, `--pkce` | none | OAuth 2.0 PKCE flow. Requires a client ID (`--client-id` or `OMEGA_OAUTH_<PROVIDER>_CLIENT_ID`). |
+| `--device` | none | OAuth 2.0 device flow. For `future-agi` without `--client-id`, runs the Gateway device login. |
+| `--client-id <id>` | string | Public OAuth client ID. Never pass a client secret. |
+| `--scopes <list>` | comma- or space-separated | Override the provider's default OAuth scopes. |
+| `--authorize-url`, `--token-url`, `--device-url` | URL | Override OAuth endpoints (also `OMEGA_OAUTH_<PROVIDER>_AUTHORIZE_URL`, `_TOKEN_URL`, `_DEVICE_URL`). |
+| `--base-url <url>`, `--gateway-url <url>` | URL | Custom API or gateway base URL. |
+| `--account <label>` | string | Optional label for the stored account. |
+| `--json` | none | Machine-readable output; errors print `{"ok": false, "error": ...}`. |
+
 ## Flags
 
 | Flag | Value | Description |
@@ -126,6 +148,13 @@ omega login google --oauth
 
 # Sign in with OpenRouter OAuth PKCE (creates and stores a user-owned API key)
 omega login openrouter --oauth
+
+# Multi-provider keyring login
+omega login --provider openrouter --api-key "$OPENROUTER_API_KEY" --account work
+omega login --provider github-copilot --device --client-id "$COPILOT_CLIENT_ID" --json
+
+# Future AGI AI Gateway device login
+omega login --device
 
 # Sign in to Future AGI AI Gateway
 omega login --api-key "$OMEGA_GATEWAY_KEY" --gateway-url https://gateway.futureagi.com

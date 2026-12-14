@@ -32,7 +32,7 @@ export const support = agent({
 export const app = createOmega({ agents: [support], trace: new InMemoryTraceSink() });
 ```
 
-- A control plane that speaks `omega-deploy/1`, such as Omega's self-hosted Deployments, at an `https` URL. This page uses `https://deploy.example.com`.
+- A control plane that speaks `omega-deploy/1`, at an `https` URL. This page uses `https://deploy.example.com`. Omega's self-hosted Deployments is one: [host Omega yourself](self-hosting.md), and the control plane serves Deployments when Docker answers at boot (`OMEGA_WORKSPACE_DEPLOYMENTS`, see [Deployment operations](deployment-operations.md)). Without a control plane, run the project on your own Docker with `omega deploy --local-docker`. For the hosted Future AGI platform, `omega deploy --platform` creates, lists and shows deployments only; see [Use Omega with the Future AGI platform](managed-offering.md).
 - Its workspace token, saved in `~/deploy-token` and readable only by you (`chmod 600 ~/deploy-token`). In a CI job, set `OMEGA_CONTROL_PLANE_TOKEN` instead: see [From a CI job](deployments-api.md#from-a-ci-job).
 
 Run every command from the project directory.

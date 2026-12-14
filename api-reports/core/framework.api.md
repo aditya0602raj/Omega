@@ -1806,7 +1806,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;
 }
 
-// @public
+// @public (undocumented)
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public
@@ -4461,6 +4461,15 @@ interface ModelCitation {
 }
 
 // @public
+interface ModelConnectionBackoffOptions {
+    readonly floorMs?: number;
+    readonly maxResends?: number;
+}
+
+// @public
+type ModelConnectionClass = "refused" | "reset" | "cut";
+
+// @public
 interface ModelContextWindow {
     readonly model?: string;
     readonly source: ModelContextWindowSource;
@@ -4477,6 +4486,9 @@ interface ModelDecline {
     readonly kind: "classifier_refusal" | "content_blocked";
     readonly providerReason: string;
 }
+
+// @public
+type ModelGatewayErrorStatus = 502 | 503 | 504;
 
 // @public
 interface ModelLimits {
@@ -4527,7 +4539,9 @@ type ModelProviderBillingSource = "managed" | "caller" | "unknown";
 // @public
 interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public (undocumented)
@@ -4644,6 +4658,59 @@ interface ModelResponseFormat {
     readonly schema: JsonObject;
     // (undocumented)
     readonly type: "json_schema";
+}
+
+// @public
+interface ModelRetryInfo {
+    readonly attempt: number;
+    readonly cutCause?: ModelStreamCutCause;
+    readonly delayMs: number;
+    readonly error: unknown;
+    readonly request: ModelRequest;
+    readonly resentAfterCut?: true;
+}
+
+// @public
+interface ModelRetryInfo {
+    readonly resentAfterConnectRefused?: true;
+    readonly resentAfterStatus?: ModelGatewayErrorStatus;
+}
+
+// @public
+interface ModelRetryInfo {
+    readonly connectionClass?: ModelConnectionClass;
+}
+
+// @public (undocumented)
+interface ModelRetryOptions {
+    readonly baseDelayMs?: number;
+    readonly isAdditionalReplaySafe?: (err: unknown) => boolean;
+    readonly isTransient?: (err: unknown) => boolean;
+    readonly jitter?: "none" | "full";
+    readonly maxDelayMs?: number;
+    readonly maxRetries?: number;
+    readonly maxRetryAfterMs?: number;
+    readonly onRetry?: (info: ModelRetryInfo) => void;
+    readonly onRetryResume?: (info: {
+        attempt: number;
+        request: ModelRequest;
+    }) => void;
+    readonly random?: () => number;
+    readonly resendStreamCutBeforeOutput?: boolean;
+    readonly resendStreamCutRunBudget?: number;
+    readonly sleep?: (ms: number) => Promise<void>;
+    readonly totalRetryBudgetMs?: number;
+}
+
+// @public
+interface ModelRetryOptions {
+    readonly resendGatewayErrorRunBudget?: number;
+    readonly resendGatewayErrorStatus?: boolean;
+}
+
+// @public
+interface ModelRetryOptions {
+    readonly connectionBackoff?: ModelConnectionBackoffOptions;
 }
 
 // @public
@@ -4856,6 +4923,9 @@ interface ModelRouteProviderOptimizationStats {
 
 // @public
 export function modelRouter(options: OmegaModelRouterOptions): ModelProvider;
+
+// @public
+type ModelStreamCutCause = "headers-then-close" | "socket-reset" | "broken-pipe" | "socket-closed";
 
 // @public
 interface ModelStreamEvent {
@@ -5474,6 +5544,7 @@ export interface OmegaBriefBundleOptions extends Omit<DefineFrameworkBundleOptio
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
     readonly baseUrl?: string;
     readonly id?: string;
+    readonly retry?: boolean | ModelRetryOptions;
 }
 
 // @public (undocumented)

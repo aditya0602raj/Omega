@@ -3,6 +3,9 @@
  * Verifies that every published GHCR image tag in docker-compose.yml,
  * .env.example, and the release Dockerfiles stays aligned with root
  * package.json version (and that omega-sandbox defaults via OMEGA_VERSION).
+ * README.md is checked too: its pinned `ghcr.io/future-agi/omega-*:<version>`
+ * pulls and its "GA `v<version>`" lines must name the package.json version, so
+ * a release bump cannot be tagged with a README that still names the old one.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +14,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 const ENV_TEMPLATE_FILE = ".env.example";
+
+const README_FILE = "README.md";
 
 const RELEASE_DOCKERFILES = [
   "Dockerfile",
@@ -24,11 +29,18 @@ const RELEASE_DOCKERFILES = [
  *   version: string,
  *   composeText: string,
  *   envExampleText: string,
- *   dockerfiles: Record<string, string>
+ *   dockerfiles: Record<string, string>,
+ *   readmeText?: string
  * }} input
  * @returns {string[]}
  */
-export function checkDockerComposeVersions({ version, composeText, envExampleText, dockerfiles }) {
+export function checkDockerComposeVersions({
+  version,
+  composeText,
+  envExampleText,
+  dockerfiles,
+  readmeText
+}) {
   const errors = [];
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
     errors.push(`Invalid package.json version: ${version}`);
@@ -81,6 +93,41 @@ export function checkDockerComposeVersions({ version, composeText, envExampleTex
     }
   }
 
+  if (readmeText !== undefined) {
+    errors.push(...checkReadmeVersions(version, readmeText));
+  }
+
+  return errors;
+}
+
+/**
+ * Every pinned GHCR image tag and every "GA `v<version>`" claim in the README
+ * must name the package.json version.
+ * @param {string} version
+ * @param {string} readmeText
+ * @returns {string[]}
+ */
+export function checkReadmeVersions(version, readmeText) {
+  const errors = [];
+  const lines = readmeText.split(/\r?\n/u);
+  for (let i = 0; i < lines.length; i += 1) {
+    for (const match of lines[i].matchAll(
+      /ghcr\.io\/future-agi\/(omega-[a-z0-9-]+):(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu
+    )) {
+      if (match[2] !== version) {
+        errors.push(
+          `${README_FILE}:${i + 1} pins ${match[1]}:${match[2]}, expected ${match[1]}:${version} (package.json)`
+        );
+      }
+    }
+    for (const match of lines[i].matchAll(/\bGA `v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`/gu)) {
+      if (match[1] !== version) {
+        errors.push(
+          `${README_FILE}:${i + 1} says GA \`v${match[1]}\`, expected \`v${version}\` (package.json)`
+        );
+      }
+    }
+  }
   return errors;
 }
 
@@ -91,11 +138,13 @@ export function checkRepoDockerComposeVersions(root = ROOT) {
   const dockerfiles = Object.fromEntries(
     RELEASE_DOCKERFILES.map((rel) => [rel, readFileSync(join(root, rel), "utf8")])
   );
+  const readmeText = readFileSync(join(root, README_FILE), "utf8");
   return checkDockerComposeVersions({
     version: pkg.version,
     composeText,
     envExampleText,
-    dockerfiles
+    dockerfiles,
+    readmeText
   });
 }
 
@@ -107,5 +156,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     process.exit(1);
   }
-  console.log("docker-compose image versions match package.json");
+  console.log("docker-compose, Dockerfile and README image versions match package.json");
 }

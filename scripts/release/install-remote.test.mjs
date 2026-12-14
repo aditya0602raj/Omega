@@ -5,7 +5,7 @@
 // it), records the server it came from, and replaces only an install and a command link that are omega's.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -446,5 +446,35 @@ test("--github refuses sha256 mismatch, missing SHA256SUMS entry, bad repo names
     });
     assert.equal(plainHttp.code, 1);
     assert.match(plainHttp.stderr, /GitHub base URL must be https/);
+  });
+});
+
+test("exits non-zero without Node.js on PATH and never prints installed or Next", async () => {
+  await withTemp(async (dir) => {
+    const server = await releaseServer(dir, "1.0.2");
+    try {
+      const noNodeBin = path.join(dir, "no-node-bin");
+      await mkdir(noNodeBin, { recursive: true });
+      for (const binDir of ["/usr/bin", "/bin"]) {
+        if (!existsSync(binDir)) continue;
+        for (const name of readdirSync(binDir)) {
+          if (name === "node" || name === "nodejs") continue;
+          const dest = path.join(noNodeBin, name);
+          if (!existsSync(dest)) {
+            await symlink(path.join(binDir, name), dest).catch(() => {});
+          }
+        }
+      }
+      const res = await run("/bin/sh", [INSTALLER, "--base-url", server.url], {
+        cwd: dir,
+        env: isolated(dir, { PATH: noNodeBin })
+      });
+      assert.notEqual(res.code, 0, `expected non-zero exit without node, got stdout=${res.stdout} stderr=${res.stderr}`);
+      assert.match(res.stderr, /Node\.js.*22\.18\+/);
+      assert.doesNotMatch(res.stdout, /installed omega/);
+      assert.doesNotMatch(res.stdout, /Next:/);
+    } finally {
+      await server.close();
+    }
   });
 });

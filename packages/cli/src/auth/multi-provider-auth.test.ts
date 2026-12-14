@@ -312,6 +312,61 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(maskSecret("short")).toBe("••••••••");
   });
 
+  it("never offers or starts OAuth for Anthropic on `login --provider` and points to the API-key route", async () => {
+    const env = makeEnv();
+    delete env["ANTHROPIC_API_KEY"];
+    delete env["OPENAI_API_KEY"];
+    let out = "";
+    let flowStarted = 0;
+    const io = {
+      stdout: { write(v: string) { out += v; return true; } },
+      stderr: { write(v: string) { out += v; return true; } },
+      env,
+      fetchImpl: (async () => { flowStarted++; throw new Error("no OAuth request may be sent"); }) as unknown as typeof fetch,
+      openBrowser: () => { flowStarted++; },
+      onAuthorizeUrl: () => { flowStarted++; },
+      onDevicePrompt: () => { flowStarted++; }
+    };
+
+    // No credential: the hint names the API key and never --oauth / --device / --client-id.
+    for (const provider of ["anthropic", "claude"]) {
+      out = "";
+      expect(await multiProviderLoginCommand(["--provider", provider], io)).toBe(1);
+      expect(out).toContain("--api-key");
+      expect(out).toContain("ANTHROPIC_API_KEY");
+      expect(out).not.toMatch(/--oauth|--device|--client-id/);
+    }
+
+    // OAuth flags are refused before any flow starts, even with a client id and endpoints.
+    const endpoints = ["--client-id", "cid", "--authorize-url", `${oauthBaseUrl}/oauth/authorize`, "--token-url", `${oauthBaseUrl}/oauth/token`, "--device-url", `${oauthBaseUrl}/oauth/device`, "--no-open"];
+    for (const flag of ["--oauth", "--pkce", "--device"]) {
+      out = "";
+      expect(await multiProviderLoginCommand(["--provider", "anthropic", flag, ...endpoints], io)).toBe(2);
+      expect(out).toContain("OAuth sign-in isn't available for anthropic");
+      expect(out).toContain("--api-key");
+      out = "";
+      expect(await multiProviderLoginCommand(["--provider", "anthropic", flag, ...endpoints, "--json"], io)).toBe(2);
+      expect(JSON.parse(out)).toMatchObject({ ok: false });
+    }
+    expect(flowStarted).toBe(0);
+    expect(getProviderCredential("anthropic", env)).toBeUndefined();
+
+    // Help for Anthropic lists no OAuth options.
+    out = "";
+    expect(await multiProviderLoginCommand(["--provider", "anthropic", "--help"], io)).toBe(0);
+    expect(out).not.toMatch(/--oauth|--pkce|--device/);
+    expect(out).toContain("--api-key");
+
+    // Other providers keep their OAuth hint and help.
+    out = "";
+    expect(await multiProviderLoginCommand(["--provider", "openai"], io)).toBe(1);
+    expect(out).toContain("--oauth / --device");
+    out = "";
+    expect(await multiProviderLoginCommand(["--provider", "openai", "--help"], io)).toBe(0);
+    expect(out).toContain("--oauth, --pkce");
+    expect(out).toContain("--device");
+  });
+
   it("renders `/subscribe` canonical Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr, 0% model markup, active vCPU-only billing) and `/model` subscription backing badges", async () => {
     const env = makeEnv();
     saveGatewayAuth(

@@ -209,6 +209,12 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
     expect(shouldRouteToGatewayLogin(["gateway"])).toBe(true);
     expect(shouldRouteToGatewayLogin(["openai", "--api-key"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["anthropic"])).toBe(false);
+    // OME-2057: `--device` is a vendor OAuth flag when a BYOK vendor or `--oauth` is given.
+    expect(shouldRouteToGatewayLogin(["openai", "--oauth", "--device", "--accept-subscription-terms"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["xai", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["--openai", "--oauth", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["--openai", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["future-agi", "--device"])).toBe(true);
   });
 
   it("completes device login -> 0600 auth.json -> whoami -> credits -> auto-gateway turn -> 402 -> logout with 0 leaked secrets", async () => {

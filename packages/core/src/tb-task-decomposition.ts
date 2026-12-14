@@ -629,6 +629,39 @@ function parseDecompositionResponse(
     subtasks.push({ ...subtask, dependsOn: resolvedDeps });
   }
 
+  // Detect dependency cycles (including self-dependencies) so cyclic plans fall back cleanly
+  // to runtime fallback lanes just like plans with unknown dependencies.
+  {
+    const inDegree = new Map<string, number>();
+    const dependents = new Map<string, string[]>();
+    for (const s of subtasks) {
+      inDegree.set(s.id, s.dependsOn.length);
+      for (const dep of s.dependsOn) {
+        if (dep === s.id) return { mode: "single" };
+        const list = dependents.get(dep) ?? [];
+        list.push(s.id);
+        dependents.set(dep, list);
+      }
+    }
+    const queue: string[] = [];
+    for (const [id, deg] of inDegree) {
+      if (deg === 0) queue.push(id);
+    }
+    let visited = 0;
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      visited += 1;
+      for (const next of dependents.get(id) ?? []) {
+        const nextDeg = (inDegree.get(next) ?? 1) - 1;
+        inDegree.set(next, nextDeg);
+        if (nextDeg === 0) queue.push(next);
+      }
+    }
+    if (visited < subtasks.length) {
+      return { mode: "single" };
+    }
+  }
+
   const rationale = typeof obj["rationale"] === "string" && obj["rationale"].length > 0
     ? obj["rationale"]
     : `Task decomposed into ${subtasks.length} subtasks.`;
