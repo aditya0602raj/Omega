@@ -96,7 +96,7 @@ argued in full on the page named.
 
    <details><summary>Source</summary>
 
-   `packages/memory/src/stores/memory.ts:3554-3573`. That `delete` removes the record from the vector and BM25 indexes and the recall pool; the graph is not touched by it, because graph reads gate each source memory by visibility (`packages/memory/src/graph/index.ts:12-16`). The cited `delete` is the hard-delete path, not the tombstone path.
+   `packages/memory/src/stores/memory.ts:3561-3580`. That `delete` removes the record from the vector and BM25 indexes and the recall pool; the graph is not touched by it, because graph reads gate each source memory by visibility (`packages/memory/src/graph/index.ts:12-16`). The cited `delete` is the hard-delete path, not the tombstone path.
 
    </details>
 
@@ -115,8 +115,8 @@ argued in full on the page named.
 <a id="source-governance-law"></a>
 <details><summary>Source</summary>
 
-- Design position 2 — admission law, `memoryAdmissionVerdict`: `packages/memory/src/stores/memory.ts:12751-12802`.
-- Design position 2 — boolean projection, `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12833-12835`.
+- Design position 2 — admission law, `memoryAdmissionVerdict`: `packages/memory/src/stores/memory.ts:12759-12810`.
+- Design position 2 — boolean projection, `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12841-12843`.
 - Design position 2 — explain surface reading the same function: `packages/memory/src/memory-explain.ts:217-220`.
 
 </details>

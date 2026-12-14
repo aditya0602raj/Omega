@@ -90,12 +90,33 @@ export const publishWithoutProtectedEnvironment = {
   },
 };
 
+function isAllowedMainPush(workflow, policy) {
+  const releaseBranch = policy.publish.releaseBranch;
+  if (workflow.file !== policy.publish.workflow || typeof releaseBranch !== "string" || !releaseBranch) return false;
+  const on = workflow.value?.on;
+  if (!on || typeof on !== "object" || Array.isArray(on)) return false;
+  const push = on.push;
+  if (!push || typeof push !== "object" || Array.isArray(push)) return false;
+  const keys = Object.keys(push);
+  if (keys.length !== 1 || keys[0] !== "branches") return false;
+  return Array.isArray(push.branches) && push.branches.length === 1 && push.branches[0] === releaseBranch;
+}
+
 export const publishTriggerNotDispatchOnly = {
   id: "publish-trigger-not-dispatch-only",
   check(workflow, { policy }) {
     if (workflow.file !== policy.publish.workflow && publishJobs(workflow).length === 0) return [];
-    const other = triggersOf(workflow.value).filter((name) => name !== "workflow_dispatch");
-    return other.map((name) => finding(workflow, this.id, ["on", name], `a publish runs only when dispatched by hand; ${name} must not start one`));
+    const other = triggersOf(workflow.value).filter(
+      (name) => name !== "workflow_dispatch" && !(name === "push" && isAllowedMainPush(workflow, policy))
+    );
+    return other.map((name) => finding(
+      workflow,
+      this.id,
+      ["on", name],
+      name === "push"
+        ? `a publish push trigger is allowed only in ${policy.publish.workflow} restricted strictly to branches: [${policy.publish.releaseBranch ?? "main"}]`
+        : `a publish runs only when dispatched by hand or pushed to ${policy.publish.releaseBranch ?? "main"}; ${name} must not start one`
+    ));
   },
 };
 

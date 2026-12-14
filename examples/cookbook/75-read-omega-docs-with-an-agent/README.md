@@ -179,7 +179,7 @@ export async function askTheDocs({ site, feedbackFile, model = createModel(), ap
           name: "Docs reader",
           instructions:
             "Answer from the docs_* tools only: call docs_search_docs once with just a short query (no filters), " +
-            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence citing its canonical URL.",
+            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence ending with its canonical URL copied exactly as the tool returned it, with no host added.",
           model: model.id,
           tools: [...mounted.toolNames]
         }
@@ -249,7 +249,7 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 > - The docs are your checkout's. The server reads the site built from your working tree and stamps it with `HEAD`: changes you have not committed are in the build, but the stamp still names `HEAD`.
 > - A commit makes the site stale. After `git pull` or a new commit, every tool answers with the rebuild command until you run `node scripts/docs/mcp/server.mjs build`, or you start the server with `--auto-build`.
 > - `build` fails, and leaves the previous site in place, when any page in your working tree does not build, such as a page with a broken link. This recipe then exits 1 before it starts the agent.
-> - The canonical URL is a path from the site root, such as `/reference/env.html#...`, unless the site was built with an absolute `--base-url`. Open it in the site you built.
+> - The canonical URL is a path from the site root, such as `/reference/env.html#...`, unless the site was built with an absolute `--base-url`. It is not the published docs route; open it in the site you built. The agent is told to copy it exactly, and the recipe exits 1 when the answer does not cite, verbatim, a canonical the tools returned: a live model that puts an invented host in front of the path (`https://some.host/reference/env.html#...`) fails the run instead of printing a dead link.
 > - The approver sees tool names, not intent. Allowing `docs_get_page` allows any page of the built site; the server refuses paths outside it.
 > - The server is a child process. A program that mounts it and never calls `mounted.client.close()` leaves it running.
 

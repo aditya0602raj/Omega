@@ -4,7 +4,8 @@ export default defineConfig({
   test: {
     // Keyless: core's setup removes the Future AGI variables before any test file loads, so no runtime
     // a test builds traces to the real platform with a developer's own keys.
-    setupFiles: ["../core/vitest.setup.ts"],
+    // vitest.umask.setup.ts: the fixtures are written as under CI's umask 022, whatever the developer's umask is.
+    setupFiles: ["../core/vitest.setup.ts", "./vitest.umask.setup.ts"],
     include: ["src/**/*.test.ts"]
   }
 });

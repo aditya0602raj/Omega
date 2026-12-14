@@ -98,8 +98,12 @@ export function checkDirectory(directory: string, file: string, refused = (reaso
   try { stat = lstatSync(directory); } catch { throw refused("its directory cannot be read"); }
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw refused("its directory is not a directory");
   if (!ownedByMe(stat.uid)) throw refused("its directory is not owned by this user");
-  if ((stat.mode & 0o022) !== 0) throw refused("its directory is writable by other users");
-  if ((stat.mode & 0o077) === 0 || privateMode === "allow-readable") return;
+  if ((stat.mode & 0o002) !== 0) throw refused(`its directory is writable by other users; run chmod 700 ${directory}`);
+  const groupWritable = (stat.mode & 0o020) !== 0;
+  if (groupWritable && privateMode === "require") {
+    throw refused(`its directory is writable by other users; run chmod 700 ${directory}`);
+  }
+  if (!groupWritable && ((stat.mode & 0o077) === 0 || privateMode === "allow-readable")) return;
   if (privateMode === "require") throw refused(`other users can access its directory; run chmod 700 ${directory}`);
   let fd: number | undefined;
   try {
@@ -107,7 +111,13 @@ export function checkDirectory(directory: string, file: string, refused = (reaso
     const opened = fstatSync(fd);
     if (!opened.isDirectory() || opened.dev !== stat.dev || opened.ino !== stat.ino) throw new Error("the directory changed");
     fchmodSync(fd, 0o700);
-  } catch { throw refused(`other users can read its directory and it could not be made private; run chmod 700 ${directory}`); } finally {
+  } catch {
+    throw refused(
+      groupWritable
+        ? `its directory is writable by other users and could not be made private; run chmod 700 ${directory}`
+        : `other users can read its directory and it could not be made private; run chmod 700 ${directory}`
+    );
+  } finally {
     if (fd !== undefined) try { closeSync(fd); } catch { /* already closed */ }
   }
 }

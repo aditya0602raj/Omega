@@ -1,6 +1,6 @@
 // What Rerun from this step would do, as Try this call shows it (STUDIO-10X §6.13, rule 13: the plan before the button):
 // one concern, pure. The lines are the fork preview's (fork/fork-words.ts, over the server's dry run), with one change.
-// The dry run is asked with no setting changed, so its "Next:" line calls the step the try is for "(unchanged)", right
+// The dry run is asked with no setting changed, so its next line says the step the try is for "is still" next, right
 // above a button that reruns that step with the tried settings. Here that line says what the button does, in the dry
 // run's words (§6.11, lane L2): "Runs again with new settings: Writer", and any step beside it that runs next too.
 

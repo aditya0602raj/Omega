@@ -329,6 +329,7 @@ function runAutoOptInAction(
   // became the default, byte for byte.
   const optOutReceipt = optIn.disabledForInvocation === true;
   const unreadable = !optOutReceipt && action === "status" && optIn.unreadable?.() === true;
+  const effectiveEnabled = optedIn && !optOutReceipt;
   if (json) {
     return `${JSON.stringify({
       autoCompact: {
@@ -336,20 +337,27 @@ function runAutoOptInAction(
         action,
         available: true,
         optedIn,
+        // A4: --no-auto-compact wins over a saved opt-in for this launch, so the saved preference alone
+        // does not say whether folds run here. `effective` is what this session actually does.
+        effective: effectiveEnabled,
+        ...(optOutReceipt ? { disabledForInvocation: true } : {}),
         ...(saved !== undefined ? { saved } : {}),
         ...(unreadable ? { unreadable: true } : {}),
         storePath: optIn.storePath
       }
     })}\n`;
   }
-  const inTui = optOutReceipt ? " in the TUI" : "";
   const line = action === "status"
-    ? optedIn
-      ? `auto-compact: on — 90% context pressure folds automatically${inTui} · /compact --auto off reverts (${optIn.storePath})`
-      : `auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
+    ? optOutReceipt
+      ? `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: ${optIn.unreadable?.() === true ? "unreadable" : optedIn ? "on" : "off"} (${optIn.storePath})`
+      : optedIn
+        ? `auto-compact: on — 90% context pressure folds automatically · /compact --auto off reverts (${optIn.storePath})`
+        : `auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
     : action === "on"
       ? saved === true
-        ? `✓ auto-compact opt-in saved — 90% context pressure now folds automatically${inTui} · /compact --auto off reverts (${optIn.storePath})`
+        ? optOutReceipt
+          ? `✓ auto-compact opt-in saved — chats without --no-auto-compact fold automatically at 90%; this session keeps asking (--no-auto-compact) · /compact --auto off reverts (${optIn.storePath})`
+          : `✓ auto-compact opt-in saved — 90% context pressure now folds automatically · /compact --auto off reverts (${optIn.storePath})`
         : `couldn't save the auto-compact opt-in (write to ${optIn.storePath} failed) — ${optOutReceipt ? "the TUI keeps asking at 90%." : "the preference was not changed."}`
       : saved === true
         ? `✓ auto-compact opt-in removed — the TUI asks "compact now?" at 90% again (answer with /compact).`

@@ -192,6 +192,7 @@ before writing code, not your memory.
 <!-- cards -->
 - [Quickstart](quickstart.md): Your first agent, with no API key.
 - [Ways to run an agent](ways-to-run.md): The four supported ways, and when to use each.
+- [Install the VS Code and Cursor extension](editor-extension.md): Omega chat in the editor sidebar, from a release `.vsix`.
 - [From LangChain](migrate/from-langchain.md): Port an agent from another framework.
 - [75 · Read Omega's docs with an agent](../../../examples/cookbook/75-read-omega-docs-with-an-agent/README.md): An Omega agent that answers from these docs through the local docs server.
 <!-- /cards -->
