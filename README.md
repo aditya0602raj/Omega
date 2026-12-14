@@ -134,6 +134,40 @@ Open `http://localhost:4110` and paste the Studio token; use the separate `omega
 
 [Docker deployment guide →](docs/public-docs/deploy/docker.md)
 
+#### Call the server from Python (`omega-client`)
+
+With the stack up, list the agents `omega-server` serves from Python. Listing needs no model key; the bearer token is the one `omega-server` wrote to `/data/serve-token` on startup ([full file](examples/docs/readme/connect.py)):
+
+<!-- include: examples/docs/readme/connect.py#L4-L10 -->
+```python
+import os
+
+from omega_client import connect
+
+client = connect(os.environ.get("OMEGA_URL", "http://127.0.0.1:4100"), os.environ["OMEGA_TOKEN"])
+for entry in client.entries()["entries"]:
+    print(f"{entry['id']} ({entry['kind']}): {entry['label']}")
+```
+
+Run it from the checkout root, with `omega-client` installed in a virtual environment (Python 3.10+; on Debian/Ubuntu first run `sudo apt install python3-venv python3-pip`):
+
+<!-- verified-by: examples/docs/readme/connect.test.ts -->
+```bash
+python3 -m venv .venv && .venv/bin/pip install omega-client
+OMEGA_TOKEN=$(docker compose exec omega-server cat /data/serve-token) .venv/bin/python examples/docs/readme/connect.py
+```
+
+It prints the bundled support-desk sample's entries:
+
+```text
+support (workflow): Support
+research-team (team): Research team
+order-router (workflow): Order router
+draft-review (workflow): Draft and review
+```
+
+Start runs, threads and streams with the same client ([Connect from Python](docs/public-docs/deploy/connect-from-python.md)).
+
 ### Option C: Build from source, CLI, and Python SDK
 
 Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22<!-- /n -->), pnpm <!-- n: pnpm-version -->10.12.1<!-- /n -->, and Git ([Installation](docs/public-docs/get-started/installation.md); expect ~4–5 min for a first cold `pnpm build`).
@@ -260,6 +294,41 @@ export async function main(storePath = ".omega/runs.json") {
 1. `controller.submit(...)` persists the goal and state immediately without blocking the caller.
 2. `FileDurableRunStore` checkpoints every step to disk (swap in Postgres/SQLite + multi-node tenant leases for clustered fleets).
 3. `DurableRunWorker` drains queued goals continuously and recovers automatically if a worker restarts mid-run.
+
+### 3. Give agents memory that lasts (Omega Memory)
+
+Store a fact once in a `FileMemoryStore`, and a later run that opens the same file recalls it through the agent's memory policy. This snippet needs no API key: its model is a local stand-in ([full file](examples/docs/readme/memory.ts)):
+
+<!-- include: examples/docs/readme/memory.ts#L4-L23 -->
+```ts
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { agent, FileMemoryStore, runAgent, type ModelProvider } from "@omega/core";
+
+export async function main(path = join(mkdtempSync(join(tmpdir(), "omega-memory-")), "memory.json")) {
+  const memory = new FileMemoryStore(path); // (1)
+  await memory.put({ scope: "user", ownerId: "ada", content: "Ada prefers aisle seats.", tags: [], importance: 0.8 });
+
+  const offline: ModelProvider = { id: "offline", supports: ["text"], generate: async () => ({ content: "Noted." }) }; // (2)
+  const concierge = agent({
+    name: "Concierge", instructions: "Answer from memory.", model: "offline",
+    memory: { enabled: true, scopes: ["user"] } // (3)
+  });
+  const later = await runAgent(concierge, "Which seats do I like?", { providers: [offline], memory: new FileMemoryStore(path), run: { userId: "ada" } });
+  console.log(`recalled: ${later.memoriesRecalled?.map((record) => record.content).join(", ")}`); // (4)
+  return later;
+}
+
+if (process.argv[1] === import.meta.filename) await main();
+```
+
+1. `FileMemoryStore` keeps records in one file, so they outlive the process; here the file is in a fresh temporary directory, so pass your own path to keep it.
+2. The stand-in model answers without a network call; use a real `model` such as `openai:gpt-4o-mini` in your agents.
+3. The memory policy: recall searches the `user` scope, so the run for `userId: "ada"` gets Ada's records and no one else's.
+4. `memoriesRecalled` lists what recall put in front of the model.
+
+Run it from the checkout root with `node --import tsx examples/docs/readme/memory.ts`; it prints `recalled: Ada prefers aisle seats.` ([Omega Memory docs](docs/public-docs/memory/index.md)).
 
 Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
 

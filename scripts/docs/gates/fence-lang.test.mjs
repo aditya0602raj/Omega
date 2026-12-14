@@ -10,6 +10,12 @@ test("fence-lang: the Python deployment client guide accepts Python", (t) => {
   assert.deepEqual(found(check(root, ["--only", "fence-lang"]), "fence-lang"), []);
 });
 
+test("fence-lang: the repository README accepts its Python client snippet; a README elsewhere does not", (t) => {
+  const python = fence("python", ["from omega_client import connect"]);
+  const root = tree(t, { "README.md": `# Omega\n${python}\n`, "examples/cookbook/x/README.md": `# X\n${python}\n` });
+  assert.deepEqual(found(check(root, ["--only", "fence-lang"]), "fence-lang"), [["examples/cookbook/x/README.md", "python-fence", "python"]]);
+});
+
 test("fence-lang: the clean fixture passes (a ts include, a verified bash fence, recipe js from the cookbook)", (t) => {
   assertClean(t, "fence-lang");
 });
