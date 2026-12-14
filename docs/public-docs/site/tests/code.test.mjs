@@ -223,6 +223,7 @@ test("the info string: title, line highlights and bare words; output-of attribut
   assert.deepEqual(parseInfo("js{2}"), { title: null, lines: "2", words: new Set() });
   assert.deepEqual(parseInfo("sh title='run it.sh'"), { title: "run it.sh", lines: null, words: new Set() });
   assert.deepEqual(parseOutputOf("node x.mjs --flag timeout=90 cwd=examples"), { command: "node x.mjs --flag", cwd: "examples" });
+  assert.deepEqual(parseOutputOf("node x.mjs 3 timeout=120 requires=mount-namespace"), { command: "node x.mjs 3", cwd: null });
 });
 
 test("the Tested chip follows the include-tested runners of spec 4.4, and nothing else", () => {
