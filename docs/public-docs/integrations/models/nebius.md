@@ -68,7 +68,7 @@ Read on 2026-10-08 from [Nebius Token Factory's documentation](https://docs.toke
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.tokenfactory.nebius.com/v1/ |
+| Base URL | Checked | `https://api.tokenfactory.nebius.com/v1/` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | NEBIUS_API_KEY |
 | Example models | Checked | the page's example id; it does not mention tool calling |
@@ -193,7 +193,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9762-9766`, `packages/core/src/models.ts:9886-9908`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
 
 </details>
 

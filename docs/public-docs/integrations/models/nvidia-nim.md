@@ -69,7 +69,7 @@ Read on 2026-10-08 from [NVIDIA NIM's documentation](https://docs.api.nvidia.com
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://integrate.api.nvidia.com with POST /v1/chat/completions |
+| Base URL | Checked | `https://integrate.api.nvidia.com` with POST /v1/chat/completions |
 | Auth header | Not verified | the page does not state the header; Bearer is assumed from OpenAI compatibility |
 | Key variable | Not verified | the page names no variable; NVIDIA_API_KEY is the catalog's |
 | Example models | Checked | both ids are listed on the page |
@@ -194,7 +194,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9762-9766`, `packages/core/src/models.ts:9886-9908`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
 
 </details>
 

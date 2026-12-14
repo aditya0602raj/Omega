@@ -3,6 +3,8 @@
 
 Vetted [MCP servers](../../reference/glossary.md#mcp-server), each published by its vendor or by the MCP project, with the one `omega mcp add` line that adds it to your Omega config. Every server is a third-party program: Omega does not ship it, and the setup lines do not pin its version.
 
+For programmatic access to the `400` OSS connectors (`171` native REST/GraphQL APIs supplying `2,235` typed tools plus `229` dynamic MCP servers) and the Virtual MCP router (`DynamicToolRouter` and `VirtualMcpSession`), see [SDK enterprise connector catalog and virtual MCP router](../../reference/connector-catalog.md#sdk-enterprise-connector-catalog-and-virtual-mcp-router).
+
 ## Add a server from this list
 
 > [!CAUTION]

@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Volcengine Ark (Doubao)'s documentation](https://docs.v
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Not verified | the documentation page returned nothing readable; https://ark.cn-beijing.volces.com/api/v3 is the catalog's |
+| Base URL | Not verified | the documentation page returned nothing readable; `https://ark.cn-beijing.volces.com/api/v3` is the catalog's |
 | Auth header | Not verified | not readable |
 | Key variable | Not verified | not readable; ARK_API_KEY is the catalog's |
 | Example models | Not verified | not readable; Ark may want an endpoint id (ep-...) as the model, and this id is not checked |
@@ -194,7 +194,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9762-9766`, `packages/core/src/models.ts:9886-9908`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
 
 </details>
 

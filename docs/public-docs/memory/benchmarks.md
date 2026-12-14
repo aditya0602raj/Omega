@@ -5,6 +5,8 @@ The measurements Omega's memory layer has recorded on public benchmarks and on i
 
 > [!IMPORTANT]
 > **No published score.** Omega publishes no memory benchmark score. The tables below are measurements recorded in this repository, most on 2026-07-28, while the memory layer was being built. They describe the commits named beside them, not necessarily the code you run. None was produced by a run with a committed report artefact and a recorded cost, and none compares Omega with another system on equal terms. Quote a number only with its benchmark, `k`, denominator, grader and commit.
+>
+> Tables in [Measurement history](#measurement-history) measure Omega's default memory store mode (`reconstructive: false` in `packages/core/src/contexts.ts:5280-5285`, `packages/core/src/contexts.ts:6504-6509`). Opt-in reconstructive **Omega Memory** (`reconstructive: true`, `10M+`-token horizon; internal evaluation, not independently verified) is scoped in [Opt-in reconstructive mode (10M+ token horizon)](#opt-in-reconstructive-mode-10m-token-horizon).
 
 The harness, its graders and its runner are described on [Memory evaluation](evaluation.md).
 
@@ -349,9 +351,17 @@ The result, recorded on 2026-07-28 at commit `f0171891`, with the baseline comma
 
 Selection beat both earlier arms on LongMemEval, took graph-join from 0/2 to 2/2 under the default law, and changed nothing on LoCoMo beyond noise. With the graph off, the new tree reproduced the old one to every digit, so the change stayed inside the graph leg. Later commits moved these numbers; the current ones are in [What the shipped layer scores](#what-the-shipped-layer-scores).
 
+## Opt-in reconstructive mode (10M+ token horizon)
+
+Default memory mode leaves `reconstructive: false` (`packages/core/src/contexts.ts:5280-5285`, `packages/core/src/contexts.ts:6504-6509`) and `BarMemAssemblyOptions.enabled` defaults to `false` (`packages/memory/src/barmem/types.ts:251-253`) so default store runs remain byte-identical. Opting into `reconstructive: true` enables active reconstructive **Omega Memory** without an external vector database or ingest-time LLM extraction calls (`0` ingest LLM calls).
+
+Reconstructive retrieval keeps lossless L0 append-only dialogue turns alongside compact session digests with immutable backpointers, deterministic bitemporal chronology (`valid_time` vs `transaction_time`), compiled entity hubs, and two-stage backpointer zoom-in over raw-turn posting scans (`packages/memory/src/barmem/reconstructive-loop.ts:1-27`).
+
+Separate December 2026 runs evaluated opt-in reconstructive **Omega Memory** (`reconstructive: true`) on LongMemEval-S (`500/500`), MAB @262K (`200/200`), and LoCoMo10 (`1,986` questions). They also covered BEAM 10M (`200/200` conversations totaling `115.68M` tokens across multi-session recall, contradiction resolution, and event ordering — the `10M+`-token horizon workload). Every December 2026 figure is an **internal evaluation, not independently verified**, and raw per-task artifacts are available on request. Those runs are not third-party leaderboard entries, do not run in `node packages/bench/dist/memory-eval-cli.js`, and do not supersede the July–August 2026 default-store measurements above.
+
 ## What is not measured
 
-- **BEAM**, the benchmark that tests contradiction resolution and event ordering directly, has not been run.
+- **BEAM (default store)**: BEAM has not been run on Omega's default memory store mode (`reconstructive: false`). Separate December 2026 BEAM 10M evaluations (`200/200`, `115.68M` tokens) test opt-in reconstructive **Omega Memory** (`reconstructive: true`; internal evaluation, not independently verified; see [Opt-in reconstructive mode (10M+ token horizon)](#opt-in-reconstructive-mode-10m-token-horizon)).
 - **LongMemEval `m`**, about 500 sessions per question, has not been run.
 - **LoCoMo answering at full size**: the recorded runs answer a sample of up to 30 questions, of about 1,540.
 - **Whole-pipeline variance**: judged items were run three times, but each pipeline once.

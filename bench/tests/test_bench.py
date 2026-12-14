@@ -225,6 +225,26 @@ class BenchEntry(unittest.TestCase):
         self.assertEqual(report[0]['oraclePass'], 0)
         self.assertEqual(report[0]['provenance']['class'], 'OFFICIAL')
 
+    def test_aborted_readiness_surfaces_cycle_reason(self):
+        selected = self.selection()
+        args = bench.parser().parse_args(self.run_args())
+        def fake_aborted_cycle(argv, log, **kwargs):
+            cycle_dir = Path(kwargs['env']['TUI_SIM_RUN_DIR'])
+            bench.write_json(cycle_dir / 'cycle.json', {
+                'status': 'aborted-readiness',
+                'readiness': {
+                    'canRunLiveBatch': False,
+                    'nextAction': 'Run provider-doctor before live batch',
+                },
+            })
+            return 1
+        with patch.object(bench, 'run_logged', side_effect=fake_aborted_cycle):
+            bench.execute_selection(selected, args, self.root / 'selected')
+        self.assertEqual(selected['status'], 'incomplete')
+        self.assertEqual(selected['executionExitCode'], 1)
+        self.assertIn('readiness preflight', selected['reason'])
+        self.assertIn('Run provider-doctor before live batch', selected['reason'])
+
 
 if __name__ == '__main__':
     unittest.main()

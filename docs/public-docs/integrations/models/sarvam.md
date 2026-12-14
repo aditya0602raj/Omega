@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Sarvam AI's documentation](https://docs.sarvam.ai/api-r
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.sarvam.ai/v1/chat/completions |
+| Base URL | Checked | `https://api.sarvam.ai/v1/chat/completions` |
 | Auth header | Checked | Authorization: Bearer (the page also lists an `api-subscription-key` header, which Omega does not send) |
 | Key variable | Not verified | the page names no variable; SARVAM_API_KEY is the catalog's |
 | Example models | Checked | `sarvam-105b` is on the page, with `tools` support for function tools |
@@ -194,7 +194,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9762-9766`, `packages/core/src/models.ts:9886-9908`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
 
 </details>
 

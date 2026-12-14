@@ -2074,7 +2074,7 @@ export interface McpHttpAuthTokenContext {
 export type McpHttpAuthTokenProvider = (context: McpHttpAuthTokenContext) => Promise<string | undefined>;
 
 export interface McpHttpClientOptions {
-  /** The MCP server endpoint (Streamable HTTP transport), e.g. https://host/mcp. */
+  /** The MCP server endpoint (Streamable HTTP transport), e.g. `https://host/mcp`. */
   readonly url: string;
   /** Extra headers (auth, tenant, etc.). */
   readonly headers?: Record<string, string>;
@@ -5102,7 +5102,7 @@ const MCP_SSE_PROTOCOL_VERSION = "2024-11-05";
 /** Options of {@link McpSseClient}: those of {@link McpHttpClientOptions} except `authQueryParam`, with its own `url` and protocol version. */
 export interface McpSseClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "protocolVersion"> {
   /**
-   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. https://host/sse. The
+   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. `https://host/sse`. The
    * client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be
    * on the same origin.
    */
@@ -5858,7 +5858,7 @@ export type McpRemoteTransport = "http" | "sse" | "auto";
 /** Options of {@link McpAutoClient}: those of {@link McpSseClient}. `protocolVersion`, when set, is sent on either transport. */
 export interface McpAutoClientOptions extends Omit<McpSseClientOptions, "url" | "protocolVersion"> {
   /**
-   * The server's URL, e.g. https://host/mcp: `initialize` is posted here first, and on the fallback the client opens
+   * The server's URL, e.g. `https://host/mcp`: `initialize` is posted here first, and on the fallback the client opens
    * the event stream at the same URL.
    */
   readonly url: string;

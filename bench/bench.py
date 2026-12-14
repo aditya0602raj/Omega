@@ -138,6 +138,43 @@ def execution_command(result, args, cycle_dir):
             '--', '--model', args.model]
 
 
+def _read_cycle_abort_reason(cycle_dir):
+    """Extract a concise blocker reason when run-cycle aborts at readiness or preflight."""
+    cycle_path = cycle_dir / 'cycle.json'
+    if not cycle_path.is_file():
+        return None
+    try:
+        payload = json.loads(cycle_path.read_text())
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    status = payload.get('status')
+    if status == 'aborted-readiness':
+        readiness = payload.get('readiness') or {}
+        blockers = readiness.get('blockers') or []
+        blocker_detail = blockers[0].get('message') if blockers and isinstance(blockers[0], dict) else None
+        sel = readiness.get('selectedBackendStatus') or {}
+        ev = sel.get('evidence') or {}
+        detail = (
+            blocker_detail
+            or readiness.get('nextAction')
+            or payload.get('next')
+            or ev.get('reason')
+            or sel.get('category')
+            or 'backend readiness preflight blocked'
+        )
+        return (
+            f"Execution stopped at readiness preflight ({detail}). "
+            "Run with --dry-run to inspect selection without live execution, or check bench/README.md for readiness preflight prerequisites."
+        )
+    if status == 'aborted-preflight':
+        preflight = payload.get('preflight') or {}
+        detail = preflight.get('reason') or payload.get('next') or preflight.get('status') or 'backend preflight failed'
+        return f"Execution stopped at backend preflight ({detail}). Run with --dry-run to inspect selection without live execution, or check bench/README.md."
+    return None
+
+
 def execute_selection(result, args, directory):
     if result['status'] != 'selected':
         return
@@ -184,7 +221,7 @@ def execute_selection(result, args, directory):
     write_json(directory / 'execution-receipt.json', result)
     result['executionExitCode'] = run_logged(argv, directory / 'execution.log', env=env)
     result['status'] = 'incomplete'
-    result['reason'] = 'Execution was requested; completion requires real task and evaluator receipts.'
+    result['reason'] = _read_cycle_abort_reason(cycle_dir) or 'Execution was requested; completion requires real task and evaluator receipts.'
     private = cycle_dir / '.private/result.json'
     public = cycle_dir / 'result.json'
     source = private if private.is_file() else public

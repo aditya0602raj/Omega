@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Together AI's documentation](https://docs.together.ai/d
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Differs | the vendor's page shows https://api.together.ai/v1; Omega's route sends to api.together.xyz/v1 (Omega's own table; the catalog lists no URL). Both hosts belong to Together, but only the .ai form is on the page |
+| Base URL | Differs | the vendor's page shows `https://api.together.ai/v1`; Omega's route sends to api.together.xyz/v1 (Omega's own table; the catalog lists no URL). Both hosts belong to Together, but only the .ai form is on the page |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | TOGETHER_API_KEY |
 | Example models | Checked | both ids appear on the page; it does not say which support tools |
@@ -194,7 +194,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9762-9766`, `packages/core/src/models.ts:9886-9908`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
 
 </details>
 
