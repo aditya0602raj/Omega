@@ -4,7 +4,7 @@ Omega is the public framework repository: the runtime, CLI, SDKs, providers, sch
 
 ## Your first change
 
-You need Node.js 22.18 or later, pnpm 10.12.1 and Git. Node 25 and later do not ship `corepack`, so install pnpm directly. [Installation](docs/public-docs/get-started/installation.md) has the details:
+You need Node.js 22.18 or later, pnpm 10.12.1, Git and [gitleaks](https://github.com/gitleaks/gitleaks) 8.30 or later (for the commit hook below). Node 25 and later do not ship `corepack`, so install pnpm directly. [Installation](docs/public-docs/get-started/installation.md) has the details:
 
 ```bash
 npm install -g pnpm@10.12.1
@@ -13,6 +13,14 @@ cd omega
 pnpm install --frozen-lockfile
 pnpm build
 ```
+
+Then turn on the repository's Git hooks, once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The pre-commit hook (`.githooks/pre-commit`) refuses a commit whose author name or email is empty or a reserved placeholder (`example.com` and the like), then runs `gitleaks protect --staged` so a staged credential never reaches a commit. It needs `gitleaks` on your `PATH`: install it with `brew install gitleaks`, or download the release binary for your platform from [gitleaks releases](https://github.com/gitleaks/gitleaks/releases) (CI pins 8.30.1 in `scripts/ci/security/tools.lock.json`). Without gitleaks the hook refuses the commit and says so. `OMEGA_SKIP_GITLEAKS=1 git commit ...` skips only the secret scan, for a single commit; CI still scans every pull request.
 
 Then make your change and check it:
 
