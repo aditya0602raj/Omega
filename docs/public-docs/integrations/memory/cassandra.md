@@ -226,7 +226,8 @@ export async function main(store: BackendStore) {
 | --- | --- | --- | --- | --- |
 | `client` | `CassandraCqlClient` | No | — | The transport. Omit it to open a CQL connection configured by `cassandra`. |
 | `cassandra` | [`CassandraClientOptions`](#cassandra-and-client) | No | `{}` | Options for the default CQL connection. Ignored when `client` is supplied. |
-| `keyspace` | `string` | No | `"omega_memory"` | Keyspace that holds the store's three tables. It is written into DDL, so it must match `[A-Za-z_][A-Za-z0-9_]{0,47}`, or `open` throws. When the keyspace is missing, `open` creates it with `SimpleStrategy` and a replication factor of 1; create it yourself first for a real cluster. |
+| `keyspace` | `string` | No | `"omega_memory"` | Keyspace that holds the store's three tables. It is written into DDL, so it must match `[A-Za-z_][A-Za-z0-9_]{0,47}`, or `open` throws. `open` first looks the keyspace up in `system_schema.keyspaces` and never issues keyspace DDL when it already exists, so a keyspace made up front (required on managed services such as DataStax Astra, which refuse `CREATE KEYSPACE`) is used as is. When the keyspace is missing, `open` creates it with `SimpleStrategy` and a replication factor of 1 unless `createKeyspace` is `false`; create it yourself first for a real cluster. |
+| `createKeyspace` | `boolean` | No | `true` | Whether `open` may create a missing keyspace. Set it to `false` for managed services (DataStax Astra) and for roles without keyspace CREATE permission: `open` then never sends `CREATE KEYSPACE` and fails with a clear error when the keyspace does not exist. Tables are still created inside the keyspace. |
 | `keyPrefix` | `string` | No | `"omega_memory"` | Row prefix, so two tenants can share a keyspace without sharing rows. It is always sent as a bound value, never written into a statement, so any string is safe. |
 | `sourceTimeEnvelope` | `boolean` | No | — | On InMemoryMemoryStore/FileMemoryStore.put, attach an asserted bi-temporal envelope from a parseable ISO metadata.source.timestamp with an explicit timezone, recorded at saved.createdAt. Only own data true opts in (no getter calls); default false. Any existing omegaTemporal key, including null or malformed values, is left alone. Other write paths/backends ignore this option. |
 | `recallCandidateLimit` | `number` \| `null` | No | `SqliteMemoryStore` | The most records one search scores from each of its three candidate lists once the query admits more than this many: the records sharing the most (rarest) query tokens, the most recently updated and the most important, among the admitted records. A query admitting no more than this many records scores them all, so its ranking is the unbounded ranking. A positive integer; `null` turns the bound off. Omitted takes the default, 2000. At most 4 x this limit + 1 records are scored in all. The same option and default `SqliteMemoryStore` reads; read as own data only. |
@@ -346,7 +347,7 @@ export async function main(port = 9042) {
 
 <!-- annotations -->
 1. The built-in client, built yourself.
-2. Sees `CREATE KEYSPACE`, three `CREATE TABLE`, the position read, then the `INSERT`.
+2. Sees the keyspace lookup, `CREATE KEYSPACE`, three `CREATE TABLE`, the position read, then the `INSERT`.
 3. `cassandra` is ignored: port 1 is not dialled.
 
 For TLS, a stronger consistency level or a cluster the built-in client cannot reach, adapt the DataStax Node.js driver (`cassandra-driver`), configured with your contact points, credentials and TLS options. The adapter returns each row by position and follows every page: the store reads a whole partition with one statement, and the driver's `execute` returns one page at a time.
@@ -416,7 +417,7 @@ export async function main(driver: CassandraDriver, consistency?: number) {
 
 ### `keyspace` and `keyPrefix`
 
-`keyspace` holds the three tables, `omega_memory` by default. When it does not exist, `open` creates it with `SimpleStrategy` and a replication factor of 1, which suits one node only: on a cluster, create the keyspace yourself first with the replication you want, and `open` keeps it. The name is written into statements, so it must be a plain identifier: a letter or underscore, then letters, digits or underscores, 48 characters at most; anything else makes `open` throw before any statement.
+`keyspace` holds the three tables, `omega_memory` by default. When it does not exist, `open` creates it with `SimpleStrategy` and a replication factor of 1, which suits one node only: on a cluster, create the keyspace yourself first with the replication you want, and `open` keeps it: it looks the keyspace up in `system_schema.keyspaces` first and sends no keyspace DDL when it exists. Managed services such as DataStax Astra refuse `CREATE KEYSPACE`, so create the keyspace in the service first; set `createKeyspace: false` to make `open` fail with a clear error instead of ever sending keyspace DDL. The name is written into statements, so it must be a plain identifier: a letter or underscore, then letters, digits or underscores, 48 characters at most; anything else makes `open` throw before any statement.
 
 `keyPrefix` is a value in the `prefix` column of every row, `omega_memory` by default. It is sent as a bound value, so any string works. Give each tenant or application its own prefix to share one keyspace without sharing rows.
 
