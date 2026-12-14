@@ -195,8 +195,14 @@ function anchorsOf(file: string): Set<string> {
 }
 
 function headingSlug(text: string): string {
-  return text
-    .replace(/<[^>]+>/g, "")
+  // Strip inline HTML tags until none remain, so a tag split by another tag cannot survive one pass.
+  let stripped = text;
+  let previous: string;
+  do {
+    previous = stripped;
+    stripped = stripped.replace(/<[^>]+>/g, "");
+  } while (stripped !== previous);
+  return stripped
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .trim()
     .toLowerCase()
