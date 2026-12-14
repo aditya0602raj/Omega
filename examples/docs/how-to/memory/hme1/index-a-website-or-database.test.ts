@@ -45,7 +45,7 @@ test("a re-sync replaces what it pulls, and keeps a page it no longer finds", as
     await syncWebsite(store, site.url);
     assert.equal((await store.list()).length, 3, "the same pages again: no second copy");
 
-    const real = httpCrawlFetch();
+    const real = httpCrawlFetch({ allowPrivateNetwork: true });
     const withoutPricing: MemoryCrawlFetch = async (url) =>
       url.endsWith("/pricing.html") ? { url, status: 404, body: "" } : real(url);
     const puller = crawlPuller({ seeds: [site.url], fetch: withoutPricing, delayMs: 0 });

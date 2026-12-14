@@ -42,6 +42,25 @@ test("both Homebrew formula sources set homepage to the Omega docs", () => {
   }
 });
 
+test("both Homebrew formula sources depend on the current node formula, not the deprecated node@22", () => {
+  for (const file of ["packaging/homebrew/omega.rb", ".github/workflows/publish.yml"]) {
+    const text = read(file);
+    assert.doesNotMatch(text, /node@22/, file);
+    assert.match(text, /^\s*depends_on "node"$/m, file);
+    assert.ok(text.includes('Formula["node"].opt_bin/"node"'), file);
+  }
+});
+
+test("README and installation.md name the Linux compiler prerequisite next to the Homebrew line, in the same words", () => {
+  const note = "# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential";
+  for (const file of ["README.md", "docs/public-docs/get-started/installation.md"]) {
+    const lines = read(file).split(/\r?\n/);
+    const brew = lines.indexOf("brew install future-agi/tap/omega");
+    assert.notEqual(brew, -1, file);
+    assert.equal(lines[brew - 1], note, file);
+  }
+});
+
 test("the README links the docs site and lists Discord and the blog under Documentation & Community", () => {
   const readme = read("README.md");
   const docsLink = readme.match(/\[Docs\]\(([^)]+)\)/);

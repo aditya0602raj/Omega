@@ -314,4 +314,80 @@ describe("recovery does not hand out the same work twice (doc:560)", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("keeps recovery idempotent across multiple recovery passes at different timestamps without duplicating orphaned deliveries", async () => {
+    const mailbox = new InMemoryAgentMailboxStore();
+    await mailbox.saveSession(createAgentMailboxSession({
+      id: "mbx-multi-at",
+      objective: "verify idempotent recovery across timestamps",
+      participants: [{ endpoint: { id: "lead", kind: "agent" }, role: "coordinator" }, { endpoint: { id: "worker-1", kind: "agent" }, role: "worker" }],
+      createdAt: "2026-12-13T09:00:00.000Z"
+    }));
+    await mailbox.appendDelivery({
+      id: "d-orphan-multi-at",
+      sessionId: "mbx-multi-at",
+      sequence: 1,
+      status: "claimed",
+      message: {
+        id: "msg-multi-at",
+        protocol: "omega-agent-message/v1",
+        kind: "delegate",
+        from: { id: "lead", kind: "agent" },
+        to: { id: "worker-1", kind: "agent" },
+        content: { text: "run side-effecting job" },
+        createdAt: "2026-12-13T09:00:00.000Z"
+      },
+      requiresAck: true,
+      createdAt: "2026-12-13T09:00:00.000Z",
+      updatedAt: "2026-12-13T09:00:00.000Z"
+    });
+
+    const session = {
+      id: "mbx-multi-at",
+      workerId: "worker-1",
+      status: "active" as const,
+      lastActivityAt: "2026-12-13T09:00:00.000Z",
+      deliveryRefs: ["d-orphan-multi-at"]
+    };
+
+    const sessions = new InMemoryOmegaWorkerRecoverySessionStore();
+    const times = ["2026-12-13T09:10:00.000Z", "2026-12-13T09:10:05.000Z", "2026-12-13T09:12:00.000Z"];
+    const plans = times.map((at) => createOmegaWorkerRecoveryPlan({ sessions: [session], at, staleAfterMs: 60_000 }));
+
+    // Fingerprint and planId stay stable across different recovery timestamps.
+    expect(plans[1]!.fingerprint).toBe(plans[0]!.fingerprint);
+    expect(plans[2]!.fingerprint).toBe(plans[0]!.fingerprint);
+    expect(plans[1]!.planId).toBe(plans[0]!.planId);
+    expect(plans[2]!.planId).toBe(plans[0]!.planId);
+
+    const exec1 = await applyOmegaWorkerRecoveryPlan(plans[0]!, { mailbox, sessions, now: times[0]! });
+    const exec2 = await applyOmegaWorkerRecoveryPlan(plans[1]!, { mailbox, sessions, now: times[1]! });
+    const exec3 = await applyOmegaWorkerRecoveryPlan(plans[2]!, { mailbox, sessions, now: times[2]! });
+
+    expect(exec1.counts.redelivered).toBe(1);
+    expect(exec2.counts.redelivered).toBe(0);
+    expect(exec2.counts.alreadyRedelivered).toBe(1);
+    expect(exec3.counts.redelivered).toBe(0);
+    expect(exec3.counts.alreadyRedelivered).toBe(1);
+
+    // Even a manually re-keyed plan (different metadata/fingerprint) must not duplicate the redelivery.
+    const differentPlan = createOmegaWorkerRecoveryPlan({
+      sessions: [session],
+      at: "2026-12-13T09:15:00.000Z",
+      staleAfterMs: 60_000,
+      metadata: { pass: 4 }
+    });
+    const exec4 = await applyOmegaWorkerRecoveryPlan(differentPlan, { mailbox, sessions, now: "2026-12-13T09:15:00.000Z" });
+    expect(exec4.counts.redelivered).toBe(0);
+    expect(exec4.counts.alreadyRedelivered).toBe(1);
+
+    // Exactly one queued redelivery copy exists and is claimed once.
+    const allDeliveries = await mailbox.listDeliveries({ sessionId: "mbx-multi-at" });
+    const redeliveries = allDeliveries.filter((d) => d.parentDeliveryId === "d-orphan-multi-at");
+    expect(redeliveries).toHaveLength(1);
+    const firstClaim = await mailbox.claimNextDelivery({ sessionId: "mbx-multi-at" }, { id: "worker-1", kind: "agent" }, { now: "2026-12-13T09:20:00.000Z" });
+    expect(firstClaim?.id).toBe(redeliveries[0]!.id);
+    const secondClaim = await mailbox.claimNextDelivery({ sessionId: "mbx-multi-at" }, { id: "worker-1", kind: "agent" }, { now: "2026-12-13T09:20:00.000Z" });
+    expect(secondClaim).toBeUndefined();
+  });
 });

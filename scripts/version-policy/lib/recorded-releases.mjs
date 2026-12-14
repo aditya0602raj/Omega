@@ -66,6 +66,23 @@ export function appendedReleases(root, releases, from) {
 }
 
 /**
+ * Whether `release` is backfilled: appended to a record that held no release on the base, with its
+ * own tag `v<version>` naming exactly the commit it records. A release published before the record
+ * existed was never planned by the dry-run at its commit (a changeset it shipped can still be there,
+ * and a hand-made patch may have none), so the published tag is its ledger: the gate still runs every
+ * structural check above and the dry-run, and reports what that dry-run finds as notes, not problems.
+ * Once the record holds a release, an appended release is admitted only by its dry-run.
+ */
+export function isBackfill(root, release, baseReleases) {
+  if (!Array.isArray(baseReleases) || baseReleases.length > 0 || !isVersion(release?.version ?? "")) return false;
+  try {
+    return resolveCommit(root, `refs/tags/v${release.version}`) === release.commit;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * How the dry-run that admits `releases[index]` is made, as `planRelease` options: against the
  * releases recorded before it, with its version and date. A release of a major line older than the
  * newest recorded one is a security release of that line, planned as `--line <major>`; the first

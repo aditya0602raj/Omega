@@ -15,17 +15,15 @@
  *   - `$NAME` / `${NAME}` / `${NAME:-default}`                  (shell scripts, Dockerfiles, compose)
  *   - `NAME:` as a compose `environment:` key
  *
- * Deliberately narrow: it judges ONLY the names in `.env.example`. A knob nobody advertised is a
- * different problem; a knob advertised on the front step and wired to nothing is this one.
+ * It also checks the other direction, for `docker-compose.yml`: every host variable compose forwards
+ * into a container's environment (`KEY: ${NAME…}`, `- KEY=${NAME…}`, or a bare `- NAME` pass-through,
+ * including the shared `x-omega-env` anchor) must be listed in `.env.example`, active or commented
+ * (`# NAME=`). Born from OME-2618: compose forwarded `OMEGA_MODEL`, `AGENTCC_BASE_URL` and the Vertex
+ * settings into omega-server and omega-studio, and the template a user copies never mentioned them.
  *
- * KNOWN GAP, stated so nobody mistakes a pass for more than it is. This gate proves a name is
- * consumed SOMEWHERE. It cannot prove the name is consumed on the PATH the documentation describes.
- * The defect that produced it had two halves and this catches one: `OMEGA_SANDBOX_IMAGE` was read by
- * nothing at all (caught), while `OPENAI_API_KEY` was read by `packages/core/src/models.ts` and
- * merely never forwarded into the compose container (NOT caught — the name looks wired, because it
- * is, just not there). Closing that half needs a per-path check: for every service in
- * `docker-compose.yml`, does the process inside it actually receive what the page says to set?
- * Until that exists, a PASS here means "advertised and consumed", not "advertised and delivered".
+ * What a PASS still does not prove: that a name is consumed on the PATH the documentation describes.
+ * `OPENAI_API_KEY` can be read by `packages/core/src/models.ts` and yet never reach a container; the
+ * compose direction above closes that for the Docker stack, not for every other deployment path.
  */
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -44,6 +42,48 @@ export function parseEnvExample(text) {
     if (match) names.push(match[1]);
   }
   return names;
+}
+
+/**
+ * Names `.env.example` mentions: the active ones plus commented `# NAME=` examples. A commented line is
+ * still documentation a user reads, so it counts as "listed" for the compose direction.
+ */
+export function listedEnvExampleNames(text) {
+  const names = new Set(parseEnvExample(text));
+  for (const line of String(text).split("\n")) {
+    const match = /^\s*#\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line);
+    if (match) names.add(match[1]);
+  }
+  return names;
+}
+
+/**
+ * Host variables `docker-compose.yml` forwards into a container's environment. Line-based on purpose
+ * (no YAML dependency): an environment entry is an UPPER_CASE key, so `image: ${OMEGA_VERSION}` and
+ * `user: "${UID}"` (compose knobs, not container env) are not collected.
+ */
+export function composeForwardedNames(text) {
+  const names = new Set();
+  const interpolated = (value) => {
+    for (const match of value.matchAll(/(?<!\$)\$\{([A-Za-z_][A-Za-z0-9_]*)|(?<!\$)\$([A-Za-z_][A-Za-z0-9_]*)/g)) names.add(match[1] ?? match[2]);
+  };
+  for (const raw of String(text).split("\n")) {
+    const line = raw.replace(/\s+#.*$/, "");
+    if (/^\s*#/.test(line)) continue;
+    let match = /^\s+[A-Z_][A-Z0-9_]*\s*:\s*(.*)$/.exec(line);
+    if (match) { interpolated(match[1]); continue; }
+    match = /^\s+-\s*["']?[A-Z_][A-Z0-9_]*=(.*)$/.exec(line);
+    if (match) { interpolated(match[1]); continue; }
+    match = /^\s+-\s*["']?([A-Z_][A-Z0-9_]*)["']?\s*$/.exec(line);
+    if (match) names.add(match[1]);
+  }
+  return names;
+}
+
+/** Names compose forwards into a container that `.env.example` never lists, in compose order. */
+export function findUnlisted(composeText, envExampleText) {
+  const listed = listedEnvExampleNames(envExampleText);
+  return [...composeForwardedNames(composeText)].filter((name) => !listed.has(name));
 }
 
 /** Every way a name can legitimately be consumed. Returns true on the first one that matches. */
@@ -112,9 +152,21 @@ function main() {
     process.stdout.write("env-contract: SKIP (no .env.example)\n");
     return;
   }
-  const names = parseEnvExample(readFileSync(envExample, "utf8"));
+  const envExampleText = readFileSync(envExample, "utf8");
+  const names = parseEnvExample(envExampleText);
   const files = candidateFiles();
   const unwired = findUnwired(names, files, (f) => readFileSync(path.join(ROOT, f), "utf8"));
+  const compose = path.join(ROOT, "docker-compose.yml");
+  const unlisted = existsSync(compose) ? findUnlisted(readFileSync(compose, "utf8"), envExampleText) : [];
+  if (unlisted.length > 0) {
+    process.stderr.write(
+      `env-contract: FAIL — docker-compose.yml forwards ${unlisted.length} name(s) into containers that .env.example never lists:\n` +
+        unlisted.map((n) => `  ${n}\n`).join("") +
+        "\nAdd each to .env.example with a one-line comment (commented `# NAME=` is fine for optional ones).\n" +
+        "A user who copies .env.example has no other hint that compose reads them.\n"
+    );
+    process.exitCode = 1;
+  }
   if (unwired.length > 0) {
     process.stderr.write(
       `env-contract: FAIL — .env.example advertises ${unwired.length} name(s) that nothing reads:\n` +
@@ -125,7 +177,8 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  process.stdout.write(`env-contract: PASS (${names.length} advertised names, all consumed; ${files.length} files scanned)\n`);
+  if (unlisted.length > 0) return;
+  process.stdout.write(`env-contract: PASS (${names.length} advertised names, all consumed; every compose-forwarded name listed; ${files.length} files scanned)\n`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

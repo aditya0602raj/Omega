@@ -13,7 +13,7 @@
  * only once the patch has all three.
  *
  * The worker is a /bin/sh script (worker.sh), so no model, no key and no network are involved, and
- * there is no live mode. Swap worker.sh for a real coding CLI to admit that instead.
+ * there is no live mode (OMEGA_LIVE_MODEL is ignored). Swap worker.sh for a real coding CLI to admit that instead.
  *
  *     node examples/cookbook/53-delegated-worker-admission/index.mjs
  */

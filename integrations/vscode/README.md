@@ -10,6 +10,10 @@ Native sidebar chat, workspace file context attachment, inline diff preview/appl
 - **Permission Prompts** — Interactive Approve / Always Allow / Reject cards for ACP `session/request_permission` requests.
 - **Cooperative Cancellation (`omega.cancelTurn`)** — Immediately cancels active turns via ACP `session/cancel`.
 
+## Install
+
+Each Omega release attaches `omega-vscode-<version>.vsix`. Install it with `code --install-extension omega-vscode-<version>.vsix` (or `cursor --install-extension ...`), or run **Extensions: Install from VSIX...** in the editor. The extension is not on the VS Code Marketplace or Open VSX yet. Full steps: [Install the VS Code and Cursor extension](../../docs/public-docs/get-started/editor-extension.md).
+
 ## Build & Test
 
 From the repository root:

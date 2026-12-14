@@ -9,8 +9,8 @@
  * (`arithmeticReconciled: false`) instead of presenting a tidy story. Records of another tenant are
  * counted and never itemized.
  *
- * Keyless by default: a scripted model plays the LLM. With OMEGA_LIVE_VERTEX=1 Gemini on Vertex AI
- * writes the answer (one model call); the explanation never calls a model.
+ * Keyless by default: a scripted model plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
+ * for Gemini on Vertex AI) that model writes the answer (one model call); the explanation never calls a model.
  *
  *     node examples/cookbook/29-explainable-recall/index.mjs            # compact explanation
  *     node examples/cookbook/29-explainable-recall/index.mjs --full     # formatMemoryRecallExplanation

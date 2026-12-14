@@ -88,7 +88,7 @@ export async function findUserData(
 
 <details><summary>Source</summary>
 
-Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4327-4337`).
+Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4335-4345`).
 
 </details>
 
@@ -210,7 +210,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4892-4902`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:4411-4423`).
+The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4900-4910`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:4419-4431`).
 
 </details>
 <!-- /steps -->
@@ -235,7 +235,7 @@ Alice’s records and their link are gone. Neither file contains the phone numbe
 
 <details><summary>Source</summary>
 
-A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:4397-4404`).
+A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:4405-4412`).
 
 </details>
 
@@ -280,7 +280,7 @@ This procedure covers one store, not snapshots, exports, backups, derived record
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:3330-3366`), which mints a new id (`packages/memory/src/stores/memory.ts:10971-10979`).
+`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:3332-3368`), which mints a new id (`packages/memory/src/stores/memory.ts:10979-10987`).
 
 </details>
 
@@ -303,7 +303,7 @@ A receipt with an `auditVerificationReason` names [what to run next](../../memor
 
 <details><summary>Source</summary>
 
-The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:556-600`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
+The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:579-623`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
 
 </details>
 

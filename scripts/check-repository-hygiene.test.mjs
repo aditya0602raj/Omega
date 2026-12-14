@@ -818,6 +818,23 @@ test("checker reports a personal path in a tracked Markdown file by file:line an
   assert.match(cli.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
 });
 
+test("checker flags a README code block that imports @omega/* and accepts @future-agi/omega-*", (t) => {
+  const repositoryRoot = temporaryDirectory(t);
+  const fence = (specifier) => `# Public\n\n\`\`\`ts\nimport { agent } from "${specifier}";\n\`\`\`\n`;
+  execFileSync("git", ["init", "--quiet"], { cwd: repositoryRoot });
+  const check = (specifier) => {
+    writeFileSync(join(repositoryRoot, "README.md"), fence(specifier));
+    execFileSync("git", ["add", "README.md"], { cwd: repositoryRoot });
+    const result = checkRepositoryHygiene(repositoryRoot, { publicProgramFiles: new Set(), contentAllowlist: [] });
+    return result.contentViolations
+      .filter(({ category }) => category === "readme-published-scope")
+      .map(({ path, category }) => [path, category]);
+  };
+
+  assert.deepEqual(check("@omega/core"), [["README.md", "readme-published-scope"]]);
+  assert.deepEqual(check("@future-agi/omega-core"), []);
+});
+
 test("checker reports one finding, not two, when the source rule and the content rule agree", (t) => {
   const repositoryRoot = temporaryDirectory(t);
   mkdirSync(join(repositoryRoot, "src"));
@@ -929,4 +946,42 @@ test("checker passes a clean public tree and fails it on one personal path", (t)
   assert.equal(dirty.status, 1);
   assert.match(dirty.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
   assert.equal(dirty.stderr.trim().split("\n").length, 2, dirty.stderr);
+});
+
+test("README.md internal #anchor links all resolve to real heading slugs", () => {
+  const md = readFileSync(join(import.meta.dirname, "..", "README.md"), "utf8");
+  const slugs = new Set();
+  const counts = new Map();
+  for (const line of md.split("\n")) {
+    // Explicit HTML anchors (<a id="..."></a>) are valid link targets too.
+    for (const a of line.matchAll(/<a\s+(?:id|name)="([^"]+)"/g)) slugs.add(a[1]);
+    const m = /^#{1,6}\s+(.+)$/.exec(line);
+    if (!m) continue;
+    let headingText = "";
+    let insideTag = false;
+    for (const ch of m[1].trim().toLowerCase()) {
+      if (ch === "<") {
+        insideTag = true;
+        continue;
+      }
+      if (ch === ">") {
+        insideTag = false;
+        continue;
+      }
+      if (!insideTag) headingText += ch;
+    }
+    const slug = headingText
+      .replace(/[^\p{L}\p{N}\s-]/gu, "")
+      .replace(/\s/g, "-");
+    const n = counts.get(slug) ?? 0;
+    counts.set(slug, n + 1);
+    slugs.add(n === 0 ? slug : `${slug}-${n}`);
+  }
+  const broken = [];
+  md.split("\n").forEach((line, idx) => {
+    for (const m of line.matchAll(/\]\(#([^)]+)\)/g)) {
+      if (!slugs.has(m[1])) broken.push(`README.md:${idx + 1} #${m[1]}`);
+    }
+  });
+  assert.deepEqual(broken, []);
 });

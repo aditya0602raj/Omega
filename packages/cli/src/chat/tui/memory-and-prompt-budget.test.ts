@@ -8,6 +8,8 @@ import { createTrajectDbBridge } from "../trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import { resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
+import { buildTranscriptEntries } from "./transcript-source.js";
+import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 
 function makeTraceEvent(turn: number, idx: number): TraceEvent {
   return {
@@ -174,5 +176,46 @@ describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isol
     const totalChars = built.spec.instructions.length + toolsJson.length;
     const approxTokens = Math.ceil(totalChars / 4);
     expect(approxTokens).toBeLessThan(8_000);
+  });
+});
+
+describe("TUI long-session history stays readable past 200 messages", () => {
+  it("keeps early text, compaction summaries, and writer diffs for the transcript, pager, and exit stats", () => {
+    let state = initialTuiState({ model: "openai:gpt-4o-mini", busy: false } as Parameters<typeof initialTuiState>[0]);
+    state = applyTuiEvent(state, {
+      type: "message",
+      message: { id: "sum-1", role: "system", text: "", compactionSummary: { label: "summary (turns 1-2)", text: "Earlier we fixed the parser." } }
+    });
+    state = applyTuiEvent(state, { type: "localEcho", text: "Turn 0: write the first file" });
+    state = applyTuiEvent(state, {
+      type: "tool",
+      tool: { id: "w-0", name: "file_write", state: "ok", output: "diff --git a/src/early.ts b/src/early.ts\n+++ b/src/early.ts\n+export const early = 1;" }
+    });
+    state = applyTuiEvent(state, { type: "message", message: { id: "a-0", role: "assistant", text: "Wrote src/early.ts" } });
+    for (let turn = 1; turn <= 250; turn += 1) {
+      state = applyTuiEvent(state, { type: "localEcho", text: `Turn ${turn}: what is ${turn} + 1?` });
+      state = applyTuiEvent(state, { type: "message", message: { id: `a-${turn}`, role: "assistant", text: `Answer ${turn}` } });
+    }
+    expect(state.messages.length).toBeGreaterThan(500);
+    expect(state.messages.find((m) => m.id === "sum-1")?.compactionSummary?.text).toBe("Earlier we fixed the parser.");
+    expect(state.messages.find((m) => m.id === "a-0")?.text).toBe("Wrote src/early.ts");
+    expect(state.messages.find((m) => m.id === "a-1")?.text).toBe("Answer 1");
+    expect(filesTouchedInDiffs(writerCardDiffs(state.messages, (tool) => tool.name === "file_write"))).toEqual(["src/early.ts"]);
+    const transcript = JSON.stringify(buildTranscriptEntries(state.messages, undefined));
+    expect(transcript).toContain("Turn 0: write the first file");
+    expect(transcript).toContain("Answer 1");
+  });
+
+  it("preserves per-turn trace attribution after bounded-sink eviction past 500 events", () => {
+    const sink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
+    for (let i = 0; i < 650; i += 1) {
+      sink.record({ kind: "model.call", traceId: `trace-${i}`, timestamp: new Date().toISOString() } as never);
+    }
+    expect(sink.events.length).toBeLessThanOrEqual(CHAT_TRACE_SINK_MAX_EVENTS);
+    const anchor = sink.events.at(-1);
+    const startIndex = sink.events.length;
+    sink.record({ kind: "model.call", traceId: "trace-final", timestamp: new Date().toISOString() } as never);
+    const slice = perTurnTraceSink(sink, startIndex, { anchor, traceId: "trace-final" });
+    expect(slice.events.length).toBeGreaterThanOrEqual(1);
   });
 });

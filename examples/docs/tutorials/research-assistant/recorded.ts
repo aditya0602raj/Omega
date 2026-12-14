@@ -9,6 +9,8 @@
  *   was shown (the system prompt and the tool results so far) and returns that turn's recorded reply,
  *   in OpenAI's wire format, so the real provider code parses it. Several agents run at once in a
  *   workflow superstep, so replies are chosen by content, not by the order requests arrive in;
+ * - a request to DuckDuckGo, the keyless fallback when the environment has no search key, gets the
+ *   HTTP 202 anti-bot reply DuckDuckGo gives many cloud and CI machines, so every keyless search fails;
  * - anything else fails the run.
  *
  * `RECORDED_WEB` is the `Web` the steps take: a Brave key in its environment, and a page reader built
@@ -328,6 +330,10 @@ export async function withRecordedWeb<T>(
       inFlight -= 1;
       const hits = SEARCH_RESULTS[query] ?? [];
       return new Response(JSON.stringify({ web: { results: hits } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.host === "api.duckduckgo.com" || url.host === "html.duckduckgo.com") {
+      searches.push({ query: url.searchParams.get("q") ?? "", count: null, key: null });
+      return new Response("", { status: 202 });
     }
     if (url.origin + url.pathname !== model.origin + model.pathname) {
       failures.push(`a request went to ${url.href}`);
