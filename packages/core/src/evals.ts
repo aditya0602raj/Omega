@@ -1013,7 +1013,7 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
         if (typeof cost === "number") {
           judgeCostUsd += cost;
           hasJudgeCost = true;
-        } else if (ownField(meta as Record<string, unknown>, "unpriced") === true) { judgeUnpricedCalls += 1; }
+        } else if (ownField(meta as Record<string, unknown>, "unpriced") === true || u !== undefined) { judgeUnpricedCalls += 1; }
       }
     }
   }

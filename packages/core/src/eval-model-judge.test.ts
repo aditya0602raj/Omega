@@ -286,4 +286,47 @@ describe("Eval model.judge / model-judge evaluator (OME-1566)", () => {
     const summary = summarizeEvalSuiteResult(result) as Record<string, unknown>;
     expect(summary.judgeUsage).toMatchObject({ unpricedCalls: 1, partialPricing: true });
   });
+
+  it("counts a stored judge result with usage but neither a cost nor an unpriced flag as unpriced", () => {
+    const summary = summarizeEvalSuiteResult({
+      id: "stored-suite",
+      passed: true,
+      score: 1,
+      passedCases: 1,
+      failedCases: 0,
+      caseResults: [
+        {
+          id: "c1",
+          input: "q",
+          output: {
+            runId: "r1",
+            traceId: "t1",
+            agentId: "a",
+            status: "completed",
+            content: "a",
+            finalOutput: "a",
+            finalMessage: { role: "assistant", content: "a" },
+            messages: [],
+            toolCalls: [],
+            toolResults: [],
+            durationMs: 1
+          },
+          passed: true,
+          score: 1,
+          durationMs: 1,
+          judgeResults: [
+            {
+              id: "j1",
+              kind: "model.judge",
+              passed: true,
+              score: 1,
+              metadata: { usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } }
+            }
+          ]
+        }
+      ]
+    } as unknown as Parameters<typeof summarizeEvalSuiteResult>[0]) as Record<string, unknown>;
+    expect(summary.judgeUsage).toMatchObject({ calls: 1, totalTokens: 15, unpricedCalls: 1, partialPricing: true });
+    expect((summary.judgeUsage as Record<string, unknown>).estimatedCostUsd).toBeUndefined();
+  });
 });
