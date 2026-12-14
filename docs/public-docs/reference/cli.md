@@ -660,11 +660,12 @@ omega deploy target use --none
 omega deploy target current [--json]
 omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
 omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--project <dir>] [--json]
-omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
-omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
+omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>"
+    (--input <json> | --input-file <file>) [options]
+omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
 omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [options]
                    give at least one change; input and metadata replace their saved values, rather than merge.
 omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [options]
