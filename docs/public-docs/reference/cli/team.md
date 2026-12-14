@@ -23,7 +23,7 @@ omega team stop-reply <teamId> <messageId> [--reason <text>]
 
 ## omega team list
 
-Reads `GET /studio/v1/entries` and prints the agents of the entry `--entry <id>`, one per line: `<id>  <name>  on the team`, or `<id>  <name>  not on the team · add it: omega team add <id> --entry <entry>`. `--json` prints the server's answer as JSON.
+Reads `GET /studio/v1/entries` and prints the agents of the entry `--entry <id>`, one per line: `<id>  <name>  on the team`, or `<id>  <name>  not on the team · add it: omega team add <id> --entry <entry>`. An entry with no agents prints `(no agents)`, and an entry the server does not have exits 1. `--json` prints `{ "entryId": "<entry>", "agents": [...] }`, the agents of that one entry as the server listed them.
 
 ## omega team add
 
