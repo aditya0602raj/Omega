@@ -8,6 +8,7 @@ Every command `omega chat` accepts, grouped the way `/help` groups them, with wh
 - **You look for a command by what it does** ([Find a command](#find-a-command)).
 - **You script the chat** and need commands that send nothing to the model ([Script the chat](#script-the-chat)).
 - **You come from another terminal agent** ([Names from other terminal agents](#names-from-other-terminal-agents)).
+- **You want a command of your own for this project** ([Add your own commands](#add-your-own-commands)).
 
 ## When not to use
 
@@ -413,6 +414,39 @@ What some of them take in the full-screen terminal:
 - `/config raw=on|off` runs `/raw on|off`. In a remote session, `/config` or `/settings` assignments for `vim` and `keymap` also stay in this terminal; other backend settings still reach the server.
 - `/import <path>` (an argument with a `/` or a `.`) and `/import status` run the line-mode `/import`: the file becomes your next prompt, or the import setup is listed.
 - The `/login` menu offers an API key, then the Anthropic Console. It offers neither a ChatGPT browser login nor saved Codex reuse. A failed choice shows its reason; `--demo` refuses every choice before it starts.
+
+## Add your own commands
+
+A project can add its own slash commands. Each one is a JSON file in `.omega/slash-commands/` at the workspace root, and runs as `/user:<name>`. A project command asks the AI: it sends its prompt as your next message, and anything typed after the name is added below the prompt after a blank line.
+
+Save this as `.omega/slash-commands/review-diff.json`:
+
+<!-- include: examples/docs/chat/slash-commands/review-diff.json -->
+```json
+{
+  "name": "review-diff",
+  "summary": "Review the uncommitted changes",
+  "usage": "/user:review-diff [focus]",
+  "argumentHint": "optional area to focus on",
+  "prompt": "Review the uncommitted changes in this repository. List bugs first, then risky changes, then style notes. Cite file:line for each finding."
+}
+```
+
+Start `omega chat` in that folder and type `/user:review-diff error handling`. The model receives the prompt, a blank line, then `error handling`.
+
+| Field | Required | What it does |
+| --- | --- | --- |
+| `name` | yes | The command name after `/user:`. Lowercase letters, digits and `-` only, starting with a letter or digit. |
+| `prompt` | yes | The message the command sends. It is the only effect a project command can have. |
+| `summary` | no | The one-line description in command lists. Without it the summary is `user command (<name>)`. |
+| `usage` | no | The usage line shown when the command is inspected. |
+| `argumentHint` | no | A hint for the text typed after the name. |
+
+- Commands load when the chat starts; restart the chat after adding or changing a file.
+- `.omega/slash-commands` is repository content, so the chat reads it only in a folder you have trusted (`/trust`, or `omega chat --trust-directory trusted`). In an untrusted folder it prints one line saying the commands were not loaded.
+- A file that is not valid JSON, has no `name` or `prompt`, or uses a name another command already has is skipped, and the chat prints one `slash-commands: skipped <file> (<reason>)` line for it. Files load in name order, so the first of two files claiming the same name wins.
+- The `/user:` prefix keeps a project command from replacing a built-in one: `/help` is always Omega's.
+- Add `--json` before or after the arguments, as in `/user:review-diff --json`, to print a JSON receipt of the command (its name, usage and arguments) and send nothing.
 
 ## Names from other terminal agents
 

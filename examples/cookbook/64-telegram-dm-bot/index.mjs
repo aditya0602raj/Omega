@@ -10,8 +10,8 @@
  * A preload (fake-telegram-bot-api.mjs) stands in for api.telegram.org inside that process, so no
  * token, network or model key is needed: the bot uses the offline `echo` backend.
  *
- * There is no live mode here. With OMEGA_LIVE_VERTEX=1 the recipe says so and runs the same offline
- * flow; a real run needs a real bot token (see the README).
+ * There is no live mode here. With OMEGA_LIVE_MODEL or OMEGA_LIVE_VERTEX=1 set the recipe
+ * says so and runs the same offline flow; a real run needs a real bot token (see the README).
  *
  *     node examples/cookbook/64-telegram-dm-bot/index.mjs
  */

@@ -10,7 +10,7 @@ export async function main() {
   const plan = createAgentBuilderPlanFromBrief(BRIEF, { id: "filings_analyst", model: "echo" });
   console.log(`category: ${plan.category}, title: ${plan.title}`);
   console.log(`tools: ${plan.tools.join(", ")}`);
-  console.log(`skills: ${plan.agent.skills?.join(", ")}`);
+  console.log(`skills: ${(plan.agent.skills ?? plan.recommendedSkills).join(", ")}`);
   console.log(`guardrails: ${plan.guardrails.join(", ")}`);
   console.log(`memory scopes: ${plan.agent.memory?.scopes?.join(", ")}`);
   console.log(`workflow: ${plan.workflow.nodes.map((node) => node.id).join(" -> ")}`);

@@ -6,7 +6,7 @@
  "lines": [
   "[a] baseline: held-out 2/6 passed (fails: proration, annual-refund, failed-payment, tax-id)",
   "[b] fit runs, traced: 2/6 passed; search_kb failed 12 times in 4 runs, the same error each time: \"knowledge base timed out after 5000 ms\"",
-  "[b] signals derived from the trace (88 events): {\"toolFailures\":{\"search_kb\":12},\"toolCallsPerTurn\":0.7777777777777778}",
+  "[b] signals derived from the trace (94 events): {\"toolFailures\":{\"search_kb\":12},\"toolCallsPerTurn\":0.7777777777777778}",
   "[b] proposal: 1 change, add_fallback_tool on field \"tools\": - [\"search_kb\"]  + [\"search_kb\",\"search_faq_cache\"]",
   "[b] omega learning feedback-from-trace -> 1 item (candidate): Fix or route around runtime tool search_kb after trace <trace> failed: knowledge base timed out after 5000 ms",
   "[b] omega learning review-approve -> approved, approved, approved, approved; review-apply -> memory_promotion applied, eval_suite applied, regression_pack applied, runbook_entry applied",
@@ -235,11 +235,11 @@
    },
    {
     "request": {
-     "messages": 6,
+     "messages": 7,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:3e6537fd29ee07d71a0d57703f7125f210c8b7f657855f6e065785b43be4cc6a"
+     "requestDigest": "sha256:39bf5f123ac6107a7eb9c8ef068908c8ea3075992dd4b112b9205a8e4dbac79c"
     },
     "status": 200,
     "body": {
@@ -357,11 +357,11 @@
    },
    {
     "request": {
-     "messages": 8,
+     "messages": 9,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:2747678dcd5cf9a53be874f0471270b80f79840bae96b637141166a9fc362e9c"
+     "requestDigest": "sha256:f5199876192612b61a298e3da7191c4776c1b3bd583e9819f463705af41f3279"
     },
     "status": 200,
     "body": {
@@ -463,11 +463,11 @@
    },
    {
     "request": {
-     "messages": 6,
+     "messages": 7,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:32cebdc70c5ad49f39d561b0434046354ef21f9262c43306c73914a5884c9cc4"
+     "requestDigest": "sha256:d72e522d0390d770b6b3ff66fbc03ad7c14b6352cb52cc88d8533bb5e2147306"
     },
     "status": 200,
     "body": {
@@ -569,11 +569,11 @@
    },
    {
     "request": {
-     "messages": 6,
+     "messages": 7,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:75ef0435e3c4a7a0ce469528c97e87c494ad05ed87b778b288f673a5ec650ad8"
+     "requestDigest": "sha256:e8ccd46d1c9abe6290d5ed150c763681440cbd689de6333e8a7c9cb08c82956c"
     },
     "status": 200,
     "body": {
@@ -607,11 +607,11 @@
    },
    {
     "request": {
-     "messages": 8,
+     "messages": 9,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:70af51d7e2b6b6cef61f6e9abc66f03338e755b8a33cf2599ca835d4e62adf76"
+     "requestDigest": "sha256:b2f571a28d94af91a68cd0259166adbfcb13629052ae3be9b9e68356db8e7f3a"
     },
     "status": 200,
     "body": {
@@ -849,11 +849,11 @@
    },
    {
     "request": {
-     "messages": 6,
+     "messages": 7,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:195ed51b0bb385b1de29778584cb4b66696071abd8f93ab01c200637cf728fcc"
+     "requestDigest": "sha256:529fe4325c4be64600acdca5f98904e93315ffeeab7c56a51dfa13e548f4c006"
     },
     "status": 200,
     "body": {
@@ -895,11 +895,11 @@
    },
    {
     "request": {
-     "messages": 9,
+     "messages": 10,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:7dabcf273f8739e8692fec509a235f306dbbf77232e8dea977581487530db5d3"
+     "requestDigest": "sha256:785020f673fca8e6059e541e8f60e6f94fa2df086e6cf28fbec45059f1315a9d"
     },
     "status": 200,
     "body": {
@@ -1009,11 +1009,11 @@
    },
    {
     "request": {
-     "messages": 7,
+     "messages": 8,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:39361971a1dfdcbc02d5b1a80257d8604c1244959d9cfd0523e74e04f79dafd1"
+     "requestDigest": "sha256:9306da62f689adf7a6940e52c0c9deb13d44d1b4fcc8bdaa138aecd1c0e8c315"
     },
     "status": 200,
     "body": {
@@ -1047,11 +1047,11 @@
    },
    {
     "request": {
-     "messages": 9,
+     "messages": 10,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:ab2e9f55c0dd9fb907269bbca58fa7dd594605a538c59aba3a0c3ce1a8cb911a"
+     "requestDigest": "sha256:c08e9e049de8316167a6556f51841a0da78b537e21845db358f9a38c6c07de25"
     },
     "status": 200,
     "body": {
@@ -1153,11 +1153,11 @@
    },
    {
     "request": {
-     "messages": 6,
+     "messages": 7,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:a0c3c446f7b0e6e4d3880b9fa9f00ec4975cf744125ca772e15f046616bd3f50"
+     "requestDigest": "sha256:7c7ba7daf32bf9c2b4f90b9d22f7c09891c220d9108722bfe9a92bf8cdc4dc89"
     },
     "status": 200,
     "body": {
@@ -1259,11 +1259,11 @@
    },
    {
     "request": {
-     "messages": 6,
+     "messages": 7,
      "tools": [
       "search_kb"
      ],
-     "requestDigest": "sha256:03a456ce577c9cb59a0a60d71a52781a5bea2b96c2d667f4ecc125a4dbd41fed"
+     "requestDigest": "sha256:83c525f0d622fe1675f834bb301bdd15dea277b6b48301569f71d238ed47f056"
     },
     "status": 200,
     "body": {
@@ -1531,12 +1531,12 @@
    },
    {
     "request": {
-     "messages": 7,
+     "messages": 8,
      "tools": [
       "search_kb",
       "search_faq_cache"
      ],
-     "requestDigest": "sha256:74fc3576edfbb6aa7a7813704ce9bdedbfa20ce46ab34a3824af4bd71066efd8"
+     "requestDigest": "sha256:d50232da6dbe05c905997841020cf67a14f071373092d6b1fb2073eb3502c89b"
     },
     "status": 200,
     "body": {

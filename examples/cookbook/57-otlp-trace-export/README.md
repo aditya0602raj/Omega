@@ -267,7 +267,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-The model span's attributes (`packages/core/src/otel-genai-spans.ts:441-478`); the evals' `trace unavailable` result (`packages/core/src/eval-judge-checks.ts:10-69`), which workflow evals and simulations give too (`packages/core/src/workflow-evals.ts:357-364`, `packages/core/src/simulation.ts:287-293`); one retry, then a counted drop (`packages/core/src/otel-egress.ts:925-943`); the bounded queue (`packages/core/src/otel-egress.ts:663-680`); the excluded stream kinds (`packages/core/src/otel-egress.ts:317-321`); the idle and age sweep (`packages/core/src/otel-egress.ts:845-865`).
+The model span's attributes (`packages/core/src/otel-genai-spans.ts:441-478`); the evals' `trace unavailable` result (`packages/core/src/eval-judge-checks.ts:10-69`), which workflow evals and simulations give too (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); one retry, then a counted drop (`packages/core/src/otel-egress.ts:925-943`); the bounded queue (`packages/core/src/otel-egress.ts:663-680`); the excluded stream kinds (`packages/core/src/otel-egress.ts:317-321`); the idle and age sweep (`packages/core/src/otel-egress.ts:845-865`).
 
 </details>
 

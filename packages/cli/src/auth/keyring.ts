@@ -242,7 +242,7 @@ export function loadAuthKeyring(env: NodeJS.ProcessEnv = process.env): MultiProv
         org: {
           id: typeof orgObj["id"] === "string" ? orgObj["id"] : "org_default",
           name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Future AGI",
-          plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "pro"
+          plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
         },
         ...(typeof parsed["defaultModel"] === "string" ? { defaultModel: parsed["defaultModel"] } : {}),
         ...(typeof parsed["cachedBalanceUsd"] === "number" ? { cachedBalanceUsd: parsed["cachedBalanceUsd"] } : {}),
@@ -315,7 +315,7 @@ function writeKeyringAtomic(keyring: MultiProviderKeyring, env: NodeJS.ProcessEn
     payload["org"] = legacy?.org ?? {
       id: "org_gateway",
       name: fg.orgName ?? "Future AGI",
-      plan: fg.plan ?? "pro"
+      plan: fg.plan ?? "developer"
     };
     payload["savedAt"] = fg.updatedAt;
     if (fg.expiresAt !== undefined) payload["expiresAt"] = fg.expiresAt;

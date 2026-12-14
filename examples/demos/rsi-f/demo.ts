@@ -314,7 +314,10 @@ export async function main(options: DemoOptions): Promise<DemoResult> {
         suiteId: name,
         caseId: c.id,
         inputPreview: String(c.input ?? ""),
-        failedJudges: c.judgeResults.filter((j) => !j.passed).map((j) => ({ kind: j.kind, reason: j.reason ?? "" }))
+        // Only the judge's verdict sentence ("Output contained 0/1 expected text fragment(s)."), not the
+        // per-needle detail after it: the expected text is already the correction, and the row id is a
+        // fingerprint of this reason, so the held-out split stays the one the live run was recorded on.
+        failedJudges: c.judgeResults.filter((j) => !j.passed).map((j) => ({ kind: j.kind, reason: (j.reason ?? "").replace(/\. .*$/s, ".") }))
       }
     }));
     return { rows: weakTaskDatasetRowsFromLearningExperiences(experiences, { createdAt: AT }), failed: failed.length, errored: failed.filter((c) => c.error !== undefined).length, total: cases.length };

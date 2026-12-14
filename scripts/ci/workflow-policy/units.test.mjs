@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { REPO_ROOT } from "./check.mjs";
 import { listWorkflowFiles, parseWorkflow, triggersOf } from "./load.mjs";
 import { contextRefs, isSafeContext } from "./rules-access.mjs";
-import { publishReason } from "./rules-publish.mjs";
+import { publishReason, publishTriggerNotDispatchOnly } from "./rules-publish.mjs";
 import { splitActionRef } from "./rules-supply.mjs";
 
 const LOCK = JSON.parse(readFileSync(join(REPO_ROOT, "scripts/ci/security/actions.lock.json"), "utf8"));
@@ -121,4 +121,15 @@ test("context references are compared case-insensitively, as GitHub compares the
   assert.ok(isSafeContext("RUNNER.TEMP"));
   assert.ok(isSafeContext("Steps.Check.Outcome"));
   assert.ok(!isSafeContext("GITHUB.EVENT.ISSUE.TITLE"));
+});
+
+test("publishTriggerNotDispatchOnly allows workflow_dispatch and strict push to releaseBranch only in publish.yml", () => {
+  const policy = { publish: { workflow: "publish.yml", releaseBranch: "main" } };
+  const run = (yaml, file = "publish.yml") => publishTriggerNotDispatchOnly.check(parseWorkflow(yaml, file).workflow, { policy });
+  assert.deepEqual(run("on:\n  workflow_dispatch:\n  push:\n    branches:\n      - main\njobs: {}\n"), []);
+  assert.equal(run("on:\n  workflow_dispatch:\n  push:\n    tags: [\"v*\"]\njobs: {}\n").length, 1);
+  assert.equal(run("on:\n  workflow_dispatch:\n  push:\n    branches: [main, dev]\njobs: {}\n").length, 1);
+  assert.equal(run("on:\n  workflow_dispatch:\n  push:\n    branches: [\"*\"]\njobs: {}\n").length, 1);
+  assert.equal(run("on:\n  workflow_dispatch:\n  pull_request:\njobs: {}\n").length, 1);
+  assert.equal(run("on:\n  push:\n    branches: [main]\njobs:\n  p:\n    permissions:\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps: []\n", "other.yml").length, 1);
 });

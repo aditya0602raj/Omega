@@ -59,10 +59,10 @@ $ omega chat --backend echo --json    # a new session in the same project
 > /learned
   always use pnpm, never npm  (corrected, gate: promote)
 > /memory
-  2 records (1 convention) · scopes project 2 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network
+  1 record (1 convention) · scopes project 1 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network
 ```
 
-The mentioned file arrives in a `<file>` block and the pinned one in a `<pinned-file>` block after your message. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
+The mentioned file arrives in a `<file>` block and the pinned one in a `<pinned-file>` block after your message. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. The question is not stored: a turn that only asks stays in the session transcript and writes no project note, so the project holds one record, the convention. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
 
 With `--json`, `/learned` and `/memory` each print one record on stdout instead of the rendered text. Both carry `protocol` (`omega-chat-memory-transparency/v0`), `command` (`learned` or `memory`), `projectId`, `sessionId`, `agentId`, `modelTurn` (`false`), a `scope` object (`projectId`, `sessionId`, `agentId`, `records`, `isolation: "fail-closed"`), a `source` object and a `safety` object (`writes`, `startsServer`, `readsSecrets`, `liveNetwork`, `modelTurn`, all `false`). The rest differs:
 
@@ -71,7 +71,7 @@ With `--json`, `/learned` and `/memory` each print one record on stdout instead 
 | `/learned` | `conventions`: one entry per learned convention, with `id`, `convention` (the text), `projectId`, `createdAt`, `provenanceClass` (`corrected` for `/learn`), `via`, `gateDecision` (`promote`), `gateFingerprint` and a `source` object |
 | `/memory` | `summary` (the line shown above), `recordCount`, `learnedCount`, `scopes`, `capabilities`, `workflow` and `records`: one entry per record with `id`, `scope`, `kind`, `workspaceId`, `projectId`, `createdAt`, `content`, `tags`, `learned` and `source` |
 
-The word "project" is a display label, not a separate scope. `scopes.visible` is `["workspace", "session"]`, `scopes.labels` maps `workspace` to `project`, and `scopes.counts` is keyed by `workspace` and `session`. The text line's "scopes project 2 / session 0" counts records whose `scope` is `workspace` and `session`. Each `records` entry keeps the store's own scope name, `workspace`, which is also what the recalled-memory block prints (`[workspace]`) and what `omega memory` and the SDK use. The chat memory view shows two scopes, `workspace` (labelled `project`) and `session`; the `omega memory` CLI and the SDK accept the store's six scopes, with no `project` value.
+The word "project" is a display label, not a separate scope. `scopes.visible` is `["workspace", "session"]`, `scopes.labels` maps `workspace` to `project`, and `scopes.counts` is keyed by `workspace` and `session`. The text line's "scopes project 1 / session 0" counts records whose `scope` is `workspace` and `session`. Each `records` entry keeps the store's own scope name, `workspace`, which is also what the recalled-memory block prints (`[workspace]`) and what `omega memory` and the SDK use. The chat memory view shows two scopes, `workspace` (labelled `project`) and `session`; the `omega memory` CLI and the SDK accept the store's six scopes, with no `project` value.
 
 `/context` lists the project's memory blocks after `pinned context`, which counts `/add` files only: `memory blocks    : 1 for project dana · not sent to the model (omega chat pins no blocks)`, then one line per block, such as `workspace/goal v1 13/48 chars  ship the demo`. A project with none reads `memory blocks    : 0 for project dana · create one with omega memory block create`, and a store that cannot list blocks reads `memory blocks    : not readable from this store`. `/context --json` carries the same blocks in `memoryBlocks`, each with `id`, `scope`, `label`, `version`, `chars`, `limit`, `content` and `inPrompt: false`. Blocks of another project are not counted or shown.
 
@@ -119,7 +119,7 @@ The chat's automatic memory writes keep one copy of a text per session and scope
 
 Other copies of a text are not checked, and while one is live an erase of the other reads `verified: false` ([Memory in agents](../memory/in-agents.md#writeusermessages-writeassistantmessages-and-tags), [Erasure known limits](../memory/erasure-known-limits.md)):
 
-- in line mode, the project note of each turn holds your message;
+- in line mode, the project note of each turn holds your message (a turn that only asks a question writes none);
 - the same text can sit in another session;
 - a sentence you repeat in a later turn, after `remember` stored it, is stored as a session record.
 

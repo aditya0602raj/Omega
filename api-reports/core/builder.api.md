@@ -134,6 +134,9 @@ export interface AgentBuilderBriefPlan {
     readonly firstRunSimulationScenario: SimulationScenario;
     // (undocumented)
     readonly guardrails: readonly string[];
+    readonly recommendedHandoffs: readonly string[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     // (undocumented)
     readonly signals: readonly string[];
     // (undocumented)

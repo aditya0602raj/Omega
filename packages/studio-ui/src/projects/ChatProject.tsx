@@ -25,8 +25,8 @@ export function ChatProject({ value, onChange }: { readonly value: string; reado
         <option value="">No project</option>
         {shown.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
-      {names !== undefined && shown.length === 0 && (createRefused === null ? <a className="link-button" href="#/projects" data-testid="chat-project-create">No projects yet: create one</a>
-        : <span className="quiet" data-testid="chat-project-create-refused">No projects yet<RefusedNote reason={createRefused} /></span>)}
+      {names !== undefined && shown.length === 0 && (createRefused === null ? <a className="link-button" href="#/projects" data-testid="chat-project-create">No tracing projects yet: create one</a>
+        : <span className="quiet" data-testid="chat-project-create-refused">No tracing projects yet<RefusedNote reason={createRefused} /></span>)}
     </div>
   );
 }

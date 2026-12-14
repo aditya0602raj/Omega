@@ -12,7 +12,7 @@
  * same run store, the approval is recorded with its approver, and the resume continues the run.
  *
  * Keyless by default: Part A has no model at all, and Part B's writer agent is a scripted model. With
- * OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the writer runs on Gemini through Vertex AI: one call.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the writer runs on that model: one call.
  *
  *     node examples/cookbook/70-external-runtime-adapter/index.mjs
  */

@@ -221,6 +221,46 @@ test("once a release is recorded, the same library drop is still a weakening", (
   assert.deepEqual(checkApiChanges({ root: repo.dir, base: "main" }).problems, [DROPPED_PACKAGE_PROBLEM, REMOVED_API_PROBLEM]);
 });
 
+// An owner decision recorded in release/version-policy.json (ownerDecisions.loweredBumps) lowers one
+// package of one base changeset from major to minor, so the release line keeps its major; it waives
+// nothing else.
+const MAJOR = changeset({ "@omega/demo": "major" }, "Breaking: createThing takes a mode.\n\nUpgrade: pass mode 0 for the old behaviour.");
+const AS_MINOR = changeset({ "@omega/demo": "minor" }, "Changed: createThing takes a mode. This ships in a 1.x minor release by owner decision.\n\nUpgrade: pass mode 0 for the old behaviour.");
+const decided = (overrides = {}) => ({ changeset: ".changeset/break.md", package: "@omega/demo", from: "major", to: "minor", decided: "2026-12-14", ...overrides });
+
+/** main: 1.0.0 recorded, then a major changeset merged; pr2 edits it to `text` and records `decisions`. */
+function loweredOnPr2(t, text, decisions) {
+  const repo = fixtureRepo(demoRepoFiles({ stability: demoStability({ ".": "evolving", "./lab": "experimental" }) }));
+  t.after(repo.cleanup);
+  const releases = [{ version: "1.0.0", date: "2026-11-01", commit: repo.base }];
+  writeFiles(repo.dir, { "release/version-policy.json": versionPolicy(releases) });
+  commit(repo.dir, "record 1.0.0");
+  writeFiles(repo.dir, { "api-reports/demo/index.api.md": BROKEN, ".changeset/break.md": MAJOR });
+  commit(repo.dir, "PR1: a break, as a major");
+  git(repo.dir, "checkout", "-q", "-b", "pr2");
+  writeFiles(repo.dir, { ".changeset/break.md": text, "release/version-policy.json": { ...versionPolicy(releases), ownerDecisions: { loweredBumps: decisions } } });
+  commit(repo.dir, "PR2 lowers PR1's changeset by owner decision");
+  return repo;
+}
+
+test("an owner decision lets an edit lower exactly its changeset's package from major to minor", (t) => {
+  const repo = loweredOnPr2(t, AS_MINOR, [decided()]);
+  assert.deepEqual(checkApiChanges({ root: repo.dir, base: "main" }).problems, []);
+});
+
+test("an owner decision waives nothing else: no other package or changeset, no patch, no lost Upgrade paragraph", (t) => {
+  const otherFile = loweredOnPr2(t, AS_MINOR, [decided({ changeset: ".changeset/other.md" })]);
+  assert.match(failures(checkApiChanges({ root: otherFile.dir, base: "main" })), /edits it so that it lowers @omega\/demo from major to minor/);
+  const otherPackage = loweredOnPr2(t, AS_MINOR, [decided({ package: "@omega/other" })]);
+  assert.match(failures(checkApiChanges({ root: otherPackage.dir, base: "main" })), /edits it so that it lowers @omega\/demo from major to minor/);
+  const noUpgrade = loweredOnPr2(t, changeset({ "@omega/demo": "minor" }, "Changed: createThing takes a mode."), [decided()]);
+  assert.match(failures(checkApiChanges({ root: noUpgrade.dir, base: "main" })), /edits it so that it drops its Upgrade: paragraph/);
+  const toPatch = loweredOnPr2(t, changeset({ "@omega/demo": "patch" }, "Fixed: createThing takes a mode.\n\nUpgrade: pass mode 0."), [decided({ to: "patch" })]);
+  const summary = checkApiChanges({ root: toPatch.dir, base: "main" });
+  assert.match(failures(summary), /ownerDecisions\.loweredBumps\[0\]: only "from": "major", "to": "minor" can be decided/);
+  assert.match(failures(summary), /edits it so that it lowers @omega\/demo from major to patch/);
+});
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { publishedNpmName, validateDistribution } from "../release/coordinates.mjs";
 import { apiReport, demoManifest } from "./test-fixtures.mjs";

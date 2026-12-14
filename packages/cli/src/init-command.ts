@@ -140,6 +140,9 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     name,
     sandboxMode,
     sandbox: sandboxChoice.sandbox,
+    recommendedTools: briefPlan.recommendedTools,
+    recommendedSkills: briefPlan.recommendedSkills,
+    recommendedHandoffs: briefPlan.recommendedHandoffs,
     ...(sandboxChoice.sandbox !== plannedSandbox ? { sandboxNote: sandboxChoice.line } : {})
   });
   const workflow = scaffoldWorkflowFromBriefPlan(briefPlan.workflow, agentSpec, name, id);
@@ -350,14 +353,24 @@ function scaffoldAgentFromBriefPlan(agent: AgentSpec, input: {
   readonly sandboxMode: SandboxPolicy["mode"] | "auto";
   /** The sandbox chosen for this host (`chooseInitSandboxForHost`). */
   readonly sandbox: SandboxPolicy | undefined;
+  /** Scaffold tools/skills/handoffs declared in omega.capabilities.json for init projects. */
+  readonly recommendedTools?: readonly string[];
+  readonly recommendedSkills?: readonly string[];
+  readonly recommendedHandoffs?: readonly string[];
   /** Why it differs from the one `--sandbox` names, when it does. */
   readonly sandboxNote?: string;
 }): AgentSpec {
   const sandbox = input.sandbox;
+  const tools = agent.tools ?? (input.recommendedTools !== undefined && input.recommendedTools.length > 0 ? [...input.recommendedTools] : undefined);
+  const skills = agent.skills ?? (input.recommendedSkills !== undefined && input.recommendedSkills.length > 0 ? [...input.recommendedSkills] : undefined);
+  const handoffs = agent.handoffs ?? (input.recommendedHandoffs !== undefined && input.recommendedHandoffs.length > 0 ? [...input.recommendedHandoffs] : undefined);
   return stampGeneratedArtifact({
     ...agent,
     id: input.id,
     name: input.name,
+    ...(tools === undefined ? {} : { tools }),
+    ...(skills === undefined ? {} : { skills }),
+    ...(handoffs === undefined ? {} : { handoffs }),
     ...(sandbox === undefined ? {} : { sandbox }),
     metadata: {
       ...(agent.metadata ?? {}),
@@ -722,7 +735,7 @@ function toolSource(name: string): string {
 function agentsMd(agentSpec: AgentSpec, firstRun: AgentBuilderFirstRunProof): string {
   const tools = (agentSpec.tools ?? []).map((tool) => `- ${tool}`).join("\n") || "- No tools configured.";
   const skills = (agentSpec.skills ?? []).map((skill) => `- ${skill}`).join("\n") || "- No skills configured.";
-  const guardrails = (agentSpec.guardrails ?? []).map((guardrail) => `- ${guardrail.id}: ${guardrail.description}`).join("\n") || "- No guardrails configured.";
+  const guardrails = (agentSpec.guardrails ?? []).map((guardrail) => `- ${guardrail.id}: ${guardrail.description}${guardrail.builtin === undefined ? ` (Declared policy with no check attached: each run reports it \`unenforced\`${guardrail.severity === "block" ? " and refuses to start" : " and goes on"}. Attach a check by id with \`guardrailChecks\` or set \`builtin\` to enforce it${guardrail.id === "approval-for-external-actions" ? "; until then tool approval policies and workflow approval steps gate these actions" : ""}.)` : ""}`).join("\n") || "- No guardrails configured.";
   const firstRunItems = firstRun.items.map((item) => `- ${item.label}: ${item.status} - ${item.next}`).join("\n");
   const lifecycleItems = firstRun.lifecycle?.map((stage) => `- ${stage.label}: ${stage.status} - ${stage.objective}`).join("\n") ?? "- Lifecycle workplan not generated.";
   return `# ${agentSpec.name}

@@ -4,14 +4,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { planRelease } from "../../version-policy/release-plan.mjs";
-import { demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
+import { changeset, commit, demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
+import { jobsOf, parseWorkflow } from "../workflow-policy/load.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { refusals } from "./guard.mjs";
+import { MAX_MAJOR, plannedVersionOf, pushRelease, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -27,7 +28,8 @@ test("the guard passes only a hand dispatch on the release tag, at its commit, i
   const base = { version: "1.2.3", registries: "npm", policy: WITH_REPO, tagCommit: tagAt(SHA) };
   assert.deepEqual(refusals({ ...base, env: GOOD_ENV }), []);
   const cases = [
-    [{ env: { ...GOOD_ENV, GITHUB_EVENT_NAME: "push" } }, /not dispatched by hand/],
+    [{ env: { ...GOOD_ENV, GITHUB_EVENT_NAME: "pull_request" } }, /not workflow_dispatch or push/],
+    [{ env: { ...GOOD_ENV, GITHUB_EVENT_NAME: "push" } }, /push releases run only on refs\/heads\/main/],
     [{ env: { ...GOOD_ENV, GITHUB_REF: "refs/heads/main" } }, /dispatch it on the tag v1\.2\.3/],
     [{ env: GOOD_ENV, tagCommit: tagAt("b".repeat(40)) }, /not the commit being built/],
     [{ env: GOOD_ENV, tagCommit: () => null }, /does not exist/],
@@ -40,6 +42,92 @@ test("the guard passes only a hand dispatch on the release tag, at its commit, i
     [{ env: GOOD_ENV, registries: "npm-and-pypi" }, /registries must be/],
   ];
   for (const [override, expected] of cases) assert.match(refusals({ ...base, ...override }).join("\n"), expected, JSON.stringify(override));
+});
+
+test("the guard passes push to main with the planned version and refuses forks, non-main branches, or existing tags", () => {
+  const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  const base = { version: "1.2.4", registries: "npm", policy: WITH_REPO, tagCommit: tagAt(SHA) };
+  assert.deepEqual(refusals({ ...base, env: pushEnv }), []);
+  assert.match(refusals({ ...base, env: { ...pushEnv, GITHUB_REF: "refs/heads/dev" } }).join("\n"), /push releases run only on refs\/heads\/main/);
+  assert.match(refusals({ ...base, version: "1.2.3", env: pushEnv }).join("\n"), /tag v1\.2\.3 already exists/);
+  assert.match(refusals({ ...base, env: { ...pushEnv, GITHUB_REPOSITORY: "someone/fork" } }).join("\n"), /not future-agi\/omega-public/);
+  assert.match(refusals({ ...base, env: { ...pushEnv, REPOSITORY_PRIVATE: "true" } }).join("\n"), /not public/);
+  assert.match(refusals({ ...base, version: "1.2.3", env: pushEnv }).join("\n"), /record that release in release\/version-policy\.json/);
+  assert.equal(shouldSkipPushRelease({ headTags: ["v1.0.1"], commitMessage: "feat: x" }).skip, true);
+  assert.equal(shouldSkipPushRelease({ headTags: [], commitMessage: "chore: docs [skip release]" }).skip, true);
+  assert.equal(shouldSkipPushRelease({ headTags: [], commitMessage: "fix: normal merge" }).skip, false);
+});
+
+test("a push release takes the release plan's version, refuses a plan with problems and skips a plan with nothing to release", () => {
+  assert.deepEqual(pushRelease({ kind: "first", bump: "first", version: "1.0.0", problems: [], notesRelativeLinks: [] }), { version: "1.0.0", notesLinks: [] });
+  assert.deepEqual(pushRelease({ kind: "next", bump: "major", version: "2.0.0", problems: [], notesRelativeLinks: ["docs/a.md"] }), { version: "2.0.0", notesLinks: ["docs/a.md"] });
+  assert.match(pushRelease({ kind: "next", bump: "none", version: null, problems: [] }).skip, /nothing to release \(bump none\)/);
+  const breaking = pushRelease({ kind: "next", bump: "minor", version: "1.3.0", problems: ["a Breaking entry would ship in 1.3.0 (minor from 1.2.0), which does not bump the major: x"] });
+  assert.deepEqual(breaking, { refuse: ["the release plan fails: a Breaking entry would ship in 1.3.0 (minor from 1.2.0), which does not bump the major: x"] });
+});
+
+test("the guard run on a push to main publishes the planned version, never the next patch after the tags", (t) => {
+  const repo = fixtureRepo(demoRepoFiles());
+  t.after(repo.cleanup);
+  // Tags that a tag-derived patch would continue from (1.0.2); the plan is the first public release, 1.0.0.
+  execFileSync("git", ["tag", "v1.0.1"], { cwd: repo.dir });
+  writeFiles(repo.dir, { "notes.txt": "next\n" });
+  const head = commit(repo.dir, "a merge to main");
+  const outFile = join(repo.dir, "..", `guard-output-${process.pid}-${Date.now()}`);
+  t.after(() => rmSync(outFile, { force: true }));
+  const env = { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", GITHUB_SHA: head, GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false", GITHUB_OUTPUT: outFile };
+  const guard = () => {
+    writeFileSync(outFile, "");
+    const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "", "--registries", ""], { cwd: repo.dir, encoding: "utf8", env });
+    return { ...run, outputs: Object.fromEntries(readFileSync(outFile, "utf8").split("\n").filter(Boolean).map((line) => line.split("="))) };
+  };
+  const first = guard();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.outputs.should_release, "true");
+  assert.equal(first.outputs.version, "1.0.0");
+  assert.equal(first.outputs.auto_tag, "true");
+  // The planned version is already tagged (an earlier push release reserved it, unrecorded): refuse, never re-publish.
+  execFileSync("git", ["tag", "v1.0.0", repo.base], { cwd: repo.dir });
+  const taken = guard();
+  assert.equal(taken.status, 1, taken.stderr);
+  assert.match(taken.stderr, /tag v1\.0\.0 already exists/);
+  execFileSync("git", ["tag", "-d", "v1.0.0"], { cwd: repo.dir });
+  // A release is recorded and nothing is pending: the plan is no release, so the push skips cleanly.
+  writeFiles(repo.dir, { "release/version-policy.json": { schemaVersion: 1, semver: { majorZeroException: false }, deprecation: { minimumMinorReleases: 1, removal: "major" }, securityFixes: { previousMajorMonths: 12 }, firstPublicRelease: { version: "1.0.0" }, releases: [{ version: "1.0.0", date: "2026-11-01", commit: repo.base }] } });
+  env.GITHUB_SHA = commit(repo.dir, "record 1.0.0");
+  const none = guard();
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(none.outputs.should_release, "false");
+  assert.match(none.stdout, /nothing to release/);
+  // A Breaking entry pending with only a minor changeset: the plan fails, so the push refuses instead of shipping a patch.
+  writeFiles(repo.dir, {
+    "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n### Breaking\n\n- `createThing` throws on an empty label.\n",
+    ".changeset/add.md": changeset({ "@omega/demo": "minor" }, "Added: a thing.")
+  });
+  env.GITHUB_SHA = commit(repo.dir, "a breaking change");
+  const breaking = guard();
+  assert.equal(breaking.status, 1, breaking.stderr);
+  assert.match(breaking.stderr, /refused: the release plan fails: a Breaking entry would ship in 1\.1\.0/);
+  assert.equal(breaking.outputs.should_release, undefined);
+});
+
+test("publish.yml reserves the release tag before any publish job can run", () => {
+  const text = readFileSync(join(REPO_ROOT, ".github/workflows/publish.yml"), "utf8");
+  const jobs = Object.fromEntries(jobsOf(parseWorkflow(text, "publish.yml").workflow.value));
+  assert.deepEqual(jobs["reserve-tag"].needs, "guard");
+  assert.match(jobs["reserve-tag"].steps.at(-1).run, /gh api -X POST "repos\/\$\{REPOSITORY\}\/git\/refs" -f ref="refs\/tags\/\$\{TAG\}" -f sha="\$\{SOURCE_SHA\}"/);
+  for (const entry of Object.values(POLICY.publish.environments)) {
+    if (entry.job === "publish-private-staging") continue; // RC staging: dispatch-only, no tag, no guard
+    const needs = [jobs[entry.job].needs].flat();
+    assert.ok(needs.includes("reserve-tag"), `${entry.job} needs reserve-tag (needs: ${needs.join(", ")})`);
+  }
+  const release = jobs["publish-github-release"].steps.map((step) => step.run ?? "").join("\n");
+  assert.doesNotMatch(release, /--target/, "the GitHub Release never creates the tag itself");
+  const ghcr = jobs["publish-ghcr"].steps.map((step) => step.run ?? "").join("\n");
+  assert.match(ghcr, /imagetools inspect "\$REGISTRY\/\$name:\$VERSION"/);
+  assert.ok(ghcr.indexOf("imagetools inspect") < ghcr.indexOf("docker buildx build"), "GHCR checks every image before pushing any");
+  const pypi = jobs["publish-pypi-client"].steps.map((step) => step.run ?? "").join("\n");
+  assert.ok(pypi.indexOf("pypi.org/pypi/omega-client/") < pypi.indexOf("twine upload"), "PyPI refuses an existing version before uploading");
 });
 
 test("the configured public repository passes the guard; an unset policy or another repository refuses", () => {
@@ -98,6 +186,56 @@ test("the guard plans the release notes at the checkout: their relative links re
   assert.match(unplanned.stderr, /^publish guard: the release notes cannot be planned: release\/version-policy\.json: missing/m);
 });
 
+// A hand dispatch publishes only the version the release dry-run plans from the recorded releases and
+// the pending changesets. A fixture repository with no release recorded plans 1.0.0: a tag that says
+// 1.0.1 refuses, and a pre-release stages the planned version.
+test("a dispatch refuses a version the release dry-run does not plan", (t) => {
+  const repo = fixtureRepo({ ...demoRepoFiles(), ".github/workflow-policy.json": { schemaVersion: 1, publish: { workflow: "publish.yml", repository: "example-org/omega", tagPattern: "v*" } } });
+  t.after(repo.cleanup);
+  assert.equal(plannedVersionOf("1.2.3-rc.4"), "1.2.3");
+  assert.equal(plannedVersionOf("1.2.3"), "1.2.3");
+  const decide = (version) => {
+    const env = { ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` };
+    return refusals({ version, registries: "npm", env, policy: WITH_REPO, tagCommit: (tag) => (tag === `v${version}` ? SHA : null), ...releasePlanAt(repo.dir, version) });
+  };
+  assert.deepEqual(decide("1.0.0"), [], "the planned version publishes");
+  assert.deepEqual(decide("1.0.0-rc.1"), [], "a pre-release of the planned version stages");
+  assert.deepEqual(decide("1.0.1"), ["the release dry-run at this checkout refuses v1.0.1: the release would be built as 1.0.1, but the plan is 1.0.0"]);
+  assert.match(decide("1.0.1-rc.1").join("\n"), /refuses v1\.0\.1-rc\.1: the release would be built as 1\.0\.1, but the plan is 1\.0\.0/);
+  // The guard as publish.yml runs it on a dispatch, in the checkout of the tag.
+  const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "1.0.1", "--registries", "npm"], { cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, ...GOOD_ENV, GITHUB_REF: "refs/tags/v1.0.1" } });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /^publish guard: refused: the release dry-run at this checkout refuses v1\.0\.1: the release would be built as 1\.0\.1, but the plan is 1\.0\.0$/m);
+});
+
+// Omega stays on 1.x: a new major refuses on a dispatch and on a push release alike.
+test("the guard refuses any release whose major is above MAX_MAJOR, on a dispatch or a push", (t) => {
+  assert.equal(MAX_MAJOR, 1);
+  const major = /^version 2\.0\.0(?:-rc\.1)? is a new major, and Omega stays on 1\.x: no 2\.x release publishes/;
+  const dispatch = (version) => refusals({ version, registries: "npm", env: { ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` }, policy: WITH_REPO, tagCommit: (tag) => (tag === `v${version}` ? SHA : null) });
+  assert.deepEqual(dispatch("1.9.9"), []);
+  assert.match(dispatch("2.0.0").join("\n"), major);
+  assert.match(dispatch("2.0.0-rc.1").join("\n"), major);
+  const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  assert.match(refusals({ version: "2.0.0", registries: "npm", env: pushEnv, policy: WITH_REPO, tagCommit: () => null }).join("\n"), major);
+  // The guard as publish.yml runs it on a push to main whose plan is a major: it refuses and sets no outputs.
+  const repo = fixtureRepo(demoRepoFiles());
+  t.after(repo.cleanup);
+  writeFiles(repo.dir, { "release/version-policy.json": { schemaVersion: 1, semver: { majorZeroException: false }, deprecation: { minimumMinorReleases: 1, removal: "major" }, securityFixes: { previousMajorMonths: 12 }, firstPublicRelease: { version: "1.0.0" }, releases: [{ version: "1.0.0", date: "2026-11-01", commit: repo.base }] } });
+  writeFiles(repo.dir, { ".changeset/break.md": changeset({ "@omega/demo": "major" }, "Breaking: `createThing` throws on an empty label.\n\nUpgrade: pass a label.") });
+  const head = commit(repo.dir, "a major change");
+  const plan = planRelease({ root: repo.dir });
+  assert.equal(plan.version, "2.0.0", plan.problems.join("\n"));
+  const outFile = join(repo.dir, "..", `guard-major-${process.pid}-${Date.now()}`);
+  t.after(() => rmSync(outFile, { force: true }));
+  writeFileSync(outFile, "");
+  const env = { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", GITHUB_SHA: head, GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false", GITHUB_OUTPUT: outFile };
+  const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "", "--registries", ""], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /^publish guard: refused: version 2\.0\.0 is a new major, and Omega stays on 1\.x/m);
+  assert.equal(readFileSync(outFile, "utf8"), "", "a refused push release writes no outputs");
+});
+
 const protectedEnv = (overrides = {}) => ({
   name: "npm-publish",
   can_admins_bypass: false,
@@ -112,7 +250,8 @@ const OWNER = POLICY.publish.approvers[0];
 test("an environment passes only with an approver as required reviewer, no admin bypass and tag-only deployments", () => {
   const opts = { approvers: POLICY.publish.approvers, tagPattern: "v*" };
   assert.deepEqual(environmentProblems(protectedEnv(), tagOnly, opts), []);
-  assert.match(environmentProblems(protectedEnv({ protection_rules: [] }), tagOnly, opts).join(), /no required reviewers/);
+  assert.deepEqual(environmentProblems(protectedEnv({ protection_rules: [] }), tagOnly, opts), [], "a hands-free environment (no reviewers) is a valid configuration");
+  assert.match(environmentProblems(protectedEnv({ protection_rules: [] }), tagOnly, { ...opts, requireReviewers: true }).join(), /no required reviewers/);
   assert.match(environmentProblems(protectedEnv({ protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "User", reviewer: { login: "someone-else" } }] }] }), tagOnly, opts).join(), /none of its required reviewers/);
   assert.match(environmentProblems(protectedEnv({ protection_rules: [{ type: "required_reviewers", reviewers: [{ type: "Team", reviewer: { slug: OWNER } }] }] }), tagOnly, opts).join(), /none of its required reviewers/, "a team is not resolved to people");
   assert.match(environmentProblems(protectedEnv({ can_admins_bypass: true }), tagOnly, opts).join(), /bypass/);
@@ -120,6 +259,11 @@ test("an environment passes only with an approver as required reviewer, no admin
   assert.match(environmentProblems(protectedEnv({ deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } }), tagOnly, opts).join(), /selected tags only/);
   assert.match(environmentProblems(protectedEnv(), { branch_policies: [{ name: "main", type: "branch" }] }, opts).join(), /branch:main is not exactly tag:v\*/);
   assert.match(environmentProblems(protectedEnv(), { branch_policies: [] }, opts).join(), /no deployment tag policy/);
+  const optsWithBranch = { ...opts, releaseBranch: "main" };
+  assert.deepEqual(environmentProblems(protectedEnv(), { branch_policies: [{ name: "v*", type: "tag" }, { name: "main", type: "branch" }] }, optsWithBranch), []);
+  assert.deepEqual(environmentProblems(protectedEnv(), { branch_policies: [{ name: "main", type: "branch" }] }, optsWithBranch), []);
+  assert.match(environmentProblems(protectedEnv(), { branch_policies: [{ name: "dev", type: "branch" }] }, optsWithBranch).join(), /not tag:v\* or branch:main/);
+  assert.match(environmentProblems(protectedEnv(), { branch_policies: [{ name: "*", type: "branch" }] }, optsWithBranch).join(), /not tag:v\* or branch:main/);
 });
 
 test("an approval counts only from a policy approver, for this environment, with no rejection", () => {
@@ -165,10 +309,70 @@ test("verify-approval refuses on a missing token, an API error, an unknown envir
   assert.match((await run(RUN_ENV, { ...ROUTES, "/repos/future-agi/omega-public/actions/runs/77/approvals": [403, {}] })).problems.join(), /answered 403/);
   assert.match((await run(RUN_ENV, { ...ROUTES, "/repos/future-agi/omega-public/actions/runs/77/approvals": [200, []] })).problems.join(), /nobody approved/);
   assert.match((await run(RUN_ENV, ROUTES, "staging")).problems.join(), /not a publish environment/);
-  const unprotected = { ...ROUTES, "/repos/future-agi/omega-public/environments/npm-publish": [200, protectedEnv({ protection_rules: [] })] };
-  const result = await run(RUN_ENV, unprotected);
-  assert.equal(result.ok, false);
-  assert.match(result.problems.join(), /no required reviewers/);
+});
+
+test("one environment model serves both triggers: reviewers mean an approver's approval, none means push or an approver's own dispatch", async () => {
+  const run = (env, routes) => verifyApproval({ environmentName: "npm-publish", env, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  const handsFree = { ...ROUTES, "/repos/future-agi/omega-public/environments/npm-publish": [200, protectedEnv({ protection_rules: [] })] };
+  // Hands-free environment, hand dispatch: the run's triggering actor must be a policy approver.
+  const byOwner = { ...handsFree, "/repos/future-agi/omega-public/actions/runs/77": [200, { id: 77, triggering_actor: { login: OWNER } }] };
+  assert.deepEqual(await run(RUN_ENV, byOwner), { ok: true, problems: [] });
+  const byOther = { ...handsFree, "/repos/future-agi/omega-public/actions/runs/77": [200, { id: 77, triggering_actor: { login: "someone-else" } }] };
+  const other = await run(RUN_ENV, byOther);
+  assert.equal(other.ok, false);
+  assert.match(other.problems.join(), /no required reviewers, and this dispatch was started by someone-else, who is not a policy approver/);
+  assert.match((await run(RUN_ENV, handsFree)).problems.join(), /answered 404/, "an unreadable run refuses");
+  // Environment with reviewers, push to main: the run waited for the click, and the approval is read back.
+  const pushEnv = { ...RUN_ENV, GITHUB_REPOSITORY: POLICY.publish.repository, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  const repo = POLICY.publish.repository;
+  const withReviewers = (approvals) => ({
+    [`/repos/${repo}/environments/npm-publish`]: [200, protectedEnv()],
+    [`/repos/${repo}/environments/npm-publish/deployment-branch-policies`]: [200, { branch_policies: [{ name: "v*", type: "tag" }, { name: "main", type: "branch" }] }],
+    [`/repos/${repo}/actions/runs/77/approvals`]: [200, approvals],
+  });
+  assert.deepEqual(await run(pushEnv, withReviewers(approvedBy(OWNER))), { ok: true, problems: [] });
+  assert.match((await run(pushEnv, withReviewers([]))).problems.join(), /nobody approved npm-publish/);
+  // The same main + v* environment serves a dispatch on a tag.
+  assert.deepEqual(await run({ ...RUN_ENV, GITHUB_REPOSITORY: repo, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/tags/v1.2.3" }, withReviewers(approvedBy(OWNER))), { ok: true, problems: [] });
+});
+
+test("verify-approval allows hands-free push to canonical main with custom main/v* policy and refuses forks, non-main refs, or open branch policies", async () => {
+  const pushEnv = {
+    GH_TOKEN: "job-token",
+    GITHUB_REPOSITORY: POLICY.publish.repository,
+    GITHUB_RUN_ID: "88",
+    GITHUB_EVENT_NAME: "push",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_API_URL: "https://api.github.test",
+  };
+  const noReviewersEnv = protectedEnv({ protection_rules: [] });
+  const mainPolicy = { total_count: 2, branch_policies: [{ name: "v*", type: "tag" }, { name: "main", type: "branch" }] };
+  const routes = {
+    [`/repos/${POLICY.publish.repository}/environments/npm-publish`]: [200, noReviewersEnv],
+    [`/repos/${POLICY.publish.repository}/environments/npm-publish/deployment-branch-policies`]: [200, mainPolicy],
+  };
+  const ok = await verifyApproval({ environmentName: "npm-publish", env: pushEnv, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  assert.deepEqual(ok, { ok: true, problems: [] });
+
+  const badRef = await verifyApproval({ environmentName: "npm-publish", env: { ...pushEnv, GITHUB_REF: "refs/heads/dev" }, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  assert.equal(badRef.ok, false);
+  assert.match(badRef.problems.join(), /refs\/heads\/main/);
+
+  const badRepo = await verifyApproval({ environmentName: "npm-publish", env: { ...pushEnv, GITHUB_REPOSITORY: "someone/fork" }, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  assert.equal(badRepo.ok, false);
+  assert.match(badRepo.problems.join(), /not canonical/);
+
+  const openPolicy = await verifyApproval({
+    environmentName: "npm-publish",
+    env: pushEnv,
+    policy: POLICY,
+    fetchImpl: fakeGitHub({
+      ...routes,
+      [`/repos/${POLICY.publish.repository}/environments/npm-publish/deployment-branch-policies`]: [200, { branch_policies: [{ name: "dev", type: "branch" }] }],
+    }).fetchImpl,
+  });
+  assert.equal(openPolicy.ok, false);
+  assert.match(openPolicy.problems.join(), /not tag:v\* or branch:main/);
 });
 
 test("verify-approval run as the workflow runs it, with no token, refuses with exit 1", () => {

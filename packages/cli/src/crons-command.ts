@@ -33,6 +33,14 @@ const command: StudioReadCommand = {
   noun: "Cron",
   env: { server: "OMEGA_CRONS_SERVER", tokenFile: "OMEGA_CRONS_TOKEN_FILE" },
   usage: CRONS_COMMAND_USAGE,
+  // Where --help points for the changes these reads do not make (OME-2615): omega deploy cron on the same server.
+  notes: [
+    "These only read. To pause, resume or delete a cron (one made in Studio, on omega dev or omega serve), use omega deploy cron",
+    "with the same server URL and token file:",
+    "  omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]",
+    "  omega deploy cron delete <cron-id> --url <served url> --token-file <path> --yes [--json]",
+    "omega deploy cron create, update and run take --url and --token-file too (update and run need https or loopback http); see omega deploy cron --help."
+  ],
   actions: {
     list: { values: [], switches: [] },
     search: { values: ["--entry", "--thread", "--limit", "--offset"], switches: ["--no-thread"] },

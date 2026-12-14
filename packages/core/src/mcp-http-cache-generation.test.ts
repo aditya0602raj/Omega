@@ -41,24 +41,25 @@ function fixture(handlers: { initialize?: Handler; list?: Handler; call?: Handle
 }
 
 describe("McpHttpClient tool-list cache connection generations", () => {
-  it("retires the assigned session and cached discovery on a tools/call HTTP 404", async () => {
+  it("retires the assigned session and retries once on a tools/call HTTP 404", async () => {
     const { client, sessions } = fixture({ call: missing }, true);
     expect(await client.listTools()).toEqual(tools("list-1"));
     await expect(client.callTool("expire", {})).rejects.toThrow("status 404");
     expect(await client.listTools()).toEqual(tools("list-2"));
     expect(await client.listTools()).toEqual(tools("list-2"));
-    expect(sessions("initialize")).toEqual([null, null]);
-    expect(sessions("tools/list")).toEqual(["session-1", "session-2"]);
-    expect(sessions("tools/call")).toEqual(["session-1"]);
+    expect(sessions("initialize")).toEqual([null, null, null]);
+    expect(sessions("tools/list")).toEqual(["session-1", "session-3"]);
+    expect(sessions("tools/call")).toEqual(["session-1", "session-2"]);
   });
 
-  it.each([undefined, false])("preserves uncached HTTP 404 behavior with cacheToolsList=%s", async (enabled) => {
+  it.each([undefined, false])("retires and recovers once on HTTP 404 with cacheToolsList=%s", async (enabled) => {
     const { client, sessions } = fixture({ call: missing }, enabled);
     await client.listTools();
     await expect(client.callTool("expire", {})).rejects.toThrow("status 404");
     expect(await client.listTools()).toEqual(tools("list-2"));
-    expect(sessions("initialize")).toEqual([null]);
-    expect(sessions("tools/list")).toEqual(["session-1", "session-1"]);
+    expect(sessions("initialize")).toEqual([null, null, null]);
+    expect(sessions("tools/list")).toEqual(["session-1", "session-3"]);
+    expect(sessions("tools/call")).toEqual(["session-1", "session-2"]);
   });
 
   it("does not let a late 404 retire a replacement even if its session ID was reused", async () => {
@@ -281,21 +282,21 @@ describe("McpHttpClient tool-list cache connection generations", () => {
     expect(sessions("initialize")).toEqual(["provided", null]);
     expect(sessions("notifications/initialized")).toEqual(["provided", null]);
     expect(sessions("tools/list")).toEqual(["provided", null]);
-    expect(sessions("tools/call")).toEqual(reason === "close" ? [] : ["provided"]);
+    expect(sessions("tools/call")).toEqual(reason === "close" ? [] : ["provided", null]);
   });
 
-  it.each([undefined, false])("preserves the static initial session header after 404 and close with cacheToolsList=%s", async enabled => {
+  it.each([undefined, false])("retires a case-insensitive initial session header on 404 and close with cacheToolsList=%s", async enabled => {
     const { client, sessions } = fixture({ initialize: post => reply(post, {}), call: missing }, enabled,
       { "mCp-SeSsIoN-iD": "provided" });
     await client.listTools();
     await expect(client.callTool("expire", {})).rejects.toThrow("status 404");
     expect(await client.listTools()).toEqual(tools("list-2"));
-    expect(sessions("initialize")).toEqual(["provided"]);
+    expect(sessions("initialize")).toEqual(["provided", null]);
     await client.close();
     expect(await client.listTools()).toEqual(tools("list-3"));
-    expect(sessions("initialize")).toEqual(["provided", "provided"]);
-    expect(sessions("tools/list")).toEqual(["provided", "provided", "provided"]);
-    expect(sessions("tools/call")).toEqual(["provided"]);
+    expect(sessions("initialize")).toEqual(["provided", null, null]);
+    expect(sessions("tools/list")).toEqual(["provided", null, null]);
+    expect(sessions("tools/call")).toEqual(["provided", null]);
   });
 
   it("honors same-generation list_changed while pagination is pending", async () => {

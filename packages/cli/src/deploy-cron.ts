@@ -243,13 +243,14 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 
 export function cronUsage(verb?: DeployCronVerb): string {
   const target = "--control-plane <url> --token-file <path> --name <name>";
+  const served = "--url <served url> --token-file <path>";
   switch (verb) {
-    case "create": return `omega deploy cron create ${target} --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]`;
-    case "list": return `omega deploy cron list ${target} [--json]`;
-    case "pause": case "resume": return `omega deploy cron pause|resume <cron-id> ${target} [--json]`;
-    case "delete": return `omega deploy cron delete <cron-id> ${target} --yes [--json]`;
-    case "update": return `omega deploy cron update <cron-id> (${target} | --url <served url> --token-file <path>) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]; input and metadata replace their saved values`;
-    case "run": return `omega deploy cron run <cron-id> (${target} | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]`;
+    case "create": return `omega deploy cron create (${target} | ${served}) --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]`;
+    case "list": return `omega deploy cron list (${target} | ${served}) [--json]`;
+    case "pause": case "resume": return `omega deploy cron pause|resume <cron-id> (${target} | ${served}) [--json]`;
+    case "delete": return `omega deploy cron delete <cron-id> (${target} | ${served}) --yes [--json]`;
+    case "update": return `omega deploy cron update <cron-id> (${target} | ${served}) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]; input and metadata replace their saved values`;
+    case "run": return `omega deploy cron run <cron-id> (${target} | ${served}) [--project <dir>] [--timeout <seconds>] [--json]`;
     default: return "omega deploy cron create|list|pause|resume|delete|update|run (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>)";
   }
 }
@@ -276,7 +277,12 @@ export function deployCronHelp(): string[] {
     "                     cron paused, are skipped, and the list shows the last skipped time. The list names the token that made",
     "                     each cron by a short digest and marks this one's. The deployment's own token is read from where omega",
     "                     deploy saved it under --project. For a server you run, pass --url <served url> --token-file <its token",
-    "                     file> in place of --control-plane, --token-file and --name (omega serve, or omega dev)."
+    "                     file> in place of --control-plane, --token-file and --name (omega serve, or omega dev).",
+    "  omega deploy cron list --url <served url> --token-file <path> [--json]",
+    "  omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]",
+    "  omega deploy cron delete <cron-id> --url <served url> --token-file <path> --yes [--json]",
+    "                     the same verbs on a server you run, such as a schedule made in Studio on omega dev or omega serve;",
+    "                     create, update and run take --url <served url> --token-file <path> too; update and run need https or loopback http."
   ];
 }
 

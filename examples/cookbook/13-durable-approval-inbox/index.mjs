@@ -7,9 +7,9 @@
  * run's call is covered by it and goes through. The grant lasts as long as the tool's permission
  * declares: here, until someone revokes it.
  *
- * Keyless by default: a scripted model plays the LLM and the recipe runs the whole loop in a temp
- * directory (run, approve with the real CLI, run again). With OMEGA_LIVE_VERTEX=1 the first run uses
- * Gemini through Vertex AI (three model calls at most); the second run stays scripted to keep within the cap.
+ * Keyless by default: a scripted model plays the LLM and the recipe runs the whole loop in a temp directory (run, approve
+ * with the real CLI, run again). With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI)
+ * the first run uses that model (three model calls at most); the second run stays scripted to keep within the cap.
  *
  *     node examples/cookbook/13-durable-approval-inbox/index.mjs                     # the whole loop
  *     node examples/cookbook/13-durable-approval-inbox/index.mjs --store inbox.json  # one run against a store you keep

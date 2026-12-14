@@ -309,11 +309,22 @@ _REDACTED_PATTERNS = (
 _BRIDGE_ERROR_FRAME_MAX = 300
 
 
+_DECLARED_ENV_NAMES = frozenset(
+    name.strip()
+    for name in os.environ.get("OMEGA_BRIDGE_DEPLOY_DECLARED_ENV", "").split(",")
+    if name.strip()
+)
+
+
 def _sanitize_error_text(text):
     cleaned = " ".join(str(text).splitlines()).strip()
     cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
     for env_name, env_val in os.environ.items():
-        if env_val and len(env_val) >= 8 and _ENV_CRED_NAME_RE.search(env_name):
+        if not env_val:
+            continue
+        if (len(env_val) >= 6 and _ENV_CRED_NAME_RE.search(env_name)) or (
+            len(env_val) >= 8 and env_name in _DECLARED_ENV_NAMES
+        ):
             cleaned = cleaned.replace(env_val, "[REDACTED]")
     cleaned = _REDACTED_PATTERNS[0].sub("[REDACTED]", cleaned)
     cleaned = _REDACTED_PATTERNS[1].sub(r"\1 [REDACTED]", cleaned)

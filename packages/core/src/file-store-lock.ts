@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
  * it is older than the long threshold; a directory with no owner record can only come from an older build, and gets the long threshold
  * too. Release removes the lock only when its token is the holder's own.
  *
- * Limits of this lock, stated as behaviour. Acquiring a store's lock waits up to 5 seconds, then the operation fails with
+ * Limits of this lock, stated as behaviour. Acquiring a store's lock waits up to 15 seconds by default (configurable via OMEGA_FILE_STORE_LOCK_TIMEOUT_MS), then the operation fails with
  * "Timed out acquiring <store> lock". A lock counts as stale once its recorded process is gone, or once it is 30 seconds old; a
  * holder whose operation runs longer than that can lose the lock to a process that starts acquiring it, which then enters while the
  * first holder is still inside. A lock whose recorded process id belongs to a different live process (the id was reused) counts as

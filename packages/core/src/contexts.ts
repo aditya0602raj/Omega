@@ -14,6 +14,7 @@ import {
   SUPERSEDED_POLICY_STATUS
 } from "./policy-promotion.js";
 import { projectSemanticGoal } from "./semantic-goal.js";
+import { reserveFactSlots } from "./recall-fact-slots.js";
 import { DEFAULT_MULTIHOP_CANDIDATE_LIMIT, hasAnswerSubjectSupport, hasAnswerSupport, hasCalendarWeakAnswerSubjectSupport, hasCalendarWeakJointAnswerSubjectSupport, hasJointAnswerSubjectSupport, memoryAnswerBasis, memoryAnswerContract, memoryRecallEvidenceNote, reprojectMultiHopResolvedFacts, resolveExtractedFactClaims, resolveMultiHopFacts, resolveRecalledFacts, type EvidenceGate, type FactResolveExtractor, type MemoryAnswerMode, type MultiHopFactResolveDiagnostics, type ResolvedFactStep, type ResolvedFactsResult } from "@omega/memory/machinery";
 import { memoryQuestionAsksRecommendation, memoryQuestionReasoningRoute, PREFERENCE_CONTRACT_LINE } from "@omega/memory/strategy";
 import { buildDerivedNotes, buildPreferenceProfile, derivedStateNoteKeys, mergeDerivedNotes } from "@omega/memory/mgmt";
@@ -255,6 +256,16 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       ...(resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}),
       limit: searchLimit()
     }; results = await search(primaryQuery);
+    // OME-2453: derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when
+    // the caller asked for specific kinds or tags: then it chose what to recall.
+    if (primaryQuery.kinds === undefined && primaryQuery.tags === undefined) {
+      // The extra searches are best effort: if one fails, the primary rows stand and recall is not reported as failed.
+      try {
+        results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search });
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
+      }
+    }
   } catch (error) {
     recallError = error instanceof Error ? error.message : String(error);
   }

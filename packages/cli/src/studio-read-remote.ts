@@ -77,7 +77,7 @@ export interface StudioReadCommand {
   readonly noun: string;
   /** The environment pair, spelled out so the env reference finds each name: `OMEGA_CRONS_SERVER` and its token file. */
   readonly env: { readonly server: string; readonly tokenFile: string };
-  readonly usage: readonly string[];
+  readonly usage: readonly string[]; /** Lines `--help` prints after the connection sentence. */ readonly notes?: readonly string[];
   readonly actions: Readonly<Record<string, StudioReadAction>>;
   /** Checks the parsed options and arguments; throws a {@link UsageError} before any token read or request. */
   check(action: string, options: ReadonlyMap<string, string>, args: readonly string[]): void;
@@ -128,7 +128,8 @@ export async function studioReadCommand(command: StudioReadCommand, args: readon
   const human = (s: string) => cutForDisplay(printable(maskForDisplay(redact(s))), 320);
   const delimiter = args.indexOf("--"), optionArgs = delimiter < 0 ? args : args.slice(0, delimiter);
   if (!args.length || args[0] === "help" || optionArgs.includes("--help") || optionArgs.includes("-h")) {
-    stdout(`${command.usage.join("\n")}\nConnection precedence uses matched pairs: --server and --token-file, then ${command.env.server} and ${command.env.tokenFile}, then the active profile server and token. A partial chosen pair fails; sources are never mixed. Requests time out after 30 s; each response is bounded to 1 MiB.\n`);
+    const notes = (Object.hasOwn(command, "notes") ? ownField(command, "notes") : undefined) ?? [];
+    stdout(`${command.usage.join("\n")}\nConnection precedence uses matched pairs: --server and --token-file, then ${command.env.server} and ${command.env.tokenFile}, then the active profile server and token. A partial chosen pair fails; sources are never mixed. Requests time out after 30 s; each response is bounded to 1 MiB.\n${notes.map((line) => `${line}\n`).join("")}`);
     return 0;
   }
   try {

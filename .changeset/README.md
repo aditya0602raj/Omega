@@ -49,7 +49,8 @@ Added: `createOmega` takes `toolTimeoutMs`, a time limit for every tool call of 
   that ships a changeset (the one that appends to `releases` in `release/version-policy.json`) deletes
   it; any other pull request that deletes, renames or copies one fails. A later pull request may
   reword one or raise its bump, but one that drops a package, lowers a bump or drops an `Upgrade:`
-  paragraph fails. On a maintenance branch `release/<N>.x`, a release deletes nothing: the dry-run
+  paragraph fails. The one exception is an owner decision recorded in `ownerDecisions.loweredBumps` of
+  `release/version-policy.json`: it lowers one package of one changeset from `major` to `minor`. On a maintenance branch `release/<N>.x`, a release deletes nothing: the dry-run
   counts what the release commit held as shipped.
 
 The format is the one the Changesets tool reads; Omega's checks are

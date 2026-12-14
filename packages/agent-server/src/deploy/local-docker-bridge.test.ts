@@ -330,4 +330,22 @@ describe("P7 describe display and recovery hints", () => {
     const message = await failing.catch((error: Error) => error.message);
     expect(message).not.toContain("Next step:");
   });
+
+  it("drains and stops revision 1 before starting revision 2 on redeploy so exclusive bridge data locks are handed over cleanly", async () => {
+    fake.serve(1, [{ id: "triage", kind: "bridge", status: "ready" }]);
+    const first = await deploy();
+    expect(first.revision).toBe(1);
+
+    const callsBefore = fake.calls.length;
+    fake.serve(2, [{ id: "triage", kind: "bridge", status: "ready" }]);
+    const second = await deploy();
+    expect(second.revision).toBe(2);
+    expect(readLocalRecord(root, NAME)?.current).toBe(2);
+
+    const redeployCalls = fake.calls.slice(callsBefore);
+    const stopIdx = redeployCalls.findIndex((c) => c[0] === "stop" && c.includes(NAMES.container(1)));
+    const startR2Idx = redeployCalls.findIndex((c) => (c[0] === "create" || c[0] === "run") && c.includes(NAMES.container(2)));
+    expect(stopIdx).toBeGreaterThanOrEqual(0);
+    expect(startR2Idx).toBeGreaterThan(stopIdx);
+  });
 });

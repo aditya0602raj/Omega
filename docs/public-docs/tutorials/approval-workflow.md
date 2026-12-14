@@ -498,7 +498,7 @@ Give cron the check, and run `recover` once when the host starts. `flock -n` ski
 
 <details><summary>Source</summary>
 
-When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1179-1243`, `packages/core/src/durable-task.ts:1136-1140`, `packages/core/src/durable-task.ts:2508-2516`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1341-1347`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1293-1305`.
+When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1184-1248`, `packages/core/src/durable-task.ts:1141-1145`, `packages/core/src/durable-task.ts:2608-2616`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1346-1352`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1298-1310`.
 
 </details>
 
@@ -552,6 +552,8 @@ The lines have the shape of step 4's [Checkpoint](#4-start-a-release-every-night
 - `approve` prints the run's new status.
 
 A real model writes its own notes, so the first line of the draft differs from run to run. `changes.json` lists what merged since the last nightly; without it the writer gets an empty list. Delete `.omega/releases` to start again.
+
+`tick` also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal` on stderr, once. The release workflow has tool steps, and this tutorial gives it no tool journal, so a tool step that a crash cut off runs again when `recover` resumes the run. That is why `publish_package` checks `effects.jsonl` before it publishes (step 1, note 2). The warning is expected here. [Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step) explains it and how to set up a tool journal.
 
 ## Challenges
 

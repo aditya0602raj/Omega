@@ -26,7 +26,7 @@ describe("httpCrawlFetch maxBytes truncates, it does not refuse (W-059)", () => 
   });
 
   it("returns the first maxBytes characters of a longer page", async () => {
-    const fetchPage = httpCrawlFetch({ maxBytes: 100 });
+    const fetchPage = httpCrawlFetch({ maxBytes: 100, allowPrivateNetwork: true });
     const response = await fetchPage(`${base}/long`);
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(100);
@@ -34,7 +34,7 @@ describe("httpCrawlFetch maxBytes truncates, it does not refuse (W-059)", () => 
   });
 
   it("returns a page at or under maxBytes unchanged", async () => {
-    const fetchPage = httpCrawlFetch({ maxBytes: page.length });
+    const fetchPage = httpCrawlFetch({ maxBytes: page.length, allowPrivateNetwork: true });
     const response = await fetchPage(`${base}/exact`);
     expect(response.body).toBe(page);
   });

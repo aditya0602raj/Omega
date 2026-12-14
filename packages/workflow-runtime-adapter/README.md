@@ -2,7 +2,7 @@
 
 Provider-neutral helpers for putting a workflow runtime (yours, or one of Omega's) behind Omega's runtime-adapter bridge (`omega-runtime-adapter-bridge/v0`). You describe the runtime in a manifest, bind its credentials, compute its readiness, and run a conformance check that dispatches a run (and, when you ask, a resume) and turns the result into release evidence and a proof receipt.
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.
+Published on npm under Apache-2.0 as `@future-agi/omega-workflow-runtime-adapter` (`npm install @future-agi/omega-workflow-runtime-adapter`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 
