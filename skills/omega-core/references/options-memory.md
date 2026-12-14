@@ -112,6 +112,12 @@ Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-ca
 
 Fields: `client`, `cassandra`, `keyspace`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
+## CausalCreditOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/causal-credit.ts`; reached from `CausalMemoryCreditEngine(options) (@omega/memory API used on a docs page)`.
+
+Fields: `quarantineEpsilon`, `confidenceDelta`, `minPropensity`, `minTreatedObservations`, `minControlObservations`, `minNegativePointEstimate`, `rewardMin`, `rewardMax`, `now`.
+
 ## ChromaFetchClientOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-chroma.ts`; reached from `createChromaFetchClient(options) (@omega/memory API used on a docs page)`.
@@ -198,9 +204,15 @@ Fields: `eventEmbeddings`, `similarityThreshold`, `linkage`, `summaryContent`, `
 
 ## DreamCycleOptions
 
-Import from `@omega/memory`; declared in `packages/memory/src/dreaming/types.ts`; reached from `DreamSchedulerOptions.runOptions`.
+Import from `@omega/memory`; declared in `packages/memory/src/dreaming/types.ts`; reached from `new DreamingEngine().runDreamCycle(options) (@omega/memory API used on a docs page)`.
 
 Fields: `dryRun`, `maxCostUsd`, `maxTokens`, `costPer1kTokensUsd`, `now`, `idFactory`, `clusterer`, `minClusterSize`, `tagSimilarityThreshold`, `signals`, `conflictPolicy`, `highStakesImportance`, `autoResolveReliabilityMargin`, `ambiguousRecencyWindowMs`, `echoDemotionDelta`, `minSessionsForLesson`, `decayConfig`, `decayEviction`, `maxEvictions`, `maxPurges`, `scope`, `eventLog`, `eventLogCompactionDecayAgeMs`, `synthesizer`, `actorId`, `trigger`, `storeFilePath`, `stateDir`, `lockTtlMs`.
+
+## DreamingEngineOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/dreaming/engine.ts`; reached from `DreamingEngine(options) (@omega/memory API used on a docs page)`.
+
+Fields: `store`, `receiptStore`, `storeFilePath`, `stateDir`.
 
 ## DreamScheduleConfig
 
@@ -1329,6 +1341,12 @@ Fields: `text`, `entities`, `ontology`.
 Import from `@omega/memory`; declared in `packages/memory/src/remote-memory-backend.ts`; reached from `OmegaRemoteMemoryBackend(options) (@omega/memory API used on a docs page)`.
 
 Fields: `baseUrl`, `fetch`, `token`, `backendId`.
+
+## ResolveMultiHopFactsOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/memory-multihop-resolve.ts`; reached from `resolveMultiHopFacts(options) (@omega/memory API used on a docs page)`.
+
+Fields: `store`, `query`, `initialResults`, `extractor`, `maxHops`, `candidateLimit`, `timeoutMs`, `signal`, `fallbackMode`, `verifyBridge`.
 
 ## RetentionRunOptions
 

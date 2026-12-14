@@ -946,12 +946,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  if (command === "dev") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
+  if (command === "dev" || command === "studio") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
     if (requestsHelp(args.slice(1))) {
       process.stdout.write(`${studioDevHelp()}\n`);
       return;
     }
-    await studioDevCommand(args.slice(1));
+    if (args[0] === "studio") process.stderr.write("Note: `omega studio` is an alias for `omega dev`.\n"); await studioDevCommand(args.slice(1));
     return;
   }
 
@@ -9846,11 +9846,11 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega deploy target current [--json]
   omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
   omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-  omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
-  omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
+  omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
+  omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
   omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json-object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]
                      give at least one change; input and metadata replace their saved values, rather than merge.
   omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]
@@ -11131,7 +11131,7 @@ const SCHEMA_REPORT_LEAVES: ReadonlySet<string> = new Set(["migration-plan", "pl
 const SCHEMA_SUMMARY_LEAVES: ReadonlySet<string> = new Set(["artifacts", "list", "bindings", "sdk-bindings", "codegen", "sdk-codegen", "generated-sdk"]);
 
 /** Commands with no structured standard output, whatever their arguments (the census): --json does not make them JSON. */
-const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
+const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "studio", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
 
 /**
  * A failed command's message as the bin prints it (fw107b r25/r26, reviews R25-BIN-ERROR-BYPASSES-PROTECTED-SPELLINGS,

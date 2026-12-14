@@ -506,7 +506,7 @@ memory conflict policy: review_required (critical); 1 pending gates, 0 failed ga
 
 <details><summary>Source</summary>
 
-The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1637-1679`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2109-2134`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13950-13952`.
+The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1637-1679`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2109-2134`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13957-13959`.
 
 </details>
 
@@ -722,7 +722,7 @@ Omitted memories due to budget: 3
 
 <details><summary>Source</summary>
 
-The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13799-13813`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4660-4677`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1247-1272`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2492-2514`.
+The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13806-13820`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4667-4684`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1247-1272`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2492-2514`.
 
 </details>
 
@@ -792,7 +792,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6660-6897`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:10764-10768`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2017-2064`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6660-6897`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:10764-10768`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2018-2065`.
 
 </details>
 
@@ -822,7 +822,7 @@ A cycle inside its interval prints `skipped` and the time of the next run. A run
 
 <details><summary>Source</summary>
 
-The cycle flags are read in `packages/cli/src/memory-command.ts:1546-1607`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2849-2854`.
+The cycle flags are read in `packages/cli/src/memory-command.ts:1546-1607`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2850-2855`.
 
 </details>
 

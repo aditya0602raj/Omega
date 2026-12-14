@@ -20,11 +20,12 @@ function plan(frontier: string[], wasFrontier = frontier): StudioForkPlan {
 describe("tryPlanLines", () => {
   it("says the tried step runs again with new settings where the dry run said unchanged; the other lines are the preview's", () => {
     const lines = tryPlanLines(plan(["writer"]), "writer", nameOf);
-    expect(text(previewLines(plan(["writer"]), nameOf))[0]).toBe("Next: Writer (unchanged)");
+    expect(text(previewLines(plan(["writer"]), nameOf))[0]).toBe("Next step is still Writer");
     expect(text(lines)[0]).toBe("Runs again with new settings: Writer");
     expect(lines[0]!.pieces.find((piece) => piece.code === true)).toEqual({ text: "Writer", code: true, strong: true });
     expect(text(lines).slice(1)).toEqual(text(previewLines(plan(["writer"]), nameOf)).slice(1));
     expect(text(lines).join("\n")).not.toContain("unchanged");
+    expect(text(lines).join("\n")).not.toContain("is still");
     expect(text(lines)).toContain("Reused from this turn: Input, Numbers researcher, Policy researcher");
   });
 

@@ -20,6 +20,16 @@ ROOT="$(pwd)"
 
 say() { printf '\033[36m%s\033[0m\n' "$*"; }
 ok()  { printf '\033[32m✓ %s\033[0m\n' "$*"; }
+warn() { printf '\033[33m! %s\033[0m\n' "$*"; }
+# True when PATH entry $1 is an omega command installed by the npm package.
+is_npm_omega() {
+  target="$(readlink -f -- "$1" 2>/dev/null || true)"
+  case "${target}" in
+    */node_modules/@future-agi/omega/*) return 0 ;;
+  esac
+  return 1
+}
+NPM_SWITCH_HINT="To switch from the npm package to this source install: npm uninstall -g @future-agi/omega, then run ./install.sh again and open a new shell (or run: hash -r)."
 die() { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 usage() {
@@ -469,6 +479,9 @@ classify_artifact() {
   elif legacy_installation_matches; then
     ARTIFACT_STATE="legacy"
   else
+    if is_npm_omega "${COMMAND_LINK}"; then
+      die "Refusing to manage artifact: ${COMMAND_LINK} belongs to the npm package @future-agi/omega. ${NPM_SWITCH_HINT}"
+    fi
     _link_target=""
     if [ -L "${COMMAND_LINK}" ]; then
       _link_target="$(readlink "${COMMAND_LINK}" 2>/dev/null || true)"
@@ -689,6 +702,20 @@ _resolved_omega="$(command -v omega 2>/dev/null || true)"
 if [ -n "${_resolved_omega}" ] && [ "${_resolved_omega}" != "${TARGET_DIR}/omega" ]; then
   printf '\033[33m! Warning: another omega earlier on PATH (%s) shadows the newly installed %s/omega.\033[0m\n' "${_resolved_omega}" "${TARGET_DIR}"
   printf '  Put %s first on PATH (or run %s if the shadowing binary came from npm).\n' "${TARGET_DIR}" "'npm uninstall -g @future-agi/omega'"
+fi
+
+# Report which omega the next command runs: an earlier PATH entry (often an npm
+# install) silently shadows the one just installed.
+hash -r 2>/dev/null || true
+RESOLVED_OMEGA="$(command -v omega 2>/dev/null || true)"
+if [ -n "${RESOLVED_OMEGA}" ] && [ "${RESOLVED_OMEGA}" != "${COMMAND_LINK}" ]; then
+  warn "Another omega comes earlier on your PATH, so 'omega' will still run ${RESOLVED_OMEGA}, not this install."
+  if is_npm_omega "${RESOLVED_OMEGA}"; then
+    echo "    ${NPM_SWITCH_HINT}"
+  else
+    echo "    Remove it, or put ${TARGET_DIR} before $(dirname -- "${RESOLVED_OMEGA}") on PATH."
+  fi
+  echo "    Until then, run this install as: ${COMMAND_LINK}"
 fi
 
 echo

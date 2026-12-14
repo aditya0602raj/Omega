@@ -84,7 +84,11 @@ export const EVOLVE_USAGE = [
   "Usage:",
   "  omega evolve [--spec <agent.json>] [--store <memory.json>] [--state <evolution-state.json>]",
   "               [--holdout <holdout.json>] [--scope <scope>] [--org <id>] [--workspace <id>]",
-  "               [--agent <id>] [--user <id>] [--dry-run] [--apply] [--json]"
+  "               [--agent <id>] [--user <id>] [--dry-run] [--apply] [--json]",
+  "  omega evolve status [--state <evolution-state.json>] [--json]",
+  "",
+  "`omega evolve` runs one cycle and writes the state file (not with --dry-run).",
+  "`omega evolve status` only reads the state file: it runs no cycle and writes nothing."
 ].join("\n");
 
 function flagValue(args: readonly string[], ...flags: string[]): string | undefined {
@@ -521,6 +525,85 @@ async function loadHoldoutForEvolve(
   return { baseline: parsed.baseline, candidate: parsed.candidate };
 }
 
+/** Flags of `omega evolve` (and its tenant binding) that take a value in the next argument. */
+const EVOLVE_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--store", "--state", "--spec", "--holdout", "--scope", "--org", "--org-id", "--workspace", "--workspace-id",
+  "--agent", "--agent-id", "--user", "--user-id", "--project", "--session", "--session-id", "--owner-id"
+]);
+
+/**
+ * `omega evolve status`: report the persisted evolution state. Read-only — it runs no cycle, opens no memory store
+ * and writes no file, so checking status never changes the project.
+ */
+async function evolveStatusCommand(args: readonly string[], io: MemoryLivingCommandIo): Promise<number> {
+  const statePath = path.resolve(flagValue(args, "--state") ?? DEFAULT_EVOLVE_STATE_PATH);
+  const asJson = hasFlag(args, "--json");
+  let raw: string | undefined;
+  try {
+    raw = await readFile(statePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (raw === undefined) {
+    if (asJson) {
+      io.stdout.write(`${JSON.stringify({ protocol: "omega-evolve-status/v1", statePath, exists: false, cycles: 0 }, null, 2)}\n`);
+    } else {
+      io.stdout.write(
+        [
+          "Omega Evolution Status",
+          `  State:        ${statePath} (none yet)`,
+          "  Cycles:       0",
+          "  Run `omega evolve` to run a cycle (or `omega evolve --dry-run` to preview one without writing)."
+        ].join("\n") + "\n"
+      );
+    }
+    return 0;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Invalid evolution state file "${statePath}": not JSON.`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Invalid evolution state file "${statePath}": expected a JSON object.`);
+  }
+  const state = parsed as PersistedEvolutionState;
+  const cycles = Array.isArray(state.cycles) ? state.cycles : [];
+  const last = cycles.at(-1);
+  if (asJson) {
+    io.stdout.write(
+      `${JSON.stringify(
+        {
+          protocol: "omega-evolve-status/v1",
+          statePath,
+          exists: true,
+          updatedAt: state.updatedAt,
+          activeAgentId: state.activeSpec?.id,
+          cycles: cycles.length,
+          ...(last !== undefined ? { lastCycle: last } : {})
+        },
+        null,
+        2
+      )}\n`
+    );
+    return 0;
+  }
+  io.stdout.write(
+    [
+      "Omega Evolution Status",
+      `  State:        ${statePath} (read-only)`,
+      `  Agent:        ${state.activeSpec?.id ?? "(unknown)"}`,
+      `  Cycles:       ${cycles.length}`,
+      ...(last !== undefined
+        ? [`  Last cycle:   ${last.cycleId} at ${last.ranAt} (${last.decision}, ${last.changesCount} change(s)${last.applied ? ", applied" : ""})`]
+        : []),
+      `  Updated:      ${state.updatedAt ?? "(unknown)"}`
+    ].join("\n") + "\n"
+  );
+  return 0;
+}
+
 /** Execute `omega evolve` / `omega memory evolve`. */
 export async function evolveCommand(
   args: readonly string[],
@@ -529,6 +612,17 @@ export async function evolveCommand(
   if (hasFlag(args, "--help", "-h", "help")) {
     io.stdout.write(`${EVOLVE_USAGE}\n`);
     return 0;
+  }
+
+  // Positional words anywhere in the args (not a flag, not a flag's value): `status` selects the read-only report and any
+  // other word is refused, so neither `omega evolve --json status` nor a typo silently runs (and persists) a full cycle.
+  const positionals = args.filter((arg, i) => !arg.startsWith("-") && !(i > 0 && EVOLVE_VALUE_FLAGS.has(args[i - 1]!)));
+  if (positionals[0] === "status" && positionals.length === 1) {
+    return evolveStatusCommand(args.filter((arg) => arg !== "status"), io);
+  }
+  if (positionals.length > 0) {
+    const word = positionals.find((p) => p !== "status") ?? positionals[0]!;
+    throw new Error(`Unknown evolve command: ${word}. Try: omega evolve status, or omega evolve --help`);
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;

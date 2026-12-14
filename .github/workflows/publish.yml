@@ -284,8 +284,9 @@ jobs:
           AUTO_TAG: ${{ needs.guard.outputs.auto_tag }}
         run: |
           set -euo pipefail
-          # The README is the PyPI long description: a relative link there resolves nowhere.
-          node scripts/ci/publish/pypi-readme-links.mjs sdks/python/omega_client/README.md
+          # The README is the PyPI long description: a relative link there resolves nowhere, and
+          # --http fetches every absolute link so a broken one fails the release before upload.
+          node scripts/ci/publish/pypi-readme-links.mjs --http sdks/python/omega_client/README.md
           python -m pip install --no-cache-dir build==1.2.2.post1 twine==6.1.0
           PY_SRC="sdks/python/omega_client"
           if [ "$AUTO_TAG" = "true" ]; then
@@ -485,7 +486,7 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      - name: Package CLI tarball, VS Code bundle, Homebrew formula, and SHA256SUMS
+      - name: Package CLI tarball, VS Code extension (.vsix), Homebrew formula, and SHA256SUMS
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
@@ -499,7 +500,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @omega/core... --sort build
           pnpm --dir integrations/vscode run build
-          tar -czf "$OUT/omega-vscode-${VERSION}.tar.gz" -C integrations/vscode package.json dist
+          # An installable extension package (`code --install-extension omega-vscode-<version>.vsix`).
+          # The bundle in dist/ is self-contained, so no node_modules go in.
+          cp LICENSE integrations/vscode/LICENSE
+          (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix")
+          unzip -l "$OUT/omega-vscode-${VERSION}.vsix" | grep -Fq 'extension/dist/omega-acp.mjs'
           CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
           cat > "$OUT/omega.rb" <<FORMULA
           class Omega < Formula
@@ -509,11 +514,11 @@ jobs:
             sha256 "${CLI_SHA}"
             license "Apache-2.0"
 
-            depends_on "node@22"
+            depends_on "node"
 
             def install
               libexec.install Dir["*"]
-              node_bin = Formula["node@22"].opt_bin/"node"
+              node_bin = Formula["node"].opt_bin/"node"
               entry = [
                 libexec/"package/omega-launch.cjs",
                 libexec/"omega-launch.cjs",
@@ -535,7 +540,7 @@ jobs:
           end
           FORMULA
           grep -Fq 'exec "#{node_bin}" "#{entry}" "$@"' "$OUT/omega.rb"
-          (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".tar.gz omega.rb > SHA256SUMS.txt)
+          (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".vsix omega.rb > SHA256SUMS.txt)
 
       - name: Create or update GitHub Release
         env:
@@ -608,7 +613,8 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter @omega/core... --sort build
           pnpm --dir integrations/vscode run build
-          npx --yes @vscode/vsce@3.2.2 package --out "$RUNNER_TEMP/omega-vscode.vsix" --cwd integrations/vscode
+          cp LICENSE integrations/vscode/LICENSE
+          (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$RUNNER_TEMP/omega-vscode.vsix")
           npx --yes @vscode/vsce@3.2.2 publish --packagePath "$RUNNER_TEMP/omega-vscode.vsix" --pat "$VSCE_PAT"
 
   publish-private-staging:

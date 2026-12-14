@@ -830,7 +830,7 @@ This affects `EvalRunner`'s `trace.includes`, `trace.excludes`, `trace.max_turns
 
 <details><summary>Source</summary>
 
-The judges that read the trace and the reason (`packages/core/src/eval-judge-checks.ts:10-38`); `AgentOptimizer` runs `EvalRunner` (`packages/core/src/optimization.ts:193`); the workflow judges that read the trace (`packages/core/src/workflow-evals.ts:5686-5752`).
+The judges that read the trace and the reason (`packages/core/src/eval-judge-checks.ts:10-38`); `AgentOptimizer` runs `EvalRunner` (`packages/core/src/optimization.ts:193`); the workflow judges that read the trace (`packages/core/src/workflow-evals.ts:5707-5773`).
 
 </details>
 

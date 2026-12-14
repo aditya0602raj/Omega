@@ -10,7 +10,7 @@ import { LOCAL_SUMMARY_DOCS_URL } from "./deploy-command.js";
 import { DEPLOY_REFERENCE_PAGE } from "./deploy-walk-output.js";
 import { STUDIO_GUIDE_URL } from "./dev/dev-human-print.js";
 import { FIRST_RUN_SANDBOX_HOST_DOCS } from "./first-run-command.js";
-import { ERASE_A_USERS_DATA_DOCS } from "./memory-erase-command.js";
+import { MEMORY_ERASE_USER_DATA_DOCS } from "./memory-erase-command.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const PUBLIC_DOCS_ROOT = path.join(REPO_ROOT, "docs", "public-docs");
@@ -52,6 +52,7 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
       DEPLOY_REFERENCE_PAGE,
       STUDIO_GUIDE_URL,
       FIRST_RUN_SANDBOX_HOST_DOCS,
+      MEMORY_ERASE_USER_DATA_DOCS,
       ...([...readFileSync(path.join(REPO_ROOT, "packages/core/src/workflow-tool-journal-warning.ts"), "utf8").matchAll(/https:\/\/docs\.futureagi\.com\/[^\s"`]+/g)].map((m) => m[0]))
     ];
     for (const url of exportedUrls) {
@@ -113,7 +114,7 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
   });
 
   it("points the memory erase trailer at the published guide, not a repository path", () => {
-    expect(ERASE_A_USERS_DATA_DOCS).toBe("https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data");
+    expect(MEMORY_ERASE_USER_DATA_DOCS).toBe("https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data");
     expect(docsPageFile("how-to/memory/erase-a-users-data")).toBeDefined();
   });
 
@@ -130,6 +131,22 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
       }
     }
     expect(repoPaths).toEqual([]);
+  });
+
+  it("leaves zero bare repo-relative (docs: how-to/*.md) paths in CLI or core non-test sources", () => {
+    const bareDocPaths: string[] = [];
+    for (const pkg of ["cli", "core"]) {
+      for (const file of walkTsFiles(path.join(REPO_ROOT, "packages", pkg, "src"))) {
+        const content = readFileSync(file, "utf8");
+        const matches = content.match(/\(docs:\s*(?:docs\/public-docs\/|how-to\/)[^\s)"'`]*\.md\)/g);
+        if (matches !== null) {
+          for (const match of matches) {
+            bareDocPaths.push(`${path.relative(REPO_ROOT, file)}: ${match}`);
+          }
+        }
+      }
+    }
+    expect(bareDocPaths).toEqual([]);
   });
 });
 

@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12449-12475`.
+`packages/memory/src/stores/memory.ts:12456-12482`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3532-3541`.
+`packages/memory/src/stores/memory.ts:3539-3547`.
 
 </details>
 
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11625-11634
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11632-11641
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11624-11633`, `packages/memory/src/stores/memory.ts:11889-11909`, `packages/memory/src/stores/memory.ts:12611`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3429`, `packages/memory/src/stores/memory.ts:4158`.
+`packages/memory/src/stores/memory.ts:11631-11640`, `packages/memory/src/stores/memory.ts:11896-11916`, `packages/memory/src/stores/memory.ts:12618`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3430`, `packages/memory/src/stores/memory.ts:4165`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4994`, `packages/memory/src/stores/memory.ts:5036-5040`.
+`packages/memory/src/stores/memory.ts:5001`, `packages/memory/src/stores/memory.ts:5043-5047`.
 
 </details>
 
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11527`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11534`.
 
   </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3429`.
+`packages/memory/src/stores/memory.ts:3430`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12723`, `packages/memory/src/stores/memory.ts:11527`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:12730`, `packages/memory/src/stores/memory.ts:11534`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 

@@ -1125,7 +1125,7 @@ export async function main() {
 <!-- annotations -->
 1. The named presets.
 2. The stage ladder and what each stage requires.
-3. Four crash scenarios; two must end ready and two blocked.
+3. Four crash scenarios; three must end ready and one blocked.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-evolve/bench-tooling.ts -->
 ```text
@@ -1134,8 +1134,8 @@ campaign stages: 1, 10 (needs the 1-trial receipt), 100 (needs the 10-trial rece
   orchestrator_kill_after_claim         ready
   recovery_reconciler_restart           ready
   mailbox_missing_original              blocked  1 original delivery reference(s) were missing; recovery must block instead of silently succeeding.
-  unsafe_replan_after_partial_recovery  blocked  1 original delivery reference(s) have duplicate recovery children; possible double execution.
-passed: 4/4 worker-recovery chaos scenarios met expectation; 2 ready, 2 blocked.
+  unsafe_replan_after_partial_recovery  ready
+passed: 4/4 worker-recovery chaos scenarios met expectation; 3 ready, 1 blocked.
 ```
 
 The example's test plans a real 1-trial stage from a manifest and a parity proof, and shows the 10-trial stage refused without the 1-trial receipt. No test on this site runs Harbor.

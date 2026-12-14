@@ -391,20 +391,20 @@ export function createDockerVerifierSandbox(scratch: string, defaultImage: strin
     return pythonSandbox;
   }
   const nodeSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: "node:22-slim", network: "none", timeoutMs: 30_000 });
+  const targetFor = (command: { readonly command: string }): DockerSandbox => {
+    const cmd = command.command.trim();
+    return cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
+  };
   return {
     mode: "docker",
     readFile: (target) => pythonSandbox.readFile(target),
     writeFile: (target, content) => pythonSandbox.writeFile(target, content),
     listFiles: (dir) => pythonSandbox.listFiles(dir),
-    run(command) {
-      const cmd = command.command.trim();
-      const target = cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
-      return target.run(command);
-    },
     inspectCommand(command) {
-      const cmd = command.command.trim();
-      const target = cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
-      return target.inspectCommand(command);
+      return targetFor(command).inspectCommand(command);
+    },
+    run(command) {
+      return targetFor(command).run(command);
     }
   };
 }

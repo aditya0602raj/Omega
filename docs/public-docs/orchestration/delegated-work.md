@@ -567,11 +567,11 @@ lane-api: the restarted worker claimed the re-delivered copy
   last turns: 2 of 40 upload tests still fail; fixing the jitter in the backoff
   key event: drafted a backoff fix (carried_artifacts)
   delegations: acknowledged, acknowledged
-chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 2 ready, 2 blocked.
+chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 3 ready, 1 blocked.
   chaos-worker-kill-after-claim: ready (expected ready)
   chaos-recovery-reconciler-restart: ready (expected ready)
   chaos-mailbox-missing-original: blocked (expected blocked)
-  chaos-unsafe-replan-after-partial-recovery: blocked (expected blocked)
+  chaos-unsafe-replan-after-partial-recovery: ready (expected ready)
 ```
 
 `api` was silent for 9 minutes, so it was restarted and its work re-delivered; applying the plan again found that copy and sent nothing. `ui` did not reply, so it waits for a person.
@@ -580,7 +580,7 @@ chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 2 read
 
 <details><summary>Source</summary>
 
-The plan (`packages/core/src/worker-recovery-plan.ts:79-190`), the executor (`packages/core/src/worker-recovery-execution.ts:230-362`) and boot recovery (`packages/core/src/worker-recovery-boot.ts:48-77`).
+The plan (`packages/core/src/worker-recovery-plan.ts:79-212`), the executor (`packages/core/src/worker-recovery-execution.ts:230-371`) and boot recovery (`packages/core/src/worker-recovery-boot.ts:48-77`).
 
 </details>
 

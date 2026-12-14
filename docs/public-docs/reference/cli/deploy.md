@@ -812,8 +812,11 @@ Manages the [crons](../../deploy/crons.md) a deployment runs itself, through the
 - `omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--project <dir>] [--json]`
 - `omega deploy cron pause|resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--project <dir>] [--json]`
 - `omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--project <dir>] [--json]`
+- `omega deploy cron list --url <served url> --token-file <path> [--json]`
+- `omega deploy cron pause|resume <cron-id> --url <served url> --token-file <path> [--json]`
+- `omega deploy cron delete <cron-id> --url <served url> --token-file <path> --yes [--json]`
 
-The control plane's token finds the deployment and its URL; the deployment's own access token is read from where `omega deploy` saved it under `--project`. For a server you run (`omega serve`, or `omega dev`, which serves the same cron routes), `--url <served url> --token-file <its token file>` takes the place of `--control-plane`, `--token-file` and `--name`.
+The control plane's token finds the deployment and its URL; the deployment's own access token is read from where `omega deploy` saved it under `--project`. For a server you run (`omega serve`, or `omega dev`, which serves the same cron routes), `--url <served url> --token-file <its token file>` takes the place of `--control-plane`, `--token-file` and `--name`. Every verb takes that form, so a cron made in Studio on `omega dev` or `omega serve` is paused, resumed or deleted with the `--url` lines above; `omega crons` only reads.
 
 A schedule is five fields or `@hourly`, `@daily`, `@weekly` or `@monthly`, read in `--timezone` (default `UTC`). The shortest interval is one minute, and a deployment takes 50 crons. Its refusals are printed before any request, except, with `--control-plane`, no saved token, no URL or a URL that is not https: each of those needs one request to the control plane first. `delete` needs `--yes`.
 

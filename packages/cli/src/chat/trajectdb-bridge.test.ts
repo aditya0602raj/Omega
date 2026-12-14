@@ -1,5 +1,5 @@
 import * as http from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -324,6 +324,82 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
     expect(merged.config.trajectdb?.url).toBeUndefined();
     expect(merged.config.trajectdb?.recall).toBe(false);
     expect(merged.diagnostics.some((d) => d.code === "safety-floor" && d.path === "trajectdb.url")).toBe(true);
+  });
+});
+
+describe("TrajectDB --user upgrade from the shared v1.0.1 store (OME-2282)", () => {
+  function legacyRecord(id: string, workspace: string, userId?: string): string {
+    return JSON.stringify({
+      id,
+      workspace,
+      goal: `legacy goal ${id}`,
+      model: "m",
+      toolsUsed: [],
+      filesChanged: [],
+      verifyVerdict: "pass",
+      status: "completed",
+      lessons: [],
+      tokens: { input: 1, output: 1 },
+      costUsd: 0,
+      durationMs: 1,
+      timestamp: "2026-11-01T00:00:00.000Z",
+      ...(userId !== undefined ? { userId } : {})
+    });
+  }
+
+  function setup(lines: readonly string[]) {
+    const home = makeTempDir("omega-tdb-legacy-home-");
+    const ws = makeTempDir("omega-tdb-legacy-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const legacyPath = defaultTrajectDbStorePath(env);
+    mkdirSync(path.dirname(legacyPath), { recursive: true });
+    writeFileSync(legacyPath, `${lines.join("\n")}\n`);
+    return { env, ws, legacyPath };
+  }
+
+  async function run(bridge: ReturnType<typeof createTrajectDbBridge>, args: string): Promise<string> {
+    const registry = new ChatSlashRegistry();
+    const out = captureIo();
+    registry.register(createTrajectDbSlashCommand({ bridge, io: { stdout: out.stdout }, json: false }));
+    await registry.dispatch(`/trajectdb ${args}`, undefined);
+    return out.text();
+  }
+
+  it("tells a --user run where unowned older trajectories are, on status, recent and inspect", async () => {
+    const { env, ws, legacyPath } = setup([
+      legacyRecord("old-1", "/somewhere"),
+      legacyRecord("old-2", "/elsewhere")
+    ]);
+    const before = readFileSync(legacyPath, "utf8");
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, autoDetect: false, userId: "qa-one" });
+
+    const status = bridge.getStatus();
+    expect(status.totalTrajectories).toBe(0);
+    expect(status.legacyRecoveryNotice).toContain("2 older trajectories have no user");
+    expect(status.legacyRecoveryNotice).toContain(legacyPath);
+    expect(status.legacyRecoveryNotice).toContain("without --user");
+
+    expect(await run(bridge, "status")).toContain(`older history    : ${status.legacyRecoveryNotice}`);
+    expect(await run(bridge, "recent")).toContain(status.legacyRecoveryNotice);
+    const inspect = await run(bridge, "inspect old-1");
+    expect(inspect).toContain('Trajectory "old-1" not found.');
+    expect(inspect).toContain(status.legacyRecoveryNotice);
+
+    // Unowned history is never copied into, or shown from, the per-user store.
+    expect(bridge.inspect("old-1")).toBeUndefined();
+    expect(readFileSync(legacyPath, "utf8")).toBe(before);
+  });
+
+  it("gives no notice when the shared store has no unowned rows, or without --user", () => {
+    const owned = setup([legacyRecord("mine", "/w", "qa-one")]);
+    const userBridge = createTrajectDbBridge({ workspaceRoot: owned.ws, env: owned.env, autoDetect: false, userId: "qa-one" });
+    expect(userBridge.getStatus().legacyRecoveryNotice).toBeUndefined();
+    expect(userBridge.inspect("mine")?.id).toBe("mine");
+
+    const shared = setup([legacyRecord("old-1", "/w")]);
+    const plain = createTrajectDbBridge({ workspaceRoot: shared.ws, env: shared.env, autoDetect: false });
+    expect(plain.getStatus().legacyRecoveryNotice).toBeUndefined();
+    expect(plain.inspect("old-1")?.id).toBe("old-1");
   });
 });
 

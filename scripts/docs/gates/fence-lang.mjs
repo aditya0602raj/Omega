@@ -21,7 +21,7 @@
 
 import { fenceMarkers } from "./_page.mjs";
 
-export const PYTHON_PAGES = new Set(["deploy/connect-from-python", "deploy/python-agent", "how-to/deploy/add-dataset-rows-in-bulk", "how-to/deploy/deploy-from-python", "how-to/deploy/filter-runs-from-code", "how-to/deploy/protect-a-deployment-with-python-auth", "how-to/deploy/schedule-runs-from-python", "how-to/memory/use-omega-as-a-langgraph-store", "how-to/deploy/record-run-feedback", "how-to/deploy/read-a-trace-as-a-tree", "how-to/production/evaluate-from-code", "how-to/observability/trace-your-own-python-functions"]);
+export const PYTHON_PAGES = new Set(["deploy/connect-from-python", "deploy/python-agent", "how-to/deploy/add-dataset-rows-in-bulk", "how-to/deploy/deploy-from-python", "how-to/deploy/filter-runs-from-code", "how-to/deploy/protect-a-deployment-with-python-auth", "how-to/deploy/schedule-runs-from-python", "how-to/memory/use-omega-as-a-langgraph-store", "how-to/deploy/record-run-feedback", "how-to/deploy/read-a-trace-as-a-tree", "how-to/production/evaluate-from-code", "how-to/observability/trace-your-own-python-functions", "cookbook/79-python-omega-client"]);
 const PYTHON = new Set(["py", "python"]);
 const JAVASCRIPT = new Set(["js", "mjs", "cjs", "javascript", "jsx"]);
 const SHELL = new Set(["bash", "sh", "shell", "zsh", "console"]);

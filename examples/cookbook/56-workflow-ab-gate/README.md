@@ -105,7 +105,7 @@ Workflow suites have their own judge kinds. They check run status and failed ste
 
 <details><summary>Source</summary>
 
-An empty `tools` list enables the strict allowlist for these steps (`packages/core/src/workflow.ts:2654-2657`, `packages/core/src/agent-tool-allowlist.ts:16-22`); the registry lists all tools if given no names (`packages/core/src/tools.ts:567-583`); multi-agent steps with no `tools` default to `[]` unless `toolAccess: "all"` is set (`packages/core/src/workflow.ts:2644-2647`, `packages/core/src/agent-tool-allowlist.ts:24-33`), and `workflow eval` and `optimize` give the run the workflow's inline agents (`packages/core/src/workflow-evals.ts:407-420`); the CLI registers `remember` for every run, `workflow eval` included (`packages/cli/src/contract-registries.ts:30-33`, `packages/cli/src/contract-registries.ts:143-156`, `packages/cli/src/cli-main.ts:2035`); the workflow judge kinds (`packages/core/src/workflow-evals.ts:37-89`).
+An empty `tools` list enables the strict allowlist for these steps (`packages/core/src/workflow.ts:2654-2657`, `packages/core/src/agent-tool-allowlist.ts:16-22`); the registry lists all tools if given no names (`packages/core/src/tools.ts:567-583`); multi-agent steps with no `tools` default to `[]` unless `toolAccess: "all"` is set (`packages/core/src/workflow.ts:2644-2647`, `packages/core/src/agent-tool-allowlist.ts:24-33`), and `workflow eval` and `optimize` give the run the workflow's inline agents (`packages/core/src/workflow-evals.ts:408-421`); the CLI registers `remember` for every run, `workflow eval` included (`packages/cli/src/contract-registries.ts:30-33`, `packages/cli/src/contract-registries.ts:143-156`, `packages/cli/src/cli-main.ts:2035`); the workflow judge kinds (`packages/core/src/workflow-evals.ts:38-90`).
 
 </details>
 
@@ -227,7 +227,7 @@ The baseline, the selection and `accepted` (`packages/core/src/workflow-optimiza
 
 <details><summary>Source</summary>
 
-The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2148-2153`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5754-5771`, `packages/core/src/workflow-evals.ts:8185-8192`).
+The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2148-2153`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5775-5792`, `packages/core/src/workflow-evals.ts:8206-8213`).
 
 </details>
 

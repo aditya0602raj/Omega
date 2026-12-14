@@ -4056,7 +4056,8 @@ export class OmegaRuntime {
               reservationId: event.reservation.id,
               maxOutputTokens: event.reservation.maxOutputTokens,
               inputTokens: event.reservation.estimate.inputTokens,
-              reservedUsd: event.reservation.reservedSpend.usd
+              // An unpriced paid call has no USD figure; never report it as $0.
+              ...(event.reservation.unpriced === true ? { unpriced: true } : { reservedUsd: event.reservation.reservedSpend.usd })
             }));
           } else {
             await inputTrace.record(traceEvent(traceId, runId, "model.spend_budget.settled", {
@@ -4066,7 +4067,7 @@ export class OmegaRuntime {
               outcome: event.settlement.outcome,
               conservative: event.settlement.conservative,
               chargedUsage: event.settlement.chargedUsage,
-              costUsd: event.settlement.chargedSpend.usd
+              ...(event.settlement.unpriced === true ? { unpriced: true } : { costUsd: event.settlement.chargedSpend.usd })
             }));
           }
         });
