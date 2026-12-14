@@ -29,6 +29,8 @@ Tests never sign in to anything. A test must not open a browser, read the macOS 
 
 ## Where a change belongs
 
+To find where a feature lives, use the [repository map](ARCHITECTURE.md#repository-map): every package and top-level folder, what it depends on and where to start reading. Each package also has a reference page in [docs/public-docs/reference/packages/](docs/public-docs/reference/packages/).
+
 Read [ARCHITECTURE.md](ARCHITECTURE.md) and the [open-core boundary](docs/OPEN-CORE-BOUNDARY.md) before you move code between packages or add a dependency.
 
 This repository holds the public runtime, its providers, schemas, examples, harnesses and the local CLI. The hosted control plane, the managed servers and daemons, authentication, organization management, billing, deployment and the product apps belong to the separate, private repository that builds the hosted Future AGI product, and are not accepted here. If a change you want needs hosted behaviour, open an issue or a discussion and describe the public contract it would need.
