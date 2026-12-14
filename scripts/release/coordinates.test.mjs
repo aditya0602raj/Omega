@@ -116,6 +116,8 @@ test("only the public repository may use GitHub; other published URLs stay on ow
     ["releaseServer.baseUrl", "http://releases.futureagi.com", /is not https/],
     ["releaseServer.baseUrl", "https://u:p@releases.futureagi.com", /credentials, a query or a fragment/],
     ["links.docs", "https://github.com/future-agi/omega", /links\.docs: github\.com is not on a zone/],
+    ["links.homepage", "https://github.com/future-agi/omega", /links\.homepage: github\.com is not on a zone/],
+    ["links.homepage", "http://docs.futureagi.com/docs/omega/", /links\.homepage: .*is not https/],
     ["links.issues", "https://github.com/future-agi/omega/issues", /links\.issues: github\.com is not on a zone/],
     ["links.repository", "https://gitlab.com/x/y", /links\.repository: .* must be a public https:\/\/github\.com/]
   ]) {

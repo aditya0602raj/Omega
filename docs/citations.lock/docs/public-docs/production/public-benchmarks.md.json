@@ -93,7 +93,7 @@
       "packages/core/src/held-out-answer-verifier.ts:115-131": [{ "text": "/**", "sha": "da01a39fddad" }],
       "packages/core/src/held-out-eval.ts:76-110": [{ "text": "export async function runHeldOutEval<TTask extends HeldOutTask>(", "sha": "cff98349045e" }],
       "packages/core/src/sandbox.ts:34-41": [{ "text": "*   **This is NOT OS-level process isolation** — the spawned command runs as the same", "sha": "db706a745473" }],
-      "release/distribution.json:31": [{ "text": "\"@omega/bench\",", "sha": "3fdc62efd637" }],
+      "release/distribution.json:32": [{ "text": "\"@omega/bench\",", "sha": "3fdc62efd637" }],
       "scripts/release/coordinates.mjs:178-182": [{ "text": "/** The name a workspace package is published under. */", "sha": "38748d59f440" }]
     }
   }

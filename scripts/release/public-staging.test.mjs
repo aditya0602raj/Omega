@@ -161,7 +161,7 @@ async function checkPackages(out, manifest, registry) {
     } else {
       assert.ok(readme.includes(`npm config set ${npmScope(dist)}:registry <your Omega package channel>\n`), entry.workspace);
       if (realReadmePackages.includes(entry.workspace)) {
-        const footer = stagedReadme(dist, { published: entry.published, kind: "library", homepage: dist.links.docs });
+        const footer = stagedReadme(dist, { published: entry.published, kind: "library", homepage: dist.links.homepage });
         assert.equal(readme, `${rewriteMentions(dist, await originalReadme(entry.workspace)).trimEnd()}\n\n## Package channel\n\n${footer.replace(/^# .+\n\n/, "")}`);
       }
     }
@@ -195,7 +195,7 @@ for (const name of realReadmePackages) {
   test(`T4: public mode corrects the real ${name} README without dropping package limitations`, async () => {
     const workspaceDir = path.join(REPO_ROOT, "packages", shortName(name));
     const original = await originalReadme(name);
-    const installText = stagedReadme(dist, { published: `${dist.names.npm}-${shortName(name)}`, kind: "library", homepage: dist.links.docs, publicRegistry: true });
+    const installText = stagedReadme(dist, { published: `${dist.names.npm}-${shortName(name)}`, kind: "library", homepage: dist.links.homepage, publicRegistry: true });
     const text = await packageReadme(dist, { workspaceDir, installText, publicRegistry: true });
     checkPublicReadme(text, original, name);
     assert.equal(await originalReadme(name), original, "the source README must never be edited");
@@ -204,7 +204,7 @@ for (const name of realReadmePackages) {
   test(`T5: default and explicitly false modes preserve the entire real ${name} README bytes`, async () => {
     const workspaceDir = path.join(REPO_ROOT, "packages", shortName(name));
     const original = await originalReadme(name);
-    const installText = stagedReadme(dist, { published: `${dist.names.npm}-${shortName(name)}`, kind: "library", homepage: dist.links.docs });
+    const installText = stagedReadme(dist, { published: `${dist.names.npm}-${shortName(name)}`, kind: "library", homepage: dist.links.homepage });
     const expected = `${rewriteMentions(dist, original).trimEnd()}\n\n## Package channel\n\n${installText.replace(/^# .+\n\n/, "")}`;
     assert.equal(await packageReadme(dist, { workspaceDir, installText }), expected);
     assert.equal(await packageReadme(dist, { workspaceDir, installText, publicRegistry: false }), expected);
@@ -215,14 +215,14 @@ for (const name of realReadmePackages) {
 test("T3: public README install steps omit the channel placeholder; default README bytes stay unchanged", () => {
   for (const kind of ["cli", "library"]) {
     const published = kind === "cli" ? dist.names.npm : `${dist.names.npm}-core`;
-    const options = { published, kind, description: "Fixture.", homepage: dist.links.docs };
+    const options = { published, kind, description: "Fixture.", homepage: dist.links.homepage };
     const expected = [
       `# ${published}`, "", "Fixture.", "", "## Install", "", "```sh",
       `npm config set ${npmScope(dist)}:registry <your Omega package channel>`,
       `npm install ${kind === "cli" ? "-g " : ""}${published}`,
       ...(kind === "cli" ? ["omega --help", "omega dev    # Omega Studio for the project in this directory"] : []),
       "```", "", `Release package coordinates use the \`${npmScope(dist)}\` scope. ${HELD_NAME_WARNING}`, "",
-      `Requires Node.js ${NODE_ENGINES.replace(/^>=/, "")} or later; loading TypeScript with plain \`node\`, as \`omega dev\` does for a TypeScript project, needs ${NODE_TYPE_STRIPPING} or later. Documentation: ${dist.links.docs}`, ""
+      `Requires Node.js ${NODE_ENGINES.replace(/^>=/, "")} or later; loading TypeScript with plain \`node\`, as \`omega dev\` does for a TypeScript project, needs ${NODE_TYPE_STRIPPING} or later. Documentation: ${dist.links.homepage}`, ""
     ].join("\n");
     assert.equal(stagedReadme(dist, options), expected);
     assert.equal(stagedReadme(dist, { ...options, publicRegistry: true }), expected.replace(`npm config set ${npmScope(dist)}:registry <your Omega package channel>\n`, ""));

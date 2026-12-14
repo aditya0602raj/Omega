@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -295,6 +295,25 @@ test("README uses honest sealed Dec-2026 single-model benchmarks with per-row la
   ]) {
     assert.ok(readme.includes(required), `README.md must contain ${required}`);
   }
+});
+
+test("README presents Omega as a TypeScript framework with a Python client and framework adapters", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const lines = readme.split("\n");
+  const badge = lines.find((line) => line.includes("img.shields.io/badge/TypeScript"));
+  assert.ok(badge, "README.md must keep a language badge");
+  assert.doesNotMatch(badge.replace(/Python(?: |%20)client/g, ""), /Python/, "the badge may name Python only as a client");
+  const taglineIndex = lines.findIndex((line) => line.startsWith("**Omega is the next-generation open-source"));
+  assert.ok(taglineIndex !== -1, "README.md must keep its tagline");
+  assert.doesNotMatch(lines[taglineIndex], /Python/, "the tagline must not call Omega a Python framework");
+  assert.doesNotMatch(readme, /TypeScript (?:and|&) Python framework|SDKs-TypeScript%20%26%20Python/);
+  const below = lines.slice(taglineIndex + 1, taglineIndex + 4).join("\n");
+  for (const target of ["docs/public-docs/deploy/connect-from-python.md", "docs/public-docs/deploy/frameworks/index.md"]) {
+    assert.ok(below.includes(`](${target})`), `the lines under the tagline must link ${target}`);
+    assert.ok(existsSync(join(root, target)), `${target} must exist`);
+  }
+  assert.match(below, /pip install omega-client/);
+  assert.match(below, /defined in TypeScript/);
 });
 
 test("README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
