@@ -1,15 +1,20 @@
 #!/usr/bin/env node
-// The first job of publish.yml: refuse every run that is not the owner's release dispatch.
+// The first job of publish.yml: refuse every run that is not either the owner's release dispatch
+// on a v<version> tag or a push to the canonical public repository's release branch (main).
 //
 //   node scripts/ci/publish/guard.mjs --version <x.y.z> --registries npm
 //
 // Reads GitHub's own run variables (GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY) and
-// REPOSITORY_PRIVATE (github.event.repository.private, passed through env:). A run passes only when it
-// was dispatched by hand, on the tag v<version>, whose commit is the commit being built, in the
-// canonical public repository the policy names, and when the release notes of this checkout (the
-// release dry-run's, scripts/version-policy/release-plan.mjs) hold no relative link. Writes `npm=`
-// to GITHUB_OUTPUT. Exit 0 pass; 1 refused (each reason is printed); 2 usage, an unreadable
-// policy, or notes that cannot be planned.
+// REPOSITORY_PRIVATE (github.event.repository.private, passed through env:).
+// - On workflow_dispatch: passes only on tag v<version> whose commit is GITHUB_SHA.
+// - On push to refs/heads/<releaseBranch>: skips cleanly (should_release=false) if HEAD already has
+//   a v* tag or commit message contains [skip release]. Otherwise the version is the release
+//   dry-run's plan (scripts/version-policy/release-plan.mjs: the recorded last release, the pending
+//   changesets, Breaking entries): a plan with problems refuses, a plan with nothing to release
+//   (bump none) skips cleanly, and a planned version enables npm, ghcr, pypi-client and github-release.
+//   The tag v<version> is the version's reservation (publish.yml reserve-tag creates it before any
+//   publish job), so a version that is already tagged refuses until the release is recorded.
+// Writes outputs to GITHUB_OUTPUT. Exit 0 pass (or clean skip); 1 refused; 2 usage/unreadable policy.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,6 +26,30 @@ export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-
 const REGISTRIES = { npm: { npm: true } };
 
 /**
+ * What a push to the release branch releases, decided by the release dry-run's plan (E17) alone. Pure.
+ * Returns { refuse: [reasons] } when the plan has problems (a Breaking entry in a non-major release,
+ * an API change the bump does not cover, a malformed changeset, ...), { skip: reason } when it plans no
+ * release, or { version, notesLinks } for the planned version.
+ */
+export function pushRelease(plan) {
+  if ((plan?.problems ?? []).length > 0) return { refuse: plan.problems.map((problem) => `the release plan fails: ${problem}`) };
+  if (!plan?.version || plan.bump === "none") return { skip: `the release plan has nothing to release (bump ${plan?.bump ?? "none"})` };
+  return { version: plan.version, notesLinks: plan.notesRelativeLinks ?? [] };
+}
+
+/** Whether a push-to-main run should skip releasing cleanly without failing the workflow. */
+export function shouldSkipPushRelease({ headTags = [], commitMessage = "" } = {}) {
+  const versionTags = headTags.map((t) => String(t).trim()).filter((t) => /^v\d/.test(t));
+  if (versionTags.length > 0) {
+    return { skip: true, reason: `HEAD already has release tag ${versionTags[0]}` };
+  }
+  if (/\[skip release\]/i.test(commitMessage)) {
+    return { skip: true, reason: "commit message contains [skip release]" };
+  }
+  return { skip: false, reason: null };
+}
+
+/**
  * Every reason this run may not publish; empty means it may. Pure: `env` is the process environment,
  * `tagCommit(tag)` resolves a tag to its commit (null when absent), `notesLinks` the relative link
  * targets the release notes keep (the plan's `notesRelativeLinks`): a relative link in published notes
@@ -30,12 +59,25 @@ export function refusals({ version, registries, env, policy, tagCommit, notesLin
   const reasons = [];
   if (!SEMVER.test(version ?? "")) reasons.push(`version ${JSON.stringify(version)} is not x.y.z`);
   if (!Object.hasOwn(REGISTRIES, registries)) reasons.push(`registries must be one of ${Object.keys(REGISTRIES).join(", ")}`);
-  if (env.GITHUB_EVENT_NAME !== "workflow_dispatch") reasons.push(`the run was started by ${env.GITHUB_EVENT_NAME || "nothing"}, not dispatched by hand`);
+  const event = env.GITHUB_EVENT_NAME;
   const tag = `v${version}`;
-  if (env.GITHUB_REF !== `refs/tags/${tag}`) reasons.push(`the run is on ${env.GITHUB_REF || "no ref"}; dispatch it on the tag ${tag}`);
-  const commit = SEMVER.test(version ?? "") ? tagCommit(tag) : null;
-  if (!commit) reasons.push(`the tag ${tag} does not exist here`);
-  else if (commit !== env.GITHUB_SHA) reasons.push(`the tag ${tag} names ${commit}, not the commit being built (${env.GITHUB_SHA})`);
+  const releaseBranch = policy.publish.releaseBranch;
+  if (event === "workflow_dispatch") {
+    if (env.GITHUB_REF !== `refs/tags/${tag}`) reasons.push(`the run is on ${env.GITHUB_REF || "no ref"}; dispatch it on the tag ${tag}`);
+    const commit = SEMVER.test(version ?? "") ? tagCommit(tag) : null;
+    if (!commit) reasons.push(`the tag ${tag} does not exist here`);
+    else if (commit !== env.GITHUB_SHA) reasons.push(`the tag ${tag} names ${commit}, not the commit being built (${env.GITHUB_SHA})`);
+  } else if (event === "push") {
+    if (!releaseBranch) {
+      reasons.push("the policy names no release branch for push releases (.github/workflow-policy.json publish.releaseBranch)");
+    } else if (env.GITHUB_REF !== `refs/heads/${releaseBranch}`) {
+      reasons.push(`the run is on ${env.GITHUB_REF || "no ref"}; push releases run only on refs/heads/${releaseBranch}`);
+    }
+    const existing = SEMVER.test(version ?? "") && tagCommit ? tagCommit(tag) : null;
+    if (existing) reasons.push(`the tag ${tag} already exists on ${existing}: the planned version is taken; record that release in release/version-policy.json and ship its changesets before the next push release`);
+  } else {
+    reasons.push(`the run was started by ${event || "nothing"}, not workflow_dispatch or push to ${releaseBranch ?? "main"}`);
+  }
   if (!policy.publish.repository) reasons.push("the policy names no canonical public repository yet (.github/workflow-policy.json publish.repository)");
   else if (env.GITHUB_REPOSITORY !== policy.publish.repository) reasons.push(`this is ${env.GITHUB_REPOSITORY}, not ${policy.publish.repository}`);
   if (env.REPOSITORY_PRIVATE !== "false") reasons.push("the repository is not public: npm provenance names a public source");
@@ -63,26 +105,110 @@ function tagCommitIn(cwd) {
   };
 }
 
+function gitLines(cwd, args) {
+  try {
+    return execFileSync("git", args, { cwd, encoding: "utf8" }).split(/\r?\n/).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function writeOutputs(entries) {
+  if (!process.env.GITHUB_OUTPUT) return;
+  const body = Object.entries(entries).map(([k, v]) => `${k}=${v}\n`).join("");
+  appendFileSync(process.env.GITHUB_OUTPUT, body);
+}
+
+const SKIPPED = {
+  should_release: "false",
+  version: "",
+  npm: "false",
+  publish_npm: "false",
+  publish_pypi_client: "false",
+  publish_ghcr: "false",
+  publish_github_release: "false",
+  publish_vscode: "false",
+  auto_tag: "false",
+};
+
 function main() {
   let flags;
   let policy;
-  let notesLinks;
   try {
-    flags = parseFlags(process.argv.slice(2), ["version", "registries"]);
+    flags = parseFlags(process.argv.slice(2), [], ["version", "registries"]);
     policy = loadPublishPolicy();
-    notesLinks = notesLinksAt(process.cwd(), flags.version);
   } catch (error) {
     console.error(`publish guard: ${error.message}`);
     process.exit(2);
   }
-  const reasons = refusals({ version: flags.version, registries: flags.registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks });
+
+  const isPush = process.env.GITHUB_EVENT_NAME === "push";
+  let version = flags.version ?? "";
+  let registries = flags.registries ?? "";
+  let planned = null;
+
+  if (isPush) {
+    const headTags = gitLines(process.cwd(), ["tag", "--points-at", "HEAD", "--list", "v*"]);
+    const commitMessage = gitLines(process.cwd(), ["log", "-1", "--format=%B", "HEAD"]).join("\n");
+    const skipCheck = shouldSkipPushRelease({ headTags, commitMessage });
+    if (skipCheck.skip) {
+      writeOutputs(SKIPPED);
+      console.log(`publish guard: skipped push release (${skipCheck.reason})`);
+      return;
+    }
+    let plan;
+    try {
+      plan = planRelease({ root: process.cwd() });
+    } catch (error) {
+      console.error(`publish guard: the release cannot be planned: ${error.message}`);
+      process.exit(2);
+    }
+    const decision = pushRelease(plan);
+    if (decision.refuse) {
+      for (const reason of decision.refuse) console.error(`publish guard: refused: ${reason}`);
+      process.exit(1);
+    }
+    if (decision.skip) {
+      writeOutputs(SKIPPED);
+      console.log(`publish guard: skipped push release (${decision.skip})`);
+      return;
+    }
+    if (version && version !== decision.version) {
+      console.error(`publish guard: refused: --version ${version} is not the planned version ${decision.version}`);
+      process.exit(1);
+    }
+    version = decision.version;
+    planned = decision.notesLinks;
+    if (!registries) registries = "npm";
+  }
+
+  let notesLinks = planned;
+  try {
+    notesLinks ??= notesLinksAt(process.cwd(), version);
+  } catch (error) {
+    console.error(`publish guard: ${error.message}`);
+    process.exit(2);
+  }
+
+  const reasons = refusals({ version, registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks });
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);
   }
-  const chosen = REGISTRIES[flags.registries];
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `npm=${chosen.npm}\n`);
-  console.log(`publish guard: v${flags.version} on ${process.env.GITHUB_SHA} in ${process.env.GITHUB_REPOSITORY} may go to ${flags.registries}, once the owner approves each environment`);
+
+  const chosen = REGISTRIES[registries];
+  writeOutputs({
+    should_release: "true",
+    version,
+    npm: String(chosen.npm),
+    publish_npm: isPush ? "true" : String(process.env.INPUT_PUBLISH_NPM === "true"),
+    publish_pypi_client: isPush ? "true" : String(process.env.INPUT_PUBLISH_PYPI_CLIENT === "true"),
+    publish_ghcr: isPush ? "true" : String(process.env.INPUT_PUBLISH_GHCR === "true"),
+    publish_github_release: isPush ? "true" : String(process.env.INPUT_PUBLISH_GITHUB_RELEASE === "true"),
+    publish_vscode: isPush ? "false" : String(process.env.INPUT_PUBLISH_VSCODE === "true"),
+    auto_tag: isPush ? "true" : "false",
+  });
+  console.log(`publish guard: v${version} on ${process.env.GITHUB_SHA} in ${process.env.GITHUB_REPOSITORY} may go to ${registries}${isPush ? " (push to the release branch: the planned version, tag reserved by reserve-tag)" : " once each environment's protection passes verify-approval"}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

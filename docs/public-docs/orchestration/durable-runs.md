@@ -4,8 +4,8 @@
 A [durable run](../reference/glossary.md#durable-run) is an agent run recorded in a run store: submitted, then claimed and run later by a worker, and recorded with its status and result. The SDK controller keeps runs in memory unless you give it a store; the CLI's default run store is `.omega/runs.json`. Read this after [Agents](../components/agents.md); [Durability](../concepts/durability.md) compares it with the other ways to record progress.
 
 <!-- glance -->
-- **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@omega/core"`
-- **Package:** `@omega/core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
+- **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@future-agi/omega-core"`
+- **Package:** `@future-agi/omega-core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
 - **Evidence:** tested in CI; agent runs use fixture responses; opt-in live test on Gemini 3.5 Flash (Vertex AI), 6 Oct 2026
 - **Run it:** `pnpm docs:snippets --only orchestration/durable-runs`
 - **Errors:** a run's failure is recorded on it, not thrown; see [How it behaves under failure](#how-it-behaves-under-failure)
@@ -35,7 +35,7 @@ import {
   FileDurableRunStore,
   createOmega,
   createProviderFromModel
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
   const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
@@ -360,7 +360,7 @@ The CLI worker builds one model provider, and a queued run whose `model` it cann
 
 <details><summary>Source</summary>
 
-`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1396`, `packages/cli/src/cli-main.ts:1487-1513`. `omega worker`: `packages/cli/src/cli-main.ts:5746-5819`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7525-7603`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
+`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1397`, `packages/cli/src/cli-main.ts:1488-1514`. `omega worker`: `packages/cli/src/cli-main.ts:5747-5820`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7526-7604`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 
@@ -444,7 +444,7 @@ Each command takes `--run-store` (as `omega run --durable` does) and `--json`. `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/runs-command.ts:277-365`, dispatched at `packages/cli/src/cli-main.ts:1355-1358`. The test beside the example checks each output and exit code.
+`packages/cli/src/runs-command.ts:277-365`, dispatched at `packages/cli/src/cli-main.ts:1356-1359`. The test beside the example checks each output and exit code.
 
 The reason in the list row: `packages/cli/src/runs-command.ts:100-109`. The `get` lines: `packages/cli/src/runs-command.ts:366-374`, `packages/cli/src/runs-reason.ts:26-60`. The codes and the retry fields: `packages/core/src/runs-reason.ts:70-104`.
 
@@ -531,7 +531,7 @@ Run it after the wait. 15,000 ms is three missed 5,000 ms heartbeats, so live ru
 
 <details><summary>Source</summary>
 
-The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5808`, `packages/cli/src/cli-main.ts:8525` and `packages/cli/src/cli-main.ts:8542`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
+The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5809`, `packages/cli/src/cli-main.ts:8526` and `packages/cli/src/cli-main.ts:8543`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
 
 </details>
 

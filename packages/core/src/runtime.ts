@@ -3189,6 +3189,7 @@ export class OmegaRuntime {
     let primaryFailed = false;
     let primaryFailureStage: RuntimePrimaryFailureStage | undefined;
     let primaryFailureError: unknown;
+    let failedRunUsage: Record<string, number> | undefined;
     // Capped-draft guardrail outcomes, attached to a terminal error that ends the run before RunOutput exists.
     const draftOutcomesForFailure: GuardrailOutcome[] = [];
     let completedOutput: RunOutput | undefined;
@@ -4097,6 +4098,7 @@ export class OmegaRuntime {
         if (usage.cacheWriteInputTokens !== undefined) into.cacheWriteInputTokens = (into.cacheWriteInputTokens ?? 0) + usage.cacheWriteInputTokens;
         if (usage.cacheWrite1hInputTokens !== undefined) into.cacheWrite1hInputTokens = (into.cacheWrite1hInputTokens ?? 0) + usage.cacheWrite1hInputTokens;
         if (usage.costUsd !== undefined) into.costUsd = (into.costUsd ?? 0) + usage.costUsd;
+        if (into === usageAccum) failedRunUsage = { ...usageAccum } as Record<string, number>;
       };
       const recallMemory = createAgentMemoryRecall({
         agent: selectionAgent, provider: runProvider,
@@ -5466,7 +5468,7 @@ export class OmegaRuntime {
         // later capable rebind while ensuring evidence never claims bytes the transport did not see.
         // Each physical call of the turn records what it sends, a context-overflow refit included.
         // One monotonic origin across provider attempts/backoff, before the logical request starts.
-        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined };
+        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, userVisibleTextEmitted: false };
         // The provider defaults the last recorded request applied, read from what the provider builds for it; the response hook receives them.
         let turnAppliedDefaults: JsonObject | undefined;
         const hardBudgetHint = { hardBudget: this.spendBudget !== undefined && (this.spendBudget.mode ?? "block") === "block" };
@@ -5885,6 +5887,7 @@ export class OmegaRuntime {
                 async () => {
                   streamTiming.startedAt = performance.now();
                   streamTiming.firstChunkMs = undefined;
+                  streamTiming.userVisibleTextEmitted = false;
                   const gatewayReplay = createOneKeyGatewayReplayScope();
                   try {
                     return await gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
@@ -9883,6 +9886,11 @@ export class OmegaRuntime {
         try {
           await this.trace.record(traceEvent(traceId, runId, "run.failed", { error: publicRuntimeFailureDetail(primaryFailureStage ?? "execution"), ...publicRuntimeFailureCauseWith(publicRuntimeFailureClassification(primaryFailureError), primaryFailureError) }));
         } catch { /* Terminal telemetry is best-effort; preserve the primary failure, including undefined. */ }
+        if (primaryFailureError instanceof Error && failedRunUsage !== undefined && Object.keys(failedRunUsage).length > 0 && !Object.hasOwn(primaryFailureError, "usage")) {
+          try {
+            Object.defineProperty(primaryFailureError, "usage", { value: { ...failedRunUsage }, enumerable: true, configurable: true });
+          } catch { /* frozen error */ }
+        }
         throw primaryFailureError;
       } else if (cleanupFailureKind !== undefined) {
         const cleanupFailure = new Error(
@@ -9996,7 +10004,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined },
+    streamTiming: { startedAt: number; firstChunkMs: number | undefined; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10025,7 +10033,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined },
+    streamTiming: { startedAt: number; firstChunkMs: number | undefined; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10217,6 +10225,9 @@ export class OmegaRuntime {
               ...(kind === "model.stream.failed" && streamTiming.firstChunkMs !== undefined
                 ? { timeToFirstChunkMs: streamTiming.firstChunkMs } : {})
             }));
+            if (onModelStreamEvent !== undefined && kind === "model.stream.delta" && typeof ownField(event, "content") === "string" && (ownField(event, "content") as string).length > 0) {
+              streamTiming.userVisibleTextEmitted = true;
+            }
             await onModelStreamEvent?.(event, { ...context, turn, model: providerRequest.agent.model, streaming: event.metadata?.synthetic !== true });
           } catch (error) { observerFailed = true; throw error; }
         }

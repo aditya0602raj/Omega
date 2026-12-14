@@ -12,7 +12,7 @@ Keep agent memory in MongoDB with `MongoDbMemoryStore`: each record is one docum
 
 ## When not to use
 
-- **TLS-only servers such as Atlas**: the built-in client speaks plain TCP; pass your own `client`, or use [MySQL](mysql.md), which has TLS.
+- **Multi-region failover or connection pooling**: the built-in client supports TLS (`tls: true`, `mongodb+srv://`) with Atlas SRV primary discovery, but does not pool connections; pass a custom `client` or see [MySQL](mysql.md).
 - **Atlas Vector Search should rank**: this store ranks in your process; for server-side ANN use [Qdrant](qdrant.md).
 - **Several processes write one prefix**: use [pgvector](pgvector.md), where the database orders writes.
 
@@ -501,7 +501,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-mongodb.dock
 > - `search` reads every record on each call, so its cost grows with the collection, not with the query's scope.
 > - Retrieval is exact only; Atlas Vector Search is not used.
 > - One writer per prefix: positions are assigned by the writing process, so two writers can give two records the same position and change how ties are ordered.
-> - The built-in client has no TLS and takes a host and port, not a `mongodb+srv://` address, so it cannot reach MongoDB Atlas: pass a `client` built on the official driver. It also has no replica-set discovery or reconnection, and authenticates with SCRAM-SHA-256 only.
+> - The built-in client supports certificate-verifying TLS (`tls: true` / `mongodb+srv://` / `?tls=true`) with Atlas SRV writable-primary discovery and SCRAM-SHA-256 authentication. It does not reconnect automatically on a dropped socket; for multi-region failover or connection pooling, pass a `client` built on the official driver.
 > - The store keeps records and vectors only: no blocks, links, operation log or snapshots.
 > - `vectorSource` is accepted and ignored.
 

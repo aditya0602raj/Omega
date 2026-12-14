@@ -521,7 +521,7 @@ The options are `packages/memory/src/backends/memory-redis.ts:69-84`, and the co
 > - `search` reads every record under the prefix on each call, so its cost grows with the prefix, not with the query's scope.
 > - Retrieval is exact only; there is no ANN mode.
 > - One writer per prefix: positions are assigned by the writing process, so two writers can give two records the same position and change how ties are ordered.
-> - The built-in client has no TLS, no cluster support and no reconnection, so it cannot reach a managed Redis that accepts only TLS connections; pass your own `client` for those.
+> - Supports TLS (`rediss://` or `tls: true`), with no cluster routing or auto-reconnect; pass a custom `client` for Redis Cluster.
 > - The store keeps records and vectors only: no blocks, links, operation log or snapshots.
 > - `vectorSource` is accepted and ignored.
 

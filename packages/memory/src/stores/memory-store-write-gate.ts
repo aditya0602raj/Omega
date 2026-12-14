@@ -236,10 +236,56 @@ interface LearningItemWrite {
   readonly metadata?: JsonObject;
 }
 
+function screenLearningMetadataValue(
+  gate: MemoryWriteGate,
+  scope: { readonly protocol: typeof OMEGA_MEMORY_SCOPE_REF_PROTOCOL; readonly id: string; readonly scope: MemoryRecord["scope"] },
+  value: JsonValue,
+  guardUpdates: JsonObject[]
+): { readonly keep: boolean; readonly value: JsonValue } {
+  if (typeof value === "string") {
+    if (value.length === 0) return { keep: true, value };
+    const screened = gate.screen({ scope, content: { text: value } });
+    if (screened.blocked) return { keep: false, value };
+    if (screened.findings.length > 0) guardUpdates.push(screened.guardMetadata);
+    return { keep: true, value: screened.findings.length === 0 ? value : (screened.content.text ?? value) };
+  }
+  if (Array.isArray(value)) {
+    const out: JsonValue[] = [];
+    for (const entry of value) {
+      const screenedEntry = screenLearningMetadataValue(gate, scope, entry, guardUpdates);
+      if (screenedEntry.keep) out.push(screenedEntry.value);
+    }
+    return { keep: true, value: out };
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, JsonValue> = {};
+    for (const [rawKey, rawVal] of Object.entries(value)) {
+      if (rawKey === "memoryGuard") {
+        out[rawKey] = rawVal;
+        continue;
+      }
+      let nextKey = rawKey;
+      if (rawKey.length > 0) {
+        const screenedKey = gate.screen({ scope, content: { text: rawKey } });
+        if (screenedKey.blocked) continue;
+        if (screenedKey.findings.length > 0) {
+          guardUpdates.push(screenedKey.guardMetadata);
+          nextKey = screenedKey.content.text ?? rawKey;
+        }
+      }
+      const screenedVal = screenLearningMetadataValue(gate, scope, rawVal, guardUpdates);
+      if (screenedVal.keep) out[nextKey] = screenedVal.value;
+    }
+    return { keep: true, value: out };
+  }
+  return { keep: true, value };
+}
+
 /**
  * The screen a learning store's `capture` and `update` run on an item before storing it, the same gate and the same
- * refusal as a record store's `put`: a detected secret pattern throws {@link MemoryWriteBlockedError} and stores
- * nothing, personal data is stored masked, and the gate's findings merge into `metadata.memoryGuard`.
+ * refusal as a record store's `put`: a detected secret pattern in `content` throws {@link MemoryWriteBlockedError}
+ * and stores nothing; personal data is stored masked; refused tags and metadata keys/values (including `source`) are
+ * dropped; and the gate's findings merge into `metadata.memoryGuard`.
  *
  * @param option - The store's `writeGate` option: `false` stores the item as given.
  * @param item - The item about to be stored.
@@ -249,10 +295,42 @@ export function screenLearningItemWrite<T extends LearningItemWrite>(option: Mem
   if (gate === undefined) return item;
   const content = item.content;
   if (typeof content !== "string") throw new TypeError("A screened learning item must have string content.");
-  const screened = gate.screen({ scope: { protocol: OMEGA_MEMORY_SCOPE_REF_PROTOCOL, id: item.agentId, scope: item.scope }, content: { text: content } });
+  const scope = { protocol: OMEGA_MEMORY_SCOPE_REF_PROTOCOL, id: item.agentId, scope: item.scope } as const;
+  const screened = gate.screen({ scope, content: { text: content } });
   if (screened.blocked) throw new MemoryWriteBlockedError(screened.blockedBy);
-  if (screened.findings.length === 0) return { ...item, content };
-  return { ...item, content: screened.content.text ?? content, metadata: mergeMemoryGuardMetadata(item.metadata, screened.guardMetadata) };
+  const guardUpdates: JsonObject[] = [];
+  if (screened.findings.length > 0) guardUpdates.push(screened.guardMetadata);
+  const nextContent = screened.findings.length === 0 ? content : (screened.content.text ?? content);
+
+  const rawTags = (item as { readonly tags?: unknown }).tags;
+  let nextTags: readonly string[] | undefined;
+  if (Array.isArray(rawTags)) {
+    const screenedTags: string[] = [];
+    for (const tag of rawTags) {
+      if (typeof tag !== "string" || tag.length === 0) continue;
+      const screenedTag = gate.screen({ scope, content: { text: tag } });
+      if (screenedTag.blocked) continue;
+      if (screenedTag.findings.length > 0) guardUpdates.push(screenedTag.guardMetadata);
+      screenedTags.push(screenedTag.findings.length === 0 ? tag : (screenedTag.content.text ?? tag));
+    }
+    nextTags = screenedTags;
+  }
+
+  let nextMetadata = item.metadata;
+  if (item.metadata !== undefined) {
+    const screenedMeta = screenLearningMetadataValue(gate, scope, item.metadata, guardUpdates);
+    nextMetadata = screenedMeta.value as JsonObject;
+  }
+  for (const update of guardUpdates) {
+    nextMetadata = mergeMemoryGuardMetadata(nextMetadata, update);
+  }
+
+  return {
+    ...item,
+    content: nextContent,
+    ...(nextTags !== undefined ? { tags: nextTags } : {}),
+    ...(nextMetadata !== undefined ? { metadata: nextMetadata } : {})
+  };
 }
 
 /**

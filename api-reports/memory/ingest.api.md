@@ -778,12 +778,14 @@ type GuardVerdict = "clean" | "flagged";
 // @public
 export function htmlConnector(): MemorySourceConnector;
 
-// @public
+// @public (undocumented)
 export function httpCrawlFetch(init?: {
     readonly userAgent?: string;
     readonly timeoutMs?: number;
     readonly maxBytes?: number;
     readonly headers?: Readonly<Record<string, string>>;
+    readonly allowPrivateNetwork?: boolean;
+    readonly fetchImpl?: typeof fetch;
 }): MemoryCrawlFetch;
 
 // @public

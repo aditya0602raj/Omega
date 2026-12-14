@@ -284,3 +284,39 @@ describe("controls: an elastic answer from the decomposer's own units sets no fl
     expect(result.text).toMatch(/_Partial result: [^\n]*_$/); // the partial line ends the answer: no note after it
   });
 });
+
+describe("a fresh decomposition joins only its own plan's lanes", () => {
+  it("a round whose join reads as a scratchpad is planned again, and the new plan never joins the earlier plan's lanes", async () => {
+    let decomposed = 0;
+    const joinerInputs: string[] = [];
+    const provider: ModelProvider = {
+      id: "elastic-replan-fixture",
+      supports: ["text"],
+      async generate(request: ModelRequest) {
+        const id = request.agent.id;
+        const serialized = JSON.stringify(request.messages);
+        if (id === "elastic-decomposer") {
+          decomposed += 1;
+          return { content: decomposed === 1 ? JSON.stringify(["half one", "half two"]) : JSON.stringify(["only lane"]) };
+        }
+        if (id === "elastic-joiner") {
+          joinerInputs.push(serialized);
+          // The first plan's join reads as reasoning, not an answer, so that round fails and the turn plans again.
+          return { content: joinerInputs.length === 1 ? "Let me think about this. Actually, I should reconsider." : `merged: ${ANSWER}` };
+        }
+        const unit = ["half one", "half two", "only lane"].find((u) => serialized.includes(`Your assigned sub-task:\\n${u}`));
+        return { content: `${ANSWER} (lane ${unit ?? "unknown"})` };
+      },
+    } as unknown as ModelProvider;
+    const result = await runElasticSocietyChatTurn({ text: "how should we cache the API responses", provider });
+    expect(decomposed).toBe(2);
+    expect(result.deliverable).toBe(true);
+    // The second plan has one lane: its answer is that lane's alone, with no join over the first plan's halves.
+    expect(result.text).toContain("(lane only lane)");
+    expect(result.text).not.toContain("(lane half");
+    for (const input of joinerInputs.slice(1)) {
+      expect(input).not.toContain("(lane half one)");
+      expect(input).not.toContain("(lane half two)");
+    }
+  });
+});

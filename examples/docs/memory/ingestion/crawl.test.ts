@@ -23,11 +23,11 @@ test("the crawl honours robots.txt, scope and content type, and strips the site 
 test("maxDepth 0 fetches the seeds only; respectRobots false skips robots.txt", async () => {
   const site = await startSite();
   try {
-    const seedsOnly = await crawlSite({ seeds: [site.url], fetch: httpCrawlFetch(), delayMs: 0, maxDepth: 0 });
+    const seedsOnly = await crawlSite({ seeds: [site.url], fetch: httpCrawlFetch({ allowPrivateNetwork: true }), delayMs: 0, maxDepth: 0 });
     assert.deepEqual(seedsOnly.pages.map((page) => page.url), [site.url]);
     const noRobots = await crawlSite({
       seeds: [`${site.url}internal/roadmap.html`],
-      fetch: httpCrawlFetch(),
+      fetch: httpCrawlFetch({ allowPrivateNetwork: true }),
       delayMs: 0,
       respectRobots: false
     });
