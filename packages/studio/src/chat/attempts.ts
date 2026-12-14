@@ -10,6 +10,7 @@ import {
   type StudioAskCollectedBy, type StudioChatOutputTruncation, type StudioChatToolCall, type StudioRunView
 } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
+import { projectRunSteers } from "../threads/run-steer-inspection.js";
 import { readPlanningRunView, readRunView } from "../threads/run-views.js";
 import { StudioChatTree, type StudioChatAttempt } from "./transcript.js";
 import { conversationOf } from "./chat-app.js";
@@ -81,7 +82,10 @@ export async function readChatAttempts(state: StudioServerState, threadId: strin
     turn = editedTurnOf(view, turn);
     const logged = await eventsOf(state, runId);
     const askedRunIds = served === undefined ? undefined : await readKeptAskedRunIds(state, runId, logged);
-    const { reply, openFinishes } = foldReply(view, logged, secrets, askedRunIds);
+    const folded = foldReply(view, logged, secrets, askedRunIds);
+    const steers = secrets === undefined ? undefined : await projectRunSteers(state, view, logged);
+    const reply = steers === undefined ? folded.reply : { ...folded.reply, steers };
+    const { openFinishes } = folded;
     const session = await askSessionOf(state, row) ?? JSON.stringify([runId]);
     const history = askHistories.get(session) ?? new StudioAskCollections();
     askHistories.set(session, history);

@@ -21,6 +21,7 @@ import { threadScopeCovers } from "./thread-stamp.js";
 import { studioRunModelOf } from "./run-model.js";
 import { shownRunStarter } from "./run-starter.js";
 import { projectRunAsks } from "./run-ask-inspection.js";
+import { withProjectedRunSteers } from "./run-steer-inspection.js";
 import { runControlViewFields } from "../runs/run-control.js";
 import { reviewerNotesForRun, reviewerNotesForThread } from "../content-lane/reviewer-notes.js";
 
@@ -75,7 +76,7 @@ async function readRunViewAs(state: StudioServerState, runId: string, mode: RunV
   }
   const linked = await withLink(state, view!, mode);
   if (mode !== "inspection") return linked;
-  const projected = await projectRunAsks(state, linked, events, executionId);
+  const projected = await withProjectedRunSteers(state, await projectRunAsks(state, linked, events, executionId), events);
   if (state.calls?.contentLane !== "off") return projected;
   const notes = await reviewerNotesForThread(state, { runId: projected.id, threadId: projected.threadId });
   return notes?.redact(projected) ?? projected;

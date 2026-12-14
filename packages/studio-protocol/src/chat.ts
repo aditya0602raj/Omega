@@ -13,6 +13,7 @@ import { StudioProtocolError } from "./errors.js";
 import type { JsonObject, JsonValue } from "./json.js";
 import type { StudioAskOutcome, StudioAskWait } from "./calls.js";
 import type { StudioRunStatus } from "./run.js";
+import type { StudioRunSteer } from "./run-steer.js";
 import { parseStudioPresetRef, type StudioPresetRef, type StudioRunPreset } from "./presets.js";
 import { parseStudioRunProjectRef } from "./project.js";
 import { parseStudioReasoningEffort, parseStudioRunModel, type StudioReasoningEffort } from "./run-model.js";
@@ -158,6 +159,8 @@ export interface StudioChatAgentMessage {
   readonly preset?: StudioRunPreset;
   /** The model's output limit cut this reply (R605): the provider's own stop, as the run stored it; absent otherwise. */
   readonly outputTruncation?: StudioChatOutputTruncation;
+  /** Steers sent to this reply's run or its asked runs, in chronological order. Absent when none were sent. */
+  readonly steers?: readonly StudioRunSteer[];
 }
 
 /** A provider-native output-limit stop: never inferred from the text, its length or its usage. */

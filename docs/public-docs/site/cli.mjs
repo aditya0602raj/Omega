@@ -50,8 +50,8 @@ export function usage({ repoUrl, repoRef }) {
     "  --out         output directory, cleared first (default .omega/docs-site); refused if it holds\n" +
     "                anything but a previous build, or overlaps the repository root or docs sources\n" +
     "  --base-url    absolute prefix for page links, e.g. /omega (default: relative links)\n" +
-    `  --repo-ref    branch, tag or commit that repository links point at (default ${repoRef}; in mode B\n` +
-    `                with the default, links pin to the built commit and edit links use ${repoRef})\n` +
+    `  --repo-ref    branch, tag or commit that repository links point at (default: the built commit\n` +
+    `                in a git checkout, else ${repoRef}; edit links use ${repoRef})\n` +
     `  --repo-url    repository host URL (default ${repoUrl})\n` +
     "  --keep-going  write the site even when links are broken or a page does not render (still exits 1)\n" +
     "  --repo-public mode B: the repository is public, so write the links that point readers at it\n" +

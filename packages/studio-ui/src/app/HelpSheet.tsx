@@ -6,6 +6,7 @@ import { SheetClose } from "./chunk-frame.js";
 import { HOME_SHORTCUTS, STUDIO_GLOSSARY, STUDIO_GUIDE_URL } from "./help-content.js";
 import { ENTRY_SHORTCUTS } from "./useEntryKeys.js";
 import { useModalFocus } from "./useModalFocus.js";
+import { TelemetryToggle } from "../telemetry/TelemetryToggle.js";
 
 export function HelpSheet({ close }: { readonly close: () => void }): ReactElement {
   const root = useRef<HTMLDivElement>(null);
@@ -60,6 +61,7 @@ export function HelpSheet({ close }: { readonly close: () => void }): ReactEleme
               <div key={keys} className="shortcut"><dt><kbd>{keys}</kbd></dt><dd>{action}</dd></div>
             ))}
           </dl>
+          <TelemetryToggle />
         </div>
       </div>
     </div>

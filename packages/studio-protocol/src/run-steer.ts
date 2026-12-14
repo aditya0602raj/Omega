@@ -87,3 +87,93 @@ function shellQuote(text: string): string {
 export function studioSteerResendCommand(runId: string, message: string, server?: string): string {
   return `omega runs steer ${runId} ${shellQuote(message)}${server === undefined ? "" : ` --server ${server}`}`;
 }
+
+/** The protocol tag every `studio.run.steer` event carries. */
+export const STUDIO_RUN_STEERS_PROTOCOL = "studio-run-steers/1";
+/** The durable run event kind Studio writes for core `run.steer.delivered` and `run.steer.not_delivered` traces. */
+export const STUDIO_RUN_STEER_EVENT_KIND = "studio.run.steer";
+
+/** One durable steer record shown on a run inspection view and in Chat: never carries the message text. */
+export type StudioRunSteer =
+  | {
+      readonly runId: string;
+      readonly actor: string;
+      readonly agent: StudioRunSteerAgent;
+      readonly status: "delivered";
+      /** 1-based model step that read the steer. */
+      readonly step: number;
+      /** Tool whose result came just before the steer was folded in, when known. */
+      readonly afterTool?: string;
+      readonly at: string;
+    }
+  | {
+      readonly runId: string;
+      readonly actor: string;
+      readonly agent: StudioRunSteerAgent;
+      readonly status: "queued";
+      readonly at: string;
+    }
+  | {
+      readonly runId: string;
+      readonly actor: string;
+      readonly agent: StudioRunSteerAgent;
+      readonly status: "not_delivered";
+      readonly reason: "finished_first";
+      /** Command template to send the steer again; never carries the original message text. */
+      readonly resend: string;
+      readonly at: string;
+    };
+
+/** One core steer settlement record kept in a run event log (`studio.run.steer`); carries no message text. */
+export type StudioRunSteerTraceRecord =
+  | {
+      readonly protocol: typeof STUDIO_RUN_STEERS_PROTOCOL;
+      readonly runId: string;
+      readonly status: "delivered";
+      readonly step: number;
+      readonly afterTool: string | null;
+      readonly from: string | null;
+      readonly at: string;
+    }
+  | {
+      readonly protocol: typeof STUDIO_RUN_STEERS_PROTOCOL;
+      readonly runId: string;
+      readonly status: "not_delivered";
+      readonly reason: "finished_first";
+      readonly from: string | null;
+      readonly at: string;
+    };
+
+/** A durable resend command template that omits the user message text: `omega runs steer <runId> "<message>"`. */
+export function studioSteerResendTemplate(runId: string): string {
+  return `omega runs steer ${runId} "<message>"`;
+}
+
+function ownField(value: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
+/** Parse one `studio.run.steer` event metadata object strictly using own fields; undefined when malformed. */
+export function parseStudioRunSteerTraceRecord(value: unknown): StudioRunSteerTraceRecord | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (ownField(record, "protocol") !== STUDIO_RUN_STEERS_PROTOCOL) return undefined;
+  const runId = ownField(record, "runId");
+  const status = ownField(record, "status");
+  const from = ownField(record, "from");
+  const at = ownField(record, "at");
+  if (typeof runId !== "string" || runId === "" || typeof at !== "string" || at === "") return undefined;
+  if (from !== null && typeof from !== "string") return undefined;
+  if (status === "delivered") {
+    const step = ownField(record, "step");
+    const afterTool = ownField(record, "afterTool");
+    if (typeof step !== "number" || !Number.isInteger(step) || step < 1) return undefined;
+    if (afterTool !== null && (typeof afterTool !== "string" || afterTool === "")) return undefined;
+    return { protocol: STUDIO_RUN_STEERS_PROTOCOL, runId, status: "delivered", step, afterTool, from, at };
+  }
+  if (status === "not_delivered") {
+    if (ownField(record, "reason") !== "finished_first") return undefined;
+    return { protocol: STUDIO_RUN_STEERS_PROTOCOL, runId, status: "not_delivered", reason: "finished_first", from, at };
+  }
+  return undefined;
+}

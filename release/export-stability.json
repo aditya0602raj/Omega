@@ -441,6 +441,10 @@
         "./testing": {
           "tier": "evolving",
           "note": "Ready docs pages teach it."
+        },
+        "./oss-telemetry": {
+          "tier": "experimental",
+          "note": "Privacy-first anonymous OSS telemetry and scrubbed crash reporting primitives."
         }
       }
     },

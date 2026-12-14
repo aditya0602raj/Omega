@@ -17,6 +17,8 @@ import { DevEventsProvider } from "../drift/DevEvents.js";
 import { parseRoute, routeHash } from "../router/routes.js";
 import { requestThemeChoice } from "../theme/theme.js";
 import { ProjectProvider } from "../changes/ProjectProvider.js";
+import { StudioErrorBoundary } from "../telemetry/ErrorBoundary.js";
+import { installBrowserCrashHandlers, studioTelemetry } from "../telemetry/client.js";
 import { App } from "./App.js";
 
 const KEY_WAIT_MS = 3_000;
@@ -30,6 +32,8 @@ const { token, offered, linkRefused } = intakeToken(window.location, window.hist
 const connection = new StudioConnection(window.location.origin, token, (next) => storeToken(storage, next), () => forgetToken(storage),
   (refused) => forgetTokenIf(storage, refused));
 connection.linkRefused = linkRefused === true;
+studioTelemetry.setTransport({ requestJson: (path, init) => connection.requestJson(path, init) });
+installBrowserCrashHandlers(studioTelemetry);
 // A reload or a close cuts the page's requests short: that says nothing about the server, so the gate is not asked.
 window.addEventListener("pagehide", () => connection.setLeaving(true));
 window.addEventListener("pageshow", () => connection.setLeaving(false));
@@ -85,8 +89,10 @@ if (root !== null) {
       <ConnectionProvider connection={connection}>
         <DevEventsProvider>
           <ProjectProvider>
-            <App />
-            <LinkOffer />
+            <StudioErrorBoundary telemetry={studioTelemetry}>
+              <App />
+              <LinkOffer />
+            </StudioErrorBoundary>
           </ProjectProvider>
         </DevEventsProvider>
       </ConnectionProvider>
