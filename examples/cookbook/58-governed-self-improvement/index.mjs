@@ -12,7 +12,7 @@
  * rejected (exit 1). `applyAgentSpecModification` then produces the new spec, and
  * `rollbackAgentSpecModification` restores the old one exactly.
  *
- * Keyless: a scripted model plays the LLM. There is no live mode (see the README).
+ * Keyless: a scripted model plays the LLM. There is no live mode: OMEGA_LIVE_MODEL is ignored (see the README).
  *
  *     node examples/cookbook/58-governed-self-improvement/index.mjs
  */

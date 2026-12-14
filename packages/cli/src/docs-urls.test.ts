@@ -9,6 +9,7 @@ import { MODEL_KEY_REFUSED_DOCS, MODEL_NETWORK_ERROR_DOCS } from "./model-networ
 import { LOCAL_SUMMARY_DOCS_URL } from "./deploy-command.js";
 import { DEPLOY_REFERENCE_PAGE } from "./deploy-walk-output.js";
 import { STUDIO_GUIDE_URL } from "./dev/dev-human-print.js";
+import { FIRST_RUN_SANDBOX_HOST_DOCS } from "./first-run-command.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const PUBLIC_DOCS_ROOT = path.join(REPO_ROOT, "docs", "public-docs");
@@ -47,14 +48,25 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
       MODEL_KEY_REFUSED_DOCS,
       LOCAL_SUMMARY_DOCS_URL,
       DEPLOY_REFERENCE_PAGE,
-      STUDIO_GUIDE_URL
+      STUDIO_GUIDE_URL,
+      FIRST_RUN_SANDBOX_HOST_DOCS,
+      ...([...readFileSync(path.join(REPO_ROOT, "packages/core/src/workflow-tool-journal-warning.ts"), "utf8").matchAll(/https:\/\/docs\.futureagi\.com\/[^\s"`]+/g)].map((m) => m[0]))
     ];
     for (const url of exportedUrls) {
       expect(url.startsWith(`${OMEGA_DOCS_BASE_URL}/`), url).toBe(true);
       expect(url, url).not.toMatch(/\.html(?:#|$)/i);
-      const pagePath = url.slice(`${OMEGA_DOCS_BASE_URL}/`.length).split("#")[0]!;
+      const [pagePath, anchor] = url.slice(`${OMEGA_DOCS_BASE_URL}/`.length).split("#");
       if (url !== STUDIO_GUIDE_URL) {
-        expect(existsSync(path.join(PUBLIC_DOCS_ROOT, `${pagePath}.md`)), `docs page missing for ${url}`).toBe(true);
+        const mdPath = path.join(PUBLIC_DOCS_ROOT, `${pagePath!}.md`);
+        expect(existsSync(mdPath), `docs page missing for ${url}`).toBe(true);
+        if (anchor) {
+          const md = readFileSync(mdPath, "utf8");
+          const slugs = new Set([
+            ...[...md.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-")),
+            ...[...md.matchAll(/<a\s+id="([^"]+)"/gi)].map((m) => m[1]!.toLowerCase())
+          ]);
+          expect(slugs.has(anchor), `anchor #${anchor} missing in ${pagePath}.md for ${url}`).toBe(true);
+        }
       }
     }
     expect(STUDIO_GUIDE_URL).toBe("https://docs.futureagi.com/docs/omega/components/studio");

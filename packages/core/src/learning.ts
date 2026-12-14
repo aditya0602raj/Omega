@@ -8,6 +8,7 @@ import type { EvalRegistry } from "./eval-registry.js";
 import type { CommunicationTraceReview, CommunicationTraceReviewAction, CommunicationTraceReviewActionKind } from "./communication-trace-summary.js";
 import { createId, nowIso } from "./id.js";
 import { learningItemStoredContent, screenLearningItemWrite, type MemoryStoreWriteGateOption } from "@omega/memory";
+import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import type { RegressionPackRecord, RegressionPackRecordCreateInput, RegressionPackStore } from "./regression-packs.js";
 import type {
   AgentReleaseSharedMemoryLeaseRemediationAction,
@@ -91,7 +92,9 @@ export class InMemoryLearningStore implements LearningStore {
   }
 
   async list(agentId?: string): Promise<LearningItem[]> {
-    return Array.from(this.items.values()).filter((item) => !agentId || item.agentId === agentId);
+    return Array.from(this.items.values())
+      .filter((item) => !agentId || item.agentId === agentId)
+      .map(stripErrorDerivedTrendGroupKey);
   }
 
   async delete(id: string): Promise<boolean> {
@@ -130,7 +133,9 @@ export class FileLearningStore implements LearningStore {
 
   async list(agentId?: string): Promise<LearningItem[]> {
     const { items } = await this.read();
-    return Array.from(items.values()).filter((item) => !agentId || item.agentId === agentId);
+    return Array.from(items.values())
+      .filter((item) => !agentId || item.agentId === agentId)
+      .map(stripErrorDerivedTrendGroupKey);
   }
 
   storedContent(item: { readonly agentId: string; readonly scope: LearningItem["scope"]; readonly content: string }): string | undefined {

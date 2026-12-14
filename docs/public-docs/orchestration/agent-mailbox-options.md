@@ -261,7 +261,7 @@ handled: 12, by both: 0
 acknowledged: 12 of 12
 ```
 
-The lock is a directory next to the file, named after it with `.lock` added. A process waits up to 5 seconds for it, then throws `Timed out acquiring agent mailbox store lock: <path>.` A lock whose owner process is gone is cleared at once, and a lock older than 30 seconds is cleared even if its owner is alive. The owner check looks the process id up on the local machine, so share a mailbox file between processes on one machine, not between machines over a network file system. A holder that runs longer than 30 seconds can lose the lock, and processes that arrive together at a stale lock can run at the same time; see [the file-backed store lock](../help/known-issues.md#a-file-backed-stores-lock-waits-5-seconds-and-can-be-lost-after-30).
+The lock is a directory next to the file, named after it with `.lock` added. A process waits up to 15 seconds by default (configurable via `OMEGA_FILE_STORE_LOCK_TIMEOUT_MS`), then throws `Timed out acquiring agent mailbox store lock: <path>.` If an acknowledgement fails, the claimed delivery is re-delivered once its 5-minute lease expires. A lock whose owner process is gone is cleared at once, and a lock older than 30 seconds is cleared even if its owner is alive. The owner check looks the process id up on the local machine, so share a mailbox file between processes on one machine, not between machines over a network file system. A holder that runs longer than 30 seconds can lose the lock, and processes that arrive together at a stale lock can run at the same time; see [the file-backed store lock](../help/known-issues.md#a-file-backed-stores-lock-waits-5-seconds-and-can-be-lost-after-30).
 
 <details><summary>Source</summary>
 

@@ -44,7 +44,7 @@ export function openSocietyDurableQueueFile(input: {
 }): { readonly queueFilePath: string } | { readonly error: string } {
   try {
     const root = input.root ?? process.cwd();
-    pruneSocietyDurableQueueFiles(root);
+    pruneSocietyDurableQueueFilesThrottled(root);
     const directory = societyDurableQueueDirectory(root, input.societyId);
     mkdirSync(directory, { recursive: true });
     const latest = input.resume
@@ -123,4 +123,21 @@ export function pruneSocietyDurableQueueFiles(root: string, now: number = Date.n
       // Another run may be writing or removing the same directory; the next run tries again.
     }
   }
+}
+
+const SOCIETY_PRUNE_MIN_INTERVAL_MS = 10 * 60 * 1000;
+const societyPrunedRootsAt = new Map<string, number>();
+
+/**
+ * Prunes a root's old run files before the run opens its own, at most once per root every ten minutes in one process, so
+ * a burst of society starts does not rescan every other society's directory on each start. The first run still
+ * removes the stale files before it starts, as the seven-day bound promises.
+ */
+function pruneSocietyDurableQueueFilesThrottled(root: string): void {
+  const key = path.resolve(root);
+  const now = Date.now();
+  const last = societyPrunedRootsAt.get(key);
+  if (last !== undefined && now - last < SOCIETY_PRUNE_MIN_INTERVAL_MS) return;
+  societyPrunedRootsAt.set(key, now);
+  pruneSocietyDurableQueueFiles(root, now);
 }

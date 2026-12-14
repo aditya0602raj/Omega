@@ -520,7 +520,7 @@ The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the k
 > **Limits.**
 > - `search` reads the whole prefix partition on each call, without paging. A result the server pages fails the search instead of returning part of it.
 > - Retrieval is exact only; there is no ANN mode.
-> - The built-in client runs at consistency `ONE`, with no TLS and no reconnection; pass your own `client` for more.
+> - The built-in client runs at consistency `ONE` with built-in certificate-verifying TLS (`cassandras://`, `cqls://`, `tls: true`, and mTLS `ca`/`cert`/`key`). It does not reconnect automatically on a dropped socket; pass your own `client` for custom consistency levels or pooling.
 > - A keyspace the store creates has a replication factor of 1.
 > - One writer per prefix: positions are assigned by the writing process, so two writers can give two records the same position and change how ties are ordered.
 > - `vectorSource` is accepted and ignored.

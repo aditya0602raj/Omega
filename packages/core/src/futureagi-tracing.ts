@@ -128,7 +128,7 @@ export interface FutureAgiTraceSinkOptions extends FutureAgiSpanOptions {
   /**
    * Most events buffered across unsent traces; past it the oldest trace is dropped whole and counted.
    *
-   * @default 2048
+   * @default 100000
    */
   readonly maxQueue?: number;
   /**

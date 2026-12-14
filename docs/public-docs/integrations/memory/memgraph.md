@@ -464,7 +464,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-memgraph.doc
 > [!WARNING]
 > **Limits.**
 > - The Bolt client speaks Bolt 4.x only; a server that negotiates Bolt 5 is refused.
-> - The Bolt client has no TLS and does not reconnect: after the connection drops, open a new store. For a server that accepts only TLS connections, pass your own `client`.
+> - The Bolt client supports certificate-verifying TLS (`bolt+s://`, `bolt+ssc://`, or `tls: true` / custom `ca` / `servername`). It does not reconnect automatically after a connection drop: open a new store or pass a pooled `client`.
 > - `search` reads every record under the prefix on each call before it filters, so its cost grows with the whole prefix, not with the query's scope.
 > - Retrieval is exact only; Memgraph's own vector index is not used.
 > - Insertion order is assigned by the process that holds the store. Two processes writing one prefix can give two records the same position.
@@ -475,7 +475,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-memgraph.doc
 
 <details><summary>Source</summary>
 
-Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:261-263`, and reads the record from their `rec` property. The client's stated limits, no TLS and no reconnection, are `packages/memory/src/backends/memory-memgraph-client.ts:41-44`.
+Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:261-263`, and reads the record from their `rec` property. The client's TLS support and single-connection lifecycle are in `packages/memory/src/backends/memory-memgraph-client.ts`.
 
 </details>
 
