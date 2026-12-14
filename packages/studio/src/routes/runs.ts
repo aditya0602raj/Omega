@@ -24,6 +24,7 @@ import { aggregateRunStats, mapStudioRunTotals, readStudioRunAnalytics, studioRu
 import { sqliteRunCore } from "../runs/sqlite-run-store.js";
 import { sqliteTransaction } from "../store/sqlite.js";
 import { projectRunAsks } from "../threads/run-ask-inspection.js";
+import { withProjectedRunSteers } from "../threads/run-steer-inspection.js";
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { runStreamRequest } from "../stream/run-stream.js";
 import { assertKeepDecided, prefersEarly, startStudioV1RunFromRequest, statelessPlacement, threadFromState, waitingRequest } from "../threads/run-start.js";
@@ -396,7 +397,7 @@ async function getRun(context: StudioRouteContext): Promise<void> {
   const asked = await readAskedRun(context.state, runId);
   const view = await withStudioRunRecord(context.state, asked === undefined
     ? await withAgentRunHint(context.state, runId, () => readRunInspectionView(context.state, runId))
-    : await projectRunAsks(context.state, asked.view, asked.events.map(({ event }) => event)));
+    : await withProjectedRunSteers(context.state, await projectRunAsks(context.state, asked.view, asked.events.map(({ event }) => event)), asked.events.map(({ event }) => event)));
   const request = includes.length === 0 ? undefined : await readRunRequest(context.state, view.id);
   context.reply.json(200, request === undefined ? view : { ...view, request });
 }

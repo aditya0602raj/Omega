@@ -87,4 +87,8 @@ export interface VsCodeApi {
     registerCommand(command: string, callback: (...args: unknown[]) => unknown): VsCodeDisposable;
     executeCommand(command: string, ...rest: unknown[]): PromiseLike<unknown>;
   };
+  readonly env?: {
+    readonly isTelemetryEnabled?: boolean;
+    readonly onDidChangeTelemetryEnabled?: (listener: (enabled: boolean) => void) => VsCodeDisposable;
+  };
 }

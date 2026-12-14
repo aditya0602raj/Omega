@@ -123,6 +123,23 @@ describe("omega init --template langgraph-python", () => {
     expect(sha(await readFile(path.join(target, ".env")))).toBe(before);
   }));
 
+  it("gives a first step that works without uv, in the starter README and in both receipts", async () => tmp(async (dir) => {
+    const fallback = "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt";
+    const target = path.join(dir, "starter");
+    const json = await run([target, "--template", "langgraph-python", "--json"]);
+    expect(json.code).toBe(0);
+    const receipt = JSON.parse(json.out) as { commands: string[]; withoutUv: string };
+    expect(receipt.commands).toContain("uv venv --python 3.12 && uv pip install -r requirements.txt");
+    expect(receipt.withoutUv).toBe(fallback);
+    const readme = await readFile(path.join(target, "README.md"), "utf8");
+    expect(readme).toContain(fallback);
+    expect(readme).toContain("python3-venv python3-pip");
+    const text = await run([path.join(dir, "again"), "--template", "langgraph-python"]);
+    expect(text.code).toBe(0);
+    expect(text.out).toContain(`Without uv: ${fallback}`);
+    expect(text.out).toContain("python3-venv python3-pip");
+  }));
+
   it("leaves plain omega init as it was: no template flag, no starter files", async () => tmp(async (dir) => {
     const target = path.join(dir, "plain");
     const result = await run([target, "--json", "--model", "echo"]);

@@ -58,8 +58,8 @@ export const STUDIO_CHAT_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
       object({ role: { const: "user" }, turn: text, text: str }),
       object({
         role: { const: "agent" }, turn: text, runId: text, status: runStatus, text: str, error: nullableText, toolCalls: list(ref("StudioChatToolCall")),
-        preset: ref("StudioRunPreset"), outputTruncation: ref("StudioChatOutputTruncation")
-      }, ["preset", "outputTruncation"])
+        preset: ref("StudioRunPreset"), outputTruncation: ref("StudioChatOutputTruncation"), steers: { ...list(ref("StudioRunSteer")), minItems: 1 }
+      }, ["preset", "outputTruncation", "steers"])
     ]
   },
   StudioChatNavigation: object({ choices: list(object({ id: text, leaf: text })), index: { type: "integer", minimum: 0 } }),

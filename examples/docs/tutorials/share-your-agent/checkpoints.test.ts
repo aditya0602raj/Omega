@@ -1,13 +1,14 @@
 // "Share your agent, team or skill": one test per step. Each checks the step's Checkpoint lines and
 // the effect the step adds: what the team did, what the model was shown, what the CLI printed.
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { readCapabilityPackFromDirectory } from "@omega/core";
 import { MODELS } from "../../_shared/models.ts";
-import { omega } from "../../how-to/tools/ht1/omega-cli.ts";
+import { OMEGA_CLI, cleanEnv, omega } from "../../how-to/tools/ht1/omega-cli.ts";
 import { lastUserText } from "@omega/core/testing";
 import { STRINGS, check, summary, translate, translator, type TeamOptions } from "./01-team.ts";
 import { FIRST_FR_DRAFT, REPLIES, replyTo, scriptedModel } from "./02-no-key.ts";
@@ -228,6 +229,41 @@ test("checkpoint 5: the plugin's fingerprint is the same in the author's folder 
     "  integrity: sha256:<fingerprint> over 2 file(s)",
     "same fingerprint in both folders: true"
   ]);
+});
+
+const REPO = resolve(import.meta.dirname, "../../../..");
+const MARKER = "<!-- verified-by: examples/docs/tutorials/share-your-agent/checkpoints.test.ts -->\n```bash\n";
+
+/** The commands step 5 prints, read from the page: the block under this test's marker in section 5. */
+function step5Commands(): string {
+  const page = readFileSync(join(REPO, "docs/public-docs/tutorials/share-your-agent.md"), "utf8");
+  const section = page.indexOf("\n## 5. ");
+  assert.ok(section >= 0, "the page has a section 5");
+  const start = page.indexOf(MARKER, section);
+  assert.ok(start >= 0 && start < page.indexOf("\n## 6. ", section), "section 5 shows its commands under this test's marker");
+  const body = start + MARKER.length;
+  return page.slice(body, page.indexOf("\n```", body));
+}
+
+test("step 5: the commands run as printed from the repository root and inspect prints the integrity line", () => {
+  const commands = step5Commands();
+  assert.match(commands, /^omega plugins inspect acme\.notes$/m);
+  // A scratch repository root that holds the checkout's examples/, so the commands find what a fresh
+  // clone has and write nothing into the real checkout.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "omega-docs-share-step5-")));
+  try {
+    symlinkSync(join(REPO, "examples"), join(dir, "examples"), "dir");
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const env = cleanEnv({ HOME: home, OMEGA_HOME: join(home, ".omega"), OMEGA_CLI });
+    const script = `set -e\nomega() { "${process.execPath}" "$OMEGA_CLI" "$@"; }\n${commands}\n`;
+    const run = spawnSync("sh", ["-c", script], { cwd: dir, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /^Installed acme\.notes@1\.0\.0 /m);
+    assert.match(run.stdout, /^ {2}integrity: sha256:[0-9a-f]{16} over 2 file\(s\)$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("checkpoint 6: the recorder draws the run as it happens, with the caption for a scripted run", async (t) => {

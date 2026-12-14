@@ -328,6 +328,10 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
+    },
+    "./oss-telemetry": {
+      "types": "./dist/oss-telemetry.d.ts",
+      "import": "./dist/oss-telemetry.js"
     }
   },
   "files": [

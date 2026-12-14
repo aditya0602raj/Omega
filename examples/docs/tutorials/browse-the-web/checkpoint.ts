@@ -4,7 +4,7 @@
 // what the step prints, then what the sites received. Port numbers are masked. From the repo root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts <this file> 1
 import type { RunOutput } from "@omega/core";
-import { withReplay, type RecordedRequest, type ReplayExchange } from "@omega/core/testing";
+import { installReplayFetch, type RecordedRequest, type ReplayExchange, type ReplayFixture } from "@omega/core/testing";
 import { main as step1 } from "./01-allow-one-site.ts";
 import { main as step2 } from "./02-browse-and-extract.ts";
 import { main as step3 } from "./03-refuse-a-redirect.ts";
@@ -64,6 +64,64 @@ export const STEPS: Readonly<Record<string, Step>> = {
 
 const maskPorts = (text: string) => text.replace(/(127\.0\.0\.1|localhost):\d+/g, "$1:<port>");
 
+/** A step's browser did not start; the message says why and what to install. */
+export class BrowserStartError extends Error {
+  override readonly name = "BrowserStartError";
+}
+
+/** The command "Before you start" gives for Playwright's Chromium. */
+export const INSTALL_CHROMIUM = "pnpm --filter ./packages/browser-tools-provider exec playwright install chromium";
+
+/**
+ * Why the browser did not start, from the tool results the model was shown, or undefined when it did.
+ * A failed browser call sends the replay off its recording, and the replay's mismatch says nothing
+ * about the browser, so this is reported first.
+ */
+export function browserStartFailure(requests: readonly RecordedRequest[]): string | undefined {
+  for (const { output } of requests.flatMap((request) => request.view.toolResults)) {
+    const at = output.indexOf("browserType.launch");
+    if (at < 0) continue;
+    // The tool result may be JSON, so its line breaks may arrive escaped.
+    const reason = output.slice(at).split(/\\n|\n/)[0]!.replace(/["}\s]+$/, "");
+    if (/executable doesn't exist/i.test(reason)) {
+      return (
+        `Chromium is not installed, so the checkpoint cannot open the practice sites (${reason}).\n` +
+        `Install it once per machine from the repository root:\n  ${INSTALL_CHROMIUM}\n` +
+        "On Linux, add --with-deps after install to also install the system libraries Chromium needs."
+      );
+    }
+    return (
+      `Chromium did not start, so the checkpoint cannot open the practice sites (${reason}).\n` +
+      `On Linux, install the system libraries it needs from the repository root:\n  ${INSTALL_CHROMIUM.replace("install", "install --with-deps")}`
+    );
+  }
+  return undefined;
+}
+
+/**
+ * `withReplay` for a run in a real Chromium: when the browser did not start, it throws a
+ * BrowserStartError that says why and what to install, instead of the replay's mismatch.
+ */
+export async function withBrowserReplay<T>(
+  fixture: ReplayFixture,
+  run: () => Promise<T>
+): Promise<{ readonly result: T; readonly requests: readonly RecordedRequest[] }> {
+  const replay = installReplayFetch(fixture);
+  let result: T;
+  try {
+    result = await run();
+    replay.restore();
+    replay.assertDone();
+  } catch (error) {
+    replay.restore();
+    const browser = browserStartFailure(replay.requests);
+    if (browser !== undefined) throw new BrowserStartError(browser, { cause: error });
+    if (replay.failures.length > 0) replay.assertDone(); // the replay's mismatch explains more than the provider's error about it
+    throw error;
+  }
+  return { result, requests: replay.requests };
+}
+
 export async function main(step = process.argv[2] ?? "1"): Promise<{
   result: unknown;
   requests: readonly RecordedRequest[];
@@ -75,7 +133,7 @@ export async function main(step = process.argv[2] ?? "1"): Promise<{
   const log = console.log;
   console.log = (...args: unknown[]) => log(...args.map((arg) => maskPorts(String(arg))));
   try {
-    const { result, requests } = await withReplay({ exchanges: entry.replies(sites) }, () => entry.run(sites));
+    const { result, requests } = await withBrowserReplay({ exchanges: entry.replies(sites) }, () => entry.run(sites));
     for (const line of entry.report(sites)) console.log(line);
     return { result, requests, sites };
   } finally {
@@ -113,6 +171,12 @@ export async function modelView(): Promise<string[]> {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  if (process.argv[2] === "view") await modelView();
-  else await main();
+  try {
+    if (process.argv[2] === "view") await modelView();
+    else await main();
+  } catch (error) {
+    if (!(error instanceof BrowserStartError)) throw error;
+    console.error(error.message); // what to do, without the replay's stack under it
+    process.exitCode = 1;
+  }
 }
