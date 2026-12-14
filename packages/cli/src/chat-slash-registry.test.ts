@@ -304,3 +304,38 @@ describe("discoverExtensionCommands (extension point)", () => {
     expect(result.notes.some((n) => n.level === "warn" && /conflicts/.test(n.message))).toBe(true);
   });
 });
+
+describe("project slash commands documentation (OME-2202)", () => {
+  // The public docs' worked example must stay a manifest the loader accepts, with the documented name and
+  // argument behaviour, so the page never teaches a file the chat would skip.
+  it("loads the JSON example that docs/public-docs/chat/slash-commands.md includes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const page = readFileSync(
+      fileURLToPath(new URL("../../../docs/public-docs/chat/slash-commands.md", import.meta.url)),
+      "utf8"
+    );
+    const section = page.slice(page.indexOf("## Add your own commands"));
+    expect(section.startsWith("## Add your own commands")).toBe(true);
+    expect(section).toContain(".omega/slash-commands/review-diff.json");
+    // The page includes the example file verbatim (check-public-docs enforces the include).
+    expect(section).toContain("<!-- include: examples/docs/chat/slash-commands/review-diff.json -->");
+    const example = readFileSync(
+      fileURLToPath(new URL("../../../examples/docs/chat/slash-commands/review-diff.json", import.meta.url)),
+      "utf8"
+    );
+    const result = loadExtensionManifest(JSON.parse(example), "review-diff.json", new Set(["/help"]));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.name).toBe(`/${EXTENSION_NAMESPACE}:review-diff`);
+    expect(section).toContain("`/user:review-diff error handling`");
+    expect(result.summary).toBe("Review the uncommitted changes");
+    expect(result.effect).toMatchObject({ kind: "prompt", usage: "/user:review-diff [focus]" });
+
+    const discovered = discoverExtensionCommands("/ws", new Set(["/help"]), {
+      readDir: () => ["review-diff.json"],
+      readFile: () => example
+    });
+    expect(discovered.accepted.map((c) => c.name)).toEqual(["/user:review-diff"]);
+  });
+});
