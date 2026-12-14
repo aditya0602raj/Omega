@@ -1,7 +1,7 @@
 /**
- * Real Live `future-agi/trajectdb` v1.6.0 Rust Database E2E Integration Test.
+ * Real Live `future-agi/trajectdb` v1.12.0 Rust Database E2E Integration Test.
  *
- * When `TRAJECTDB_BIN` points to a compiled `trajectdb` v1.6.0 Rust binary (or `TRAJECTDB_URL`
+ * When `TRAJECTDB_BIN` points to a compiled `trajectdb` v1.12.0 Rust binary (or `TRAJECTDB_URL`
  * points to a running instance), spawns/connects to the REAL Rust engine and proves:
  *   1. Live HTTP span ingest (`POST /api/v1/spans`) via `TrajectDB` + `TrajectClient`
  *   2. Real `TRAJECTORY` SQL query (`POST /api/v1/query`) & `SEARCH_TEXT` / `searchHybrid` (BM25 + HNSW)
@@ -54,7 +54,7 @@ function getFreePort(): Promise<number> {
 const binPath = process.env["TRAJECTDB_BIN"];
 const hasLiveRustBinary = Boolean(binPath && fs.existsSync(binPath));
 
-describe("TrajectDB v1.6.0 Live Rust Server E2E + Offline Fallback", () => {
+describe("TrajectDB v1.12.0 Live Rust Server E2E + Offline Fallback", () => {
   it("runs cleanly in zero-config offline fallback mode when no remote TrajectDB URL is set", async () => {
     const db = createTrajectDB();
     expect(db.remoteClient).toBeUndefined();
@@ -70,7 +70,7 @@ describe("TrajectDB v1.6.0 Live Rust Server E2E + Offline Fallback", () => {
   });
 
   it.skipIf(!hasLiveRustBinary)(
-    "proves live HTTP ingest -> SQL/SEARCH_TEXT -> Cognitive Memory -> BAR-Mem v4 quarantine -> Step-t fork -> RLVR writeback against REAL Rust trajectdb v1.6.0",
+    "proves live HTTP ingest -> SQL/SEARCH_TEXT -> Cognitive Memory -> BAR-Mem v4 quarantine -> Step-t fork -> RLVR writeback against REAL Rust trajectdb v1.12.0",
     async () => {
       const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "omega-trajectdb-live-"));
       const port = await getFreePort();
@@ -230,7 +230,7 @@ describe("TrajectDB v1.6.0 Live Rust Server E2E + Offline Fallback", () => {
   );
 
   it.skipIf(!hasLiveRustBinary)(
-    "W14 Red-Team Live Re-Attack against REAL Rust trajectdb v1.6.0: read-only query guard, scoped recall, 0-leak PII remote spans, and GDPR Art. 17 remote erasure + honest unreachable verification",
+    "W14 Red-Team Live Re-Attack against REAL Rust trajectdb v1.12.0: read-only query guard, scoped recall, 0-leak PII remote spans, and GDPR Art. 17 remote erasure + honest unreachable verification",
     async () => {
       const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "omega-trajectdb-rt-"));
       const memDir = fs.mkdtempSync(path.join(os.tmpdir(), "omega-filemem-rt-"));

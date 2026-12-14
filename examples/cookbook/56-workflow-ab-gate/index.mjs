@@ -7,7 +7,7 @@
  * each candidate's run with production's, and fails on a critical regression. Then `workflow optimize`
  * scores every candidate in one plan and keeps production unless a candidate scores higher.
  *
- * Keyless: every workflow runs on the CLI's built-in echo model. There is no live mode (see the README).
+ * Keyless: every workflow runs on the CLI's echo model. No live mode: OMEGA_LIVE_MODEL is ignored (see the README).
  *
  *     node examples/cookbook/56-workflow-ab-gate/index.mjs
  */

@@ -5,8 +5,8 @@
  * policy, and set to expire after 14 days. The next session is told the live lessons only, and a
  * purge removes expired ones from disk (dry run first).
  *
- * Keyless by default: a scripted model plays the auditor. With OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) it runs on Gemini through Vertex AI, capped at three model calls.
+ * Keyless by default: a scripted model plays the auditor. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at three model calls.
  *
  *     node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs
  */

@@ -2,7 +2,7 @@
 
 Wrap any model client as an Omega `ModelProvider`, and prove it works with a conformance kit. You write `generate` (and optionally `stream`) against your service; the adapter adds the descriptor fields (provider kind, model, credential reference, package, adapter family) that conformance evidence and the `omega model` tooling read, and passes through the declarations a spend budget checks (`honorsMaxOutputTokens`, `hardBudget`, `billing`).
 
-It is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.
+Published on npm under Apache-2.0 as `@future-agi/omega-model-provider-adapter` (`npm install @future-agi/omega-model-provider-adapter`). In a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 

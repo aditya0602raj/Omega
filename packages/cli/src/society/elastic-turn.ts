@@ -446,11 +446,23 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   // the fork but BEFORE the join still assembles whatever its completed members produced, instead of
   // reporting "nothing usable" over finished lanes.
   let roundOutputs: MemberResult[] = [];
+  const completedByUnitId = new Map<string, MemberResult>();
+  let lastRoundFailedUnits: Array<{ readonly id: string; readonly error: string }> = [];
+  // Units of the current plan to run again: set only when some of the plan's units completed and others failed.
+  let pendingFailedUnits: ParallelUnit[] = [];
   const deadlineMs = bound.deadlineAt;
   const result = await runElasticSociety({
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
       roundOutputs = []; // a new round supersedes the previous round's lane outputs
+      if (round > 1 && pendingFailedUnits.length > 0) {
+        return pendingFailedUnits;
+      }
+      // A fresh decomposition starts a new plan: lane outputs and failures of an earlier plan's units (whose ids a new
+      // plan can reuse) must not be merged into this plan's join.
+      completedByUnitId.clear();
+      pendingFailedUnits = [];
+      lastRoundFailedUnits = [];
       const units = input.signal?.aborted === true
         ? [{ id: "whole", subtask: input.text }]
         : await bound.run((signal) => decompose(provider, input.text, input.history, priorKnowledge, maxMembers, signal));
@@ -501,6 +513,26 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       }
     },
     collaborate: async (results) => {
+      for (const r of results) {
+        if (r.error === undefined && r.output.trim().length > 0 && !looksLikeReasoningScratchpad(r.output)) {
+          completedByUnitId.set(r.unit.id, r);
+        }
+      }
+      const errorByUnitId = new Map<string, string>();
+      for (const r of results) {
+        if (r.error !== undefined || r.output.trim().length === 0) {
+          errorByUnitId.set(r.unit.id, r.error ?? "empty member output");
+        }
+      }
+      const expectedUnits = lastUnits.length > 0 ? lastUnits : results.map((r) => r.unit);
+      const missing = expectedUnits.filter((u) => !completedByUnitId.has(u.id));
+      // Only a partly finished plan re-runs its failed units; a round with no finished unit (or one that failed its
+      // check with every unit done) is planned again from scratch.
+      pendingFailedUnits = missing.length > 0 && missing.length < expectedUnits.length ? missing : [];
+      lastRoundFailedUnits = missing.map((u) => ({ id: u.id, error: errorByUnitId.get(u.id) ?? "member failed" }));
+      if (completedByUnitId.size > 0) {
+        results = [...completedByUnitId.values()];
+      }
       // Members admitted together (`maxConcurrent` > 1) can pass the session budget while they run, so it is
       // checked again before a join that would call the model; past it no join call is made, and verify stops the
       // turn with the finished members' work.
@@ -515,6 +547,10 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       if (spendStop !== undefined) {
         bound.stop("spend_budget", spendStop);
         return { passed: false, reason: `elastic society stopped at the ${spendStop}` };
+      }
+      if (lastRoundFailedUnits.length > 0) {
+        const ids = lastRoundFailedUnits.map((u) => u.id).join(", ");
+        return { passed: false, reason: `${lastRoundFailedUnits.length} member unit${lastRoundFailedUnits.length === 1 ? "" : "s"} failed (${ids})` };
       }
       const assembled = joined.trim();
       if (assembled.length === 0) return { passed: false, reason: "no member produced an answer" };
@@ -533,7 +569,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   // DEFECT 2 — assemble the completed lanes the loop never joined. A bound can hit between fork and
   // join (deadline after the fork, circuit breaker); before this, those member outputs were thrown away
   // and the turn claimed "nothing usable came back" over FINISHED lanes.
-  const stoppedEarly = !result.accepted || bound.reason() !== undefined;
+  const stoppedEarly = !result.accepted || bound.reason() !== undefined || lastRoundFailedUnits.length > 0;
   const usableLaneOutputs = stoppedEarly ? retainedMemberOutputs(evidence) : roundOutputs.filter(
     (r) => r.error === undefined && r.output.trim().length > 0 && !looksLikeReasoningScratchpad(r.output),
   );
@@ -565,11 +601,16 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let deliverable = true;
   if (stoppedEarly) {
     deliverable = false;
-    const why = bound.reason() === "deadline" ? "elastic society stopped at its wall-clock deadline"
+    const baseWhy = bound.reason() === "deadline" ? "elastic society stopped at its wall-clock deadline"
       : bound.reason() === "aborted" ? "elastic society aborted by the caller"
       : bound.reason() === "tool_budget_exhausted" ? "elastic society stopped because no delegated tool-call allowance remains"
       : bound.reason() === "spend_budget" ? `elastic society stopped at the ${spendStop ?? "session budget"}`
       : result.lastVerdict?.reason ?? "the run hit its bound before a result was accepted";
+    const missingIds = lastRoundFailedUnits.map((u) => u.id);
+    // A bound (deadline, abort, budget) names its own stop; the missing units are named when no bound stopped the turn.
+    const why = missingIds.length > 0 && bound.reason() === undefined && !missingIds.every((id) => baseWhy.includes(id))
+      ? `${baseWhy} (missing units: ${missingIds.join(", ")})`
+      : baseWhy;
     if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
     if (joined.trim().length > 0) {
       joined = `${joined}\n\n_Partial result: ${why} after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}._`;

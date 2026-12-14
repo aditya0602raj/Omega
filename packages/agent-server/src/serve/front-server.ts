@@ -5,7 +5,7 @@
 // preflight is answered (204); an `open` request (the OpenAPI document and /docs; with `--studio` the page and
 // its assets) needs no token; every other request needs the bearer token (401) and the auth action table's yes
 // for its operation (auth/actions.ts; allow-all until the auth hooks land); while the server drains, a request
-// that would start a run is refused (503) and everything else still passes. The Studio mount forwards what it
+// that would start a run is refused (429 when overloaded, 503 when draining) and everything else still passes. The Studio mount forwards what it
 // answers to the Studio server with that server's own token in place of the one presented. The presented token
 // is checked against a digest, so this server works from `sha256:<hex>` alone.
 
@@ -137,9 +137,9 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly stopping?: () => boolean;
   /** How long such a run start is held at most (ms, default 10 000, the server's stop window); past it the refusal says Retry-After: 5. */
   readonly closingHoldMs?: number;
-  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS or 32). */
+  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS, else twice the CPU count bounded to 4..32). */
   readonly maxConcurrentRuns?: number | false | undefined;
-  /** Whole seconds sent in `Retry-After` on overload 503 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
+  /** Whole seconds sent in `Retry-After` on overload 429 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
   readonly overloadRetryAfterSeconds?: number | undefined;
   /** Optional live count of active/queued runs held by Studio/worker so async runs are also bounded. */
   readonly activeRuns?: (() => number) | undefined;
@@ -287,6 +287,24 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
     { ...threadStreamServerOptions(() => options, (): Server => server), headersTimeout, requestTimeout, connectionsCheckingInterval },
     (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
     runtimeMetrics.observe(req, res);
+    // Synchronous `/health` fast-path: keep liveness/readiness probes off the async handle() pipeline
+    // so health checks answer promptly even during heavy run-start bursts.
+    const fastUrl = Object.hasOwn(req, "url") && typeof req.url === "string" ? req.url : "";
+    if (
+      req.method === "GET" &&
+      (fastUrl === "/health" || fastUrl.startsWith("/health?")) &&
+      !Object.hasOwn(req.headers, "authorization") &&
+      !Object.hasOwn(req.headers, "x-api-key") &&
+      !Object.hasOwn(req.headers, "origin")
+    ) {
+      try {
+        const snapshot = options.health({ activity: false });
+        sendJson(res, snapshot.status, snapshot.body);
+        return;
+      } catch {
+        // Fall through to full handler on unexpected error.
+      }
+    }
     void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
@@ -296,6 +314,8 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
       else res.destroy();
     });
   });
+  // headersTimeout and requestTimeout are the createServer options above (slow-body cut-off); never overridden here.
+  server.keepAliveTimeout = 5_000;
   server.once("close", () => mcpContinuation.close()); const sockets = serveThreadStreamSockets(server, options.origins, () => options);
   server.once("error", () => mcpContinuation.close());
   await new Promise<void>((resolve, reject) => {
@@ -623,7 +643,11 @@ async function handle(
           429,
           "server_overloaded",
           "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
-          { ...cors, "retry-after": String(overloadGate.retryAfterSeconds) }
+          {
+            ...cors,
+            "retry-after": String(overloadGate.retryAfterSeconds),
+            ...(req.complete ? {} : { connection: "close" })
+          }
         );
         return;
       }

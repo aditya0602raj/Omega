@@ -5,9 +5,9 @@
  * durable memory, and only durable memory reaches the next session's briefing. When the config
  * changes, a re-check rolls the promotion back and the fact drops out again.
  *
- * Keyless by default: a scripted model plays the auditor. With OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) the auditor runs on Gemini through Vertex AI, capped at three model calls. The
- * checks never involve a model: they are local processes.
+ * Keyless by default: a scripted model plays the auditor. With OMEGA_LIVE_MODEL=<vendor>:<model>
+ * (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the auditor runs on that model, capped at
+ * three model calls. The checks never involve a model: they are local processes.
  *
  *     node examples/cookbook/31-verified-claims/index.mjs
  */

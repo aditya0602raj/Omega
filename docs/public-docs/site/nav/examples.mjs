@@ -41,7 +41,7 @@ export const EXAMPLES = tab("Examples", [
       { title: "E · Multi-agent", items: recipes("45", "53") },
       { title: "F · Evals, tracing and gated changes", items: recipes("54", "61") },
       { title: "G · Channels, voice and robotics", items: recipes("62", "68") },
-      { title: "H · Interop and deploy", items: recipes("69", "75") },
+      { title: "H · Interop and deploy", items: recipes("69", "80") },
       "cookbook/*"
     ]
   }

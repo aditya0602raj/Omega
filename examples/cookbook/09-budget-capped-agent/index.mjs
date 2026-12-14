@@ -7,8 +7,8 @@
  * before anything is sent. Part 2 shares one ledger across many runs, for a daily or per-customer cap.
  *
  * Keyless by default: the model is Omega's real OpenAI-compatible HTTP provider pointed at a local fake
- * endpoint that reports token usage the way a real one does. With OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) part 1 runs on Gemini through Vertex AI (three calls at most) and part 2 is skipped.
+ * endpoint that reports token usage the way a real one does. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) part 1 runs on that model (three calls at most) and part 2 is skipped.
  *
  *     node examples/cookbook/09-budget-capped-agent/index.mjs
  */

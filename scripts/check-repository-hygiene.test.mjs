@@ -947,3 +947,41 @@ test("checker passes a clean public tree and fails it on one personal path", (t)
   assert.match(dirty.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
   assert.equal(dirty.stderr.trim().split("\n").length, 2, dirty.stderr);
 });
+
+test("README.md internal #anchor links all resolve to real heading slugs", () => {
+  const md = readFileSync(join(import.meta.dirname, "..", "README.md"), "utf8");
+  const slugs = new Set();
+  const counts = new Map();
+  for (const line of md.split("\n")) {
+    // Explicit HTML anchors (<a id="..."></a>) are valid link targets too.
+    for (const a of line.matchAll(/<a\s+(?:id|name)="([^"]+)"/g)) slugs.add(a[1]);
+    const m = /^#{1,6}\s+(.+)$/.exec(line);
+    if (!m) continue;
+    let headingText = "";
+    let insideTag = false;
+    for (const ch of m[1].trim().toLowerCase()) {
+      if (ch === "<") {
+        insideTag = true;
+        continue;
+      }
+      if (ch === ">") {
+        insideTag = false;
+        continue;
+      }
+      if (!insideTag) headingText += ch;
+    }
+    const slug = headingText
+      .replace(/[^\p{L}\p{N}\s-]/gu, "")
+      .replace(/\s/g, "-");
+    const n = counts.get(slug) ?? 0;
+    counts.set(slug, n + 1);
+    slugs.add(n === 0 ? slug : `${slug}-${n}`);
+  }
+  const broken = [];
+  md.split("\n").forEach((line, idx) => {
+    for (const m of line.matchAll(/\]\(#([^)]+)\)/g)) {
+      if (!slugs.has(m[1])) broken.push(`README.md:${idx + 1} #${m[1]}`);
+    }
+  });
+  assert.deepEqual(broken, []);
+});

@@ -52,7 +52,7 @@ read it and GitHub does not document whether it runs one.
 | `checkout-persists-credentials` | `actions/checkout` without `persist-credentials: false` |
 | `job-timeout-missing` | a job without `timeout-minutes` |
 | `publish-without-protected-environment` | a job that publishes (it holds `id-token: write`, uses the PyPI publish action or runs a publish command) outside `publish.yml`'s `publish-npm` job and its environment, and a local action that publishes (a publish command inside it would be invisible to the job that uses it) |
-| `publish-trigger-not-dispatch-only` | a publish workflow that anything but `workflow_dispatch` can start |
+| `publish-trigger-not-dispatch-only` | a publish workflow that anything but `workflow_dispatch` can start, except a `push` trigger in `publish.yml` limited to exactly `branches: [<publish.releaseBranch>]` |
 | `publish-approval-not-verified` | a publish job whose first script is not exactly `node scripts/ci/publish/verify-approval.mjs --environment <its environment>` with only `name`, `id`, `env` (the job's own token) and `run` (so no `\|\| true`, second command, other script, `if:`, `continue-on-error`, `shell:` or `working-directory:`); a job or workflow that lets a step run after that step fails (`continue-on-error`, a status function such as `always()` or `success() \|\| true` in a later `if:`) or changes what it runs (`defaults.run`, `NODE_OPTIONS`, a checkout of another repository, ref or path before it) |
 | `local-action-unreadable` | a local reference the policy cannot read: no `action.yml` or `action.yaml` there, a path outside the repository or with an `@ref`, or a reusable workflow outside `.github/workflows` |
 | `scanner-suppression-comment` | a `# shellcheck disable=` directive or a `# zizmor: ignore[...]` comment anywhere in a workflow or action: a workflow finding is fixed, never accepted |
@@ -204,15 +204,30 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
 
 ## The owner-approved publish
 
-`publish.yml` is the only workflow that can publish, and it cannot run without the owner:
+`publish.yml` is the only workflow that can publish. It starts in one of two ways:
 
-1. It starts only by hand, on a release tag `v<version>`.
-2. `guard` refuses unless the tag's commit is the commit being built, the repository is public, it
+- **A push to `publish.releaseBranch` (`main`).** `guard` skips cleanly when the commit already carries
+  a `v*` tag or its message says `[skip release]`. Otherwise the version is the release dry-run's plan
+  at that commit (`scripts/version-policy/release-plan.mjs`: the last release recorded in
+  `release/version-policy.json`, the pending changesets and the Breaking entries), never a version
+  derived from tags: a plan with problems (for example a Breaking entry in a non-major release)
+  refuses, and a plan with nothing to release skips. `reserve-tag` then creates `v<version>` at the
+  commit before any publish job starts (an atomic ref create that fails when the tag exists), so a
+  later merge never plans the same version for another commit; until that release is recorded in
+  `release/version-policy.json` and its changesets are shipped, every later push release refuses on
+  the existing tag. The PyPI and GHCR jobs also refuse a version the registry already holds.
+- **A hand dispatch on a release tag `v<version>`** (minor, major and RC releases).
+
+Then:
+
+1. `guard` refuses unless the tag's commit is the commit being built (on a dispatch), the repository is public, it
    is the canonical repository named in `.github/workflow-policy.json` (`publish.repository`, unset
    until the public repository exists, so every run is refused today), and the release notes that
    the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
    at that commit keep no relative link. They keep every relative link while `publish.repository` is
    unset, and one that leaves the repository once it is set.
+2. `reserve-tag` creates the tag on a push release, and on a dispatch only confirms the tag the guard
+   verified; every publish job needs it.
 3. `build` packs the release with no token and no write scope, using the release packaging
    (`scripts/release/build-release.mjs`, `release/distribution.json`), and writes the npm publish plan.
    The plan refuses any Python artifact, any npm name that does not derive from the configured
@@ -220,10 +235,12 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
    changed bytes, a `private` package, a package staged for any registry but npm's, and a build from a
    dirty tree.
 4. `publish-npm` runs in the protected environment `npm-publish`.
-   Its first script, `verify-approval.mjs`, reads back from GitHub that an approver
-   named in the policy approved this run for that environment, that the environment requires that
-   approver, that admins cannot bypass it, and that only tags matching `v*` can deploy to it; any gap
-   or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
+   Its first script, `verify-approval.mjs`, reads back from GitHub that admins cannot bypass the
+   environment and that only tags matching `v*` or the branch `main` can deploy to it. One model serves
+   both triggers: when the environment has required reviewers, they include a policy approver and an
+   approver approved this run (push or dispatch); when it has none (hands-free), a push to `main`
+   passes and a dispatch passes only when GitHub names a policy approver as the run's triggering
+   actor. Any gap or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
 5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
    `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
 
@@ -234,8 +251,10 @@ These are settings and registrations only the owner can make. Until each is done
 1. Create the public repository and set `publish.repository` in `.github/workflow-policy.json` to it.
 2. Confirm the approver login in `publish.approvers` (today `nik13`).
 3. In the repository's settings, create the environment `npm-publish` with:
-   required reviewers = the approver (not a team), "Allow administrators to bypass" off, and deployment
-   branches and tags = selected, with one tag rule `v*` and no branch rule.
+   "Allow administrators to bypass" off, and deployment branches and tags = selected, with the tag rule
+   `v*` and the branch rule `main` (and no other rule). Required reviewers = the approver (not a team)
+   makes every release, including each push release, wait for the approver's click; leave required
+   reviewers empty for hands-free push releases (a hand dispatch then has to be started by the approver).
 4. Register the npm trusted publisher.
    - npm has no pending publisher: a trusted publisher can be added only to a package that already exists, and one that
      has not published within 2 days of being added expires (it must then be deleted and added again).

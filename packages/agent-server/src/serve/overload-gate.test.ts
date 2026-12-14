@@ -272,4 +272,55 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     const first = await firstPromise;
     expect(first.status).toBe(200);
   });
+
+  it("handles 200 concurrent run bursts with fast 200/429 responses, Retry-After on every 429, zero resets, and /health under 1s", async () => {
+    const { baseUrl, heldResponses, waitForHeldCount } = await startControlledFront({
+      maxConcurrentRuns: 8,
+      overloadRetryAfterSeconds: 1
+    });
+
+    const totalRuns = 200;
+    const runPromises = Array.from({ length: totalRuns }, async (_, idx) => {
+      const started = performance.now();
+      const res = await fetch(`${baseUrl}/studio/v1/runs`, {
+        method: "POST",
+        headers: { ...authHeader, "content-type": "application/json" },
+        body: JSON.stringify({ entryId: "echo", input: { idx } })
+      });
+      const elapsedMs = performance.now() - started;
+      await res.text();
+      return { status: res.status, retryAfter: res.headers.get("retry-after"), elapsedMs };
+    });
+
+    await waitForHeldCount(8);
+
+    // Probe /health repeatedly while all 8 run slots are saturated and excess requests are shedding.
+    const healthResults = await Promise.all(
+      Array.from({ length: 10 }, async () => {
+        const started = performance.now();
+        const res = await fetch(`${baseUrl}/health`);
+        const elapsedMs = performance.now() - started;
+        await res.text();
+        return { status: res.status, elapsedMs };
+      })
+    );
+    for (const probe of healthResults) {
+      expect(probe.status).toBe(200);
+      expect(probe.elapsedMs).toBeLessThan(1_000);
+    }
+
+    for (const release of heldResponses.splice(0)) release();
+    const results = await Promise.all(runPromises);
+    const ok200 = results.filter((r) => r.status === 200);
+    const shed429 = results.filter((r) => r.status === 429);
+    expect(ok200.length + shed429.length).toBe(totalRuns);
+    expect(ok200.length).toBeGreaterThanOrEqual(8);
+    expect(shed429.length).toBeGreaterThan(0);
+    for (const r of shed429) {
+      expect(r.retryAfter).toBe("1");
+      expect(r.elapsedMs).toBeLessThan(1_000);
+    }
+    const fastRatio = results.filter((r) => r.elapsedMs < 1_000).length / totalRuns;
+    expect(fastRatio).toBeGreaterThanOrEqual(0.9);
+  });
 });

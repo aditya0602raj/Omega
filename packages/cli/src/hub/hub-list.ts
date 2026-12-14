@@ -64,7 +64,7 @@ export function entryCommands(entry: HubCatalogEntry): string[] {
 }
 
 /** `show`: what the entry is, what it needs, its keys (names only), and the commands. */
-export function showCommand(catalog: HubCatalog, source: HubSource, id: string, json: boolean): { text: string; code: number } {
+export function showCommand(catalog: HubCatalog, source: HubSource, id: string, json: boolean, runnable = true): { text: string; code: number } {
   const entry = catalog.entries.find((item) => item.id === id);
   if (!entry) return { text: `No hub entry "${id}". See omega hub list.\n`, code: 3 };
   if (json) return { text: `${JSON.stringify({ schema: "omega-hub-show/v1", commit: catalog.commit, entry })}\n`, code: 0 };
@@ -94,6 +94,6 @@ export function showCommand(catalog: HubCatalog, source: HubSource, id: string, 
     lines.push("", "Keys (names only; values stay in your shell):");
     for (const key of entry.keys) lines.push(`  ${key.name}  ${key.for}  ${key.why}  ${key.get}`);
   }
-  lines.push("", ...entryCommands(entry), "");
+  lines.push("", ...entryCommands(entry), ...(runnable ? [] : ["(omega hub run needs an Omega checkout: git clone https://github.com/future-agi/omega, then pnpm install and pnpm build there.)"]), "");
   return { text: lines.join("\n"), code: 0 };
 }

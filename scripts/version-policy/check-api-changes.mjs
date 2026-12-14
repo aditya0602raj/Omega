@@ -45,7 +45,7 @@ import { parseReport } from "./lib/api-report-model.mjs";
 import { isChangesetPath, parseChangeset } from "./lib/changesets.mjs";
 import { listFilesAt, mergeBase, readFileAt, resolveCommit } from "./lib/git.mjs";
 import { REPO_ROOT, REPORTS_DIRECTORY, STABILITY_FILE, VERSION_POLICY_FILE, entriesAcross, entryIndex, releasablePackages, releasablePackagesAcross } from "./lib/policy.mjs";
-import { appendedReleases, dryRunOf } from "./lib/recorded-releases.mjs";
+import { appendedReleases, dryRunOf, isBackfill } from "./lib/recorded-releases.mjs";
 import { releaseRecordProblems } from "./lib/release-history.mjs";
 import { bumpRank, maxBump } from "./lib/semver.mjs";
 import { reportKey } from "./lib/stability.mjs";
@@ -107,14 +107,19 @@ function policyAt(root, commit) {
  * (the computer-use-provider unpublish): before any release is
  * recorded, a package the base ships and this change stops shipping (`unpublished`) can never ship
  * the change, so dropping or lowering its entry promises nothing less. Once a release is recorded,
- * stopping a package ships through the normal path.
+ * stopping a package ships through the normal path. A second exception is an owner decision recorded
+ * as data (`ownerLoweredBumps`): it lowers exactly one package of exactly one changeset from major to
+ * minor, so that release line stays on its major; nothing else is waived.
  */
-function weakenedBy(before, after, unpublished = new Set()) {
+function weakenedBy(before, after, unpublished = new Set(), lowered = []) {
   const problems = [];
   for (const [name, bump] of Object.entries(before.packages)) {
     if (unpublished.has(name)) continue;
     if (after.packages[name] === undefined) problems.push(`no longer names ${name}`);
-    else if (bumpRank(after.packages[name]) < bumpRank(bump)) problems.push(`lowers ${name} from ${bump} to ${after.packages[name]}`);
+    else if (bumpRank(after.packages[name]) < bumpRank(bump)) {
+      if (lowered.some((decision) => decision.package === name && decision.from === bump && decision.to === after.packages[name])) continue;
+      problems.push(`lowers ${name} from ${bump} to ${after.packages[name]}`);
+    }
   }
   if (before.upgrade && !after.upgrade) problems.push("drops its Upgrade: paragraph");
   return problems;
@@ -130,7 +135,7 @@ function weakenedBy(before, after, unpublished = new Set()) {
  * round 5, finding W4). A base changeset edited in place must still parse and may not be weakened
  * (`weakenedBy`).
  */
-function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorded, problems, unpublished = new Set()) {
+function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorded, problems, unpublished = new Set(), lowered = []) {
   const textOf = (commit, file) => readFileAt(root, commit, file)?.replace(/\r\n/g, "\n").trim() ?? null;
   const baseFiles = listFilesAt(root, baseCommit, ".changeset").filter(isChangesetPath);
   const headFiles = listFilesAt(root, headCommit, ".changeset").filter(isChangesetPath);
@@ -150,7 +155,7 @@ function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorde
     const was = parseChangeset(readFileAt(root, baseCommit, file), { file, knownPackages });
     const is = parseChangeset(readFileAt(root, headCommit, file), { file, knownPackages });
     problems.push(...is.errors);
-    for (const weakened of weakenedBy(was, is, unpublished)) problems.push(`${file} is on the base and this change edits it so that it ${weakened}; an edit may reword a changeset or raise its bump, not lower what the change it describes was judged with`);
+    for (const weakened of weakenedBy(was, is, unpublished, lowered.filter((decision) => decision.changeset === file))) problems.push(`${file} is on the base and this change edits it so that it ${weakened}; an edit may reword a changeset or raise its bump, not lower what the change it describes was judged with`);
   }
   const before = new Set(baseFiles);
   const added = [];
@@ -166,26 +171,58 @@ function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorde
 }
 
 /**
+ * The owner decisions in `release/version-policy.json` (`ownerDecisions.loweredBumps`, at the head) that
+ * lower a base changeset's bump: each names one changeset, one package, `from: "major"`, `to: "minor"`
+ * and the date it was decided. Only a well-formed entry is honoured; any other entry is a problem, so
+ * the record cannot waive a patch, a dropped package or a lost `Upgrade:` paragraph.
+ */
+function ownerLoweredBumps(policy, problems) {
+  const entries = policy?.ownerDecisions?.loweredBumps;
+  if (entries === undefined) return [];
+  const at = `${VERSION_POLICY_FILE}: ownerDecisions.loweredBumps`;
+  if (!Array.isArray(entries)) {
+    problems.push(`${at} must be a list`);
+    return [];
+  }
+  const valid = [];
+  entries.forEach((entry, index) => {
+    const wrong = [];
+    if (typeof entry?.changeset !== "string" || !isChangesetPath(entry.changeset)) wrong.push("changeset must be a .changeset/<name>.md path");
+    if (typeof entry?.package !== "string" || !entry.package) wrong.push("package must name a package");
+    if (entry?.from !== "major" || entry?.to !== "minor") wrong.push('only "from": "major", "to": "minor" can be decided');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry?.decided ?? "")) wrong.push("decided must be YYYY-MM-DD");
+    if (wrong.length) problems.push(`${at}[${index}]: ${wrong.join("; ")}`);
+    else valid.push(entry);
+  });
+  return valid;
+}
+
+/**
  * The release dry-run of each admitted release at the commit it names (fix round 6, finding 1): the
  * plan made there, against the releases recorded before it, must be the version recorded and pass.
  * Returns one row per release for the summary; its problems go to `problems`.
  */
-function recordedReleasePlans(root, releases, recorded, problems) {
+function recordedReleasePlans(root, releases, recorded, problems, baseReleases = []) {
   const rows = [];
   for (const release of recorded.filter((candidate) => candidate.admitted)) {
     const at = `${VERSION_POLICY_FILE}: releases[${release.index}] (${release.version}) at ${release.commit.slice(0, 12)}`;
     const options = dryRunOf(releases, release.index);
     const command = `release-plan.mjs${options.line ? ` --line ${options.line}` : ""} --version ${release.version}`;
+    // A backfilled release (lib/recorded-releases.mjs isBackfill) was published before the record
+    // existed: its tag admits it, and what its dry-run finds is kept as notes.
+    const backfill = isBackfill(root, release, baseReleases);
+    const notes = [];
+    const sink = backfill ? notes : problems;
     let plan;
     try {
       plan = planRelease({ root, tree: commitTree(root, release.commit), ...options });
     } catch (error) {
-      problems.push(`${at}: the release dry-run (${command}) cannot run at that commit: ${error.message}`);
-      rows.push({ version: release.version, commit: release.commit, plan: null, problems: 1 });
+      sink.push(`${at}: the release dry-run (${command}) cannot run at that commit: ${error.message}`);
+      rows.push({ version: release.version, commit: release.commit, plan: null, problems: backfill ? 0 : 1, backfill, notes });
       continue;
     }
-    for (const problem of plan.problems) problems.push(`${at}: the release dry-run there (${command}, with the releases recorded before it) fails, so the record cannot say it was released: ${problem}`);
-    rows.push({ version: release.version, commit: release.commit, plan: plan.version, problems: plan.problems.length });
+    for (const problem of plan.problems) sink.push(`${at}: the release dry-run there (${command}, with the releases recorded before it) fails, so the record cannot say it was released: ${problem}`);
+    rows.push({ version: release.version, commit: release.commit, plan: plan.version, problems: backfill ? 0 : plan.problems.length, backfill, notes });
   }
   return rows;
 }
@@ -207,7 +244,7 @@ export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD" }) {
     const appended = appendedReleases(root, releases.head, releases.base.length);
     problems.push(...appended.problems.map((problem) => `${VERSION_POLICY_FILE}: ${problem}`));
     recorded = appended.recorded;
-    releasePlans = recordedReleasePlans(root, releases.head, recorded, problems);
+    releasePlans = recordedReleasePlans(root, releases.head, recorded, problems, releases.base);
   }
   // Packages the base ships and the head does not, while no release is recorded yet (see weakenedBy): gone from the
   // head's stability file AND from the head's distribution ship list (its libraries and its CLI), so removing only the
@@ -217,7 +254,8 @@ export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD" }) {
   const unpublished = releases.head.length === 0 && distributedAtHead !== null
     ? new Set([...releasablePackages(baseStability)].filter((name) => !shippedAtHead.has(name) && !distributedAtHead.has(name)))
     : new Set();
-  const changesets = changesetsOfChange(root, baseCommit, headCommit, known, recorded, problems, unpublished);
+  const lowered = ownerLoweredBumps(policyAt(root, headCommit), problems);
+  const changesets = changesetsOfChange(root, baseCommit, headCommit, known, recorded, problems, unpublished, lowered);
   for (const changeset of changesets) problems.push(...changeset.errors);
 
   const baseFiles = listFilesAt(root, baseCommit, REPORTS_DIRECTORY).filter((file) => file.endsWith(".api.md"));
@@ -277,7 +315,11 @@ function main() {
   if (values.json) writeFileSync(values.json, `${JSON.stringify(summary, null, 2)}\n`);
   const range = `${summary.base.slice(0, 12)}..${summary.head.slice(0, 12)}`;
   if (summary.note) process.stdout.write(`${summary.note}\n`);
-  for (const row of summary.releasePlans) process.stdout.write(`recorded ${row.version} at ${row.commit.slice(0, 12)}: the dry-run there plans ${row.plan ?? "nothing it can run"}${row.problems ? `, with ${row.problems} problem(s)` : ", and passes"}\n`);
+  for (const row of summary.releasePlans) {
+    const outcome = row.backfill ? `; backfilled (published before the record, its tag v${row.version} names this commit)${row.notes.length ? `, with ${row.notes.length} note(s)` : ""}` : row.problems ? `, with ${row.problems} problem(s)` : ", and passes";
+    process.stdout.write(`recorded ${row.version} at ${row.commit.slice(0, 12)}: the dry-run there plans ${row.plan ?? "nothing it can run"}${outcome}\n`);
+    for (const note of row.notes) process.stdout.write(`NOTE ${note}\n`);
+  }
   for (const [name, { needs, offered }] of Object.entries(summary.packages)) process.stdout.write(`${name}: API changes need ${needs}; added changesets bump ${offered}\n`);
   for (const problem of summary.problems) process.stdout.write(`FAIL ${problem}\n`);
   process.stdout.write(`check-api-changes [${summary.mode}] ${range}: ${summary.findings.length} API finding(s), ${summary.changesets.length} added changeset(s), ${summary.problems.length} problem(s)\n`);

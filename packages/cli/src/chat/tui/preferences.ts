@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 import {
@@ -149,7 +150,7 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
         // session's mount and now is kept — only the keys being saved are overwritten.
         const sanitized = sanitizeTuiPreferences(prefs);
         const next = { ...readRaw(), ...sanitized };
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        ensurePrivateOmegaDir(path.dirname(filePath));
         writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
         if (sanitized.theme !== undefined) {
           savePersistedThemeToConfig(sanitized.theme, omegaDirEnv);

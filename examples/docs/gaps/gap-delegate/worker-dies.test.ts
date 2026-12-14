@@ -27,11 +27,11 @@ export const EXPECTED = [
   "  last turns: 2 of 40 upload tests still fail; fixing the jitter in the backoff",
   "  key event: drafted a backoff fix (carried_artifacts)",
   "  delegations: acknowledged, acknowledged",
-  "chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 2 ready, 2 blocked.",
+  "chaos suite: passed: 4/4 worker-recovery chaos scenarios met expectation; 3 ready, 1 blocked.",
   "  chaos-worker-kill-after-claim: ready (expected ready)",
   "  chaos-recovery-reconciler-restart: ready (expected ready)",
   "  chaos-mailbox-missing-original: blocked (expected blocked)",
-  "  chaos-unsafe-replan-after-partial-recovery: blocked (expected blocked)"
+  "  chaos-unsafe-replan-after-partial-recovery: ready (expected ready)"
 ];
 
 const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), "omega-worker-dies-test-")));
@@ -70,14 +70,15 @@ test("limit: recovery plans from every snapshot it is given, so a stale one re-d
     "the finished docs delegation was re-delivered");
 });
 
-test("limit: a boot at another instant builds a new plan and re-delivers the same work again", async () => {
+test("a boot at another instant reuses the time-invariant plan and does not duplicate recovery redeliveries", async () => {
   const dir = tempDir();
   await runUntilCrash(openStores(dir));
   await recoverOnBoot(openStores(dir), at(15));
   const later = await recoverOnBoot(openStores(dir), at(16));
-  assert.equal(later!.execution.counts.redelivered, 1, "a second copy");
+  assert.equal(later!.execution.counts.redelivered, 0, "no duplicate copy");
+  assert.equal(later!.execution.counts.alreadyRedelivered, 1, "already redelivered");
   const api = await openStores(dir).mailbox.listDeliveries({ sessionId: "lane-api" });
-  assert.equal(api.filter((delivery) => delivery.parentDeliveryId !== undefined).length, 2);
+  assert.equal(api.filter((delivery) => delivery.parentDeliveryId !== undefined).length, 1);
 });
 
 test("limit: a snapshot's capture time counts as activity; a silent worker is never re-delivered", async () => {
