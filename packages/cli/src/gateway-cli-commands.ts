@@ -103,6 +103,10 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
       return false;
     }
   }
+  // A vendor named as a flag (`omega login --openai --device`) is a vendor login, not Gateway login.
+  if (args.some((arg) => vendorForBackend(/^--([^=]+)$/.exec(arg)?.[1]) !== undefined)) {
+    return false;
+  }
   // `--device` alone is the Gateway device login; with `--oauth` it is a vendor OAuth flag.
   if (hasFlag(args, "--device") && !hasFlag(args, "--oauth")) {
     return true;

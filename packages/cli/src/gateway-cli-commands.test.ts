@@ -213,6 +213,7 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
     expect(shouldRouteToGatewayLogin(["openai", "--oauth", "--device", "--accept-subscription-terms"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["xai", "--device"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["--openai", "--oauth", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["--openai", "--device"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["future-agi", "--device"])).toBe(true);
   });
 
