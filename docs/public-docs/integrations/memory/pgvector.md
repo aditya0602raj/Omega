@@ -167,7 +167,7 @@ The pushed-down id filter is `packages/memory/src/backends/memory-pgvector.ts:52
 
 ## Transport and deployment
 
-The default transport, `createPsqlBridge`, runs `psql` once per statement, with the statement on stdin and values in one dollar-quoted JSON literal. A failed statement fails the call with `psql exited <code>` and the start of psql's error, not the statement itself.
+When `psql.connectionString` targets TCP Postgres without a `command` wrapper, `PgVectorMemoryStore.open` reuses a bounded connection pool directly over the PostgreSQL wire protocol (`maxConnections = 4`, retrying connect-time `53300` saturation with backoff). `createPsqlBridge` remains available for `command`/`commandArgs` wrappers or Unix-socket/env-var connections and runs `psql` once per statement with the statement on stdin and values in one dollar-quoted JSON literal.
 
 Each spawn costs process start-up time: one statement per `put`, at most two per `search`. To avoid it, pass a `client` over your own pool, [through an adapter](#client). For a bulk load, write with `putExact` through that client, then call `indexVectors()` once; it writes 200 vectors per statement.
 

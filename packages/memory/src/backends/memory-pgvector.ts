@@ -18,7 +18,7 @@ import { resolveStoreLexicalRecall } from "../memory-lexical-default.js";
 import { resolveStoreSelector } from "../memory-selection-default.js";
 import type { MemorySelector } from "../memory-selection.js";
 import { resolveMemoryVectorSearchOptions, type MemoryVectorSearchRequest, type MemoryVectorSearchResponse, type MemoryVectorSource } from "../memory-vector-capability.js";
-import { createPsqlBridge, type PgVectorQueryClient, type PsqlBridgeOptions } from "./memory-pgvector-client.js";
+import type { PgVectorQueryClient, PsqlBridgeOptions } from "./memory-pgvector-client.js";
 import { pgVectorAdmissionFilter, pgVectorAdmissionPredicate, readPgVectorCandidates, writePgVectorTerms } from "./memory-pgvector-candidates.js";
 import {
   pgVectorSupportsIterativeScan,
@@ -199,7 +199,7 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
   private readonly selector?: MemorySelector; private readonly selectionOff: boolean; readonly perSearchSelector = true as const;
   private readonly gistCache = new MemoryGistCache();
 
-  private constructor(client: PgVectorQueryClient, private readonly options: PgVectorStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {
+  private constructor(client: PgVectorQueryClient, private readonly options: PgVectorStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy), private readonly sessionPerQuery: boolean = false) {
     declareMemoryStoreWriteGate(this, options.writeGate);
     this.client = client;
     const prefix = ownField(options, "tablePrefix") ?? "omega_memory";
@@ -238,9 +238,10 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
 
   /** Open a store, creating the schema if it is absent. */
   static async open(options: PgVectorStoreOptions = {}): Promise<PgVectorMemoryStore> {
-    const client = ownField(options, "client") ?? createPsqlBridge(ownField(options, "psql") ?? {});
-    const store = new PgVectorMemoryStore(client, options);
-    await store.setupSchema();
+    const explicit = ownField(options, "client");
+    const resolved = explicit !== undefined ? { client: explicit, sessionPerQuery: false } : resolveDefaultPgVectorClient(ownField(options, "psql") ?? {});
+    const store = new PgVectorMemoryStore(resolved.client, options, undefined, resolved.sessionPerQuery);
+    await setupPgVectorSchemaWithRetry(() => store.setupSchema(), explicit === undefined ? resolved.client : undefined);
     return store;
   }
 
@@ -279,7 +280,7 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
       // The scan settings a filtered HNSW read may use depend on the server's pgvector (memory-pgvector-scan.ts).
       this.scan = {
         iterative: pgVectorSupportsIterativeScan(await readPgVectorExtensionVersion(this.client)),
-        ...this.annScan, sessionPerQuery: this.options.client === undefined // the store's own psql bridge: a new session per query
+        ...this.annScan, sessionPerQuery: this.sessionPerQuery // true only for per-statement psql subprocesses
       };
     }
   }
@@ -661,3 +662,4 @@ function rowsToRecords(value: unknown): MemoryRecord[] {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { resolveDefaultPgVectorClient, setupPgVectorSchemaWithRetry } from "./memory-pgvector-pool.js";

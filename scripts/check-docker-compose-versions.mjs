@@ -2,18 +2,29 @@
 /**
  * Verifies that every published GHCR image tag in docker-compose.yml,
  * .env.example, and the release Dockerfiles stays aligned with root
- * package.json version (and that omega-sandbox defaults via OMEGA_VERSION).
+ * package.json version, that published GHCR services in docker-compose.yml
+ * have no inline build: blocks, and that docker-compose.build.yml overrides
+ * them with :dev tags rather than release tags.
  * README.md is checked too: its pinned `ghcr.io/future-agi/omega-*:<version>`
  * pulls and its "GA `v<version>`" lines must name the package.json version, so
  * a release bump cannot be tagged with a README that still names the old one.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 const ENV_TEMPLATE_FILE = ".env.example";
+const BUILD_COMPOSE_FILE = "docker-compose.build.yml";
+
+const PUBLISHED_COMPOSE_SERVICES = [
+  "omega-server",
+  "omega-studio",
+  "omega-cli",
+  "omega-sandbox",
+  "omega-computer-use"
+];
 
 const README_FILE = "README.md";
 
@@ -24,13 +35,45 @@ const RELEASE_DOCKERFILES = [
   "docker/computer-use/Dockerfile"
 ];
 
+function parseComposeServices(composeText) {
+  const services = new Map();
+  let inServices = false;
+  let current = null;
+  for (const rawLine of composeText.split(/\r?\n/u)) {
+    if (/^\s*(?:#.*)?$/u.test(rawLine)) continue;
+    if (!rawLine.startsWith(" ")) {
+      inServices = /^services:\s*$/u.test(rawLine);
+      current = null;
+      continue;
+    }
+    if (!inServices) continue;
+    const svcMatch = rawLine.match(/^  ([A-Za-z0-9_-]+):\s*$/u);
+    if (svcMatch) {
+      current = { name: svcMatch[1], hasBuild: false, image: undefined };
+      services.set(current.name, current);
+      continue;
+    }
+    if (!current) continue;
+    if (/^    build:/u.test(rawLine)) {
+      current.hasBuild = true;
+    } else {
+      const imgMatch = rawLine.match(/^    image:\s*(.+?)\s*$/u);
+      if (imgMatch) {
+        current.image = imgMatch[1].replace(/^["']|["']$/gu, "");
+      }
+    }
+  }
+  return services;
+}
+
 /**
  * @param {{
  *   version: string,
  *   composeText: string,
  *   envExampleText: string,
  *   dockerfiles: Record<string, string>,
- *   readmeText?: string
+ *   readmeText?: string,
+ *   buildComposeText?: string
  * }} input
  * @returns {string[]}
  */
@@ -39,10 +82,11 @@ export function checkDockerComposeVersions({
   composeText,
   envExampleText,
   dockerfiles,
-  readmeText
+  readmeText,
+  buildComposeText
 }) {
   const errors = [];
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(version)) {
     errors.push(`Invalid package.json version: ${version}`);
     return errors;
   }
@@ -50,9 +94,9 @@ export function checkDockerComposeVersions({
   const ghcrImages = [];
   const composeLines = composeText.split(/\r?\n/u);
   for (let i = 0; i < composeLines.length; i += 1) {
-    const match = composeLines[i].match(/^\s*image:\s*(.+?)\s*$/);
+    const match = composeLines[i].match(/^\s*image:\s*(.+?)\s*$/u);
     if (!match) continue;
-    const raw = match[1].replace(/^["']|["']$/g, "");
+    const raw = match[1].replace(/^["']|["']$/gu, "");
     if (!raw.includes("ghcr.io/future-agi/omega-")) continue;
     ghcrImages.push({ line: i + 1, value: raw });
 
@@ -70,9 +114,34 @@ export function checkDockerComposeVersions({
     );
   }
 
+  const baseServices = parseComposeServices(composeText);
+  for (const serviceName of PUBLISHED_COMPOSE_SERVICES) {
+    const svc = baseServices.get(serviceName);
+    if (svc?.hasBuild) {
+      errors.push(
+        `docker-compose.yml service "${serviceName}" must not declare build: (move local builds to docker-compose.build.yml with :dev tags so \`docker compose up --build\` does not overwrite GHCR release tags)`
+      );
+    }
+  }
+
+  if (buildComposeText !== undefined) {
+    const buildServices = parseComposeServices(buildComposeText);
+    for (const serviceName of PUBLISHED_COMPOSE_SERVICES) {
+      const svc = buildServices.get(serviceName);
+      if (!svc || !svc.hasBuild) {
+        errors.push(`docker-compose.build.yml service "${serviceName}" must declare a build: section`);
+      }
+      if (!svc?.image || !svc.image.endsWith(":dev") || svc.image.includes("ghcr.io/")) {
+        errors.push(
+          `docker-compose.build.yml service "${serviceName}" must tag local builds as :dev (got "${svc?.image ?? "missing"}")`
+        );
+      }
+    }
+  }
+
   const envSandboxLine = envExampleText
     .split(/\r?\n/u)
-    .find((line) => /^\s*OMEGA_SANDBOX_IMAGE=/.test(line));
+    .find((line) => /^\s*OMEGA_SANDBOX_IMAGE=/u.test(line));
   const expectedEnvSandbox = `OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:${version}`;
   if (!envSandboxLine) {
     errors.push(`.env.example is missing ${expectedEnvSandbox}`);
@@ -83,7 +152,7 @@ export function checkDockerComposeVersions({
   }
 
   for (const [relPath, content] of Object.entries(dockerfiles)) {
-    const match = content.match(/^ARG\s+OMEGA_VERSION=(.+)$/m);
+    const match = content.match(/^ARG\s+OMEGA_VERSION=(.+)$/mu);
     if (!match) {
       errors.push(`${relPath} is missing ARG OMEGA_VERSION=${version}`);
     } else if (match[1].trim() !== version) {
@@ -134,6 +203,8 @@ export function checkReadmeVersions(version, readmeText) {
 export function checkRepoDockerComposeVersions(root = ROOT) {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const composeText = readFileSync(join(root, "docker-compose.yml"), "utf8");
+  const buildPath = join(root, BUILD_COMPOSE_FILE);
+  const buildComposeText = existsSync(buildPath) ? readFileSync(buildPath, "utf8") : "";
   const envExampleText = readFileSync(join(root, ENV_TEMPLATE_FILE), "utf8");
   const dockerfiles = Object.fromEntries(
     RELEASE_DOCKERFILES.map((rel) => [rel, readFileSync(join(root, rel), "utf8")])
@@ -144,7 +215,8 @@ export function checkRepoDockerComposeVersions(root = ROOT) {
     composeText,
     envExampleText,
     dockerfiles,
-    readmeText
+    readmeText,
+    buildComposeText
   });
 }
 

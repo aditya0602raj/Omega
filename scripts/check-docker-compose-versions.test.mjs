@@ -6,15 +6,17 @@ import {
   checkRepoDockerComposeVersions
 } from "./check-docker-compose-versions.mjs";
 
-test("repository docker-compose.yml, .env.example, and release Dockerfiles match package.json version", () => {
+test("repository docker-compose.yml, docker-compose.build.yml, .env.example, and release Dockerfiles match policy", () => {
   const errors = checkRepoDockerComposeVersions();
   assert.deepEqual(errors, [], errors.join("\n"));
 });
 
-test("rejects stale image tags and hardcoded sandbox tags in docker-compose.yml", () => {
+test("rejects stale image tags, inline build blocks in base compose, and non-:dev build overrides", () => {
   const baseCompose = [
     "services:",
     "  omega-server:",
+    "    build:",
+    "      context: .",
     "    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.0.1}",
     "  omega-studio:",
     "    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.1}",
@@ -26,9 +28,29 @@ test("rejects stale image tags and hardcoded sandbox tags in docker-compose.yml"
     "    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}"
   ].join("\n");
 
+  const buildCompose = [
+    "services:",
+    "  omega-server:",
+    "    build: .",
+    "    image: ghcr.io/future-agi/omega-server:1.0.1",
+    "  omega-studio:",
+    "    build: .",
+    "    image: omega-studio:dev",
+    "  omega-cli:",
+    "    build: .",
+    "    image: omega-cli:dev",
+    "  omega-sandbox:",
+    "    build: .",
+    "    image: omega-sandbox:dev",
+    "  omega-computer-use:",
+    "    build: .",
+    "    image: omega-computer:dev"
+  ].join("\n");
+
   const errors = checkDockerComposeVersions({
     version: "1.0.1",
     composeText: baseCompose,
+    buildComposeText: buildCompose,
     envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0\n",
     dockerfiles: {
       Dockerfile: "ARG OMEGA_VERSION=1.0.1\n",
@@ -36,11 +58,13 @@ test("rejects stale image tags and hardcoded sandbox tags in docker-compose.yml"
     }
   });
 
-  assert.equal(errors.length, 4, errors.join("\n"));
+  assert.equal(errors.length, 6, errors.join("\n"));
   assert.match(errors[0], /omega-cli/);
   assert.match(errors[1], /omega-sandbox/);
-  assert.match(errors[2], /\.env\.example/);
-  assert.match(errors[3], /agent-server\.Dockerfile/);
+  assert.match(errors[2], /must not declare build:/);
+  assert.match(errors[3], /:dev/);
+  assert.match(errors[4], /\.env\.example/);
+  assert.match(errors[5], /agent-server\.Dockerfile/);
 });
 
 test("rejects a README that still pins or announces the previous release", () => {
