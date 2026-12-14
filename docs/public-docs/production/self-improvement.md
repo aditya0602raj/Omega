@@ -1694,18 +1694,18 @@ omega living-agents history --agent support-bot --tenant acme
 <!-- output-of: node --import tsx examples/docs/production/self-improvement/living-agents.ts -->
 ```text
 deployed support-bot (tenant acme) at v0
-recorded success for support-bot@v0 (1 total)
-recorded success for support-bot@v0 (2 total)
-recorded failure for support-bot@v0 (3 total)
+recorded success for support-bot@v0 (1 total); graded: passed (score 1)
+recorded success for support-bot@v0 (2 total); graded: not passed (score 0.5 < 1; --outcome does not change the grade)
+recorded failure for support-bot@v0 (3 total); ungraded (no --score; history counts only scored runs)
 support-bot (tenant acme) — current v0
   v0  graded=2 passed=1 rate=0.500
 ```
 
-`--outcome` is informational, a score outside 0 to 1 exits 1 and records nothing, and `omega living-agents list` lists deployed agents. Improving a living agent from its history needs a model evaluation you supply; it is not a CLI command.
+`record` prints how `history` grades the run. `--outcome` is informational, a score outside 0 to 1 exits 1 and records nothing, and `omega living-agents list` lists deployed agents. The CLI only records and reports: improving a living agent from its history (the improvement tick) needs a model evaluation you supply, so it runs from the SDK with `LivingAgentService.tick`, not from a CLI command. See [Living agents](living-agents.md).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:108-113`, `packages/cli/src/living-agents-command.ts:151-187`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:104-109`, `packages/cli/src/living-agents-command.ts:117-125`, `packages/cli/src/living-agents-command.ts:162-198`.
 
 </details>
 

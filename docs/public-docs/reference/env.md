@@ -685,7 +685,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_LOCAL_DEPLOY_KEY` | `packages/agent-server/src/deploy/local-revision-mac.ts:174`, `packages/agent-server/src/deploy/local-revision-mac.ts:222` | `packages/agent-server` |
 | `OMEGA_MAX_OUTPUT_TOKENS` | `packages/cli/src/chat/gateway-billed-cost.ts:460`, `packages/core/src/pid-budget-controller.ts:177` | `@omega/cli`, `@omega/core` |
 | `OMEGA_MEMORY_FILE_ENCRYPTION` | `packages/cli/src/user-data-migration.ts:221`, `packages/cli/src/user-data-migration.ts:450` | `@omega/cli` |
-| `OMEGA_MEMORY_PROXY_UPSTREAM` | `packages/cli/src/memory-living-command.ts:379` | `@omega/cli` |
+| `OMEGA_MEMORY_PROXY_UPSTREAM` | `packages/cli/src/memory-living-command.ts:383` | `@omega/cli` |
 | `OMEGA_MEMORY_SELECTOR_TIMEOUT_MS` | `packages/core/src/agent-memory-recall.ts:20` | `@omega/core` |
 | `OMEGA_NO_AUTO_UPDATE` | `packages/cli/src/update/auto-update.ts:62`; named at `packages/cli/src/update/auto-update.ts:21` | `@omega/cli` |
 | `OMEGA_NO_LIVING_LEARNING` | `packages/cli/src/cli-main.ts:1587`, `packages/cli/src/living-memory-hook.ts:34` | `@omega/cli` |

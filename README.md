@@ -261,7 +261,7 @@ export async function main(storePath = ".omega/runs.json") {
 2. `FileDurableRunStore` checkpoints every step to disk (swap in Postgres/SQLite + multi-node tenant leases for clustered fleets).
 3. `DurableRunWorker` drains queued goals continuously and recovers automatically if a worker restarts mid-run.
 
-Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
+Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) (SDK-only: the `omega living-agents` CLI records runs and reports history, and the improvement tick runs from code, see [living agents](docs/public-docs/production/living-agents.md)) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
 
 ## Scale from one agent to an ever-running autonomous organization
 
