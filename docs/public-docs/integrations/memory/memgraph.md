@@ -443,7 +443,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10354-10362`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
+The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10362-10370`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
 
 </details>
 
@@ -464,7 +464,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-memgraph.doc
 > [!WARNING]
 > **Limits.**
 > - The Bolt client speaks Bolt 4.x only; a server that negotiates Bolt 5 is refused.
-> - The Bolt client has no TLS and does not reconnect: after the connection drops, open a new store. For a server that accepts only TLS connections, pass your own `client`.
+> - The Bolt client supports certificate-verifying TLS (`bolt+s://`, `bolt+ssc://`, or `tls: true` / custom `ca` / `servername`). It does not reconnect automatically after a connection drop: open a new store or pass a pooled `client`.
 > - `search` reads every record under the prefix on each call before it filters, so its cost grows with the whole prefix, not with the query's scope.
 > - Retrieval is exact only; Memgraph's own vector index is not used.
 > - Insertion order is assigned by the process that holds the store. Two processes writing one prefix can give two records the same position.
@@ -475,7 +475,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-memgraph.doc
 
 <details><summary>Source</summary>
 
-Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:261-263`, and reads the record from their `rec` property. The client's stated limits, no TLS and no reconnection, are `packages/memory/src/backends/memory-memgraph-client.ts:41-44`.
+Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:261-263`, and reads the record from their `rec` property. The client's TLS support and single-connection lifecycle are in `packages/memory/src/backends/memory-memgraph-client.ts`.
 
 </details>
 

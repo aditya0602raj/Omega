@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
@@ -192,7 +193,7 @@ export function fileFirstTouchHintStore(filePath = firstTouchHintsFilePath()): F
           return true; // already durably recorded
         }
         fired.add(id);
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        ensurePrivateOmegaDir(path.dirname(filePath));
         writeFileSync(filePath, `${JSON.stringify({ fired: [...fired] }, null, 2)}\n`, { mode: 0o600 });
         return true;
       } catch {

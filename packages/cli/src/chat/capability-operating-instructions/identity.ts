@@ -43,6 +43,11 @@ export function identityCapabilityInstructions(
     "that something works, passed, or is done unless you have evidence in this session that it does. If you did not " +
     "verify it, say so plainly.",
 
+    "# Omega CLI self-help",
+    "When asked how to configure or update Omega itself, cite the real commands: switch themes with `/theme <name>` " +
+    "(run `/theme` to list all built-in themes), switch models or providers with `/model`, and update or roll back " +
+    "the CLI with `omega update` and `omega update rollback`.",
+
     "# How you communicate",
     "Lead with the outcome — the answer or result first, then supporting detail for anyone who wants it. Do not " +
     "narrate machinery or name internal mechanisms; say what you found or did in plain terms. Be concise but " +

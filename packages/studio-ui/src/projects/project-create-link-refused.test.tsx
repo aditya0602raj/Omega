@@ -1,4 +1,4 @@
-// "No projects yet: create one" beside a project choice is a link to the Projects page for a caller who may create projects. For a
+// "No tracing projects yet: create one" beside a project choice is a link to the Projects page for a caller who may create projects. For a
 // caller whose list refuses creating projects it is not a live link: the words say there are none, and the reason sits on its own
 // line in the one refused style (caller-may.ts, RefusedNote).
 import { renderToStaticMarkup } from "react-dom/server";
@@ -32,7 +32,7 @@ describe("no projects yet, for a caller who may not create one", () => {
       await turns();
       expect(controls(host.tree, testId), "no live create link").toHaveLength(0);
       const html = renderToStaticMarkup(host.tree);
-      expect(html).toContain("No projects yet");
+      expect(html).toContain("No tracing projects yet");
       expect(html).not.toContain('href="#/projects"');
       expect(html).toMatch(new RegExp(`class="quiet refused-note"[^>]*>${CALLER_REFUSED_REASON["projects:create"].replace("'", "(?:'|&#x27;)")}<`));
     });

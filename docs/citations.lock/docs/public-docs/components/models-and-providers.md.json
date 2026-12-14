@@ -50,7 +50,7 @@
       "packages/core/src/model-retry.ts:633-635": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:94-202": [{ "text": "export interface ModelRetryOptions {", "sha": "d6c9d764c7cb" }],
       "packages/core/src/model-selection.ts:39-67": [{ "text": "export function configuredModels(providers: ProviderRegistry): ConfiguredModel[] {", "sha": "4697ede46366" }],
-      "packages/core/src/models.ts:1117-1119": [{ "text": "}", "sha": "996cc78a4b5b" }],
+      "packages/core/src/models.ts:1117-1119": [{ "text": "}", "sha": "841976b980cb" }],
       "packages/core/src/models.ts:1237-1241": [{ "text": "if (gatewayEvidence !== undefined && isObject(parsed) && isObject(parsed.error)) {", "sha": "3f03bac8a8eb" }],
       "packages/core/src/models.ts:1295-1323": [{ "text": "};", "sha": "546d76ca3f8f" }],
       "packages/core/src/models.ts:1510-1612": [{ "text": "", "sha": "b33b0ed62c70" }, { "text": "", "sha": "b33b0ed62c70" }],

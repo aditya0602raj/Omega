@@ -37,6 +37,11 @@ export interface WorkspaceTuiControllerOptions {
   readonly title?: string;
   /** Test seam; defaults to {@link REMOTE_APPROVAL_POST_TIMEOUT_MS}. */
   readonly approvalPostTimeoutMs?: number;
+  /**
+   * Probe the server (the session list) before a fresh session reports "remote workspace ready", so an
+   * unreachable or failing server shows an error instead of a false ready. The CLI resolver turns this on.
+   */
+  readonly probeOnStart?: boolean;
 }
 
 /**
@@ -112,7 +117,8 @@ export function resolveWorkspaceTuiControllerSelection(
       ...(conversationId !== undefined ? { conversationId } : {}),
       ...(agentId !== undefined ? { agentId } : {}),
       ...(mode !== undefined ? { mode } : {}),
-      ...(title !== undefined ? { title } : {})
+      ...(title !== undefined ? { title } : {}),
+      probeOnStart: true
     },
     ...(apiKeyEnv !== undefined ? { apiKeyEnv } : {})
   };
@@ -276,6 +282,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   readonly #mode: WorkspaceTuiMode | undefined;
   readonly #title: string | undefined;
   readonly #approvalPostTimeoutMs: number;
+  readonly #probeOnStart: boolean;
   #adapter: WorkspaceTuiEventAdapter;
 
   #handlers: TuiEventHandlers | undefined;
@@ -303,15 +310,37 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#mode = options.mode;
     this.#title = options.title;
     this.#approvalPostTimeoutMs = options.approvalPostTimeoutMs ?? REMOTE_APPROVAL_POST_TIMEOUT_MS;
+    this.#probeOnStart = options.probeOnStart === true;
     this.#adapter = createWorkspaceTuiEventAdapter();
   }
 
   start(handlers: TuiEventHandlers): void {
     this.#handlers = handlers;
+    if (this.#conversationId === undefined && this.#probeOnStart) {
+      this.#probeBeforeReady(handlers);
+      return;
+    }
     handlers.onStatus(remoteReadyStatus(this.#conversationId));
     if (this.#conversationId !== undefined) {
       this.#openStream(this.#conversationId);
     }
+  }
+
+  /** A11: only say "remote workspace ready" once the server has answered the session list. */
+  #probeBeforeReady(handlers: TuiEventHandlers): void {
+    handlers.onStatus({ ...remoteReadyStatus(undefined), statusLabel: "connecting to remote workspace" });
+    // A session attached or created meanwhile owns the status from here on.
+    const superseded = (): boolean => this.#stopped || this.#handlers !== handlers || this.#conversationId !== undefined;
+    this.listSessions().then(
+      () => {
+        if (!superseded()) handlers.onStatus(remoteReadyStatus(undefined));
+      },
+      (error: unknown) => {
+        if (superseded()) return;
+        const reason = error instanceof Error ? error.message : String(error);
+        this.#emitError(new Error(`session list failed, so the remote workspace is not ready: ${reason}`));
+      }
+    );
   }
 
   submit(text: string): void {

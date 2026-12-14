@@ -5,6 +5,11 @@
   "version": "1.0.1",
   "publisher": "future-agi",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/future-agi/omega.git",
+    "directory": "integrations/vscode"
+  },
   "private": true,
   "engines": {
     "vscode": "^1.90.0"
@@ -21,6 +26,12 @@
     "onCommand:omega.newSession"
   ],
   "main": "./dist/extension.js",
+  "files": [
+    "dist/extension.js",
+    "dist/omega-acp.mjs",
+    "README.md",
+    "LICENSE"
+  ],
   "contributes": {
     "viewsContainers": {
       "activitybar": [

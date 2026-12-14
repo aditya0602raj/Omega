@@ -794,7 +794,7 @@ describe("httpCrawlFetch — the transport the product uses", () => {
     const store = new InMemoryMemoryStore({ graph: true, lexical: true });
     const puller = crawlPuller({
       seeds: [`${origin}/`],
-      fetch: httpCrawlFetch({ userAgent: "omega-memory-crawler" }),
+      fetch: httpCrawlFetch({ userAgent: "omega-memory-crawler", allowPrivateNetwork: true }),
       delayMs: 0,
       maxDepth: 2
     });
@@ -816,7 +816,7 @@ describe("httpCrawlFetch — the transport the product uses", () => {
   });
 
   it("follows a redirect and cites the URL that answered", async () => {
-    const response = await httpCrawlFetch({})(`${origin}/moved`);
+    const response = await httpCrawlFetch({ allowPrivateNetwork: true })(`${origin}/moved`);
     expect(response.status).toBe(200);
     expect(response.url).toBe(`${origin}/policy`);
     expect(response.lastModified).toBe("2026-07-01T00:00:00.000Z");

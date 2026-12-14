@@ -9,7 +9,7 @@
  * claim and the store refuses its write; a graceful SIGTERM hands tenants over at once.
  *
  * The reference node has no agent runtime: its "work" is an append to the tenant's fenced journal.
- * No model, no key, no Docker and no network beyond 127.0.0.1. OMEGA_LIVE_VERTEX has no effect.
+ * No model, no key, no Docker and no network beyond 127.0.0.1. OMEGA_LIVE_MODEL and OMEGA_LIVE_VERTEX have no effect.
  *
  *     node examples/cookbook/73-multinode-tenant-lease/index.mjs
  */

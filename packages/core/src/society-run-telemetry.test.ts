@@ -152,3 +152,28 @@ describe("society run telemetry: tokens and cost per member, for the integrator 
     expect(JSON.stringify(spend)).not.toContain("done");
   });
 });
+
+describe("society run telemetry under a shared spend ledger", () => {
+  it("records an unpriced paid call's cost as unknown, never 0, while its tokens stay known", async () => {
+    const { createSpendBudgetLedger, createSpendBudgetedModelProvider, estimateHardRequestInputTokens } = await import("./spend-budget.js");
+    const ledger = createSpendBudgetLedger({
+      policy: { maxRunTokens: 10_000_000, priceTable: { another: { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } } },
+    });
+    const paid: ModelProvider = {
+      id: "unpriced-paid-worker", supports: ["text"], billing: "paid", honorsMaxOutputTokens: true,
+      hardBudget: { estimateInputTokens: (request) => estimateHardRequestInputTokens(request.messages, request.tools) },
+      async generate() { return { content: "done", usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120 } }; },
+    };
+    const result = await runSociety("PRIVATE GOAL", candidates, { societyId: "unpriced-ledger" },
+      options(createSpendBudgetedModelProvider(paid, ledger)));
+    expect(result.status).toBe("completed");
+    const telemetry = result.telemetry!;
+    const charged = [...telemetry.members, telemetry.integrator].filter((part) => part !== undefined && part.modelCalls > 0);
+    expect(charged.length).toBeGreaterThan(0);
+    for (const part of charged) {
+      expect(part!.costUsd).toBe("unknown");
+      expect(typeof part!.tokens.total).toBe("number");
+    }
+    expect(telemetry.totals.costUsd).toBe("unknown");
+  });
+});

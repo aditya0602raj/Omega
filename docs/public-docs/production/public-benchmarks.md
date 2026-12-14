@@ -932,7 +932,7 @@ Generation 3 ran but wrote no `results.json`, so it counts as executed, not eval
 
 <details><summary>Source</summary>
 
-The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:9856-9859`).
+The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:9855-9858`).
 
 </details>
 
@@ -1091,7 +1091,7 @@ Both receipts say `succeeded` because the runner exited 0. Grading is recorded a
 
 <details><summary>Source</summary>
 
-The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:9877`, `packages/cli/src/cli-main.ts:9879-9880`, `packages/cli/src/cli-main.ts:9898`, `packages/cli/src/cli-main.ts:9905`).
+The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:9876`, `packages/cli/src/cli-main.ts:9878-9879`, `packages/cli/src/cli-main.ts:9897`, `packages/cli/src/cli-main.ts:9904`).
 
 </details>
 
@@ -1125,7 +1125,7 @@ export async function main() {
 <!-- annotations -->
 1. The named presets.
 2. The stage ladder and what each stage requires.
-3. Four crash scenarios; two must end ready and two blocked.
+3. Four crash scenarios; three must end ready and one blocked.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/gaps/gap-evolve/bench-tooling.ts -->
 ```text
@@ -1134,15 +1134,15 @@ campaign stages: 1, 10 (needs the 1-trial receipt), 100 (needs the 10-trial rece
   orchestrator_kill_after_claim         ready
   recovery_reconciler_restart           ready
   mailbox_missing_original              blocked  1 original delivery reference(s) were missing; recovery must block instead of silently succeeding.
-  unsafe_replan_after_partial_recovery  blocked  1 original delivery reference(s) have duplicate recovery children; possible double execution.
-passed: 4/4 worker-recovery chaos scenarios met expectation; 2 ready, 2 blocked.
+  unsafe_replan_after_partial_recovery  ready
+passed: 4/4 worker-recovery chaos scenarios met expectation; 3 ready, 1 blocked.
 ```
 
 The example's test plans a real 1-trial stage from a manifest and a parity proof, and shows the 10-trial stage refused without the 1-trial receipt. No test on this site runs Harbor.
 
 <details><summary>Source</summary>
 
-The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:9873-9875`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
+The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:9872-9874`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
 
 </details>
 

@@ -180,9 +180,9 @@ Position also lets `turnNeighbours` serve nearby turns and `replyPromotion` pair
 
 <details><summary>Source</summary>
 
-Stored positions: `packages/memory/src/ingest/pipeline.ts:413-421`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:11949-11954`.
+Stored positions: `packages/memory/src/ingest/pipeline.ts:413-421`, `packages/memory/src/internal/source-position.ts:4-31`, `packages/memory/src/internal/session-summary.ts:34-54`, `packages/memory/src/stores/memory.ts:11957-11962`.
 
-Session recap: `packages/core/src/contexts.ts:161-171`, `packages/core/src/contexts.ts:202-212`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11812-11814`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12342-12350`.
+Session recap: `packages/core/src/contexts.ts:161-171`, `packages/core/src/contexts.ts:202-212`, `packages/memory/src/default-recall-retrieval.ts:12-20`, `packages/memory/src/stores/memory.ts:11820-11822`, `packages/memory/src/internal/session-summary.ts:39-83`, `packages/memory/src/stores/memory.ts:12350-12358`.
 
 Other position readers: `packages/memory/src/types.ts:623-644`, `packages/memory/src/types.ts:589-608`, `packages/memory/src/memory-session-groups.ts:46-65`, `packages/memory/src/memory-session-groups.ts:136-150`, `packages/memory/src/memory-rerank-learned-v1.ts:187-206`, `packages/memory/src/memory-rerank-learned-v1.ts:283-305`.
 
@@ -643,7 +643,7 @@ Null cells are omitted. The source URI is `sqlite://erp/erp.supplier_contracts`,
 <!-- include: examples/docs/memory/ingestion/crawl.ts#L11-L28 -->
 ```ts
 export async function main(seed: string) {
-  const options = { seeds: [seed], fetch: httpCrawlFetch(), delayMs: 0 }; // (1)
+  const options = { seeds: [seed], fetch: httpCrawlFetch({ allowPrivateNetwork: true }), delayMs: 0 }; // (1)
   const preview = await crawlSite(options); // (2)
   const path = (url: string) => (url.startsWith(seed) ? `/${url.slice(seed.length)}` : url);
   console.log(`kept: ${preview.log.kept.map(path).join(", ")}`);
@@ -680,7 +680,7 @@ The crawl stays on the seeds' hosts, honours `robots.txt`, fetches only HTML, st
 
 <details><summary>Source</summary>
 
-The fetch loop and its skip reasons are `crawlSite` (`packages/memory/src/ingest/connector-crawl.ts:186-332`); template removal and the yielded documents are `crawlPuller` (`packages/memory/src/ingest/connector-crawl.ts:357-428`); a page with no sections is reported at `packages/memory/src/ingest/connector-crawl.ts:370-380`. URL identity is `normalizeCrawlUrl` (`packages/memory/src/ingest/crawl-policy.ts:38-65`).
+The fetch loop and its skip reasons are `crawlSite` (`packages/memory/src/ingest/connector-crawl.ts:188-334`); template removal and the yielded documents are `crawlPuller` (`packages/memory/src/ingest/connector-crawl.ts:359-430`); a page with no sections is reported at `packages/memory/src/ingest/connector-crawl.ts:372-382`. URL identity is `normalizeCrawlUrl` (`packages/memory/src/ingest/crawl-policy.ts:38-65`).
 
 </details>
 
@@ -849,7 +849,7 @@ The exception to "writes nothing": re-ingest removes the old records only after 
 
 <details><summary>Source</summary>
 
-The codes are `MemoryIngestErrorCode` (`packages/memory/src/ingest/types.ts:33-40`). The feed catches per document at `packages/memory/src/ingest/source-pull.ts:261-271`, and an error of the pull loop itself at `packages/memory/src/ingest/source-pull.ts:273-279`; the receipt is `ok` only with no failure (`packages/memory/src/ingest/source-pull.ts:291`). Re-ingest extracts every chunk first (`packages/memory/src/ingest/pipeline.ts:933-945`), finds the previous generation (`packages/memory/src/ingest/pipeline.ts:962-969`), writes chunk by chunk with a rollback on a failed `put` (`packages/memory/src/ingest/pipeline.ts:1247-1259`), and erases the old chunks last (`packages/memory/src/ingest/pipeline.ts:1040`). The store's persistability check is `assertPersistableMemoryRecord` (`packages/memory/src/stores/memory.ts:11012-11029`).
+The codes are `MemoryIngestErrorCode` (`packages/memory/src/ingest/types.ts:33-40`). The feed catches per document at `packages/memory/src/ingest/source-pull.ts:261-271`, and an error of the pull loop itself at `packages/memory/src/ingest/source-pull.ts:273-279`; the receipt is `ok` only with no failure (`packages/memory/src/ingest/source-pull.ts:291`). Re-ingest extracts every chunk first (`packages/memory/src/ingest/pipeline.ts:933-945`), finds the previous generation (`packages/memory/src/ingest/pipeline.ts:962-969`), writes chunk by chunk with a rollback on a failed `put` (`packages/memory/src/ingest/pipeline.ts:1247-1259`), and erases the old chunks last (`packages/memory/src/ingest/pipeline.ts:1040`). The store's persistability check is `assertPersistableMemoryRecord` (`packages/memory/src/stores/memory.ts:11020-11037`).
 
 </details>
 

@@ -78,6 +78,22 @@ describe("PS", () => {
     expect(count(held) === 1 && count(literal) === 1 && reads === 1).toBe(true);
   });
 
+  it("PS01 with no registered source: every call over an unchanged environment masks the percent-encoded spellings", () => {
+    process.env.FIXTURE_API_KEY = held;
+    const encoded = encode(held);
+    const variants = [held, encoded, percentCase(encoded), percentCase(encoded, true)];
+    const text = variants.join(" | ");
+    const expected = variants.map(() => marker).join(" | ");
+    // The first call collects the environment; the later ones reuse its snapshot, and must mask as much as the first.
+    for (let index = 0; index < 3; index += 1) {
+      const bound = masking.maskModelRequestForProvider(request(text));
+      expect(protectedEquals(bound, expected)).toBe(true);
+      const remasked = masking.maskModelRequestForProvider(bound);
+      expect(protectedEquals(remasked, expected)
+        && masking.composeProviderText(remasked.messages[2]!, [text]) === expected).toBe(true);
+    }
+  });
+
   it("PS02", () => {
     let reads = 0;
     masking.registerKnownSecretValuesSource(() => { reads += 1; return reads <= 2 ? [held] : []; });

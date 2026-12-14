@@ -12,9 +12,9 @@
  * joined, and verified. A worker that fails leaves a gap. The verifier names the gap, and the next
  * round forks workers only for the missing sections.
  *
- * Keyless by default: scripted models play the planner and the workers. With OMEGA_LIVE_VERTEX=1
- * (and OMEGA_VERTEX_CREDS), Part 2's section writers run on Gemini through Vertex AI for two
- * packages: usually two model calls, six at most. Part 1 always stays scripted: one tree run makes nine to twelve
+ * Keyless by default: scripted models play the planner and the workers. With OMEGA_LIVE_MODEL=<vendor>:<model>
+ * (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI), Part 2's section writers run on that model for two packages:
+ * usually two model calls, six at most. Part 1 always stays scripted: one tree run makes nine to twelve
  * model calls.
  *
  *     node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs

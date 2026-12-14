@@ -1082,7 +1082,7 @@ async function a2aPushPayloadFromArgs(args: string[]): Promise<JsonObject> {
     }
     return parsed;
   }
-  throw new Error("Usage: omega a2a push verify-payload --payload-file payload.json --task-id <id> [--auth-scheme Bearer --auth-credentials token]");
+  throw new Error("Usage: omega a2a push verify-payload --payload-file payload.json --task-id <id> [--token <token>] [--auth-scheme Bearer --auth-credentials <value>]");
 }
 
 function a2aPushReceiverConfigFromArgs(args: string[]): A2APushNotificationReceiverConfig {

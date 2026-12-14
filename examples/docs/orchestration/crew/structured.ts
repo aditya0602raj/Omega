@@ -2,7 +2,7 @@
 // `maxRetries` more times, with the bad answer and the errors attached; then the kickoff fails.
 import {
   CrewTaskError, agent, createOmega, createProviderFromModel, defineCrew
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const app = createOmega({

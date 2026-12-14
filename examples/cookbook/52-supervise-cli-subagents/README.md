@@ -227,7 +227,7 @@ export function recoverCrashedWorker({ dir = tempDir("omega-cookbook-52-mbx-"), 
 
 <details><summary>Source</summary>
 
-How a session's status is derived (`packages/core/src/delegated-work.ts:5443-5457`); the 5-minute default and the decision per session (`packages/core/src/worker-recovery-plan.ts:25-26`, `packages/core/src/worker-recovery-plan.ts:84-136`); in-flight deliveries (`packages/core/src/worker-recovery-plan.ts:193-213`); the re-delivered copy and the idempotent re-apply (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:257-298`); the `--server` forms (`packages/cli/src/workers-recovery-command.ts:512-513`, `packages/cli/src/workers-recovery-command.ts:525-526`).
+How a session's status is derived (`packages/core/src/delegated-work.ts:5443-5457`); the 5-minute default and the decision per session (`packages/core/src/worker-recovery-plan.ts:25-26`, `packages/core/src/worker-recovery-plan.ts:84-136`); in-flight deliveries (`packages/core/src/worker-recovery-plan.ts:215-235`); the re-delivered copy and the idempotent re-apply (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:257-298`); the `--server` forms (`packages/cli/src/workers-recovery-command.ts:512-513`, `packages/cli/src/workers-recovery-command.ts:525-526`).
 
 </details>
 
@@ -253,7 +253,7 @@ How a session's status is derived (`packages/core/src/delegated-work.ts:5443-545
 
 <details><summary>Source</summary>
 
-The copy's timestamp (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:272-283`); no saved sessions (`packages/cli/src/workers-recovery-command.ts:319`); the full `recovery-plan` usage (`packages/cli/src/workers-recovery-command.ts:505-508`) and the mailbox usage lines (`packages/cli/src/family-inventories/agent-mailbox.ts:20-27`); the spawn tool's approval (`packages/core/src/subagents.ts:1314-1317`) and a call without a profile (`packages/core/src/subagents.ts:2518-2555`).
+The copy's timestamp (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:281-292`); no saved sessions (`packages/cli/src/workers-recovery-command.ts:319`); the full `recovery-plan` usage (`packages/cli/src/workers-recovery-command.ts:505-508`) and the mailbox usage lines (`packages/cli/src/family-inventories/agent-mailbox.ts:20-27`); the spawn tool's approval (`packages/core/src/subagents.ts:1314-1317`) and a call without a profile (`packages/core/src/subagents.ts:2518-2555`).
 
 </details>
 

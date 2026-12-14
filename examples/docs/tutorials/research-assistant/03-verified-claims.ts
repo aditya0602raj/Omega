@@ -10,7 +10,9 @@ import {
   createProviderFromModel,
   decidePromotion,
   tool,
+  type JsonValue,
   type MemoryEventLog,
+  type ToolDefinition,
   type WebFetchPort
 } from "@omega/core";
 import { QUESTION, liveWeb, researchTools, type Web } from "./01-researcher.ts";
@@ -84,16 +86,29 @@ export function verifiedClaims(log: MemoryEventLog): string[] {
   );
 }
 
+/** Keeps what every web_search call returned, so an empty result can say why. */
+export function keepSearches(tools: ToolDefinition[], searches: JsonValue[]): ToolDefinition[] {
+  return tools.map((t) => t.name !== "web_search" ? t : {
+    ...t,
+    execute: async (input, context) => {
+      const result = await t.execute(input, context);
+      searches.push(result);
+      return result;
+    }
+  });
+}
+
 export async function research(model: string, web: Web) {
   const log = createMemoryEventLog();
-  const tools = [...researchTools(web), claimTool(log)];
+  const searches: JsonValue[] = [];
+  const tools = [...keepSearches(researchTools(web), searches), claimTool(log)];
   const researchers = Object.entries(PARTS).map(([id, part]) =>
     researcher(id, `${part} Record each finding with record_claim before you answer.`, model, tools)
   );
   const app = createOmega({ providers: [createProviderFromModel(model)], toolConcurrency: 4 });
   await app.runWorkflow(researchWorkflow(researchers), QUESTION);
   const outcomes = await verifyClaims(log, web.pages);
-  return { log, outcomes, verified: verifiedClaims(log) };
+  return { log, outcomes, verified: verifiedClaims(log), searches };
 }
 
 export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {

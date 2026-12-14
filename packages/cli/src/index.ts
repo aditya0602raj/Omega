@@ -98,7 +98,7 @@ const PREWARM: ReadonlyArray<() => Promise<unknown>> = [() => import("@omega/cor
  * they pre-warm it. Every other command, and every help page cli-main answers itself, skips that load; it pre-warms core
  * alone. A command missing here loads the same modules, only with one painted boundary fewer.
  */
-const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "chat", "code-worker", "codeworker", "coder", "agents", "dev", "serve", "web", "web-chat", "gui", "personal", "model", "models", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
+const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "chat", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "model", "models", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
 
 const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED;
 
