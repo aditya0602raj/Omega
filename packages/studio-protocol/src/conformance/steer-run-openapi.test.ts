@@ -34,3 +34,33 @@ describe("POST /studio/v1/runs/{runId}/steer", () => {
     expect(check("StudioRunSteerResult", { runId: "run_1", status: "delivered", receipt: "x" })).not.toEqual([]);
   });
 });
+
+it("includes run.steer in receipt actions and validates StudioRunSteer on run and chat schemas without message text", () => {
+  const doc = studioOpenApiDocument();
+  const schemas = doc.components.schemas as Record<string, { properties?: Record<string, { enum?: string[] }> }>;
+  expect(schemas.StudioReceipt?.properties?.action?.enum).toContain("run.steer");
+  expect(schemas.StudioListedReceipt?.properties?.action?.enum).toContain("run.steer");
+
+  const ref = { $ref: "#/components/schemas/StudioRunSteer" };
+  expect(validateStudioJsonSchema(ref, {
+    runId: "run_child_1", actor: "local", agent: { id: "researcher", name: "Researcher" },
+    status: "delivered", step: 4, afterTool: "web_search", at: "2026-12-12T10:00:00.000Z"
+  }, doc)).toEqual([]);
+  expect(validateStudioJsonSchema(ref, {
+    runId: "run_child_1", actor: "user:ada", agent: { id: "researcher", name: "Researcher" },
+    status: "queued", at: "2026-12-12T10:00:00.000Z"
+  }, doc)).toEqual([]);
+  expect(validateStudioJsonSchema(ref, {
+    runId: "run_child_1", actor: "local", agent: { id: "researcher", name: "Researcher" },
+    status: "not_delivered", reason: "finished_first", resend: 'omega runs steer run_child_1 "<message>"', at: "2026-12-12T10:00:00.000Z"
+  }, doc)).toEqual([]);
+  // Never accepts raw message text on durable steer rows.
+  expect(validateStudioJsonSchema(ref, {
+    runId: "run_child_1", actor: "local", agent: { id: "researcher", name: "Researcher" },
+    status: "queued", message: "secret", at: "2026-12-12T10:00:00.000Z"
+  }, doc).length).toBeGreaterThan(0);
+
+  // Zero steers must omit the field rather than sending an empty array.
+  const runViewProps = (doc.components.schemas as Record<string, { properties?: Record<string, { minItems?: number }> }>).StudioRunView?.properties;
+  expect(runViewProps?.steers?.minItems).toBe(1);
+});

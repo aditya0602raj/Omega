@@ -5,7 +5,7 @@ Call a running Omega deployment from Python. It uses the [JavaScript client's](c
 
 ## Before you start
 
-Install `sdks/python/omega_client` on Python 3.10+ (zero third-party dependencies).
+Install the client with `pip install omega-client` on Python 3.10+ (zero third-party dependencies). On Debian/Ubuntu, install `python3-venv` and `python3-pip`, then use a venv. Contributors can install `sdks/python/omega_client` from source.
 
 Pass the server's bearer token (not its `sha256:` digest) and keep it out of URLs and logs. The client sends it as an Authorization header per request, refuses redirects and drops cookies.
 

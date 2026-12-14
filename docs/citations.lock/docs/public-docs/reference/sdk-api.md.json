@@ -17,7 +17,7 @@
       "packages/core/src/harness-os/sdk/errors.ts:107": [{ "text": "export function isHarnessSdkError(value: unknown, code?: HarnessSdkErrorCode): value is HarnessSdkError {", "sha": "b9c8b712e3b9" }],
       "packages/core/src/harness-os/sdk/errors.ts:67": [{ "text": "export class HarnessSdkError extends Error {", "sha": "cd2fc8d02ae6" }],
       "packages/core/src/harness-os/sdk/graduate.ts:62": [{ "text": "export function toManagedAgentSpec(", "sha": "79ff3148cc94" }],
-      "packages/sdk/src/evaluate.ts:233": [{ "text": "export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult> {", "sha": "422558a83764" }],
+      "packages/sdk/src/evaluate.ts:233": [{ "text": "export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult> { return withSdkEvaluateTelemetry(async () => {", "sha": "b7b83cb9fcfd" }],
       "packages/sdk/src/fleet.ts:2041": [{ "text": "export function createFleetClient(options: FleetClientOptions = {}): FleetClient {", "sha": "8ce0c7e1ea12" }],
       "packages/sdk/src/fleet.ts:559": [{ "text": "export class FleetClientError extends Error {", "sha": "649b5368ddd3" }],
       "packages/sdk/src/fleet.ts:582": [{ "text": "export function isFleetClientError(value: unknown, code?: FleetClientErrorCode): value is FleetClientError {", "sha": "09fbc2ba00b1" }],

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { a4Tree, assertSilent, checkEnv, findings } from "./_fixture-a4.mjs";
 import { linkKind, repositoryLinks } from "./public-links.mjs";
-import { REPO_URL } from "./_site.mjs";
+import { REPO_URL, repoPublicFlag } from "./_site.mjs";
 
 test("public-links: every kind of link into the repository is classified; other links are not", () => {
   const html = [
@@ -27,7 +27,7 @@ test("public-links: every kind of link into the repository is classified; other 
   assert.deepEqual(repositoryLinks('<a href="https://docs.invalid/index.html">Home</a>', REPO_URL), {});
 });
 
-test("public-links: a build that is not declared public and links into the repository warns per page and kind, and fails --release (known positive)", (t) => {
+test("public-links: a build declared private and links into the repository warns per page and kind, and fails --release (known positive)", (t) => {
   const root = a4Tree(t, {
     // A hand-written absolute URL: the builder passes it through whatever it does with its own links.
     "docs/public-docs/how-to/source.md": `# Read the source\n\nThe retry code is [on GitHub](${REPO_URL}/blob/dev/examples/docs/how-to/retry.ts).\n`
@@ -46,4 +46,20 @@ test("public-links: a build that is not declared public and links into the repos
 test("public-links: with OMEGA_DOCS_REPO_PUBLIC=1 the links are allowed and nothing is probed (clean, A4-CR3.6)", (t) => {
   const result = assertSilent(a4Tree(t), "public-links", { OMEGA_DOCS_REPO_PUBLIC: "1" });
   assert.ok(result.json.gates.notes.some((note) => note.includes("OMEGA_DOCS_REPO_PUBLIC")), JSON.stringify(result.json.gates.notes));
+});
+
+test("public-links: an unset OMEGA_DOCS_REPO_PUBLIC means public, so a link into the repository is allowed", (t) => {
+  const root = a4Tree(t, {
+    "docs/public-docs/how-to/source.md": `# Read the source\n\nThe retry code is [on GitHub](${REPO_URL}/blob/main/examples/docs/how-to/retry.ts).\n`
+  });
+  const release = checkEnv(root, ["--only", "public-links", "--release"], { OMEGA_DOCS_REPO_PUBLIC: undefined });
+  assert.deepEqual(findings(release, "public-links"), []);
+  assert.ok(release.json.gates.notes.some((note) => note.includes("OMEGA_DOCS_REPO_PUBLIC")), JSON.stringify(release.json.gates.notes));
+});
+
+test("public-links: repoPublicFlag is public unless the flag says 0, false or no", () => {
+  assert.equal(repoPublicFlag({}), true);
+  assert.equal(repoPublicFlag({ OMEGA_DOCS_REPO_PUBLIC: "" }), true);
+  for (const value of ["1", "true", "YES"]) assert.equal(repoPublicFlag({ OMEGA_DOCS_REPO_PUBLIC: value }), true, value);
+  for (const value of ["0", "false", "No", " 0 "]) assert.equal(repoPublicFlag({ OMEGA_DOCS_REPO_PUBLIC: value }), false, value);
 });

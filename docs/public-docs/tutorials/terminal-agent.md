@@ -103,7 +103,7 @@ Start the chat in the project on the `echo` backend, which needs no key and repe
 omega chat --backend echo
 ```
 
-In a terminal, `omega chat` opens its full-screen interface. The first time it runs in a directory, it asks whether you trust the directory's files, because a README or source file can carry instructions aimed at the model. Press Space to tick remember, then Enter to trust this project; Enter alone trusts it for this session only. On a Linux host that restricts unprivileged user namespaces, a note about the network sandbox also prints above the prompt. It concerns `omega init` projects, not this tutorial. Then type:
+In a terminal, `omega chat` opens its full-screen interface. The first time it runs in a directory, it asks whether you trust the directory's files, because a README or source file can carry instructions aimed at the model. The card opens on **run reduced**. Press ↑ to highlight **trust this directory**, Space to tick **remember**, then Enter: the directory is trusted and the choice is saved under `~/.omega/directory-trust/`, so later launches here do not ask. Without remember, Enter on **trust this directory** trusts it for this session only. Enter alone, on **run reduced**, runs this session reduced, and later steps then ask before each command. To trust the directory without the card, run `omega permissions trust-directory trusted` in it before you start the chat and answer `y`. On a Linux host that restricts unprivileged user namespaces, a note about the network sandbox also prints above the prompt. It concerns `omega init` projects, not this tutorial. Then type:
 
 <!-- include: examples/docs/tutorials/terminal-agent/sessions/1-first-turn.txt -->
 ```text

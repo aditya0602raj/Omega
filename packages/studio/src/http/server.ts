@@ -207,7 +207,7 @@ export interface StudioServerOptions {
    * omega serve's cron and keyed store routes here. Resolves true when it answered the request. Each body it sends passes
    * `redact` (the redactor every Studio body passes: session keys, env values, the worker's secret values).
    */
-  readonly beforeRoutes?: (req: IncomingMessage, res: ServerResponse, pathname: string, redact: (value: unknown) => unknown) => boolean | Promise<boolean>;
+  readonly beforeRoutes?: (req: IncomingMessage, res: ServerResponse, pathname: string, redact: (value: unknown) => unknown) => boolean | Promise<boolean>; readonly telemetry?: StudioTelemetryOptions;
 }
 
 export interface StudioServerHandle {
@@ -356,7 +356,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   // Env values only accumulate: one a save rotated out stays redacted in the runs that echoed it.
   const secrets = new StudioSecretValues(project.secretValues, project.exactSecretValues);
   const redact: StudioRedactor = secrets.redact;
-  const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, replica);
+  const telemetry = createStudioTelemetry({ ...(Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : {}), serverMode: options.identity?.mode === "serve" ? "serve" : "dev" }); let startedAtMs: number | undefined; const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, replica);
   bindStudioDeploymentStop(state, (runId) => cancelStudioRunWith(state, runId, "interrupt"));
   // Queued runs of a gone server: adopted and started here (or cancelled, with "cancel"). The scheduler is configured and the
   // state built, since an adopted run starts through them; but the sweep starts only once this server listens (below), so a
@@ -417,7 +417,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     };
     // Already-committed streams finish normally before their sockets are retired.
     res.once("finish", () => { if (closing) server.closeIdleConnections(); });
-    void handleRequest(req, res, state, bindHost, redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined);
+    void handleRequest(req, res, state, bindHost, redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
   });
   const shutdown = async (stopSweep?: () => Promise<void>): Promise<void> => {
     closing = true;
@@ -454,7 +454,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       // Stop lease renewal, but after a storage timeout the release may be blocked on the same pool.
       if (!storageWorkTimedOut && released !== undefined) await joinShutdownWork(released, "replica lease release");
     }
-    const errors = outcomes.filter((item) => item.status === "rejected").map((item) => item.reason);
+    await recordStudioServerStopped(telemetry, startedAtMs); const errors = outcomes.filter((item) => item.status === "rejected").map((item) => item.reason);
     if (errors.length > 0) throw new AggregateError(errors, "Studio shutdown incomplete; external work or persistence may still be running");
     await controls.deploymentStop.close();
     controls.close();
@@ -491,7 +491,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       throw error;
     }
     await reconstruct().catch(() => undefined); // Listening: a refused takeover leaves the work accounted for the next tick.
-    const port = address.port;
+    startedAtMs = recordStudioServerStarted(telemetry, { storeExternal: devStore.runStoreExternal, storeLocation: devStore.location, entryCount: state.project.entries.length, hasWorker: options.dev !== undefined, hasEmbedders: origins.embedders.length > 0 }); const port = address.port;
     const url = `http://${formatUrlHost(bindHost)}:${port}`;
     const stopSweep = scheduleOrphanedQueueSweep(sweepQueue, sweepInterval, true);
     let closePromise: Promise<void> | undefined;
@@ -615,7 +615,7 @@ function legacyView(entryId: string, fixture: StudioWorkflowFixture, given: Stud
 
 async function handleRequest(
   req: IncomingMessage, res: ServerResponse, state: StudioServerState, bindHost: string, redact: StudioRedactor, gate: StudioRequestGate,
-  beforeRoutes: StudioServerOptions["beforeRoutes"]
+  beforeRoutes: StudioServerOptions["beforeRoutes"], telemetry: StudioTelemetryController
 ): Promise<void> {
   // With a shared mask set every body and frame waits for a reload that started after it was written (http/reply.ts).
   const reply = createStudioReply(res, redact, state.masks?.shared === true ? state.masks.fresh : undefined);
@@ -626,7 +626,7 @@ async function handleRequest(
     try { if (gate.check(req, res, url?.pathname ?? "") === "answered") return; }
     catch (error) { req.resume(); reply.error(error); return; }
     if (url === undefined) { req.resume(); reply.error(new StudioProtocolError("invalid_request", "request URL is invalid")); return; }
-    if (beforeRoutes !== undefined && await beforeRoutes(req, res, url.pathname, (value) => redactStudioValue(JSON.parse(JSON.stringify(value)), redact))) return;
+    if (beforeRoutes !== undefined && await beforeRoutes(req, res, url.pathname, (value) => redactStudioValue(JSON.parse(JSON.stringify(value)), redact))) return; if (await telemetry.handleRequest(req, res, url.pathname, reply)) return;
     const found = matchStudioRoute(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled);
     // With share links switched off their routes answer 404 share_disabled (the public read gives its own one 404).
     const match = found;
@@ -690,3 +690,5 @@ function closeServer(server: Server, connections: Set<ServerResponse>): Promise<
     });
   });
 }
+
+import { createStudioTelemetry, recordStudioServerStarted, recordStudioServerStopped, type StudioTelemetryController, type StudioTelemetryOptions } from "../telemetry/routes.js";
