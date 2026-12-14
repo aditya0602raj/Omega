@@ -8,7 +8,7 @@ export const PERSONAL_COMMANDS: FamilyCommandInventory = {
   family: "personal",
   lines: [
     {
-      usage: "omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--json]",
+      usage: "omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--fail-on-degraded] [--json]",
       detail: "Check persisted process state and optional hosted server health."
     },
     {

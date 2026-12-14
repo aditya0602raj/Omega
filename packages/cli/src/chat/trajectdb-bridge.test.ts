@@ -12,7 +12,11 @@ import {
   formatPriorTrajectoriesHint,
   MAX_PRIOR_TRAJECTORIES_CHARS,
   rankTrajectoriesBm25,
-  type ChatTrajectoryRecord
+  TRAJECTDB_TURN_INGEST_COOLDOWN_MS,
+  TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS,
+  type ChatTrajectoryRecord,
+  type TrajectDbIngestOptions,
+  type TrajectDbRemoteTransport
 } from "./trajectdb-bridge.js";
 
 const tempDirs: string[] = [];
@@ -320,5 +324,215 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
     expect(merged.config.trajectdb?.url).toBeUndefined();
     expect(merged.config.trajectdb?.recall).toBe(false);
     expect(merged.diagnostics.some((d) => d.code === "safety-floor" && d.path === "trajectdb.url")).toBe(true);
+  });
+});
+
+async function startFlakyTrajectServer(opts: {
+  /** Number of initial span POSTs answered with 503 (Infinity = always). */
+  readonly spanFailures: number;
+  readonly healthDelayMs?: number;
+}): Promise<{
+  readonly url: string;
+  readonly spanRequests: () => number;
+  readonly storedSpans: Record<string, unknown>[];
+}> {
+  let spanRequests = 0;
+  const storedSpans: Record<string, unknown>[] = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const bodyStr = Buffer.concat(chunks).toString("utf8");
+      if (req.url === "/health") {
+        setTimeout(() => {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        }, opts.healthDelayMs ?? 0);
+        return;
+      }
+      if (req.url === "/api/v1/spans") {
+        spanRequests += 1;
+        if (spanRequests <= opts.spanFailures) {
+          res.writeHead(503, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "overloaded" }));
+          return;
+        }
+        storedSpans.push(JSON.parse(bodyStr) as Record<string, unknown>);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ accepted: 1 }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("{}");
+    });
+  });
+  openServers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === "object" && addr !== null ? addr.port : 0;
+  return { url: `http://127.0.0.1:${port}`, spanRequests: () => spanRequests, storedSpans };
+}
+
+describe("TrajectDB bridge chat-turn delivery under load (OME-2462)", () => {
+  const turn = (ws: string, goal: string) => ({
+    workspace: ws,
+    goal,
+    model: "stand-in",
+    status: "completed" as const,
+    verifyVerdict: "unverified"
+  });
+
+  it("retries a chat-turn span the server rejects with 503 and stores it exactly once", async () => {
+    const home = makeTempDir("omega-tdb-retry-home-");
+    const ws = makeTempDir("omega-tdb-retry-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const stub = await startFlakyTrajectServer({ spanFailures: 1 });
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, url: stub.url });
+    expect(await bridge.warmupAutoDetect()).toBe(true);
+
+    await bridge.recordTurn(turn(ws, "Retry the chat-turn span after a busy server"));
+
+    expect(stub.spanRequests()).toBe(2);
+    expect(stub.storedSpans).toHaveLength(1);
+    expect(stub.storedSpans[0]?.["name"]).toBe("omega.chat.turn");
+    expect(bridge.getStatus()).toMatchObject({ connected: true, droppedRemoteRecords: 0 });
+  });
+
+  it("sends to an explicitly configured server even when the 300 ms start-up probe missed it", async () => {
+    const home = makeTempDir("omega-tdb-probe-home-");
+    const ws = makeTempDir("omega-tdb-probe-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const stub = await startFlakyTrajectServer({ spanFailures: 0, healthDelayMs: 400 });
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, url: stub.url, probeTimeoutMs: 50 });
+    expect(await bridge.warmupAutoDetect()).toBe(false);
+    expect(bridge.getStatus().connected).toBe(false);
+
+    await bridge.recordTurn(turn(ws, "Record the turn although the probe timed out"));
+
+    expect(stub.storedSpans).toHaveLength(1);
+    expect(bridge.getStatus()).toMatchObject({ connected: true, droppedRemoteRecords: 0 });
+  });
+
+  it("counts dropped chat-turn records in /trajectdb status and keeps trying on later turns", async () => {
+    const home = makeTempDir("omega-tdb-drop-home-");
+    const ws = makeTempDir("omega-tdb-drop-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const stub = await startFlakyTrajectServer({ spanFailures: Number.POSITIVE_INFINITY });
+    let clock = 1_000_000;
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, url: stub.url, now: () => clock });
+    expect(await bridge.warmupAutoDetect()).toBe(true);
+
+    const first = await bridge.recordTurn(turn(ws, "First turn hits an overloaded server"));
+    // One attempt plus the client's retries, then the record is counted as dropped.
+    expect(stub.spanRequests()).toBe(3);
+    expect(bridge.getStatus()).toMatchObject({ connected: false, droppedRemoteRecords: 1 });
+    expect(bridge.getStatus().lastRemoteError).toContain(first.id);
+
+    // Inside the cooldown the turn does not wait on the server, but the loss is still counted.
+    await bridge.recordTurn(turn(ws, "Second turn lands during the cooldown"));
+    expect(stub.spanRequests()).toBe(3);
+    expect(bridge.getStatus().lastRemoteError).toContain(first.id);
+
+    // After the cooldown the configured server is tried again, once, without retries.
+    clock += TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+    await bridge.recordTurn(turn(ws, "Third turn rechecks the configured server"));
+    expect(stub.spanRequests()).toBe(4);
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(3);
+    // Local store stays authoritative.
+    expect(bridge.getStatus().totalTrajectories).toBe(3);
+
+    const out = captureIo();
+    const registry = new ChatSlashRegistry<undefined>();
+    registry.register(createTrajectDbSlashCommand({ bridge, io: { stdout: out.stdout }, json: false }));
+    await registry.dispatch("/trajectdb status", undefined);
+    expect(out.text()).toContain("dropped records  : 3 chat turn(s) not sent to the server");
+    const p = out.text().length;
+    await registry.dispatch("/trajectdb status --json", undefined);
+    const json = JSON.parse(out.text().slice(p).trim()) as { trajectdb: { droppedRemoteRecords: number } };
+    expect(json.trajectdb.droppedRemoteRecords).toBe(3);
+  });
+
+  it("does not spend the full retry budget again on every turn after a dropped send", async () => {
+    const home = makeTempDir("omega-tdb-cool-home-");
+    const ws = makeTempDir("omega-tdb-cool-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    let clock = 5_000_000;
+    let healthy = false;
+    let failIngest = true;
+    const calls: (TrajectDbIngestOptions | undefined)[] = [];
+    const transport: TrajectDbRemoteTransport = {
+      health: async () => healthy,
+      ingest: async (_url, _record, _apiKey, opts) => {
+        calls.push(opts);
+        if (failIngest) throw new Error("request timed out");
+      },
+      searchHybrid: async () => []
+    };
+    // An explicitly configured server that hangs: the start-up probe fails too.
+    const bridge = createTrajectDbBridge({
+      workspaceRoot: ws,
+      env,
+      url: "http://10.255.255.1:8090",
+      transport,
+      now: () => clock
+    });
+    expect(await bridge.warmupAutoDetect()).toBe(false);
+
+    // First send keeps the full retry policy (transport defaults).
+    await bridge.recordTurn(turn(ws, "First turn uses the full retry policy"));
+    expect(calls).toEqual([undefined]);
+
+    // Every later turn inside the cooldown skips the server entirely.
+    for (let i = 0; i < 5; i += 1) {
+      clock += 5_000;
+      await bridge.recordTurn(turn(ws, `Turn ${i + 2} during the cooldown`));
+    }
+    expect(calls).toHaveLength(1);
+    expect(bridge.getStatus()).toMatchObject({ connected: false, droppedRemoteRecords: 6 });
+
+    // After the cooldown: one fast attempt with no retries; it fails, so the cooldown starts again.
+    clock += TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+    await bridge.recordTurn(turn(ws, "Recheck after the cooldown"));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual({ timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 });
+    await bridge.recordTurn(turn(ws, "Back in the cooldown"));
+    expect(calls).toHaveLength(2);
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(8);
+
+    // The server recovers: the next recheck succeeds and the full retry policy returns.
+    failIngest = false;
+    clock += TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
+    await bridge.recordTurn(turn(ws, "Recheck succeeds"));
+    expect(calls[2]).toEqual({ timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 });
+    expect(bridge.getStatus()).toMatchObject({ connected: true, droppedRemoteRecords: 8 });
+    await bridge.recordTurn(turn(ws, "Full policy again"));
+    expect(calls).toHaveLength(4);
+    expect(calls[3]).toBeUndefined();
+
+    // A failed send followed by a successful /trajectdb connect probe ends the cooldown at once.
+    failIngest = true;
+    await bridge.recordTurn(turn(ws, "Drops again"));
+    expect(calls).toHaveLength(5);
+    healthy = true;
+    expect((await bridge.probeAndConnect("http://10.255.255.1:8090")).connected).toBe(true);
+    failIngest = false;
+    await bridge.recordTurn(turn(ws, "Sent right after reconnect"));
+    expect(calls).toHaveLength(6);
+    expect(calls[5]).toBeUndefined();
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(9);
+  });
+
+  it("does not show a dropped-records line when nothing was dropped", async () => {
+    const home = makeTempDir("omega-tdb-nodrop-home-");
+    const ws = makeTempDir("omega-tdb-nodrop-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const bridge = createTrajectDbBridge({ workspaceRoot: ws, env, autoDetect: false });
+    await bridge.recordTurn(turn(ws, "Local only turn"));
+    const out = captureIo();
+    const registry = new ChatSlashRegistry<undefined>();
+    registry.register(createTrajectDbSlashCommand({ bridge, io: { stdout: out.stdout }, json: false }));
+    await registry.dispatch("/trajectdb status", undefined);
+    expect(out.text()).not.toContain("dropped records");
+    expect(bridge.getStatus().droppedRemoteRecords).toBe(0);
   });
 });

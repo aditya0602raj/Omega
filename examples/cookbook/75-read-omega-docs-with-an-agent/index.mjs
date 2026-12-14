@@ -12,8 +12,8 @@
  *      canonical URL. Each tool result carries that URL and the commit the docs were built from.
  *
  * Keyless by default (a scripted model plays the LLM, and its second and third turns are built
- * from the tool results it received). With OMEGA_LIVE_VERTEX=1 it runs on Gemini through
- * Vertex AI, capped at six model calls.
+ * from the tool results it received). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) it runs on that model, capped at six model calls.
  *
  *     node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs
  */

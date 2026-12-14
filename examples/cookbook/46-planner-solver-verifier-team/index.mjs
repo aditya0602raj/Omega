@@ -7,7 +7,7 @@
  * every step: who ran, in which superstep, with what input, and which tools each agent called.
  *
  * Keyless only: one scripted model plays all three agents. A run makes six model calls, more than
- * the two a live cookbook run may spend, so OMEGA_LIVE_VERTEX is ignored here.
+ * the two a live cookbook run may spend, so OMEGA_LIVE_MODEL and OMEGA_LIVE_VERTEX are ignored here.
  *
  *     node examples/cookbook/46-planner-solver-verifier-team/index.mjs
  */

@@ -469,7 +469,18 @@ classify_artifact() {
   elif legacy_installation_matches; then
     ARTIFACT_STATE="legacy"
   else
-    die "Refusing to manage artifact: install, command link, or ownership receipt does not exactly match this installer"
+    _link_target=""
+    if [ -L "${COMMAND_LINK}" ]; then
+      _link_target="$(readlink "${COMMAND_LINK}" 2>/dev/null || true)"
+    fi
+    case "${_link_target}" in
+      *node_modules/@future-agi/omega*|*npm*)
+        die "Refusing to overwrite npm-managed omega at ${COMMAND_LINK} (-> ${_link_target}). To switch from npm to a source install, run 'npm uninstall -g @future-agi/omega' first or install into a separate bin directory with OMEGA_BIN_DIR=\"\$HOME/.local/bin\" ./install.sh"
+        ;;
+      *)
+        die "Refusing to manage artifact: install, command link, or ownership receipt does not exactly match this installer (if npm installed omega here, run 'npm uninstall -g @future-agi/omega' or set OMEGA_BIN_DIR)"
+        ;;
+    esac
   fi
 }
 classify_artifact
@@ -674,6 +685,11 @@ case ":${PATH}:" in
   *":${TARGET_DIR}:"*) ;;
   *) printf '\033[33m! %s is not on your PATH. Add it:\033[0m\n    export PATH="%s:$PATH"\n' "${TARGET_DIR}" "${TARGET_DIR}" ;;
 esac
+_resolved_omega="$(command -v omega 2>/dev/null || true)"
+if [ -n "${_resolved_omega}" ] && [ "${_resolved_omega}" != "${TARGET_DIR}/omega" ]; then
+  printf '\033[33m! Warning: another omega earlier on PATH (%s) shadows the newly installed %s/omega.\033[0m\n' "${_resolved_omega}" "${TARGET_DIR}"
+  printf '  Put %s first on PATH (or run %s if the shadowing binary came from npm).\n' "${TARGET_DIR}" "'npm uninstall -g @future-agi/omega'"
+fi
 
 echo
 ok "Done. Next:"

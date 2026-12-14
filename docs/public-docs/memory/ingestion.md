@@ -643,7 +643,7 @@ Null cells are omitted. The source URI is `sqlite://erp/erp.supplier_contracts`,
 <!-- include: examples/docs/memory/ingestion/crawl.ts#L11-L28 -->
 ```ts
 export async function main(seed: string) {
-  const options = { seeds: [seed], fetch: httpCrawlFetch(), delayMs: 0 }; // (1)
+  const options = { seeds: [seed], fetch: httpCrawlFetch({ allowPrivateNetwork: true }), delayMs: 0 }; // (1)
   const preview = await crawlSite(options); // (2)
   const path = (url: string) => (url.startsWith(seed) ? `/${url.slice(seed.length)}` : url);
   console.log(`kept: ${preview.log.kept.map(path).join(", ")}`);
@@ -680,7 +680,7 @@ The crawl stays on the seeds' hosts, honours `robots.txt`, fetches only HTML, st
 
 <details><summary>Source</summary>
 
-The fetch loop and its skip reasons are `crawlSite` (`packages/memory/src/ingest/connector-crawl.ts:186-332`); template removal and the yielded documents are `crawlPuller` (`packages/memory/src/ingest/connector-crawl.ts:357-428`); a page with no sections is reported at `packages/memory/src/ingest/connector-crawl.ts:370-380`. URL identity is `normalizeCrawlUrl` (`packages/memory/src/ingest/crawl-policy.ts:38-65`).
+The fetch loop and its skip reasons are `crawlSite` (`packages/memory/src/ingest/connector-crawl.ts:188-334`); template removal and the yielded documents are `crawlPuller` (`packages/memory/src/ingest/connector-crawl.ts:359-430`); a page with no sections is reported at `packages/memory/src/ingest/connector-crawl.ts:372-382`. URL identity is `normalizeCrawlUrl` (`packages/memory/src/ingest/crawl-policy.ts:38-65`).
 
 </details>
 

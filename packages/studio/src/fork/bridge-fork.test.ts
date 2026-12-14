@@ -27,7 +27,7 @@ const checkpointFrame = (checkpointId: string, next: string[]): WireFrame => ["c
 async function setup(options: { capable?: boolean; refusal?: "thread_busy" | "checkpoint_replay_unsupported";
   waiting?: boolean; staticBreakpoint?: "before" | "after"; threeCheckpoints?: boolean;
   holdReplay?: boolean; holdReplayAdmission?: boolean; stateEdit?: boolean; stateEditContinue?: boolean; forkProofTimeout?: boolean; endEditedStream?: boolean; metadata?: JsonObject;
-  schemaless?: boolean; taskStatus?: boolean } = {}) {
+  schemaless?: boolean; taskStatus?: boolean; bridgeGraphNodes?: readonly string[] } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "studio-bridge-fork-"));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const sent: Array<{ route: string; body: JsonObject }> = [];
@@ -44,6 +44,13 @@ async function setup(options: { capable?: boolean; refusal?: "thread_busy" | "ch
     ...(options.taskStatus === true ? { taskStatus: "task-status-v1" as const, graph: {
       nodes: [{ id: "review", label: "Review" }], edges: [],
       groups: [{ id: "review", nodes: [{ id: "review:plan", label: "Plan" }], edges: [] }]
+    } } : options.bridgeGraphNodes !== undefined ? { graph: {
+      schema: "langgraph-root/1" as const,
+      nodes: ["__start__", ...options.bridgeGraphNodes, "__end__"].map((id) => ({ id, label: id })),
+      edges: [
+        { source: "__start__", target: options.bridgeGraphNodes[0]!, conditional: false, label: null },
+        { source: options.bridgeGraphNodes[0]!, target: "__end__", conditional: false, label: null }
+      ]
     } } : {})
   };
   const transport = new BridgeClient({ port: 1, token: "fixture-only" }, async (url, init) => {
@@ -645,4 +652,12 @@ describe("bridge checkpoint forks over /studio/v1", () => {
     expect([fork.run.status, fork.run.threadId, fork.plan.kind]).toEqual(["succeeded", thread.id, "replay"]);
     expect(sent).toHaveLength(1);
   });
+});
+
+it("forwards saved before breakpoints on a bridge fork replay", async () => {
+  const { client, sent, parent, checkpoint } = await setup({ schemaless: true, bridgeGraphNodes: ["review"] });
+  await client.fork(parent.id, { checkpointId: checkpoint.id, breakpoints: { before: ["review"] } });
+  const replayCall = sent.find((call) => call.route.includes("/replay"));
+  expect(replayCall).toBeDefined();
+  expect(replayCall!.body.interruptBefore).toEqual(["review"]);
 });

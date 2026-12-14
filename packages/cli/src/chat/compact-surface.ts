@@ -329,6 +329,7 @@ function runAutoOptInAction(
   // became the default, byte for byte.
   const optOutReceipt = optIn.disabledForInvocation === true;
   const unreadable = !optOutReceipt && action === "status" && optIn.unreadable?.() === true;
+  const effectiveEnabled = optedIn && !optOutReceipt;
   if (json) {
     return `${JSON.stringify({
       autoCompact: {
@@ -338,7 +339,7 @@ function runAutoOptInAction(
         optedIn,
         // A4: --no-auto-compact wins over a saved opt-in for this launch, so the saved preference alone
         // does not say whether folds run here. `effective` is what this session actually does.
-        effective: optedIn && !optOutReceipt,
+        effective: effectiveEnabled,
         ...(optOutReceipt ? { disabledForInvocation: true } : {}),
         ...(saved !== undefined ? { saved } : {}),
         ...(unreadable ? { unreadable: true } : {}),

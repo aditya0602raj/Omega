@@ -11,8 +11,8 @@
  * `failed` with a checkpoint. `resumeFailedResearch` continues from that checkpoint and re-runs only
  * what did not finish, so the two agents are not called again.
  *
- * Keyless by default (a scripted model plays both researchers). With OMEGA_LIVE_VERTEX=1 the two
- * researchers run on Gemini through Vertex AI: usually two model calls, six at most.
+ * Keyless by default (a scripted model plays both researchers). With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the two researchers run on that model: usually two model calls, six at most.
  *
  *     node examples/cookbook/37-parallel-research-fanout/index.mjs
  */
