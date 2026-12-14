@@ -71356,7 +71356,9 @@ export class OtelEgressSink implements TraceSink {
 export interface OtelEgressStats {
     readonly attributesDropped: number;
     readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
+    readonly droppedEvents: Readonly<Record<OtelEgressDropReason, number>>;
     readonly exported: number;
+    readonly exportedEvents: number;
     readonly failedPosts: number;
     readonly queued: number;
     readonly recorded: number;
