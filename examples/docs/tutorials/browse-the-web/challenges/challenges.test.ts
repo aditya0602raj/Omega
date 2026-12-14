@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
-import { scriptedPerson } from "../checkpoint.ts";
+import { replyExchange } from "@omega/core/testing";
+import { scriptedPerson, withBrowserReplay as withReplay } from "../checkpoint.ts";
 import { BROWSER_TOOLS, LINKS, step4 } from "../replies.ts";
 import { startPracticeSites } from "../sites.ts";
 import { main as readOnlyRun, readOnly } from "./01-read-only-run.ts";

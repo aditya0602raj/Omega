@@ -1293,6 +1293,9 @@ export function parseStudioRunStats(value: unknown): StudioRunStats;
 export function parseStudioRunSteerRequest(value: unknown): StudioRunSteerRequest;
 
 // @public
+export function parseStudioRunSteerTraceRecord(value: unknown): StudioRunSteerTraceRecord | undefined;
+
+// @public
 export function parseStudioRunStreamOptions(body: Record<string, unknown>): StudioRunStreamOptions;
 
 // @public
@@ -2687,7 +2690,13 @@ export const STUDIO_RUN_SHARE_URL_PREFIX = "/studio/v1/shared/";
 export const STUDIO_RUN_STATS_STATUSES: readonly StudioRunStatus[];
 
 // @public
+export const STUDIO_RUN_STEER_EVENT_KIND = "studio.run.steer";
+
+// @public
 export const STUDIO_RUN_STEER_MAX_CHARS = 2000;
+
+// @public
+export const STUDIO_RUN_STEERS_PROTOCOL = "studio-run-steers/1";
 
 // @public
 export const STUDIO_RUN_STREAM_KEYS: readonly (keyof StudioRunStreamOptions)[];
@@ -3610,6 +3619,7 @@ export interface StudioChatAgentMessage {
     readonly runId: string;
     // (undocumented)
     readonly status: StudioRunStatus;
+    readonly steers?: readonly StudioRunSteer[];
     readonly text: string;
     // (undocumented)
     readonly toolCalls: readonly StudioChatToolCall[];
@@ -7669,7 +7679,7 @@ export interface StudioReceipt {
 }
 
 // @public
-export type StudioReceiptAction = "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve" | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write" | "deployment.stop" | "deployment.resume" | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause";
+export type StudioReceiptAction = "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve" | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write" | "deployment.stop" | "deployment.resume" | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause" | "run.steer";
 
 // @public
 export interface StudioReceiptBreak {
@@ -8647,6 +8657,31 @@ export interface StudioRunStats {
 export type StudioRunStatus = AgentWorkflowRunStatus | StudioLifecycleStatus;
 
 // @public
+export type StudioRunSteer = {
+    readonly runId: string;
+    readonly actor: string;
+    readonly agent: StudioRunSteerAgent;
+    readonly status: "delivered";
+    readonly step: number;
+    readonly afterTool?: string;
+    readonly at: string;
+} | {
+    readonly runId: string;
+    readonly actor: string;
+    readonly agent: StudioRunSteerAgent;
+    readonly status: "queued";
+    readonly at: string;
+} | {
+    readonly runId: string;
+    readonly actor: string;
+    readonly agent: StudioRunSteerAgent;
+    readonly status: "not_delivered";
+    readonly reason: "finished_first";
+    readonly resend: string;
+    readonly at: string;
+};
+
+// @public
 export interface StudioRunSteerAgent {
     // (undocumented)
     readonly id: string;
@@ -8680,6 +8715,24 @@ export type StudioRunSteerResult = {
     readonly status: "queued";
     readonly agent?: StudioRunSteerAgent;
     readonly receipt: string;
+};
+
+// @public
+export type StudioRunSteerTraceRecord = {
+    readonly protocol: typeof STUDIO_RUN_STEERS_PROTOCOL;
+    readonly runId: string;
+    readonly status: "delivered";
+    readonly step: number;
+    readonly afterTool: string | null;
+    readonly from: string | null;
+    readonly at: string;
+} | {
+    readonly protocol: typeof STUDIO_RUN_STEERS_PROTOCOL;
+    readonly runId: string;
+    readonly status: "not_delivered";
+    readonly reason: "finished_first";
+    readonly from: string | null;
+    readonly at: string;
 };
 
 // @public
@@ -8871,6 +8924,7 @@ export interface StudioRunView extends StudioRun {
     readonly request?: StudioRunRequestView;
     readonly runRecord?: RunRecordV1;
     readonly startedBy?: StudioRunStarter;
+    readonly steers?: readonly StudioRunSteer[];
     readonly subagentModel?: StudioRunSubagentModel;
     // (undocumented)
     readonly threadId: string | null;
@@ -9510,6 +9564,9 @@ export function studioSteerQueuedReceipt(agentName: string | undefined): string;
 
 // @public
 export function studioSteerResendCommand(runId: string, message: string, server?: string): string;
+
+// @public
+export function studioSteerResendTemplate(runId: string): string;
 
 // @public
 export function studioStepLimitOf(metadata: unknown): number | undefined;
