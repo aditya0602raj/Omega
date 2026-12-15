@@ -50,7 +50,7 @@ test("a worker whose provider id is not the spec's model fails the run with a co
 test("the commands that need a server refuse or ask for --server in the public CLI", (t) => {
   const ops = new OpsSession();
   t.after(() => ops.dispose());
-  const refused = "is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.";
+  const refused = "is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.";
   for (const command of ["omega personal start"]) {
     const run = ops.sh(command);
     assert.equal(run.status, 1, command);

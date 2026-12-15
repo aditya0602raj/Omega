@@ -62,6 +62,33 @@ describe("CassandraMemoryStore.open", () => {
     expect(learn?.params).toEqual(["tenant_a"]);
   });
 
+  it("skips keyspace DDL when the keyspace already exists — Astra refuses CREATE KEYSPACE (OME-1574)", async () => {
+    const client = recordingClient({
+      "SELECT keyspace_name FROM system_schema.keyspaces": { kind: "rows", columns: ["keyspace_name"], rows: [["omega_astra"]] }
+    });
+    await CassandraMemoryStore.open({ client, keyspace: "Omega_Astra" });
+    const lookup = client.calls.find((call) => call.query.startsWith("SELECT keyspace_name FROM system_schema.keyspaces"));
+    expect(lookup?.params).toEqual(["omega_astra"]);
+    expect(client.calls.some((call) => call.query.startsWith("CREATE KEYSPACE"))).toBe(false);
+    expect(client.calls.filter((call) => call.query.startsWith("CREATE TABLE IF NOT EXISTS Omega_Astra."))).toHaveLength(4);
+  });
+
+  it("with createKeyspace: false, never sends CREATE KEYSPACE and names the missing keyspace", async () => {
+    const client = recordingClient();
+    await expect(CassandraMemoryStore.open({ client, keyspace: "omega_astra", createKeyspace: false })).rejects.toThrow(
+      /keyspace "omega_astra" does not exist and createKeyspace is false/
+    );
+    expect(client.calls.some((call) => call.query.startsWith("CREATE"))).toBe(false);
+  });
+
+  it("with createKeyspace: false, opens against an existing keyspace", async () => {
+    const client = recordingClient({
+      "SELECT keyspace_name FROM system_schema.keyspaces": { kind: "rows", columns: ["keyspace_name"], rows: [["omega_memory"]] }
+    });
+    await CassandraMemoryStore.open({ client, createKeyspace: false });
+    expect(client.calls.some((call) => call.query.startsWith("CREATE KEYSPACE"))).toBe(false);
+  });
+
   it("refuses a keyspace outside the identifier grammar — it is DDL, so it is validated, not escaped", async () => {
     await expect(CassandraMemoryStore.open({ client: recordingClient(), keyspace: "bad-name; DROP" })).rejects.toThrow(/identifier/);
   });

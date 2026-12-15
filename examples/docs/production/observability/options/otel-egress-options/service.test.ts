@@ -1,17 +1,20 @@
 // serviceName and serviceVersion become resource attributes and the scope version; omitted, they are
-// omega and 0.0.1.
+// omega and the installed Omega release.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MODELS } from "../../../../_shared/models.ts";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { startCollector } from "../../collector.ts";
 import { main } from "./service.ts";
 
+const OMEGA_VERSION: string = JSON.parse(readFileSync(new URL("../../../../../../packages/core/package.json", import.meta.url), "utf8")).version;
+
 const reply = () => ({ exchanges: [replyExchange(MODELS.openai, { id: "01", text: "4." })] });
 
 for (const [labelled, name, version] of [
   [true, "support-api", "2.3.0"],
-  [false, "omega", "0.0.1"]
+  [false, "omega", OMEGA_VERSION]
 ] as const) {
   test(`${labelled ? "set" : "omitted"}: service.name=${name}, service.version=${version}`, async () => {
     const collector = await startCollector();

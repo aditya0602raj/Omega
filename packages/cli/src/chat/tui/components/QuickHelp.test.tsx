@@ -9,9 +9,24 @@ import {
   QUICK_HELP_BUSY_NOTE,
   QUICK_HELP_TYPE_THROUGH_MS,
   quickHelpKeyAction,
+  resolveQuickHelpKeys,
+  QUICK_HELP_BUSY_KEYS,
+  QUICK_HELP_IDLE_KEYS,
   type QuickHelpCommand,
 } from "./QuickHelp.js";
 import { defaultTuiTheme } from "../theme.js";
+import { resolveTuiKeymap, type TuiKeymap } from "../keymap.js";
+
+function keymapOf(overrides: Readonly<Record<string, string>>): TuiKeymap {
+  const resolved = resolveTuiKeymap(overrides);
+  if (!resolved.ok) throw new Error(resolved.reason);
+  return resolved.keymap;
+}
+
+/** The sheet line whose label contains `label`. */
+function lineWith(frame: string, label: string): string {
+  return frame.split("\n").find((line) => line.includes(label)) ?? "";
+}
 
 const CATALOG: readonly QuickHelpCommand[] = [
   { name: "/compact", summary: "fold older turns into a summary" },
@@ -179,5 +194,43 @@ describe("QuickHelp hands typing back to the composer", () => {
     stdin.write("how");
     await vi.waitFor(() => expect(onType).toHaveBeenCalledWith("?how"));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("quick help follows the active keymap (OME-2202)", () => {
+  it("shows the rebound chord for the palette and history-search rows, and the defaults otherwise", () => {
+    const rebound = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({ palette: "ctrl+o", "history-search": "meta+h" }));
+    expect(rebound.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");
+    expect(rebound.find((row) => row.label.startsWith("recall or search"))?.keys).toBe("↑ · ⌥H");
+    const defaults = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({}));
+    expect(defaults.map((row) => row.keys)).toEqual(QUICK_HELP_IDLE_KEYS.map((row) => row.keys));
+    expect(resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS)).toBe(QUICK_HELP_IDLE_KEYS);
+  });
+
+  it("names a real keymap action on every rebindable row", () => {
+    const actions = new Set(keymapOf({}).keys());
+    for (const row of [...QUICK_HELP_IDLE_KEYS, ...QUICK_HELP_BUSY_KEYS]) {
+      if (row.rebind === undefined) continue;
+      expect(actions.has(row.rebind), row.keys).toBe(true);
+      if (row.rebindGlyph !== undefined) expect(row.keys, row.label).toContain(row.rebindGlyph);
+    }
+  });
+
+  it("the rendered sheet shows the rebound chord, not the default", () => {
+    const frame = render(
+      <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={CATALOG}
+        keymap={keymapOf({ palette: "ctrl+o", "history-search": "meta+h" })} onClose={() => {}} />
+    ).lastFrame() ?? "";
+    const palette = lineWith(frame, "command palette");
+    expect(palette).toContain("⌃O");
+    expect(palette).not.toContain("⌃P");
+    const recall = lineWith(frame, "recall or search");
+    expect(recall).toContain("⌥H");
+    expect(recall).not.toContain("⌃R");
+  });
+
+  it("buildQuickHelp threads the keymap into the sheet", () => {
+    const sheet = buildQuickHelp({ mode: "idle", history: [], commands: CATALOG, keymap: keymapOf({ palette: "ctrl+o" }) });
+    expect(sheet.keys.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");
   });
 });

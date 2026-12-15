@@ -1,5 +1,5 @@
 # OpenSearch
-<!-- page: type=integration status=ready evidence=daemon vendor=opensearch package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=opensearch package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in OpenSearch with `OpenSearchMemoryStore`. It stores records and vectors exactly as the [Elasticsearch store](elasticsearch.md) does, checks that the server really is OpenSearch, and authenticates with HTTP Basic.
 

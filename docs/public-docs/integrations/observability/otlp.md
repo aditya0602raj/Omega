@@ -1,5 +1,5 @@
 # OTLP
-<!-- page: type=integration status=ready evidence=daemon vendor=opentelemetry package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=daemon vendor=opentelemetry package=@omega/core import=@omega/core applies-to=sdk,cli live=live-pass live-checked=2026-11-25 -->
 
 Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by default or protobuf. Set `OTEL_EXPORTER_OTLP_ENDPOINT` and the CLI exports with no code; in code, `resolveOtelEgressFromEnv` or `new OtelEgressSink(options)` builds the exporter.
 
@@ -155,7 +155,7 @@ spans exported: 6, failed posts: 0
 collector: 1 POST /v1/traces
 content-type: application/json
 authorization: Bearer collector-token
-resource: service.name=order-desk, service.version=0.0.1, telemetry.sdk.name=omega
+resource: service.name=order-desk, service.version=1.0.1, telemetry.sdk.name=omega
 spans: 6, 5 of them children of invoke_agent order-desk
 ids: 32-hex-digit trace ids, 16-hex-digit span ids
 kinds: 2 client (model calls), 4 internal

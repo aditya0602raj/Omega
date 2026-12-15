@@ -3,7 +3,9 @@
  *
  * One language, TypeScript, and shell commands that CI runs (spec P2, 4.4, 5.4 rules 2 and 10).
  *
- *   python-fence      a `py`/`python` fence on a shipped page, with or without metadata.
+ *   python-fence      a `py`/`python` fence on a shipped page, with or without metadata, other than the
+ *                     Python client pages (PYTHON_PAGES, by slug) and the repository README's Python
+ *                     client snippet (PYTHON_FILES, by file; the README has no site slug).
  *   js-not-ts         on a `how-to`, `tutorial` or `recipe` page, a `js`/`mjs`/`cjs`/`javascript`/
  *                     `jsx` fence that is not included from `examples/cookbook/` (recipes stay .mjs
  *                     until phase 6; new code is .ts).
@@ -22,6 +24,8 @@
 import { fenceMarkers } from "./_page.mjs";
 
 export const PYTHON_PAGES = new Set(["deploy/connect-from-python", "deploy/python-agent", "how-to/deploy/add-dataset-rows-in-bulk", "how-to/deploy/deploy-from-python", "how-to/deploy/filter-runs-from-code", "how-to/deploy/protect-a-deployment-with-python-auth", "how-to/deploy/schedule-runs-from-python", "how-to/memory/use-omega-as-a-langgraph-store", "how-to/deploy/record-run-feedback", "how-to/deploy/read-a-trace-as-a-tree", "how-to/production/evaluate-from-code", "how-to/observability/trace-your-own-python-functions", "cookbook/79-python-omega-client"]);
+/** Non-site files that may show Python: the README's client snippet. */
+export const PYTHON_FILES = new Set(["README.md"]);
 const PYTHON = new Set(["py", "python"]);
 const JAVASCRIPT = new Set(["js", "mjs", "cjs", "javascript", "jsx"]);
 const SHELL = new Set(["bash", "sh", "shell", "zsh", "console"]);
@@ -38,7 +42,7 @@ export const gate = {
       const severity = page.stub ? "warning" : undefined;
       for (const fence of page.scan.fences) {
         const markers = fenceMarkers(page, fence);
-        if (PYTHON.has(fence.lang) && !PYTHON_PAGES.has(page.slug)) {
+        if (PYTHON.has(fence.lang) && !PYTHON_PAGES.has(page.slug) && !PYTHON_FILES.has(page.file)) {
           report(page.file, fence.open, "python-fence", `\`${fence.lang}\` fence: this release documents the TypeScript runtime; show the TypeScript`, {
             key: fence.lang,
             severity

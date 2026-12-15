@@ -126,8 +126,14 @@ export function describeOmegaPluginAvailability(availability: OmegaPluginAvailab
       return "disabled (omega plugins enable <id>)";
     case "engine-mismatch":
       return `engine-mismatch (needs omega ${availability.required}, running ${availability.actual})`;
-    case "needs-config":
-      return `needs-config (set ${availability.missing.join(", ")})`;
+    case "needs-config": {
+      // Plugin config is read from environment variables, not from an omega setting, so say so and show
+      // how: an operator otherwise goes looking for a `plugins config` command that does not exist.
+      const names = availability.missing;
+      const noun = names.length === 1 ? "the environment variable" : "the environment variables";
+      const example = names.map((name) => `${name}=<value>`).join(" ");
+      return `needs-config (set ${noun} ${names.join(", ")} in the shell that starts omega, e.g. ${example} omega chat)`;
+    }
     case "drifted":
       return (
         `drifted — NOT started: the files changed since you approved them ` +

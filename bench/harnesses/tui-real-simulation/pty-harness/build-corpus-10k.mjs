@@ -339,7 +339,7 @@ export function buildTerminalBenchTasks(root, source, quarantineIds = []) {
     .map((material) => terminalBenchTask(material, source));
 }
 
-function loadTau2Tasks(root, source) {
+export function loadTau2Tasks(root, source) {
   const checkout = resolve(root, source.checkout);
   const head = gitHead(checkout);
   if (head !== source.commit) {
@@ -479,7 +479,7 @@ function webArenaTask(row, source) {
   };
 }
 
-function tau2Task(row, splitMembership, source) {
+export function tau2Task(row, splitMembership, source) {
   const instructions = requiredRecord(row.user_scenario?.instructions, `Tau2 task ${row.id} instructions`);
   const opening = [instructions.reason_for_call, instructions.known_info]
     .filter((value) => typeof value === "string" && value.length > 0)

@@ -51,14 +51,12 @@ export async function expireWorkflowRunWaits(store: WorkflowRunStore, now: Date 
   const marked: string[] = [];
   const pageFn = ownField(store, "listWaitingExpiryCandidates");
   if (typeof pageFn === "function") {
-    const nowMs = now.getTime();
-    const pageSize = 200;
+    const nowMs = now.getTime(); const pageSize = 200; const seenIds = new Set<string>();
     for (let offset = 0; ; offset += pageSize) {
-      const page = await (pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>).call(store, {
-        limit: pageSize,
-        offset
-      });
+      const page = await (pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>).call(store, { limit: pageSize, offset });
+      if (page.length === 0) break; let newInPage = 0;
       for (const stub of page) {
+        if (seenIds.has(stub.id)) continue; seenIds.add(stub.id); newInPage += 1;
         if (stub.expiresAt !== undefined) {
           const due = Date.parse(stub.expiresAt);
           if (!Number.isFinite(due) || due > nowMs) continue;
@@ -72,8 +70,10 @@ export async function expireWorkflowRunWaits(store: WorkflowRunStore, now: Date 
           marked.push(saved.id);
         }
       }
-      if (page.length < pageSize) break;
+      if (page.length < pageSize || newInPage === 0) break;
     }
+
+
     return marked;
   }
   for (const candidate of await store.list("waiting")) {
@@ -167,64 +167,12 @@ export async function expireDueWorkflowRuns(
   const source = options.source ?? "omega-expiry-sweep";
   const resumed: { id: string; status: AgentWorkflowRunStatus }[] = [];
   const skipped: { id: string; reason: string }[] = [];
-  const candidates: WorkflowRunRecord[] = [];
   const pageFn = ownField(store, "listWaitingExpiryCandidates");
   if (typeof pageFn === "function") {
-    const atMs = at.getTime();
-    const pageSize = 200;
-    for (let offset = 0; ; offset += pageSize) {
-      const page = await (pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>).call(store, {
-        limit: pageSize,
-        offset
-      });
-      for (const stub of page) {
-        if (stub.expiresAt !== undefined) {
-          const due = Date.parse(stub.expiresAt);
-          if (!Number.isFinite(due) || due > atMs) continue;
-        }
-        const record = await store.get(stub.id);
-        if (record !== undefined && workflowRunsPastExpiry([record], at).length > 0) {
-          candidates.push(record);
-        }
-      }
-      if (page.length < pageSize) break;
-    }
+    await sweepDueWorkflowRunsPaged(store, pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>, resume, at, source, resumed, skipped);
   } else {
-    candidates.push(...workflowRunsPastExpiry(await store.list("waiting"), at));
-  }
-  for (const candidate of candidates) {
-    if (workflowRunHasActiveClaim(candidate, at.getTime())) {
-      skipped.push({ id: candidate.id, reason: "claimed" });
-      continue;
-    }
-    let claim;
-    try {
-      claim = await claimWaitingWorkflowRun(store, candidate.id, { source, now: () => at.getTime(), ...optionalCheckpointId(candidate) });
-    } catch (error) {
-      if (!(error instanceof WorkflowRunClaimError)) {
-        throw error;
-      }
-      skipped.push({ id: candidate.id, reason: error.refusal });
-      continue;
-    }
-    const current = claim.record;
-    try {
-      if (workflowRunsPastExpiry([current], at).length === 0) {
-        await releaseWorkflowRunClaim(store, current.id, claim.claimId);
-        skipped.push({ id: current.id, reason: "not_due" });
-        continue;
-      }
-      const checkpoint = workflowRunCheckpoint(current, "latest");
-      const run = await resume(current, checkpoint);
-      const saved = await saveClaimedWorkflowRun(
-        store,
-        continueWorkflowRunRecord({ record: current, workflow: current.workflow, input: current.input, run, checkpointId: checkpoint.id, source }),
-        claim.claimId
-      );
-      resumed.push({ id: saved.id, status: saved.status });
-    } catch (error) {
-      await releaseWorkflowRunClaim(store, current.id, claim.claimId).catch(() => false);
-      skipped.push({ id: current.id, reason: skipReasonText(error) });
+    for (const candidate of workflowRunsPastExpiry(await store.list("waiting"), at)) {
+      await resumeDueCandidate(store, candidate, resume, at, source, resumed, skipped);
     }
   }
   return { resumed, skipped };
@@ -284,4 +232,93 @@ import { redactSecretValuesInText } from "./secret-redaction.js";
  */
 function skipReasonText(error: unknown): string {
   return redactSecretValuesInText(maskedErrorText(error));
+}
+
+async function sweepDueWorkflowRunsPaged(
+  store: WorkflowRunStore,
+  pageFn: NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>,
+  resume: (record: WorkflowRunRecord, checkpoint: AgentWorkflowCheckpoint) => Promise<AgentWorkflowRunOutput>,
+  at: Date,
+  source: string,
+  resumed: { id: string; status: AgentWorkflowRunStatus }[],
+  skipped: { id: string; reason: string }[]
+): Promise<void> {
+  const atMs = at.getTime();
+  const pageSize = 200;
+  const seenIds = new Set<string>();
+  for (let offset = 0; ; ) {
+    const page = await pageFn.call(store, { limit: pageSize, offset });
+    if (page.length === 0) break;
+    let newInPage = 0;
+    let stillWaitingInPage = 0;
+    for (const stub of page) {
+      if (seenIds.has(stub.id)) {
+        stillWaitingInPage += 1;
+        continue;
+      }
+      seenIds.add(stub.id);
+      newInPage += 1;
+      if (stub.expiresAt !== undefined) {
+        const due = Date.parse(stub.expiresAt);
+        if (!Number.isFinite(due) || due > atMs) {
+          stillWaitingInPage += 1;
+          continue;
+        }
+      }
+      const candidate = await store.get(stub.id);
+      if (candidate === undefined) continue;
+      if (workflowRunsPastExpiry([candidate], at).length === 0) {
+        if (candidate.status === "waiting") stillWaitingInPage += 1;
+        continue;
+      }
+      const stillWaiting = await resumeDueCandidate(store, candidate, resume, at, source, resumed, skipped);
+      if (stillWaiting) stillWaitingInPage += 1;
+    }
+    if (page.length < pageSize || newInPage === 0) break;
+    offset += stillWaitingInPage;
+  }
+}
+
+async function resumeDueCandidate(
+  store: WorkflowRunStore,
+  candidate: WorkflowRunRecord,
+  resume: (record: WorkflowRunRecord, checkpoint: AgentWorkflowCheckpoint) => Promise<AgentWorkflowRunOutput>,
+  at: Date,
+  source: string,
+  resumed: { id: string; status: AgentWorkflowRunStatus }[],
+  skipped: { id: string; reason: string }[]
+): Promise<boolean> {
+  if (workflowRunHasActiveClaim(candidate, at.getTime())) {
+    skipped.push({ id: candidate.id, reason: "claimed" });
+    return true;
+  }
+  let claim;
+  try {
+    claim = await claimWaitingWorkflowRun(store, candidate.id, { source, now: () => at.getTime(), ...optionalCheckpointId(candidate) });
+  } catch (error) {
+    if (!(error instanceof WorkflowRunClaimError)) throw error;
+    skipped.push({ id: candidate.id, reason: error.refusal });
+    return true;
+  }
+  const current = claim.record;
+  try {
+    if (workflowRunsPastExpiry([current], at).length === 0) {
+      await releaseWorkflowRunClaim(store, current.id, claim.claimId);
+      skipped.push({ id: current.id, reason: "not_due" });
+      return current.status === "waiting";
+    }
+    const checkpoint = workflowRunCheckpoint(current, "latest");
+    const run = await resume(current, checkpoint);
+    const saved = await saveClaimedWorkflowRun(
+      store,
+      continueWorkflowRunRecord({ record: current, workflow: current.workflow, input: current.input, run, checkpointId: checkpoint.id, source }),
+      claim.claimId
+    );
+    resumed.push({ id: saved.id, status: saved.status });
+    return saved.status === "waiting";
+  } catch (error) {
+    await releaseWorkflowRunClaim(store, current.id, claim.claimId).catch(() => false);
+    skipped.push({ id: current.id, reason: skipReasonText(error) });
+    return true;
+  }
 }

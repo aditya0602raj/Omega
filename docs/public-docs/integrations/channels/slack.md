@@ -1,5 +1,5 @@
 # Slack
-<!-- page: type=integration status=ready evidence=ci-replay vendor=slack package=@omega/gateway import=@omega/gateway applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=slack package=@omega/gateway import=@omega/gateway applies-to=sdk live=experimental-unverified live-checked=2026-12-14 -->
 
 Put an agent in Slack through the Events API. Slack posts each message to your endpoint signed with your app's signing secret; the gateway checks the signature, answers Slack's URL check, runs the agent and posts the reply with your bot token.
 
@@ -252,7 +252,9 @@ The signed message reached the agent and its reply went to `chat.postMessage` wi
 
 `examples/docs/integrations/channels/server-process.ts` and its test, which also checks the exact bot token the stand-in received.
 
-Live smoke test against Slack itself: it posts one message and edits it, and is skipped unless both variables are set. It has not been run for this release: no Slack token was available.
+Live smoke test against Slack itself: it posts one message and edits it, and is skipped unless both variables are set.
+
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The smoke test has not been run: no Slack token was available.
 
 <!-- verified-by: packages/gateway/src/adapters/channels.live.test.ts -->
 ```text title="Not run by CI: needs a Slack token"

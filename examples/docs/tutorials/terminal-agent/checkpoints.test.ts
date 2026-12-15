@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { chatShellHost, mountNamespaceSkip } from "../../../../scripts/lib/chat-shell-host.mjs";
 import { main as echoTurn, runChat, createProject, tempDir } from "./chat.ts";
 import { main as checkpoint } from "./checkpoint.ts";
 import { CHECKS, NO_REPLY, PLAN, replyFor, main as serveScriptedModel, type ChatMessage } from "./scripted-model.ts";
@@ -50,7 +51,11 @@ test("step 2: --backend gateway sends the turn to OMEGA_MODEL_BASE_URL with the 
   assert.equal(first.messages.filter((m) => m.role === "user").pop()?.text, "What is in this project?");
 });
 
-test("step 3: the edit waits for approval, and auto-edit lets the same fix land", () => {
+// OME-1579: where chat's shell gets no Linux mount namespace, `node test.mjs` asks first like every command, so step 3's
+// Checkpoint (its docs-outputs block is marked requires=mount-namespace) holds only where the namespace does.
+const host = await chatShellHost();
+
+test("step 3: the edit waits for approval, and auto-edit lets the same fix land", { skip: mountNamespaceSkip(host) }, () => {
   assert.deepEqual(describeStep(3, run), [
     "> test.mjs fails. Fix src/greet.mjs and run the test.",
     "  file_read src/greet.mjs: read 1 line",

@@ -1,5 +1,5 @@
 # Chroma
-<!-- page: type=integration status=ready evidence=daemon vendor=chroma package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=chroma package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in Chroma with `ChromaMemoryStore`: records and their exact vectors live as documents in two collections, and Omega ranks them in your process. The store speaks Chroma's v2 REST API over `fetch`, so there is no SDK to install.
 

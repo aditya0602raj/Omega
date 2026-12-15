@@ -821,9 +821,10 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
       // An omega init project's summaries are short: one Sandbox row at most, and only where its tools can run a command.
       const init = project!.source === "init";
       const sandboxLines = deployDockerSandboxShortLines(project!);
-      const back = cameBackStopped(project!.root, name, parsed, output); emit(back === undefined ? deployed : { ...deployed, stopped: back.json }, deployed.previousRevision !== null ? [...repeatLines(deployed, project!.root, name, parsed), ...(back?.lines ?? []), ...sandboxLines, ...removedLines]
-        : init ? localShortLines(deployed, parsed, root, project!.entries, [...sandboxLines, ...describedAgentLines(deployed.entries).map((line) => output.text(line)), ...removedLines, ...(back?.lines ?? [])]).map((line) => output.text(line))
-        : [...localLines(deployed, local.leftOut), ...sandboxLines, ...describedAgentLines(deployed.entries).map((line) => output.text(line)),
+      const forwardedLines = forwardedEnvLines(local.parsed.env, [...Object.keys(local.secrets), ...local.kept]).map((line) => output.text(line));
+      const back = cameBackStopped(project!.root, name, parsed, output); emit(back === undefined ? deployed : { ...deployed, stopped: back.json }, deployed.previousRevision !== null ? [...repeatLines(deployed, project!.root, name, parsed), ...forwardedLines, ...(back?.lines ?? []), ...sandboxLines, ...removedLines]
+        : init ? localShortLines(deployed, parsed, root, project!.entries, [...forwardedLines, ...sandboxLines, ...describedAgentLines(deployed.entries).map((line) => output.text(line)), ...removedLines, ...(back?.lines ?? [])]).map((line) => output.text(line))
+        : [...localLines(deployed, local.leftOut), ...forwardedLines, ...sandboxLines, ...describedAgentLines(deployed.entries).map((line) => output.text(line)),
           ...removedLines, ...(back?.lines ?? []), ...localNextStepLines(deployed, parsed, root, project!.entries)]);
       return 0;
     }
@@ -1657,7 +1658,7 @@ import { deployDockerfileCommand } from "./deploy-dockerfile.js";
 import { deployCronCommand, deployCronHelp } from "./deploy-cron.js";
 import { deployDataCommand, deployDataHelp } from "./deploy-data.js";
 import { deployImportCommand, deployImportHelp } from "./deploy-import.js";
-import { deployAgentLines, describedAgentLines } from "./deploy-agents-output.js";
+import { deployAgentLines, describedAgentLines, forwardedEnvLines } from "./deploy-agents-output.js";
 import { deployDockerSandboxShortLines } from "./deploy-sandbox-note.js";
 import { deployFrameworksCommand, DEPLOY_PROJECT_GUIDANCE } from "./deploy-frameworks.js";
 import { watchLocalDeploy } from "./deploy-watch.js";

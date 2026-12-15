@@ -1,5 +1,5 @@
 # Pinecone
-<!-- page: type=integration status=ready evidence=fake-live vendor=pinecone package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=pinecone package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-13 -->
 
 Keep agent memory in a Pinecone serverless index with `PineconeMemoryStore`: each record and its exact vector live in index metadata, and Omega ranks them in your process. The store speaks Pinecone's REST data plane over `fetch`, so there is no SDK to install.
 

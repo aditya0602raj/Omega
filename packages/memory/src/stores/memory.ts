@@ -4007,7 +4007,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   // `writtenStamp` is the size:mtime this instance last read or wrote; unchanged bytes need no refresh.
   private writtenStamp: string | undefined;
   /** How many times the maps were replaced by the document on disk (a read, or a flush publishing); `publications` counts only this instance's own published writes (searchFileMemory). */
-  private adoptions = 0; private publications = 0;
+  private adoptions = 0; private publications = 0; private bulkMutationEpoch = 0; // OME-2469: only this instance's importPortableState bumps the bulk epoch
   // Entries the file holds that this store cannot load. Never read, never dropped: each write puts them
   // back so a hand edit or a newer writer's shape is not erased by an unrelated `put`.
   private preservedEntries: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>> = EMPTY_PRESERVED_ENTRIES;
@@ -4259,7 +4259,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     return searchFileMemory(this, query, selector, memorySelectionPickQuery(query, selector, selection), caller);
   }
   private async searchAttempt(query: MemoryQuery, selector: MemorySelector | undefined, pickQuery: MemoryQuery, caller?: string): Promise<MemorySearchResult[] | undefined> { const everyRecord = Array.from(this.records.values()); // undefined: fenced (searchFileMemory)
-    const epoch = this.adoptions;
+    const epoch = this.adoptions, published = this.publications, bulkEpoch = this.bulkMutationEpoch, fenced = () => epoch !== this.adoptions && this.publications === published; // OME-2469: only another instance's publication fences; this instance's own writes revalidate per row
     const selecting = memorySelectionQueryEnabled(pickQuery, selector);
     const everyAdmitted = admittedMemoryRecords(everyRecord, query);
     const tieOptions = ownDataTrue(ownField(query, "retrieval"), "ingestSeqTieBreak") ? { ingestSeq: true as const } : undefined; const pooled = this.recallPool.pool(everyAdmitted, memoryRecallPoolText(query), this.recallCandidateLimit, this.records, tieOptions), records = pooled ?? everyRecord, admitted = pooled ?? everyAdmitted; // beyond the limit, only the bounded pool is scored
@@ -4273,32 +4273,32 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       ...(plan?.graphWeight !== undefined ? { weight: plan.graphWeight } : {})
     });
     await this.load();
-    if (epoch !== this.adoptions && !selecting) return undefined;
-    const liveAdmitted = selecting ? admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query)) : admitted;
+    if (bulkEpoch !== this.bulkMutationEpoch && !selecting) return []; if (fenced() && !selecting) return undefined;
+    let liveAdmitted = (selecting || epoch !== this.adoptions) ? admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query)) : admitted;
     publishMemoryVectorBatch(liveAdmitted, pendingEmbedding, this.records, this.embeddingIndex);
     const lexical = resolveMemoryLexicalSearchOptions(this.lexicalRecall, query,
-      selecting ? Array.from(this.records.values()) : records, liveAdmitted);
+      (selecting || epoch !== this.adoptions) ? Array.from(this.records.values()) : records, liveAdmitted);
     // gist and factKey derive from the embedding, so a rescore under another embedding derives them again.
     const rank = async (embeddingNow: MemoryEmbeddingSearchOptions | undefined) => {
       const pendingGist = new Map<string, number[]>();
       const sidecars: MemorySidecarUse = { check: memorySidecarValidator(memorySidecarSnapshot(Array.from(this.records.values()), query)), used: new Map() };
       const gist = await resolveMemoryGistSearchOptions(this.embedder, this.gistEmbeddingIndex, pendingGist, embeddingNow, query, liveAdmitted, sidecars);
       await this.load();
-      if (epoch !== this.adoptions && !selecting) return undefined;
+      if (fenced() && !selecting) return undefined;
       const factKey = await resolveMemoryFactKeySearchOptions(this.embedder, embeddingNow, query, liveAdmitted);
       await this.load();
-      if (epoch !== this.adoptions && !selecting) return undefined;
+      if (fenced() && !selecting) return undefined; const currentLiveAdmitted = epoch !== this.adoptions ? liveAdmitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query)) : liveAdmitted;
       if (gist !== undefined) memorySidecarsLive(sidecars, this.records, query, gist);
-      publishMemoryVectorBatch(liveAdmitted, pendingGist, this.records, this.gistEmbeddingIndex);
+      publishMemoryVectorBatch(currentLiveAdmitted, pendingGist, this.records, this.gistEmbeddingIndex);
       const depth = pickQuery === query ? memorySearchDepth(query, selector) : Math.max(query.limit!, memorySearchDepth(pickQuery, selector));
       const discovery = query.retrieval?.contextKeys === true && query.retrieval.mode !== "exact"
         ? { check: memorySidecarValidator(memorySidecarSnapshot(Array.from(this.records.values()), query)), used: sidecars.used }
         : sidecars;
-      const verdict: MemoryCertifiedWindowReport = {};
+      const verdict: MemoryCertifiedWindowReport = {}; const liveRecords = epoch !== this.adoptions ? records.filter((record) => this.records.get(record.id) === record) : records;
       // The reply gate protects the caller's result window, not the wider selection pool this pass scores.
       const ranked = withReplyGateWindow(query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT,
-        () => searchMemoryRecordsWithSidecars(records, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
-          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, selecting ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
+        () => searchMemoryRecordsWithSidecars(liveRecords, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
+          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, (selecting || epoch !== this.adoptions) ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
       return { ranked, sidecars, verdict };
     };
     let scoredPass = await rank(embedding);
@@ -4309,7 +4309,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       const full = await resolveMemoryEmbeddingSearchOptions(this.embedder, this.embeddingIndex, pendingRetry, this.embeddingWeight, query, admitted,
         this.vectorSource, { retry: true });
       await this.load();
-      if (epoch !== this.adoptions && !selecting) return undefined;
+      if (fenced() && !selecting) return undefined; if (epoch !== this.adoptions) liveAdmitted = admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query));
       if (full !== undefined) {
         publishMemoryVectorBatch(liveAdmitted, pendingRetry, this.records, this.embeddingIndex);
         embedding = full;
@@ -4334,7 +4334,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         return { completion: dispatch(check) };
       }, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);
     await this.load();
-    if (epoch !== this.adoptions && (!selecting || (lexical !== undefined && pickQuery.limit === 1
+    if (epoch !== this.adoptions && (!selecting ? fenced() : (lexical !== undefined && pickQuery.limit === 1
       && ranked.some((row) => !this.records.has(row.record.id))
       && selected.some((row) => row.selection?.named === 0 && (row.selection.removed ?? 0) > 0
         && row.selection.error === undefined)))) return selecting ? [] : undefined;
@@ -4649,7 +4649,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * changes are merged into this instance, so the ids are checked against what is on disk and a `put` this
    * instance makes meanwhile is kept. Reloading the file after the write instead lost such a put.
    */
-  async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> {
+  async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> { this.bulkMutationEpoch += 1; // OME-2469: a search in flight while this instance imports answers [], as InMemoryMemoryStore's does (memory-lexical-race.test.ts)
     const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); const carriedIds = ownField(state, "erasedIds"), stored: MemoryPortableState = carriedIds === undefined ? prepared : { ...prepared, erasedIds: carriedIds }; await this.load(); // the copy that is stored is the copy that is screened; // S4c round 2: the import's boundary and checks run before the file is read (again inside the lock, against the file)
     const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; // OME-69 v3.8 H5 (review #18486 F-3): an own allowErased only (an Object.create base does not re-add), as restoreSnapshot reads it
     const carried = memoryErasedIdList(ownField(stored, "erasedIds") ?? [], "importPortableState"); await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); // the data key, resolved before the lock: an erased id's entries keep keyed digests, and a store that cannot resolve one keeps none
@@ -4944,7 +4944,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { timeoutMs: lockTimeoutMs }), pinnedRoot: true
     })));
-    this.adoptFileState(staged!); this.publications += 1; // this instance's own write: a search it fences still answers [] (searchFileMemory)
+    this.adoptFileState(staged!); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering [] (OME-2469)
     const adoptions = this.adoptions;
     // Direct stat inside the lease binds our bytes; a post-lease same-sized external write cannot.
     const observed = await this.fileStamp();
@@ -16505,10 +16505,10 @@ function captureConsolidationInsertData(value: unknown): unknown {
  * recalled facts and cautions. This starts the search again from the document the fence adopted: the answer a search
  * started just after that publication gives.
  *
- * Still `[]`, as before: a fence while this instance published a write of its own (pinned by memory-lexical-race.test.ts),
- * a fence while answer-time selection ran (another attempt would dispatch the selector again), and a fourth fenced
- * attempt in a row, so a writer that never pauses ends in the fail-closed answer instead of holding the search open.
- * Each attempt embeds the query again. Bracket access keeps this append-only change beside the private members it reads.
+ * Not a fence (OME-2469): a write this instance published meanwhile; the attempt keeps each row whose record is still the
+ * same object and drops only rows that write changed or deleted. Still `[]`: a support removed by such a write, a fence
+ * while answer-time selection ran (another attempt would dispatch the selector again), and a fourth fenced attempt in a
+ * row, so a writer that never pauses ends fail-closed. Each attempt embeds the query again; bracket access reads privates.
  */
 async function searchFileMemory(store: FileMemoryStore, query: MemoryQuery, selector: MemorySelector | undefined, pickQuery: MemoryQuery, caller?: string): Promise<MemorySearchResult[]> {
   const attempts = 4;

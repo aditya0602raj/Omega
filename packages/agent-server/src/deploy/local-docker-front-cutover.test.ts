@@ -1367,3 +1367,25 @@ describe("a redeploy whose live managed container was removed by hand (docker rm
     expect(revisionRuns()[0]).toEqual(expect.arrayContaining(["--revision-mode", "bootstrap"]));
   });
 });
+
+describe("a bridge project behind a front", () => {
+  it("BRIDGE-BEHIND-FRONT a bridge project served behind a front is refused before anything stops, builds or starts", async () => {
+    await twoRevisions();
+    expect(record().front).toBeDefined();
+    // The project becomes a bridge project: its revisions cannot share /data, so a redeploy would have to stop the live
+    // revision first, and the front holds the user's port the candidate would then need.
+    const file = path.join(root, "omega.studio.json");
+    const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    await writeFile(file, JSON.stringify({ ...config, entries: [], bridge: {
+      image: `registry.example.invalid/team/agent@sha256:${"0".repeat(64)}`, command: ["/opt/container-go/bridge"] } }));
+    const before = record();
+    calls.length = 0;
+    const refused = launch();
+    await expect(refused).rejects.toThrow(LocalDeployError);
+    await expect(refused).rejects.toThrow(`is a bridge project served behind a front on port ${USER_PORT}`);
+    expect(calls.filter((args) => args[0] === "stop" || args[0] === "rm" || args[0] === "create" || (args[0] === "run" && args.includes("--detach")))).toEqual([]);
+    expect(container(2)?.running).toBe(true);
+    expect(front()?.running).toBe(true);
+    expect(record()).toEqual(before);
+  });
+});

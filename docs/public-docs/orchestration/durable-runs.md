@@ -356,7 +356,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 Without `--watch`, a worker stops after `--max-runs` runs or at its first empty poll. The exit code is 0 when every drained run succeeded or nothing was queued, 1 when nothing was queued and `--fail-on-idle` was given, and 2 when a drained run failed.
 
-The CLI worker builds one model provider, and a queued run whose `model` it cannot serve fails. Its tools are the CLI's built-ins, plus stubs for tools a project declares in `omega.capabilities.json`. `--provider vertex` reads its key, project and location as [`omega worker`](../reference/cli/worker.md#providers) lists. To drain runs with your own tools, run `DurableRunWorker` in your own process. `--server <url>` claims runs from an Omega server over HTTP instead, which is part of the managed Future AGI product, not available in this release.
+The CLI worker builds one model provider, and a queued run whose `model` it cannot serve fails. Its tools are the CLI's built-ins, plus stubs for tools a project declares in `omega.capabilities.json`. `--provider vertex` reads its key, project and location as [`omega worker`](../reference/cli/worker.md#providers) lists. To drain runs with your own tools, run `DurableRunWorker` in your own process. `--server <url>` claims runs from an Omega server over HTTP instead, which is part of the managed Future AGI product, not included in the open-source packages.
 
 <details><summary>Source</summary>
 
@@ -531,7 +531,7 @@ Run it after the wait. 15,000 ms is three missed 5,000 ms heartbeats, so live ru
 
 <details><summary>Source</summary>
 
-The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5809`, `packages/cli/src/cli-main.ts:8526` and `packages/cli/src/cli-main.ts:8543`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
+The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5809`, `packages/cli/src/cli-main.ts:8526` and `packages/cli/src/cli-main.ts:8542`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
 
 </details>
 

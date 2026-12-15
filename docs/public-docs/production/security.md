@@ -1042,7 +1042,7 @@ The servers in this repository need a token beyond loopback and speak plain HTTP
 
 <details><summary>Source</summary>
 
-The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:31-46`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:123-168`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
+The automatic checks (`packages/cli/src/chat/privacy-surface.ts:31-53`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:130-175`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
 
 </details>
 

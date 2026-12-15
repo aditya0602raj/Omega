@@ -1,12 +1,16 @@
 // The collector contract: one OTLP/HTTP JSON POST per trace to <endpoint>/v1/traces, with the
 // headers from OTEL_EXPORTER_OTLP_HEADERS, OTLP ids, enums and times, and only allowlisted attributes.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { OTEL_SPAN_ATTRIBUTE_ALLOWLIST } from "@omega/core";
 import { withReplay } from "@omega/core/testing";
 import { startStandIn } from "../stand-in.ts";
 import { main } from "./connect-a-collector.ts";
 import { RECORDED, collectorEnv, main as output } from "./connect-a-collector-output.ts";
+
+// With no serviceVersion, the exporter reports the installed Omega release.
+const OMEGA_VERSION: string = JSON.parse(readFileSync(new URL("../../../../../packages/core/package.json", import.meta.url), "utf8")).version;
 
 test("with no endpoint set there is no exporter, and the example says so", async () => {
   await assert.rejects(() => main({}), /Set OTEL_EXPORTER_OTLP_ENDPOINT/);
@@ -46,7 +50,7 @@ test("the output script prints the answer and the request the collector received
       "collector: 1 POST /v1/traces",
       "content-type: application/json",
       "authorization: Bearer collector-token",
-      "resource: service.name=order-desk, service.version=0.0.1, telemetry.sdk.name=omega",
+      `resource: service.name=order-desk, service.version=${OMEGA_VERSION}, telemetry.sdk.name=omega`,
       "spans: 6, 5 of them children of invoke_agent order-desk",
       "ids: 32-hex-digit trace ids, 16-hex-digit span ids",
       "kinds: 2 client (model calls), 4 internal",

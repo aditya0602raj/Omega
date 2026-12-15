@@ -5,11 +5,16 @@
 // out, so the output is the same with and without a browser installed; their count is checked on its own.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { chatShellHost, mountNamespaceSkip } from "../../../../scripts/lib/chat-shell-host.mjs";
 import { cleanEnv, sandbox } from "./chat-cli.ts";
 import { main as output, WRITERS } from "./release-session-output.ts";
 import { digest, main, onDisk, RELEASE_FILES } from "./release-session.ts";
 
-test("the page's output: modes, a held command, an approval, memory and a read-only subagent", async (t) => {
+// OME-1579: where chat's shell gets no Linux mount namespace, `git log` asks first and the /approve grant asks again,
+// so the page's output (and its docs-outputs block, marked requires=mount-namespace) holds only where the namespace does.
+const host = await chatShellHost();
+
+test("the page's output: modes, a held command, an approval, memory and a read-only subagent", { skip: mountNamespaceSkip(host) }, async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const { lines, records, researcher, browser } = await output();
   assert.deepEqual(lines, [

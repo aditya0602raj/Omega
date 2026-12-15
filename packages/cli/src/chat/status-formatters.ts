@@ -69,6 +69,7 @@ import type { ChatTeamCommandReference } from "./subagents.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import { buildChatSharedHealthRef } from "./shared-health.js";
 import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
+import { confinementReportUnconfined } from "./shell-confinement-posture.js";
 import {
   formatWorkflowCockpitSummary, formatWorkflowCockpitSummaryForUser,
   type ChatWorkflowCockpitSummary
@@ -2272,6 +2273,9 @@ export function permissionModeHeadline(mode: ChatPermissionMode): string {
   }
 }
 
+/** OME-1579: the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
+export const UNCONFINED_SHELL_GATE = "every command asks: this host gives the shell no filesystem isolation (omega doctor sandbox)";
+
 function permissionGatesForMode(mode: ChatPermissionMode): {
   readonly shell: string;
   readonly fileEdits: string;
@@ -2324,6 +2328,8 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
+  // OME-1579: without the mount namespace the approval gate holds back even a low-risk command, so say so.
+  const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
   const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
   const mergedEgress = new Map<string, Set<EgressHostSource>>();
   const addEgressSource = (host: string, source: EgressHostSource): void => {
@@ -2376,7 +2382,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     approval: {
       mode,
       modeSummary: describePermissionMode(mode),
-      shell: gates.shell,
+      shell: shellGate,
       fileEdits: gates.fileEdits,
       irreversibleDeletes: gates.irreversibleDeletes,
       preactionDeny: input.preactionDeny,
@@ -2413,6 +2419,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     "",
     "  permissions:",
     `    ${permissionModeHeadline(mode)}`,
+    ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
       ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`

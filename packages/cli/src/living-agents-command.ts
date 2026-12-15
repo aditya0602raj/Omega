@@ -122,7 +122,7 @@ const HELP = [
   "",
   `State persists under ${DEFAULT_DIR}/. The CLI records runs and reports history only: the improvement tick`,
   "(propose -> gate -> promote) needs a model evaluation you supply, so it runs from the SDK",
-  "(LivingAgentService.tick), not from a CLI command. See docs/public-docs/production/living-agents.md."
+  "(LivingAgentService.tick), not from a CLI command. See https://docs.futureagi.com/docs/omega/production/living-agents."
 ].join("\n");
 
 export async function livingAgentsCommand(

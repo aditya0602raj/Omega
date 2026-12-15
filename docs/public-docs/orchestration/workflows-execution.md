@@ -898,12 +898,12 @@ How the CLI runs a graph:
 - Its tools are the CLI's built-ins, plus stubs for the tools a project declares in `omega.capabilities.json`. A graph whose tool steps call your own code must run, approve and resume from the SDK.
 - `resume --value` (or `--value-json`) answers a wait step.
 - A store path ending in `.sqlite`, `.sqlite3` or `.db` opens SQLite.
-- `--server` sends the run to an Omega server, which is part of the managed Future AGI product, not available in this release.
+- `--server` sends the run to an Omega server, which is part of the managed Future AGI product, not included in the open-source packages.
 
 The [CLI reference](../reference/cli.md#omega-workflow) lists every flag.
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/cli-main.ts:1833-1879`, `packages/cli/src/cli-main.ts:1917-1990`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5052-5055`, `packages/cli/src/cli-main.ts:5079-5086`. Input parsing: `packages/cli/src/cli-main.ts:9083-9089`. The one provider and the tools: `packages/cli/src/cli-main.ts:7484-7552`, `packages/cli/src/cli-main.ts:4999-5007`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:18-21`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The commands: `packages/cli/src/cli-main.ts:1833-1879`, `packages/cli/src/cli-main.ts:1917-1990`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5052-5055`, `packages/cli/src/cli-main.ts:5079-5086`. Input parsing: `packages/cli/src/cli-main.ts:9083-9089`. The one provider and the tools: `packages/cli/src/cli-main.ts:7484-7552`, `packages/cli/src/cli-main.ts:4999-5007`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:22-25`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>

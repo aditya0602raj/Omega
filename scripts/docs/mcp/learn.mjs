@@ -59,7 +59,7 @@ export function parseSteps(sourceText) {
     if (!current) return;
     const output = /^<!--\s*output-of:\s*(.*?)\s*-->\s*$/.exec(line.trim());
     if (output) {
-      const command = output[1].replace(/(?:\s+(?:cwd|timeout)=\S+)+$/, "");
+      const command = output[1].replace(/(?:\s+(?:cwd|timeout|requires)=\S+)+$/, "");
       if (current.command === null) {
         current.command = command;
         pendingOutput = command;

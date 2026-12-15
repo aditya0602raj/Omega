@@ -772,9 +772,13 @@ export function applySandboxShellConfinement(
 export function sandboxShellConfinementUnavailableError(
   confinement: SandboxShellConfinement
 ): Error {
+  const recovery =
+    process.platform === "linux"
+      ? " Recovery: enable unprivileged user namespaces (e.g. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`), run inside a container with CAP_SYS_ADMIN, or set OMEGA_SHELL_CONFINEMENT=auto to run with interactive approval prompts."
+      : " Recovery: set OMEGA_SHELL_CONFINEMENT=auto to run with interactive approval prompts.";
   return new Error(
     "Sandbox shell confinement is required but unavailable, so the command was refused: " +
-      `${confinement.inactiveReason ?? "no mechanism available."}`
+      `${confinement.inactiveReason ?? "no mechanism available."}${recovery}`
   );
 }
 

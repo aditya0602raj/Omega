@@ -86,7 +86,7 @@ import {
   type OmegaTuiSelfAwarenessInput,
   type OmegaTuiSelfAwarenessMcpServer,
 } from "../tui-self-awareness.js";
-import { TUI_NATIVE_COMMANDS } from "./slash.js";
+import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
 import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js";
 import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
@@ -383,7 +383,7 @@ import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./provider-recovery-copy.js"
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
 import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
-import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat } from "../interactive-verification.js";
+import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
@@ -2408,8 +2408,18 @@ const DETERMINISTIC_SYNTHESIS_TASK_PATTERNS: readonly RegExp[] = [
  * words such as `counting`, `table`, `spreadsheet`, and `number`: benchmark/user guidance often
  * mentions those hypothetically even when the concrete request does not require computation.
  */
+const EXPLICIT_NO_TOOLS_RE = /\b(?:no\s+tools|without\s+(?:using\s+)?(?:any\s+)?tools|do\s+not\s+use\s+(?:any\s+)?tools|don't\s+use\s+(?:any\s+)?tools)\b/iu;
+// The instruction clause after a keyword reads to the next `.`/newline in one atomic step (`(?=(…))\1`, JS has no
+// possessive quantifier). Without it `[^.\n]*` inside the repeated group can split " return x return x …" in
+// exponentially many ways, and a non-matching task text froze the TUI. The accepted language is unchanged.
+const TRIVIAL_INLINE_BINARY_ARITHMETIC_RE = /^(?:please\s+)?(?:compute|calculate|find|what(?:'s|\s+is)|give|return)\s+(?:the\s+)?(?:sum|product|difference|quotient)\s+of\s+-?\d+(?:\.\d+)?\s+and\s+-?\d+(?:\.\d+)?(?:\s*[.,;!]|\s+(?:return|give|reply|respond|answer)\b(?=([^.\n]*))\1)*\.?\s*$/iu;
+
 export function deterministicSynthesisCapacityRequired(taskText: string): boolean {
-  return DETERMINISTIC_SYNTHESIS_TASK_PATTERNS.some((pattern) => pattern.test(String(taskText ?? "")));
+  const text = String(taskText ?? "").trim();
+  if (text.length === 0) return false;
+  if (EXPLICIT_NO_TOOLS_RE.test(text)) return false;
+  if (TRIVIAL_INLINE_BINARY_ARITHMETIC_RE.test(text)) return false;
+  return DETERMINISTIC_SYNTHESIS_TASK_PATTERNS.some((pattern) => pattern.test(text));
 }
 
 /**
@@ -4604,7 +4614,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // W4-09 — OS sleep inhibitor: hold the machine awake while a model turn OR a background lane is in
   // flight, release the instant nothing is. Pure policy + platform command table live in
   // sleep-inhibitor.ts; here we inject the real `spawn` (stdio ignored, watching our own pid so a
-  // crash can't leak a caffeinate) and a single dim degrade note when the inhibitor binary is missing.
+  // crash can't leak a caffeinate) and a single status-line note when the inhibitor binary is missing.
   const sleepInhibitor = createSleepInhibitor({
     spawn: (command, args) => spawn(command, args, { stdio: "ignore", windowsHide: true }),
     platform: process.platform,
@@ -4616,7 +4626,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     enabled: process.stdout.isTTY === true
       && (options.io.env ?? process.env)["OMEGA_NO_SLEEP_INHIBITOR"] !== "1"
       && !options.args.includes("--no-sleep-inhibitor"),
-    onUnavailable: (text) => { handlers?.onMessage({ id: `sleep-${createIdentifierSuffix()}`, role: "system", text }); },
+    // Shown once in the status line, never as a chat line: the transcript holds only the conversation
+    // (OME-2555). The next HUD update replaces it.
+    onUnavailable: (text) => { handlers?.onStatus({ statusLabel: text }); },
   });
   // Reconcile the hold against LIVE work: a turn in flight, or any running background lane. Called at
   // turn start, on the settle frame, on interrupt, on lane settle, and on teardown — sync() is
@@ -7342,6 +7354,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // OMEGA-QA-042 — readline is not in play, but Ink's raw-mode reader is: name the layer
           // so /terminal-setup reports the capability this session actually has.
           usingReadline: false, inputLayer: "ink" as const, rich: true, activityIndicatorEnabled: false,
+          // OME-2202 — `/help all` and `/help <name>` list this view's own commands, in this view's words.
+          surfaceCommands: tuiNativeHelpCommands(),
           workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
           ...(userId !== undefined ? { userId } : {}),
           config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider, chatVendor: rt.chatVendor, app: omega.app, tools,
@@ -8682,6 +8696,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -11195,10 +11210,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // caveat line (its `refuted` receipt, or an `abstained` one whose skeptic call failed), never
             // replaced by "Message failed" after the work already happened. Operator-facing only:
             // history keeps the answer as the model wrote it.
-            const verificationCaveat = out ? formatVerificationCaveat(out) : undefined;
-            if (verificationCaveat !== undefined) {
-              h.onMessage({ id: `verify-caveat-${turn}-${createIdentifierSuffix()}`, role: "system", text: verificationCaveat });
-            }
+            // Reconcile any verification caveat with the fast-verify gate below so the user sees one
+            // coherent final verdict rather than a contradictory warning alongside a PASS line.
           } else if (out?.handoff !== undefined) {
             // A handoff is an accepted terminal outcome without an assistant answer. Surface it as
             // control state so any unresolved narration is cleared rather than finalized. The
@@ -11315,18 +11328,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               taskTreeReceiptOrigin,
             );
           }
+          const recordTurnUsageOnce = (runOutput: RunOutput | undefined): void => {
+            if (turnUsageRecorded || !runOutput || !runOutput.usage) return;
+            turnUsageRecorded = true;
+            sessionInputTokens += runOutput.usage.inputTokens ?? 0;
+            sessionOutputTokens += runOutput.usage.outputTokens ?? 0;
+            contextLedger.reconcile(
+              (runOutput.usage.inputTokens ?? 0) + (runOutput.usage.outputTokens ?? 0),
+              runOutput.toolResults.length + 1
+            );
+            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            refreshSessionCostFn(runOutput.usage);
+          };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
           // if the provider reports no usage, the totals simply don't move.
-          if (out && out.usage) {
-            sessionInputTokens += out.usage.inputTokens ?? 0;
-            sessionOutputTokens += out.usage.outputTokens ?? 0;
-            // W1-01: anchor the context ledger to REAL usage. Only a single-call turn qualifies —
-            // its prompt+completion total IS the assembled context; a multi-tool run reports
-            // SUMMED prompt tokens across calls, which is not a context size (the ledger skips it).
-            contextLedger.reconcile((out.usage.inputTokens ?? 0) + (out.usage.outputTokens ?? 0), out.toolResults.length + 1);
-            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(out.usage); // D1 — /cost · /status · /recap · /health · /handoff now reflect real spend
-          }
+          recordTurnUsageOnce(out || undefined);
           // GATE-CMP-008 — feed the settled turn to the spend sentinel so a launch budget engages on
           // THIS surface, and TELL the user the turn their cap was crossed. Posted every turn the
           // session is over budget (line mode renders the same card per turn) — a cap that announces
@@ -11359,12 +11375,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   toolResults: settledRun.toolResults
                 }).catch(() => undefined)
               : undefined;
-            if (verifyReceipt !== undefined && verifyReceipt.verdict !== "skipped" && !signal.aborted && ownsTurn()) {
-              h.onMessage({
-                id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
-                role: "system",
-                text: verifyReceipt.summaryLine
-              });
+            // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
+            // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail.
+            if (!signal.aborted && ownsTurn()) {
+              for (const line of reconcileTurnVerdict(formatVerificationCaveat(settledRun), verifyReceipt)) {
+                h.onMessage({
+                  id: `${line.kind === "caveat" ? "verify-caveat" : "verify-tree"}-${turn}-${createIdentifierSuffix()}`,
+                  role: "system",
+                  text: line.text
+                });
+              }
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
@@ -11423,17 +11443,39 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
+          if (!turnUsageRecorded && out && out.usage) {
+            turnUsageRecorded = true;
+            sessionInputTokens += out.usage.inputTokens ?? 0;
+            sessionOutputTokens += out.usage.outputTokens ?? 0;
+            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            refreshSessionCostFn(out.usage);
+          }
           if (liveTrajectDb !== undefined && !signal.aborted) {
+            const failedModel = model || activeProviderId;
+            const failedCost = out?.usage !== undefined
+              ? priceChatTurn({
+                  providerId: activeProviderId,
+                  usage: out.usage,
+                  model: failedModel,
+                  route: liveProvider?.route
+                })
+              : undefined;
             void liveTrajectDb.recordTurn({
               workspace: options.workspaceRoot,
               goal: routeText,
-              model: model || activeProviderId,
+              model: failedModel,
               toolsUsed: [...new Set(turnToolTraceResults.map((r) => r.name))],
               filesChanged: [],
               verifyVerdict: "skipped",
               status: "failed",
               lessons: [safeTuiLifecycleErrorDetail(err).slice(0, 200)],
-              costPriced: false,
+              ...(out?.usage !== undefined ? {
+                tokens: {
+                  input: out.usage.inputTokens ?? 0,
+                  output: out.usage.outputTokens ?? 0
+                }
+              } : {}),
+              ...(failedCost?.usd !== undefined ? { costUsd: failedCost.usd, costPriced: true } : { costPriced: false }),
               durationMs: Math.max(0, Date.now() - turnStartedAtMs),
               sessionId: currentSessionId()
             }).catch(() => undefined);

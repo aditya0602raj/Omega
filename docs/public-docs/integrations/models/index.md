@@ -46,48 +46,48 @@ An agent names its provider in `model`. For a `vendor:model` string, `runAgent` 
 
 ## Provider directory
 
-One page per additional vendor (OpenAI, Anthropic, Gemini, Groq, Mistral and the other built-in routes are in [Choose a provider](#choose-a-provider) and the routes matrix), like the provider list in LangChain: the model string, the key variable, whether tool calling is tested, how much of the vendor's own documentation could be checked, and how the route was run. Every row is built from the models.dev catalog snapshot, so the model string and key variable are the router's. "Key pending" means a keyless test ran the page's snippet against a fake server and no call has reached the vendor.
+One page per additional vendor (OpenAI, Anthropic, Gemini, Groq, Mistral and the other built-in routes are in [Choose a provider](#choose-a-provider) and the routes matrix), like the provider list in LangChain: the model string, the key variable, whether tool calling is tested, how much of the vendor's own documentation could be checked, and how the route was run. Every row is built from the models.dev catalog snapshot, so the model string and key variable are the router's. "Experimental: unverified" means a keyless test ran the page's snippet against a fake server and no call has reached the vendor (or, for a local runtime, no server was started); a live status gives the date of the recorded run.
 
 <!-- vendor-directory -->
 
 | Provider | Model string | Key variable | Tool calling | Docs checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| [Together AI](together.md) | `togetherai:<model>` | `TOGETHER_API_KEY` or `TOGETHER_AI_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key |
-| [Fireworks AI](fireworks.md) | `fireworks-ai:<model>` | `FIREWORKS_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key |
-| [NVIDIA NIM](nvidia-nim.md) | `nvidia:<model>` | `NVIDIA_API_KEY` | Route tested; vendor docs: not stated | 2 of 4 | Key pending |
-| [Cerebras](cerebras.md) | `cerebras:<model>` | `CEREBRAS_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Perplexity](perplexity.md) | `perplexity:<model>` | `PERPLEXITY_API_KEY` or `PPLX_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Hugging Face Inference Providers](hugging-face.md) | `huggingface:<model>` | `HF_TOKEN` or `HUGGINGFACEHUB_API_TOKEN` | Route tested; vendor docs: not stated | All four | Key pending |
-| [Databricks](databricks.md) | `databricks:<model>` | `DATABRICKS_HOST` + `DATABRICKS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [Alibaba Qwen (DashScope)](alibaba-qwen.md) | `alibaba:<model>` | `DASHSCOPE_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Moonshot AI (Kimi)](moonshot.md) | `moonshotai:<model>` | `MOONSHOT_API_KEY` | Route tested; vendor docs: supported | All four | Key pending |
-| [Z.AI (GLM)](z-ai.md) | `zai:<model>` | `ZHIPU_API_KEY` or `ZAI_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Nebius Token Factory](nebius.md) | `nebius:<model>` | `NEBIUS_API_KEY` | Route tested; vendor docs: not stated | All four | Key pending |
-| [Baseten Model APIs](baseten.md) | `baseten:<model>` | `BASETEN_API_KEY` | Route tested; vendor docs: supported | All four | Key pending |
-| [Upstage (Solar)](upstage.md) | `upstage:<model>` | `UPSTAGE_API_KEY` | Route tested; vendor docs: not stated | 1 of 4 | Key pending |
-| [OCI Generative AI](oci-generative-ai.md) | `oci:<model>` | `OCI_GENAI_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [Cloudflare Workers AI](cloudflare-workers-ai.md) | `cloudflare-workers-ai:<model>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_KEY` | Route tested; vendor docs: not stated | All four | Key pending |
-| [Snowflake Cortex](snowflake-cortex.md) | `snowflake-cortex:<model>` | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_CORTEX_PAT` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Amazon Nova](amazon-nova.md) | `nova:<model>` | `NOVA_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [AI21 Labs (Jamba)](ai21.md) | `ai21:<model>` | `AI21_API_KEY` | Route tested; vendor docs: supported | All four | Key pending |
-| [Crusoe Managed Inference](crusoe.md) | `crusoe:<model>` | `CRUSOE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [DigitalOcean Gradient AI](digitalocean-gradient.md) | `digitalocean:<model>` | `DIGITALOCEAN_ACCESS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [Sarvam AI](sarvam.md) | `sarvam:<model>` | `SARVAM_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Key pending |
-| [ModelScope](modelscope.md) | `modelscope:<model>` | `MODELSCOPE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [MiniMax](minimax.md) | `minimax:<model>` | `MINIMAX_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Key pending |
-| [Volcengine Ark (Doubao)](volcengine-ark.md) | `volcengine:<model>` | `ARK_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [SiliconFlow](siliconflow.md) | `siliconflow:<model>` | `SILICONFLOW_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Key pending |
+| [Together AI](together.md) | `togetherai:<model>` | `TOGETHER_API_KEY` or `TOGETHER_AI_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key (2026-10-08) |
+| [Fireworks AI](fireworks.md) | `fireworks-ai:<model>` | `FIREWORKS_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key (2026-10-08) |
+| [NVIDIA NIM](nvidia-nim.md) | `nvidia:<model>` | `NVIDIA_API_KEY` | Route tested; vendor docs: not stated | 2 of 4 | Experimental: unverified (key pending) |
+| [Cerebras](cerebras.md) | `cerebras:<model>` | `CEREBRAS_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Perplexity](perplexity.md) | `perplexity:<model>` | `PERPLEXITY_API_KEY` or `PPLX_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Hugging Face Inference Providers](hugging-face.md) | `huggingface:<model>` | `HF_TOKEN` or `HUGGINGFACEHUB_API_TOKEN` | Route tested; vendor docs: not stated | All four | Experimental: unverified (key pending) |
+| [Databricks](databricks.md) | `databricks:<model>` | `DATABRICKS_HOST` + `DATABRICKS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [Alibaba Qwen (DashScope)](alibaba-qwen.md) | `alibaba:<model>` | `DASHSCOPE_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Moonshot AI (Kimi)](moonshot.md) | `moonshotai:<model>` | `MOONSHOT_API_KEY` | Route tested; vendor docs: supported | All four | Experimental: unverified (key pending) |
+| [Z.AI (GLM)](z-ai.md) | `zai:<model>` | `ZHIPU_API_KEY` or `ZAI_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Nebius Token Factory](nebius.md) | `nebius:<model>` | `NEBIUS_API_KEY` | Route tested; vendor docs: not stated | All four | Experimental: unverified (key pending) |
+| [Baseten Model APIs](baseten.md) | `baseten:<model>` | `BASETEN_API_KEY` | Route tested; vendor docs: supported | All four | Experimental: unverified (key pending) |
+| [Upstage (Solar)](upstage.md) | `upstage:<model>` | `UPSTAGE_API_KEY` | Route tested; vendor docs: not stated | 1 of 4 | Experimental: unverified (key pending) |
+| [OCI Generative AI](oci-generative-ai.md) | `oci:<model>` | `OCI_GENAI_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [Cloudflare Workers AI](cloudflare-workers-ai.md) | `cloudflare-workers-ai:<model>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_KEY` | Route tested; vendor docs: not stated | All four | Experimental: unverified (key pending) |
+| [Snowflake Cortex](snowflake-cortex.md) | `snowflake-cortex:<model>` | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_CORTEX_PAT` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Amazon Nova](amazon-nova.md) | `nova:<model>` | `NOVA_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [AI21 Labs (Jamba)](ai21.md) | `ai21:<model>` | `AI21_API_KEY` | Route tested; vendor docs: supported | All four | Experimental: unverified (key pending) |
+| [Crusoe Managed Inference](crusoe.md) | `crusoe:<model>` | `CRUSOE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [DigitalOcean Gradient AI](digitalocean-gradient.md) | `digitalocean:<model>` | `DIGITALOCEAN_ACCESS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [Sarvam AI](sarvam.md) | `sarvam:<model>` | `SARVAM_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Experimental: unverified (key pending) |
+| [ModelScope](modelscope.md) | `modelscope:<model>` | `MODELSCOPE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [MiniMax](minimax.md) | `minimax:<model>` | `MINIMAX_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Experimental: unverified (key pending) |
+| [Volcengine Ark (Doubao)](volcengine-ark.md) | `volcengine:<model>` | `ARK_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [SiliconFlow](siliconflow.md) | `siliconflow:<model>` | `SILICONFLOW_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Experimental: unverified (key pending) |
 
 ### Local runtimes
 
 | Runtime | How to reach it | Default URL | Tool calling | Status |
 | --- | --- | --- | --- | --- |
-| [vLLM](vllm.md) | `chatCompletionsModel` | `http://127.0.0.1:8000/v1` | Route tested; the model decides | Keyless only |
-| [llama.cpp server](llama-cpp.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) |
-| [LM Studio](lm-studio.md) | `chatCompletionsModel` | `http://127.0.0.1:1234/v1` | Route tested; the model decides | Keyless only |
-| [LocalAI](localai.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) |
-| [Hugging Face TGI](tgi.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route tested; the model decides | Keyless only |
-| [Xinference](xinference.md) | `chatCompletionsModel` | `http://127.0.0.1:9997/v1` | Route tested; the model decides | Keyless only |
+| [vLLM](vllm.md) | `chatCompletionsModel` | `http://127.0.0.1:8000/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
+| [llama.cpp server](llama-cpp.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) (2026-10-08) |
+| [LM Studio](lm-studio.md) | `chatCompletionsModel` | `http://127.0.0.1:1234/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
+| [LocalAI](localai.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) (2026-10-08) |
+| [Hugging Face TGI](tgi.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
+| [Xinference](xinference.md) | `chatCompletionsModel` | `http://127.0.0.1:9997/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
 
 <!-- /vendor-directory -->
 

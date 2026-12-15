@@ -227,6 +227,7 @@ export function createBuiltinSlashCommands<Ctx>(
       io: input.help.io,
       json: input.help.json,
       ...(input.help.getLastWorkflowReceipt !== undefined ? { getLastWorkflowReceipt: input.help.getLastWorkflowReceipt } : {}),
+      ...(input.help.getSurfaceCommands !== undefined ? { getSurfaceCommands: input.help.getSurfaceCommands } : {}),
       getPalette: () => registry.palette()
     }),
     createQuickstartSlashCommand<Ctx>({

@@ -976,7 +976,7 @@ row receipt:   Structured row evidence: 1 of 2 populated spreadsheet rows had ro
 
 <details><summary>Source</summary>
 
-The ledger (`packages/core/src/evidence-ledger.ts:115-178`, `packages/core/src/evidence-ledger.ts:730-1125`), the two gates (`packages/core/src/evidence-ledger.ts:1127-1224`), their texts (`packages/core/src/evidence-ledger.ts:1371-1435`).
+The ledger (`packages/core/src/evidence-ledger.ts:128-191`, `packages/core/src/evidence-ledger.ts:743-1138`), the two gates (`packages/core/src/evidence-ledger.ts:1140-1237`), their texts (`packages/core/src/evidence-ledger.ts:1384-1448`).
 
 </details>
 

@@ -161,3 +161,33 @@ test("every hosted vendor page explains oneKey under its fields table: the gatew
     }
   }
 });
+
+test("each page's live= metadata and status line follow the recorded runs: live-pass on the run's date, else the dated experimental label", async () => {
+  const { outputs } = await generate(REPO_ROOT, core);
+  const runs = JSON.parse(readFileSync(path.join(REPO_ROOT, "scripts/docs/generators/model-vendor-runs.json"), "utf8"));
+  for (const entry of [...data.hosted, ...data.local]) {
+    const page = pageOf(outputs, entry.slug);
+    const meta = page.split("\n")[1];
+    const run = runs[entry.slug];
+    if (run) {
+      assert.ok(meta.endsWith(` live=live-pass live-checked=${run.checkedAt} -->`), `${entry.slug}: ${meta}`);
+      assert.ok(page.includes(`**Status:** ${run.text}`) && run.text.includes(run.checkedAt), `${entry.slug}: the status line names the run's date`);
+    } else {
+      assert.ok(meta.endsWith(` live=experimental-unverified live-checked=${data.liveStatusAsOf} -->`), `${entry.slug}: ${meta}`);
+      assert.ok(page.includes(`**Status:** Experimental: not yet verified against the live service (status as of ${data.liveStatusAsOf}).`), entry.slug);
+    }
+  }
+  const directory = outputs.find((output) => output.path === DIRECTORY_PAGE).content;
+  assert.match(directory, /\| \[Together AI\]\(together\.md\) .*\| Live, key \(2026-10-08\) \|/);
+  assert.match(directory, /\| \[Amazon Nova\]\(amazon-nova\.md\) .*\| Experimental: unverified \(key pending\) \|/);
+  assert.match(directory, /\| \[vLLM\]\(vllm\.md\) .*\| Experimental: unverified \(keyless only\) \|/);
+});
+
+test("a recorded run without its date stops the generator", async () => {
+  const root = rootWithoutPages();
+  const file = path.join(root, "scripts/docs/generators/model-vendor-runs.json");
+  const runs = JSON.parse(readFileSync(file, "utf8"));
+  delete runs.together.checkedAt;
+  writeFileSync(file, JSON.stringify(runs));
+  await assert.rejects(generate(root, core), /together needs checkedAt/);
+});

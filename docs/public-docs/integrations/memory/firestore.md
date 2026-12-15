@@ -1,5 +1,5 @@
 # Firestore
-<!-- page: type=integration status=ready evidence=fake-live vendor=google package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=google package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep conversation history and workflow run checkpoints in Cloud Firestore with `FirestoreThreadStore` and `FirestoreWorkflowRunStore`. They run on a small client you pass in, so core installs no Google package.
 
@@ -27,7 +27,7 @@ Keep conversation history and workflow run checkpoints in Cloud Firestore with `
 
 - **Import:** `import { FirestoreThreadStore, FirestoreWorkflowRunStore } from "@omega/core"`.
 - **Needs:** a Firestore database and an adapter with `runTransaction` and `query`.
-- **Tested:** against a stand-in client in CI; no Google Cloud project is used.
+- **Tested:** Experimental: not yet verified against the live service (status as of 2026-12-14). The examples run in CI against a stand-in client; no Google Cloud project is used.
 
 ## Set up
 

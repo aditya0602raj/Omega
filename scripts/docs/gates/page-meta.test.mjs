@@ -19,7 +19,7 @@ test("page-meta: a site page without metadata, and bad metadata, fail (known pos
   assert.deepEqual(codes(check(root, ["--only", "page-meta"])), [
     "docs/public-docs/concepts/x.md meta-invalid the page metadata is on line #; it must be line #, right under the H1",
     "docs/public-docs/concepts/x.md meta-invalid `status=done` is not a valid value",
-    "docs/public-docs/concepts/x.md meta-invalid unknown key `colour` (known: type, status, requires, evidence, backed-by, toc, layout, applies-to, replaced-by, vendor, review-by, package, import)",
+    "docs/public-docs/concepts/x.md meta-invalid unknown key `colour` (known: type, status, requires, evidence, backed-by, toc, layout, applies-to, replaced-by, vendor, review-by, live, live-checked, package, import)",
     "docs/public-docs/concepts/x.md meta-invalid `status=` is required (ready or stub)",
     "docs/public-docs/guides/old.md meta-missing meta-missing"
   ]);
@@ -33,7 +33,9 @@ test("page-meta: the A4 keys the builder reads are accepted, and bad values or a
     "docs/public-docs/get-started/from-x.md": meta("<!-- page: type=migration status=stub layout=concept-map -->"),
     "docs/public-docs/reference/bad.md": meta("<!-- page: type=reference status=stub applies-to=sdk,desktop review-by=2026-02-30 vendor=Open_AI -->"),
     "docs/public-docs/reference/gone.md": meta("<!-- page: type=reference status=retired -->"),
-    "docs/public-docs/reference/moved.md": meta("<!-- page: type=reference status=ready replaced-by=ok.md -->")
+    "docs/public-docs/reference/moved.md": meta("<!-- page: type=reference status=ready replaced-by=ok.md -->"),
+    "docs/public-docs/reference/live.md": meta("<!-- page: type=reference status=ready live=live-pass live-checked=2026-10-08 -->"),
+    "docs/public-docs/reference/unlive.md": meta("<!-- page: type=reference status=ready live=supported live-checked=2026-02-30 -->")
   });
   const invalid = codes(check(root, ["--only", "page-meta"])).filter((line) => line.includes("meta-invalid"));
   assert.deepEqual(invalid, [
@@ -41,7 +43,9 @@ test("page-meta: the A4 keys the builder reads are accepted, and bad values or a
     "docs/public-docs/reference/bad.md meta-invalid `review-by=2026-02-30` is not a valid value",
     "docs/public-docs/reference/bad.md meta-invalid `vendor=Open_AI` is not a valid value",
     "docs/public-docs/reference/gone.md meta-invalid a retired page names its replacement: `replaced-by=<path to the page's .md>`",
-    "docs/public-docs/reference/moved.md meta-invalid `replaced-by=` is for a retired page: add `status=retired`"
+    "docs/public-docs/reference/moved.md meta-invalid `replaced-by=` is for a retired page: add `status=retired`",
+    "docs/public-docs/reference/unlive.md meta-invalid `live=supported` is not a valid value",
+    "docs/public-docs/reference/unlive.md meta-invalid `live-checked=2026-02-30` is not a valid value"
   ]);
 });
 

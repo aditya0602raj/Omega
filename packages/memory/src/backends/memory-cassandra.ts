@@ -87,12 +87,23 @@ export interface CassandraStoreOptions extends MemoryStoreEmbeddingOptions {
   readonly cassandra?: CassandraClientOptions;
   /**
    * Keyspace that holds the store's three tables. It is written into DDL, so it must match
-   * `[A-Za-z_][A-Za-z0-9_]{0,47}`, or `open` throws. When the keyspace is missing, `open` creates it with
-   * `SimpleStrategy` and a replication factor of 1; create it yourself first for a real cluster.
+   * `[A-Za-z_][A-Za-z0-9_]{0,47}`, or `open` throws. `open` first looks the keyspace up in
+   * `system_schema.keyspaces` and never issues keyspace DDL when it already exists, so a keyspace made
+   * up front (required on managed services such as DataStax Astra, which refuse `CREATE KEYSPACE`)
+   * is used as is. When the keyspace is missing, `open` creates it with `SimpleStrategy` and a
+   * replication factor of 1 unless `createKeyspace` is `false`; create it yourself first for a real cluster.
    *
    * @default "omega_memory"
    */
   readonly keyspace?: string;
+  /**
+   * Whether `open` may create a missing keyspace. Set it to `false` for managed services (DataStax Astra)
+   * and for roles without keyspace CREATE permission: `open` then never sends `CREATE KEYSPACE` and fails
+   * with a clear error when the keyspace does not exist. Tables are still created inside the keyspace.
+   *
+   * @default true
+   */
+  readonly createKeyspace?: boolean;
   /**
    * Row prefix, so two tenants can share a keyspace without sharing rows. It is always sent as a bound value,
    * never written into a statement, so any string is safe.
@@ -106,6 +117,22 @@ export interface CassandraStoreOptions extends MemoryStoreEmbeddingOptions {
 const CHUNK = 200;
 
 const KEYSPACE_GRAMMAR = /^[a-z_][a-z0-9_]{0,47}$/i;
+
+/**
+ * Make sure the keyspace exists without sending keyspace DDL when it already does. Managed services such
+ * as DataStax Astra reject `CREATE KEYSPACE` outright (even with `IF NOT EXISTS`), so the lookup comes
+ * first. An unquoted identifier is stored lowercased, so the lookup binds the lowercased name.
+ */
+async function ensureKeyspace(client: CassandraCqlClient, ks: string, mayCreate: boolean): Promise<void> {
+  const found = await client.execute("SELECT keyspace_name FROM system_schema.keyspaces WHERE keyspace_name = ?", [ks.toLowerCase()]);
+  if (found.kind === "rows" && found.rows.length > 0) return;
+  if (!mayCreate) {
+    throw new Error(
+      `cassandra: keyspace ${JSON.stringify(ks)} does not exist and createKeyspace is false — create it first (on Astra, in the database's Keyspaces settings)`
+    );
+  }
+  await client.execute(`CREATE KEYSPACE IF NOT EXISTS ${ks} WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}`);
+}
 
 /** Cassandra-backed memory and vector storage using shared memory admission and ranking. */
 export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
@@ -158,9 +185,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
     try {
       const store = new CassandraMemoryStore(client, options);
       const ks = store.keyspace;
-      await client.execute(
-        `CREATE KEYSPACE IF NOT EXISTS ${ks} WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}`
-      );
+      await ensureKeyspace(client, ks, ownField(options, "createKeyspace") !== false);
       await client.execute(`CREATE TABLE IF NOT EXISTS ${ks}.omega_records (prefix text, id text, record text, seq text, PRIMARY KEY (prefix, id))`);
       await client.execute(
         `CREATE TABLE IF NOT EXISTS ${ks}.omega_vectors (prefix text, space text, id text, vec text, PRIMARY KEY ((prefix, space), id))`

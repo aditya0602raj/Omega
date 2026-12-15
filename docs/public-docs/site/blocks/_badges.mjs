@@ -30,13 +30,13 @@ export const EVIDENCE = {
 
 /**
  * The `requires=` values and their pill text. `hosted` marks a page or name that needs an Omega
- * server, which this repository does not ship (it is part of the hosted Future AGI product, which is not available in this release). It is the
+ * server, which this repository does not ship (it is part of the hosted Future AGI product, which the open-source packages do not include). It is the
  * only value: anything else fails the build, so a typo never drops the pill.
  */
 export const REQUIRES = { hosted: "Needs a hosted server" };
 
 /** The pill's tooltip. */
-const HOSTED_MEANING = "Needs an Omega server. This repository does not ship one; it is part of the hosted Future AGI product, which is not available in this release.";
+const HOSTED_MEANING = "Needs an Omega server. This repository does not ship one; it is part of the hosted Future AGI product, which the open-source packages do not include.";
 
 /** The badge for an evidence class, or null when the class is not one of EVIDENCE. */
 export function evidenceBadge(evidence) {

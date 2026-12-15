@@ -104,6 +104,14 @@ function redactFastStderr(text: string): string {
   return out;
 }
 
+/** A hosted family's help page begins with what it needs (hosted-help.ts, OME-2603); cli-main does the same for the rest. */
+async function writeHostedHelpBanner(command: string, rest: readonly string[]): Promise<void> {
+  if (!rest.some((arg) => arg === "--help" || arg === "-h") || rest.includes("--json")) return;
+  const { hostedHelpBanner } = await import("./hosted-help.js");
+  const banner = hostedHelpBanner(command);
+  if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
+}
+
 /**
  * Attempt to execute `args` on the zero-`@omega/core` fast path.
  * Returns `true` if handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
@@ -162,6 +170,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "subscribe") {
     hardenIntrinsicsFast();
+    await writeHostedHelpBanner(command, rest);
     const { subscribeCliCommand } = await import("./auth/index.js");
     process.exitCode = await subscribeCliCommand(rest, {
       stdout: process.stdout,
@@ -186,6 +195,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "whoami") {
     hardenIntrinsicsFast();
+    await writeHostedHelpBanner(command, rest);
     const { gatewayWhoamiCommand } = await import("./gateway-cli-commands.js");
     process.exitCode = await gatewayWhoamiCommand(rest, {
       stdout: process.stdout,
@@ -198,6 +208,7 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "credits") {
     hardenIntrinsicsFast();
+    await writeHostedHelpBanner(command, rest);
     const { gatewayCreditsCommand } = await import("./gateway-cli-commands.js");
     process.exitCode = await gatewayCreditsCommand(rest, {
       stdout: process.stdout,

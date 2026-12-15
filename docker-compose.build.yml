@@ -1,0 +1,38 @@
+# Local source-build override for docker-compose.yml.
+# Tags local builds as `:dev` so `docker compose ... up --build` never overwrites pulled GHCR release tags.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait
+
+services:
+  omega-server:
+    build:
+      context: .
+      dockerfile: docker/agent-server.Dockerfile
+    image: omega-server:dev
+
+  omega-studio:
+    build:
+      context: .
+      dockerfile: docker/studio.Dockerfile
+    image: omega-studio:dev
+
+  omega-cli:
+    build: .
+    image: omega-cli:dev
+
+  omega-sandbox:
+    build:
+      context: .
+      dockerfile: docker/sandbox.Dockerfile
+      tags: ["omega-agent-sandbox:latest"]
+    image: omega-sandbox:dev
+
+  omega-computer-use:
+    build:
+      context: docker/computer-use
+    image: omega-computer:dev
+
+  omega-browser-takeover:
+    build:
+      context: docker/browser-takeover
+    image: omega-browser-takeover:dev

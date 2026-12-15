@@ -600,7 +600,7 @@ export function renderPage({ families, internal, groups, shortHelp, footer, eeDa
     ""
   );
   out.push(
-    `**Needs a hosted server** marks a command, subcommand or flag that talks to a hosted Omega server, which this repository does not ship; it is part of the hosted Future AGI product, which is not available in this release. \`omega serve\` serves a Studio project, which is a different thing. The list lives in \`scripts/docs/${EE_DATA_FILE}\`.`,
+    `**Needs a hosted server** marks a command, subcommand or flag that talks to a hosted Omega server, which this repository does not ship; it is part of the hosted Future AGI product, which the open-source packages do not include. \`omega serve\` serves a Studio project, which is a different thing. The list lives in \`scripts/docs/${EE_DATA_FILE}\`.`,
     ""
   );
   const anyExperimental = families.some((family) => experimentalStatus(experimentalData, family) !== "No");

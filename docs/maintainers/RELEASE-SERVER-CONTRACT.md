@@ -8,7 +8,9 @@ server must satisfy, and how the owner "triggers an upgrade" for every client. (
 here is pushed to a registry.)
 
 > **The release server is one config value**: `releaseServer.baseUrl` in
-> [`release/distribution.json`](../../release/distribution.json), `https://releases.futureagi.com` today.
+> [`release/distribution.json`](../../release/distribution.json), empty today: no Future AGI host serves
+> releases yet (`releases.futureagi.com`, the intended host, has no DNS record). Set it once that host
+> serves this contract.
 > [`scripts/release/coordinates.mjs`](../../scripts/release/coordinates.mjs) accepts only an https URL on
 > a zone Future AGI holds (`OWNED_ZONES`: `futureagi.com`, delegated to Cloudflare; `futureagi.dev` has no
 > NS or SOA record, so anyone could register it, and nothing may default to it).
@@ -24,7 +26,9 @@ here is pushed to a registry.)
 >   the server the release installer recorded beside its install names one, `omega update` makes no
 >   request and says so.
 >
-> The host serves nothing yet: nothing is published before the launch gate. `B` below stands for it.
+> Until the value is set, the standalone installer takes `--base-url`, `OMEGA_RELEASE_BASE_URL` or
+> `--github` (GitHub Releases). `B` below stands for the release server, with `releases.futureagi.com` as
+> the example host.
 
 ---
 

@@ -1,4 +1,5 @@
 import {
+  describeMcpError,
   importMcpTools,
   isSensitiveSecretFieldName,
   isMcpCredentialAdmissionError,
@@ -141,8 +142,9 @@ function reportMcpTransportError(serverName: string, error: unknown): void {
   if (sink === undefined) return;
   const message = error instanceof Error ? error.message : String(error);
   if (!isMcpTransportError(message)) return;
-  // JSON parser diagnostics can quote raw stdout; keep it out of supervisor status.
-  sink(serverName, MCP_STDIO_JSON_PARSE_ERROR.test(message) ? "Invalid MCP JSON-RPC message." : message);
+  // JSON parser diagnostics can quote raw stdout; keep it out of supervisor status. An HTTP transport error also
+  // names its server origin and allow-listed socket cause (OME-2443).
+  sink(serverName, MCP_STDIO_JSON_PARSE_ERROR.test(message) ? "Invalid MCP JSON-RPC message." : describeMcpError(error));
 }
 
 /** Live-disable a server's bridged executors (the `/mcp disable` unload path calls this). */
@@ -457,7 +459,9 @@ export async function loadChatMcpTools(
         throw error;
       }
       const raw = error instanceof Error ? error.message : String(error);
-      const detail = raw.slice(0, 120);
+      // Classify on the message; show the server origin and socket cause an HTTP transport error carries (OME-2443).
+      const shown = describeMcpError(error);
+      const detail = shown.slice(0, 120);
       // W3-03 — a failed spawn/probe is a supervisor strike (backoff on the way to the 3-strike breaker).
       options.supervisor?.observeFailure(server.name, detail);
       // W1-16 — classify the failure into the auth-state taxonomy so the note IS the fix; the raw
@@ -475,7 +479,8 @@ export async function loadChatMcpTools(
         env,
         mcpFailureCatalogHintFor(server.name),
         storedSecretNamesCache,
-        options.hintSurface ?? "interactive"
+        options.hintSurface ?? "interactive",
+        shown
       );
       notes.push(hint.note);
       diagnostics.push({

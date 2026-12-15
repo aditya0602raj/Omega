@@ -425,6 +425,13 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
 
   try {
+    // Attach the loopback callback listener BEFORE calling openBrowser so fast redirects arriving
+    // while openBrowser is still resolving are never dropped or stalled.
+    const callbackPromise = options.autoCallback
+      ? undefined
+      : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath);
+    callbackPromise?.catch(() => undefined);
+
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
     // `autoCallback` test seam then drives the callback directly instead of waiting on a real browser.
     log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
@@ -432,7 +439,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
 
     const { code, state } = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
-      : await waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath);
+      : await callbackPromise!;
     if (!code) {
       throw new OAuthError("authorization was not completed (no code).");
     }
@@ -701,6 +708,9 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
     const timer = setTimeout(() => {
       reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
     }, timeoutMs);
+    // The listener is attached before the browser opens, so a failed open closes the server with this still pending:
+    // the timer must not keep the process alive after that.
+    server.once("close", () => clearTimeout(timer));
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {

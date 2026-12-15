@@ -1,0 +1,152 @@
+{
+  "$comment": "Versioned source of truth for headline sealed internal December 2026 evaluation figures published in README.md and synced with the product site. Checked by scripts/check-benchmark-claims.mjs.",
+  "schemaVersion": 1,
+  "date": "2026-12-14",
+  "status": "sealed-internal-evaluation-not-independently-audited",
+  "benchmarks": [
+    {
+      "id": "terminal-bench-4-1",
+      "name": "Terminal-Bench 4.1",
+      "headline": "65.15%",
+      "counts": "43/66",
+      "model": "claude-opus-5-5",
+      "cohort": "66/66 official Harbor tasks (sealed v60-k1 single-pass 43/66 = 65.15% strict ITT; 43/65 = 66.15% excl. 1 zero-call preflight timeout)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "terminal-bench-2-1",
+      "name": "Terminal-Bench 2.1",
+      "headline": "87.64%",
+      "counts": "78/89",
+      "model": "gpt-6.2-astra",
+      "cohort": "89/89 ITT (78/88 = 88.64% non-refused)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "terminal-bench-2-0-dec14-h2h",
+      "name": "Terminal-Bench 2.0 (Dec-14 DS V4.1 Flash H2H)",
+      "headline": "73.03%",
+      "counts": "65/89",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "cohort": "89/89 pure single-model H2H (65/89 = 73.03% [63.00%, 81.16%]; +12.36 pp vs DeepAgents p = 0.0127; +8.99 pp NS vs Claude Code; stat. tie vs Pi 66/89, Dec-3 Omega 66/89, OpenCode 67/89; 90.30% KV cache hit; $24.83 list = $0.382/solved vs Dec-3 $47.13 -47.3%; $6.63 billed = $0.102/solved)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "swe-bench-pro-v2",
+      "name": "SWE-bench Pro V2",
+      "headline": "94.71%",
+      "counts": "197/208",
+      "model": "gpt-6.3-astra",
+      "cohort": "partial run: 208 of 642 preregistered V2 tasks graded, 21 infra-disconnect tasks excluded (197/208 = 94.71% ON vs 190/208 = 91.35% OFF, +3.37 pp, 12W/5L, p = 0.1435 NS, 0/208 NOP; 115 cohort 111/115 = 96.52%; prior claude-opus-5-5 Stratified-36: 34/36 = 94.44%)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "swe-atlas-qna-aa",
+      "name": "SWE-Atlas-QnA-AA",
+      "headline": "60.48%",
+      "counts": "75/124",
+      "model": "gpt-6.2-astra",
+      "cohort": "124/124 paired ablation: primary gpt-6.2-astra Omega v4.1 ON 75/124 (60.48%) vs 57/124 (45.97%) OFF (+14.51 pp, p = 0.000534); Dec-14 gpt-6.3-astra xhigh Omega v5.2 (5-vote gpt-6-luna judge, 6,058/6,058 100% pure) ON 54/124 (43.55%, 83.77% criteria, -15.0% input tokens) vs OFF 46/124 (37.10%, +6.45 pp, 14W/6L, p = 0.1153)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "livecodebench-v6",
+      "name": "LiveCodeBench v6",
+      "headline": "95.43%",
+      "counts": "167/175",
+      "model": "claude-opus-5-5",
+      "cohort": "175/175 tasks (167/167 = 100.00% exact-gradable)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "codeforces-gm-100",
+      "name": "Codeforces GM-100",
+      "headline": "92.00%",
+      "counts": "92/100",
+      "model": "claude-opus-5-5",
+      "cohort": "100/100 tasks (2,979 hidden tests): claude-opus-5-5 92/100 (92.00%; v6.0 91/100)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "design2code-hard",
+      "name": "Design2Code-HARD",
+      "headline": "0.9619",
+      "counts": null,
+      "model": "claude-opus-5-5",
+      "cohort": "Design2Code-HARD visual fidelity",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "mcp-bench",
+      "name": "MCP-Bench",
+      "headline": "0.7699",
+      "counts": null,
+      "model": "claude-opus-5-5",
+      "cohort": "claude-opus-5-5 Virtual MCP 0.7699 (-82.04% prompt tokens); gpt-6.3-astra v11 96/96 paired ablation OFF 0.6681 -> ON 0.7111 (+0.0430, 69W/3T/24L, p = 2.59e-8, -73.82% prompt tokens, -65.71% tool calls)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "trajectdb-parity",
+      "name": "TrajectDB",
+      "headline": "1.94×",
+      "counts": "24/24",
+      "model": "TrajectDB v1.4.0 parity cohort vs unreleased ClickHouse master 26.12.1.1499",
+      "cohort": "24-query, 10.34M spans, Hot SSD (1.94× per-query median, 1.44× P50, 2.16× P95 excl. A5/A6; 138.6× tail P95 needle footnote only)",
+      "scope": "closed-private-beta-companion-engine-oss-client-only"
+    },
+    {
+      "id": "longmemeval-s",
+      "name": "LongMemEval-S",
+      "headline": "98.60%",
+      "counts": "493/500",
+      "model": "claude-opus-5-5",
+      "cohort": "500/500 Omega Memory opt-in reconstructive=true: primary claude-opus-5-5 493/500 (98.60% J1 / 98.80% J2); Dec-14 gpt-6.3-astra (2,213/2,213 100% pure) matched ablation OFF 74/500 (14.80% J1) / 75/500 (15.00% J2) -> ON 468/500 (93.60% J1 & J2, +78.80 pp, 396W/2L, McNemar p = 2.46e-115)",
+      "scope": "oss-omega-memory-opt-in"
+    },
+    {
+      "id": "beam-10m",
+      "name": "BEAM 10M",
+      "headline": "75.74%",
+      "counts": "200/200",
+      "model": "claude-opus-5-5",
+      "cohort": "200/200, 115.68M tokens, GPT-5.6 Luna judge: claude-opus-5-5 Omega Memory v5.5 75.74% Partial / 72.12% Strict (443.5x compression); gpt-6.3-astra v6.0 66.98% Partial / 63.28% Strict (580.4x compression)",
+      "scope": "oss-omega-memory-opt-in"
+    },
+    {
+      "id": "tau2-bench",
+      "name": "tau2-bench v1.0.1",
+      "headline": "91.37%",
+      "counts": "2,224",
+      "model": "claude-opus-5-5",
+      "cohort": "full 3 domains macro pass^1 (micro 90.79% pass^1 / 83.68% pass^4)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "bfcl-v4",
+      "name": "BFCL v4",
+      "headline": "85.69%",
+      "counts": "5,106",
+      "model": "claude-opus-5-5",
+      "cohort": "same-model causal ablation (78.22% -> 85.69% overall, 69.38% -> 81.87% multi-turn; 800/800 4-split multi-turn 81.50%)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "aider-polyglot-225",
+      "name": "Aider Polyglot-225",
+      "headline": "99.56%",
+      "counts": "224/225",
+      "model": "claude-opus-5-5",
+      "cohort": "official --tries 2 (217/225 blind; 94.67% 213/225 zero-hidden-test RSI)",
+      "scope": "oss-runtime"
+    },
+    {
+      "id": "meta-gaia2-core-5",
+      "name": "Meta GAIA2",
+      "headline": "71.25%",
+      "counts": "570/800",
+      "model": "claude-opus-5-5",
+      "cohort": "800/800 Core 5 v3.2 internal runtime evaluation + matched same-model mini ablation OFF 35.62% -> ON 68.12% (+32.50 pp, p = 9.03e-12; no leaderboard rank claim)",
+      "scope": "oss-runtime"
+    }
+  ]
+}

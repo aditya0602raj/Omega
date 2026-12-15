@@ -93,7 +93,7 @@ test("learning path: a step is a section with a command CI runs; its output bloc
     "## Reading only",
     "Nothing to run.",
     "## 2. Second",
-    "<!-- output-of: node b.mjs -->",
+    "<!-- output-of: node b.mjs timeout=30 requires=mount-namespace -->",
     "```text",
     "b",
     "```"

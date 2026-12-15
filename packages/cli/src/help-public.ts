@@ -18,6 +18,7 @@
  */
 
 import { hiddenOptionFilter } from "./help-option-sources.js";
+import { HOSTED_HELP_TITLE, hostedDeployLine } from "./hosted-help.js";
 
 /** No help line printed to a user is longer than this. */
 export const HELP_LINE_LIMIT = 160;
@@ -32,10 +33,14 @@ export interface PublicHelpFamily {
    * indented lines that continue it, is left out.
    */
   readonly hiddenProse?: readonly RegExp[];
+  /** Only the usage lines this accepts (and their detail lines) are shown. Omitted: every line. */
+  readonly lines?: (usage: string) => boolean;
 }
 
 export interface PublicHelpGroup {
   readonly title: string;
+  /** Printed under the heading, before the group's commands. */
+  readonly note?: readonly string[];
   readonly families: readonly PublicHelpFamily[];
 }
 
@@ -54,7 +59,7 @@ const every = (family: string): PublicHelpFamily => ({ family });
 export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
   {
     title: "Getting started",
-    families: [every("setup"), every("login"), every("logout"), every("whoami"), every("credits"), every("subscribe"), every("theme"), every("migrate"), every("profiles"), every("auth"), every("provider"), every("chat"), every("doctor"), every("update"), every("completions"), every("account")]
+    families: [every("setup"), every("login"), every("logout"), every("theme"), every("migrate"), every("profiles"), every("auth"), every("provider"), every("chat"), every("doctor"), every("update"), every("completions")]
   },
   {
     title: "Build and run agents",
@@ -83,18 +88,14 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
     families: [
       every("dev"),
       every("serve"),
-      every("deploy"),
+      { family: "deploy", lines: (usage) => !hostedDeployLine(usage) },
       every("web"),
       every("gateway"),
       every("channels"), // Generate Slack and Teams installation manifests for deployed agents.
       every("framework"),
       every("deployment"),
       every("schema"),
-      every("os"),
       every("fleet"),
-      every("personal"),
-      every("realtime"),
-      every("runtime-session"),
       every("speech-provider"),
       every("portable")
     ]
@@ -150,6 +151,18 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
     title: "Tools and integrations",
     families: [every("mcp"), every("plugins"), every("hub"), every("a2a"), every("permissions"),
       every("runtime-adapter")]
+  },
+  {
+    title: HOSTED_HELP_TITLE,
+    note: [
+      "These need a Future AGI account or a hosted service (Gateway, Omega server, control plane, harness-OS daemon) that",
+      "this open-source release does not include. omega fleet's console and workspace modes need one too; its studio mode",
+      "works with omega serve."
+    ],
+    families: [
+      ...["whoami", "credits", "subscribe", "account", "os", "personal", "realtime", "runtime-session"].map(every),
+      { family: "deploy", lines: hostedDeployLine }
+    ]
   }
 ];
 
@@ -158,7 +171,7 @@ const WORD = /^[a-z][a-z0-9-]*$/u;
 
 /** Every family name PUBLIC_HELP_GROUPS shows. */
 export function publicHelpFamilies(): string[] {
-  return PUBLIC_HELP_GROUPS.flatMap((group) => group.families.map((entry) => entry.family));
+  return [...new Set(PUBLIC_HELP_GROUPS.flatMap((group) => group.families.map((entry) => entry.family)))];
 }
 
 /**
@@ -322,7 +335,7 @@ function familyLines(complete: readonly string[], entry: PublicHelpFamily): stri
     const line = raw.replace(/^\t+/u, "");
     const words = usageWords(line);
     if (words !== undefined) {
-      keepDetails = words.family === entry.family && entryShows(entry, words.subcommands);
+      keepDetails = words.family === entry.family && entryShows(entry, words.subcommands) && (entry.lines?.(line) ?? true);
       if (keepDetails) {
         picked.push(line.replace(/^\s*/u, "  "));
       }
@@ -385,7 +398,7 @@ export function renderPublicHelp(complete: string): string {
     if (body.length === 0) {
       continue;
     }
-    out.push(`${group.title}:`, ...body, "");
+    out.push(`${group.title}:`, ...(group.note ?? []).map((line) => `  ${line}`), ...body, "");
   }
   out.push(
     "A line that ends in [options] has more options. omega <command> --help lists every option of one command.",

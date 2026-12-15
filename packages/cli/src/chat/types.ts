@@ -266,6 +266,8 @@ export interface ChatTurnRecord {
   readonly fusion?: ClthFusionTelemetry;
   /** Warning surfaced when project memory could not be saved for this turn. */
   readonly memoryWarning?: string;
+  /** Warning surfaced when the session transcript or automatic session memory copy could not be saved for this turn. */
+  readonly sessionWarning?: string;
 }
 
 export interface ChatEditDelta {

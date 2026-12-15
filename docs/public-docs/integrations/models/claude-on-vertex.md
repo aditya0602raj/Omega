@@ -1,5 +1,5 @@
 # Claude on Vertex AI
-<!-- page: type=integration status=ready evidence=ci-replay vendor=anthropic package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=anthropic package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on Claude models served by Google Cloud's Vertex AI, billed to your Google Cloud project and authenticated with a service account instead of an Anthropic key. Write `vertex-anthropic:<model>` as the agent's model; Omega sends Anthropic's Messages body to Vertex AI's `rawPredict` and `streamRawPredict` methods.
 
@@ -141,7 +141,7 @@ The host for a location: `packages/core/src/vertex-anthropic-chat.ts:74-83`. The
 
 `examples/docs/integrations/models/live/claude-on-vertex.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `OMEGA_LIVE_CLAUDE_VERTEX` set to any non-blank value (`1`) and a key file, and is skipped as `KEY-PENDING` without them. Its keyless half runs in CI: it checks the token exchange, the `streamRawPredict` URL and the `anthropic_version` field. `liveModelMatrix` lists it as the `vertex-anthropic` vendor under the same opt-in.
 
-**Status:** key pending. The output on this page comes from scripted replies, not a live call. The first live run needs a project with the model enabled.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from scripted replies, not a live call. The first live run needs a project with the model enabled.
 
 > [!CAUTION]
 > This command calls Claude on Vertex AI, and Google Cloud bills the calls.

@@ -1,10 +1,14 @@
 // One run reaches the collector as one POST to /v1/traces, and the in-memory copy keeps every event.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { withReplay } from "@omega/core/testing";
 import { startCollector } from "./collector.ts";
 import { main } from "./smallest-example.ts";
 import { RECORDED, main as noKey } from "./smallest-example-no-key.ts";
+
+// With no serviceVersion, the exporter reports the installed Omega release.
+const OMEGA_VERSION: string = JSON.parse(readFileSync(new URL("../../../../packages/core/package.json", import.meta.url), "utf8")).version;
 
 test("the run is exported as one POST, with a root, model and tool span", async (t) => {
   t.mock.method(console, "log", () => {});
@@ -41,7 +45,7 @@ test("the output script prints the answer, the counts and the span names", async
     "events kept locally: 33",
     "spans exported: 6, failed posts: 0",
     "collector: 1 POST to /v1/traces",
-    "resource: service.name=order-desk, service.version=0.0.1",
+    `resource: service.name=order-desk, service.version=${OMEGA_VERSION}`,
     "spans:",
     "  invoke_agent order-desk",
     "  agent.contract.evaluated",

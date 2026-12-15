@@ -5,8 +5,8 @@
     "docs/public-docs/production/security.md": {
       "packages/cli/src/chat/agent-runtime.ts:164-165": [{ "text": "const CHAT_SEARCH_MAX_FILES = 5_000;", "sha": "35147559461e" }],
       "packages/cli/src/chat/omega-runtime.ts:1295": [{ "text": "}),", "sha": "aa3733e58756" }],
-      "packages/cli/src/chat/privacy-surface.ts:123-168": [{ "text": "function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot): string {", "sha": "a5eb0b35ada7" }],
-      "packages/cli/src/chat/privacy-surface.ts:31-46": [{ "text": "const AUTOMATIC_NETWORK_CHECKS = [", "sha": "6ae2377abc19" }],
+      "packages/cli/src/chat/privacy-surface.ts:130-175": [{ "text": "function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot): string {", "sha": "a5eb0b35ada7" }],
+      "packages/cli/src/chat/privacy-surface.ts:31-53": [{ "text": "const AUTOMATIC_NETWORK_CHECKS = [", "sha": "e8a222e57b3d" }],
       "packages/cli/src/cli-main.ts:1468": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
       "packages/cli/src/index.ts:86": [{ "text": "* timer armed before records zero ticks, measured). Painting at these boundaries puts a rising figure", "sha": "c38e6f6893a9" }],
       "packages/cli/src/runtime-adapter-command.ts:1124-1165": [{ "text": "function runtimeAdapterCredentialProviderFromArgs(", "sha": "f0d99e24249e" }],

@@ -67,6 +67,31 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted]");
   });
 
+  it("OME-2610: keeps code that reads a credential env var, still masks a real key value", () => {
+    const code = [
+      "api_key_set = 'OPENROUTER_API_KEY' in os.environ",
+      "api_key_length = len(os.environ['OPENROUTER_API_KEY']) if api_key_set else 0",
+      "api_key = os.getenv(\"OPENAI_API_KEY\")",
+      "const apiKey = process.env.OPENAI_API_KEY;"
+    ].join("\n");
+    expect(redactSensitiveText(code)).toBe(code);
+    const real = `api_key = "${SECRETS.openaiKey}"`;
+    const redacted = redactSensitiveText(real);
+    expect(redacted).not.toContain(SECRETS.openaiKey);
+    expect(redacted).toContain("[redacted");
+  });
+
+  it("OME-2610: an env lookup does not vouch for a fallback secret written after it", () => {
+    for (const [line, secret] of [
+      ["TOKEN=process.env.T||Ab3dEf9hJk2LmN0pQr5StUv", "Ab3dEf9hJk2LmN0pQr5StUv"],
+      ["password=ENV[x]||hunter2", "hunter2"],
+      ["password=getenv(x)?x:hunter2", "hunter2"],
+      ["password=ENV.hunter2", "hunter2"]
+    ] as const) {
+      expect(redactSensitiveText(line), line).not.toContain(secret);
+    }
+  });
+
   it("leaves ordinary text untouched", () => {
     const text = "turn 3 stalled for 12s while streaming the plan; retried and it recovered.";
     expect(redactSensitiveText(text)).toBe(text);

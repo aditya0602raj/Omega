@@ -6,8 +6,11 @@
 # reserves those names so they can never receive mail: a commit authored with one cannot be
 # attributed, nobody can be asked what it was for, and it cannot be signed.
 #
-# INSTALL (per repository, not global):
+# Then it runs a gitleaks secret scan of the staged changes, which needs gitleaks on PATH.
+#
+# INSTALL (per repository, not global; CONTRIBUTING.md, "Your first change"):
 #   git config core.hooksPath .githooks
+#   brew install gitleaks   # or a release binary from https://github.com/gitleaks/gitleaks/releases
 #
 # Then set a real identity for the repository:
 #   git config user.name  "Your Name"
@@ -35,7 +38,7 @@ case "$author_email" in
     fail "the author address $author_email is a reserved placeholder" ;;
 esac
 
-# Secret scan gate (OME-270): block staged credentials before commit.
+# Secret scan gate: block staged credentials before commit.
 if [ "${OMEGA_SKIP_GITLEAKS:-0}" = "1" ]; then
   exit 0
 fi

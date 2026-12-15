@@ -36,6 +36,22 @@ const readJson = (relative) => JSON.parse(read(relative));
  * (packages/core/src/harness-os/sdk/define-agent-process.ts, define-society.ts,
  * run-governed-command.ts, define-memory-view.ts). Readers call them on the harness handle.
  */
+/** Map internal workspace package specifiers (`@omega/*`) to published npm package names (`@future-agi/omega*`). */
+export function toPublishedPackageName(specifier) {
+  if (typeof specifier !== "string") return specifier;
+  if (specifier === "@omega/cli") return "@future-agi/omega";
+  if (specifier.startsWith("@omega/cli/")) return `@future-agi/omega${specifier.slice("@omega/cli".length)}`;
+  if (specifier.startsWith("@omega/")) return `@future-agi/omega-${specifier.slice("@omega/".length)}`;
+  return specifier;
+}
+
+function rewritePublishedMentions(text) {
+  if (typeof text !== "string") return text;
+  return text.replace(/@omega\/([a-z0-9-]+)(\/[a-z0-9/_-]+)?/g, (_, pkg, sub = "") =>
+    pkg === "cli" ? `@future-agi/omega${sub}` : `@future-agi/omega-${pkg}${sub}`
+  );
+}
+
 export const HANDLE_METHODS = new Set(["defineAgentProcess", "defineSociety", "runGovernedCommand", "defineMemoryView"]);
 
 function header(title, lead) {
@@ -60,13 +76,13 @@ export function sdkExportsPage(exportsJson, eeJson) {
   const needsCell = (needs) => (badged ? [needs] : []);
   const tableRow = (cells) => `| ${cells.join(" | ")} |`;
   const lines = header(
-    "`@omega/sdk` value exports",
-    "Every value `@omega/sdk` exports. Import these names from `@omega/sdk`; the omega-core skill's Set up section says how to import them inside the checkout before the packages are published."
+    "`@future-agi/omega-sdk` value exports",
+    "Every value `@future-agi/omega-sdk` exports. Import these names from `@future-agi/omega-sdk` in user projects (inside a source checkout, `@omega/sdk` and `@omega/core` are the internal workspace names)."
   );
   const columns = ["Name", "Kind", "Defined in", ...needsCell("Needs"), "Summary"];
   lines.push(tableRow(columns), tableRow(columns.map(() => "---")));
   for (const entry of rows) {
-    const from = entry.from.startsWith(".") ? "@omega/sdk" : entry.from;
+    const from = toPublishedPackageName(entry.from.startsWith(".") ? "@omega/sdk" : entry.from);
     let summary = entry.summary ?? "No doc comment yet.";
     if (HANDLE_METHODS.has(entry.name)) {
       summary += ` Call it as \`harness.${entry.name}(...)\` on the handle \`defineHarness(...).start()\` returns: the bare export takes an internal first argument.`;
@@ -77,11 +93,11 @@ export function sdkExportsPage(exportsJson, eeJson) {
     const subpathColumns = ["Import path", ...needsCell("Needs"), "Summary"];
     lines.push("", "## Other entry points", "", tableRow(subpathColumns), tableRow(subpathColumns.map(() => "---")));
     for (const subpath of subpaths) {
-      lines.push(tableRow([inlineCode(subpath.importPath), ...needsCell(subpathNeeds(subpath)), tableCell(subpath.summary ?? "No doc comment yet.")]));
+      lines.push(tableRow([inlineCode(toPublishedPackageName(subpath.importPath)), ...needsCell(subpathNeeds(subpath)), tableCell(subpath.summary ?? "No doc comment yet.")]));
     }
   }
   if (badged) {
-    lines.push("", `A name marked "${HOSTED}" talks to a hosted Omega server and does nothing useful without one. This repository does not ship that server; it is part of the hosted Future AGI product, which is not available in this release.`);
+    lines.push("", `A name marked "${HOSTED}" talks to a hosted Omega server and does nothing useful without one. This repository does not ship that server; it is part of the hosted Future AGI product, which the open-source packages do not include.`);
   }
   lines.push("");
   return lines.join("\n");
@@ -217,14 +233,14 @@ export function providersPage(routes, { models, keys }, native = []) {
   }
   lines.push("");
   lines.push("## Not prefixes", "", "| Model | How to use it |", "| --- | --- |");
-  lines.push("| `echo` | Built in: every app registers it. It answers `Echo: <the last user message>` with no key and no network, and an agent that names no `model` gets it. `echoModel(id)` from `@omega/core` gives it another id. |");
+  lines.push("| `echo` | Built in: every app registers it. It answers `Echo: <the last user message>` with no key and no network, and an agent that names no `model` gets it. `echoModel(id)` from `@future-agi/omega-core` gives it another id. |");
   if (models.vertex && keys.vertex) {
     lines.push(
-      `| Vertex AI (${inlineCode(models.vertex)}) | Build the provider with \`createVertexGeminiProvider\` from \`@omega/core\`: a service-account key (\`serviceAccount\`) or a \`tokenSource\`, plus \`project\` and \`location\`. The recipes read the key file named by ${inlineCode(keys.vertex)}. |`
+      `| Vertex AI (${inlineCode(models.vertex)}) | Build the provider with \`createVertexGeminiProvider\` from \`@future-agi/omega-core\`: a service-account key (\`serviceAccount\`) or a \`tokenSource\`, plus \`project\` and \`location\`. The recipes read the key file named by ${inlineCode(keys.vertex)}. |`
     );
   }
-  lines.push("| Any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy) | Build the provider with `chatCompletionsModel` from `@omega/core`, with the server's `baseUrl` and `model`. |");
-  lines.push("| Ollama through its own API (`/api/chat`), to set the context window, thinking or keep-alive | Build the provider with `createOllamaChatProvider` from `@omega/core`, with `model` and, for a server elsewhere, `baseUrl`. |", "");
+  lines.push("| Any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy) | Build the provider with `chatCompletionsModel` from `@future-agi/omega-core`, with the server's `baseUrl` and `model`. |");
+  lines.push("| Ollama through its own API (`/api/chat`), to set the context window, thinking or keep-alive | Build the provider with `createOllamaChatProvider` from `@future-agi/omega-core`, with `model` and, for a server elsewhere, `baseUrl`. |", "");
   return lines.join("\n");
 }
 
@@ -240,9 +256,9 @@ export function optionsPage(types, { title, lead }) {
   const lines = header(title, lead);
   for (const type of [...types].sort((a, b) => a.name.localeCompare(b.name) || String(a.id).localeCompare(String(b.id)))) {
     lines.push(`## ${type.id ?? type.name}`, "");
-    const facts = [`Import from ${inlineCode(type.module ?? "(not exported)")}`];
+    const facts = [`Import from ${inlineCode(type.module ? toPublishedPackageName(type.module) : "(not exported)")}`];
     if (type.declaredIn) facts.push(`declared in ${inlineCode(type.declaredIn)}`);
-    if (type.reachedFrom) facts.push(`reached from ${inlineCode(type.reachedFrom)}`);
+    if (type.reachedFrom) facts.push(`reached from ${inlineCode(rewritePublishedMentions(type.reachedFrom))}`);
     lines.push(`${facts.join("; ")}.`, "");
     const fields = (type.fields ?? []).map(fieldName);
     lines.push(fields.length > 0 ? `Fields: ${fields.map((name) => inlineCode(name)).join(", ")}.` : "No fields.", "");
@@ -262,8 +278,8 @@ export function buildOutputs(omegaCore) {
   return {
     "sdk-exports.md": sdkExportsPage(readJson("scripts/docs/sdk-reference.exports.json"), readJson("scripts/docs/sdk-ee-exports.json")),
     "providers.md": providersPage(vendorRoutes(read("packages/core/src/models.ts")), docsModels(read("examples/docs/_shared/models.ts")), nativeVendorRoutes(omegaCore)),
-    "options-core.md": optionsPage(core, { title: "Option types: `@omega/core` and `@omega/sdk`", lead: optionsLead("`@omega/core` and `@omega/sdk`") }),
-    "options-memory.md": optionsPage(memory, { title: "Option types: `@omega/memory`", lead: optionsLead("`@omega/memory`") })
+    "options-core.md": optionsPage(core, { title: "Option types: `@future-agi/omega-core` and `@future-agi/omega-sdk`", lead: optionsLead("`@future-agi/omega-core` and `@future-agi/omega-sdk`") }),
+    "options-memory.md": optionsPage(memory, { title: "Option types: `@future-agi/omega-memory`", lead: optionsLead("`@future-agi/omega-memory`") })
   };
 }
 

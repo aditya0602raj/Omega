@@ -1,5 +1,5 @@
 # Custom memory backends
-<!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/memory import=@omega/memory live=no-service -->
 
 Put agent memory in a database Omega does not ship a driver for: implement the four-method `MemoryStore` interface, and hold it to the same conformance kit every built-in backend passes. This page also covers serving a memory backend to other processes over HTTP.
 

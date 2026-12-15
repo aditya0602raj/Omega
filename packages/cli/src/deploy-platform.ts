@@ -205,7 +205,7 @@ export function resolvePlatformDeploy(env: NodeJS.ProcessEnv, flags: PlatformFla
   // Printed once, before the key pair is first sent: where it goes (there is no default origin to leave it implied).
   let announce: string | undefined = `Future AGI key exchange: ${faOrigin}`;
   const host = base.host;
-  const unserved = () => `the Future AGI platform at ${host} does not serve Deployments yet (${PLATFORM_URL_ENV} selects another)`;
+  const unserved = () => `the Future AGI platform at ${host} does not serve Deployments yet (${PLATFORM_URL_ENV} selects another). Self-hosted: set ${PLATFORM_FA_URL_ENV} to the origin you open the Future AGI app on (it serves /omega/api), such as http://localhost:3080, not the API origin`;
   const fail = (line: string): never => {
     report(line);
     throw new Error(line);

@@ -10,11 +10,20 @@
  *     0.1.0
  *     ```
  *
- * Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] -->`.
+ * Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] [requires=mount-namespace] -->`.
  * The attributes are optional whitespace-separated tokens at the END of the marker, in any order;
  * they are stripped from the right, and everything before them is the command, verbatim. So a
- * command cannot itself end in a literal `cwd=…` or `timeout=…` argument. The command cannot
- * contain `-->` (it would end the HTML comment). One marker per fence.
+ * command cannot itself end in a literal `cwd=…`, `timeout=…` or `requires=…` argument. The command
+ * cannot contain `-->` (it would end the HTML comment). One marker per fence.
+ *
+ * Host requirement. `requires=mount-namespace` marks output that holds only where chat's own shell
+ * gets its Linux mount namespace (OME-1579: without it no command runs unasked, so a low-risk
+ * command the page shows running on its own is held instead). On a Linux host where the product's
+ * probe (scripts/lib/chat-shell-host.mjs) cannot make that namespace, such as Ubuntu 24.04 with
+ * `kernel.apparmor_restrict_unprivileged_userns=1`, the block is NOT run: the report lists it as
+ * SKIP with the probe's reason, and `--fix` never rewrites it. Everywhere else (macOS, Linux where
+ * the namespace holds, or a probe that cannot be read) it runs and is compared like any other block.
+ * `requires=` takes only that one value.
  *
  * How a block is checked. The command runs with `sh -c <command>` from the repository root, or from
  * `cwd=` (a directory that must exist, matched case-sensitively as on the Linux CI runner), with
@@ -69,6 +78,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { defaultDocFiles, firstDifference, scanMarkdown, toLines } from "./check-public-docs.mjs";
 import { classifyShell, signInGuardNodeOption } from "./lib/no-sign-in-guard.mjs";
+import { chatShellHost, MOUNT_NAMESPACE_REQUIREMENT } from "./lib/chat-shell-host.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** Loaded by every Node process a command starts (the checker's own copy, whatever --root says). */
@@ -83,8 +93,10 @@ const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
 const MARKER_CANDIDATE = /^<!--\s*output-of\b/;
 const MARKER = /^<!--\s*output-of:\s*(.*?)\s*-->$/;
-const TRAILING_ATTRIBUTE = /(?:^|\s+)(cwd|timeout)=(\S*)$/;
-const GRAMMAR = "<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] -->";
+const TRAILING_ATTRIBUTE = /(?:^|\s+)(cwd|timeout|requires)=(\S*)$/;
+const GRAMMAR = "<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] [requires=mount-namespace] -->";
+/** The host requirements a marker may name (closed vocabulary). */
+export const HOST_REQUIREMENTS = new Set([MOUNT_NAMESPACE_REQUIREMENT]);
 
 /** A bad invocation (exit 2), as opposed to a violation (exit 1). */
 class UsageError extends Error {}
@@ -94,7 +106,7 @@ function clip(text, width = 120) {
   return value.length > width ? `${value.slice(0, width - 4)}…"` : value;
 }
 
-/** One marker line as `{ command, cwd, timeoutSeconds }`, or `{ error }`. */
+/** One marker line as `{ command, cwd, timeoutSeconds }` (plus `requires` when the marker names one), or `{ error }`. */
 export function parseMarker(line) {
   const match = MARKER.exec(line.trim());
   if (!match) return { error: `malformed output-of marker ${clip(line.trim())}; expected ${GRAMMAR}` };
@@ -109,6 +121,9 @@ export function parseMarker(line) {
   if (command === "") return { error: `output-of marker has no command; expected ${GRAMMAR}` };
   if (command.includes("-->")) return { error: "output-of command contains `-->`, which ends the HTML comment" };
   if (attributes.cwd === "") return { error: "output-of marker has an empty cwd=" };
+  if (attributes.requires !== undefined && !HOST_REQUIREMENTS.has(attributes.requires)) {
+    return { error: `output-of requires=${attributes.requires} is not a known host requirement; expected ${[...HOST_REQUIREMENTS].join(", ")}` };
+  }
   let timeoutSeconds = DEFAULT_TIMEOUT_SECONDS;
   if (attributes.timeout !== undefined) {
     timeoutSeconds = /^\d+(?:\.\d+)?$/.test(attributes.timeout) ? Number(attributes.timeout) : NaN;
@@ -116,7 +131,7 @@ export function parseMarker(line) {
       return { error: `output-of timeout=${attributes.timeout} is not a number of seconds in (0, ${MAX_TIMEOUT_SECONDS}]` };
     }
   }
-  return { command, cwd: attributes.cwd ?? null, timeoutSeconds };
+  return { command, cwd: attributes.cwd ?? null, timeoutSeconds, ...(attributes.requires !== undefined ? { requires: attributes.requires } : {}) };
 }
 
 /** Trailing whitespace off every line, trailing blank lines dropped. Nothing else. */
@@ -392,7 +407,18 @@ function selectFiles(root, paths) {
   return [...selected].sort();
 }
 
-async function checkFiles(root, files) {
+/**
+ * Why this host cannot show a block's output (its `requires=` is unmet here), or null when the block runs.
+ * Asked only for a block that names a requirement, so a page without one never loads the probe.
+ */
+async function unmetRequirement(block, host) {
+  if (block.requires !== MOUNT_NAMESPACE_REQUIREMENT) return null;
+  const answer = await host();
+  if (!answer.unconfined) return null;
+  return `this host gives chat's shell no Linux mount namespace (${answer.reason}), so every command asks first; the page shows the output where the namespace holds`;
+}
+
+async function checkFiles(root, files, host) {
   const violations = [];
   const blocks = [];
   const rewrites = new Map();
@@ -400,9 +426,14 @@ async function checkFiles(root, files) {
     const text = readFileSync(path.join(root, file), "utf8");
     const report = (line, code, message, detail) => violations.push({ file, line, check: "output", code, message, ...(detail ? { detail } : {}) });
     for (const block of collectBlocks(root, file, text, report)) {
+      const skip = await unmetRequirement(block, host);
+      if (skip !== null) {
+        blocks.push({ file, line: block.line, command: block.command, cwd: block.cwd, timeoutSeconds: block.timeoutSeconds, requires: block.requires, status: "skipped", skipReason: skip, exitCode: null, ms: 0 });
+        continue;
+      }
       const run = await runCommand(root, block);
       const status = judge(block, run, report);
-      blocks.push({ file, line: block.line, command: block.command, cwd: block.cwd, timeoutSeconds: block.timeoutSeconds, status, exitCode: run.code, ms: run.ms });
+      blocks.push({ file, line: block.line, command: block.command, cwd: block.cwd, timeoutSeconds: block.timeoutSeconds, ...(block.requires !== undefined ? { requires: block.requires } : {}), status, exitCode: run.code, ms: run.ms });
       if (status === "mismatch") {
         if (!rewrites.has(file)) rewrites.set(file, { snapshot: text, fences: [] });
         rewrites.get(file).fences.push({ fence: block.fence, printed: normalizeOutput(toLines(run.stdout)) });
@@ -416,15 +447,21 @@ async function checkFiles(root, files) {
     byFile[violation.file] = (byFile[violation.file] ?? 0) + 1;
     byCode[violation.code] = (byCode[violation.code] ?? 0) + 1;
   }
-  const result = { ok: violations.length === 0, root, checkedFiles: files, blockCount: blocks.length, blocks, violationCount: violations.length, summary: { byFile, byCode }, violations };
+  const skippedCount = blocks.filter((block) => block.status === "skipped").length;
+  const result = { ok: violations.length === 0, root, checkedFiles: files, blockCount: blocks.length - skippedCount, skippedCount, blocks, violationCount: violations.length, summary: { byFile, byCode }, violations };
   return { result, rewrites };
 }
 
-/** Run the gate and return the report object (also what `--json` prints). */
+/**
+ * Run the gate and return the report object (also what `--json` prints). `options.host` answers
+ * whether chat's shell lacks its mount namespace here (`{ unconfined, reason }`); it defaults to the
+ * product's probe through scripts/lib/chat-shell-host.mjs, and tests pass their own.
+ */
 export async function runChecks(options = {}) {
   const root = path.resolve(options.root ?? DEFAULT_ROOT);
   const files = selectFiles(root, options.paths);
-  const first = await checkFiles(root, files);
+  const host = options.host ?? (() => chatShellHost({ root }));
+  const first = await checkFiles(root, files, host);
   if (!options.fix) return first.result;
   const fixed = [];
   for (const [file, { snapshot, fences }] of first.rewrites) {
@@ -432,16 +469,21 @@ export async function runChecks(options = {}) {
     if (count > 0) fixed.push({ file, fences: count });
   }
   if (fixed.length === 0) return { ...first.result, fixed };
-  return { ...(await checkFiles(root, files)).result, fixed };
+  return { ...(await checkFiles(root, files, host)).result, fixed };
 }
 
 export function formatReport(result) {
-  const out = [`check-doc-outputs: ${result.checkedFiles.length} files, ${result.blockCount} output-of block(s) run`];
+  const skipped = result.skippedCount ?? 0;
+  const out = [`check-doc-outputs: ${result.checkedFiles.length} files, ${result.blockCount} output-of block(s) run${skipped > 0 ? `, ${skipped} skipped on this host` : ""}`];
   if (result.fixed) {
     const total = result.fixed.reduce((sum, entry) => sum + entry.fences, 0);
     out.push(`--fix: rewrote ${total} fence(s) in ${result.fixed.length} file(s)${result.fixed.map((entry) => `\n  ${entry.file} (${entry.fences})`).join("")}; review the diff, then checked again`);
   }
   for (const block of result.blocks) {
+    if (block.status === "skipped") {
+      out.push(`  SKIP  ${`${block.file}:${block.line}`.padEnd(48)} ${clip(block.command, 70)}  (requires=${block.requires}: ${block.skipReason})`);
+      continue;
+    }
     out.push(`  ${block.status === "pass" ? "PASS" : "FAIL"}  ${`${block.file}:${block.line}`.padEnd(48)} ${clip(block.command, 70)}  (${(block.ms / 1000).toFixed(1)} s)`);
   }
   let current = null;
@@ -452,12 +494,17 @@ export function formatReport(result) {
     }
     out.push(`  L${String(violation.line).padEnd(5)} ${violation.code.padEnd(18)} ${violation.message}`);
   }
+  const skipNote = skipped > 0
+    ? ` ${skipped} block(s) marked requires=mount-namespace were NOT run on this host (see the SKIP lines); they are checked where chat's shell gets its Linux mount namespace.`
+    : "";
   if (result.violations.length > 0) {
-    out.push("", `FAIL: ${result.violationCount} violation(s) in ${Object.keys(result.summary.byFile).length} file(s).`);
-  } else if (result.blockCount === 0) {
+    out.push("", `FAIL: ${result.violationCount} violation(s) in ${Object.keys(result.summary.byFile).length} file(s).${skipNote}`);
+  } else if (result.blockCount === 0 && skipped === 0) {
     out.push("", "OK: no output-of blocks in these files; nothing was run.");
+  } else if (result.blockCount === 0) {
+    out.push("", `OK: no output-of block ran here.${skipNote}`);
   } else {
-    out.push("", `OK: all ${result.blockCount} output-of block(s) match.`);
+    out.push("", `OK: all ${result.blockCount} output-of block(s)${skipped > 0 ? " that ran" : ""} match.${skipNote}`);
   }
   return out.join("\n");
 }

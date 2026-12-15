@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { McpClient } from "@omega/core";
+import { McpHttpClient, type McpClient } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   isMcpTransportError,
@@ -298,6 +298,38 @@ describe("W3-03 — spawn under supervision", () => {
     await expect(qTool.execute({}, {} as never)).rejects.toThrow("invalid argument");
     expect(supervisor.lifecycle("svc")?.state).toBe("ready"); // untouched
     expect(supervisor.lifecycle("svc")?.consecutiveFailures).toBe(0);
+  });
+
+  it("names the server origin and socket cause of an MCP HTTP request failure in the supervisor status and the bridge note", async () => {
+    const secret = "bridge-socket-secret";
+    const socketClosed = (): never => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error(`other side closed ${secret}`), { code: "UND_ERR_SOCKET" }) });
+    };
+    const httpClient = (failOn: string): McpClient => new McpHttpClient({
+      url: `https://user:${secret}@mcp.example:8443/private/mcp?token=${secret}`,
+      fetch: (async (_url: string, init: RequestInit) => {
+        const parsed = JSON.parse(String(init.body ?? "{}")) as { id?: number; method?: string };
+        if (parsed.method === failOn) socketClosed();
+        if (parsed.method === "notifications/initialized") return new Response(null, { status: 202 });
+        const result = parsed.method === "initialize"
+          ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "t", version: "1" } }
+          : { tools: [{ name: "search", description: "search", inputSchema: { type: "object" } }] };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: parsed.id, result }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as unknown as typeof fetch
+    });
+    const shown = "MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).";
+
+    const reported: string[] = [];
+    setMcpRuntimeFailureSink((_name, err) => { reported.push(err); });
+    const bridged = await loadChatMcpTools([{ name: "remote", url: "https://mcp.example:8443/private/mcp", trusted: true }], { mcpClientFactory: () => httpClient("tools/call") });
+    const searchTool = bridged.tools.find((t) => t.name === "remote_search")!;
+    await expect(searchTool.execute({}, {} as never)).rejects.toThrow(/^MCP HTTP request failed\.$/u);
+    expect(reported).toEqual([shown]);
+
+    const failed = await loadChatMcpTools([{ name: "down", url: "https://mcp.example:8443/private/mcp", trusted: true }], { mcpClientFactory: () => httpClient("tools/list") });
+    expect(failed.diagnostics[0]).toMatchObject({ name: "down", status: "unavailable", error: shown, failure: "unavailable" });
+    expect(failed.notes[0]).toContain(`details: MCP server 'down' unavailable: ${shown}`);
+    expect(JSON.stringify({ reported, failed })).not.toContain(secret);
   });
 
   it("isMcpTransportError matches child-death messages, not tool-level errors", () => {

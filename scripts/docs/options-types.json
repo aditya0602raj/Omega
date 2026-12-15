@@ -4084,6 +4084,7 @@
         "client",
         "cassandra",
         "keyspace",
+        "createKeyspace",
         "keyPrefix",
         {
           "name": "sourceTimeEnvelope",

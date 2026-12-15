@@ -2083,6 +2083,10 @@
       "group": "Stores and paths",
       "description": "Supplies the 32-byte AES-256-GCM key for `FileMemoryStore` as base64 or 64 hexadecimal digits when neither `key` nor `keyFile` is configured; empty or unset uses the key file beside the store (`packages/memory/src/stores/memory-file-encryption.ts:247`)."
     },
+    "OMEGA_PGVECTOR_MAX_CONNECTIONS": {
+      "group": "Stores and paths",
+      "description": "Caps the `psql` processes, and so Postgres connections, that the pgvector and Supabase memory stores’ `psql` bridge runs at once per process and connection string (an integer from 1 to 128, default 4) when `psql.maxConnections` is not set; further statements queue (`packages/memory/src/backends/memory-pgvector-client.ts:251`)."
+    },
     "OMEGA_PYTHON_SESSION_LIMITS": {
       "group": "Sandbox and skills",
       "description": "Sets the sandbox Python session driver’s limits as a JSON object with optional numeric fields `cellTimeoutMs` (default 120000), `maxOutputBytes` (32768, clamped to 1–32768), `maxLiveJobs` (16) and `maxQueuedCells` (32) (`packages/agent-harness/src/agent/python-session-driver.ts:8`)."

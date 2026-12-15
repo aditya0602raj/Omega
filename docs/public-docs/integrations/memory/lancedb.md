@@ -1,5 +1,5 @@
 # LanceDB
-<!-- page: type=integration status=ready evidence=daemon vendor=lancedb package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=lancedb package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in a LanceDB directory with `LanceDbMemoryStore`: records and their exact vectors live in two Lance tables, and Omega ranks them in your process. It runs embedded, with no server, through the `@lancedb/lancedb` package, which you install yourself.
 

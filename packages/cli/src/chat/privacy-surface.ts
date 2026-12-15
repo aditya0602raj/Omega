@@ -42,6 +42,13 @@ const AUTOMATIC_NETWORK_CHECKS = [
     when: "full-screen chat launch, when ~/.omega/models-dev.json is over an hour old",
     contacts: "https://models.dev/api.json",
     optOut: "OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0"
+  },
+  {
+    what: "trajectDbAutodetect",
+    label: "TrajectDB discovery",
+    when: "omega chat launch, when no TrajectDB URL is configured (300 ms loopback health probe)",
+    contacts: "http://127.0.0.1:8090/health",
+    optOut: "OMEGA_TRAJECTDB_AUTODETECT=0 or OMEGA_OFFLINE=1"
   }
 ] as const;
 

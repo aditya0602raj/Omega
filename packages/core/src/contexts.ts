@@ -14,6 +14,7 @@ import {
   SUPERSEDED_POLICY_STATUS
 } from "./policy-promotion.js";
 import { projectSemanticGoal } from "./semantic-goal.js";
+import { reserveFactSlots } from "./recall-fact-slots.js";
 import { DEFAULT_MULTIHOP_CANDIDATE_LIMIT, hasAnswerSubjectSupport, hasAnswerSupport, hasCalendarWeakAnswerSubjectSupport, hasCalendarWeakJointAnswerSubjectSupport, hasJointAnswerSubjectSupport, memoryAnswerBasis, memoryAnswerContract, memoryRecallEvidenceNote, reprojectMultiHopResolvedFacts, resolveExtractedFactClaims, resolveMultiHopFacts, resolveRecalledFacts, type EvidenceGate, type FactResolveExtractor, type MemoryAnswerMode, type MultiHopFactResolveDiagnostics, type ResolvedFactStep, type ResolvedFactsResult } from "@omega/memory/machinery";
 import { memoryQuestionAsksRecommendation, memoryQuestionReasoningRoute, PREFERENCE_CONTRACT_LINE } from "@omega/memory/strategy";
 import { buildDerivedNotes, buildPreferenceProfile, derivedStateNoteKeys, mergeDerivedNotes } from "@omega/memory/mgmt";
@@ -255,6 +256,16 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       ...(resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}),
       limit: searchLimit()
     }; results = await search(primaryQuery);
+    // OME-2453: derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when
+    // the caller asked for specific kinds or tags: then it chose what to recall.
+    if (primaryQuery.kinds === undefined && primaryQuery.tags === undefined) {
+      // The extra searches are best effort: if one fails, the primary rows stand and recall is not reported as failed.
+      try {
+        results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search });
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
+      }
+    }
   } catch (error) {
     recallError = error instanceof Error ? error.message : String(error);
   }
@@ -555,7 +566,7 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
     const supported = strictSupport ? hasAnswerSupport(subject, selected, { requirePredicate: true }) : ownDataBoolean(request.options, "answerSupportCalendarWeak") === true ? calendarWeakSubjectSupport(subject, selected, joint)
       : hasAnswerSubjectSupport(subject, selected) || (joint && hasJointAnswerSubjectSupport(subject, entryTexts));
     return supported ? "evidence" : "grounded-no-support";
-  };
+  }; if (shouldSkipOpenBookNoSupportContract(request, pack, configured, subject, gateFor)) return pack;
   // "question-type" reads the recall query (pack.query: the projected goal that recall searched with).
   const reason = answerOptionOn(request, "reasonOverMemories", pack.query);
   // The recommendation gate reads the same query; unfired or off is byte-identical to omitted.
@@ -6753,4 +6764,33 @@ const MEMORY_SECTION_LINE_NEEDS_FENCE = /<\/|<\|[^|]*|\|>|<<\/?SYS>>|\[\/?INST\]
 export function fenceUntrustedMemorySection(text: string): string {
   if (!MEMORY_SECTION_LINE_NEEDS_FENCE.test(text)) return text;
   return text.split("\n").map((line) => (MEMORY_SECTION_LINE_NEEDS_FENCE.test(line) ? fenceUntrustedMemoryData(line) : line)).join("\n");
+}
+
+const MEMORY_RECALL_CUE = /\b(?:remember|recall|memor(?:y|ies)|told\s+(?:you|me)|said\s+earlier|earlier|previous(?:ly)?|last\s+time|mentioned|discussed|my\b|mine\b|our\b|we\b|i\s+(?:told|said|asked|mentioned|prefer|like|use|work|live)|do\s+you\s+know\s+(?:my|our|who\s+my|what\s+my))\b/iu;
+const WORKSPACE_FILE_REF = /\b[a-z0-9_-]+\.(?:txt|md|json|ya?ml|toml|ini|cfg|conf|csv|tsv|ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|rb|sh|sql|html|css|xml|log)\b/iu;
+
+function isExplicitMemoryRecallQuestion(subject: string): boolean {
+  const trimmed = subject.trim();
+  if (trimmed.length === 0) return false;
+  if (WORKSPACE_FILE_REF.test(trimmed) && !/\b(?:remember|recall|memor(?:y|ies)|told\s+you|earlier|previous(?:ly)?)\b/iu.test(trimmed)) {
+    return false;
+  }
+  return MEMORY_RECALL_CUE.test(trimmed);
+}
+
+function shouldSkipOpenBookNoSupportContract(
+  request: ContextAssemblyRequest,
+  pack: ContextPack,
+  configured: unknown,
+  subject: string,
+  gateFor: (entries: ContextPack["entries"]) => EvidenceGate | undefined
+): boolean {
+  if (configured !== undefined || pack.entries.length === 0) return false;
+  const tags = ownDataValue(request.agent.memory, "tags");
+  const isConversationChat = Array.isArray(tags) && tags.includes("conversation");
+  if (!isConversationChat) return false;
+  const explicitAnswerArm = (request.options !== undefined && ownDataBoolean(request.options, "answerFromRecalledEvidence") === true)
+    || ownDataBoolean(ownDataRetrieval(request.agent.memory), "answerFromRecalledEvidence") === true;
+  if (explicitAnswerArm) return false;
+  return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
 }

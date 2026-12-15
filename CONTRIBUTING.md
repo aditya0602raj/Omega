@@ -4,7 +4,7 @@ Omega is the public framework repository: the runtime, CLI, SDKs, providers, sch
 
 ## Your first change
 
-You need Node.js 22.18 or later, pnpm 10.12.1 and Git. Node 25 and later do not ship `corepack`, so install pnpm directly. [Installation](docs/public-docs/get-started/installation.md) has the details:
+You need Node.js 22.18 or later, pnpm 10.12.1, Git and [gitleaks](https://github.com/gitleaks/gitleaks) 8.30 or later (for the commit hook below). Node 25 and later do not ship `corepack`, so install pnpm directly. [Installation](docs/public-docs/get-started/installation.md) has the details:
 
 ```bash
 npm install -g pnpm@10.12.1
@@ -17,12 +17,21 @@ npm ci --ignore-scripts --prefix tools/api-extractor
 
 The last step installs API Extractor from its own lockfile. `pnpm install` does not install it, and `pnpm api:reports`, `pnpm check:api-reports` and `pnpm test:version-policy` need it.
 
+Then turn on the repository's Git hooks, once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The pre-commit hook (`.githooks/pre-commit`) refuses a commit whose author name or email is empty or a reserved placeholder (`example.com` and the like), then runs `gitleaks protect --staged` so a staged credential never reaches a commit. It needs `gitleaks` on your `PATH`: install it with `brew install gitleaks`, or download the release binary for your platform from [gitleaks releases](https://github.com/gitleaks/gitleaks/releases) (CI pins 8.30.1 in `scripts/ci/security/tools.lock.json`). Without gitleaks the hook refuses the commit and says so. `OMEGA_SKIP_GITLEAKS=1 git commit ...` skips only the secret scan, for a single commit; CI still scans every pull request.
+
 Then make your change and check it:
 
 1. **Run the narrow checks first**, for the package you changed: `pnpm --filter <package> test` and `pnpm --filter <package> typecheck` (for example `pnpm --filter ./packages/core test`).
-2. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key. Prepare your machine first as [Machine setup for the tests](#machine-setup-for-the-tests) says; CI does the same steps.
-3. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`), which public CI does not run yet because it fails today; the failures are being fixed.
-4. **Fill in the pull request template.** List the commands you ran and their outcome, and say plainly which checks you did not run and why. An honest gap is fine; an unstated one is not.
+2. **Lint and format:** `pnpm lint` runs [Biome](https://biomejs.dev)'s linter (`biome.json`) over the JavaScript and TypeScript in the repository and fails on an error. `pnpm format` formats the files your branch adds, and `pnpm format --check` fails when one of them is not formatted. Only added files: most existing files predate the formatter, so do not reformat a file you only edit; `pnpm format --all` exists for a deliberate sweep. `pnpm format --check` compares with `origin/main` (or `main`); pass `--base <ref>` to compare with another branch. The rules the existing code still breaks are warnings for now (listed in `biome.json`); fix them where you touch them, never add new ones. `.editorconfig` sets the same indentation and line endings for your editor.
+3. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs `pnpm lint` and `pnpm format --check`, the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key. Prepare your machine first as [Machine setup for the tests](#machine-setup-for-the-tests) says; CI does the same steps.
+4. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`), which public CI does not run yet because it fails today; the failures are being fixed.
+5. **Fill in the pull request template.** List the commands you ran and their outcome, and say plainly which checks you did not run and why. An honest gap is fine; an unstated one is not.
 
 `pnpm test` runs the workspace tests after the build. It excludes `*.live.test.ts` even when your shell has provider credentials. The CLI keeps its TUI and Hub checks in separate serial groups. To deliberately run a CLI live proof, use `pnpm --filter ./packages/cli test:live` with that test's documented authorization flag and credentials; default tests never opt you into it.
 

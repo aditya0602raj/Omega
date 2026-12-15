@@ -107,14 +107,19 @@ function policyAt(root, commit) {
  * (the computer-use-provider unpublish): before any release is
  * recorded, a package the base ships and this change stops shipping (`unpublished`) can never ship
  * the change, so dropping or lowering its entry promises nothing less. Once a release is recorded,
- * stopping a package ships through the normal path.
+ * stopping a package ships through the normal path. A second exception is an owner decision recorded
+ * as data (`ownerLoweredBumps`): it lowers exactly one package of exactly one changeset from major to
+ * minor, so that release line stays on its major; nothing else is waived.
  */
-function weakenedBy(before, after, unpublished = new Set()) {
+function weakenedBy(before, after, unpublished = new Set(), lowered = []) {
   const problems = [];
   for (const [name, bump] of Object.entries(before.packages)) {
     if (unpublished.has(name)) continue;
     if (after.packages[name] === undefined) problems.push(`no longer names ${name}`);
-    else if (bumpRank(after.packages[name]) < bumpRank(bump)) problems.push(`lowers ${name} from ${bump} to ${after.packages[name]}`);
+    else if (bumpRank(after.packages[name]) < bumpRank(bump)) {
+      if (lowered.some((decision) => decision.package === name && decision.from === bump && decision.to === after.packages[name])) continue;
+      problems.push(`lowers ${name} from ${bump} to ${after.packages[name]}`);
+    }
   }
   if (before.upgrade && !after.upgrade) problems.push("drops its Upgrade: paragraph");
   return problems;
@@ -130,7 +135,7 @@ function weakenedBy(before, after, unpublished = new Set()) {
  * round 5, finding W4). A base changeset edited in place must still parse and may not be weakened
  * (`weakenedBy`).
  */
-function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorded, problems, unpublished = new Set()) {
+function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorded, problems, unpublished = new Set(), lowered = []) {
   const textOf = (commit, file) => readFileAt(root, commit, file)?.replace(/\r\n/g, "\n").trim() ?? null;
   const baseFiles = listFilesAt(root, baseCommit, ".changeset").filter(isChangesetPath);
   const headFiles = listFilesAt(root, headCommit, ".changeset").filter(isChangesetPath);
@@ -150,7 +155,7 @@ function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorde
     const was = parseChangeset(readFileAt(root, baseCommit, file), { file, knownPackages });
     const is = parseChangeset(readFileAt(root, headCommit, file), { file, knownPackages });
     problems.push(...is.errors);
-    for (const weakened of weakenedBy(was, is, unpublished)) problems.push(`${file} is on the base and this change edits it so that it ${weakened}; an edit may reword a changeset or raise its bump, not lower what the change it describes was judged with`);
+    for (const weakened of weakenedBy(was, is, unpublished, lowered.filter((decision) => decision.changeset === file))) problems.push(`${file} is on the base and this change edits it so that it ${weakened}; an edit may reword a changeset or raise its bump, not lower what the change it describes was judged with`);
   }
   const before = new Set(baseFiles);
   const added = [];
@@ -163,6 +168,33 @@ function changesetsOfChange(root, baseCommit, headCommit, knownPackages, recorde
     added.push(parseChangeset(readFileAt(root, headCommit, file), { file, knownPackages }));
   }
   return added;
+}
+
+/**
+ * The owner decisions in `release/version-policy.json` (`ownerDecisions.loweredBumps`, at the head) that
+ * lower a base changeset's bump: each names one changeset, one package, `from: "major"`, `to: "minor"`
+ * and the date it was decided. Only a well-formed entry is honoured; any other entry is a problem, so
+ * the record cannot waive a patch, a dropped package or a lost `Upgrade:` paragraph.
+ */
+function ownerLoweredBumps(policy, problems) {
+  const entries = policy?.ownerDecisions?.loweredBumps;
+  if (entries === undefined) return [];
+  const at = `${VERSION_POLICY_FILE}: ownerDecisions.loweredBumps`;
+  if (!Array.isArray(entries)) {
+    problems.push(`${at} must be a list`);
+    return [];
+  }
+  const valid = [];
+  entries.forEach((entry, index) => {
+    const wrong = [];
+    if (typeof entry?.changeset !== "string" || !isChangesetPath(entry.changeset)) wrong.push("changeset must be a .changeset/<name>.md path");
+    if (typeof entry?.package !== "string" || !entry.package) wrong.push("package must name a package");
+    if (entry?.from !== "major" || entry?.to !== "minor") wrong.push('only "from": "major", "to": "minor" can be decided');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry?.decided ?? "")) wrong.push("decided must be YYYY-MM-DD");
+    if (wrong.length) problems.push(`${at}[${index}]: ${wrong.join("; ")}`);
+    else valid.push(entry);
+  });
+  return valid;
 }
 
 /**
@@ -222,7 +254,8 @@ export function checkApiChanges({ root = REPO_ROOT, base, head = "HEAD" }) {
   const unpublished = releases.head.length === 0 && distributedAtHead !== null
     ? new Set([...releasablePackages(baseStability)].filter((name) => !shippedAtHead.has(name) && !distributedAtHead.has(name)))
     : new Set();
-  const changesets = changesetsOfChange(root, baseCommit, headCommit, known, recorded, problems, unpublished);
+  const lowered = ownerLoweredBumps(policyAt(root, headCommit), problems);
+  const changesets = changesetsOfChange(root, baseCommit, headCommit, known, recorded, problems, unpublished, lowered);
   for (const changeset of changesets) problems.push(...changeset.errors);
 
   const baseFiles = listFilesAt(root, baseCommit, REPORTS_DIRECTORY).filter((file) => file.endsWith(".api.md"));

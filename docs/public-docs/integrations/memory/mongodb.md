@@ -1,5 +1,5 @@
 # MongoDB
-<!-- page: type=integration status=ready evidence=daemon vendor=mongodb package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=mongodb package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in MongoDB with `MongoDbMemoryStore`: each record is one document holding its exact JSON text, and vectors are documents beside them. It needs no MongoDB driver package: the store's own client speaks the wire protocol, and ranking runs in your process.
 

@@ -1,4 +1,4 @@
-import { suspendableTool } from "./tool-suspension.js";
+import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -63,7 +63,7 @@ export interface McpStdioClientOptions {
    * @default false
    */
   readonly cacheToolsList?: boolean;
-  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.0.1" }`. */
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. */
   readonly clientInfo?: McpClientInfo;
   /**
    * How long each request waits for its response before it fails, in milliseconds.
@@ -1382,7 +1382,7 @@ export class McpStdioClient implements McpClient {
     mcpLogLevelOption(options.logLevel);
     this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.0.1" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   }
 
@@ -2074,7 +2074,7 @@ export interface McpHttpAuthTokenContext {
 export type McpHttpAuthTokenProvider = (context: McpHttpAuthTokenContext) => Promise<string | undefined>;
 
 export interface McpHttpClientOptions {
-  /** The MCP server endpoint (Streamable HTTP transport), e.g. https://host/mcp. */
+  /** The MCP server endpoint (Streamable HTTP transport), e.g. `https://host/mcp`. */
   readonly url: string;
   /** Extra headers (auth, tenant, etc.). */
   readonly headers?: Record<string, string>;
@@ -2114,7 +2114,7 @@ export interface McpHttpClientOptions {
    * @default false
    */
   readonly cacheToolsList?: boolean;
-  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. */
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. */
   readonly clientInfo?: McpClientInfo;
   /**
    * How long each request waits for its response, in milliseconds, at most 5 minutes.
@@ -2164,6 +2164,12 @@ const MCP_IDEMPOTENT_READ_METHODS = new Set([
 
 function isIdempotentMcpMethod(body: JsonObject): boolean {
   return typeof body.method === "string" && MCP_IDEMPOTENT_READ_METHODS.has(body.method);
+}
+
+function isSessionLifecycleMethod(body: JsonObject): boolean {
+  return body.method === "initialize"
+    || body.method === "notifications/initialized"
+    || body.method === "notifications/cancelled";
 }
 
 function isClosedKeepAliveSocketError(error: unknown): boolean {
@@ -2225,13 +2231,34 @@ function mcpHttpCauseSummary(error: unknown): string | undefined {
   return lastCode;
 }
 
+/** The only cause a transport error carries: an allow-listed socket or undici code, never the raw rejection. */
+interface McpHttpTransportCause {
+  readonly code: string;
+}
+
 class McpHttpTransportError extends Error {
   readonly code = MCP_HTTP_ERROR_CODE;
+  /** The server's origin (scheme, host and port); never its path, query or userinfo. */
+  readonly server?: string;
+  declare readonly cause?: McpHttpTransportCause;
 
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, details: { readonly server?: string | undefined; readonly causeCode?: string | undefined } = {}) {
+    super(message, details.causeCode === undefined ? undefined : { cause: { code: details.causeCode } });
     this.name = "McpHttpTransportError";
+    if (details.server !== undefined) this.server = details.server;
   }
+}
+
+/**
+ * The fixed "MCP HTTP request failed." error for a request that got no response. The message stays fixed (the CLI
+ * bridge matches it, and a rejection may reflect a credential); the server's origin and the allow-listed cause code,
+ * such as `UND_ERR_SOCKET` for a pooled connection the server closed, ride on `server` and `cause.code`.
+ */
+function mcpHttpRequestFailed(url: string, error: unknown): McpHttpTransportError {
+  return new McpHttpTransportError("MCP HTTP request failed.", {
+    server: mcpHttpServerLabel(url),
+    causeCode: mcpHttpCauseSummary(error)
+  });
 }
 
 /** A provider ask shared by every request waiting on it. */
@@ -2242,9 +2269,19 @@ interface McpHttpTokenAsk {
   settled: boolean;
 }
 
-/** The HTTP status (and the session id it was sent in) of a failed MCP HTTP response, kept off the error itself. */
+interface McpHttpFailureContext {
+  readonly session: string | undefined;
+  readonly generation: number;
+  readonly sessionEpoch: number;
+  readonly closeEpoch: number;
+  readonly rotationEpoch: number;
+}
+
+/** The HTTP status (and session id/context) of a failed MCP HTTP response, kept off the error itself. */
 const mcpDiscoverySessionChanged = new WeakSet<Error>();
+const mcpAuthRefreshed = new WeakSet<Error>();
 const mcpHttpStatusFailures = new WeakMap<Error, { readonly status: number; readonly session: string | undefined }>();
+const mcpHttpFailureContexts = new WeakMap<Error, McpHttpFailureContext>();
 
 /**
  * Remote MCP client over the Streamable-HTTP transport (the dominant pattern for HOSTED MCP servers,
@@ -2280,6 +2317,8 @@ export class McpHttpClient implements McpClient {
   private sessionId: string | undefined;
   private generation = 0; // The connection/handshake lifetime, ending on retirement.
   private sessionEpoch = 0; // A session ID may rotate and later be reused within that connection.
+  private closeEpoch = 0; // Incremented on close() so in-flight requests never recover onto a post-close session.
+  private rotationEpoch = 0; // Incremented when a server response assigns or rotates a session id mid-connection.
   /** The generation whose `initialize` declared `capabilities.completions`; each handshake sets it again. */
   private completionsGeneration: number | undefined;
   private readonly toolsListCache: McpToolsListCache;
@@ -2303,8 +2342,8 @@ export class McpHttpClient implements McpClient {
   /** Counts settled "unauthorized" asks, so a 401 for a request sent before the last one settled reuses its answer. */
   private tokenAskEpoch = 0;
   private lastRefusal: { readonly refused: string; readonly epoch: number; readonly value: string | undefined } | undefined;
-  /** Counts session re-initializations after a refreshed token found its session gone. */
-  private authReconnects = 0;
+  /** Counts session re-initializations after a dropped session or refreshed token found its session gone. */
+  private sessionReconnects = 0;
 
   /**
    * Validates the headers and limits; no request is made until the first call. Throws `TypeError` on
@@ -2346,7 +2385,7 @@ export class McpHttpClient implements McpClient {
     try { serverLabel = new URL(options.url).origin; } catch { /* the first request reports the URL */ }
     this.serverLabel = serverLabel;
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption(
       "maxResponseBytes",
@@ -2374,12 +2413,10 @@ export class McpHttpClient implements McpClient {
     }
     this.baseHeaders = headers;
     collectMcpHttpSecrets(headers, options.authToken, this.secretValues);
-    if (this.toolsListCache.enabled) {
-      // Treat a supplied header as the initial session, not a permanent header that resurfaces after close/404.
-      const initial = headers.get("mcp-session-id");
-      if (initial) this.sessionId = validMcpSessionId(initial);
-      headers.delete("mcp-session-id");
-    }
+    // Treat a supplied header as the initial session, not a permanent header that resurfaces after close/404.
+    const initial = headers.get("mcp-session-id");
+    if (initial) this.sessionId = validMcpSessionId(initial);
+    headers.delete("mcp-session-id");
     for (const value of options.redact ?? []) if (value.length > 0) this.secretValues.add(value);
     mcpLogLevelOption(options.logLevel);
     this.onLog = options.onLog;
@@ -2395,31 +2432,44 @@ export class McpHttpClient implements McpClient {
   invalidateToolsList(): void { this.toolsListCache.invalidate(); }
 
   private async discoverTools(): Promise<McpTool[]> {
-    const reconnects = this.authReconnects;
+    const reconnects = this.sessionReconnects;
     try {
       return await this.discoverToolsOnce();
     } catch (error) {
-      // A refreshed token re-initialized a dropped session mid-discovery: list once more, on that session.
-      if (!this.toolsListCache.enabled || this.authReconnects === reconnects || !mcpDiscoverySessionChanged.has(error as Error)) throw error;
+      // A dropped session recovery or refreshed-token reconnect retired the session mid-discovery: list once more on the new session.
+      if (
+        this.sessionReconnects === reconnects
+        || (!mcpDiscoverySessionChanged.has(error as Error) && mcpHttpStatusFailures.get(error as Error)?.status !== 404)
+      ) {
+        throw error;
+      }
       return await this.discoverToolsOnce();
     }
   }
 
   private async discoverToolsOnce(): Promise<McpTool[]> {
-    const generation = await this.connect();
-    const epoch = this.sessionEpoch;
+    let generation = await this.connect();
+    let epoch = this.sessionEpoch;
     const tools: McpTool[] = [];
     let cursor: string | undefined;
     const pager = mcpPager("tools/list");
     do {
-      const result = await this.requestResult(generation, "tools/list", this.toolsListCache.hasCursor(cursor) ? { cursor } : {});
-      // Also check the last page: its own reply may have announced the next session.
-      if (this.toolsListCache.enabled && (generation !== this.generation || epoch !== this.sessionEpoch)) {
+      const firstPage = !this.toolsListCache.hasCursor(cursor);
+      const outcome = await this.requestResultWithMeta(
+        generation, "tools/list", this.toolsListCache.hasCursor(cursor) ? { cursor } : {},
+        undefined, undefined, undefined, undefined, true, firstPage
+      );
+      if (firstPage && outcome.generation !== generation && outcome.generation === this.generation && outcome.epoch === this.sessionEpoch) {
+        // Page 1 recovered from a dropped session before completing; continue this walk on that new session.
+        generation = outcome.generation;
+        epoch = outcome.epoch;
+      } else if (generation !== this.generation || epoch !== this.sessionEpoch) {
+        // Also check the last page: its own reply may have announced the next session.
         const changed = new McpHttpTransportError("MCP HTTP session changed during tool discovery.");
         mcpDiscoverySessionChanged.add(changed);
         throw changed;
       }
-      const object = asObject(result, "MCP tools/list result");
+      const object = asObject(outcome.result, "MCP tools/list result");
       cursor = pager(this.toolsListCache.appendPage(object, tools));
     } while (this.toolsListCache.hasCursor(cursor));
     return tools;
@@ -2428,17 +2478,31 @@ export class McpHttpClient implements McpClient {
   /** See {@link McpStdioClient.callTool}. */
   async callTool(name: string, args: JsonObject, options: McpCallToolOptions = {}): Promise<McpCallToolResult> {
     const progress = mcpProgressPolicy(options);
-    const generation = await this.connect();
+    const startCloseEpoch = this.closeEpoch;
+    let generation = await this.connect();
     const secrets = captureMcpFailureSecrets([...this.failureHeaderValues, ...this.secretValues]);
     const result = await callMcpToolWithInputRounds(async (params, signal) => {
+      if (this.closeEpoch !== startCloseEpoch) {
+        throw new McpHttpTransportError("MCP HTTP connection was closed.");
+      }
+      if (!this.initialized) {
+        generation = await this.connect();
+        if (this.closeEpoch !== startCloseEpoch) {
+          throw new McpHttpTransportError("MCP HTTP connection was closed.");
+        }
+      } else {
+        generation = this.generation;
+      }
       let id = 0;
       const tracker = progress === undefined ? undefined : mcpProgressTracker(progress);
-      const result = await this.requestResult(
-        generation, "tools/call", withMcpProgressToken(params, tracker), signal, (sent) => { id = sent; }, tracker
+      let activeGeneration = generation;
+      const outcome = await this.requestResultWithMeta(
+        generation, "tools/call", withMcpProgressToken(params, tracker), signal, (sent) => { id = sent; }, tracker,
+        undefined, true, true, undefined, (gen) => { activeGeneration = gen; }
       );
-      const cancel = (): void => { void this.post(generation, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } }, true)
+      const cancel = (): void => { void this.post(activeGeneration, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } }, true, undefined, undefined, undefined, false)
         .catch(() => undefined); };
-      return { result, cancel };
+      return { result: outcome.result, cancel };
     }, name, args, options, this.elicitation, this.serverLabel);
     return maskMcpFailureResult(result, {
       ...secrets,
@@ -2449,17 +2513,55 @@ export class McpHttpClient implements McpClient {
 
   /** See {@link McpStdioClient.listResources}. */
   async listResources(): Promise<McpResource[]> {
-    const generation = await this.connect();
-    const resources: McpResource[] = [];
+    return await this.listPaginated("resources/list", (object) =>
+      arrayValue(object.resources).filter(isObject).map(mcpResourceFromJson)
+    );
+  }
+
+  private async listPaginated<T>(
+    method: string,
+    readPage: (object: JsonObject) => readonly T[]
+  ): Promise<T[]> {
+    const reconnects = this.sessionReconnects;
+    try {
+      return await this.listPaginatedOnce(method, readPage);
+    } catch (error) {
+      if (
+        this.sessionReconnects === reconnects
+        || (!mcpDiscoverySessionChanged.has(error as Error) && mcpHttpStatusFailures.get(error as Error)?.status !== 404)
+      ) {
+        throw error;
+      }
+      return await this.listPaginatedOnce(method, readPage);
+    }
+  }
+
+  private async listPaginatedOnce<T>(
+    method: string,
+    readPage: (object: JsonObject) => readonly T[]
+  ): Promise<T[]> {
+    let generation = await this.connect();
+    const items: T[] = [];
     let cursor: string | undefined;
-    const pager = mcpPager("resources/list");
+    const pager = mcpPager(method);
     do {
-      const result = await this.requestResult(generation, "resources/list", cursor ? { cursor } : {});
-      const object = asObject(result, "MCP resources/list result");
-      resources.push(...arrayValue(object.resources).filter(isObject).map(mcpResourceFromJson));
+      const firstPage = cursor === undefined;
+      const outcome = await this.requestResultWithMeta(
+        generation, method, cursor ? { cursor } : {},
+        undefined, undefined, undefined, undefined, true, firstPage
+      );
+      if (firstPage && outcome.generation !== generation && outcome.generation === this.generation) {
+        generation = outcome.generation;
+      } else if (generation !== this.generation) {
+        const changed = new McpHttpTransportError("MCP HTTP session changed during list.");
+        mcpDiscoverySessionChanged.add(changed);
+        throw changed;
+      }
+      const object = asObject(outcome.result, `MCP ${method} result`);
+      items.push(...readPage(object));
       cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
     } while (cursor);
-    return resources;
+    return items;
   }
 
   /** See {@link McpStdioClient.readResource}. */
@@ -2482,10 +2584,14 @@ export class McpHttpClient implements McpClient {
     // Track first: an update may share the reply's event stream.
     this.subscribedResources.set(target, attempt);
     try {
-      await this.requestResult(generation, "resources/subscribe", { uri: target });
+      await this.requestResultWithMeta(
+        generation, "resources/subscribe", { uri: target },
+        undefined, undefined, undefined, undefined, true, true,
+        () => { this.subscribedResources.set(target, attempt); }
+      );
     } catch (error) {
       // Roll back only this attempt's own entry: a concurrent or later subscribe of the URI keeps it.
-      if (!had && lifetime === this.subscriptionLifetime && this.subscribedResources.get(target) === attempt) this.subscribedResources.delete(target);
+      if ((!had || lifetime !== this.subscriptionLifetime) && this.subscribedResources.get(target) === attempt) this.subscribedResources.delete(target);
       throw error;
     }
   }
@@ -2500,32 +2606,16 @@ export class McpHttpClient implements McpClient {
 
   /** See {@link McpStdioClient.listResourceTemplates}. */
   async listResourceTemplates(): Promise<McpResourceTemplate[]> {
-    const generation = await this.connect();
-    const templates: McpResourceTemplate[] = [];
-    let cursor: string | undefined;
-    const pager = mcpPager("resources/templates/list");
-    do {
-      const result = await this.requestResult(generation, "resources/templates/list", cursor ? { cursor } : {});
-      const object = asObject(result, "MCP resources/templates/list result");
-      templates.push(...arrayValue(object.resourceTemplates).filter(isObject).map(mcpResourceTemplateFromJson));
-      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
-    } while (cursor);
-    return templates;
+    return await this.listPaginated("resources/templates/list", (object) =>
+      arrayValue(object.resourceTemplates).filter(isObject).map(mcpResourceTemplateFromJson)
+    );
   }
 
   /** See {@link McpStdioClient.listPrompts}. */
   async listPrompts(): Promise<McpPrompt[]> {
-    const generation = await this.connect();
-    const prompts: McpPrompt[] = [];
-    let cursor: string | undefined;
-    const pager = mcpPager("prompts/list");
-    do {
-      const result = await this.requestResult(generation, "prompts/list", cursor ? { cursor } : {});
-      const object = asObject(result, "MCP prompts/list result");
-      prompts.push(...arrayValue(object.prompts).filter(isObject).map(mcpPromptFromJson));
-      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
-    } while (cursor);
-    return prompts;
+    return await this.listPaginated("prompts/list", (object) =>
+      arrayValue(object.prompts).filter(isObject).map(mcpPromptFromJson)
+    );
   }
 
   /** See {@link McpStdioClient.setLogLevel}. */
@@ -2563,13 +2653,14 @@ export class McpHttpClient implements McpClient {
   }
 
   /**
-   * Marks the client uninitialized without sending a request. With tool-list caching enabled,
-   * retires the assigned session too: the next request starts a fresh handshake even if the old
-   * one is still in flight.
+   * Retires the active connection, unconditionally clearing `sessionId` and cached state,
+   * and sends a best-effort HTTP `DELETE` with `Mcp-Session-Id` so the server can release
+   * the session immediately.
    */
   async close(): Promise<void> {
     const sessionId = this.sessionId;
     const bearer = this.providerToken?.value;
+    ++this.closeEpoch;
     this.retireConnection();
     if (sessionId !== undefined) {
       await this.terminateSession(sessionId, bearer);
@@ -2617,11 +2708,15 @@ export class McpHttpClient implements McpClient {
     this.serverCapabilities = undefined;
     this.subscribedResources.clear();
     ++this.subscriptionLifetime;
-    if (this.toolsListCache.enabled) {
-      ++this.generation;
-      this.connecting = undefined;
-      this.sessionId = undefined;
-    }
+    ++this.generation;
+    ++this.sessionEpoch;
+    this.connecting = undefined;
+    this.sessionId = undefined;
+  }
+
+  private retireDroppedSession(): void {
+    this.sessionReconnects += 1;
+    this.retireConnection();
   }
 
   private async connect(): Promise<number> {
@@ -2642,14 +2737,14 @@ export class McpHttpClient implements McpClient {
       protocolVersion: this.protocolVersion,
       capabilities: {},
       clientInfo: { name: this.clientInfo.name, version: this.clientInfo.version }
-    }).catch(markMcpInitializeFailure); // McpAutoClient falls back to SSE only on a refusal of this request
+    }, undefined, undefined, undefined, undefined, false).catch(markMcpInitializeFailure); // McpAutoClient falls back to SSE only on a refusal of this request
     if (generation === this.generation) this.completionsGeneration = mcpDeclaresCompletions(initialized) ? generation : undefined;
-    await this.post(generation, { jsonrpc: "2.0", method: "notifications/initialized", params: {} }, true);
+    await this.post(generation, { jsonrpc: "2.0", method: "notifications/initialized", params: {} }, true, undefined, undefined, undefined, false);
     const logging = mcpServerDeclaresLogging(initialized);
     if (generation === this.generation) this.serverLogging = logging;
     if (logging && this.logLevel !== undefined) {
       // A refused level must not fail the connection; setLogLevel reports errors to its own caller.
-      await this.requestResult(generation, "logging/setLevel", { level: this.logLevel }).catch(() => undefined);
+      await this.requestResult(generation, "logging/setLevel", { level: this.logLevel }, undefined, undefined, undefined, undefined, false).catch(() => undefined);
     }
     if (generation === this.generation) {
       // Set together with `initialized`, so an initialized client always has its handshake's capabilities.
@@ -2660,34 +2755,52 @@ export class McpHttpClient implements McpClient {
 
   private async requestResult(
     generation: number, method: string, params: JsonObject, signal?: AbortSignal, sent?: (id: number) => void, progress?: McpProgressTracker,
-    timeoutMs?: number
+    timeoutMs?: number, allowSessionRecovery = true
   ): Promise<JsonValue> {
+    return (await this.requestResultWithMeta(
+      generation, method, params, signal, sent, progress, timeoutMs, allowSessionRecovery
+    )).result;
+  }
+
+  private async requestResultWithMeta(
+    generation: number, method: string, params: JsonObject, signal?: AbortSignal, sent?: (id: number) => void, progress?: McpProgressTracker,
+    timeoutMs?: number, allowSessionRecovery = true, retryOn404 = true, onBefore404Retry?: () => void,
+    onActiveSession?: (generation: number, epoch: number) => void
+  ): Promise<{ readonly result: JsonValue; readonly generation: number; readonly epoch: number }> {
     if (signal?.aborted) {
       throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
     }
     const id = this.nextId;
     this.nextId += 1;
     sent?.(id);
-    let response: JsonValue | undefined;
-    const epoch = this.sessionEpoch;
+    let postOutcome: { readonly response: JsonValue | undefined; readonly generation: number; readonly epoch: number };
+    let activeGeneration = generation;
+    let activeEpoch = this.sessionEpoch;
     try {
-      response = await this.post(
-        generation, { jsonrpc: "2.0", id, method, params: withProtocolMeta(params, this.protocolVersion) }, false, signal, progress, timeoutMs
+      postOutcome = await this.post(
+        generation, { jsonrpc: "2.0", id, method, params: withProtocolMeta(params, this.protocolVersion) },
+        false, signal, progress, timeoutMs, allowSessionRecovery, retryOn404, onBefore404Retry,
+        (gen, ep) => {
+          activeGeneration = gen;
+          activeEpoch = ep;
+          onActiveSession?.(gen, ep);
+        }
       );
     } catch (error) {
       // A call that asked for progress may run long: on its timeout, tell the server to stop, as a cancelled call does.
-      if (progress?.timedOut === true && signal?.aborted !== true && epoch === this.sessionEpoch) void this.post(
-        generation, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } },
-        true
+      if (progress?.timedOut === true && signal?.aborted !== true && activeGeneration === this.generation && activeEpoch === this.sessionEpoch) void this.post(
+        activeGeneration, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } },
+        true, undefined, undefined, undefined, false
       ).catch(() => undefined);
       if (signal?.aborted !== true) throw error;
       // Best effort, and only in the session where this request was issued.
-      if (epoch === this.sessionEpoch) void this.post(
-        generation, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } },
-        true
+      if (activeGeneration === this.generation && activeEpoch === this.sessionEpoch) void this.post(
+        activeGeneration, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } },
+        true, undefined, undefined, undefined, false
       ).catch(() => undefined);
       throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
     }
+    const response = postOutcome.response;
     if (response === undefined || !isObject(response)) {
       throw new Error(`MCP HTTP server returned no JSON-RPC response for ${method}.`);
     }
@@ -2704,36 +2817,84 @@ export class McpHttpClient implements McpClient {
       const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, this.secretValues) : "remote JSON-RPC error";
       throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
     }
-    return (response.result ?? null) as JsonValue;
+    return { result: (response.result ?? null) as JsonValue, generation: postOutcome.generation, epoch: postOutcome.epoch };
   }
 
   private async post(
     generation: number, body: JsonObject, notification: boolean, signal?: AbortSignal, progress?: McpProgressTracker,
-    timeoutMs = this.requestTimeoutMs
-  ): Promise<JsonValue | undefined> {
-    if (this.tokenProvider === undefined) return await this.postOnce(generation, body, notification, signal, progress, undefined, timeoutMs);
+    timeoutMs = this.requestTimeoutMs, allowSessionRecovery = true, retryOn404 = true,
+    onBefore404Retry?: () => void, onActiveSession?: (generation: number, epoch: number) => void
+  ): Promise<{ readonly response: JsonValue | undefined; readonly generation: number; readonly epoch: number }> {
+    return await this.postWithSessionRecovery(
+      generation, body, notification, signal, progress, timeoutMs, allowSessionRecovery, retryOn404, onBefore404Retry, onActiveSession
+    );
+  }
+
+  private async postWithSessionRecovery(
+    generation: number, body: JsonObject, notification: boolean, signal: AbortSignal | undefined,
+    progress: McpProgressTracker | undefined, timeoutMs: number, allowSessionRecovery: boolean, retryOn404: boolean,
+    onBefore404Retry?: () => void, onActiveSession?: (generation: number, epoch: number) => void
+  ): Promise<{ readonly response: JsonValue | undefined; readonly generation: number; readonly epoch: number }> {
+    let currentGeneration = generation;
+    let canRefreshAuth = true;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await this.postWithAuth(
+          currentGeneration, body, notification, signal, progress, timeoutMs, allowSessionRecovery, canRefreshAuth, onActiveSession
+        );
+      } catch (error) {
+        const failure = mcpHttpStatusFailures.get(error as Error);
+        const context = mcpHttpFailureContexts.get(error as Error);
+        if (
+          attempt > 0
+          || !allowSessionRecovery
+          || !retryOn404
+          || isSessionLifecycleMethod(body)
+          || failure?.status !== 404
+          || context === undefined
+          || context.session === undefined
+          || context.closeEpoch !== this.closeEpoch
+          || context.rotationEpoch !== this.rotationEpoch
+        ) {
+          throw error;
+        }
+        if (error instanceof Error && mcpAuthRefreshed.has(error)) {
+          canRefreshAuth = false;
+        }
+        currentGeneration = await this.reconnectDroppedSession(context, signal);
+        onBefore404Retry?.();
+      }
+    }
+    throw new McpHttpTransportError("MCP HTTP request failed.");
+  }
+
+  private async postWithAuth(
+    generation: number, body: JsonObject, notification: boolean, signal: AbortSignal | undefined,
+    progress: McpProgressTracker | undefined, timeoutMs: number, allowSessionRecovery: boolean, canRefreshAuth: boolean,
+    onActiveSession?: (generation: number, epoch: number) => void
+  ): Promise<{ readonly response: JsonValue | undefined; readonly generation: number; readonly epoch: number }> {
+    if (this.tokenProvider === undefined) {
+      return await this.postOnce(generation, body, notification, signal, progress, undefined, timeoutMs, allowSessionRecovery, onActiveSession);
+    }
     const bearer = await this.currentProviderToken(signal);
     const askEpoch = this.tokenAskEpoch;
     try {
-      return await this.postOnce(generation, body, notification, signal, progress, bearer, timeoutMs);
+      return await this.postOnce(generation, body, notification, signal, progress, bearer, timeoutMs, allowSessionRecovery, onActiveSession);
     } catch (error) {
-      if (bearer === undefined || mcpHttpStatusFailures.get(error as Error)?.status !== 401) throw error;
+      if (!canRefreshAuth || bearer === undefined || mcpHttpStatusFailures.get(error as Error)?.status !== 401) throw error;
       const fresh = await this.refreshProviderToken(bearer, askEpoch, signal);
       if (fresh === undefined || fresh === bearer) throw error;
       // A 401 means the server did not process the request: one retry with the new token is safe.
-      let retryGeneration = generation;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          return await this.postOnce(retryGeneration, body, notification, signal, progress, this.providerToken?.value ?? fresh, timeoutMs);
-        } catch (retryError) {
-          const failure = mcpHttpStatusFailures.get(retryError as Error);
-          if (failure?.status === 401) throw error;
-          if (attempt > 0 || failure?.status !== 404 || failure.session === undefined
-            || body.method === "initialize" || body.method === "notifications/initialized") throw retryError;
-          retryGeneration = await this.reconnectDroppedSession(retryGeneration, failure.session);
-        }
+      try {
+        return await this.postOnce(
+          generation, body, notification, signal, progress, this.providerToken?.value ?? fresh, timeoutMs, allowSessionRecovery, onActiveSession
+        );
+      } catch (retryError) {
+        const failure = mcpHttpStatusFailures.get(retryError as Error);
+        if (failure?.status === 401) throw error;
+        if (retryError instanceof Error) mcpAuthRefreshed.add(retryError);
+        throw retryError;
       }
-      throw error;
     }
   }
 
@@ -2820,27 +2981,34 @@ export class McpHttpClient implements McpClient {
     }
   }
 
-  private async reconnectDroppedSession(generation: number, dropped: string): Promise<number> {
-    this.authReconnects += 1;
-    if (generation === this.generation && this.sessionId === dropped) {
-      this.toolsListCache.invalidate();
-      this.sessionId = undefined;
-      this.initialized = false;
-      this.serverCapabilities = undefined;
-      this.subscribedResources.clear();
-      ++this.subscriptionLifetime;
-      ++this.sessionEpoch;
-      this.connecting = undefined;
+  private async reconnectDroppedSession(context: McpHttpFailureContext, signal: AbortSignal | undefined): Promise<number> {
+    if (this.closeEpoch !== context.closeEpoch) {
+      throw new McpHttpTransportError("MCP HTTP connection was closed.");
     }
-    return await this.connect();
+    if (this.generation === context.generation && this.sessionEpoch === context.sessionEpoch && this.sessionId === context.session) {
+      this.retireDroppedSession();
+    }
+    const nextGeneration = signal === undefined
+      ? await this.connect()
+      : await abortableMcpHttpOperation(this.connect(), signal);
+    if (this.closeEpoch !== context.closeEpoch) {
+      throw new McpHttpTransportError("MCP HTTP connection was closed.");
+    }
+    return nextGeneration;
   }
 
   private async postOnce(
     generation: number, body: JsonObject, notification: boolean, signal: AbortSignal | undefined,
-    progress: McpProgressTracker | undefined, bearer: string | undefined, timeoutMs = this.requestTimeoutMs
-  ): Promise<JsonValue | undefined> {
+    progress: McpProgressTracker | undefined, bearer: string | undefined, timeoutMs = this.requestTimeoutMs,
+    allowSessionRecovery = true, onActiveSession?: (generation: number, epoch: number) => void
+  ): Promise<{ readonly response: JsonValue | undefined; readonly generation: number; readonly epoch: number }> {
     if (generation !== this.generation) throw new McpHttpTransportError("MCP HTTP connection was closed.");
-    const sentSession = this.sessionId, sentEpoch = this.sessionEpoch, sentLifetime = this.subscriptionLifetime;
+    const sentSession = this.sessionId;
+    const sentEpoch = this.sessionEpoch;
+    const sentCloseEpoch = this.closeEpoch;
+    const sentRotationEpoch = this.rotationEpoch;
+    const sentLifetime = this.subscriptionLifetime;
+    onActiveSession?.(generation, sentEpoch);
     const isCurrent = (epoch: number) => generation === this.generation && epoch === this.sessionEpoch;
     const deadline = createMcpHttpDeadline(timeoutMs, signal, progress?.maxTotalTimeoutMs);
     const onProgress = (update: unknown): void => {
@@ -2888,8 +3056,9 @@ export class McpHttpClient implements McpClient {
         throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
       }
       if (!res.ok) {
-        if (this.toolsListCache.enabled && res.status === 404 && sentSession !== undefined && isCurrent(sentEpoch)) {
-          this.retireConnection();
+        if (allowSessionRecovery && res.status === 404 && sentSession !== undefined
+          && !isSessionLifecycleMethod(body) && isCurrent(sentEpoch)) {
+          this.retireDroppedSession();
         }
         await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
         if (res.status >= 300 && res.status < 400) {
@@ -2897,6 +3066,13 @@ export class McpHttpClient implements McpClient {
         }
         const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${res.status}.`);
         mcpHttpStatusFailures.set(failure, { status: res.status, session: sentSession });
+        mcpHttpFailureContexts.set(failure, {
+          session: sentSession,
+          generation,
+          sessionEpoch: sentEpoch,
+          closeEpoch: sentCloseEpoch,
+          rotationEpoch: sentRotationEpoch
+        });
         throw failure;
       }
       const sid = res.headers.get("mcp-session-id");
@@ -2905,13 +3081,17 @@ export class McpHttpClient implements McpClient {
       const responseSession = sid ? validMcpSessionId(sid) : sentSession;
       if (sid && responseSession !== undefined) {
         this.secretValues.add(responseSession);
-        if (!this.toolsListCache.enabled || currentAtResponse) {
-          if (this.toolsListCache.enabled && sentSession !== responseSession) {
+        if (currentAtResponse) {
+          if (sentSession !== responseSession) {
             responseEpoch = ++this.sessionEpoch;
+            if (sentSession !== undefined || this.initialized) ++this.rotationEpoch;
             // The initial handshake precedes discovery; no pages belong to the old session yet.
             if (this.initialized) this.toolsListCache.invalidate();
           }
           this.sessionId = responseSession;
+        } else if (body.method === "initialize" && sentCloseEpoch !== this.closeEpoch) {
+          // If close() raced with an in-flight initialize, release the orphaned session best-effort.
+          void this.terminateSession(responseSession, bearer);
         }
       }
       if (notification) {
@@ -2919,7 +3099,7 @@ export class McpHttpClient implements McpClient {
         if (notificationBody.length > 0) {
           throw new McpHttpTransportError("MCP HTTP notification response contained an unexpected body.");
         }
-        return undefined;
+        return { response: undefined, generation, epoch: responseEpoch };
       }
       const contentType = mcpHttpContentType(res.headers.get("content-type"));
       if (contentType === "sse") {
@@ -2937,17 +3117,18 @@ export class McpHttpClient implements McpClient {
         const onLog = this.onLog;
         const onLogParams = onLog === undefined ? undefined
           : (params: unknown) => deliverMcpLog(onLog, params, [], [...this.failureHeaderValues, ...this.secretValues]);
-        return await readJsonRpcFromSse(
+        const response = await readJsonRpcFromSse(
           res, body.id as number, this.maxResponseBytes, deadline.signal, onNotification, routeProgress, progress?.token, onLogParams
         );
+        return { response, generation, epoch: responseEpoch };
       }
       const text = await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
-      if (text.length === 0) return undefined;
+      if (text.length === 0) return { response: undefined, generation, epoch: responseEpoch };
       if (contentType !== "json") {
         throw new McpHttpTransportError("MCP HTTP response has an unsupported content type.");
       }
       try {
-        return JSON.parse(text) as JsonValue;
+        return { response: JSON.parse(text) as JsonValue, generation, epoch: responseEpoch };
       } catch {
         throw new McpHttpTransportError("MCP HTTP response contained invalid JSON.");
       }
@@ -2957,7 +3138,7 @@ export class McpHttpClient implements McpClient {
         throw new McpHttpTransportError("MCP HTTP request timed out.");
       }
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
@@ -3281,6 +3462,25 @@ function sanitizeMcpHttpErrorText(value: string, secrets: ReadonlySet<string>): 
 
 function isMcpHttpTransportError(error: unknown): error is McpHttpTransportError {
   return error instanceof Error && (error as { readonly code?: unknown }).code === MCP_HTTP_ERROR_CODE;
+}
+
+/**
+ * The operator-facing text of an MCP error: its message, plus the server origin and allow-listed cause code an MCP
+ * HTTP transport error carries (OME-2443), e.g. "MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).".
+ * Any other error, or a transport error without either detail, reads as its message. Match on `message`, not this text.
+ */
+export function describeMcpError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!isMcpHttpTransportError(error)) return message;
+  const server = Object.getOwnPropertyDescriptor(error, "server")?.value;
+  const cause = Object.getOwnPropertyDescriptor(error, "cause")?.value;
+  const causeCode = typeof cause === "object" && cause !== null ? Object.getOwnPropertyDescriptor(cause, "code")?.value : undefined;
+  const details = [
+    typeof server === "string" && server.length > 0 ? server : undefined,
+    typeof causeCode === "string" && MCP_SAFE_TRANSPORT_ERROR_CODES.has(causeCode) ? causeCode : undefined
+  ].filter((part): part is string => part !== undefined);
+  if (details.length === 0) return message;
+  return `${message.replace(/\.$/u, "")} (${details.join(", ")})${message.endsWith(".") ? "." : ""}`;
 }
 
 /**
@@ -5102,7 +5302,7 @@ const MCP_SSE_PROTOCOL_VERSION = "2024-11-05";
 /** Options of {@link McpSseClient}: those of {@link McpHttpClientOptions} except `authQueryParam`, with its own `url` and protocol version. */
 export interface McpSseClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "protocolVersion"> {
   /**
-   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. https://host/sse. The
+   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. `https://host/sse`. The
    * client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be
    * on the same origin.
    */
@@ -5210,7 +5410,7 @@ export class McpSseClient implements McpClient {
       ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
     };
     this.protocolVersion = options.protocolVersion ?? MCP_SSE_PROTOCOL_VERSION;
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
     let headers: Headers;
@@ -5457,7 +5657,7 @@ export class McpSseClient implements McpClient {
       if (providerFailure !== undefined && error === providerFailure) throw error;
       if (deadline.timedOut()) throw new McpHttpTransportError("MCP HTTP request timed out.");
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.signal.removeEventListener("abort", onTimeout);
       deadline.dispose();
@@ -5723,7 +5923,7 @@ export class McpSseClient implements McpClient {
         throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
       }
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
@@ -5788,7 +5988,7 @@ export class McpSseClient implements McpClient {
           continue;
         }
         if (isMcpHttpTransportError(fetchError)) throw fetchError;
-        throw new McpHttpTransportError("MCP HTTP request failed.");
+        throw mcpHttpRequestFailed(this.url, fetchError);
       }
     }
     if (response.redirected) {
@@ -5858,7 +6058,7 @@ export type McpRemoteTransport = "http" | "sse" | "auto";
 /** Options of {@link McpAutoClient}: those of {@link McpSseClient}. `protocolVersion`, when set, is sent on either transport. */
 export interface McpAutoClientOptions extends Omit<McpSseClientOptions, "url" | "protocolVersion"> {
   /**
-   * The server's URL, e.g. https://host/mcp: `initialize` is posted here first, and on the fallback the client opens
+   * The server's URL, e.g. `https://host/mcp`: `initialize` is posted here first, and on the fallback the client opens
    * the event stream at the same URL.
    */
   readonly url: string;

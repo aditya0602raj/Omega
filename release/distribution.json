@@ -1,5 +1,5 @@
 {
-  "$comment": "The one place Omega's published package coordinates live. Read it through scripts/release/coordinates.mjs; every published name derives from `names`. The in-tree workspace names stay @omega/* (internal only: npm @omega/* is held by third parties). Nothing here publishes anything: staged manifests point publishConfig.registry at the loopback placeholder below, and scripts/release/publish-local.mjs publishes only where registryVerdict in scripts/release/coordinates.mjs allows (loopback or a configured private channel), binding npm's scope registry to that URL, so every public registry is refused. Signing and the public publish belong to the launch gate.",
+  "$comment": "The one place Omega's published package coordinates live. Read it through scripts/release/coordinates.mjs; every published name derives from `names`. The in-tree workspace names stay @omega/* (internal only: npm @omega/* is held by third parties). Nothing here publishes anything: staged manifests point publishConfig.registry at the loopback placeholder below, and scripts/release/publish-local.mjs publishes only where registryVerdict in scripts/release/coordinates.mjs allows (loopback or a configured private channel), binding npm's scope registry to that URL, so every public registry is refused. Public releases go out only through .github/workflows/publish.yml (npm trusted publishing, PyPI, GHCR, GitHub Release, VS Code) and docker-publish.yml (GHCR, on a v<version> tag); a rehearsal publishes to loopback or the private channel, never to public npm or Docker Hub (scripts/release/README.md, \"Public registries hold only releases\").",
   "schemaVersion": 1,
   "names": {
     "npm": "@future-agi/omega"
@@ -14,11 +14,11 @@
     "repository": "https://github.com/future-agi/omega",
     "docs": "https://docs.futureagi.com/",
     "homepage": "https://docs.futureagi.com/docs/omega/",
-    "$comment": "`docs` is the documentation site root (core builds page links under it); `homepage` is the Omega docs landing page every published package's homepage and README link to. Nothing else: the in-tree repository is internal, so no published file points at it. Every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES). Add `issues` once a public tracker exists; `repository` names the canonical public GitHub repository (the exception to OWNED_ZONES) for npm's signed provenance at the launch gate."
+    "$comment": "`docs` is the documentation site root (core builds page links under it); `homepage` is the Omega docs landing page every published package's homepage and README link to. `repository` is the public GitHub repository, the one non-docs URL published files carry. Every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES). Add `issues` once a public tracker exists; `repository` names the canonical public GitHub repository (the exception to OWNED_ZONES) for npm's signed provenance at the launch gate."
   },
   "releaseServer": {
-    "baseUrl": "https://releases.futureagi.com",
-    "$comment": "The self-hosted server the curl | sh installer (scripts/install-remote.sh, stamped by build-release.mjs) and make-release-manifest.mjs default to. It must be https on a zone Future AGI holds; empty means no server, and the installer then refuses to run. The host does not serve anything yet: nothing is published before the launch gate."
+    "baseUrl": "",
+    "$comment": "The self-hosted server the curl | sh installer (scripts/install-remote.sh, stamped by build-release.mjs) and make-release-manifest.mjs default to. It must be https on a zone Future AGI holds and resolve; empty means no server, and the installer then refuses to run without --base-url, OMEGA_RELEASE_BASE_URL or --github (GitHub Releases). Empty today: no Future AGI host serves releases (releases.futureagi.com has no DNS record), so naming one would point every installer at a host that does not answer. Set it only once the host serves B/install.sh and the channel manifests (docs/maintainers/RELEASE-SERVER-CONTRACT.md)."
   },
   "ship": {
     "cli": "@omega/cli",

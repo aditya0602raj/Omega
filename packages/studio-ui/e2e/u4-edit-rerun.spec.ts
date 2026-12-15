@@ -195,7 +195,7 @@ describe.each(e2eEngines())("U4 S2-EDIT settings, edit and rerun, edit code in %
     // A version of the one turn, never a new turn.
     await expect.poll(() => page.locator('[data-testid="turn"]').count()).toBe(1);
     await expect.poll(async () => (await page.locator(`[data-testid="turn"][data-run-id="${versionId}"] [data-testid="turn-versions"]`).innerText()).replace(/\s+/g, " "))
-      .toMatch(/Branch 2 of 2 Replay( from (the start|step \d+))?$/);
+      .toMatch(/Branch 2 of 2 Replay( from the start| after step \d+)?$/);
     // The next turn is sent with the setting, and the composer says so (calm rule 11).
     expect(await page.locator('[data-testid="story"]').innerText()).toContain("Next run uses Route settings");
   }, 150_000);
@@ -216,7 +216,7 @@ describe.each(e2eEngines())("U4 S2-EDIT settings, edit and rerun, edit code in %
     await expect.poll(() => runIdOf(page)).not.toBe(run.id);
     await waitForRunStatus(page, "succeeded");
     const branch = page.locator(`[data-testid="turn"][data-run-id="${runIdOf(page)}"]`).getByTestId("turn-versions");
-    await expect.poll(async () => (await branch.innerText()).replace(/\s+/g, " ").trim()).toBe(`Branch 2 of 2 Replay from step ${origin!.superstep + 1}`);
+    await expect.poll(async () => (await branch.innerText()).replace(/\s+/g, " ").trim()).toBe(`Branch 2 of 2 Replay after step ${origin!.superstep + 1}`);
   }, 90_000);
 
   it("Edit output and continue in the left column, and Rerun from here with no edit, are versions of the turn", async () => {

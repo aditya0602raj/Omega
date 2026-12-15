@@ -1,4 +1,4 @@
-import { createId, nowIso } from "./id.js";
+import { createId, nowIso } from "./id.js"; import { omegaVersion } from "./omega-version.js";
 import { DEFAULT_OTEL_SERVICE_NAME, OTEL_SPAN_ATTRIBUTE_ALLOWLIST } from "./otel-attribute-allowlist.js";
 import { toOpenTelemetryGenAISpans } from "./otel-genai-spans.js";
 import { ownField } from "./own-fields.js";
@@ -231,7 +231,7 @@ export interface OTelExportOptions {
   /**
    * The `service.version` resource attribute and the scope version.
    *
-   * @default "0.0.1"
+   * @default this Omega release
    */
   readonly serviceVersion?: string;
   /**
@@ -298,14 +298,14 @@ export function toOpenTelemetryGenAIExport(events: readonly TraceEvent[], option
     resource: {
       attributes: {
         "service.name": options.serviceName ?? DEFAULT_OTEL_SERVICE_NAME,
-        "service.version": options.serviceVersion ?? "0.0.1",
+        "service.version": options.serviceVersion ?? omegaVersion(),
         "telemetry.sdk.name": "omega",
         "otel.semconv_stability.opt_in": options.semconvStability ?? "gen_ai_latest_experimental"
       }
     },
     scope: {
       name: "@omega/core",
-      version: options.serviceVersion ?? "0.0.1"
+      version: options.serviceVersion ?? omegaVersion()
     },
     spans: toOpenTelemetryGenAISpans(events, {
       eventDataAllowlist: options.eventDataAllowlist ?? OTEL_SPAN_ATTRIBUTE_ALLOWLIST

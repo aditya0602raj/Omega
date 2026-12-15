@@ -28,6 +28,7 @@ import { mkdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { DISTRIBUTION_FILE, REPO_ROOT, loadDistribution, publishedNpmName, releaseServerBaseUrl } from "./coordinates.mjs";
+import { STAMP_LINE } from "./installer-stamp.mjs";
 import { heldWorkspaceNames, plantHeldNames, plantRecord, positiveControl } from "./lib/held-name-plants.mjs";
 import { HELD_NAMES } from "./lib/init-probe.mjs";
 import { npmCommand, run, runChecked } from "./lib/npm.mjs";
@@ -78,7 +79,10 @@ export async function releaseInstallerProof({ releaseDir, bundle, work, sourceRo
     const sha = createHash("sha256").update(installerText).digest("hex");
     const stamp = installerText.split("\n").find((line) => line.startsWith("DEFAULT_BASE_URL="));
     const stampedWith = releaseServerBaseUrl(dist);
-    expect(sha === manifest.installer?.sha256 && stampedWith !== "" && stamp?.startsWith(`DEFAULT_BASE_URL="${stampedWith}"`), "the installer is the stamped copy MANIFEST.json records", { sha, recorded: manifest.installer, stamp });
+    // With no release server configured (releaseServer.baseUrl empty) the release carries the unstamped copy,
+    // which refuses to run without a server; the install below names the loopback one either way.
+    const stampMatches = stampedWith === "" ? stamp === STAMP_LINE && manifest.installer?.stamped === false : stamp?.startsWith(`DEFAULT_BASE_URL="${stampedWith}"`);
+    expect(sha === manifest.installer?.sha256 && stampMatches, stampedWith === "" ? "the installer is the unstamped copy MANIFEST.json records" : "the installer is the stamped copy MANIFEST.json records", { sha, recorded: manifest.installer, stamp });
     await mkdir(env.TMPDIR, { recursive: true });
     await mkdir(path.join(home, "projects"), { recursive: true });
     await mkdir(path.join(work, "packed"), { recursive: true });

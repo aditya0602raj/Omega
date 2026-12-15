@@ -247,8 +247,8 @@ test("README benchmark section uses honest sealed Dec-2026 evaluations with per-
   assert.deepEqual(errors, [], errors.join("\n"));
   for (const required of [
     "claude-opus-5-5",
-    "48/66",
-    "72.73%",
+    "43/66",
+    "65.15%",
     "167/175",
     "95.43%",
     "92/100",
@@ -279,7 +279,7 @@ test("README benchmark claims guard fails closed on unlabelled/unlinked rows, co
     "Superhuman GAIA",
     "top of the leaderboard"
   ]) {
-    const mutatedTable = baseline.replace("| **72.73%** (`48/66`) |", `| **${forbidden}** |`);
+    const mutatedTable = baseline.replace("| **65.15%** (`43/66` strict ITT, `v60-k1`; `43/65 = 66.15%` excl. 1 zero-call preflight timeout) |", `| **${forbidden}** |`);
     assert.ok(
       validateReadmeBenchmarkClaims(mutatedTable).length > 0,
       `Expected table mutation with "${forbidden}" to fail`

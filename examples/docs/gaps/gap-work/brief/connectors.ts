@@ -29,7 +29,7 @@ export async function main() {
     model: "echo",
     connectors: picked.map((connector) => connector.id)
   });
-  console.log(`agent tools: ${kit.agent.tools?.join(", ")}`);
+  console.log(`agent tools: ${(kit.agent.tools ?? kit.recommendedTools).join(", ")}`);
   const planned = kit.connectors.flatMap((connector) => connector.plannedTools ?? []);
   console.log(`planned, not given to the agent: ${planned.join(", ")}`);
   console.log(`sandbox network: ${kit.agent.sandbox?.network}`);

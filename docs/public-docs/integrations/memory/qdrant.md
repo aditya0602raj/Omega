@@ -1,5 +1,5 @@
 # Qdrant
-<!-- page: type=integration status=ready evidence=daemon vendor=qdrant package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=qdrant package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in Qdrant with `QdrantMemoryStore`: records and their exact vectors live in two collections, and Omega ranks them in your process. The store speaks Qdrant's REST API over `fetch`, so there is no SDK to install.
 

@@ -1,5 +1,5 @@
 # Neo4j
-<!-- page: type=integration status=ready evidence=daemon vendor=neo4j package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=neo4j package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a Neo4j database with `Neo4jMemoryStore`: each record is a node that holds its exact JSON, and each stored vector is a node linked to its record. The store talks to Neo4j over its HTTP Query API with `fetch`, so there is no driver package to install.
 

@@ -1,7 +1,7 @@
 // Template: the "Minimal example" of an integration page. It names the vendor's model id and
 // nothing else vendor-specific: the key comes from the vendor's environment variable. Build any
 // provider inside main(), never at module load, so the test's replay can serve it.
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({

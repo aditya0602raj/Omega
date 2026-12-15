@@ -1,10 +1,11 @@
-"""Create, read and roll back deployments on an Omega control plane with the standard library.
+"""Create, read, roll back and delete deployments, and read their logs, on an Omega control plane with the standard library.
 
 Each call is one request under a total deadline. Redirects, proxies and cookies are never used, and errors carry fixed
 messages that never repeat the token or the control plane's answer. With region=, the control plane is the one
 OMEGA_DEPLOY_REGION_ENDPOINTS names for that region, as for `omega deploy --region`.
 """
 import base64
+import codecs
 import hashlib
 import io
 import ipaddress
@@ -22,6 +23,9 @@ from urllib.parse import quote, unquote, urlsplit
 
 _COLLECTION, _ANSWER_LIMIT, _SAFE, _MAX_TIMEOUT = "/workspace/deployments", 1_048_576, 2 ** 53 - 1, 2_147_483.647
 _REFUSAL_LIMIT, _CODE, _FRAGMENT = 65_536, re.compile(r"[a-z][a-z0-9_]{0,63}"), 4
+# One log event (as in the JavaScript client), and a whole log read, may hold at most this many characters.
+_EVENT_LIMIT, _LOG_LIMIT = 1_048_576, 16_777_216
+_LOG_SOURCES, _DELETION_STATUSES = ("build", "runtime"), ("deleting", "completed", "failed")
 _ID, _REGION, _REGIONS = re.compile(r"[A-Za-z0-9_-]{1,128}"), re.compile(r"[a-z]{2,8}"), "OMEGA_DEPLOY_REGION_ENDPOINTS"
 _NAME, _ENV_NAME, _DIGEST = re.compile(r"[a-z][a-z0-9-]{0,39}"), re.compile(r"[A-Za-z_][A-Za-z0-9_]*"), re.compile(r"[a-f0-9]{64}")
 _IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}")
@@ -318,6 +322,35 @@ class DeploymentClient:
             raise _invalid("deployment")
         return detail
 
+    def delete(self, id, *, idempotency_key=None):
+        """DELETE the deployment once (never retried) and return the receipt: the deployment's id and name, its deletion
+        operation (deleting until the control plane is done; read the deployment again to see it finish) and what was
+        removed, or None until the control plane reports it. Pass the same idempotency_key to retry an earlier delete
+        (default: a fresh key for this call); only an operation carrying this call's key answers it."""
+        _check_id(id)
+        key = _change_key("delete", idempotency_key)
+        return _delete_receipt(self._json("delete the deployment", f"{_COLLECTION}/{id}", key=key, method="DELETE"), id, key)
+
+    def logs(self, id, *, source, revision=None, tail=None, after=None):
+        """Read a deployment's log once, to its end, and return its events in order: {"kind": "line", "seq", "at",
+        "line", "source", "revision"} for each line, then {"kind": "end", "reason"}. source="build" is a revision's build
+        and activation log (revision=, default: the one the last change acted on, else the newest; after= starts after
+        that sequence number); source="runtime" is what the serving container has printed (tail= earlier lines, default:
+        the control plane's). It does not follow new output: the whole read shares the client's timeout, and a log over
+        16 MiB, or a stream that closes before the control plane ends it, raises. `omega deploy logs --follow` follows."""
+        _check_id(id)
+        if source not in _LOG_SOURCES:
+            raise _request("A log is build or runtime.")
+        for label, value, least in (("revision", revision, 1), ("tail", tail, 0), ("after", after, 0)):
+            if value is not None and _whole(value, least) is None:
+                raise _request(f"{label} must be a whole number from {least}.")
+        if source == "runtime":
+            query = f"source=runtime&follow=false{'' if tail is None else f'&tail={_whole(tail, 0)}'}"
+        else:
+            query = "source=build" + "".join(f"&{label}={_whole(value, 0)}" for label, value in (("revision", revision), ("after", after))
+                                             if value is not None)
+        return self._json("read the log", f"{_COLLECTION}/{id}/logs?{query}", events=True)
+
     def _connect(self, end):
         """A socket to the control plane; every address tried, and the TLS handshake, share the one deadline."""
         failure = OSError()
@@ -333,19 +366,25 @@ class DeploymentClient:
                 failure = error
         raise failure
 
-    def _json(self, what, path, payload=None, key=None):
+    def _json(self, what, path, payload=None, key=None, *, method=None, events=False):
         end, failed = time.monotonic() + self._timeout, f"The control plane at {self._origin} did not answer the request to {what}"
         connection, outcome = HTTPConnection(self._host, self._port), None
         try:
             connection.sock = self._connect(end)
             connection.sock.settimeout(_left(end))
-            headers = {"authorization": "Bearer " + self._token, "accept": "application/json",
-                       **({} if payload is None else {"content-type": "application/json", "idempotency-key": key})}
-            connection.request("GET" if payload is None else "POST", self._prefix + path, body=payload, headers=headers)
+            headers = {"authorization": "Bearer " + self._token, "accept": "text/event-stream" if events else "application/json",
+                       **({} if payload is None else {"content-type": "application/json"}), **({} if key is None else {"idempotency-key": key})}
+            connection.request(method or ("GET" if payload is None else "POST"), self._prefix + path, body=payload, headers=headers)
             response = HTTPResponse(_Deadline(connection.sock, end), method="GET")
             response.begin()
             status, body, refusal, retry_header = response.status, b"", b"", response.getheader("retry-after")
-            if 200 <= status < 300:
+            if events and 200 <= status < 300:
+                if not (response.getheader("content-type") or "").strip().lower().startswith("text/event-stream"):
+                    outcome = _invalid("log stream")
+                else:
+                    log = _log_events(response)
+                    outcome = log if isinstance(log, DeploymentClientError) else None
+            elif 200 <= status < 300:
                 body = response.read(_ANSWER_LIMIT + 1)
                 if response.length or len(body) > _ANSWER_LIMIT:
                     raise IncompleteRead(b"")
@@ -364,6 +403,8 @@ class DeploymentClient:
             connection.close()
         if outcome is not None:
             raise outcome
+        if events and 200 <= status < 300:
+            return log
         if 300 <= status < 400:
             raise DeploymentClientError("network", f"{failed} (network error, redirect or abort).")
         if not 200 <= status < 300:
@@ -383,6 +424,107 @@ class DeploymentClient:
         except (ValueError, RecursionError):
             pass
         raise _invalid(f"answer to the request to {what}")
+
+def _check_id(id):
+    if not isinstance(id, str) or not _ID.fullmatch(id):
+        raise _request("A deployment id is 1 to 128 letters, digits, dashes or underscores.")
+
+def _change_key(action, supplied):
+    """A fresh key per change unless the caller passes one to retry: 1 to 256 printable characters, no spaces at either end."""
+    key = f"omega-{action}-{uuid.uuid4()}" if supplied is None else supplied
+    if not (isinstance(key, str) and len(key) <= 256 and key.strip() == key and re.fullmatch(r"[\x20-\x7e]+", key)):
+        raise _request("An Idempotency-Key is 1 to 256 printable characters without spaces at either end.")
+    return key
+
+def _delete_receipt(body, id, key):
+    target, operation = _obj(_obj(body).get("deployment")), _obj(_obj(body).get("operation"))
+    name, error, error_code = target.get("name"), operation.get("error"), operation.get("errorCode")
+    # Only an operation for this deployment AND this call's key answers this call.
+    if (not isinstance(body, dict) or target.get("id") != id or not isinstance(name, str) or not name
+            or not isinstance(operation.get("id"), str) or not operation["id"] or operation.get("kind") != "delete"
+            or operation.get("idempotencyKey") != key or operation.get("status") not in _DELETION_STATUSES
+            or not (error is None or isinstance(error, str)) or not (error_code is None or isinstance(error_code, str))):
+        raise _invalid("delete receipt")
+    removed = body.get("deleted")
+    containers, images = (_whole(removed.get("containers"), 0), _whole(removed.get("images"), 0)) if isinstance(removed, dict) else (None, None)
+    volume = removed.get("volume") if isinstance(removed, dict) else None
+    return {"deployment": {"id": id, "name": name},
+            "operation": {"id": operation["id"], "kind": "delete", "status": operation["status"], "idempotencyKey": key,
+                          **{field: operation[field] for field in ("error", "errorCode") if field in operation}},
+            "deleted": None if containers is None or images is None or not isinstance(volume, bool)
+            else {"containers": containers, "images": images, "volume": volume}}
+
+def _log_events(response):
+    """The events of a server-sent log stream up to its end event (LF, CRLF or CR line ends, comments skipped), or the
+    error that stops it. A dropped connection is stream_closed; a timeout propagates to the caller's handler. One leading BOM
+    is skipped, as the SSE format requires."""
+    decoder, pending, events, total, finished = codecs.getincrementaldecoder("utf-8-sig")("replace"), "", [], 0, False
+    event, data, size = "", [], 0
+    while not finished:
+        try:
+            chunk = response.read1(65_536)
+        except TimeoutError:
+            raise
+        except (OSError, HTTPException):
+            chunk = None  # a chunked stream cut off, or a reset, mid-read: the stream closed before its end event
+        if chunk is None:
+            break
+        finished = not chunk
+        text = decoder.decode(chunk, final=finished)
+        total += len(text)
+        if total > _LOG_LIMIT:
+            return DeploymentClientError("invalid_response", "The log is longer than 16 MiB; read a build log in parts with after=, or a runtime log with a smaller tail=.")
+        pending += text
+        # A CR at the very end may be the first half of a CRLF: keep it until more arrives.
+        hold = not finished and pending.endswith("\r")
+        lines = re.split(r"\r\n|\r|\n", pending[:-1] if hold else pending)
+        pending = lines.pop() + ("\r" if hold else "")
+        if len(pending) > _EVENT_LIMIT:
+            return _invalid("log event")
+        for line in lines + ([pending] if finished and pending else []):
+            if line == "":
+                if data:
+                    joined = "\n".join(data)
+                    if event == "log":
+                        line_event = _log_line(joined)
+                        if line_event is None:
+                            return _invalid("log event")
+                        events.append(line_event)
+                    elif event == "end":
+                        events.append({"kind": "end", "reason": _end_reason(joined)})
+                        return events
+                event, data, size = "", [], 0
+                continue
+            if line.startswith(":"):
+                continue
+            field, _, value = line.partition(":")
+            value = value[1:] if value.startswith(" ") else value
+            if field == "event":
+                event = value
+            elif field == "data":
+                size += len(value) + 1
+                if size > _EVENT_LIMIT:
+                    return _invalid("log event")
+                data.append(value)
+    return DeploymentClientError("stream_closed", "The log stream closed before the control plane ended it. Read it again.")
+
+def _log_line(data):
+    try:
+        fields = json.loads(data, parse_constant=_no_constant)
+    except (ValueError, RecursionError):
+        return None
+    if (not isinstance(fields, dict) or not isinstance(fields.get("line"), str) or not isinstance(fields.get("at"), str)
+            or fields.get("source") not in _LOG_SOURCES):
+        return None
+    return {"kind": "line", "seq": _whole(fields.get("seq"), 1), "at": fields["at"], "line": fields["line"],
+            "source": fields["source"], "revision": _whole(fields.get("revision"), 1)}
+
+def _end_reason(data):
+    try:
+        reason = _obj(json.loads(data, parse_constant=_no_constant)).get("reason")
+    except (ValueError, RecursionError):
+        return ""
+    return reason if isinstance(reason, str) else ""
 
 def _summary(body, what):
     view = {field: body.get(field) for field in ("id", "name", "status")} if isinstance(body, dict) else {}

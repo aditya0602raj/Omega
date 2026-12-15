@@ -190,7 +190,7 @@ The word harness names two different things in Omega: the [governed runtime](#go
 
 ### Hosted server
 
-A hosted server is an Omega server that some features need and this repository does not ship, such as the daemon behind `omega os`. It is part of the hosted Future AGI product, which is built from a separate, private repository and is not available in this release. Pages mark a name that needs one with a "Needs a hosted server" pill.
+A hosted server is an Omega server that some features need and this repository does not ship, such as the daemon behind `omega os`. It is part of the hosted Future AGI product, which is built from a separate, private repository and is not included in the open-source packages. To use it, see [Omega Console](https://docs.futureagi.com/docs/product/console) on the [Future AGI platform](https://app.futureagi.com); access depends on your workspace. Pages mark a name that needs one with a "Needs a hosted server" pill.
 
 - **Also called:** the hosted Future AGI product, the managed server
 - **CLI commands:** `omega os`, `omega account login --server`

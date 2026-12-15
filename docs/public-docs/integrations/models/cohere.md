@@ -1,5 +1,5 @@
 # Cohere
-<!-- page: type=integration status=ready evidence=ci-replay vendor=cohere package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=cohere package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on Cohere's Command models by writing `cohere:<model>` as the agent's model. Cohere's API is not OpenAI-compatible, so Omega speaks its v2 Chat API directly, with `CohereChatProvider`.
 
@@ -142,7 +142,7 @@ The stream events the provider reads: `packages/core/src/cohere-chat-stream.ts:9
 
 `examples/docs/integrations/models/live/cohere.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `COHERE_API_KEY` or `CO_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.cohere.com` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from scripted replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from scripted replies, not a live call.
 
 > [!CAUTION]
 > This command calls Cohere, and Cohere bills the calls.

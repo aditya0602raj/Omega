@@ -140,6 +140,9 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     name,
     sandboxMode,
     sandbox: sandboxChoice.sandbox,
+    recommendedTools: briefPlan.recommendedTools,
+    recommendedSkills: briefPlan.recommendedSkills,
+    recommendedHandoffs: briefPlan.recommendedHandoffs,
     ...(sandboxChoice.sandbox !== plannedSandbox ? { sandboxNote: sandboxChoice.line } : {})
   });
   const workflow = scaffoldWorkflowFromBriefPlan(briefPlan.workflow, agentSpec, name, id);
@@ -350,14 +353,24 @@ function scaffoldAgentFromBriefPlan(agent: AgentSpec, input: {
   readonly sandboxMode: SandboxPolicy["mode"] | "auto";
   /** The sandbox chosen for this host (`chooseInitSandboxForHost`). */
   readonly sandbox: SandboxPolicy | undefined;
+  /** Scaffold tools/skills/handoffs declared in omega.capabilities.json for init projects. */
+  readonly recommendedTools?: readonly string[];
+  readonly recommendedSkills?: readonly string[];
+  readonly recommendedHandoffs?: readonly string[];
   /** Why it differs from the one `--sandbox` names, when it does. */
   readonly sandboxNote?: string;
 }): AgentSpec {
   const sandbox = input.sandbox;
+  const tools = agent.tools ?? (input.recommendedTools !== undefined && input.recommendedTools.length > 0 ? [...input.recommendedTools] : undefined);
+  const skills = agent.skills ?? (input.recommendedSkills !== undefined && input.recommendedSkills.length > 0 ? [...input.recommendedSkills] : undefined);
+  const handoffs = agent.handoffs ?? (input.recommendedHandoffs !== undefined && input.recommendedHandoffs.length > 0 ? [...input.recommendedHandoffs] : undefined);
   return stampGeneratedArtifact({
     ...agent,
     id: input.id,
     name: input.name,
+    ...(tools === undefined ? {} : { tools }),
+    ...(skills === undefined ? {} : { skills }),
+    ...(handoffs === undefined ? {} : { handoffs }),
     ...(sandbox === undefined ? {} : { sandbox }),
     metadata: {
       ...(agent.metadata ?? {}),

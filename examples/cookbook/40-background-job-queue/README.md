@@ -127,7 +127,7 @@ The store is chosen by its path. A path ending in `.sqlite`, `.sqlite3` or `.db`
 
 <details><summary>Source</summary>
 
-`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1484-1498`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:12-16`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2290-2302`.
+`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1484-1498`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:16-20`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2290-2302`.
 
 </details>
 
@@ -163,7 +163,7 @@ The exit code tells a scheduler what happened, and `--json` prints the same verd
 - **1**: nothing was queued, and `--fail-on-idle` was passed.
 - **2**: a drained run failed. `failedRunIds` names it.
 
-With `--server <url>` instead of a run store, `omega worker` claims runs from an Omega server, which is part of the hosted Future AGI product, not available in this release. The `--run-store` worker shown here is open source.
+With `--server <url>` instead of a run store, `omega worker` claims runs from an Omega server, which is part of the hosted Future AGI product, not included in the open-source packages. The `--run-store` worker shown here is open source.
 
 <details><summary>Source</summary>
 

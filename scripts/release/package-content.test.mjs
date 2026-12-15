@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { preparePackageBins } from '../lib/package-bins.mjs';
-import { packageReadme } from './package-readme.mjs';
+import { PACKAGE_README_MAX_BYTES, packageReadme } from './package-readme.mjs';
 import { loadDistribution } from './coordinates.mjs';
 import { shippedFileKind } from './load-sites.mjs';
 import { lintText } from './held-text-lint.mjs';
@@ -58,13 +58,92 @@ test('release README keeps limitations, rewrites coordinates and replaces only o
 test('staging the SDK keeps its server limitation without inverting its pre-release name warning', async () => {
   const workspaceDir = new URL('../../packages/sdk/', import.meta.url);
   const { fileURLToPath } = await import('node:url');
-  const text = await packageReadme(loadDistribution(), { workspaceDir: fileURLToPath(workspaceDir), installText: '# SDK\n\nnpm install @future-agi/omega-sdk\n' });
+  const text = await packageReadme(loadDistribution(), { workspaceDir: fileURLToPath(workspaceDir), installText: '# SDK\n\nnpm install @future-agi/omega-sdk\n', publicRegistry: true });
   assert.match(text, /`toManagedAgentSpec`: .*needs a hosted Omega server/);
-  // The install-section pointer names where the requirement is; it is below, under "What is in it".
-  assert.ok(text.includes('The hosted-server requirement for managed-agent specs, under "What is in it", still applies.'));
-  assert.doesNotMatch(text, /requirement above still applies/);
+  // The generated install block leads; the source-checkout "## Install" (pnpm, frozen lockfile) is not published.
+  assert.ok(text.startsWith('# SDK\n\nnpm install @future-agi/omega-sdk\n'));
+  assert.doesNotMatch(text, /First run from a source checkout|pnpm install --frozen-lockfile/);
+  // The installed-package example under the source "## Install" is kept, as its own section.
+  assert.match(text, /^## Package-root example$/m);
+  // Short sections after an oversized one (limitations, license) still make the page.
+  assert.match(text, /^## What it does not include$/m);
+  assert.match(text, /^## License$/m);
   assert.doesNotMatch(text, /The SDK is not on npm|private.*true|do not `npm install @future-agi/);
   assert.deepEqual(lintText('README.md', text), []);
+});
+
+test('the registry README leads with the install block, drops checkout-only and maintainer sections, and keeps code fences intact', async () => {
+  await fixture(async (root) => {
+    const source = [
+      '# `@omega/cli`', '', 'The terminal-first agent framework.', '', '---', '',
+      '## Install', '', '```bash', './install.sh', '```', '', 'Requires pnpm 10.12.1.', '', '### Uninstall', '', 'Run the installer again.', '',
+      '## First run', '', '```bash', '## not a heading inside a fence', 'omega setup', '```', '',
+      '## Change notes: task-tree society diagnostics', '', 'Diagnostics detail.', '', '---', '',
+      '*Maintainers: if you edit the commands, run', '`pnpm vitest`.*', ''
+    ].join('\n');
+    await writeFile(path.join(root, 'README.md'), source);
+    const install = '# @future-agi/omega\n\nThe terminal-first agent framework.\n\n## Install\n\n```sh\nnpm install -g @future-agi/omega\nomega --help\n```\n';
+    const text = await packageReadme(loadDistribution(), { workspaceDir: root, installText: install, publicRegistry: true });
+    assert.ok(text.startsWith(install.trimEnd()));
+    assert.equal(text.indexOf('npm install -g @future-agi/omega'), text.search(/npm (i|install)/), 'the first install command is the npm one');
+    for (const absent of [/install\.sh/, /pnpm/i, /Uninstall/, /Change notes/, /Maintainers/, /Diagnostics detail/]) assert.doesNotMatch(text, absent);
+    assert.ok(text.includes('## First run\n\n```bash\n## not a heading inside a fence\nomega setup\n```'));
+    assert.match(text, /## Documentation\n\nThe Omega documentation is at https:\/\/docs\.futureagi\.com\/docs\/omega\/\./);
+    assert.equal((text.match(/^# /gm) ?? []).length, 1, 'one title');
+  });
+});
+
+test('a long README is cut at a section boundary under the size limit and links the full guide', async () => {
+  await fixture(async (root) => {
+    const sections = Array.from({ length: 40 }, (_, index) => `## Section ${index}\n\n${'word '.repeat(400)}`);
+    await writeFile(path.join(root, 'README.md'), `# @omega/core\n\nIntro.\n\n${sections.join('\n\n')}\n`);
+    const url = 'https://github.com/future-agi/omega/blob/main/packages/core/README.md';
+    const text = await packageReadme(loadDistribution(), { workspaceDir: root, installText: '# @future-agi/omega-core\n\nnpm install @future-agi/omega-core\n', fullReadmeUrl: url, maxBytes: 8 * 1024, publicRegistry: true });
+    assert.ok(Buffer.byteLength(text) <= 8 * 1024);
+    assert.ok(text.includes('## Section 0') && !text.includes('## Section 39'));
+    assert.ok(text.includes(`[README in the repository](${url})`));
+    assert.match(text, /shortened for the package registry/);
+    const last = text.slice(text.lastIndexOf('## Section'), text.indexOf('## Documentation'));
+    assert.equal((last.match(/word/g) ?? []).length, 400, 'the last kept section is whole');
+    assert.deepEqual(lintText('README.md', text), []);
+  });
+});
+
+test('the availability pointer says below on a private channel page and above on the public page', async () => {
+  await fixture(async (root) => {
+    await writeFile(path.join(root, 'README.md'), '# @omega/gateway\n\nIt is open source (Apache-2.0) but not published to npm yet. Build the repository (`pnpm install && pnpm build`) and import the built package.\n\n## Use\n\nText.\n');
+    const installText = '# @future-agi/omega-gateway\n\nnpm install @future-agi/omega-gateway\n';
+    const privatePage = await packageReadme(loadDistribution(), { workspaceDir: root, installText });
+    assert.match(privatePage, /installation instructions below\./);
+    assert.ok(privatePage.indexOf('instructions below') < privatePage.indexOf('## Package channel'));
+    const publicPage = await packageReadme(loadDistribution(), { workspaceDir: root, installText, publicRegistry: true });
+    assert.match(publicPage, /installation instructions above\./);
+    assert.ok(publicPage.indexOf('npm install @future-agi/omega-gateway') < publicPage.indexOf('instructions above'));
+  });
+});
+
+test('maintainer-note removal leaves fenced text, blank lines and setext headings alone', async () => {
+  await fixture(async (root) => {
+    const usage = ['## Usage', '', 'First.', '', '', 'Second after two blank lines.', '', '```text', 'line one', '', '', 'Maintainers: inside a fence stays', '```', '', 'Sub', '---'].join('\n');
+    await writeFile(path.join(root, 'README.md'), `# @omega/x\n\nIntro.\n\n${usage}\n\n*Maintainers: run the docs test.*\n`);
+    const text = await packageReadme(loadDistribution(), { workspaceDir: root, installText: '# @future-agi/omega-x\n\nnpm install @future-agi/omega-x\n', publicRegistry: true });
+    assert.ok(text.includes(usage), 'the section is kept byte-for-byte');
+    assert.doesNotMatch(text, /run the docs test/);
+  });
+});
+
+test('every shipped package README fits the registry page limit', async () => {
+  const dist = loadDistribution();
+  const { fileURLToPath } = await import('node:url');
+  const repo = fileURLToPath(new URL('../../', import.meta.url));
+  const { shortName } = await import('./coordinates.mjs');
+  for (const name of [dist.ship.cli, ...dist.ship.libraries].map(shortName)) {
+    const text = await packageReadme(dist, { workspaceDir: path.join(repo, 'packages', name), installText: `# @future-agi/omega-${name}\n\nnpm install @future-agi/omega-${name}\n`, publicRegistry: true, fullReadmeUrl: `${dist.links.repository}/blob/main/packages/${name}/README.md` });
+    assert.ok(Buffer.byteLength(text) <= PACKAGE_README_MAX_BYTES, `${name}: ${Buffer.byteLength(text)} bytes`);
+    assert.doesNotMatch(text, /install\.sh|Maintainers:|Change notes/, name);
+    assert.match(text, /^## Documentation$/m, name);
+    assert.equal((text.match(/^\s*(```|~~~)/gm) ?? []).length % 2, 0, `${name}: no code fence is left open`);
+  }
 });
 
 test('preserved Agents README commands and protocol paths are not Python install instructions', () => {

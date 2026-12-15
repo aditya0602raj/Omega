@@ -276,7 +276,10 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     // parser only read lines that BEGAN `omega gaia `; `family-help-lexicon.ts` now drops that
     // label. Copied verbatim from `omega gaia --help`.
     family: "gaia",
-    lines: ["omega gaia run --tasks <tasks.json> [--env <path>] [--model <provider:model>] [--gemini-model <id>] [--max <n>] [--json]"]
+    lines: [
+      "omega gaia run --tasks <tasks.json> [--env <path>] [--model <provider:model>] [--gemini-model <id>] [--max <n>] [--json]",
+      "omega gaia fetch --out <tasks.json> [--env <path>] [--max <n>]"
+    ]
   },
   {
     // `omega account` parses no `--json` anywhere (account-command.ts), so these lines carry the
