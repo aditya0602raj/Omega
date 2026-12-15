@@ -718,8 +718,8 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:642`; named at `packages/cli/src/chat-command.ts:1233` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:32` | `@omega/cli` |
-| `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:315` | `@omega/cli` |
-| `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:315`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |
+| `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:317` | `@omega/cli` |
+| `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:317`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |
 | `OMEGA_WALL_BUDGET_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:86` | `@omega/cli` |
 | `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:10` | `@omega/cli` |
 | `OMEGA_WORKSPACE_ID` | `packages/sandbox-hosted-provider/src/omega.ts:526`; named at `packages/cli/src/sandbox-command.ts:731` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
