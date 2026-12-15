@@ -58,16 +58,28 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved).toHaveLength(0);
   });
 
-  it("api key: storing an anthropic API key replaces an existing anthropic credential cleanly", async () => {
+  it("api key: stores no anthropic key over a stored Claude OAuth token, and says so (the chat cannot ask first)", async () => {
     const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("sk-ant-oat01-HELD", "anthropic-oauth"), source: "login" };
     const store = fakeStore({ anthropic: token });
     expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toEqual({
-      ok: true,
-      vendor: "anthropic"
+      ok: false,
+      vendor: "anthropic",
+      reason: "a Claude subscription token is stored for anthropic",
+      notice:
+        "anthropic API key not stored: Omega's credential store holds a Claude subscription token an earlier version " +
+        "stored, kept in quarantine, and this key would replace it. Run `omega login claude` in a terminal, which asks " +
+        "before it replaces the token, or remove the token with `omega auth logout --claude-token` and add the key again."
     });
-    expect(store.saved).toHaveLength(1);
-    expect(store.saved[0]?.authMode).toBe("apiKey");
-    expect(store.saved[0]?.secret.reveal()).toBe("sk-ant-api03-NEW");
+    expect(store.saved).toHaveLength(0);
+    // Active Claude OAuth with refresh token is also protected from silent TUI overwrite.
+    const activeToken: ConnectCredential = {
+      ...token,
+      refreshToken: new RedactedSecret("sk-ant-ort01-REF", "anthropic-refresh"),
+      meta: { oauthFlow: "anthropic-pkce" }
+    };
+    const activeStore = fakeStore({ anthropic: activeToken });
+    expect((await storeProviderApiKey(activeStore, "anthropic", "sk-ant-api03-NEW")).ok).toBe(false);
+    expect(activeStore.saved).toHaveLength(0);
     // Another vendor's key, and an anthropic key over an anthropic API key, are stored as before.
     expect(await storeProviderApiKey(store, "openai", "sk-openai-NEW")).toEqual({ ok: true, vendor: "openai" });
     const keyed = fakeStore({ anthropic: { ...token, authMode: "apiKey" } });

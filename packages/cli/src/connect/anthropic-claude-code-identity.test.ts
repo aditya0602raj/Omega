@@ -17,12 +17,14 @@ describe("Connect and Claude OAuth tokens", () => {
   beforeEach(async () => {
     home = mkdtempSync(path.join(tmpdir(), "omega-connect-claude-oauth-"));
     store = new OmegaConnectStore({ dir: home });
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("sk-ant-oat01-TESTTOKEN", "anthropic-oauth"),
       refreshToken: new RedactedSecret("sk-ant-ort01-TESTREFRESH", "anthropic-refresh"),
-      source: "login"
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
   });
   afterEach(() => {
@@ -64,7 +66,7 @@ describe("Connect and Claude OAuth tokens", () => {
     expect(seenHeaders?.get("user-agent") ?? "").not.toMatch(/claude-code/i);
   });
 
-  it("a stored OAuth token keeps Tier-1 precedence over ANTHROPIC_API_KEY env fallback", async () => {
+  it("a stored active OAuth token keeps Tier-1 precedence over ANTHROPIC_API_KEY env fallback, while a legacy quarantined token falls back to ANTHROPIC_API_KEY", async () => {
     const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       store,
@@ -74,6 +76,36 @@ describe("Connect and Claude OAuth tokens", () => {
     if (!resolved.ok) return;
     expect(resolved.authMode).toBe("oauth");
     expect(resolved.source).toBe("store");
+
+    // Legacy quarantined token (no meta.oauthFlow, no Anthropic terms) must NEVER activate over ANTHROPIC_API_KEY.
+    const legacyHome = mkdtempSync(path.join(tmpdir(), "omega-connect-claude-legacy-"));
+    try {
+      const legacyStore = new OmegaConnectStore({ dir: legacyHome });
+      await legacyStore.setCredential({
+        vendor: "anthropic",
+        authMode: "oauth",
+        secret: new RedactedSecret("sk-ant-oat01-LEGACY", "anthropic-oauth"),
+        source: "login"
+      });
+      const fallback = await resolveConnectBackend({
+        vendor: "anthropic",
+        store: legacyStore,
+        env: { ANTHROPIC_API_KEY: "sk-ant-api03-ENV" } as NodeJS.ProcessEnv
+      });
+      expect(fallback.ok).toBe(true);
+      if (fallback.ok) {
+        expect(fallback.authMode).toBe("apiKey");
+        expect(fallback.source).toBe("env");
+      }
+      const refused = await resolveConnectBackend({
+        vendor: "anthropic",
+        store: legacyStore,
+        env: {} as NodeJS.ProcessEnv
+      });
+      expect(refused.ok).toBe(false);
+    } finally {
+      rmSync(legacyHome, { recursive: true, force: true });
+    }
   });
 
   it("Connect registers the verified Anthropic OAuth PKCE config without embedding any client secret", () => {

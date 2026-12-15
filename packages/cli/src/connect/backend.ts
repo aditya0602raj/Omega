@@ -27,7 +27,7 @@ import {
 } from "./providers.js";
 import { refreshTokens } from "./oauth-flow.js";
 import {
-  OmegaConnectStore,
+  OmegaConnectStore, isUnusedClaudeToken,
   type ConnectCredential, type ConnectVendor
 } from "./store.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
@@ -823,12 +823,15 @@ export async function resolveConnectBackend(
     store,
     ...(options.env !== undefined ? { env: options.env } : {})
   });
+  const storedQuarantined =
+    stored !== undefined && isUnusedClaudeToken(vendor, stored.authMode, { config, meta: stored.meta });
+  const storedUsable = storedQuarantined ? undefined : stored;
 
   // Codex ChatGPT-account (openai + oauth) rejects the standard `gpt-4o` default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
-  const model = canonicalizeModelAlias(vendor, explicitModel ?? defaultModelForVendor(vendor, stored?.authMode));
+  const model = canonicalizeModelAlias(vendor, explicitModel ?? defaultModelForVendor(vendor, storedUsable?.authMode));
 
   // Connect is the common construction path for bare `--backend`, `/model`, daemon, auth-probe and
   // web-command providers. Stamp the route HERE, once, so none of those callers inherit a transport
@@ -922,8 +925,8 @@ export async function resolveConnectBackend(
     vendor === "openai" &&
     Boolean(env.OPENAI_BASE_URL?.trim()) &&
     Boolean(env[API_KEY_ENV[vendor]]?.trim());
-  if (stored !== undefined && stored.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
-    return credentialResolution(stored, "store");
+  if (storedUsable !== undefined && storedUsable.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
+    return credentialResolution(storedUsable, "store");
   }
 
   // Tier 2: a bare API key in the environment (Mode C, no setup needed).
@@ -955,8 +958,8 @@ export async function resolveConnectBackend(
 
   // Tier 4: a stored API KEY. Below env/key-file on purpose: a dead persisted key must not shadow
   // the working runtime-set sources (the audited defect this order fixes).
-  if (stored !== undefined) {
-    return credentialResolution(stored, "store");
+  if (storedUsable !== undefined) {
+    return credentialResolution(storedUsable, "store");
   }
 
   // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
@@ -1026,6 +1029,10 @@ export async function resolveConnectBackend(
       source: "manual"
     };
     return credentialResolution(credential, "local");
+  }
+
+  if (storedQuarantined) {
+    return { ok: false, reason: UNUSED_CLAUDE_TOKEN_REASON };
   }
 
   return {

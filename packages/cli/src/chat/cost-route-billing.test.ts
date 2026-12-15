@@ -102,12 +102,14 @@ function scripted(hosts: string[], asked: string[] = []): typeof fetch {
 async function subscriptionProvider(vendor: "openai" | "anthropic", model: string, hosts: string[], asked: string[] = []): Promise<ModelProvider> {
   const dir = path.join(DIR, `connect-oauth-${vendor}-${model}`);
   const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
+  await store.acknowledgeTos("2026-12-15T00:00:00.000Z", vendor);
   await store.setCredential({
     vendor,
     authMode: "oauth",
     secret: new RedactedSecret(OAUTH, `${vendor}-oauth`),
     source: "login",
     ...(vendor === "openai" ? { meta: { chatgptAccountId: "acct_fixture" } } : {}),
+    ...(vendor === "anthropic" ? { meta: { oauthFlow: "anthropic-pkce" } } : {}),
   });
   const resolved = await resolveConnectBackend({
     vendor,

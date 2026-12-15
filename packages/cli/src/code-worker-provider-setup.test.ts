@@ -1145,6 +1145,85 @@ describe("code-worker provider setup", () => {
     }
   });
 
+  it("coalesces concurrent Anthropic OAuth 401 refreshes, catches refresh errors cleanly, and omits empty Bearer under --allow-missing-api-key", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-code-worker-anthropic-hardening-"));
+    const store = new OmegaConnectStore({ dir: home, env: {} });
+    try {
+      // 1. Concurrent 401s coalesce into a single refreshTokens POST
+      let refreshCalls = 0;
+      const provider = await codeWorkerProviderFromArgs([
+        "--provider", "anthropic",
+        "--auth-mode", "oauth",
+        "--model", "claude-sonnet-4-6"
+      ], {
+        env: {
+          OMEGA_CODE_WORKER_OAUTH_TOKEN: "stale-tok",
+          OMEGA_CODE_WORKER_OAUTH_REFRESH: "ref-tok"
+        },
+        connectStore: store,
+        fetch: async (url, init) => {
+          if (String(url) === "https://console.anthropic.com/v1/oauth/token") {
+            refreshCalls += 1;
+            await new Promise((r) => setTimeout(r, 25));
+            return Response.json({ access_token: "fresh-tok", refresh_token: "ref-tok-2", expires_in: 3600 });
+          }
+          const auth = new Headers(init?.headers).get("authorization");
+          if (auth === "Bearer stale-tok") {
+            return new Response(JSON.stringify({ error: { message: "expired" } }), { status: 401 });
+          }
+          return anthropicResponse("coalesced ok");
+        }
+      });
+      const [r1, r2] = await Promise.all([
+        provider.generate(modelRequest("one")),
+        provider.generate(modelRequest("two"))
+      ]);
+      expect(r1.content).toBe("coalesced ok");
+      expect(r2.content).toBe("coalesced ok");
+      expect(refreshCalls).toBe(1);
+
+      // 2. Refresh failure inside onUnauthorized is caught (caller sees 401, not unhandled refresh crash)
+      const failingProvider = await codeWorkerProviderFromArgs([
+        "--provider", "anthropic",
+        "--auth-mode", "oauth",
+        "--model", "claude-sonnet-4-6"
+      ], {
+        env: {
+          OMEGA_CODE_WORKER_OAUTH_TOKEN: "stale-tok",
+          OMEGA_CODE_WORKER_OAUTH_REFRESH: "bad-ref"
+        },
+        connectStore: store,
+        fetch: async (url) => {
+          if (String(url) === "https://console.anthropic.com/v1/oauth/token") {
+            return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+          }
+          return new Response(JSON.stringify({ error: { message: "unauthorized" } }), { status: 401 });
+        }
+      });
+      await expect(failingProvider.generate(modelRequest("fail"))).rejects.toThrow(/401|unauthorized/i);
+
+      // 3. --allow-missing-api-key with empty token omits Authorization header instead of sending "Bearer "
+      let seenAuth: string | null = "unset";
+      const missingKeyProvider = await codeWorkerProviderFromArgs([
+        "--provider", "anthropic",
+        "--auth-mode", "oauth",
+        "--model", "claude-sonnet-4-6",
+        "--allow-missing-api-key"
+      ], {
+        env: {},
+        connectStore: store,
+        fetch: async (_url, init) => {
+          seenAuth = new Headers(init?.headers).get("authorization");
+          return anthropicResponse("no-auth-header ok");
+        }
+      });
+      await missingKeyProvider.generate(modelRequest("ping"));
+      expect(seenAuth).toBeNull();
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("sends --anthropic-beta on the Anthropic API-key route", async () => {
     let headers: Headers | undefined;
     const provider = await codeWorkerProviderFromArgs([

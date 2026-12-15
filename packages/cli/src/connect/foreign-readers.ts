@@ -127,10 +127,31 @@ export async function readCodexCredential(options: {
 export async function readOpenCodeCredential(options: {
   readonly home?: string;
   readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
 } = {}): Promise<ForeignCredentialResult> {
-  const home = options.home ?? homedir();
-  const xdgDataHome = options.home === undefined ? process.env.XDG_DATA_HOME?.trim() : undefined;
-  const file = options.authPath ?? path.join(xdgDataHome || path.join(home, ".local", "share"), "opencode", "auth.json");
+  const env = options.env;
+  let file = options.authPath;
+  if (file === undefined) {
+    if (options.home !== undefined) {
+      file = path.join(options.home, ".local", "share", "opencode", "auth.json");
+    } else if (env !== undefined) {
+      const xdgDataHome = env.XDG_DATA_HOME?.trim();
+      const envHome = env.HOME?.trim() || env.USERPROFILE?.trim();
+      if (xdgDataHome) {
+        file = path.join(xdgDataHome, "opencode", "auth.json");
+      } else if (envHome) {
+        file = path.join(envHome, ".local", "share", "opencode", "auth.json");
+      } else {
+        return {
+          ok: false,
+          reason: "No HOME or XDG_DATA_HOME set to locate OpenCode credentials. Run `omega login opencode --oauth` or `omega login opencode --api-key`."
+        };
+      }
+    } else {
+      const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
+      file = path.join(xdgDataHome || path.join(homedir(), ".local", "share"), "opencode", "auth.json");
+    }
+  }
 
   let rawJson: string;
   try {

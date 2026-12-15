@@ -57,6 +57,8 @@ export interface ConnectOAuthProviderConfig {
   readonly headlessMode?: OAuthHeadlessMode;
   /** Preferred flow in interactive desktop sessions ("browser" vs "device-code"). */
   readonly defaultFlow?: "browser" | "device-code";
+  /** False for device-only providers that have no verified browser loopback PKCE endpoint (`--browser` refused). */
+  readonly supportsBrowserPkce?: boolean;
   /** Query parameter name for the redirect URI in `authorizeUrl` (default: `"redirect_uri"`). */
   readonly redirectParamName?: "redirect_uri" | "callback_url";
   /** Wire encoding for POST requests to `tokenUrl` (`"form"` or `"json"`; default: `"form"`). */
@@ -207,6 +209,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     scopes: [],
     headlessMode: "device-code",
     defaultFlow: "device-code",
+    supportsBrowserPkce: false,
     tokenContentType: "json",
     extraHeaders: { "User-Agent": "opencode/cli" },
     resultAuthMode: "oauth",
@@ -251,6 +254,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     scopes: [],
     headlessMode: "device-code",
     defaultFlow: "device-code",
+    supportsBrowserPkce: false,
     tokenContentType: "form",
     resultAuthMode: "oauth",
     planLabel: "Kimi Code (Device OAuth)",

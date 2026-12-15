@@ -3566,7 +3566,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               if (removedAny) {
                 const remaining = await connectStore.load();
-                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode, { config: remaining, meta: remaining.credentials[v]!.meta }));
                 if (fallbackVendor === undefined) {
                   for (const candidate of CONNECT_VENDORS) {
                     if (candidate === vendorKey) continue;

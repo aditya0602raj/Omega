@@ -531,7 +531,7 @@ async function authStatus(
         }
       }
       // A Claude subscription token an earlier version stored is quarantined and skipped by every route.
-      const quarantineNote = isUnusedClaudeToken(vendor, cred.authMode) ? UNUSED_CLAUDE_TOKEN_STATUS : "";
+      const quarantineNote = isUnusedClaudeToken(vendor, cred.authMode, { config, meta: cred.meta }) ? UNUSED_CLAUDE_TOKEN_STATUS : "";
       const hostNote = cred.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
       const flowNote = cred.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
       writeOut(
@@ -570,8 +570,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
   if (stored !== undefined) {
-    if (isUnusedClaudeToken(vendor, stored.authMode)) {
-      // The quarantined Claude subscription token: asked first, exactly as `--claude-token` asks.
+    if (vendor === "anthropic" && stored.authMode === "oauth") {
+      // Removing a stored Claude OAuth / subscription token requires explicit confirmation or --yes.
       return confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
     }
     await store.clearCredential(vendor);
@@ -593,7 +593,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   }
   // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
   const remaining = await store.load();
-  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode, { config: remaining, meta: remaining.credentials[v]!.meta }));
   if (fallbackVendor === undefined) {
     for (const candidate of VENDORS) {
       if (candidate === vendor) continue;
@@ -898,6 +898,13 @@ async function oauthLogin(
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
+  if (options.forceBrowser === true && provider.supportsBrowserPkce === false) {
+    writeErr(
+      io,
+      `Browser PKCE OAuth is not supported for ${vendor}; run \`omega login ${vendor} --oauth\` (device-code flow) instead.\n`
+    );
+    return 2;
+  }
 
   // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
   const prompt = io.prompt ?? readLine;
@@ -974,14 +981,11 @@ async function oauthLogin(
         meta.enterpriseHost = enterprise.host;
       }
     }
+    if (vendor === "anthropic") {
+      meta.oauthFlow = "anthropic-pkce";
+    }
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
-    }
-    if (vendor === "opencode") {
-      const orgId = await fetchOpenCodeOrgId(result.accessToken.reveal(), io.fetch ?? fetch);
-      if (orgId !== undefined) {
-        meta.opencodeOrgId = orgId;
-      }
     }
     const credential: ConnectCredential = {
       vendor,
@@ -992,7 +996,24 @@ async function oauthLogin(
       source: "login",
       ...(Object.keys(meta).length > 0 ? { meta } : {})
     };
+    // Persist the completed login first so a slow/failing optional org lookup never loses the credential.
     await store.setCredential(credential);
+    if (vendor === "opencode") {
+      const orgId = await fetchOpenCodeOrgId(result.accessToken.reveal(), io.fetch ?? fetch);
+      if (orgId !== undefined) {
+        await store.compareAndSetOAuthCredential(
+          "opencode",
+          {
+            accessToken: credential.secret,
+            ...(credential.refreshToken !== undefined ? { refreshToken: credential.refreshToken } : {})
+          },
+          (stored) => ({
+            ...stored,
+            meta: { ...(stored.meta ?? {}), opencodeOrgId: orgId }
+          })
+        );
+      }
+    }
     persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), { onlyIfUnset: true });
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
@@ -1015,7 +1036,7 @@ async function oauthLogin(
 async function reuseForeignCredential(
   io: AuthCommandIo,
   store: OmegaConnectStore,
-  _env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv,
   vendor: ConnectVendor,
   options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
 ): Promise<number> {
@@ -1035,7 +1056,7 @@ async function reuseForeignCredential(
     return 1;
   }
   const result = vendor === "opencode"
-    ? await (io.readOpenCode ?? readOpenCodeCredential)({})
+    ? await (io.readOpenCode ?? readOpenCodeCredential)({ env })
     : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
@@ -1103,7 +1124,8 @@ async function fetchOpenCodeOrgId(accessToken: string, fetchImpl: typeof fetch):
         authorization: `Bearer ${accessToken}`,
         "user-agent": "opencode/cli",
         accept: "application/json"
-      }
+      },
+      signal: AbortSignal.timeout(5_000)
     });
     if (!resp.ok) return undefined;
     const raw = (await resp.json()) as unknown;

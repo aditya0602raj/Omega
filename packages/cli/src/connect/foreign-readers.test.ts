@@ -184,4 +184,22 @@ describe("readOpenCodeCredential (read-only reuse)", () => {
     expect(result.ok).toBe(false);
     expect(result.reason).toContain("no `opencode` entry");
   });
+
+  it("isolates injected env: empty env never reads ambient XDG_DATA_HOME or host HOME, while env.XDG_DATA_HOME/HOME are honored", async () => {
+    const ambientXdg = path.join(dir, "ambient-xdg");
+    const injectedXdg = path.join(dir, "injected-xdg");
+    mkdirSync(path.join(ambientXdg, "opencode"), { recursive: true });
+    mkdirSync(path.join(injectedXdg, "opencode"), { recursive: true });
+    writeFileSync(path.join(ambientXdg, "opencode", "auth.json"), JSON.stringify({ opencode: { type: "api", key: "oc-ambient-leak" } }), "utf8");
+    writeFileSync(path.join(injectedXdg, "opencode", "auth.json"), JSON.stringify({ opencode: { type: "api", key: "oc-injected-ok" } }), "utf8");
+    vi.stubEnv("XDG_DATA_HOME", ambientXdg);
+
+    const isolated = await readOpenCodeCredential({ env: {} as NodeJS.ProcessEnv });
+    expect(isolated.ok).toBe(false);
+    expect(isolated.reason).toContain("No HOME or XDG_DATA_HOME");
+
+    const injected = await readOpenCodeCredential({ env: { XDG_DATA_HOME: injectedXdg } as NodeJS.ProcessEnv });
+    expect(injected.ok).toBe(true);
+    expect(injected.credential?.secret.reveal()).toBe("oc-injected-ok");
+  });
 });

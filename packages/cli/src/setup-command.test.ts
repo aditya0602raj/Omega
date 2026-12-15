@@ -389,7 +389,14 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     home = mkdtempSync(path.join(tmpdir(), "omega-setup-token-"));
     workspace = mkdtempSync(path.join(tmpdir(), "omega-setup-token-ws-"));
     store = new OmegaConnectStore({ dir: home });
-    await store.setCredential({ vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret(TOKEN, "anthropic-oauth"), source: "login" });
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(TOKEN, "anthropic-oauth"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
+    });
   });
   afterEach(() => {
     rmSync(home, { recursive: true, force: true });
@@ -417,8 +424,13 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     expect(r.text).not.toContain(TOKEN);
   });
 
-  it("with --add, storing an anthropic API key replaces the OAuth credential cleanly", async () => {
-    const r = await run(["anthropic", KEY], ["--add"]);
+  it("with --add, storing an anthropic API key asks before replacing the active OAuth credential", async () => {
+    const declined = await run(["anthropic", KEY, "n"], ["--add"]);
+    expect(declined.code).toBe(1);
+    expect(declined.text).toContain("Not stored; the token is kept.");
+    expect((await store.load()).credentials.anthropic?.authMode).toBe("oauth");
+
+    const r = await run(["anthropic", KEY, "y"], ["--add"]);
     expect(r.code).toBe(0);
     expect(r.text).toContain("✓ Stored anthropic API key.");
     expect(r.text).not.toContain(KEY);

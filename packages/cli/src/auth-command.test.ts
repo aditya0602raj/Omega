@@ -50,19 +50,33 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and reports a stored Anthropic OAuth token as active", async () => {
+  it("status redacts every secret, marks legacy Claude tokens quarantined, and reports newly logged-in Claude OAuth as active", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
-      secret: new RedactedSecret("sk-ant-oat01-OAUTHaccess7777", "anthropic-oauth"),
+      secret: new RedactedSecret("sk-ant-oat01-LEGACYaccess7777", "anthropic-oauth"),
       source: "login"
+    });
+    const legacyOut = capture();
+    await authCommand(["status"], { ...io(), stdout: legacyOut.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
+    expect(legacyOut.text()).not.toContain("LEGACYaccess7777");
+    expect(legacyOut.text()).toContain("not used, kept in quarantine");
+
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret("sk-ant-oat01-OAUTHaccess7777", "anthropic-oauth"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
     const out = capture();
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
     expect(out.text()).toMatch(/anthropic: oauth \(login\)/);
+    expect(out.text()).toContain("anthropic-pkce");
     expect(out.text()).not.toMatch(/not used/);
   });
 
@@ -145,7 +159,9 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(tokenUrls).toEqual(["https://console.anthropic.com/v1/oauth/token"]);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.tosAcknowledged).toBe(true);
+    expect(cfg.tosAcknowledgedVendors?.anthropic).toBeTruthy();
     expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
+    expect(cfg.credentials.anthropic?.meta?.oauthFlow).toBe("anthropic-pkce");
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe("sk-ant-oat01-CLAUDEaccess8888");
   });
 

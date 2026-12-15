@@ -11,7 +11,7 @@
  * Logic lives here (deps injected) so it is unit-testable without touching the real Keychain/disk; the live
  * controller wires the real ConnectStore + foreign readers.
  */
-import { isUnusedClaudeToken, type ConnectCredential, type ConnectVendor } from "../connect/store.js";
+import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { API_KEY_VENDORS as CONNECT_API_KEY_VENDORS } from "../connect/vendor-argument.js";
@@ -189,7 +189,7 @@ export async function storeProviderApiKey(
   }
   try {
     const stored = v === "anthropic" ? await deps.storedCredential("anthropic") : undefined;
-    if (stored !== undefined && isUnusedClaudeToken("anthropic", stored.authMode)) {
+    if (stored !== undefined && stored.authMode === "oauth") {
       return { ok: false, vendor: v, reason: "a Claude subscription token is stored for anthropic", notice: UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED };
     }
     await deps.setCredential({

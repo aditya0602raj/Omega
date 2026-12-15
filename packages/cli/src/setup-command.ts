@@ -102,7 +102,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
 
   // 1. Already configured?
   const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
-  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode)) {
+  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode, { config, meta: config.credentials.anthropic?.meta })) {
     writeOut(io, `Not used: ${UNUSED_CLAUDE_TOKEN_REASON}\n\n`);
   }
   if (json) {
@@ -403,8 +403,8 @@ async function detectReadySetupBackends(
       : new OmegaProviderStore({ env });
   for (const vendor of VENDORS) {
     const stored = config.credentials[vendor];
-    // A Claude subscription token an earlier version stored is never sent, so it is not ready.
-    const cred = isUnusedClaudeToken(vendor, stored?.authMode) ? undefined : stored;
+    // A legacy quarantined Claude subscription token is never sent, so it is not ready.
+    const cred = isUnusedClaudeToken(vendor, stored?.authMode, { config, meta: stored?.meta }) ? undefined : stored;
     if (cred !== undefined) {
       ready.push({
         backend: vendor,
@@ -956,7 +956,7 @@ async function storedCredentialBackendsForSetup(io: AuthCommandIo, env: NodeJS.P
     const store = io.store ?? new OmegaConnectStore({ env });
     const config = await store.load();
     return Object.entries(config.credentials)
-      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))
+      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta }))
       .map(([vendor]) => vendor);
   } catch {
     return [];

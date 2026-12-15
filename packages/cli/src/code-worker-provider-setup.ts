@@ -179,40 +179,61 @@ export async function codeWorkerProviderFromArgs(
       const oauthProvider = resolveOAuthProviderConfig("anthropic", { env });
       const oauthFetch = io.fetch ?? fetch;
       const connectStore = io.connectStore ?? new OmegaConnectStore({ env });
+      let refreshInFlight: Promise<void> | undefined;
       const onUnauthorized =
         currentRefresh !== undefined && oauthProvider !== undefined
           ? async (): Promise<void> => {
-              const usedAccess = currentToken;
-              const usedRefresh = currentRefresh;
-              if (usedRefresh === undefined) return;
-              const rotated = await refreshTokens({
-                provider: oauthProvider,
-                refreshToken: usedRefresh,
-                fetch: oauthFetch,
-                now: () => Date.now()
-              });
-              const nextAccess = rotated.accessToken.reveal().trim();
-              if (nextAccess.length === 0) return;
-              currentToken = nextAccess;
-              const nextRefresh = rotated.refreshToken?.reveal().trim();
-              if (nextRefresh !== undefined && nextRefresh.length > 0) {
-                currentRefresh = nextRefresh;
+              const failedToken = currentToken;
+              if (refreshInFlight !== undefined) {
+                await refreshInFlight;
+                return;
               }
+              if (currentToken !== failedToken) return;
+              const run = (async (): Promise<void> => {
+                const usedAccess = currentToken;
+                const usedRefresh = currentRefresh;
+                if (usedRefresh === undefined) return;
+                let rotated: OAuthTokenResult;
+                try {
+                  rotated = await refreshTokens({
+                    provider: oauthProvider,
+                    refreshToken: usedRefresh,
+                    fetch: oauthFetch,
+                    now: () => Date.now()
+                  });
+                } catch {
+                  // Do not crash unhandled out of onUnauthorized; caller surfaces the original 401.
+                  return;
+                }
+                const nextAccess = rotated.accessToken.reveal().trim();
+                if (nextAccess.length === 0) return;
+                currentToken = nextAccess;
+                const nextRefresh = rotated.refreshToken?.reveal().trim();
+                if (nextRefresh !== undefined && nextRefresh.length > 0) {
+                  currentRefresh = nextRefresh;
+                }
+                try {
+                  await connectStore.compareAndSetOAuthCredential("anthropic", {
+                    accessToken: new RedactedSecret(usedAccess, "anthropic-oauth"),
+                    refreshToken: new RedactedSecret(usedRefresh, "anthropic-refresh")
+                  }, (stored) => ({
+                    vendor: "anthropic",
+                    authMode: "oauth",
+                    secret: rotated.accessToken,
+                    refreshToken: rotated.refreshToken ?? new RedactedSecret(usedRefresh, "anthropic-refresh"),
+                    ...(rotated.expiresAt !== undefined ? { expiresAt: rotated.expiresAt } : {}),
+                    ...(stored.source !== undefined ? { source: stored.source } : {}),
+                    ...(stored.meta !== undefined ? { meta: stored.meta } : {})
+                  }));
+                } catch {
+                  // Keep rotated in-memory token usable even when the store is absent.
+                }
+              })();
+              refreshInFlight = run;
               try {
-                await connectStore.compareAndSetOAuthCredential("anthropic", {
-                  accessToken: new RedactedSecret(usedAccess, "anthropic-oauth"),
-                  refreshToken: new RedactedSecret(usedRefresh, "anthropic-refresh")
-                }, (stored) => ({
-                  vendor: "anthropic",
-                  authMode: "oauth",
-                  secret: rotated.accessToken,
-                  refreshToken: rotated.refreshToken ?? new RedactedSecret(usedRefresh, "anthropic-refresh"),
-                  ...(rotated.expiresAt !== undefined ? { expiresAt: rotated.expiresAt } : {}),
-                  ...(stored.source !== undefined ? { source: stored.source } : {}),
-                  ...(stored.meta !== undefined ? { meta: stored.meta } : {})
-                }));
-              } catch {
-                // Keep rotated in-memory token usable even when the store is absent.
+                await run;
+              } finally {
+                if (refreshInFlight === run) refreshInFlight = undefined;
               }
             }
           : undefined;

@@ -546,18 +546,36 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 }
 
 /**
- * Legacy quarantine helper retained for API stability. Anthropic OAuth (`anthropic` with
- * `authMode: "oauth"`) is now supported via `CONNECT_OAUTH_PROVIDERS.anthropic`, so stored
- * Anthropic OAuth tokens are active and never quarantined.
+ * True for a legacy quarantined Claude subscription token an earlier Omega version stored
+ * (`anthropic` with `authMode: "oauth"` that lacks `meta.oauthFlow` or Anthropic per-vendor
+ * terms acknowledgment). Legacy tokens stay quarantined so upgrading never silently activates
+ * an unacknowledged token over `ANTHROPIC_API_KEY`.
+ *
+ * Newly logged-in Claude OAuth credentials (`omega login claude --oauth`) carry
+ * `meta.oauthFlow` (e.g. `"anthropic-pkce"`) and record `tosAcknowledgedVendors.anthropic`,
+ * so this returns `false` and treats them as active.
  */
-export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
+export function isUnusedClaudeToken(
+  vendor: string,
+  authMode: unknown,
+  context?: {
+    readonly config?: Pick<ConnectConfig, "tosAcknowledged" | "tosAcknowledgedVendors"> | undefined;
+    readonly meta?: Readonly<Record<string, string>> | undefined;
+  }
+): boolean {
+  if (vendor !== "anthropic" || authMode !== "oauth") return false;
+  const hasFlowMarker = typeof context?.meta?.oauthFlow === "string" && context.meta.oauthFlow.trim().length > 0;
+  if (!hasFlowMarker) return true;
+  if (context?.config !== undefined) {
+    return !isTosAcknowledgedForVendor(context.config as ConnectConfig, "anthropic");
+  }
   return false;
 }
 
 /** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */
 export function hasUsableStoredCredential(config: ConnectConfig): boolean {
   return Object.entries(config.credentials).some(
-    ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode)
+    ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta })
   );
 }
 

@@ -2082,15 +2082,42 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // gpt-4o — unchanged for api-key
   });
 
-  it("a stored anthropic OAuth token resolves, sends Bearer + oauth-2025-04-20, and refreshes via console.anthropic.com", async () => {
+  it("a stored active anthropic OAuth token resolves, sends Bearer + oauth-2025-04-20, and refreshes via console.anthropic.com; a legacy quarantined token stays skipped", async () => {
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    // Legacy quarantined token (no meta.oauthFlow, no Anthropic terms) must NOT activate and falls back to ANTHROPIC_API_KEY
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret("legacy-quarantined-access", "anthropic-oauth"),
+      source: "login"
+    });
+    const legacyFallback = await resolveConnectBackend({
+      vendor: "anthropic",
+      store,
+      env: { ANTHROPIC_API_KEY: "sk-ant-api03-FALLBACK" } as NodeJS.ProcessEnv
+    });
+    expect(legacyFallback.ok).toBe(true);
+    if (legacyFallback.ok) {
+      expect(legacyFallback.authMode).toBe("apiKey");
+      expect(legacyFallback.source).toBe("env");
+    }
+    const legacyOnly = await resolveConnectBackend({
+      vendor: "anthropic",
+      store,
+      env: {} as NodeJS.ProcessEnv
+    });
+    expect(legacyOnly.ok).toBe(false);
+
+    // Newly logged-in Claude OAuth token (meta.oauthFlow + Anthropic terms) activates at Tier 1
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("stale-access", "anthropic-oauth"),
       refreshToken: new RedactedSecret("rotating-refresh", "anthropic-refresh"),
       expiresAt: Date.now() - 10_000,
-      source: "login"
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
     const urls: string[] = [];
     let messagesHeaders: Headers | undefined;

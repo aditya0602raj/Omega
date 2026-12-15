@@ -106,7 +106,10 @@ export async function resolveModelSelection(
   // F-L04-03: OAuth material on an Anthropic account came from a Claude subscription login (no other path
   // stores one), and Omega never sends it. Only an explicit `selection.accountId` reaches here with one
   // (default resolution filters on the endpoint's api-key-only `authMethods`); it is refused before any request.
-  if (isUnusedClaudeToken(route.provider.id, binding.material.kind)) {
+  if (
+    binding.account?.provenance === "connect-v1" &&
+    isUnusedClaudeToken(route.provider.id, binding.material.kind, { meta: binding.account?.meta })
+  ) {
     return { ok: false, code: "no_credential", message: unusedClaudeAccountMessage(binding.account?.id) };
   }
 

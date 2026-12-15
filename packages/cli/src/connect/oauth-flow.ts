@@ -107,6 +107,9 @@ export function resolveOAuthFlowVariant(
 ): OAuthFlowVariant {
   const headlessMode: OAuthHeadlessMode =
     provider.headlessMode ?? (provider.deviceAuthorizationUrl !== undefined ? "device-code" : "code-paste");
+  if (provider.supportsBrowserPkce === false) {
+    return headlessMode;
+  }
   if (options.forceDevice) {
     return headlessMode;
   }

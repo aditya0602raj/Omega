@@ -918,6 +918,52 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(saved?.authMode).toBe("oauth");
     expect(saved?.meta?.opencodeOrgId).toBe("org_opencode_99");
 
+    // Persist-first safety: if /console/api/orgs fails, the completed OpenCode login is still persisted!
+    const orgFailStore = new OmegaConnectStore({ dir: mkdtempSync(path.join(tmpdir(), "omega-opencode-orgfail-")) });
+    try {
+      const orgFailCode = await loginCommand(["opencode", "--accept-subscription-terms"], {
+        stdout: sink().stream,
+        stderr: sink().stream,
+        env: {} as NodeJS.ProcessEnv,
+        store: orgFailStore,
+        isTty: false,
+        pollIntervalMs: 5,
+        sleep: async () => undefined,
+        fetch: (async (url: string | URL) => {
+          const target = String(url);
+          if (target === "https://opencode.ai/console/auth/device/code") {
+            return Response.json({ device_code: "oc_dev_2", user_code: "CODE-5555", verification_uri: "/console/device", expires_in: 600, interval: 1 });
+          }
+          if (target === "https://opencode.ai/console/auth/device/token") {
+            return Response.json({ access_token: "oc-kept-even-if-orgs-fails", refresh_token: "oc-kept-ref", expires_in: 3600 });
+          }
+          throw new Error("orgs endpoint timed out");
+        }) as unknown as typeof fetch
+      });
+      expect(orgFailCode).toBe(0);
+      expect((await orgFailStore.load()).credentials.opencode?.secret.reveal()).toBe("oc-kept-even-if-orgs-fails");
+    } finally {
+      rmSync(orgFailStore.dir, { recursive: true, force: true });
+    }
+
+    // Device-only vendors (`opencode`, `moonshot`) refuse `--browser` with exit 2 and open no browser
+    for (const deviceOnly of ["opencode", "moonshot"] as const) {
+      const errBuf = sink();
+      let openedBrowser = false;
+      const browserCode = await loginCommand([deviceOnly, "--oauth", "--browser", "--accept-subscription-terms"], {
+        stdout: sink().stream,
+        stderr: errBuf.stream,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: true,
+        openBrowser: () => { openedBrowser = true; }
+      });
+      expect(browserCode).toBe(2);
+      expect(openedBrowser).toBe(false);
+      expect(errBuf.text()).toContain("Browser PKCE OAuth is not supported");
+      expect(errBuf.text()).toContain("device-code");
+    }
+
     let seenUrl = "";
     let seenHeaders: Headers | undefined;
     const resolved = await resolveConnectBackend({

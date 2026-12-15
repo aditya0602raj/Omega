@@ -620,7 +620,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       if (globalCredentialStored) {
         const firstVendor = CONNECT_VENDORS.find((v) => {
           const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
+          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode, { config: connectConfig, meta: cred.meta });
         });
         if (firstVendor !== undefined) {
           storedDefaultVendor = firstVendor;
