@@ -479,7 +479,7 @@ For flows from the command line, `omega workflow run` runs a workflow file and `
 >
 > - **Checkout-based examples.**
 >
->   Omega's packages are version `1.0.0` ([Installation](../installation.md)); the examples on this page use a source checkout.
+>   Omega's packages are version `1.3.0` ([Installation](../installation.md)); the examples on this page use a source checkout.
 >
 >   Build Omega from source and import its packages from the checkout ([Installation](../installation.md)).
 >

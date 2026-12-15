@@ -73,14 +73,14 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.3.0   # ghcr.io/future-agi/omega-*
 
 # Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
 # Don't have Node 22.18+? Use Homebrew above (bundles Node 22) or install Node 22 first: nvm install 22  (https://nodejs.org)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
-> **Live GA `v1.0.1` channels:** All 25 `@future-agi/omega*` npm packages (`@future-agi/omega` CLI + 24 libraries), `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, and `ghcr.io/future-agi/omega-*` container images are published publicly from [`https://github.com/future-agi/omega`](https://github.com/future-agi/omega). To build from source and link `omega` onto `PATH` (`~/.local/bin/omega`) before running `omega setup`, use `./install.sh` in [Option C](#option-c-build-from-source-cli-and-python-sdk).
+> **Live GA `v1.3.0` channels:** All 25 `@future-agi/omega*` npm packages (`@future-agi/omega` CLI + 24 libraries), `omega-client` on PyPI, and `ghcr.io/future-agi/omega-*` container images are published publicly from [`https://github.com/future-agi/omega`](https://github.com/future-agi/omega); the `future-agi/tap/omega` Homebrew formula still installs `1.0.1`. To build from source and link `omega` onto `PATH` (`~/.local/bin/omega`) before running `omega setup`, use `./install.sh` in [Option C](#option-c-build-from-source-cli-and-python-sdk).
 
 Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vertex AI / Ollama) and start chatting (`33.2 ms` cold start on the fast-path commands such as `--version` and `--help`, `34.9 ms` TUI first-frame dispatch; a full interactive TUI boot takes about `1.5 s`):
 
@@ -112,13 +112,13 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt GA `v1.0.1` images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt GA `v1.3.0` images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
-docker compose up -d --wait                            # pulls prebuilt GA v1.0.1 images (:4100 & Studio :4110)
+docker compose up -d --wait                            # pulls prebuilt GA v1.3.0 images (:4100 & Studio :4110)
 docker compose exec omega-studio cat /data/serve-token # Studio bearer token for :4110 (created on startup)
 docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```

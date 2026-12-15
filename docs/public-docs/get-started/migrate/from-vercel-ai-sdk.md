@@ -1079,7 +1079,7 @@ A tool choice is `auto`, `none` or `required` (`packages/core/src/types.ts:360-3
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version `0.1.0`: [Installation](../installation.md).
+>   Omega's packages are version `1.3.0`: [Installation](../installation.md).
 >
 > - UI hooks, the UI message stream and generative UI: Omega has no UI library.
 >

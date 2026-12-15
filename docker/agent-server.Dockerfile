@@ -44,7 +44,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
-ARG OMEGA_VERSION=1.0.1
+ARG OMEGA_VERSION=1.3.0
 LABEL org.opencontainers.image.title="omega-server" \
       org.opencontainers.image.description="Omega agent server (omega serve): the Studio HTTP API, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

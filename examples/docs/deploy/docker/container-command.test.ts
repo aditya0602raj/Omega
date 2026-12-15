@@ -117,7 +117,7 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
     "OMEGA_API_KEY=",
     "OMEGA_PORT=4100",
     "OMEGA_STUDIO_PORT=4110",
-    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1"
+    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.3.0"
   ]);
 });
 

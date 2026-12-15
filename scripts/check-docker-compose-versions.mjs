@@ -32,7 +32,8 @@ const RELEASE_DOCKERFILES = [
   "Dockerfile",
   "docker/agent-server.Dockerfile",
   "docker/studio.Dockerfile",
-  "docker/computer-use/Dockerfile"
+  "docker/computer-use/Dockerfile",
+  "docker/sandbox.Dockerfile"
 ];
 
 function parseComposeServices(composeText) {
