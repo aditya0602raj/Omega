@@ -86,7 +86,7 @@ import {
   type OmegaTuiSelfAwarenessInput,
   type OmegaTuiSelfAwarenessMcpServer,
 } from "../tui-self-awareness.js";
-import { TUI_NATIVE_COMMANDS } from "./slash.js";
+import { TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./slash.js";
 import { chatApprovalPosture, chatReducedTrustNotice, makeChatApproveTool, looksUnclassifiedDestructive, looksOpaqueOrEgressCapable, quickShellEscalation, withOrchestrationScriptGateRecording } from "../approval-gate.js";
 import { taskTreeOrchestrationRequested } from "../approval-orchestration.js";
 import { enforceDeclinedWrites, liftDeclinedWritesForNewUserTurn } from "../declined-write-gate.js";
@@ -7342,6 +7342,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // OMEGA-QA-042 — readline is not in play, but Ink's raw-mode reader is: name the layer
           // so /terminal-setup reports the capability this session actually has.
           usingReadline: false, inputLayer: "ink" as const, rich: true, activityIndicatorEnabled: false,
+          // OME-2202 — `/help all` and `/help <name>` list this view's own commands, in this view's words.
+          surfaceCommands: tuiNativeHelpCommands(),
           workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
           ...(userId !== undefined ? { userId } : {}),
           config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider, chatVendor: rt.chatVendor, app: omega.app, tools,

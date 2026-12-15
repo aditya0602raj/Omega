@@ -4891,6 +4891,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}
           columns={cols}
+          keymap={resolvedKeymap}
           onClose={() => setQuickHelpOpen(false)}
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}

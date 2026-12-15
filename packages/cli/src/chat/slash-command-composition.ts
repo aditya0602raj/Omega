@@ -47,6 +47,7 @@ import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
+import type { ChatSurfaceCommand } from "./command-palette.js";
 import { createWorkflowRouteSlashCommand } from "./workflow-route-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -189,6 +190,11 @@ export interface ChatSlashCompositionInput {
   readonly usingReadline: boolean;
   /** Which layer reads keystrokes; the Ink TUI passes "ink" (OMEGA-QA-042). */
   readonly inputLayer?: ChatTerminalInputLayer;
+  /**
+   * The commands the calling surface runs itself (the full-screen TUI passes its own commands), so
+   * `/help all` lists them and `/help <name>` describes them in that surface's words (OME-2202).
+   */
+  readonly surfaceCommands?: readonly ChatSurfaceCommand[];
   readonly rich: boolean;
   readonly activityIndicatorEnabled?: boolean;
   readonly workspaceRoot: string;
@@ -1258,7 +1264,8 @@ export function createChatSlashComposition(
     help: {
       io: io,
       json: input.json,
-      getLastWorkflowReceipt: input.getLastWorkflowReceipt
+      getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+      ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
     scheduleWorkspaceRoot: input.workspaceRoot,
     projectInstructions: {
