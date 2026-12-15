@@ -190,7 +190,16 @@ export async function storeProviderApiKey(
   try {
     const stored = v === "anthropic" ? await deps.storedCredential("anthropic") : undefined;
     if (stored !== undefined && stored.authMode === "oauth") {
-      return { ok: false, vendor: v, reason: "a Claude subscription token is stored for anthropic", notice: UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED };
+      const isActiveOAuth = stored.meta?.oauthFlow === "anthropic-pkce";
+      return {
+        ok: false,
+        vendor: v,
+        reason: isActiveOAuth ? "an active Claude OAuth token is stored for anthropic" : "a Claude subscription token is stored for anthropic",
+        notice: isActiveOAuth
+          ? "anthropic API key not stored: Omega's credential store holds an active Claude OAuth token, and this key would replace it. " +
+            "Run `omega login claude` in a terminal, which asks before it replaces the token, or run `omega auth logout --anthropic` and add the key again."
+          : UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED
+      };
     }
     await deps.setCredential({
       vendor: v as ConnectVendor,

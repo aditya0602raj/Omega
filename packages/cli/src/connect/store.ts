@@ -564,7 +564,7 @@ export function isUnusedClaudeToken(
   }
 ): boolean {
   if (vendor !== "anthropic" || authMode !== "oauth") return false;
-  const hasFlowMarker = typeof context?.meta?.oauthFlow === "string" && context.meta.oauthFlow.trim().length > 0;
+  const hasFlowMarker = context?.meta?.oauthFlow === "anthropic-pkce";
   if (!hasFlowMarker) return true;
   if (context?.config !== undefined) {
     return !isTosAcknowledgedForVendor(context.config as ConnectConfig, "anthropic");

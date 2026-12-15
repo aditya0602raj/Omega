@@ -105,6 +105,7 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("OpenRouter");
     expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
     expect(frame).toContain("available for anthropic:");
+    await new Promise((r) => setTimeout(r, 25));
     stdin.write("3");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-github-copilot"));
   });

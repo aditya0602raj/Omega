@@ -175,6 +175,7 @@ export async function codeWorkerProviderFromArgs(
         throw new Error("Anthropic OAuth mode requires OMEGA_CODE_WORKER_OAUTH_TOKEN.");
       }
       let currentToken = initialToken?.trim() ?? "";
+      let lastIssuedToken = currentToken;
       let currentRefresh = (env.OMEGA_CODE_WORKER_OAUTH_REFRESH ?? env.OMEGA_TB_OAUTH_REFRESH)?.trim() || undefined;
       const oauthProvider = resolveOAuthProviderConfig("anthropic", { env });
       const oauthFetch = io.fetch ?? fetch;
@@ -183,12 +184,11 @@ export async function codeWorkerProviderFromArgs(
       const onUnauthorized =
         currentRefresh !== undefined && oauthProvider !== undefined
           ? async (): Promise<void> => {
-              const failedToken = currentToken;
               if (refreshInFlight !== undefined) {
                 await refreshInFlight;
                 return;
               }
-              if (currentToken !== failedToken) return;
+              if (lastIssuedToken !== currentToken) return;
               const run = (async (): Promise<void> => {
                 const usedAccess = currentToken;
                 const usedRefresh = currentRefresh;
@@ -242,7 +242,10 @@ export async function codeWorkerProviderFromArgs(
         model: anthropicModel,
         authMode: "oauth",
         betas: [ANTHROPIC_OAUTH_BETA],
-        token: () => currentToken,
+        token: () => {
+          lastIssuedToken = currentToken;
+          return currentToken;
+        },
         ...(onUnauthorized !== undefined ? { onUnauthorized } : {}),
         ...(maxOutputTokens !== undefined ? { maxTokens: maxOutputTokens } : {}),
         ...(anthropicThinkingEffort ? { thinkingEffort: anthropicThinkingEffort } : {}),

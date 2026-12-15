@@ -71,14 +71,17 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
         "before it replaces the token, or remove the token with `omega auth logout --claude-token` and add the key again."
     });
     expect(store.saved).toHaveLength(0);
-    // Active Claude OAuth with refresh token is also protected from silent TUI overwrite.
+    // Active Claude OAuth with refresh token is also protected from silent TUI overwrite with an active-token notice.
     const activeToken: ConnectCredential = {
       ...token,
       refreshToken: new RedactedSecret("sk-ant-ort01-REF", "anthropic-refresh"),
       meta: { oauthFlow: "anthropic-pkce" }
     };
     const activeStore = fakeStore({ anthropic: activeToken });
-    expect((await storeProviderApiKey(activeStore, "anthropic", "sk-ant-api03-NEW")).ok).toBe(false);
+    const activeResult = await storeProviderApiKey(activeStore, "anthropic", "sk-ant-api03-NEW");
+    expect(activeResult.ok).toBe(false);
+    expect(activeResult.notice).toContain("active Claude OAuth token");
+    expect(activeResult.notice).not.toContain("kept in quarantine");
     expect(activeStore.saved).toHaveLength(0);
     // Another vendor's key, and an anthropic key over an anthropic API key, are stored as before.
     expect(await storeProviderApiKey(store, "openai", "sk-openai-NEW")).toEqual({ ok: true, vendor: "openai" });

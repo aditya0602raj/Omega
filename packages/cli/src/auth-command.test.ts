@@ -163,6 +163,19 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
     expect(cfg.credentials.anthropic?.meta?.oauthFlow).toBe("anthropic-pkce");
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe("sk-ant-oat01-CLAUDEaccess8888");
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+
+    // Non-TTY logout without --yes refuses and preserves the active Claude OAuth credential and config.json default.
+    const refusedErr = capture();
+    expect(await authCommand(["logout", "--anthropic"], { ...io(), stdout: capture().stdout, stderr: refusedErr.stdout, isTty: false })).toBe(1);
+    expect(refusedErr.text()).toContain("needs confirmation");
+    expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic?.authMode).toBe("oauth");
+
+    // Logout with --yes removes the active Claude OAuth credential AND repairs config.json default backend!
+    const logoutOut = capture();
+    expect(await authCommand(["logout", "--anthropic", "--yes"], { ...io(), stdout: logoutOut.stdout, isTty: false })).toBe(0);
+    expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic).toBeUndefined();
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBeUndefined();
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {

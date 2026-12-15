@@ -570,9 +570,32 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
   if (stored !== undefined) {
-    if (vendor === "anthropic" && stored.authMode === "oauth") {
-      // Removing a stored Claude OAuth / subscription token requires explicit confirmation or --yes.
+    if (isUnusedClaudeToken(vendor, stored.authMode, { config: loaded, meta: stored.meta })) {
+      // Legacy quarantined Claude subscription token: remove only that entry after confirmation or --yes.
       return confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
+    }
+    if (vendor === "anthropic" && stored.authMode === "oauth") {
+      // Active Claude OAuth credential: confirm before deleting, then run full logout cleanup
+      // (including providerStore, keyring, and config.json default backend repair).
+      if (!rest.includes("--yes")) {
+        const ctx = claudeTokenContext(io);
+        if (ctx.prompt === undefined) {
+          writeErr(
+            io,
+            `Removing the Claude OAuth token stored for anthropic in ${store.file} needs confirmation: run ` +
+              "`omega auth logout --anthropic` in a terminal and type y, or add --yes. Nothing removed.\n"
+          );
+          return 1;
+        }
+        const answer = await ctx.prompt(
+          `Remove the Claude OAuth token stored for anthropic in ${store.file} (${stored.secret.preview()})? ` +
+            "Type y to remove it: "
+        );
+        if (answer.trim().toLowerCase() !== "y") {
+          writeOut(io, "Not removed.\n");
+          return 1;
+        }
+      }
     }
     await store.clearCredential(vendor);
     removedFromConnect = true;
@@ -933,6 +956,9 @@ async function oauthLogin(
   try {
     let result;
     if (flowVariant === "device-code") {
+      if (io.prompt === undefined || io.prompt === readLine) {
+        closeInteractivePrompt();
+      }
       result = await runDeviceCodeLogin({
         provider,
         log: (line) => writeOut(io, line),
@@ -959,6 +985,9 @@ async function oauthLogin(
         ...(io.now !== undefined ? { now: io.now } : {})
       });
     } else {
+      if (io.prompt === undefined || io.prompt === readLine) {
+        closeInteractivePrompt();
+      }
       const openBrowser = io.openBrowser ?? defaultOpenBrowser;
       result = await runOAuthLogin({
         provider,

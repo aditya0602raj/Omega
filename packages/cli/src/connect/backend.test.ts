@@ -2151,7 +2151,9 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(urls).toEqual(["https://console.anthropic.com/v1/oauth/token", "https://api.anthropic.com/v1/messages"]);
     expect(messagesHeaders?.get("authorization")).toBe("Bearer fresh-anthropic-access");
     expect(messagesHeaders?.get("anthropic-beta")).toContain("oauth-2025-04-20");
-    expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe("fresh-anthropic-access");
+    const reloaded = (await store.load()).credentials.anthropic;
+    expect(reloaded?.secret.reveal()).toBe("fresh-anthropic-access");
+    expect(reloaded?.meta?.oauthFlow).toBe("anthropic-pkce");
   });
 
   it("an OpenAI API key still uses the standard /responses endpoint (not the ChatGPT backend)", async () => {
