@@ -1,5 +1,5 @@
 # FAISS
-<!-- page: type=integration status=ready evidence=daemon vendor=faiss package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=faiss package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in a JSON file with `FaissMemoryStore`, and search its vectors with a FAISS index: the file holds the records and their exact vectors, and FAISS is the index over them. It runs embedded, with no server, through the `faiss-napi` package, which you install yourself.
 

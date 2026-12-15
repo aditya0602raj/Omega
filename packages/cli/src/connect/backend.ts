@@ -1523,7 +1523,7 @@ function buildProvider(
       ...chatCompletionsTransportFlags(routeCapabilities),
       ...vendorToolChoiceNoneOptions(vendor),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-      fetch: oauthFetch
+      fetch: vendor === "github-copilot" ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: options.env ?? process.env }) : oauthFetch
     }));
   }
   return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
@@ -1543,3 +1543,5 @@ export { DEFAULT_MODELS, API_KEY_ENV };
 import { regExpTest } from "../own-fields.js";
 // The stream first-byte pause for the pre-header retry wait in fetchWithRefresh.
 import { pauseModelStreamFirstByte } from "@omega/core";
+// The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.
+import { createCopilotOAuthFetch } from "./copilot-token-exchange.js";

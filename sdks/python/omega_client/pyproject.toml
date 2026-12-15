@@ -34,5 +34,9 @@ Homepage = "https://docs.futureagi.com/docs/omega/"
 Repository = "https://github.com/future-agi/omega"
 Documentation = "https://docs.futureagi.com/docs/omega/"
 
+[tool.setuptools]
+# Ship the Apache-2.0 text in the wheel and sdist (`*.dist-info/LICENSE`); the release job fails without it.
+license-files = ["LICENSE"]
+
 [tool.setuptools.package-data]
 omega_client = ["py.typed", "_connector_catalog_data.json.gz"]

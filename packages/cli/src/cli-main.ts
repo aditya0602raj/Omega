@@ -2,6 +2,7 @@ let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand 
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
+import { cliVersion } from "./cli-version.js";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -202,7 +203,9 @@ import {
 } from "./delegated-work-artifact-store.js";
 import { evalRegistryFromPath, recordEvalRunFromArgs, recordedEvalRunLines, withEvalRegistry, type RecordedEvalRun } from "./eval-registry-store.js";
 import {
+  collectDueWaitingRunExpiries,
   durableRunStoreFromPath,
+  workflowApprovalRecordsForRun,
   workflowRunStoreFromPath,
   withDurableRunStore,
   withWorkflowRunStore
@@ -362,6 +365,7 @@ import {
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
 import {
+  createProviderFromModel,
   EchoModelProvider,
   DurableRunController,
   DurableRunWorker,
@@ -490,8 +494,6 @@ import {
   workflowApprovalRequest,
   workflowRunApprovalRequests,
   workflowRunCheckpoint,
-  workflowRunExpiresAt,
-  workflowRunsPastExpiry,
   expireDueWorkflowRuns,
   continueWorkflowRunRecord,
   summarizeWorkflowRunLineage,
@@ -777,7 +779,7 @@ interface RemoteWorkerResult {
 }
 
 function localServerCommandUnavailable(command: string): void {
-  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.\n`);
+  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`);
   process.exitCode = 1;
 }
 
@@ -876,7 +878,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  // Profiles owns help for the entire family, including nested connection operations.
+  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
     return;
@@ -1535,7 +1537,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   // provider via the SAME path `omega chat` uses (connect creds / custom providers.json). Without
   // `--backend`, the echo provider is the default (deterministic spec smoke) — unchanged behavior.
   const providers = new ProviderRegistry().register(new EchoModelProvider());
-  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(agent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
+  const promotedAgent = promoteRegisteredRecommendedCapabilities(agent, capabilities.tools, capabilities.skills);
+  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
   if (args.includes("--backend")) {
     const { resolveBackendProvider } = await import("./backend-provider.js");
     const resolved = await resolveBackendProvider(args, process.env);
@@ -1550,6 +1553,9 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     const provider = resolved.provider;
     providers.register(provider);
     runAgent = { ...runAgent, model: provider.id };
+  } else if (runAgent.model.includes(":") && !providers.has(runAgent.model)) {
+    const inferred = tryCreateProviderFromSpecModel(runAgent.model, process.env);
+    if (inferred !== undefined) providers.register(inferred);
   }
   // A promoted route policy (`omega model route-policy promote`) applies to the run: the default store
   // when it exists, or --model-route-policy-store; --no-route-policy skips it. See run-route-policy.ts.
@@ -1711,7 +1717,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         enabled: true,
         task: input,
         agentId: ranAgent.id,
-        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events),
+        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events, answer),
         summary: answer,
         traceEvents: trace.events,
         toolResults: output.toolResults
@@ -1753,6 +1759,78 @@ async function runSpec(rawArgs: string[]): Promise<void> {
  * The CLI-worded refusal of a spec whose model no registered provider serves (a `vendor:model` spec without `--backend`),
  * or undefined when a provider serves it. The same condition otherwise surfaces as the SDK's "Agent contract blocked".
  */
+function promoteRegisteredRecommendedCapabilities(
+  agent: AgentSpec,
+  tools: { get(name: string): unknown } | undefined,
+  skills: { get(name: string): unknown } | undefined
+): AgentSpec {
+  const briefMeta = agent.metadata?.omegaBuilderBrief as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const kitMeta = agent.metadata?.omegaPersonalKit as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const candidateTools = [...(briefMeta?.recommendedTools ?? []), ...(kitMeta?.recommendedTools ?? [])];
+  const candidateSkills = [...(briefMeta?.recommendedSkills ?? []), ...(kitMeta?.recommendedSkills ?? [])];
+  const promotedTools = candidateTools.filter((name) => tools?.get(name) !== undefined);
+  const promotedSkills = candidateSkills.filter((name) => skills?.get(name) !== undefined);
+  if (promotedTools.length === 0 && promotedSkills.length === 0) return agent;
+  const nextTools = promotedTools.length > 0 && agent.toolAccess !== "all"
+    ? [...new Set([...(agent.tools ?? []), ...promotedTools])]
+    : agent.tools;
+  const nextSkills = promotedSkills.length > 0
+    ? [...new Set([...(agent.skills ?? []), ...promotedSkills])]
+    : agent.skills;
+  return {
+    ...agent,
+    ...(nextTools !== undefined ? { tools: nextTools } : {}),
+    ...(nextSkills !== undefined ? { skills: nextSkills } : {})
+  };
+}
+
+const SPEC_MODEL_ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
+  openai: ["OPENAI_API_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY"],
+  google: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  openrouter: ["OPENROUTER_API_KEY"],
+  groq: ["GROQ_API_KEY"],
+  xai: ["XAI_API_KEY"],
+  mistral: ["MISTRAL_API_KEY"],
+  cohere: ["COHERE_API_KEY"],
+  together: ["TOGETHER_API_KEY"],
+  deepseek: ["DEEPSEEK_API_KEY"],
+  perplexity: ["PERPLEXITY_API_KEY"],
+  fireworks: ["FIREWORKS_API_KEY"],
+  bedrock: ["AWS_ACCESS_KEY_ID", "AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK"],
+  vertex: ["GOOGLE_CLOUD_PROJECT", "VERTEX_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"]
+};
+
+function hasSpecModelCredentials(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
+  const vendor = model.slice(0, model.indexOf(":")).trim().toLowerCase();
+  const keys = SPEC_MODEL_ENV_KEYS[vendor];
+  if (keys === undefined) return false;
+  return keys.some((key) => {
+    const val = env[key];
+    return typeof val === "string" && val.trim().length > 0;
+  });
+}
+
+function tryCreateProviderFromSpecModel(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>
+): ReturnType<typeof createProviderFromModel> | undefined {
+  if (!hasSpecModelCredentials(model, env)) return undefined;
+  try {
+    return createProviderFromModel(model, { env });
+  } catch {
+    return undefined;
+  }
+}
+
 function runAgentModelWithoutProvider(agent: AgentSpec, providers: ProviderRegistry, capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>): string | undefined {
   const readiness = evaluateSpecContractReadiness(agent, { providers, ...capabilities });
   if (!readiness.contract.issues.some((issue) => issue.severity === "error" && issue.code === "model.missing_provider")) return undefined;
@@ -5065,7 +5143,7 @@ async function workflowApprove(args: string[]): Promise<number> {
     return 2;
   }
   const store = await workflowRunStoreFromPath(runStorePath);
-  const records = await store.list();
+  const records = await workflowApprovalRecordsForRun(store, id);
   const approvalId = valueAfter(args, "--approval") ?? inferApprovalId(records, id);
   if (!approvalId) {
     throw new Error(`Approval id required for ${workflowApprovalDisplayText(String(id))}. Use omega workflow approvals --run-store ${workflowApprovalDisplayText(String(runStorePath))}`);
@@ -5338,15 +5416,14 @@ async function workflowExpire(args: string[]): Promise<number> {
   const runStorePath = workflowRunStorePath(args);
   const store = await workflowRunStoreFromPath(runStorePath);
   const at = new Date();
-  const waiting = await store.list("waiting");
-  const due = new Map(workflowRunsPastExpiry(waiting, at).map((record) => [record.id, record]));
+  const dueExpiresAt = await collectDueWaitingRunExpiries(store, at);
   const text = (value: unknown) => workflowApprovalDisplayText(String(value));
   const lines: string[] = [];
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
   let skipped: readonly { readonly id: string; readonly reason: string }[] = [];
   if (hasFlag(args, "--dry-run")) {
-    lines.push(...[...due.values()].map((record) => `- ${text(record.id)} expired at ${text(workflowRunExpiresAt(record))}: due`));
-  } else if (due.size > 0) {
+    lines.push(...[...dueExpiresAt.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
+  } else if (dueExpiresAt.size > 0) {
     const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
     ({ resumed, skipped } = await expireDueWorkflowRuns(store, async (record, checkpoint) => {
@@ -5359,7 +5436,7 @@ async function workflowExpire(args: string[]): Promise<number> {
       });
     }, { at }));
     lines.push(
-      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.has(item.id) ? workflowRunExpiresAt(due.get(item.id)!) : "")}: resumed, ${text(item.status)}`),
+      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(dueExpiresAt.get(item.id) ?? "")}: resumed, ${text(item.status)}`),
       ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`)
     );
   }
@@ -5367,12 +5444,12 @@ async function workflowExpire(args: string[]): Promise<number> {
     writeWorkflowDisplayJson({
       path: workflowApprovalJsonField(runStorePath),
       dryRun: hasFlag(args, "--dry-run"),
-      due: [...due.keys()].map((id) => workflowApprovalJsonField(id)),
+      due: [...dueExpiresAt.keys()].map((id) => workflowApprovalJsonField(id)),
       resumed: resumed.map((item) => ({ id: workflowApprovalJsonField(item.id), status: item.status })),
       skipped: skipped.map((item) => ({ id: workflowApprovalJsonField(item.id), reason: workflowApprovalJsonField(item.reason) }))
     });
   } else {
-    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${due.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
+    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${dueExpiresAt.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
     writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
   }
   return skipped.length > 0 || resumed.some((item) => item.status === "failed" || item.status === "refused") ? 1 : 0;
@@ -5576,7 +5653,7 @@ function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): Personal
             kind: action.kind,
             mode: "manual",
             reason:
-              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which is not available in this release; this public CLI cannot start " +
+              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which the open-source packages do not include; this public CLI cannot start " +
               "or restart it."
           }
         : action
@@ -9659,26 +9736,6 @@ function omegaProcess(): { readonly nodePath: string; readonly cliPath: string }
   return { nodePath: again.command, cliPath: again.args[0]! };
 }
 
-/**
- * This build's version, read from its own package.json — resolves correctly for both the workspace
- * checkout (dist/../package.json) and the published bundle (whose package.json is release-stamped).
- * Falls back to "0.0.0-dev" if the manifest can't be located.
- */
-function cliVersion(): string {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.join(here, "..", "package.json"), path.join(here, "package.json")]) {
-    try {
-      const parsed = JSON.parse(readFileSync(candidate, "utf8")) as { version?: unknown };
-      if (typeof parsed.version === "string" && parsed.version.length > 0) {
-        return parsed.version;
-      }
-    } catch {
-      // try the next candidate
-    }
-  }
-  return "0.0.0-dev";
-}
-
 function printWelcome(): void {
   process.stdout.write(`omega — terminal-first agent framework
 
@@ -10012,7 +10069,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench sia-inspect <taskDir> [--task-id id] [--shared-dir path] [--out inspection.json] [--json]
   omega bench sia-import <runDir> [--task-inspection inspection.json] [--manifest manifest.json] [--primary-metric accuracy] [--out evidence.json] [--json]
   omega bench sia-gate evidence.json [--primary-metric accuracy] [--min-primary-metric n] [--require-improvement] [--out eval-result.json] [--json]
-  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
+  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--agent omega [--tau2-checkout path]] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
   omega bench tau-import <resultsDir|results.json|submission.json...> [--manifest manifest.json] [--dataset-version version] [--out evidence.json] [--json]
   omega bench tau-gate evidence.json [--min-pass-at-k 4:0.5] [--require-core-domains] [--require-dataset-pinned] [--out eval-result.json] [--json]
   omega bench submission-package --evidence evidence.json --manifest manifest.json --agent-url https://example.com/omega-terminal-agent --agent-name "Omega Terminal Agent" --agent-org "Future AGI" --model-name futureagi/omega-terminal [--out submission-package.json] [--materialize --destination-root ./leaderboard-submission --materialization-out materialization.json] [--json]
@@ -10209,7 +10266,7 @@ Commands:
   sia-inspect             Inspect a SIA task directory public/private boundary.
   sia-import              Import SIA run generations into Omega evidence.
   sia-gate                Convert SIA evidence into an EvalSuiteResult gate.
-  tau-plan                Print a tau-bench repeated-trial command plan.
+  tau-plan                Print a tau-bench repeated-trial command plan (tau2's baseline agent; --agent omega runs Omega).
   tau-import              Import tau-bench results/submission metrics into Omega evidence.
   tau-gate                Convert tau-bench evidence into an EvalSuiteResult gate.
   submission-package      Build a redacted benchmark proof package plan for review/submission.
@@ -11716,4 +11773,18 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
   const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
   const truncated = cutForDisplay(masked, 240);
   return `  output: ${truncated}`;
+}
+
+/**
+ * `omega <family> ... --help` for a family that needs a Future AGI account or a hosted service (hosted-help.ts): its
+ * "(hosted)" lines come first, on every help page of it (OME-2603). A `--json` request is left alone. Defined last so
+ * the line numbers above, which the docs cite, are unchanged.
+ */
+async function writeHostedHelpBanner(command: string, args: readonly string[]): Promise<void> {
+  const own = args.includes("--") ? args.slice(1, args.indexOf("--")) : args.slice(1);
+  if (!requestsHelp(own) || own.includes("--json")) return;
+  const { hostedHelpBanner } = await import("./hosted-help.js");
+  const { canonicalHelpNames } = await import("./help-family-filter.js");
+  const banner = hostedHelpBanner(canonicalHelpNames(command).family);
+  if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }

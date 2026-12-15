@@ -10,7 +10,7 @@
  * `call_tool` meta-tools (`mode: "search"`) so agents stay within small context budgets across
  * hundreds of connector actions.
  */
-import type { MemoryStore } from "@omega/memory/stores";
+import type { MemoryStore } from "@omega/memory/stores"; import { omegaVersion } from "./omega-version.js";
 import { restrictingField } from "./declared-field.js";
 import { createMcpToolServer, type McpToolServer, type McpToolServerOptions } from "./mcp-server.js";
 import { runNestedToolCall } from "./nested-tool-call.js";
@@ -57,7 +57,7 @@ export interface ConnectorMcpGroup {
 export interface ConnectorMcpServerInfo {
   /** Server name reported to MCP clients. @default "omega-connectors" */
   readonly name: string;
-  /** Server version reported to MCP clients. @default "0.0.1" */
+  /** Server version reported to MCP clients. @default this Omega release */
   readonly version?: string;
 }
 
@@ -590,7 +590,7 @@ export function createConnectorMcpBundle(options: ConnectorMcpBundleOptions): Co
     : "omega-connectors";
   const serverVersion = isPlainRecord(serverInfo) && typeof ownField(serverInfo, "version") === "string" && (ownField(serverInfo, "version") as string).trim() !== ""
     ? (ownField(serverInfo, "version") as string)
-    : "0.0.1";
+    : omegaVersion();
 
   const seenConnectorIds = new Set<string>();
   const scopedEntries: ScopedToolEntry[] = [];

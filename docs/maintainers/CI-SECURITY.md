@@ -7,7 +7,7 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 
 | Workflow | Job | What it proves |
 | --- | --- | --- |
-| `ci.yml` | `verify`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
+| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
@@ -273,6 +273,9 @@ These are settings and registrations only the owner can make. Until each is done
      3. Run the publish (below) within those 2 days.
      4. Once it has published: Settings > Publishing access > "Require two-factor authentication and
         disallow tokens", and `npm deprecate <package>@0.0.0 "placeholder; use the latest release"`.
+        Then `node scripts/release/registry-leftovers.mjs` (anonymous, from a machine with no credentials) must
+        exit 0: no public version other than a release is left undeprecated, and no test image repository is public
+        (`scripts/release/README.md`, "Public registries hold only releases").
    - `publish-npm.mjs` checks every package of the plan before publishing any: one that is not on npm
      yet refuses the run, naming this step, so a missed bootstrap never leaves a half-published release.
 5. Confirm that no stored npm or PyPI token exists in the repository or organization secrets. (The npm
@@ -284,7 +287,7 @@ These are settings and registrations only the owner can make. Until each is done
    satisfy it): `workflow policy, actionlint and zizmor`, `gitleaks over this change and this commit's tree`,
    `OSV-Scanner over every lockfile`, `Semgrep (the SAST gate)` (security.yml); `gitleaks over the working tree`
    (security-gitleaks.yml); `docker-smoke` (docker-publish.yml); `repository-hygiene`
-   (repository-hygiene.yml); `verify`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
+   (repository-hygiene.yml); `verify`, `lint`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
    `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `cli-bundle-update` (ci.yml);
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job

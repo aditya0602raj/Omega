@@ -16,6 +16,12 @@ What changed in Omega, newest first. Entries are grouped by the date a change wa
 
 ## Highlights
 
+### v1.0.1 (2026-12-11)
+
+- **Same install everywhere.** Omega 1.0.1 is published on npm (`@future-agi/omega` and its libraries), PyPI (`omega-client`), Homebrew (`future-agi/tap/omega`), GitHub Container Registry (`ghcr.io/future-agi/omega-*`) and as a SHA-256-verified GitHub Releases installer. See the [Omega 1.0.1 release notes](docs/public-docs/releases/1.0.1.md).
+- **Safer `omega chat`.** Reads outside the workspace, code piped through stdin, `git push`, network upload commands and access to `~/.omega` now wait for approval, and sandboxes hide Omega's credential files.
+- **`omega serve` under load.** It caps runs in flight and answers `503` with `Retry-After` instead of slowing every caller, while `/health` stays fast.
+
 ### Week of 2026-09-21
 
 - **Options documented field by field.** Component, memory, orchestration, production and integration pages now give each options type they take a generated fields table, prose for every field and keyless tested examples. Each example's test checks what its option changes. For example, the test of the tool annotation `readOnly` checks that, with `toolConcurrency` above 1, two read-only calls run at once while a call that writes runs alone ([Tools](docs/public-docs/components/tools-options.md#parallel-calls-readonly-and-metadata)):
@@ -42,7 +48,79 @@ omega provider catalog --json
 
 ## Unreleased
 
-No unreleased changes yet.
+### Added
+
+- Anonymous product analytics and scrubbed crash reporting in Omega Studio, the Agent Server, the TypeScript SDK, the Python client and the VS Code extension. Studio has an opt-out toggle; `OMEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off everywhere, and the preference is kept in `~/.omega/telemetry.json`.
+- `@omega/core` exports `resolveEnvProxyUrl`, `isBypassedByNoProxy` and `envProxyFetch`, which honour `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`. Remote `omega runs` commands, the server checks of `omega doctor` and the deploy client use them, so they work behind an HTTP proxy.
+- Spend tracking counts paid calls that have no price: `unpricedCalls` on `OmegaSpend`, `unpriced` on `OmegaSpendBudgetSettlement`, `OmegaSpendReservation` and `OmegaSpendAttemptSettlement`, and `billing` on the input of `settleSpendBudgetCall`, so a token-only budget no longer reports such a call as $0. Judge suite summaries report `unpricedCalls` and `partialPricing`.
+- Studio keeps a durable receipt for each run steer (the message length and its SHA-256, never the text) and shows the steers of a run in run inspection and in Chat.
+- `runElasticSociety` takes per-round deadlines, passes `ctx.signal` and accepts `circuitBreakerFailureRatio`. `remoteA2aAgent` takes `followTimeoutMs` and `returnImmediately: true`, and cancels the remote task when it fails.
+- Workflow run claims have leases, renewed with `renewWorkflowRunClaim` and released by an operator with `forceReleaseWorkflowRunClaim`. Workflow stores add `prune()`, `appendCheckpoint()`, `findByMetadata()`, `listWaitingExpiryCandidates()`, `maxCheckpoints` and `maxCachedRuns`. Every new option and method is optional.
+- `validateAgentSpec`, `parseAgentSpec` and `assertAgentSpec` take an optional `baseDir` that the sandbox policy's paths are resolved against.
+- The CLI signs in with more model providers, including headless sign-in flows.
+- The CLI backs up `~/.omega` before it upgrades your user data to a new format.
+- `omega doctor` warns when the host sandbox is not enforced.
+
+### Changed
+
+- `createWorkflowCheckpointer` keeps a bounded number of checkpoints per run by default and saves changes as deltas; pass `maxCheckpoints: Infinity` to keep every checkpoint. `FileOmegaDurableTaskJournalStore` writes an append-only JSONL journal. Existing JSON journals, full checkpoints and run claims without a lease are read and migrated with no data loss.
+- The curl installer stops with an error, and exits non-zero, when Node.js is missing or older than 22.18; it used to warn and finish, so a scripted install no longer reports a false success.
+- Releases are versioned and published automatically when a change merges to `main`. The version is the one the release dry-run plans (`pnpm release:plan`) from the last recorded release and the pending changesets, and the tag `v<version>` is created before anything is published. A publish started by hand is refused unless its version is the planned one.
+- Package homepages and the README point at the Omega docs, and the README samples import `@future-agi/omega-core`.
+
+### Fixed
+
+- A piped `omega chat --json` turn that fails exits 1.
+- An invalid lifecycle hook entry is skipped on its own; the other hooks still load.
+- `/status`, `/config` and `/doctor` show the route chosen with `/model`.
+- `omega setup` ends by naming the model and the next command to run.
+- Line-mode `/why` keeps the trace of each turn, including turns evicted from the buffer.
+- The default Docker verifier passes `inspectCommand` through for JavaScript and Python snippets.
+- A retry sends your request again, not an internal follow-up turn.
+- TUI fixes: `/login`, keeping the default backend, recovery after a failed start, turn feedback, diff totals and update channels.
+- Causal attribution in memory recall uses the relevance score from before rank fusion.
+- Reliability under load: telemetry, retry jitter, handoff idempotency, the Postgres and Python bridges, MCP over HTTP, chat persistence, and starting processes when file descriptors run out.
+- Hardening of `connect.json` loading, the memory secret gate, approval gates in web and chat, sandbox confinement, HTTP body timeouts and the redaction of MCP errors in JSON output.
+- The Python client exposes `__version__` and gives each unnamed evaluator its own key.
+- The docs MCP server runs in a copy of the repository with no `.git`.
+- Cookbook recipes exit 1 when their run fails, stay within their live-model budgets, and print the outputs their pages show.
+
+## v1.0.1 (2026-12-11)
+
+A maintenance release after `v1.0.0`. Install commands and upgrade notes are in the [Omega 1.0.1 release notes](docs/public-docs/releases/1.0.1.md). It has no **Breaking** changes.
+
+### Security
+
+- `omega chat` asks for approval before it reads a file outside the workspace or through a symlink that leaves it, runs code passed on stdin, runs `git push` or other network upload and egress commands, or touches `~/.omega` and `$OMEGA_HOME`. Quoted heredoc bodies are no longer mistaken for commands when these checks run.
+- `web_fetch` in `omega chat` needs approval per host, or a host on an explicit domain allowlist.
+- Sandboxes hide Omega's credential files (`~/.omega`, `$OMEGA_HOME`, `auth.json`, `connect.json`) and the credential stores of other agent tools. Linux mount confinement hides more of them in the home directory.
+- Remote-code runners (`npx`, `pnpm dlx`, `yarn dlx`, `bunx`, `npm exec`, `uvx`, `pipx`), network upload commands and ad-hoc HTTP servers are classed high risk and need approval. A command fed through stdin is approved by the hash of what it runs.
+- Secret scanning masks phone numbers written with spaces, dashes, dots, parentheses or a `00` prefix.
+
+### Added
+
+- `omega serve` limits the runs in flight. Past the limit it answers `503 Service Unavailable` with a `Retry-After` header, and `/health` and reads stay responsive. Set the limit and the header with `OMEGA_SERVE_MAX_CONCURRENT_RUNS` and `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS`.
+- The Redis, MongoDB and other memory backends accept TLS connection strings (`rediss://`, `mongodb+srv://`) and a CA option.
+- A `model.judge` evaluator kind scores output with an LLM judge from the CLI and from code.
+- Studio has a dismissible orientation strip on Home, a Help button and a `?` shortcut that opens a quickstart guide and glossary. Saved breakpoints carry through fork, replay, dry-run preview and rerun.
+- Omega is published on npm, PyPI, Homebrew, GitHub Container Registry and GitHub Releases. The [README](README.md) lists one install command for each.
+
+### Changed
+
+- The default stream idle timeout and first-byte timeout for model calls are now 3 minutes, so long-thinking models are not cut off. `OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS` and `OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS` still override them.
+- The WhatsApp channel uses Graph API `v25.0` by default.
+
+### Fixed
+
+- `omega setup` and `omega login` save the default backend and model, and `omega chat` picks up stored credentials when it starts. `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` are honored.
+- `/model <vendor>/<model>` works, and `/login` keeps the active model.
+- `/rewind N` rewinds the conversation and files by default, as `--dry-run` shows, and keeps checkpoints. It and other commands that change the session are refused while a reply is streaming.
+- The approval screen no longer redraws the terminal continuously while it waits for input.
+- `find_files` works on hosts without `ripgrep`.
+- `omega fleet approvals approve|reject|deny <id>` applies the decision instead of listing approvals.
+- The TrajectDB trace sink records tool and run finish events and flushes its writes when the CLI exits.
+- The standalone CLI bundle includes the Python bridge runtime, `install.sh` checks for it, and packaged CLI Docker builds install the `@future-agi/omega-core` dependencies.
+- Studio shows a stopped or removed local Docker deployment as stopped.
 
 ## v1.0.0 (2026-12-09)
 

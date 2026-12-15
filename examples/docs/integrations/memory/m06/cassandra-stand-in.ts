@@ -85,6 +85,10 @@ export async function startCassandraStandIn(user?: { username: string; password:
       return i32(1);
     }
     if (/^CREATE TABLE/.test(query)) return i32(1);
+    if (/^SELECT keyspace_name FROM system_schema\.keyspaces WHERE keyspace_name = \?$/.test(query)) {
+      const known = [...keyspaces.keys()].filter((name) => name.toLowerCase() === values[0]);
+      return rowsResult("system_schema", "keyspaces", ["keyspace_name"], known.map((keyspace_name) => ({ keyspace_name })));
+    }
     const insert = /^INSERT INTO (\w+)\.(\w+) \(([^)]*)\) VALUES/.exec(query);
     if (insert) {
       const columns = insert[3]!.split(",").map((column) => column.trim());

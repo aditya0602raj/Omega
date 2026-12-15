@@ -420,6 +420,17 @@ describe("config and permissions chat surface", () => {
       await expect(surface.registry.dispatch("/sandbox status", undefined)).resolves.toBe(true);
       const text = surface.out.text();
       expect(text).toContain("file tools       : confined to");
+      // A Linux host whose mount + PID namespaces are enforced hides the home credential stores from the shell and
+      // says so; every other host prints the gap as NOT CONFINED (or the kernel rows where a kernel confines reads).
+      const partial = text.includes("    shell            : PARTIALLY CONFINED");
+      if (partial) {
+        expect(text).toContain("shell            : PARTIALLY CONFINED — Linux mount + PID namespaces hide home credential stores; writes outside the workspace and network remain unconfined");
+        expect(text).toContain(`shell reads      : home credential stores hidden (${CHAT_HOME_SECRET_DIRS.map((store) => `~/${store}`).join(", ")}); other user-readable files remain readable`);
+        expect(text).toContain("shell writes     : NOT kernel-confined — a command can write anywhere this user can write");
+        expect(text).toContain("protected paths  : Linux mount namespace hides home credential stores + text guard checks command lines");
+        expect(text).not.toContain("shell            : NOT CONFINED");
+        return;
+      }
       expect(text).toContain("NOT CONFINED");
       // Which layer holds the protected paths is stated in words, whichever it is on this host.
       expect(text).toMatch(/kernel: no read  : \.ssh[^\n]*\(contents|protected paths  : text guard only/);

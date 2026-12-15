@@ -110,7 +110,7 @@ exit 1
 
 <details><summary>Source</summary>
 
-The sweep each store open runs: `packages/cli/src/run-stores.ts:18-31`. The mark, and the display status that reads it: `packages/core/src/workflow-expiry-sweep.ts:46-107`. The deadline of a waiting run: `packages/core/src/workflow-runs.ts:646-668`.
+The sweep each store open runs: `packages/cli/src/run-stores.ts:22-35`. The mark, and the display status that reads it: `packages/core/src/workflow-expiry-sweep.ts:46-107`. The deadline of a waiting run: `packages/core/src/workflow-runs.ts:646-668`.
 
 </details>
 

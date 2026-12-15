@@ -794,6 +794,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   // chat is a contained, immersive app (restored cleanly on exit). The App renders a fixed-height layout (header /
   // bounded transcript / pinned composer + status). Default stays the proven native-scrollback surface.
   const fullscreen = args.includes("--fullscreen");
+  const plain = args.includes("--plain");
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
   if (altScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
@@ -843,6 +844,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
+      ...(plain ? { plain: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {})
     })),
     { exitOnCtrlC: false }

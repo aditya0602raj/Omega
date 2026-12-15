@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   closeSync,
   existsSync,
   mkdirSync,
@@ -105,6 +106,47 @@ test("refuses to publish nothing, so a compiler that emitted no files cannot emp
 
     assert.throws(() => publishStagedDist({ stagingDir: staging, distDir: dist }), /empty build/);
     assert.equal(readFileSync(path.join(dist, "index.js"), "utf8"), "keep\n");
+  });
+});
+
+test("build-package-dist passes a space-containing staging path as one compiler argument", () => {
+  withTemporaryDirectory((root) => {
+    const packageRoot = path.join(root, "package with spaces");
+    const typeScript = path.join(packageRoot, "node_modules", "typescript");
+    const bin = path.join(packageRoot, "node_modules", ".bin");
+    mkdirSync(path.join(typeScript, "bin"), { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    write(path.join(packageRoot, "package.json"), JSON.stringify({ name: "omega-space-argv-fixture", type: "module" }));
+    write(path.join(typeScript, "package.json"), JSON.stringify({ name: "typescript" }));
+    write(path.join(packageRoot, "tsconfig.json"), JSON.stringify({ compilerOptions: {} }));
+    write(path.join(typeScript, "bin", "tsc.js"), `
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const outDirIndex = args.indexOf("--outDir");
+const outDir = outDirIndex < 0 ? "" : args[outDirIndex + 1] || "";
+if (!outDir.includes(" ")) {
+  process.stderr.write("compiler received a split --outDir argument: " + args.join("|") + "\\n");
+  process.exit(17);
+}
+mkdirSync(outDir, { recursive: true });
+writeFileSync(path.join(outDir, "index.js"), "export const built = true;\\n");
+`);
+    if (process.platform === "win32") {
+      write(path.join(bin, "tsc.cmd"), `@echo off\r\nnode "%~dp0..\\typescript\\bin\\tsc.js" %*\r\n`);
+    } else {
+      const shim = path.join(bin, "tsc");
+      write(shim, "#!/usr/bin/env node\nimport '../typescript/bin/tsc.js';\n");
+      chmodSync(shim, 0o755);
+    }
+
+    const result = spawnSync(process.execPath, [buildScript, "tsc", "-p", "tsconfig.json"], {
+      cwd: packageRoot,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.equal(readFileSync(path.join(packageRoot, "dist", "index.js"), "utf8"), "export const built = true;\n");
   });
 });
 

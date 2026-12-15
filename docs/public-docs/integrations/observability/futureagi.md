@@ -1,5 +1,5 @@
 # Future AGI tracing
-<!-- page: type=integration status=ready evidence=ci-replay vendor=futureagi package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=futureagi package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Set `FI_API_KEY` and `FI_SECRET_KEY` to trace `runAgent`, `createOmega` and CLI runs automatically: with both keys it attaches once, beside the default sink and any explicit `trace`; without both it makes no Future AGI requests. Also set `OTEL_EXPORTER_OTLP_ENDPOINT` to export alongside it to another collector ([OTLP](otlp.md)). Both exporters use `OtelEgressSink`.
 
@@ -149,7 +149,7 @@ A run is sent as one `POST <FI_BASE_URL>/tracer/v1/traces`, or several when it o
 | `project_name` | `FI_PROJECT_NAME`, else the `name` of the run's agent, else its id, else `omega` |
 | `project_type` | `observe` |
 | `service.name` | The same as `project_name` |
-| `service.version` | `r<n>` in a deployment with a revision (`OMEGA_DEPLOY_REVISION`), else `0.0.1` |
+| `service.version` | `r<n>` in a deployment with a revision (`OMEGA_DEPLOY_REVISION`), else the installed Omega version |
 | `telemetry.sdk.name` | `omega` |
 | `session_name` | The session id, when the runs in the request that have a session all have the same one |
 
@@ -249,7 +249,7 @@ Building the sink or the exporter yourself is for code that cannot use the envir
 | `secretValues` | `string[]` | No | — | Supply exact secret values of at least 8 characters for literal replacement with `[redacted]` before JSON text is parsed. JSON escaping can prevent a match, and later JSON reserialization can expose a supplied value. |
 | `maxValueChars` | `number` | No | `16000` | Longest content value sent, in characters. A longer value is cut and ends with `…[truncated N chars]`; only the part that is sent, and a margin past it, is scanned for secrets. A model span's message history holds at most four times this many characters: the leading system messages and the newest messages, with the number left out in `omega.llm.input_messages.omitted`. |
 | `maxBodyBytes` | `number` | No | `8388608 (8 MiB)` | Largest POST body `encodeFutureAgiTrace` builds, in bytes. A trace that is larger is split into several bodies with the same resource; a single span larger than this is sent on its own. |
-| `serviceVersion` | `string` | No | `"0.0.1"` | The `service.version` resource attribute and the scope version. A deployment's default is `r<n>`. |
+| `serviceVersion` | `string` | No | `this Omega release` | The `service.version` resource attribute and the scope version. A deployment's default is `r<n>`. |
 | `deployment` | `DeploymentIdentity` | No | — | The deployment, stamped on every span as `omega.deployment.*` and `omega.run.source`. |
 
 <!-- /fields -->
@@ -290,7 +290,7 @@ Delivery settings:
 | `secretValues` | `string[]` | No | — | Supply exact secret values of at least 8 characters for literal replacement with `[redacted]` before JSON text is parsed. JSON escaping can prevent a match, and later JSON reserialization can expose a supplied value. |
 | `maxValueChars` | `number` | No | `16000` | Longest content value sent, in characters. A longer value is cut and ends with `…[truncated N chars]`; only the part that is sent, and a margin past it, is scanned for secrets. A model span's message history holds at most four times this many characters: the leading system messages and the newest messages, with the number left out in `omega.llm.input_messages.omitted`. |
 | `maxBodyBytes` | `number` | No | `8388608 (8 MiB)` | Largest POST body `encodeFutureAgiTrace` builds, in bytes. A trace that is larger is split into several bodies with the same resource; a single span larger than this is sent on its own. |
-| `serviceVersion` | `string` | No | `"0.0.1"` | The `service.version` resource attribute and the scope version. A deployment's default is `r<n>`. |
+| `serviceVersion` | `string` | No | `this Omega release` | The `service.version` resource attribute and the scope version. A deployment's default is `r<n>`. |
 | `deployment` | `DeploymentIdentity` | No | — | The deployment, stamped on every span as `omega.deployment.*` and `omega.run.source`. |
 
 <!-- /fields -->
@@ -416,7 +416,9 @@ With real keys, a test sends one traced run and one `FutureAgiTraceExporter` exp
 OMEGA_TEST_FI_API_KEY="$FI_API_KEY" OMEGA_TEST_FI_SECRET_KEY="$FI_SECRET_KEY" pnpm --filter ./packages/core exec vitest run src/futureagi-tracing.live.test.ts
 ```
 
-Without the keys, the live tests are skipped. Traces land in the project `omega-live-test`. It has not been run against Future AGI.
+Without the keys, the live tests are skipped. Traces land in the project `omega-live-test`.
+
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14).
 
 ## Related
 

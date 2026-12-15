@@ -286,3 +286,24 @@ export function resolveOAuthProviderConfig(
 export function oauthTermsNoticeForVendor(vendor: ConnectVendor): string | undefined {
   return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice;
 }
+
+/**
+ * Built-in client IDs that no provider has registered (xAI and Google today). Sending one upstream fails as
+ * `invalid_client`, so OAuth sign-in for these vendors needs the user's own client ID from `--client-id` or the
+ * provider's `clientIdEnv` variable.
+ */
+const UNREGISTERED_PLACEHOLDER_CLIENT_IDS: ReadonlySet<string> = new Set(["omega-xai-cli", "omega-gemini-cli"]);
+
+/** True when `config` still holds a built-in placeholder client ID: neither `--client-id` nor `config.clientIdEnv` gave one. */
+export function isPlaceholderOAuthClientId(config: ConnectOAuthProviderConfig): boolean {
+  return UNREGISTERED_PLACEHOLDER_CLIENT_IDS.has(config.clientId.trim());
+}
+
+/** The refusal for a sign-in that would send a placeholder client ID upstream. */
+export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConfig, vendor: string): string {
+  const envHint = config.clientIdEnv !== undefined ? ` or set \`${config.clientIdEnv}\`` : "";
+  return (
+    `OAuth sign-in for ${vendor} needs your own registered public OAuth client ID (Omega has no registered public client for it yet). ` +
+    `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`
+  );
+}

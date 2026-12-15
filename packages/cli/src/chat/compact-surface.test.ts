@@ -435,26 +435,36 @@ describe("W2-01 /compact --auto (persisted auto-compaction opt-in)", () => {
     expect(out.text()).toContain("isn't wired on this surface — nothing changed");
   });
 
-  it("prints the K receipt bytes under --no-auto-compact (CTX-2 opt-out)", async () => {
+  it("says auto-compact is off for this session under --no-auto-compact, even with a saved opt-in (A4)", async () => {
     const store = "/home/user/.omega/tui-preferences.json";
     const k = (line: string) => `\n  ${line}\n`;
     const optOut = (initial: boolean, setResult = true, unreadable = false) =>
       ({ ...fakeOptIn(initial, setResult).optIn, disabledForInvocation: true, unreadable: () => unreadable });
     const cases: [string, ReturnType<typeof optOut>, string][] = [
-      ["/compact --auto status", optOut(true), `auto-compact: off for this session (--no-auto-compact overrides saved opt-in) · saved preference: on (${store})`],
-      ["/compact --auto on", optOut(false), `✓ auto-compact opt-in saved — 90% context pressure now folds automatically in the TUI · /compact --auto off reverts (${store})`],
-      ["/compact --auto on", optOut(false, false), `couldn't save the auto-compact opt-in (write to ${store} failed) — the TUI keeps asking at 90%.`],
-      ["/compact --auto status", optOut(false, true, true), 'auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in']
+      ["/compact --auto status", optOut(true), `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: on (${store})`],
+      ["/compact --auto status", optOut(false), `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: off (${store})`],
+      ["/compact --auto status", optOut(false, true, true), `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: unreadable (${store})`],
+      ["/compact --auto on", optOut(false), `✓ auto-compact opt-in saved — chats without --no-auto-compact fold automatically at 90%; this session keeps asking (--no-auto-compact) · /compact --auto off reverts (${store})`],
+      ["/compact --auto on", optOut(false, false), `couldn't save the auto-compact opt-in (write to ${store} failed) — the TUI keeps asking at 90%.`]
     ];
     for (const [input, autoOptIn, line] of cases) {
       const surface = compactSurface({ autoOptIn });
       await surface.command.run(input, undefined as never);
       expect(surface.out.text()).toBe(k(line));
+      expect(surface.out.text()).not.toContain("folds automatically in the TUI");
     }
-    const json = compactSurface({ autoOptIn: optOut(true, true, true), json: true });
+    const json = compactSurface({ autoOptIn: optOut(true), json: true });
     await json.command.run("/compact --auto status", undefined as never);
     expect(parseJsonLine(json.out.text())).toEqual({
-      autoCompact: { protocol: "omega-chat-auto-compact/v1", action: "status", available: true, optedIn: true, effective: false, disabledForInvocation: true, storePath: store }
+      autoCompact: {
+        protocol: "omega-chat-auto-compact/v1",
+        action: "status",
+        available: true,
+        optedIn: true,
+        effective: false,
+        disabledForInvocation: true,
+        storePath: store
+      }
     });
   });
 });

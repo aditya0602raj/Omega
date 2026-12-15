@@ -11,18 +11,20 @@ import { REPO, containerCommand, execForm, inCheckout, lastValue, main, readStag
 
 const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 
-test("the CLI image runs `node /app/packages/cli/dist/index.js help` from /app, in exec form", () => {
+test("the CLI image runs `node -- /app/packages/cli/dist/index.js help` from /app, in exec form", () => {
   const { workdir, argv } = containerCommand();
   assert.equal(workdir, "/app");
-  assert.deepEqual(argv, ["node", "/app/packages/cli/dist/index.js", "help"]);
+  assert.deepEqual(argv, ["node", "--", "/app/packages/cli/dist/index.js", "help"]);
 });
 
 test("the entrypoint names its script by absolute path, so `-w` can pick another working directory", () => {
   const runtime = readStages(read("Dockerfile")).at(-1)!;
   const entrypoint = execForm(lastValue(runtime, "ENTRYPOINT"))!;
-  assert.ok(entrypoint[1]!.startsWith("/app/"), entrypoint[1]);
-  assert.deepEqual(inCheckout(["node", "/app/packages/cli/dist/index.js", "/apps/x"], "/app", "/checkout"), [
+  const script = entrypoint.at(-1)!;
+  assert.ok(script.startsWith("/app/"), script);
+  assert.deepEqual(inCheckout(["node", "--", "/app/packages/cli/dist/index.js", "/apps/x"], "/app", "/checkout"), [
     "node",
+    "--",
     join("/checkout", "packages/cli/dist/index.js"),
     "/apps/x"
   ]);
@@ -208,7 +210,7 @@ test("check that it works: the command the image runs prints the CLI's help", as
   const run = await main();
   assert.equal(run.status, 0);
   const printed = log.mock.calls.map((call) => String(call.arguments[0])).join("\n").split("\n");
-  assert.equal(printed[0], "$ node /app/packages/cli/dist/index.js help");
+  assert.equal(printed[0], "$ node -- /app/packages/cli/dist/index.js help");
   assert.equal(printed[1], "omega — terminal-first agent framework");
   assert.ok(printed.includes("  omega run --spec <file> --input \"...\"  run an agent spec"));
 });

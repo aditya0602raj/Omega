@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
       ".github/workflows/ci.yml:82-88": [{ "text": "- name: Verify OSS workspace", "sha": "72f18ac42a41" }],
-      "package.json:56": [{ "text": "\"verify\": \"pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && pnpm test\",", "sha": "3c329a859163" }],
+      "package.json:63": [{ "text": "\"verify\": \"pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && pnpm test\",", "sha": "a970e1dbe9c8" }],
       "packages/core/src/framework.ts:1702-1703": [{ "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }, { "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }],
       "packages/core/src/framework.ts:2011-2022": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
       "packages/core/src/framework.ts:5062-5096": [{ "text": "return reason ? `Continue this task. Handoff context: ${reason}` : \"Continue this task from the conversation so far.\";", "sha": "dd5dbefffac7" }],

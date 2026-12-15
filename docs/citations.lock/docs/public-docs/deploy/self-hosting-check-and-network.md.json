@@ -5,7 +5,7 @@
     "docs/public-docs/deploy/self-hosting-check-and-network.md": {
       "packages/cli/src/chat-command.ts:548": [{ "text": "if (resolved.exitCode !== undefined) {", "sha": "837f497356b7" }],
       "packages/cli/src/chat-command/update-notice.ts:4-17": [{ "text": "export async function maybeShowChatUpdateNotice(", "sha": "b26360d6d862" }],
-      "packages/cli/src/chat/privacy-surface.ts:30-46": [{ "text": "/** Every automatic (not user-invoked) network request the local CLI makes, with its opt-out. */", "sha": "98ef1c31214b" }],
+      "packages/cli/src/chat/privacy-surface.ts:30-53": [{ "text": "/** Every automatic (not user-invoked) network request the local CLI makes, with its opt-out. */", "sha": "555f7641369d" }],
       "packages/cli/src/chat/tui/App.tsx:1182-1186": [{ "text": "} else {", "sha": "9123a0147319" }],
       "packages/cli/src/connect/models-dev.ts:176-177": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "459519393aa6" }],
       "packages/cli/src/update/installer-release-source.ts:54-88": [{ "text": "/** The source recorded beside the install that holds `packageDir`, when an installer owns it and wrote one. */", "sha": "48b471ff671b" }],

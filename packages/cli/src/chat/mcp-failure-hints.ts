@@ -127,6 +127,7 @@ function isAuthRejectionShape(m: string): boolean {
  * needs-oauth / local-setup — fixable without reading the error), then error shapes (credential
  * rejected, timeout, not-mcp), then a plain fallback. `surface` picks fix commands that actually
  * exist where the hint prints (REVIEW-20/33): line mode never gets `/mcp key` or `/mcp reconnect`.
+ * `shownError` (default `rawError`) is the text the `details:` tail shows; only `rawError` is classified.
  */
 export function classifyMcpFailure(
   server: McpFailureServerInfo,
@@ -134,7 +135,8 @@ export function classifyMcpFailure(
   env: Readonly<Record<string, string | undefined>>,
   catalog?: McpFailureCatalogHint,
   storedSecrets?: ReadonlySet<string>,
-  surface: McpFailureHintSurface = "interactive"
+  surface: McpFailureHintSurface = "interactive",
+  shownError: string = rawError
 ): McpFailureHint {
   const m = rawError.toLowerCase();
   const transport = server.url !== undefined && server.url.length > 0 ? "http" : "stdio";
@@ -150,7 +152,7 @@ export function classifyMcpFailure(
       "reserved-name",
       `  ⚠ MCP "${server.name}" not bridged — its tool "${reserved.mcpName}" would be named "${reserved.omegaName}", a name Omega reserves for its own tools · rename the server in your MCP config, then restart chat`,
       server.name,
-      rawError
+      shownError
     );
   }
 
@@ -159,7 +161,7 @@ export function classifyMcpFailure(
     const fix = catalog?.setupNote !== undefined
       ? `setup: ${catalog.setupNote} · ${thenRetry}`
       : line ? `install it, ${thenRetry}` : `install it, then /mcp reconnect ${server.name} (no restart needed)`;
-    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${command}" not found on PATH · ${fix}`, server.name, rawError);
+    return buildHint("spawn-missing", `  ⚠ MCP "${server.name}" — command "${command}" not found on PATH · ${fix}`, server.name, shownError);
   }
 
   const auth = mcpServerAuthState(
@@ -182,7 +184,7 @@ export function classifyMcpFailure(
       "needs-key",
       `  ⚠ MCP "${server.name}" needs its key — set ${auth.missingEnv.join(", ")} · ${fastest}`,
       server.name,
-      rawError
+      shownError
     );
   }
   if (auth.state === "needs-oauth") {
@@ -190,14 +192,14 @@ export function classifyMcpFailure(
       "needs-oauth",
       `  ⚠ MCP "${server.name}" needs its OAuth login — run the server's login flow to authorize, ${thenRetry}`,
       server.name,
-      rawError
+      shownError
     );
   }
   if (auth.state === "local-setup") {
     const fix = catalog?.setupNote !== undefined
       ? `${catalog.setupNote} · ${thenRetry}`
       : `finish its README setup, ${thenRetry}`;
-    return buildHint("local-setup", `  ⚠ MCP "${server.name}" needs local setup — ${fix}`, server.name, rawError);
+    return buildHint("local-setup", `  ⚠ MCP "${server.name}" needs local setup — ${fix}`, server.name, shownError);
   }
 
   if (isAuthRejectionShape(m)) {
@@ -207,14 +209,14 @@ export function classifyMcpFailure(
         ? `${keyName} may be wrong or expired · update it: export ${keyName}=… in your shell, then restart chat`
         : `${keyName} may be wrong or expired · update it: /mcp key ${keyName} (input masked; saved locally for MCP authentication)`)
       : `update the key it uses, ${thenRetry}`;
-    return buildHint("needs-key", `  ⚠ MCP "${server.name}" rejected its credential — ${fix}`, server.name, rawError);
+    return buildHint("needs-key", `  ⚠ MCP "${server.name}" rejected its credential — ${fix}`, server.name, shownError);
   }
   if (isTimeoutShape(m)) {
     return buildHint(
       "timeout",
       `  ⚠ MCP "${server.name}" timed out before answering — check it is up and reachable · ${retries}`,
       server.name,
-      rawError
+      shownError
     );
   }
   if (transport === "http" && isNotMcpShape(m)) {
@@ -222,14 +224,14 @@ export function classifyMcpFailure(
       "not-mcp",
       `  ⚠ MCP "${server.name}" — ${server.url} answered, but not with MCP (wrong endpoint path?) · fix the URL, ${thenRetry}`,
       server.name,
-      rawError
+      shownError
     );
   }
   return buildHint(
     "unavailable",
     `  ⚠ MCP "${server.name}" failed to connect · ${retries}`,
     server.name,
-    rawError
+    shownError
   );
 }
 

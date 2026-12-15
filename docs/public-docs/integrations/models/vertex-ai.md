@@ -1,5 +1,5 @@
 # Vertex AI
-<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/core import=@omega/core applies-to=sdk,cli live=live-pass live-checked=2026-10-06 -->
 
 Run agents on Gemini in your Google Cloud project through Vertex AI, authenticated with a service account instead of an API key. Two providers reach it: one on Vertex AI's OpenAI-compatible endpoint, and one on Gemini's native endpoint that streams text as it is written.
 

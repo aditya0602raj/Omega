@@ -92,7 +92,7 @@ export function classifyInstall(facts: InstallFacts): InstallMethod {
   const entryBase = facts.entryPath === undefined ? undefined : path.basename(facts.entryPath);
   const bin = facts.nearestPackage?.bin;
   const binOmega = bin !== null && typeof bin === "object" ? (bin as Record<string, unknown>)["omega"] : undefined;
-  if (entryBase === "omega.mjs" || binOmega === "./omega.mjs" || facts.ownedByInstaller === true) {
+  if (entryBase === "omega.mjs" || entryBase === "omega-launch.cjs" || binOmega === "./omega.mjs" || binOmega === "omega.mjs" || binOmega === "./omega-launch.cjs" || binOmega === "omega-launch.cjs" || facts.ownedByInstaller === true) {
     const version = facts.nearestPackage?.version;
     if (facts.ownedByInstaller !== true && isHomebrewCellarPath(facts.entryPath)) {
       return { kind: "homebrew", formula: HOMEBREW_FORMULA, ...(version !== undefined ? { version } : {}) };
@@ -215,7 +215,7 @@ async function fetchLatestPublishedVersion(target: {
   readonly packageName?: string;
   readonly formula?: string;
 }): Promise<string | undefined> {
-  const pkg = target.packageName ?? "@future-agi/omega";
+  if (target.kind === "homebrew") return fetchHomebrewFormulaLatestVersion(target.formula ?? HOMEBREW_FORMULA); const pkg = target.packageName ?? "@future-agi/omega";
   try {
     const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, {
       headers: { accept: "application/json" },
@@ -987,3 +987,6 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
 import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
+
+import { fetchHomebrewFormulaLatestVersion, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
+export { homebrewTapFormulaUrl, parseHomebrewFormulaVersion };

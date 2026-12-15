@@ -34,7 +34,7 @@
  * and the POST with its retry policy are in `otel-egress-delivery.ts`.
  */
 
-import { createHash } from "node:crypto";
+import { createHash } from "node:crypto"; import { omegaVersion } from "./omega-version.js";
 import { DEFAULT_OTEL_SERVICE_NAME, OTEL_SPAN_ATTRIBUTE_ALLOWLIST, withoutSessionAliases } from "./otel-attribute-allowlist.js";
 import {
   DEFAULT_RETRY_POLICY,
@@ -86,20 +86,20 @@ export { DEFAULT_OTEL_SERVICE_NAME, OTEL_SPAN_ATTRIBUTE_ALLOWLIST } from "./otel
  * grow, except `queued`.
  */
 export interface OtelEgressStats {
-  /** Events accepted into the queue. */
-  readonly recorded: number;
-  /** Spans the collector acknowledged. */
+  /** Events accepted into the queue. */ readonly recorded: number;
+  /** SPANS the collector acknowledged: not the unit of `recorded`, so read loss from `exportedEvents` and `droppedEvents`. */
   readonly exported: number;
-  /** Drops by reason. Sums to every event that was recorded or refused but never exported. */
+  /** Drops by reason, in events except `post_failed`, which counts the spans of failed POSTs. Prefer `droppedEvents`. */
   readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
+  /** Recorded events whose whole delivery the collector acknowledged (or that map to no span): the unit of `recorded`. */
+  readonly exportedEvents: number;
+  /** Drops by reason, all in events; a batch with any failed POST counts all its events as `post_failed`. After `flush()`, `recorded` = `exportedEvents` + `queue_full` + `post_failed` + `closed` + `queued`. */
+  readonly droppedEvents: Readonly<Record<OtelEgressDropReason, number>>;
   /** Failed HTTP post attempts, including ones a later retry recovered; a delivered trace can still add to it. */
   readonly failedPosts: number;
   /** Events waiting in the queue right now. */
   readonly queued: number;
-  /**
-   * Span attributes withheld because they were not on {@link OTEL_SPAN_ATTRIBUTE_ALLOWLIST}. A
-   * non-zero value here is normal and healthy: it is the count of things that did NOT leave.
-   */
+  /** Span attributes withheld because they were not on {@link OTEL_SPAN_ATTRIBUTE_ALLOWLIST}; non-zero is normal: it counts what did NOT leave. */
   readonly attributesDropped: number;
 }
 
@@ -144,7 +144,7 @@ export interface OtelEgressOptions {
   /**
    * The `service.version` resource attribute, also used as the instrumentation scope version.
    *
-   * @default "0.0.1"
+   * @default this Omega release
    */
   readonly serviceVersion?: string;
   /**
@@ -466,13 +466,13 @@ export class OtelEgressSink implements TraceSink {
   private exported = 0;
   private failedPosts = 0;
   private attributesDropped = 0;
-  private readonly drops: Record<OtelEgressDropReason, number> = {
-    queue_full: 0,
-    post_failed: 0,
-    sampled_out: 0,
-    kind_excluded: 0,
-    closed: 0
+  private readonly drops: Record<OtelEgressDropReason, number> = { queue_full: 0, post_failed: 0, sampled_out: 0, kind_excluded: 0, closed: 0 };
+  /** Same reasons as {@link drops}, but `post_failed` counts events too, so loss reads in the unit of `recorded`. */
+  private readonly droppedEvents: Record<OtelEgressDropReason, number> = {
+    queue_full: 0, post_failed: 0, sampled_out: 0, kind_excluded: 0, closed: 0
   };
+  private exportedEvents = 0;
+  // Counted once per delivered batch in `deliver`.
 
   /**
    * Resolves the traces URL (see `resolveTracesUrl`) and every default, and registers a `beforeExit`
@@ -498,7 +498,7 @@ export class OtelEgressSink implements TraceSink {
     this.doFetch = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? ((): number => Date.now());
     this.serviceName = options.serviceName ?? DEFAULT_OTEL_SERVICE_NAME;
-    this.serviceVersion = options.serviceVersion ?? "0.0.1";
+    this.serviceVersion = options.serviceVersion ?? omegaVersion();
     this.attributeAllowlist = withoutSessionAliases(options.attributeAllowlist ?? OTEL_SPAN_ATTRIBUTE_ALLOWLIST);
     this.maxTraceAgeMs = options.maxTraceAgeMs ?? DEFAULT_MAX_TRACE_AGE_MS;
     this.encodeTrace = options.encodeTrace;
@@ -681,7 +681,7 @@ export class OtelEgressSink implements TraceSink {
 
   /** Count events dropped before any encoding saw them, and tell `onDrop`. Never throws. */
   private drop(events: readonly TraceEvent[], reason: OtelEgressDropReason): void {
-    this.drops[reason] += events.length;
+    this.drops[reason] += events.length; this.droppedEvents[reason] += events.length;
     if (this.releaseDetail) for (const event of events) releaseTraceEventDetail(event);
     if (reason === "queue_full" || reason === "closed") for (const event of events) this.detailRuns.delete(event.runId);
     if (this.onDrop === undefined || events.length === 0) return;
@@ -826,8 +826,8 @@ export class OtelEgressSink implements TraceSink {
       recorded: this.recorded,
       exported: this.exported,
       dropped: { ...this.drops },
-      failedPosts: this.failedPosts,
-      queued: this.queuedCount,
+      exportedEvents: this.exportedEvents, droppedEvents: { ...this.droppedEvents },
+      failedPosts: this.failedPosts, queued: this.queuedCount,
       attributesDropped: this.attributesDropped
     };
   }
@@ -878,22 +878,22 @@ export class OtelEgressSink implements TraceSink {
     // Invariant 4: defer record's encoder work so the run returns first. Idle timers encode
     // immediately to return held starts before another event can take the trace's buffer.
     if (deferEncoding) await new Promise<void>((resolve) => setImmediate(resolve));
-    let requests: readonly OtelEgressEncodedRequest[];
+    let requests: readonly OtelEgressEncodedRequest[]; let sentEvents = batch.length; // Held events count when sent.
     try {
       const encoded = this.encodeTrace !== undefined ? this.encodeTrace(batch, { final }) : this.encodeOtlp(batch);
       const trace = Array.isArray(encoded) ? undefined : (encoded as OtelEgressEncodedTrace);
       requests = trace === undefined ? (encoded as readonly OtelEgressEncodedRequest[]) : trace.requests;
-      if (!final && trace?.hold !== undefined && trace.hold.length > 0) this.rebuffer(trace.hold, firstSeenMs);
+      if (!final && trace?.hold !== undefined && trace.hold.length > 0) { sentEvents = Math.max(0, batch.length - trace.hold.length); this.rebuffer(trace.hold, firstSeenMs); }
     } catch {
       // An unencodable batch is a drop, not a crash, and not an infinite retry.
-      this.drops.post_failed += batch.length;
+      this.drops.post_failed += batch.length; this.droppedEvents.post_failed += batch.length;
       return;
     } finally {
       if (this.releaseDetail) for (const event of batch) releaseTraceEventDetail(event);
     }
-    for (const request of requests) {
-      if (request.spanCount > 0) await this.post(request);
-    }
+    let allDelivered = true; // A trace that only partly arrived is a loss: its events count once, as failed.
+    for (const request of requests) if (request.spanCount > 0 && !(await this.post(request))) allDelivered = false;
+    if (allDelivered) this.exportedEvents += sentEvents; else this.droppedEvents.post_failed += sentEvents;
   }
 
   /**
@@ -923,7 +923,7 @@ export class OtelEgressSink implements TraceSink {
   }
 
   /** POST one body under the retry policy, then count it as exported or as a `post_failed` drop. */
-  private async post(request: OtelTransportRequest): Promise<void> {
+  private async post(request: OtelTransportRequest): Promise<boolean> {
     const binary = request.protobufBody;
     const headers: Record<string, string> = { "content-type": "application/json", ...this.headers };
     if (binary !== undefined) {
@@ -938,8 +938,8 @@ export class OtelEgressSink implements TraceSink {
       sleep: this.sleep
     });
     this.failedPosts += outcome.failedAttempts;
-    if (outcome.delivered) this.exported += request.spanCount;
-    else this.drops.post_failed += request.spanCount;
+    if (outcome.delivered) this.exported += request.spanCount; else this.drops.post_failed += request.spanCount;
+    return outcome.delivered;
   }
 
   /**

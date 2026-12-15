@@ -1,5 +1,5 @@
 # Supabase
-<!-- page: type=integration status=ready evidence=daemon vendor=supabase package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=supabase package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a Supabase project's Postgres with `openSupabasePgVectorStore`. It opens the same, unmodified [PostgreSQL + pgvector](pgvector.md) store over the project's database connection, and builds that connection from the details your dashboard shows.
 

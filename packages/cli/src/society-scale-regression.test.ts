@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ChatCompletionsCompatibleProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { runSocietyRunSubcommand } from "./society-run-command.js";
 import { createSocietyRunBudget } from "./society/run-budget.js";
@@ -102,4 +102,74 @@ describe("At-scale CLI society hardening regressions", () => {
   });
 
 
+});
+
+describe("Ctrl-C on the fixed and tree routes keeps the finished members' work (OME-2451 item 4)", () => {
+  const GOAL = "Compare two rate limiters";
+  const FAST_WORK = "Token bucket: refill at rate r up to burst b; FAST_MEMBER_WORK.";
+  const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };
+  const promptOf = (request: ModelRequest): string =>
+    request.messages.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n");
+  /** Two independent subtasks: the first member answers at once, the second waits until its call is aborted. */
+  const plannerAnswer = (prompt: string): string => {
+    const owners = [...prompt.matchAll(/- id=([^ |\n]+)/gu)].map((match) => match[1]!);
+    return JSON.stringify({ mode: "society", rationale: "independent analysis and review", subtasks: [
+      { id: "subtask-1", objective: "Analyse token bucket burst handling", role: "explore", owner: owners[0], dependsOn: [], successCriterion: FAST_WORK },
+      { id: "subtask-2", objective: "Review sliding window boundary risks", role: "review", owner: owners[1], dependsOn: [], successCriterion: FAST_WORK }
+    ] });
+  };
+  function interruptibleModel() {
+    const seen = { held: 0, aborted: 0 };
+    const provider: ModelProvider = {
+      id: "openai:standin",
+      supports: ["text"],
+      async generate(request: ModelRequest): Promise<ModelResponse> {
+        const prompt = promptOf(request);
+        if (prompt.includes("You are the planner for a society of agents")) return { content: plannerAnswer(prompt), usage };
+        if (prompt.includes("Propose the specialist roster")) return { content: "rate-analyst, limiter-critic", usage };
+        if (prompt.includes("Analyse token bucket burst handling") && !prompt.includes("Review sliding window boundary risks")) return { content: FAST_WORK, usage };
+        seen.held += 1;
+        return await new Promise<ModelResponse>((_resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("the held call was never aborted")), 30_000);
+          request.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            seen.aborted += 1;
+            reject(request.signal?.reason instanceof Error ? request.signal.reason : new Error("aborted"));
+          }, { once: true });
+        });
+      }
+    };
+    return { provider, seen };
+  }
+
+  async function interruptAfterFirstFinish(route: "fixed" | "tree") {
+    const model = interruptibleModel();
+    const { io, out, err } = makeIo(model.provider, {});
+    const before = new Set(process.listeners("SIGINT"));
+    const startedAt = Date.now();
+    const running = runSocietyRunSubcommand(["--route", route, "--goal", GOAL], io);
+    // A member finished: the run is still going (the other member's call is held), so Ctrl-C now must keep that work.
+    await vi.waitFor(() => { expect(err()).toMatch(/\[society\] \S+ finished/u); }, { timeout: 20_000, interval: 20 });
+    const sigint = process.listeners("SIGINT").find((listener) => !before.has(listener)) as ((signal: NodeJS.Signals) => void) | undefined;
+    expect(sigint, "society run installs its own SIGINT handler").toBeDefined();
+    sigint!("SIGINT");
+    const code = await running;
+    return { code, out: out(), err: err(), elapsedMs: Date.now() - startedAt, seen: model.seen, leftover: process.listeners("SIGINT").filter((listener) => !before.has(listener)).length };
+  }
+
+  for (const route of ["fixed", "tree"] as const) {
+    it(`${route}: prints the partial report with the finished member's work and exits 130`, async () => {
+      const result = await interruptAfterFirstFinish(route);
+      expect(result.code, result.err).toBe(130);
+      expect(result.out).toContain("Terminated  : interrupted by Ctrl-C (SIGINT)");
+      expect(result.out).toMatch(/Partial result: the work 1 of \d+ members finished before the interrupt\./u);
+      expect(result.out).toContain("FAST_MEMBER_WORK");
+      expect(result.out).toMatch(/^ {4}\S+\s+\S+\s+ok$/mu);
+      expect(result.out).toMatch(/^ {4}\S+\s+\S+\s+failed(?: \(.*\))?$/mu);
+      expect(result.out).toMatch(/Usage {7}: [1-9]\d* input tokens/u);
+      expect(result.seen.aborted, "the held member call is aborted, not waited for").toBeGreaterThanOrEqual(1);
+      expect(result.elapsedMs).toBeLessThan(15_000);
+      expect(result.leftover, "the SIGINT handler is removed when the run ends").toBe(0);
+    }, 40_000);
+  }
 });

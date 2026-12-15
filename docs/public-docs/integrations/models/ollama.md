@@ -1,5 +1,5 @@
 # Ollama (native API)
-<!-- page: type=integration status=ready evidence=ci vendor=ollama package=@omega/core import=@omega/core applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci vendor=ollama package=@omega/core import=@omega/core applies-to=sdk live=live-pass live-checked=2026-10-06 -->
 
 Run agents on a model your Ollama server runs, through Ollama's own chat API, `/api/chat`, with `createOllamaChatProvider`. Use it instead of the OpenAI-compatible `/v1` route when you need to set the context window, thinking or how long the model stays loaded.
 

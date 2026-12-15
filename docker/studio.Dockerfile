@@ -61,6 +61,6 @@ VOLUME ["/data"]
 EXPOSE 4110
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=5 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:4110/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 # --studio serves the page on a non-loopback --host (the container's 0.0.0.0) behind the bearer token.
 CMD ["serve", "--project", "/app/project", "--host", "0.0.0.0", "--port", "4110", "--store", "/data/studio.sqlite", "--token-file", "/data/serve-token", "--create-token-file", "--studio"]

@@ -144,9 +144,16 @@ Each recipe is a small, complete example in its own folder: a page, a runnable `
 | [79 · Python omega-client SDK loopback verification](79-python-omega-client/README.md) | Zero-dependency Python `omega-client` connecting to a loopback `/studio/v1` deployment with stateful threads and 401 token masking | [Connect from Python](../../docs/public-docs/deploy/connect-from-python.md) · [Python client reference](../../docs/public-docs/deploy/python-client-reference.md) |
 | [80 · TrajectDB trajectory recording and counterfactual replay](80-trajectdb-replay/README.md) | Hash-chained trajectory capture, zero-prefix-replay step-`t` counterfactual forks, and PII-scrubbed regression eval compilation | [Regression and trajectory evals](55-regression-and-trajectory-evals/README.md) |
 
+### Retired recipes
+
+| Retired recipe | Redirect target |
+| --- | --- |
+| 71 · Python-authored agent | [How do I use the Future AGI platform SDK?](../../docs/public-docs/help/faq.md#how-do-i-use-the-future-agi-platform-sdk) |
+| 74 · Offline client contract | [Managed offering](../../docs/public-docs/deploy/managed-offering.md) |
+
 ## Run the recipes
 
-Build the checkout first with `pnpm install && pnpm build` ([Installation](../../docs/public-docs/get-started/installation.md)), then run every command from the repository root.
+Build first with `pnpm install && pnpm build` ([Installation](../../docs/public-docs/get-started/installation.md)), then run commands from the repo root.
 
 <!-- verified-by: examples/cookbook/run-all.mjs -->
 ```bash

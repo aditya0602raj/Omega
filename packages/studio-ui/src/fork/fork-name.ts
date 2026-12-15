@@ -2,7 +2,7 @@
 // the rail and the conversations list, the comparison with the run it came from, the Runs list, the history's groups,
 // the Compare pickers): "Original"; a fork by the fields its edit changed and the step they belong to ("Fork: content
 // changed at Research"), else by the steps it edited ("Fork: edited at Research"); a fork whose edit changed nothing by
-// the run it came from ("Fork of Branch 1 · unchanged"); a replay by the step it started from. No value an edit set is
+// the run it came from ("Fork of Branch 1 · unchanged"); a replay by the step it continues after. No value an edit set is
 // ever part of a name. Where a turn has branches, its place comes first (branchName): "Branch 2 · Fork: content changed
 // at Research", "Branch 1 · Original". Pure, no imports: it is on the first page load.
 
@@ -90,13 +90,16 @@ export function editWords(edits: readonly ForkEdit[], nodeIds: readonly string[]
 /**
  * The one name a run goes by on every surface: "Original"; a fork by the fields its edit changed and where ("Fork: content
  * changed at Research"), else by the steps it edited ("Fork: edited at Research"); a fork whose edit changed nothing by
- * the run it came from ("Fork of Branch 1 · unchanged"); a replay by the step it started from.
+ * the run it came from ("Fork of Branch 1 · unchanged"); a replay by the step it continues after ("Replay after step 1",
+ * which the "Rerun from step 2" button starts).
  */
 export function runVersionName(version: NamedVersion): string {
   if (version.relation === "as-written") return "Original";
   if (version.relation === "copy") return "Copy";
   const from = version.fromStep;
-  if (version.relation === "replay") return from === undefined ? "Replay" : from === null || from < 1 ? "Replay from the start" : `Replay from step ${from}`;
+  // `fromStep` is the checkpoint's step, the last one reused: "after" it, so the name never reads as one step earlier
+  // than the "Rerun from step N" button (RerunFromStep.tsx) that counts the first step that runs.
+  if (version.relation === "replay") return from === undefined ? "Replay" : from === null || from < 1 ? "Replay from the start" : `Replay after step ${from}`;
   if (version.unchanged === true) return version.parentNumber === undefined ? "Fork · unchanged" : `Fork of Branch ${version.parentNumber} · unchanged`;
   const edits = version.edits ?? [];
   const edited = version.editedNodeIds ?? [];

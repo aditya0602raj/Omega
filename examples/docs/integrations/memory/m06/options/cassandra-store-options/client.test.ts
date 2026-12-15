@@ -8,6 +8,7 @@ test("the store sends every statement through the injected client", async (t) =>
   const server = await startCassandraStandIn();
   t.after(() => server.close());
   assert.deepEqual(await main(server.port), [
+    "SELECT keyspace_name",
     "CREATE KEYSPACE",
     "CREATE TABLE",
     "CREATE TABLE",

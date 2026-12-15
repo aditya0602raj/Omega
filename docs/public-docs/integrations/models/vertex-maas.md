@@ -1,5 +1,5 @@
 # Open models on Vertex AI (MaaS)
-<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/agent-harness import=@omega/agent-harness applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/agent-harness import=@omega/agent-harness applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 > **Experimental package surface:** `@omega/agent-harness`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 
@@ -33,7 +33,7 @@ Run agents on the open models that Google Cloud's Vertex AI serves as model-as-a
 
 <details><summary>Source</summary>
 
-The spec, the region, the project and the provider: `packages/agent-harness/src/agent/provider.ts:212-257`. The prefix: `packages/agent-harness/src/agent/provider.ts:273`. The same resolution in `createHarnessAgent`, `createOmegaAgent` and `omega agents run`: `packages/agent-harness/src/agent/create-harness-agent.ts:205-208`, `packages/agent-harness/src/agents/create.ts:113`, `packages/agent-harness/src/agents/cli.ts:210-211`. The key file and project variables: `packages/agent-harness/src/agent/provider.ts:40-42`, `packages/agent-harness/src/agent/provider.ts:138-160`.
+The spec, the region, the project and the provider: `packages/agent-harness/src/agent/provider.ts:212-257`. The prefix: `packages/agent-harness/src/agent/provider.ts:273`. The same resolution in `createHarnessAgent`, `createOmegaAgent` and `omega agents run`: `packages/agent-harness/src/agent/create-harness-agent.ts:205-208`, `packages/agent-harness/src/agents/create.ts:113`, `packages/agent-harness/src/agents/cli.ts:220-221`. The key file and project variables: `packages/agent-harness/src/agent/provider.ts:40-42`, `packages/agent-harness/src/agent/provider.ts:138-160`.
 
 The built-in GLM-5 price, global route only: `packages/core/src/model-list-prices.ts:125-126`, `packages/core/src/spend-budget.ts:130-138`.
 
@@ -167,7 +167,7 @@ The location, the refusal and the host: `packages/agent-harness/src/agent/provid
 
 `examples/docs/how-to/models/hm2/use-open-models-on-vertex-ai.live.test.ts` runs a regional GLM 5 agent that must call a `convert_to_eur` tool under a 5-cent cap. It needs `OMEGA_DOCS_LIVE=1` and a key file, and is skipped without them.
 
-**Status:** key pending. The output on this page comes from scripted replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from scripted replies, not a live call.
 
 > [!CAUTION]
 > This command calls Vertex AI, and Google Cloud bills the calls.

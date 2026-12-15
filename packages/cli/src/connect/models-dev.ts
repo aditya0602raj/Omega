@@ -14,7 +14,7 @@
  * snapshot merged with whatever the last async {@link loadModelsDevCatalog} refreshed into memory. So a
  * fresh install shows real lists immediately; a live refresh only widens/updates them.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ConnectVendor } from "./store.js";
 import { connectHomeDir } from "./store.js";
@@ -29,8 +29,14 @@ const CACHE_FILE = "models-dev.json";
 /** A disk cache younger than this is served without hitting the network (1 hour). */
 export const CATALOG_TTL_MS = 60 * 60 * 1000;
 
-/** Per-vendor list cap — keeps the picker + payload bounded (matches the snapshot generator). */
-export const VENDOR_MODEL_CAP = 50;
+/**
+ * Per-vendor sanity bound on a live models.dev refresh. OME-2198: this was 50, applied after an
+ * alphabetical sort, so the picker showed OpenRouter's first 50 ids (aion-labs/… to deepseek/…) and no
+ * current GPT, Gemini, Llama, Grok or Qwen model was reachable. The bound is now far above any vendor's
+ * real catalog, and the picker has a `/` filter for long lists. The bundled offline snapshot
+ * (scripts/gen-models-dev-snapshot.mjs) keeps its own smaller cap to bound the bundle size.
+ */
+export const VENDOR_MODEL_CAP = 5000;
 
 /**
  * Omega Connect vendor id → models.dev provider id. `ollama` is intentionally absent: its models are
@@ -252,8 +258,11 @@ async function readDiskCache(cachePath: string): Promise<DiskCache | undefined> 
 
 async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache): Promise<void> {
   try {
-    await mkdir(dir, { recursive: true });
-    await writeFile(cachePath, JSON.stringify(cache), "utf8");
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    // Private like every other file under ~/.omega (OME-2555). `mode` only applies on create, so an
+    // existing cache written 0664 by an older release is repaired with an explicit chmod.
+    await writeFile(cachePath, JSON.stringify(cache), { encoding: "utf8", mode: 0o600 });
+    await chmod(cachePath, 0o600);
   } catch {
     // cache write is best-effort; the in-memory refresh already applies for this process
   }

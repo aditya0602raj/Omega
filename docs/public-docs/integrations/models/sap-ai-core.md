@@ -1,5 +1,5 @@
 # SAP AI Core
-<!-- page: type=integration status=ready evidence=ci-replay vendor=sap package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=sap package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on the models SAP AI Core's orchestration service offers, such as GPT, Claude, Gemini and Mistral models, by writing `sap-ai-core:<model>` as the agent's model. Omega exchanges your service key for an OAuth token, finds your orchestration deployment and calls it with `SapAiCoreChatProvider`.
 
@@ -165,7 +165,7 @@ Either way each text is sent as it was written, `{{`, `{%` and all, not as templ
 
 `examples/docs/integrations/models/live/sap-ai-core.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `AICORE_SERVICE_KEY` (and `AICORE_RESOURCE_GROUP` when it is not `default`), and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `<url>/oauth/token` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from scripted replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output shown is scripted.
 
 > [!CAUTION]
 > This command calls SAP AI Core, and SAP bills the calls.

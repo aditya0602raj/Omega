@@ -57,7 +57,7 @@ One line per step record, in order: its superstep, input and output. A step that
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:93-107`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:361-365`). Store selection: `packages/cli/src/run-stores.ts:18-30`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
+The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:93-107`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:361-365`). Store selection: `packages/cli/src/run-stores.ts:22-34`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
 
 </details>
 

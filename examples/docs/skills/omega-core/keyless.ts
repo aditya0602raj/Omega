@@ -1,7 +1,7 @@
 // The omega-core skill's testing example: a scripted model plays the LLM, so a test runs the real
 // tool loop with no API key and no network, and can read what the model was shown.
-import { scriptedModel } from "@omega/core/testing";
-import { runAgent, tool } from "@omega/sdk";
+import { scriptedModel } from "@future-agi/omega-core/testing";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({

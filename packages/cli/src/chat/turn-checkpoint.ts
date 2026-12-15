@@ -5,7 +5,10 @@ import {
   type Message
 } from "@omega/core";
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
+import { isQuestionOnlyUserInput } from "./question-only.js";
 import { persistTranscript } from "./session-controls.js";
+
+export { isQuestionOnlyUserInput } from "./question-only.js";
 
 export const CHECKPOINT_SOURCE_METADATA_KEY = "checkpointSource";
 export const CHECKPOINT_SOURCE_METADATA_VALUE = "omega-chat/turn-checkpoint";
@@ -43,6 +46,11 @@ export interface CompletedTurnCheckpointInput {
    * project would recall it, and an erase by owner would leave it behind.
    */
   readonly userId?: string;
+  /**
+   * OME-2453: when true, a question-only turn (see `isQuestionOnlyUserInput`) stays in the session transcript and is
+   * not written as a workspace project note. In a shared project such copies outrank the facts that answer them.
+   */
+  readonly skipQuestionOnlyWorkspaceMemory?: boolean;
 }
 
 export interface CompletedTurnCheckpointResult {
@@ -56,6 +64,8 @@ export interface CompletedTurnCheckpointResult {
   readonly record?: MemoryRecord;
   /** Human-readable warning surfaced on the turn when project memory could not be saved. */
   readonly memoryWarning?: string;
+  /** Human-readable warning surfaced on the turn when the session transcript copy could not be saved (absent when it was). */
+  readonly sessionWarning?: string;
 }
 
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
@@ -76,10 +86,15 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")),
     { role: "assistant", content: input.assistantContent }
   );
-  await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+  const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 
-  if (input.correction !== undefined || input.userId !== undefined) {
-    return { memoryRecorded: false, memorySkipped: true };
+  if (
+    input.correction !== undefined
+    || input.userId !== undefined
+    || (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
+  ) {
+    return { memoryRecorded: false, memorySkipped: true, ...sessionFields };
   }
 
   try {
@@ -118,13 +133,13 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
     }
     if (record === undefined) throw lastError ?? new Error("project memory write failed");
     await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
-    return { memoryRecorded: true, memorySkipped: false, record };
+    return { memoryRecorded: true, memorySkipped: false, record, ...sessionFields };
   } catch (error) {
     const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
     const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
       ? "not saved to project memory: the project is busy"
       : "not saved to project memory: write failed";
-    return { memoryRecorded: false, memorySkipped: false, memoryWarning };
+    return { memoryRecorded: false, memorySkipped: false, memoryWarning, ...sessionFields };
   }
 }
 

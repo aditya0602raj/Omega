@@ -6,9 +6,81 @@ import {
   OMEGA_TAU_BENCH_REFERENCE_EVIDENCE_PROTOCOL,
   OMEGA_TAU_BENCH_REFERENCE_MANIFEST_PROTOCOL,
   createTauBenchReferenceGateResult,
+  TAU_BENCH_BUILTIN_AGENT_LABEL,
+  TAU_BENCH_OMEGA_AGENT_LABEL,
+  TAU_BENCH_OMEGA_RUNNER,
   createTauBenchReferenceRunManifest,
   importTauBenchReferenceRunEvidence
 } from "./index.js";
+
+describe("tau-bench agent route (OME-2087)", () => {
+  const fixed = {
+    domains: ["retail", "airline", "telecom"] as const,
+    agentLlm: "futureagi/omega-frontier",
+    userLlm: "openai/gpt-5.2",
+    numTrials: 4,
+    saveToPrefix: "omega-tau",
+    datasetVersion: "1746a25"
+  };
+
+  it("keeps the default llm_agent manifest id and labels it as tau2's baseline, not Omega", () => {
+    const manifest = createTauBenchReferenceRunManifest(fixed);
+    // The id main produced for this input before the agent route existed: existing manifests keep their ids.
+    expect(manifest.id).toBe("tau_ref_manifest_42f83568c3557d0b");
+    expect(manifest).toMatchObject({
+      agent: "llm_agent",
+      agentRoute: "tau2-builtin",
+      agentLabel: TAU_BENCH_BUILTIN_AGENT_LABEL,
+      omegaAgentFlag: "--agent omega"
+    });
+    expect(TAU_BENCH_BUILTIN_AGENT_LABEL).toBe("tau2 built-in baseline agent (not Omega)");
+    expect(manifest.commands[0]?.command.slice(0, 2)).toEqual(["tau2", "run"]);
+  });
+
+  it("plans the Omega route through the tau2 bridge runner and labels it as Omega", () => {
+    const manifest = createTauBenchReferenceRunManifest({
+      agent: "omega",
+      agentLlm: "openai/gpt-5.5",
+      userLlm: "openai/gpt-4.1",
+      numTrials: 2,
+      taskIds: ["t-1"],
+      saveToPrefix: "omega-tau"
+    });
+    expect(manifest).toMatchObject({
+      agent: "omega",
+      agentRoute: "omega",
+      agentLabel: TAU_BENCH_OMEGA_AGENT_LABEL,
+      domains: ["telecom"],
+      executable: "node",
+      integrity: { leaderboardComparableCandidate: false, commandIsDryPlan: true }
+    });
+    expect(manifest.omegaAgentFlag).toBeUndefined();
+    expect(manifest.commands).toEqual([{
+      domain: "telecom",
+      command: [
+        "node", TAU_BENCH_OMEGA_RUNNER,
+        "--tau2-checkout", "research/repos/tau2-bench",
+        "--agent-llm", "openai/gpt-5.5",
+        "--user-llm", "openai/gpt-4.1",
+        "--num-trials", "2",
+        "--task-split-name", "base",
+        "--task-ids", "t-1",
+        "--label", "omega-tau_telecom"
+      ]
+    }]);
+    expect(manifest.commands[0]?.command).not.toContain("llm_agent");
+    expect(manifest.id).not.toBe(createTauBenchReferenceRunManifest({ ...fixed, domains: ["telecom"] }).id);
+  });
+
+  it("refuses Omega-route domains and options the bridge does not run", () => {
+    expect(() => createTauBenchReferenceRunManifest({ agent: "omega", agentLlm: "m", userLlm: "u", domains: ["retail"] }))
+      .toThrow(/covers the telecom domain only/);
+    expect(() => createTauBenchReferenceRunManifest({ agent: "omega", agentLlm: "m", userLlm: "u", seed: 1 }))
+      .toThrow(/does not take seed/);
+    expect(() => createTauBenchReferenceRunManifest({ agentLlm: "m", userLlm: "u", tau2Checkout: "x" }))
+      .toThrow(/only to the Omega route/);
+  });
+});
 
 describe("tau-bench reference harness", () => {
   it("creates dry tau2 run manifests for repeated core-domain runs", () => {

@@ -9,7 +9,8 @@ import {
   renderCommandQuickstart,
   resolveCommandCategory,
   resolveCommandTurnEffect,
-  type ChatCommandPaletteRenderOptions
+  type ChatCommandPaletteRenderOptions,
+  type ChatSurfaceCommand
 } from "./command-palette.js";
 import {
   CHAT_COMMAND_TURN_EFFECT_LABELS,
@@ -78,6 +79,11 @@ export interface ChatHelpSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getPalette: () => readonly ChatSlashPaletteEntry[];
+  /**
+   * The commands the calling surface runs itself (the full-screen TUI's own commands). `/help all` lists
+   * them and `/help <name>` finds them in that surface's words (OME-2202). Absent in line mode.
+   */
+  readonly getSurfaceCommands?: () => readonly ChatSurfaceCommand[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly renderCheatsheet?: (json: boolean) => string;
   readonly renderCommandPalette?: (
@@ -254,9 +260,11 @@ export function createHelpSlashCommand<Ctx>(
       const invalidTurnEffect = turnEffectFlagUsed && turnEffect === undefined ? turnEffectRaw ?? "" : undefined;
       const query = (category !== undefined && implicitCategory !== undefined) || queryAsAll ? "" : queryText;
       const renderPalette = input.renderCommandPalette ?? renderCommandPalette;
+      const surfaceCommands = input.getSurfaceCommands?.();
       writeOut(input.io, renderPalette(input.getPalette(), {
         json: helpJson,
         color: resolveChatColor(input.io),
+        ...(surfaceCommands !== undefined && surfaceCommands.length > 0 ? { surfaceCommands } : {}),
         ...(all || queryAsAll ? { showAll: true } : {}),
         ...(category !== undefined ? { category } : {}),
         ...(invalidCategory !== undefined ? { invalidCategory } : {}),

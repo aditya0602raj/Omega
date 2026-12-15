@@ -5,6 +5,14 @@ The connectors the terminal agent (`omega chat`) can add: each is an MCP server,
 
 The catalog is `CONNECTOR_CATALOG`, re-exported by `packages/cli/src/chat/connectors.ts` from `packages/cli/src/chat/connector-recipes.generated.ts`. That module is generated, together with the SDK's server catalog ([MCP: The server catalog](../integrations/tools/mcp.md#the-server-catalog)), from one source: the open data of Future AGI's shared connector catalog plus a reviewed list of servers that catalog does not carry. A connector for a server the SDK's catalog lists starts the same command or reaches the same URL. Your own agents do not use these recipes: they connect MCP servers with the SDK's client.
 
+## SDK enterprise connector catalog and virtual MCP router
+
+The recipe list [below](#the-catalog) is for `omega chat`. Programmatic agents can separately load the SDK enterprise connector catalog from `@omega/core/connector-catalog` (`packages/core/src/connector-catalog/catalog-data.ts:3-7`, `packages/core/src/connector-catalog/index.ts:1-11`).
+
+- **Catalog scope (`400` OSS connectors, `2,235` typed tools):** `getEnterpriseConnectorCatalog().stats()` reports `400` unique OSS connectors (`packages/core/src/connector-catalog/index.ts:426-454`). That total comprises `171` verified native REST/GraphQL API connectors supplying `2,235` typed tools, `227` official remote MCP servers, and `2` local/curated MCP servers (`229` dynamic MCP servers discovered via `tools/list`). Future AGI Cloud and Enterprise Edition keep their own hosted connector catalog, counted separately; the OSS packages bundle only the `400` connectors described here.
+- **BM25-IDF router and Virtual MCP session:** `DynamicToolRouter` ranks all `2,235` tool definitions with BM25-IDF (`packages/core/src/connector-catalog/index.ts:775-910`). `VirtualMcpSession` in `"router"` mode exposes two meta-tools instead of injecting every schema upfront: `omega_connectors_search` and `omega_connectors_execute` (`packages/core/src/connector-catalog/index.ts:1113-1152`, `packages/core/src/connector-catalog/index.ts:1155-1253`). Credentials resolve through `TenantAuthVault` with per-tenant HKDF-SHA256 key derivation and AES-256-GCM encryption (`packages/core/src/connector-catalog/index.ts:936-959`).
+- **Prompt-token reduction (schema-only estimate vs. the README's `-82.04%`):** `DynamicToolRouter.route` computes `tokenReductionPct` from an estimated `148` tokens per schema across `2,235` tools versus `topK` matched schemas (`packages/core/src/connector-catalog/index.ts:772`, `packages/core/src/connector-catalog/index.ts:891-908`), checked at `>= 99%` in unit tests (`packages/core/src/connector-catalog/index.test.ts:47-67`). The README's `-82.04%` total prompt-token figure is a different measurement, from internal December 2026 MCP-Bench runs (internal evaluation, not independently verified). Their task set, baseline and per-task results are not committed to this repository, so the figure cannot be reproduced from a checkout; raw artifacts are available on request.
+
 ## Who publishes the servers
 
 The catalog lists a server only when its publisher is one of these:
@@ -33,7 +41,7 @@ The header of `packages/core/src/mcp-registry-catalog.generated.ts` lists every 
 
 ## Add a connector
 
-- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:3924-3927`).
+- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:3996-3999`).
 - **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:573-575`; `omega mcp add`, `packages/cli/src/mcp-command.ts:137-206`). For Web Fetch:
 
 <!-- verified-by: packages/cli/src/chat/connectors.test.ts -->

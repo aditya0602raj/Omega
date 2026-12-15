@@ -15,6 +15,8 @@ export interface FullscreenTranscriptProps extends WithTheme {
   readonly columns: number;
   /** Max tool-output lines per card (verbose mode passes a large value). */
   readonly outputMax?: number;
+  /** Render assistant replies as raw plain text (`--plain`). */
+  readonly plain?: boolean;
 }
 
 /** The transcript's first/last-row hints: one row each, whatever the width. */
@@ -38,7 +40,7 @@ function Hint({ color, children }: { readonly color: string; readonly children: 
  * other (every third code line, `Done.` on the code box's border). Nothing inside the column may clip on
  * its own (`overflow`): Ink applies only the innermost clip.
  */
-export function FullscreenTranscript({ theme, window, regionRef, viewportRef, contentRef, columns, outputMax }: FullscreenTranscriptProps) {
+export function FullscreenTranscript({ theme, window, regionRef, viewportRef, contentRef, columns, outputMax, plain = false }: FullscreenTranscriptProps) {
   const above = fullscreenAboveHint(window);
   const below = fullscreenBelowHint(window);
   return (
@@ -48,7 +50,7 @@ export function FullscreenTranscript({ theme, window, regionRef, viewportRef, co
         <Box ref={contentRef} position="absolute" width={columns} flexDirection="column" marginBottom={-window.offset}>
           {window.visible.map((message) => (
             <Box key={message.id} flexDirection="column" flexShrink={0}>
-              <MessageLine theme={theme} message={message} columns={columns} {...(outputMax !== undefined ? { outputMax } : {})} />
+              <MessageLine theme={theme} message={message} columns={columns} {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} />
             </Box>
           ))}
         </Box>

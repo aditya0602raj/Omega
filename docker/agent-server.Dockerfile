@@ -65,5 +65,5 @@ EXPOSE 4100
 # /health answers 200 once the project's worker is ready and 503 while it starts, fails or drains.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=5 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:4100/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 CMD ["serve", "--project", "/app/project", "--host", "0.0.0.0", "--port", "4100", "--store", "/data/server.sqlite", "--token-file", "/data/serve-token", "--create-token-file", "--no-studio"]

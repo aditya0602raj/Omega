@@ -1,5 +1,5 @@
 # DeepSeek
-<!-- page: type=integration status=ready evidence=ci-replay vendor=deepseek package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=deepseek package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's model. Omega reaches DeepSeek through its OpenAI-compatible Chat Completions endpoint, with the built-in `ChatCompletionsCompatibleProvider`.
 
@@ -171,7 +171,7 @@ node --import tsx examples/docs/integrations/models/im2/deepseek.ts
 
 `examples/docs/integrations/models/live/deepseek.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `DEEPSEEK_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.deepseek.com` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls DeepSeek, and DeepSeek bills the calls.

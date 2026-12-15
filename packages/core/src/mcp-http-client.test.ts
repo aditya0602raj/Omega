@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { McpHttpClient, importMcpTools } from "./index.js";
+import { McpHttpClient, describeMcpError, importMcpTools } from "./index.js";
 import { MCP_MAX_LIST_PAGES } from "./mcp.js";
 
 /**
@@ -548,6 +548,60 @@ describe("McpHttpClient (remote MCP over Streamable HTTP)", () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("MCP HTTP request failed.");
     expect((error as Error).message).not.toContain(secret);
+  });
+
+  it("names the server origin and the socket cause code on a tools/call over a closed pooled connection", async () => {
+    const secret = "pooled-socket-secret";
+    let toolCalls = 0;
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const parsed = JSON.parse(String(init.body ?? "{}")) as { id?: number; method?: string };
+      if (parsed.method === "initialize") {
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0",
+          id: parsed.id,
+          result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "t", version: "1" } }
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (parsed.method === "notifications/initialized") return new Response(null, { status: 202 });
+      toolCalls += 1;
+      const cause = Object.assign(new Error(`other side closed Bearer ${secret}`), { code: "UND_ERR_SOCKET" });
+      throw new TypeError("fetch failed", { cause });
+    }) as unknown as typeof fetch;
+    const client = new McpHttpClient({
+      url: `https://user:${secret}@mcp.example:8443/private/mcp?token=${secret}`,
+      fetch: fetchImpl
+    });
+
+    const error = await client.callTool("add", { a: 1, b: 2 }).catch((caught: unknown) => caught);
+    expect(toolCalls).toBe(1);
+    expect(error).toBeInstanceOf(Error);
+    const failure = error as Error & { server?: unknown; cause?: unknown };
+    expect(failure.message).toBe("MCP HTTP request failed.");
+    expect(failure.cause).toEqual({ code: "UND_ERR_SOCKET" });
+    expect(failure.server).toBe("https://mcp.example:8443");
+    // The operator-facing text names the server and the socket cause (OME-2443), never the path, query or userinfo.
+    expect(describeMcpError(error)).toBe("MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).");
+    expect(describeMcpError(error)).not.toContain(secret);
+    expect(`${failure.message}\n${failure.stack ?? ""}\n${JSON.stringify(failure)}\n${JSON.stringify(failure.cause)}`).not.toContain(secret);
+  });
+
+  it("carries no cause for a rejection without an allow-listed code", async () => {
+    const fetchImpl = (async () => {
+      throw new Error("upstream said something");
+    }) as unknown as typeof fetch;
+    const client = new McpHttpClient({ url: "https://mcp.example/mcp", fetch: fetchImpl });
+
+    const error = await client.listTools().catch((caught: unknown) => caught);
+    expect((error as Error).message).toBe("MCP HTTP request failed.");
+    expect((error as Error & { cause?: unknown }).cause).toBeUndefined();
+    expect((error as Error & { server?: unknown }).server).toBe("https://mcp.example");
+    expect(describeMcpError(error)).toBe("MCP HTTP request failed (https://mcp.example).");
+  });
+
+  it("describes any other error as its message", () => {
+    expect(describeMcpError(new Error("MCP stdio client closed."))).toBe("MCP stdio client closed.");
+    expect(describeMcpError(Object.assign(new Error("boom"), { server: "https://x.example", cause: { code: "ECONNRESET" } }))).toBe("boom");
+    expect(describeMcpError("plain")).toBe("plain");
   });
 
   it("denies redirects at fetch and response layers without retaining remote details", async () => {

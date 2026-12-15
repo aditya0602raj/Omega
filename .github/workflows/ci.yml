@@ -26,13 +26,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # full history: the docs build dates each page from git log
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
       # Node 22 at 22.15 or later in every job (module.registerHooks, --frozen-intrinsics); the firewall step checks that
       # floor on the Node it runs and writes the exact version into the job summary (check-ci-workflows.test.mjs).
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -48,6 +48,10 @@ jobs:
 
       - name: Check Docker residue gate behavior
         run: node --test scripts/check-docker-residue.test.mjs
+
+      # The journey walks themselves run in journeys.yml (minutes, Docker); their line parsing and README versions are checked here.
+      - name: Check the journey walk scripts
+        run: node --test examples/journeys/*.test.mjs examples/journeys/agents/*.test.mjs
 
       - name: Check module-evaluation import order
         run: pnpm check:late-imports
@@ -73,7 +77,7 @@ jobs:
           PY
 
       # The bridge's ASGI tests run real uvicorn and Starlette, installed only from their hash lock.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Prepare the hash-locked ASGI test venv
@@ -124,7 +128,7 @@ jobs:
       # interpreter is only used through REFERENCE_PYTHON; python3 for the later steps is set further down.
       - name: Set up Python for the API reference extractor
         id: reference-python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           update-environment: false
@@ -145,7 +149,7 @@ jobs:
       - name: Check .dockerignore keeps secrets out of the image
         run: pnpm test:dockerignore
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -186,6 +190,11 @@ jobs:
       - name: Check the RSI G1 entry
         run: pnpm test:rsi-g1
 
+      # Every demo's replay test (each test:demo-* script): recorded model replies, no key and no network. The runner
+      # keeps going past a failed demo and lists each result (OME-2625).
+      - name: Run the demo replay tests
+        run: pnpm test:demos
+
       # The ubuntu-24.04 image has a Docker daemon: run the live container suites in real containers. First
       # DockerSandbox's opt-in tests (network none, the memory and cpus limits); then the container
       # sandbox provider's suites, which need the Linux workspace-deletion capability: a 0700 workspace
@@ -218,9 +227,49 @@ jobs:
           pnpm --filter @omega/core exec vitest run src/sandbox.test.ts -t "live Docker"
           pnpm --filter @omega/core exec vitest run src/harness-os-sandbox-docker.test.ts
 
+      - name: Run serve overload & health latency gate
+        run: pnpm --filter @omega/agent-server exec vitest run src/serve/overload-gate.test.ts
+
       - name: Check for leaked managed Docker resources
         if: ${{ always() }}
         run: node scripts/check-docker-residue.mjs --ci
+
+  # pnpm lint (Biome, biome.json) and pnpm format --check on the files the change adds, the same commands
+  # CONTRIBUTING asks for and pnpm verify starts with, as a fast check of its own.
+  lint:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # pnpm format --check compares with the base branch
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check the formatting of added files
+        env:
+          OMEGA_FORMAT_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: pnpm format --check
+
+      - name: Test the format script
+        run: pnpm test:format
 
   # Run executable docs beside verify. Each job builds its own packages, so none waits for another.
   docs-examples:
@@ -235,11 +284,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # full history: the docs build dates each page from git log
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -260,7 +309,7 @@ jobs:
       - name: Verify documented setup commands offline
         run: node --test examples/docs/_shared/setup-commands.test.mjs
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -312,7 +361,7 @@ jobs:
         if: ${{ always() }}
         # Keeping the evidence is best effort: a full artifact store must not fail a run whose checks passed.
         continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-evidence
           path: |
@@ -333,11 +382,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # output-of wrappers may inspect the checkout's git history
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -354,7 +403,7 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -382,11 +431,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -412,7 +461,7 @@ jobs:
         if: ${{ always() }}
         # Keeping the result is best effort: a full artifact store must not fail a run whose tests passed.
         continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: subagents-windows-results
           path: |
@@ -447,11 +496,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -484,11 +533,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -583,11 +632,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -647,11 +696,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the pull request rules diff hub/ against the base
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -711,11 +760,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -759,11 +808,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the scope step lists this change against its base commit
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -828,7 +877,7 @@ jobs:
       - name: Keep the installer proof receipt of this run
         if: ${{ always() }}
         continue-on-error: true
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-update-proof
           path: |

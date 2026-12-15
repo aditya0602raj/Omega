@@ -249,6 +249,31 @@ describe("cdpProxyCredentials", () => {
     }]);
   });
 
+  it("answers Server challenges from the first matching entry of an HTTP credentials list", async () => {
+    const other = { username: "fixture-other-user", password: "fixture-other-password", origin: "https://other.example" };
+    const scoped = { username: "fixture-http-user", password: "fixture-http-password", origin: "https://ALLOWED.example" };
+    const fallback = { username: "fixture-any-user", password: "fixture-any-password" };
+    const { session, install } = fixture({ ...proxyOptions, contextOptions: { httpCredentials: [other, scoped, fallback] } });
+    await install();
+    challenge(session, "Server", "https://allowed.example");
+    await flush();
+    expect(replies(session)).toEqual([{
+      requestId: "fixture-request", authChallengeResponse: {
+        response: "ProvideCredentials", username: scoped.username, password: scoped.password
+      }
+    }]);
+    expect(JSON.stringify(replies(session))).not.toContain(other.password);
+  });
+
+  it("answers Default when no entry of an HTTP credentials list matches the request origin", async () => {
+    const other = { username: "fixture-other-user", password: "fixture-other-password", origin: "https://other.example" };
+    const { session, install } = fixture({ ...proxyOptions, contextOptions: { httpCredentials: [other] } });
+    await install();
+    challenge(session, "Server", "https://allowed.example");
+    await flush();
+    expect(replies(session)).toEqual([{ requestId: "fixture-request", authChallengeResponse: { response: "Default" } }]);
+  });
+
   it("does not enable auth handling or register an auth listener without the option", async () => {
     const { session, install } = fixture();
     await install();

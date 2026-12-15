@@ -337,7 +337,7 @@ The MCP Inspector's CLI also lists and calls the agent from the client config ab
 | `resources` | `McpServedResource[]` | No | — | Resources to list and read, registered once at creation. URIs must be unique. |
 | `prompts` | `McpServedPrompt[]` | No | — | Prompts to list and get, registered once at creation. Prompt names and each prompt's argument names must be unique. |
 | `name` | `string` | No | `"omega"` | The server name reported to clients in `initialize`. |
-| `version` | `string` | No | `"0.0.1"` | The server version reported to clients in `initialize`. |
+| `version` | `string` | No | `this Omega release` | The server version reported to clients in `initialize`. |
 | `instructions` | `string` | No | — | Text sent to clients in `initialize` as `instructions`, for example when to use these tools. |
 | `approveTool` | `ToolApprovalHandler` | No | — | Decides the calls of tools that need approval, like the runtime's `approveTool`, which can approve with edited `arguments`. Without it, such tools are withheld: not listed, and a call to one is refused. |
 | `approvalRiskThreshold` | `"low"` \| `"medium"` \| `"high"` \| `"critical"` | No | `"high"` | Lowest tool risk (`low` < `medium` < `high` < `critical`) that needs approval, for tools whose approval policy is `on-risk` or absent. |

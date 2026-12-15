@@ -1,5 +1,5 @@
 # Anthropic
-<!-- page: type=integration status=ready evidence=ci-replay vendor=anthropic package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=anthropic package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on Claude models through Anthropic's Messages API. Set `ANTHROPIC_API_KEY` and name the model with the `anthropic:` or `claude:` prefix.
 
@@ -221,7 +221,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 `examples/docs/integrations/models/live/anthropic.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `ANTHROPIC_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.anthropic.com` and carries the schema as `output_config.format`.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls Anthropic, and Anthropic bills the calls.

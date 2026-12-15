@@ -1,7 +1,7 @@
 // Runs the RSI demo (part e, the tool forge) end to end with --replay: the model replies captured by a
 // --live run (fixtures/live-run.json, in the wire format of the route it used), the real provider code,
-// the real forge, sandbox and approval path. No key and no network. Part of `pnpm --filter @omega/core test`
-// (packages/core/vitest.config.ts includes this file). Without the fixture, the first test fails and the
+// the real forge, sandbox and approval path. No key and no network. Run by `pnpm test:demo-rsi-e`
+// (and `pnpm test:demos`) through ./vitest.config.ts. Without the fixture, the first test fails and the
 // rest are skipped: run examples/demos/rsi-e/record.sh to capture it.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";

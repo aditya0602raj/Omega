@@ -8,7 +8,7 @@ From a checkout, run the CLI as `node packages/cli/dist/index.js <command>`. The
 
 `omega run`, every `omega release` subcommand and `omega memory list` check their flags before anything runs. A flag they do not read exits 2, and `--flag=value` is read as `--flag value`. Other usage refusals also exit 2, such as `omega workflow approve --reject` without `--reason`. A flag that takes a value needs one: given last, followed by a token that starts with `--` (another flag, or `--`), or written `--flag=` with nothing after the `=`, it exits 2 with `<command>: <flag> needs a value.` An empty value, `--flag ""` or `--flag=`, is refused the same way. Write a value that starts with `--` as `--flag=--value`.
 
-**Needs a hosted server** marks a command, subcommand or flag that talks to a hosted Omega server, which this repository does not ship; it is part of the hosted Future AGI product, which is not available in this release. `omega serve` serves a Studio project, which is a different thing. The list lives in `scripts/docs/cli-ee-families.json`.
+**Needs a hosted server** marks a command, subcommand or flag that talks to a hosted Omega server, which this repository does not ship; it is part of the hosted Future AGI product, which the open-source packages do not include. `omega serve` serves a Studio project, which is a different thing. The list lives in `scripts/docs/cli-ee-families.json`.
 
 **Experimental** marks an open-source command or subcommand that is an internal or research surface: its flags, output and exit codes may change without a deprecation period. The list lives in `scripts/docs/cli-experimental-families.json`.
 
@@ -74,7 +74,7 @@ The 91 families `omega help --all` lists, in the order of the sections below.
 | [`omega threads`](#omega-threads) |  | Workflows, subagents and runs | No | No |
 | [`omega crons`](#omega-crons) |  | Workflows, subagents and runs | No | No |
 | [`omega assistants`](#omega-assistants) |  | Workflows, subagents and runs | No | No |
-| [`omega team`](#omega-team) |  | Workflows, subagents and runs | The whole command | No |
+| [`omega team`](#omega-team) |  | Workflows, subagents and runs | `omega team stop-reply` | No |
 | [`omega prices`](#omega-prices) |  | Workflows, subagents and runs | No | No |
 | [`omega store`](#omega-store) |  | Workflows, subagents and runs | No | No |
 | [`omega interrupts`](#omega-interrupts) |  | Workflows, subagents and runs | No | No |
@@ -835,7 +835,7 @@ Source: `omega help --all`.
 
 ### `omega personal`
 
-Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which is not available in this release.
+Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
 
 ```text
 omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--json]
@@ -1057,7 +1057,7 @@ Source: `omega help --all`.
 
 ### `omega team`
 
-**Needs a hosted server.** Stops one agent's reply in an agent-team room through your `omega account` session. Team rooms are served by the Future AGI product's Omega server, which the open-source packages do not include.
+- **Needs a hosted server:** `omega team stop-reply`. Stops one agent's reply in an agent-team room through your `omega account` session. Team rooms are served by the Future AGI product's Omega server, which the open-source packages do not include. `omega team add|list` against a Studio server are open source.
 
 ```text
 omega team add <agentId> --entry <id> [--json] [--server <url> --token-file <path>]
@@ -1684,6 +1684,7 @@ A research harness that runs the GAIA benchmark question set.
 
 ```text
 omega gaia run --tasks <tasks.json> [--env <path>] [--model <provider:model>] [--gemini-model <id>] [--max <n>] [--json]
+omega gaia fetch --out <tasks.json> [--env <path>] [--max <n>]
 ```
 
 Source: `omega help --all`.

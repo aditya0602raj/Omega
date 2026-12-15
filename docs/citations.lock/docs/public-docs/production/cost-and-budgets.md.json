@@ -15,7 +15,7 @@
       "packages/cli/src/chat/help-text.ts:63-64": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn; stop new team-route/task-tree members, not the lead (teams the model starts through its own tools are not counted yet).\"),", "sha": "3d4ad2f6df5e" }],
       "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:49-60": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
-      "packages/cli/src/chat/tui/live-controller.ts:9102-9112": [{ "text": "const forgeFeedback = forgeRefusals.length > 0 ? forgedToolRefusalFeedback(forgeRefusals) : undefined;", "sha": "6b597922ed4a" }],
+      "packages/cli/src/chat/tui/live-controller.ts:9113-9123": [{ "text": "const forgeFeedback = forgeRefusals.length > 0 ? forgedToolRefusalFeedback(forgeRefusals) : undefined;", "sha": "6b597922ed4a" }],
       "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "41dc4623dfc3" }],
       "packages/cli/src/chat/turn-cost.ts:165-194": [{ "text": "/** The session total `/cost`, `/status`, `/health`, `/usage`, `/recap` and `/handoff` read, on both surfaces. */", "sha": "503590111687" }],
       "packages/cli/src/chat/turn-cost.ts:244-287": [{ "text": "export function createChatSessionSpend(input: {", "sha": "ff801e9c9e59" }],

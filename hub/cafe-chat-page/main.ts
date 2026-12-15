@@ -44,7 +44,7 @@ if (process.argv[1] === import.meta.filename) {
       if (error !== undefined) console.log(`            failed (HTTP ${status}): ${error}`);
       else console.log(`            café: ${reply}   (tools: ${(tools ?? []).join(", ")})`);
     }
-    console.log("Run it with --serve and open the page in a browser to chat yourself.");
+    console.log("Keep it running with `omega hub run cafe-chat-page -- --serve` and open the page in a browser to chat yourself.");
     process.exitCode = exitCodeFor(answers);
   }
 }

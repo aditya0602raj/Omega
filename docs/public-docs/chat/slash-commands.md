@@ -127,7 +127,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/init` |  | scan the project + seed project memory of its structure | instant |
 | `/status` |  | session glance — id (for resume), model, turns, cost | instant |
 | `/activity` | `/loading`, `/working` | show loading states, active-turn queue behavior, and interrupt commands | instant |
-| `/queue` | `/queued`, `/turn-queue` | show active-turn queued commands and next-turn input | instant |
+| `/queue` | `/queued`, `/turn-queue` | show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft) | instant |
 | `/actions` | `/shortcuts`, `/after-turn` | show after-turn copy, review, verify, and handoff shortcuts | instant |
 | `/usage` | `/stats` | token, cost, turn, context, and background-task usage | instant |
 | `/tokens` |  | token/cost usage alias with context and task counts | instant |
@@ -145,7 +145,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
-| `/stop` | `/cancel` | stop the session cleanly; transcript and memory stay preserved | instant |
+| `/stop` | `/cancel` | stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved | instant |
 | `/exit` | `/quit`, `:q` | end the session (or Ctrl-D / EOF) | instant |
 
 ### Sessions
@@ -156,7 +156,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
 | `/new` | `/reset` | start a fresh chat (memory stays) | instant |
-| `/rewind` | `/checkpoint` | remove recent conversation turns from context — `/rewind [turns]` | instant |
+| `/rewind` | `/checkpoint` | rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation\|--files\|--both] [--dry-run] | instant |
 | `/retry` | `/again`, `/rerun`, `/regenerate` | rerun the latest user request as a new model turn | asks the AI |
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | instant |
 | `/handoff` | `/handover` | package this session for another person or later pickup | instant |
@@ -404,7 +404,7 @@ A server that does not answer, or has no models, saves nothing and exits 1 with 
 
 <details><summary>Source</summary>
 
-A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4165-4226`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5143-5162`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5168-5176`, `packages/cli/src/chat/tui/live-controller.ts:5359-5364`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:230-271`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
+A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4239-4300`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5159-5178`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5184-5192`, `packages/cli/src/chat/tui/live-controller.ts:5375-5380`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:236-288`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
 
 </details>
 What some of them take in the full-screen terminal:

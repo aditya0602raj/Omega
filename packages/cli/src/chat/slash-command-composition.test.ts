@@ -32,7 +32,7 @@ import {
   createChatSlashComposition,
   type ChatSlashCompositionInput
 } from "./slash-command-composition.js";
-import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS } from "./tui/slash.js";
+import { allSlashCommandEntries, resolveTuiSlash, TUI_NATIVE_COMMANDS, tuiNativeHelpCommands } from "./tui/slash.js";
 import { restoreTranscript } from "./session-controls.js";
 import { liveChatSessionRef } from "./session-switch.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
@@ -66,6 +66,107 @@ describe("/browser shows the policy the tool runtime resolved", () => {
     expect(text).toContain("IP literals: allowed");
     expect(text).not.toContain("b.example.test");
     expect(text).not.toContain("IP literals: blocked");
+  });
+});
+
+describe("fullscreen /help and the command registry agree (OME-2202)", () => {
+  // Fullscreen `/help all` and `/help <name>` run in this registry, which only knew the line-mode catalog:
+  // `/help /skin` (and 14 more commands the TUI runs) said "no commands matched", and `/help /stop` gave the
+  // line-mode usage. The TUI now passes its own commands in; this guard runs in both directions.
+  function fullscreenRuntime(out: ReturnType<typeof capture>) {
+    return createChatSlashComposition({ ...fixtureInput({ out }), inputLayer: "ink", surfaceCommands: tuiNativeHelpCommands() });
+  }
+  async function helpText(runtime: ReturnType<typeof fullscreenRuntime>, out: ReturnType<typeof capture>, line: string): Promise<string> {
+    const before = out.text().length;
+    expect(await runtime.registry.dispatch(line, runtime.context)).toBe(true);
+    return out.text().slice(before);
+  }
+  const listedRows = (text: string): string[] =>
+    text.split("\n").map((line) => /^ {4}(\/\S+)\s/u.exec(line)?.[1]).filter((name): name is string => name !== undefined);
+
+  it("/help all names every registered command once, and every name it lists runs", async () => {
+    const out = capture();
+    const runtime = fullscreenRuntime(out);
+    const rows = listedRows(await helpText(runtime, out, "/help all"));
+    expect(rows.length).toBeGreaterThan(100);
+    expect(new Set(rows).size, "a command is listed twice").toBe(rows.length);
+    const listed = new Set(rows);
+
+    // Registered -> listed. A name /help all does not print as its own row must be an alias that
+    // `/help <name>` resolves to the command that owns it.
+    const registered = [...new Set([
+      ...TUI_NATIVE_COMMANDS.map((command) => command.name),
+      ...runtime.registry
+        .palette()
+        .map((entry) => entry.name.trim().split(/\s+/)[0] ?? entry.name)
+        .filter((token) => isDiscoverableCommandToken(token))
+    ])];
+    const missing: string[] = [];
+    for (const token of registered) {
+      if (listed.has(token)) continue;
+      if ((await helpText(runtime, out, `/help ${token}`)).includes("no commands matched")) missing.push(token);
+    }
+    expect(missing, `registered but not in /help: ${missing.join(", ")}`).toEqual([]);
+    for (const command of TUI_NATIVE_COMMANDS) {
+      expect(listed.has(command.name), `${command.name} missing from /help all`).toBe(true);
+    }
+
+    // Listed -> runs: the TUI handles it, the registry resolves it, or it is a declared hosted refusal.
+    const dead = rows.filter((name) =>
+      resolveTuiSlash(name).kind === "passthrough" &&
+      runtime.registry.resolve(name) === undefined &&
+      !isHostedBackendUnavailableToken(name)
+    );
+    expect(dead, `listed in /help all but nothing runs it: ${dead.join(", ")}`).toEqual([]);
+  });
+
+  it("/help <name> finds every TUI command and alias in the TUI's own words", async () => {
+    const out = capture();
+    const runtime = fullscreenRuntime(out);
+    const unmatched: string[] = [];
+    for (const command of TUI_NATIVE_COMMANDS) {
+      for (const token of [command.name, ...(command.aliases ?? [])].filter((name) => name.startsWith("/"))) {
+        const text = await helpText(runtime, out, `/help ${token}`);
+        if (text.includes("no commands matched") || !text.includes(command.name)) unmatched.push(`${token} -> ${command.name}`);
+      }
+    }
+    expect(unmatched, unmatched.join("\n")).toEqual([]);
+
+    const stop = await helpText(runtime, out, "/help /stop");
+    expect(stop).toContain("stop the current response");
+    expect(stop).not.toContain("stop the session cleanly");
+    const theme = await helpText(runtime, out, "/help /theme");
+    expect(theme).toContain("switch theme");
+    expect(theme).not.toContain("set terminal theme mode");
+    expect(await helpText(runtime, out, "/help /skin")).toContain("branding skin");
+  });
+
+  it("/help <alias> still finds a registry alias whose command the TUI replaced", async () => {
+    // A TUI command replaces the line-mode entry of the same name, but that entry's other aliases still run
+    // in the TUI (`/reset`, `/backend`, `/auth`, `/signout`, `/recipe`). `/help` must keep finding them.
+    const out = capture();
+    const runtime = fullscreenRuntime(out);
+    const surface = tuiNativeHelpCommands();
+    const replaced = new Set(surface.map((command) => command.name));
+    const claimed = new Set(surface.flatMap((command) => [command.name, ...command.aliases]));
+    const lost: string[] = [];
+    const replacedEntries = runtime.registry.palette().filter((entry) => replaced.has(entry.name.trim().split(/\s+/)[0] ?? entry.name));
+    expect(replacedEntries.length).toBeGreaterThan(10);
+    for (const entry of replacedEntries) {
+      for (const alias of entry.aliases.filter((token) => isDiscoverableCommandToken(token) && !claimed.has(token))) {
+        if ((await helpText(runtime, out, `/help ${alias}`)).includes("Commands matching")) lost.push(`${alias} (${entry.name})`);
+      }
+    }
+    expect(lost, `/help no longer finds: ${lost.join(", ")}`).toEqual([]);
+    expect(await helpText(runtime, out, "/help /reset")).toContain("/new");
+    expect(await helpText(runtime, out, "/help /backend")).toContain("/model");
+    expect(await helpText(runtime, out, "/help /recipe")).toContain("/workflow");
+  });
+
+  it("line mode keeps its own catalog: the TUI-only commands are not listed there", async () => {
+    const out = capture();
+    const runtime = createChatSlashComposition(fixtureInput({ out }));
+    expect(await helpText(runtime, out, "/help /skin")).toContain("no commands matched");
   });
 });
 

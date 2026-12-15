@@ -111,6 +111,7 @@ examples/rsi/state/
 !/package.json
 !/tsconfig.base.json
 !/product-boundary.json
+!/biome.json
 # The example agent spec is referenced by the Dockerfile, docker-compose.yml, and the README
 # quickstart — it MUST ship in a clone/image or `omega serve --spec omega.agent.json` fails.
 !/omega.agent.json

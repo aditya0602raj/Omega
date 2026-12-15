@@ -1,5 +1,5 @@
 # Messaging gateway
-<!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/gateway import=@omega/gateway applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/gateway import=@omega/gateway applies-to=sdk,cli live=no-service -->
 
 The gateway decides whether the sender may talk to the agent, maps the chat to a session, drops redelivered messages, runs one turn of your agent and hands back the reply.
 

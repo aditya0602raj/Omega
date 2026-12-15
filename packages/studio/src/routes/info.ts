@@ -1,8 +1,9 @@
 // `GET /studio/v1/info`: protocol, server, project, capabilities, store and tracing state; under `omega serve`,
 // the server name `omega serve`, the deployment and revision it answers for, and the caller the front verified for this request.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
 import {
   STUDIO_DOCS_PATH, STUDIO_FOREIGN_PROJECT_FILES, STUDIO_OPENAPI_PATH, STUDIO_PROTOCOL_ID, STUDIO_SERVER_NAMES, STUDIO_SUPPORTED_PROTOCOL_VERSIONS, type StudioCaller, type StudioInfo
@@ -11,8 +12,34 @@ import { studioCaller } from "../receipts/caller.js";
 import { studioCapabilities } from "./capabilities.js";
 import type { StudioRoute, StudioServerState } from "./route.js";
 
-/** The `packages/studio` package version (a test keeps it equal to package.json). */
-export const STUDIO_SERVER_VERSION = "1.0.0";
+/**
+ * The version of the package this code ships in: the `version` of the nearest package.json at or above this module,
+ * else "0.0.0-dev". In the workspace that is packages/studio/package.json (kept equal to the CLI's); in the published
+ * CLI bundle it is the bundle's release-stamped package.json, so `omega serve` reports the same version as `omega --version`.
+ */
+export function studioPackageVersion(moduleUrl: string = import.meta.url): string {
+  let dir = path.dirname(fileURLToPath(moduleUrl));
+  for (;;) {
+    const candidate = path.join(dir, "package.json");
+    if (existsSync(candidate)) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(candidate, "utf8"));
+        const version = typeof parsed === "object" && parsed !== null && Object.hasOwn(parsed, "version") ? (parsed as { readonly version: unknown }).version : undefined;
+        return typeof version === "string" && version.length > 0 ? version : "0.0.0-dev";
+      } catch {
+        return "0.0.0-dev";
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      return "0.0.0-dev";
+    }
+    dir = parent;
+  }
+}
+
+/** The version `omega dev`/`omega serve` report (`/studio/v1/info`), read from the package, never a literal. */
+export const STUDIO_SERVER_VERSION: string = studioPackageVersion();
 
 export function studioInfo(state: StudioServerState, caller?: StudioCaller | null): StudioInfo {
   const memory = state.devStore.location === ":memory:";

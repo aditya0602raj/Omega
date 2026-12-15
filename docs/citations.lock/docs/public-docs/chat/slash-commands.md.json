@@ -27,7 +27,8 @@
       "packages/cli/src/chat/slash-command-runtime.ts:232-238": [{ "text": "export function chatSlashCompletionNames<Ctx>(", "sha": "8f72770816bb" }],
       "packages/cli/src/chat/tui/App.tsx:1967-1974": [{ "text": "if (choice.kind === \"later\") {", "sha": "605b682c26ff" }],
       "packages/cli/src/chat/tui/App.tsx:2678-2684": [{ "text": "};", "sha": "02d8a60428f7" }],
-      "packages/cli/src/chat/tui/App.tsx:4165-4226": [{ "text": "/>", "sha": "8b5e686f625c" }],
+      "packages/cli/src/chat/tui/App.tsx:4167-4228": [{ "text": "/>", "sha": "8b5e686f625c" }],
+      "packages/cli/src/chat/tui/App.tsx:4239-4300": [{ "text": "/>", "sha": "6d2ca160a2d3" }],
       "packages/cli/src/chat/tui/command-search.ts:35-59": [{ "text": "function commandSearchTier(q: string, command: TuiSlashCommandInfo): number | undefined {", "sha": "5cc413e7a566" }],
       "packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141": [{ "text": "export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: ApiKeyOverlayProps) {", "sha": "ed33c6ff1fe1" }],
       "packages/cli/src/chat/tui/components/CommandPalette.tsx:40-52": [{ "text": "export function commandPaletteLayout(", "sha": "adf040479bf8" }],
@@ -40,9 +41,9 @@
       "packages/cli/src/chat/tui/keybindings.ts:30": [{ "text": "{ keys: \"⇥\", action: \"complete / apply slash item\" },", "sha": "1db812d36ae2" }],
       "packages/cli/src/chat/tui/keybindings.ts:51": [{ "text": "{ keys: \"⌃P\", action: \"command palette\", rebind: \"palette\" },", "sha": "855a51d086f7" }],
       "packages/cli/src/chat/tui/keybindings.ts:74-80": [{ "text": "{", "sha": "bd33af6ffaf7" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5143-5162": [{ "text": "// W2-02 — fold a drained steer batch into the turn's conversation: each pushes an explicit", "sha": "bc8d2371980d" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5168-5176": [{ "text": "// W2-02 — register a steer only when a MODEL turn is actually in flight (the register/deliver", "sha": "1a57e57ec381" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5359-5364": [{ "text": "},", "sha": "dd130407980d" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5153-5172": [{ "text": "// W2-02 — fold a drained steer batch into the turn's conversation: each pushes an explicit", "sha": "bc8d2371980d" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5178-5186": [{ "text": "// W2-02 — register a steer only when a MODEL turn is actually in flight (the register/deliver", "sha": "1a57e57ec381" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5369-5374": [{ "text": "},", "sha": "dd130407980d" }],
       "packages/cli/src/chat/tui/slash-discovery.ts:249-251": [{ "text": "", "sha": "c1989c61ee07" }],
       "packages/cli/src/chat/tui/slash.ts:114": [{ "text": "export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [", "sha": "2bd6e666423c" }],
       "packages/cli/src/chat/tui/slash.ts:127": [{ "text": "{ name: \"/stop\", summary: \"stop the current response\", aliases: [\"/cancel\"] },", "sha": "4d9a2ddb2fd7" }],
@@ -52,7 +53,8 @@
       "packages/cli/src/connect/local-server-probe.ts:216-249": [{ "text": "export function chooseLocalServerModel(", "sha": "00f0b325fb4d" }],
       "packages/cli/src/connect/local-server-probe.ts:89-113": [{ "text": "export async function probeLocalServer(vendor: LocalServerVendor, options: ProbeLocalServerOptions = {}): Promise<LocalServerProbeResult> {", "sha": "dafaeec3381e" }],
       "packages/cli/src/connect/vendor-argument.ts:120": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
-      "packages/cli/src/setup-command.ts:230-271": [{ "text": "async function saveLocalServerChoice(", "sha": "b34f5b14c557" }]
+      "packages/cli/src/setup-command.ts:230-271": [{ "text": "async function saveLocalServerChoice(", "sha": "b34f5b14c557" }],
+      "packages/cli/src/setup-command.ts:236-288": [{ "text": "async function saveLocalServerChoice(", "sha": "cd28c25a1339" }]
     }
   }
 }

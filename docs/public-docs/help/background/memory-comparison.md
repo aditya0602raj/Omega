@@ -4,7 +4,9 @@
 How Omega's memory layer compares with cognee, Mem0, Zep and Graphiti, Letta, and LangGraph with LangMem: what was measured head to head, on which versions and when, and what each system's own documentation says today. Every row names its evidence; where Omega loses, the row says so.
 
 > [!NOTE]
-> **Historical default-store baseline (July–August 2026) vs. opt-in BAR-Mem (`reconstructive: true`, December 2026):** Every head-to-head measurement on this page was recorded between 2026-07-29 and 2026-08-12 against Omega's default memory store mode (`reconstructive: false`, which remains the default in `packages/core/src/contexts.ts` for byte-identical compatibility). Opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true`, `packages/memory/src/barmem/*`) was added later in December 2026. The sealed internal December 2026 BAR-Mem evaluations cited in the [repository README](../../../../README.md#frontier-benchmarks) (not independently audited; raw artifacts on request) measure that opt-in mode on separate benchmarks (`LongMemEval-S`, `LoCoMo10`, `BEAM 10M`, `MAB @262K`) and do not supersede or overwrite the July–August 2026 default-store head-to-head measurements documented here.
+> **Historical default-store baseline (July–August 2026) vs. opt-in reconstructive Omega Memory (`reconstructive: true`, December 2026):** Every head-to-head measurement here ran between 2026-07-29 and 2026-08-12 on Omega's default store mode (`reconstructive: false` in `packages/core/src/contexts.ts`, kept default for byte-identical compatibility).
+>
+> Opt-in reconstructive **Omega Memory** (`reconstructive: true`, `packages/memory/src/barmem/*`) shipped in December 2026. Separate LongMemEval-S, LoCoMo10, BEAM 10M, and MAB @262K runs (internal evaluation, not independently verified; raw artifacts on request; [Memory benchmarks](../../memory/benchmarks.md#opt-in-reconstructive-mode), [repository README](../../../../README.md)) do not supersede these default-store measurements.
 
 ## How to read this page
 
@@ -251,7 +253,7 @@ What the other systems document, checked on 2026-09-25: cognee has per-dataset a
 
 ## Backends
 
-Omega has <!-- n: memory-backends -->30<!-- /n --> backends. As read on 2026-08-12, Mem0 2.0.15 registered 24 vector-store modules and a LangChain adapter, and cognee 1.4.0 had three stores built in. Every Mem0 2.0.15 store but `oracledb` had an Omega counterpart by name, and Omega had graph, wide-column and embedded stores Mem0 did not. [Backend mapping](../../get-started/migrate/memory-from-mem0-and-others.md#backend-mapping) maps Mem0's current list, checked 2026-09-25, to Omega's stores.
+Omega has <!-- n: memory-backends -->31<!-- /n --> backends. As read on 2026-08-12, Mem0 2.0.15 registered 24 vector-store modules and a LangChain adapter, and cognee 1.4.0 had three stores built in. Every Mem0 2.0.15 store but `oracledb` had an Omega counterpart by name, and Omega had graph, wide-column and embedded stores Mem0 did not. [Backend mapping](../../get-started/migrate/memory-from-mem0-and-others.md#backend-mapping) maps Mem0's current list, checked 2026-09-25, to Omega's stores.
 
 The testing bar differs more than the count. Each Omega backend is held to the same conformance kit, byte for byte against the in-process store: the self-hosted ones by hand against a real server, the managed services in CI against an in-process fake ([evidence per backend](../../integrations/memory/index.md#all-backends)). Of Mem0's 24 store test files at `main` on 2026-08-08, 23 replaced the client with a mock, and the last was an opt-in live test that its CI does not run.
 

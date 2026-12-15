@@ -433,7 +433,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     // Now pass --accept-subscription-terms non-interactively
     const outOk = sink();
     const errOk = sink();
-    const okCode = await authCommand(["login", "--google", "--oauth", "--accept-subscription-terms"], {
+    const okCode = await authCommand(["login", "--google", "--oauth", "--client-id", "12345.apps.googleusercontent.com", "--accept-subscription-terms"], {
       stdout: outOk.stream,
       stderr: errOk.stream,
       env: {} as NodeJS.ProcessEnv,
@@ -705,5 +705,88 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     const updated = (await store.load()).credentials.xai;
     expect(updated?.secret.reveal()).toBe("xai-fresh-access-3333");
     expect(updated?.refreshToken?.reveal()).toBe("xai-fresh-refresh-4444");
+  });
+
+  it("refuses unregistered placeholder client IDs for google and xai cleanly while allowing openrouter without a client ID", async () => {
+    for (const [vendor, envName] of [["google", "OMEGA_OAUTH_GOOGLE_CLIENT_ID"], ["xai", "OMEGA_OAUTH_XAI_CLIENT_ID"]] as const) {
+      const out = sink();
+      const err = sink();
+      let fetched = 0;
+      const code = await authCommand(["login", `--${vendor}`, "--oauth", "--accept-subscription-terms"], {
+        stdout: out.stream,
+        stderr: err.stream,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: false,
+        fetch: (async () => { fetched += 1; throw new Error("must not call upstream with placeholder client_id"); }) as unknown as typeof fetch,
+      });
+      expect(code).toBe(2);
+      expect(fetched).toBe(0);
+      expect(err.text()).toContain("--client-id");
+      expect(err.text()).toContain(envName);
+      expect(err.text()).toContain(`omega login ${vendor} --api-key`);
+    }
+  });
+
+  it("exchanges GitHub OAuth token at /copilot_internal/v2/token before calling api.githubcopilot.com and refreshes on 401", async () => {
+    await store.setCredential({
+      vendor: "github-copilot",
+      authMode: "oauth",
+      secret: new RedactedSecret(FAKE_GHO_TOKEN, "github-copilot-oauth"),
+      source: "login",
+    });
+    let exchangeCalls = 0;
+    const chatAuthHeaders: string[] = [];
+    const resolved = await resolveConnectBackend({
+      vendor: "github-copilot",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        const headers = new Headers(init?.headers);
+        if (target === "https://api.github.com/copilot_internal/v2/token") {
+          exchangeCalls += 1;
+          expect(headers.get("authorization")).toBe(`token ${FAKE_GHO_TOKEN}`);
+          return new Response(
+            JSON.stringify({
+              token: `tid=copilot-session-${exchangeCalls}`,
+              expires_at: Math.floor(Date.now() / 1000) + 1800,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        chatAuthHeaders.push(headers.get("authorization") ?? "");
+        expect(headers.get("copilot-integration-id")).toBe("vscode-chat");
+        if (chatAuthHeaders.length === 1) {
+          return new Response(JSON.stringify({ error: "expired" }), { status: 401 });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-cp",
+            choices: [{ index: 0, message: { role: "assistant", content: "copilot-ok" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch,
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    const res = await resolved.provider.generate({
+      agent: {
+        id: "agent_copilot_oauth_test",
+        name: "Copilot OAuth Test",
+        instructions: "Answer.",
+        model: resolved.model,
+        sandbox: { mode: "none" }
+      },
+      messages: [{ role: "user", content: "hello" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(res.content).toBe("copilot-ok");
+    expect(exchangeCalls).toBe(2);
+    expect(chatAuthHeaders).toEqual(["Bearer tid=copilot-session-1", "Bearer tid=copilot-session-2"]);
+    expect(chatAuthHeaders.join(" ")).not.toContain(FAKE_GHO_TOKEN);
   });
 });

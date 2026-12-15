@@ -40,9 +40,9 @@ Stores a vendor API key:
 Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS`:
 
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
-- `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option
-- `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option)
-- `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google: browser PKCE against `accounts.google.com` + device-code flow via `oauth2.googleapis.com/device/code`; pass your own Google OAuth client with `--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
+- `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option; chat requests use a short-lived Copilot API token that Omega exchanges for the stored GitHub token at `/copilot_internal/v2/token` and renews before it expires
+- `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option); needs your own registered xAI OAuth client: pass `--client-id` or set `OMEGA_OAUTH_XAI_CLIENT_ID`, or sign-in stops with exit code `2` before contacting xAI
+- `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google: browser PKCE against `accounts.google.com` + device-code flow via `oauth2.googleapis.com/device/code`; needs your own registered Google OAuth client: pass `--client-id` or set `OMEGA_OAUTH_GOOGLE_CLIENT_ID`, or sign-in stops with exit code `2` before contacting Google; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
 - `openrouter` — OpenRouter OAuth PKCE (`openrouter.ai/auth`) exchanging the code for a user-owned API key
 
 **Validation order (fail-closed):**
@@ -119,8 +119,8 @@ omega auth status --json
 omega auth login --openai --oauth
 omega auth login --github-copilot --oauth
 omega auth login --github-copilot --oauth --enterprise-url https://github.acme.example
-omega auth login --xai --oauth
-omega auth login --google --oauth
+omega auth login --xai --oauth --client-id <your-xai-client-id>
+omega auth login --google --oauth --client-id <your-google-client-id>
 omega auth login --openrouter --oauth
 
 # Headless CI / SSH login with explicit terms acknowledgment

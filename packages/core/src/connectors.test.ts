@@ -104,10 +104,13 @@ describe("Omega connectors", () => {
     );
     // Planned tools have no executor, so they stay out of the agent's tool list and are recorded as planned.
     for (const plannedTool of ["skillpack_import", "skillpack_doctor", "memory_graph_query", "integration_fetch", "runtime_bridge_invoke", "verification_gate"]) {
-      expect(defaultKit.agent.tools, plannedTool).not.toContain(plannedTool);
+      expect(defaultKit.recommendedTools, plannedTool).not.toContain(plannedTool);
+      expect(defaultKit.agent.tools ?? [], plannedTool).not.toContain(plannedTool);
     }
-    expect(defaultKit.agent.tools).toEqual(expect.arrayContaining(["web_search", "file_read", "terminal_exec", "memory_search", "subagent_spawn"]));
-    expect(defaultKit.agent.skills).toEqual(
+    expect(defaultKit.agent.tools ?? []).toEqual([]);
+    expect(defaultKit.agent.skills ?? []).toEqual([]);
+    expect(defaultKit.recommendedTools).toEqual(expect.arrayContaining(["web_search", "file_read", "terminal_exec", "memory_search", "subagent_spawn"]));
+    expect(defaultKit.recommendedSkills).toEqual(
       expect.arrayContaining(["skillpack-governance", "brain-first-recall", "adapter-bridge-governance", "subagent-driven-development", "goal-driven-execution"])
     );
     expect(defaultKit.agent.guardrails.map((guardrail) => guardrail.id)).toEqual(
@@ -161,7 +164,8 @@ describe("Omega connectors", () => {
     expect(planned.every((connector) => connector.status === "planned")).toBe(true);
 
     const kit = createPersonalAgentKit({ connectors: ["tool.files", "tool.clipboard"] });
-    expect(kit.agent.tools).toEqual(["file_list", "file_read", "file_write", "file_delete", "file_move"]);
+    expect(kit.agent.tools ?? []).toEqual([]);
+    expect(kit.recommendedTools).toEqual(["file_list", "file_read", "file_write", "file_delete", "file_move"]);
     const metadata = kit.agent.metadata?.omegaConnectors as Array<{ id: string; status: string; plannedTools?: string[] }>;
     expect(metadata.find((item) => item.id === "tool.clipboard")).toMatchObject({ status: "planned", plannedTools: ["clipboard_read", "clipboard_write"] });
     const agentsMd = kit.bootstrapFiles.find((file) => file.path === "AGENTS.md")?.content ?? "";
@@ -190,7 +194,8 @@ describe("Omega connectors", () => {
     // On by default: a kit built without `connectors` carries all nine computer tools.
     const defaultKit = createPersonalAgentKit({ desktopControlHost: dockerAnswers });
     expect(defaultKit.connectors.map((connector) => connector.id)).toContain("tool.desktop-control");
-    expect(defaultKit.agent.tools).toEqual(expect.arrayContaining([...computerTools]));
+    expect(defaultKit.agent.tools ?? []).toEqual([]);
+    expect(defaultKit.recommendedTools).toEqual(expect.arrayContaining([...computerTools]));
     const defaultToolsMd = defaultKit.bootstrapFiles.find((file) => file.path === "TOOLS.md")?.content ?? "";
     for (const tool of computerTools) expect(defaultToolsMd).toContain(`- ${tool}`);
     expect(defaultKit.desktopControl).toEqual(dockerAnswers);
@@ -201,21 +206,23 @@ describe("Omega connectors", () => {
     // Opt out: a `connectors` list without it gives no computer tools and no Desktop Control status.
     const optedOut = createPersonalAgentKit({ connectors: OMEGA_DEFAULT_PERSONAL_CONNECTOR_IDS.filter((id) => id !== "tool.desktop-control") });
     expect(optedOut.connectors.map((connector) => connector.id)).not.toContain("tool.desktop-control");
-    expect((optedOut.agent.tools ?? []).filter((name) => name.startsWith("computer_"))).toEqual([]);
+    expect(optedOut.recommendedTools.filter((name) => name.startsWith("computer_"))).toEqual([]);
     expect(optedOut.bootstrapFiles.find((file) => file.path === "TOOLS.md")?.content ?? "").not.toContain("computer_");
     expect(optedOut.desktopControl).toBeUndefined();
     expect(optedOut.desktopControlTools).toBeUndefined();
     expect(optedOut.agent.metadata?.omegaPersonalKit).not.toHaveProperty("desktopControl");
 
     const desktopOnly = createPersonalAgentKit({ connectors: ["tool.desktop-control"], desktopControlHost: dockerAnswers });
-    expect(desktopOnly.agent.tools).toEqual([...computerTools]);
+    expect(desktopOnly.agent.tools ?? []).toEqual([]);
+    expect(desktopOnly.recommendedTools).toEqual([...computerTools]);
   });
 
   it("keeps Desktop Control and its tools where Docker is missing, and says Docker is needed", () => {
     const computerTools = getOmegaConnector("tool.desktop-control")?.tools ?? [];
     const kit = createPersonalAgentKit({ desktopControlHost: noDocker });
     expect(kit.connectors.map((connector) => connector.id)).toContain("tool.desktop-control");
-    expect(kit.agent.tools).toEqual(expect.arrayContaining([...computerTools]));
+    expect(kit.agent.tools ?? []).toEqual([]);
+    expect(kit.recommendedTools).toEqual(expect.arrayContaining([...computerTools]));
     expect(kit.desktopControl).toEqual(noDocker);
     expect(kit.agent.metadata?.omegaPersonalKit).toMatchObject({ desktopControl: { available: false, reason: "no docker executable on PATH" } });
     const toolsMd = kit.bootstrapFiles.find((file) => file.path === "TOOLS.md")?.content ?? "";
@@ -229,7 +236,7 @@ describe("Omega connectors", () => {
   it("gives a default kit the refusal tools where Desktop Control cannot run, so every computer_* name the agent lists resolves", async () => {
     for (const host of [noDocker, describeDesktopControlHost({ probeDocker: () => ({ usable: true, serverVersion: "27.0.1" }), providerInstalled: () => false })]) {
       const kit = createPersonalAgentKit({ desktopControlHost: host });
-      const names = (kit.agent.tools ?? []).filter((name) => name.startsWith("computer_"));
+      const names = kit.recommendedTools.filter((name) => name.startsWith("computer_"));
       expect(names).toHaveLength(9);
       expect((kit.desktopControlTools ?? []).map((tool) => tool.name)).toEqual(names);
       const registry = new ToolRegistry({ validateInput: true });
@@ -287,10 +294,12 @@ describe("Omega connectors", () => {
     });
 
     expect(kit.agent.id).toBe("my_personal_agent");
-    expect(kit.agent.tools).toEqual(expect.arrayContaining(["web_search", "browser_open", "memory_search"]));
-    expect(kit.agent.tools).not.toContain("message_send");
-    expect(kit.agent.tools).not.toContain("schedule_task");
-    expect(kit.agent.skills).toEqual(expect.arrayContaining(["preference-learning", "approval-aware-execution", "recurring-automation"]));
+    expect(kit.agent.tools ?? []).toEqual([]);
+    expect(kit.agent.skills ?? []).toEqual([]);
+    expect(kit.recommendedTools).toEqual(expect.arrayContaining(["web_search", "browser_open", "memory_search"]));
+    expect(kit.recommendedTools).not.toContain("message_send");
+    expect(kit.recommendedTools).not.toContain("schedule_task");
+    expect(kit.recommendedSkills).toEqual(expect.arrayContaining(["preference-learning", "approval-aware-execution", "recurring-automation"]));
     expect(kit.agent.modalities).toEqual(expect.arrayContaining(["text", "image", "audio", "file", "event"]));
     expect(kit.agent.sandbox).toMatchObject({ mode: "local", root: ".omega/workspaces/my_personal_agent", network: "none" });
     expect(kit.bootstrapFiles.map((file) => file.path)).toEqual(

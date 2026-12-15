@@ -140,11 +140,11 @@ omega login openai --oauth --device --accept-subscription-terms
 # Sign in with GitHub Copilot on GitHub Enterprise Server
 omega login github-copilot --oauth --enterprise-url https://github.acme.example
 
-# Sign in with xAI SuperGrok / X Premium (device-code OAuth)
-omega login xai --oauth
+# Sign in with xAI SuperGrok / X Premium (device-code OAuth; needs your own registered xAI OAuth client)
+omega login xai --oauth --client-id <your-xai-client-id>
 
-# Sign in with Google Gemini AI Ultra (pilot; review Unpaid Services Terms notice)
-omega login google --oauth
+# Sign in with Google Gemini AI Ultra (pilot; needs your own registered Google OAuth client; review Unpaid Services Terms notice)
+omega login google --oauth --client-id <your-google-client-id>
 
 # Sign in with OpenRouter OAuth PKCE (creates and stores a user-owned API key)
 omega login openrouter --oauth

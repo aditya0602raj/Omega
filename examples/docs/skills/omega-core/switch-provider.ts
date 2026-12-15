@@ -1,6 +1,6 @@
 // The omega-core skill's provider example: the agent is the same code for every vendor; only the
 // `vendor:model` string changes. Each vendor reads its key from its own environment variable.
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function ask(model: string) {
   const add = tool({

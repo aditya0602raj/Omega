@@ -12,7 +12,7 @@ import { planRelease } from "../../version-policy/release-plan.mjs";
 import { changeset, commit, demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { jobsOf, parseWorkflow } from "../workflow-policy/load.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { pushRelease, refusals, shouldSkipPushRelease } from "./guard.mjs";
+import { MAX_MAJOR, plannedVersionOf, pushRelease, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -184,6 +184,56 @@ test("the guard plans the release notes at the checkout: their relative links re
   const unplanned = guard();
   assert.equal(unplanned.status, 2, unplanned.stderr);
   assert.match(unplanned.stderr, /^publish guard: the release notes cannot be planned: release\/version-policy\.json: missing/m);
+});
+
+// A hand dispatch publishes only the version the release dry-run plans from the recorded releases and
+// the pending changesets. A fixture repository with no release recorded plans 1.0.0: a tag that says
+// 1.0.1 refuses, and a pre-release stages the planned version.
+test("a dispatch refuses a version the release dry-run does not plan", (t) => {
+  const repo = fixtureRepo({ ...demoRepoFiles(), ".github/workflow-policy.json": { schemaVersion: 1, publish: { workflow: "publish.yml", repository: "example-org/omega", tagPattern: "v*" } } });
+  t.after(repo.cleanup);
+  assert.equal(plannedVersionOf("1.2.3-rc.4"), "1.2.3");
+  assert.equal(plannedVersionOf("1.2.3"), "1.2.3");
+  const decide = (version) => {
+    const env = { ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` };
+    return refusals({ version, registries: "npm", env, policy: WITH_REPO, tagCommit: (tag) => (tag === `v${version}` ? SHA : null), ...releasePlanAt(repo.dir, version) });
+  };
+  assert.deepEqual(decide("1.0.0"), [], "the planned version publishes");
+  assert.deepEqual(decide("1.0.0-rc.1"), [], "a pre-release of the planned version stages");
+  assert.deepEqual(decide("1.0.1"), ["the release dry-run at this checkout refuses v1.0.1: the release would be built as 1.0.1, but the plan is 1.0.0"]);
+  assert.match(decide("1.0.1-rc.1").join("\n"), /refuses v1\.0\.1-rc\.1: the release would be built as 1\.0\.1, but the plan is 1\.0\.0/);
+  // The guard as publish.yml runs it on a dispatch, in the checkout of the tag.
+  const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "1.0.1", "--registries", "npm"], { cwd: repo.dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: repo.dir, ...GOOD_ENV, GITHUB_REF: "refs/tags/v1.0.1" } });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /^publish guard: refused: the release dry-run at this checkout refuses v1\.0\.1: the release would be built as 1\.0\.1, but the plan is 1\.0\.0$/m);
+});
+
+// Omega stays on 1.x: a new major refuses on a dispatch and on a push release alike.
+test("the guard refuses any release whose major is above MAX_MAJOR, on a dispatch or a push", (t) => {
+  assert.equal(MAX_MAJOR, 1);
+  const major = /^version 2\.0\.0(?:-rc\.1)? is a new major, and Omega stays on 1\.x: no 2\.x release publishes/;
+  const dispatch = (version) => refusals({ version, registries: "npm", env: { ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` }, policy: WITH_REPO, tagCommit: (tag) => (tag === `v${version}` ? SHA : null) });
+  assert.deepEqual(dispatch("1.9.9"), []);
+  assert.match(dispatch("2.0.0").join("\n"), major);
+  assert.match(dispatch("2.0.0-rc.1").join("\n"), major);
+  const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  assert.match(refusals({ version: "2.0.0", registries: "npm", env: pushEnv, policy: WITH_REPO, tagCommit: () => null }).join("\n"), major);
+  // The guard as publish.yml runs it on a push to main whose plan is a major: it refuses and sets no outputs.
+  const repo = fixtureRepo(demoRepoFiles());
+  t.after(repo.cleanup);
+  writeFiles(repo.dir, { "release/version-policy.json": { schemaVersion: 1, semver: { majorZeroException: false }, deprecation: { minimumMinorReleases: 1, removal: "major" }, securityFixes: { previousMajorMonths: 12 }, firstPublicRelease: { version: "1.0.0" }, releases: [{ version: "1.0.0", date: "2026-11-01", commit: repo.base }] } });
+  writeFiles(repo.dir, { ".changeset/break.md": changeset({ "@omega/demo": "major" }, "Breaking: `createThing` throws on an empty label.\n\nUpgrade: pass a label.") });
+  const head = commit(repo.dir, "a major change");
+  const plan = planRelease({ root: repo.dir });
+  assert.equal(plan.version, "2.0.0", plan.problems.join("\n"));
+  const outFile = join(repo.dir, "..", `guard-major-${process.pid}-${Date.now()}`);
+  t.after(() => rmSync(outFile, { force: true }));
+  writeFileSync(outFile, "");
+  const env = { PATH: process.env.PATH, HOME: repo.dir, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main", GITHUB_SHA: head, GITHUB_REPOSITORY: POLICY.publish.repository, REPOSITORY_PRIVATE: "false", GITHUB_OUTPUT: outFile };
+  const run = spawnSync(process.execPath, [join(REPO_ROOT, "scripts/ci/publish/guard.mjs"), "--version", "", "--registries", ""], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /^publish guard: refused: version 2\.0\.0 is a new major, and Omega stays on 1\.x/m);
+  assert.equal(readFileSync(outFile, "utf8"), "", "a refused push release writes no outputs");
 });
 
 const protectedEnv = (overrides = {}) => ({
@@ -489,4 +539,18 @@ test("the publish plan refuses every JSON legacy manifest coordinate and returns
       assert.ok(!Object.hasOwn(result, "plan"), "legacy manifest coordinates never yield a publishable plan");
     });
   }
+});
+
+test("the guard refuses staging and rehearsal versions, and still passes x.y.z and x.y.z-rc.N", () => {
+  const envFor = (version) => ({ ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` });
+  const at = (version) => (tag) => (tag === `v${version}` ? SHA : null);
+  for (const version of ["0.0.0", "0.0.0-stage", "1.0.2-stage.1", "1.0.2-staging", "1.0.2-test", "1.0.2-atest", "1.0.2-dev.3"]) {
+    const reasons = refusals({ version, registries: "npm", env: envFor(version), policy: WITH_REPO, tagCommit: at(version) });
+    assert.match(reasons.join("\n"), /staging\/rehearsal version/, version);
+  }
+  for (const version of ["1.0.2", "1.0.2-rc.1", "1.2.3"]) {
+    assert.deepEqual(refusals({ version, registries: "npm", env: envFor(version), policy: WITH_REPO, tagCommit: at(version) }), [], version);
+  }
+  const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  assert.deepEqual(refusals({ version: "1.0.3", registries: "npm", env: pushEnv, policy: WITH_REPO, tagCommit: () => null }), []);
 });

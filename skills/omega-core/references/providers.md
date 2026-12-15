@@ -31,7 +31,7 @@ The `vendor:` prefixes `createProviderFromModel` routes. With `runAgent` and no 
 
 | Model | How to use it |
 | --- | --- |
-| `echo` | Built in: every app registers it. It answers `Echo: <the last user message>` with no key and no network, and an agent that names no `model` gets it. `echoModel(id)` from `@omega/core` gives it another id. |
-| Vertex AI (`vertex:gemini-3.5-flash`) | Build the provider with `createVertexGeminiProvider` from `@omega/core`: a service-account key (`serviceAccount`) or a `tokenSource`, plus `project` and `location`. The recipes read the key file named by `OMEGA_VERTEX_CREDS`. |
-| Any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy) | Build the provider with `chatCompletionsModel` from `@omega/core`, with the server's `baseUrl` and `model`. |
-| Ollama through its own API (`/api/chat`), to set the context window, thinking or keep-alive | Build the provider with `createOllamaChatProvider` from `@omega/core`, with `model` and, for a server elsewhere, `baseUrl`. |
+| `echo` | Built in: every app registers it. It answers `Echo: <the last user message>` with no key and no network, and an agent that names no `model` gets it. `echoModel(id)` from `@future-agi/omega-core` gives it another id. |
+| Vertex AI (`vertex:gemini-3.5-flash`) | Build the provider with `createVertexGeminiProvider` from `@future-agi/omega-core`: a service-account key (`serviceAccount`) or a `tokenSource`, plus `project` and `location`. The recipes read the key file named by `OMEGA_VERTEX_CREDS`. |
+| Any OpenAI-compatible server (Ollama, LM Studio, vLLM, a LiteLLM proxy) | Build the provider with `chatCompletionsModel` from `@future-agi/omega-core`, with the server's `baseUrl` and `model`. |
+| Ollama through its own API (`/api/chat`), to set the context window, thinking or keep-alive | Build the provider with `createOllamaChatProvider` from `@future-agi/omega-core`, with `model` and, for a server elsewhere, `baseUrl`. |

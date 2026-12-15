@@ -1,5 +1,5 @@
 # MySQL
-<!-- page: type=integration status=ready evidence=daemon vendor=mysql package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=mysql package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in MySQL, including Azure Database for MySQL over TLS, with `MySqlMemoryStore`. Records and vectors are rows of two InnoDB tables, written as hex literals and read back byte for byte, over a client that speaks the MySQL protocol itself.
 

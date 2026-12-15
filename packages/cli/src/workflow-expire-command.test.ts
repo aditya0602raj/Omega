@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FileWorkflowRunStore, createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep, waitStep } from "@omega/core";
+import { FileWorkflowRunStore, SqliteWorkflowRunStore, createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep, waitStep } from "@omega/core";
 import { main } from "./index.js";
 
 let dir: string;
@@ -101,5 +101,48 @@ describe("omega workflow expire", () => {
   it("help lists omega workflow expire", async () => {
     await main(["workflow", "--help"]);
     expect(out).toContain("omega workflow expire");
+  });
+
+  it("uses paged candidate queries without calling store.list on sqlite stores (dry-run, expire, and approve)", async () => {
+    const dbPath = path.join(dir, "runs.sqlite");
+    const store = await SqliteWorkflowRunStore.open(dbPath);
+    const run = await createOmega().runWorkflow(quick, "sqlite-due", parkedClock);
+    const saved = await store.save({ workflow: quick.workflow, input: { input: "sqlite-due" }, run });
+    store.close();
+
+    const listSpy = vi.spyOn(SqliteWorkflowRunStore.prototype, "list");
+    const candidatesSpy = vi.spyOn(SqliteWorkflowRunStore.prototype, "listWaitingExpiryCandidates");
+
+    await main(["workflow", "expire", "--dry-run", "--run-store", dbPath]);
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(out).toContain(`- ${saved.id} expired at`);
+    expect(candidatesSpy).toHaveBeenCalled();
+    expect(listSpy).not.toHaveBeenCalled();
+
+    out = "";
+    await main(["workflow", "expire", "--run-store", dbPath]);
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(out).toContain(`- ${saved.id} expired at`);
+    expect(out).toContain("Expired runs: 1 resumed, 0 skipped");
+    expect(listSpy).not.toHaveBeenCalled();
+
+    // Also verify `omega workflow approve <id>` uses indexed lookup without store.list()
+    const approvalFlow = defineWorkflow({
+      name: "Approve without full list",
+      steps: [
+        inputStep(),
+        { id: "gate", kind: "approval", config: { approvalId: "deploy", prompt: "Approve?" } } as never,
+        outputStep("final")
+      ]
+    });
+    const waitApp = createOmega();
+    const waitRun = await waitApp.runWorkflow(approvalFlow, "ship");
+    const sq2 = await SqliteWorkflowRunStore.open(dbPath);
+    const waitSaved = await sq2.save({ workflow: approvalFlow.workflow, input: { input: "ship" }, run: waitRun });
+    sq2.close();
+    out = "";
+    await main(["workflow", "approve", waitSaved.id, "--approval", "deploy", "--run-store", dbPath]);
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(listSpy).not.toHaveBeenCalled();
   });
 });

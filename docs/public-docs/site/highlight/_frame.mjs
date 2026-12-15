@@ -99,12 +99,12 @@ export function testedBy(markers) {
   return { href: `${base.slice(0, base.length - encoded.length)}${encodePath(test)}`, path: test };
 }
 
-/** `<!-- output-of: cmd [cwd=dir] [timeout=s] -->` → { command, cwd }, as scripts/check-doc-outputs.mjs reads it. */
+/** `<!-- output-of: cmd [cwd=dir] [timeout=s] [requires=…] -->` → { command, cwd }, as scripts/check-doc-outputs.mjs reads it. */
 export function parseOutputOf(text) {
   let command = text.trim();
   let cwd = null;
   for (;;) {
-    const attribute = /\s+(cwd|timeout)=(\S+)$/.exec(command);
+    const attribute = /\s+(cwd|timeout|requires)=(\S+)$/.exec(command);
     if (!attribute) break;
     if (attribute[1] === "cwd") cwd = attribute[2];
     command = command.slice(0, attribute.index);
