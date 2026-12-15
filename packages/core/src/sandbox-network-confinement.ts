@@ -53,7 +53,7 @@ import { measureUserNamespaceRestriction, sandboxNetworkFix, type SandboxUserNam
 export type SandboxNetworkPolicy = "full" | "none" | "egress";
 
 /** What enforces the network policy: macOS seatbelt, a Linux network namespace, or nothing. */
-export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
+export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
 
 /**
  * - `unrestricted`: `full`; nothing is enforced.
@@ -235,6 +235,7 @@ export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinemen
     if (requested === "egress") {
       const egress = (input.probeEgressNamespace ?? egressProbeOverride ?? probeSandboxEgressNamespace)();
       if (!egress.ok) {
+        // No Landlock fallback: its network rules are TCP-port-only (the proxy port on any host, UDP open), so they cannot hold `egress`.
         return {
           requested, mechanism: "none", enforcement: "refused", ...withAllowlist, reason: egress.reason,
           ...(egress.restriction !== undefined ? { restriction: egress.restriction } : {}),
@@ -255,6 +256,7 @@ export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinemen
     }
     const probe = (input.probeNamespace ?? probeSandboxNetworkNamespace)();
     if (!probe.ok) {
+      // No Landlock fallback: Landlock filters TCP only, so UDP would leave and `none` would not hold.
       return {
         requested, mechanism: "none", enforcement: "refused", reason: probe.reason,
         ...(probe.restriction !== undefined ? { restriction: probe.restriction } : {}),
@@ -336,7 +338,9 @@ export function describeSandboxNetwork(plan: SandboxNetworkConfinement, proxyUrl
         : plan.requested === "none"
           ? `network: none, enforced by ${plan.mechanism} (${plan.mechanism === "linux-network-namespace"
             ? "every network connection refused, loopback included; a Unix socket on the filesystem stays reachable"
-            : "every connection refused, loopback and Unix sockets included"})`
+            : plan.mechanism === "linux-landlock"
+              ? "every TCP connection refused in kernel via Landlock; a Unix socket on the filesystem stays reachable"
+              : "every connection refused, loopback and Unix sockets included"})`
           : plan.egressBridge !== undefined
             ? `network: egress to ${allowlist} only, through a proxy on 127.0.0.1 inside the command's own network namespace, enforced by ${plan.mechanism}`
             : `network: egress to ${allowlist} only, through a proxy on 127.0.0.1, enforced by ${plan.mechanism}`;

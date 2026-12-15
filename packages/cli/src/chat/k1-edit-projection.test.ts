@@ -241,6 +241,16 @@ describe("G3 r4 bound current custody and file-change counts", () => {
     expect(leafRequired(result.display, "oldString", "old\n")).toBe(true);
   });
 
+  it("K1-G3-CONTRACT-r3-02 omitted newString: blocks preview as invalid-input instead of defaulting to deletion", () => {
+    const cases: JsonObject[] = [{ oldString: "old\n" }, { edits: [{ oldString: "old\n" }] }];
+    for (const args of cases) {
+      const identity = createK1Identity({ path: "fixture.txt", current: "old\nkeep\n", args }, "tool", "local");
+      const display = previews.buildK1EditPreview(identity, "fixture.txt", "old\nkeep\n", args);
+      expect(display.status).toBe("blocked");
+      expect(k1GrantReady(identity, display)).toBe(false);
+    }
+  });
+
   it("K1-G3-CONTRACT-r3-02 mismatch: an edit that will not apply counts no file change and keeps its leaves", () => {
     expect(applyFileEdits("keep\n", [{ oldString: "absent", newString: "new" }]).ok).toBe(false);
     const result = editCard("keep\n", { oldString: "absent", newString: "new" });

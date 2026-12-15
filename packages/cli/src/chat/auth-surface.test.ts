@@ -236,18 +236,24 @@ describe("the /login --json catalogue names the Anthropic commands for what they
     return parseJsonOutput(surface.out) as { readonly auth: Record<string, any> };
   }
 
-  it("oauth lists the 5 supported OAuth vendors and never Anthropic, plus gateway, Console key sign-in, and Claude Code route check", () => {
+  it("oauth lists all 9 supported OAuth vendors plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
     const { auth } = loginReceipt();
-    expect(auth.commands.oauth).not.toContain("omega auth login --anthropic --oauth");
     expect(auth.commands.oauth).toEqual([
+      "omega auth login --anthropic --oauth",
       "omega auth login --openai --oauth",
       "omega auth login --github-copilot --oauth",
       "omega auth login --xai --oauth",
-      "omega auth login --google --oauth",
-      "omega auth login --openrouter --oauth"
+      "omega auth login --opencode --oauth",
+      "omega auth login --huggingface --oauth",
+      "omega auth login --moonshot --oauth",
+      "omega auth login --openrouter --oauth",
+      "omega auth login --google --oauth"
     ]);
     expect(auth.commands.gateway).toBe("omega login --api-key <key> --gateway-url <url>");
-    expect(auth.commands.reuse).toEqual(["omega auth login --openai --reuse"]);
+    expect(auth.commands.reuse).toEqual([
+      "omega auth login --openai --reuse",
+      "omega auth login --opencode --reuse"
+    ]);
     expect(auth.commands.anthropicConsoleKey).toBe("omega login claude");
     expect(auth.commands.claudeCodeRouteCheck).toBe("omega auth login --anthropic --reuse");
     expect(auth.commands.apiKey).toEqual([

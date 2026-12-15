@@ -6,8 +6,7 @@ import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./co
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, normalizeProviderId } from "./auth/keyring.js";
 import {
-  API_KEY_ENV,
-  CONNECT_VENDORS,
+  API_KEY_ENV, CONNECT_VENDORS,
   DEFAULT_MODELS,
   UNUSED_CLAUDE_TOKEN_REASON,
   VENDOR_PROFILES,
@@ -16,9 +15,10 @@ import {
   vendorEnvApiKey,
   vendorForBackend
 } from "./connect/backend.js";
+import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, writeSetupProviderRefusal } from "./connect/setup-provider-flag.js";
-import { authCommand, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
+import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import {
   loadChatConfig,
@@ -79,13 +79,31 @@ function writeOut(io: AuthCommandIo, text: string): void {
  * and `omega login --reuse` (a Claude subscription through the user's own Claude Code, F-L04-03).
  */
 export async function setupCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
+  const setupStartedAt = Date.now();
+  const emitSetupTelemetry = async (exitCode: number, step: string): Promise<number> => {
+    try {
+      const { bucketDurationMs, getTelemetryClient } = await import("./telemetry/index.js");
+      const dur = Math.max(0, Date.now() - setupStartedAt);
+      getTelemetryClient({ env: io.env ?? process.env }).capture("tui_onboarding_completed", {
+        step,
+        outcome: exitCode === 0 ? "completed" : "abandoned",
+        skipped: exitCode !== 0,
+        duration_ms: dur,
+        duration_bucket: bucketDurationMs(dur)
+      });
+    } catch {
+      // Never affect setup exit code.
+    }
+    return exitCode;
+  };
+  void emitSetupTelemetry;
   if (args.includes("--help") || args.includes("-h")) {
     writeOut(io, setupHelp());
     return 0;
   }
   const named = setupProviderFlag(args), namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
   const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
-  if (refusal !== undefined || isHeadlessSetupCommand(args)) return refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : runHeadlessChatSetup(args, io);
+  if (refusal !== undefined || isHeadlessSetupCommand(args)) return await emitSetupTelemetry(refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : await runHeadlessChatSetup(args, io), "headless");
   const env = io.env ?? process.env;
   const store = io.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
@@ -102,7 +120,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
 
   // 1. Already configured?
   const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
-  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode)) {
+  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode, { config, meta: config.credentials.anthropic?.meta })) {
     writeOut(io, `Not used: ${UNUSED_CLAUDE_TOKEN_REASON}\n\n`);
   }
   if (json) {
@@ -139,13 +157,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
   } else if (interactive && namedVendor === undefined) {
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
-    writeOut(io, "  • API key (recommended, fully supported): paste a key now.\n");
-    writeOut(io, "  • Anthropic API key from the Anthropic Console: `omega login claude` opens the Console's\n");
-    writeOut(io, "    API-keys page in your browser, then asks you to paste the key (metered).\n");
-    writeOut(io, "  • Your Claude subscription, through Claude Code itself: `omega login --reuse` checks that\n");
-    writeOut(io, "    `claude` is installed and shows the code-worker route that runs it.\n");
+    writeOut(io, "  • API key: choose a vendor below and paste a key.\n");
+    writeOut(io, `  • Subscription / OAuth: ${CONNECT_OAUTH_VENDORS.join(", ")} (choose one below and press Enter, or run \`omega login <vendor> --oauth\`).\n`);
+    writeOut(io, "  • Anthropic Console API key (`omega login claude`) or local Claude Code (`omega login --reuse`).\n");
+    writeOut(io, "  • Codex / OpenCode local login reuse: `omega login openai --reuse` or `omega login opencode --reuse`.\n");
+    writeOut(io, "  • Future AGI AI Gateway: `omega login --api-key <key> --gateway-url <url>`.\n");
     writeOut(io, `  • API-key vendors: ${SETUP_VENDOR_SUMMARY}.\n`);
-    writeOut(io, "    OpenAI subscription reuse is research-only; API keys are the supported path.\n");
     writeOut(io, `  • Local model servers, no key needed: ${SETUP_LOCAL_SERVER_SUMMARY} (omega chat --backend ollama).\n\n`);
   }
 
@@ -162,28 +179,41 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
 
   try {
-    const which = namedVendor ?? await prompt("Configure which? [anthropic/openai/google/ollama/… or vendor name, skip]: "); // --provider names it
+    const which = namedVendor ?? await prompt("Configure which? [anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
     const chosenRaw = which.trim();
     if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
       writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
       return 0;
     }
-    const vendor = vendorForBackend(chosenRaw);
+    const wantsInlineOAuth = args.includes("--oauth") || /\s+(?:--)?oauth$/iu.test(chosenRaw);
+    const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
+    const vendor = vendorForBackend(vendorToken);
     if (vendor === undefined) {
-      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. anthropic, openai, google, ollama) or type "skip".\n`;
+      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. anthropic, openai, xai, opencode, google, ollama) or type "skip".\n`;
       (io.stderr ?? io.stdout).write(msg);
       return 2;
+    }
+    const makeDefault = args.includes("--default") || args.includes("--set-default");
+    if (wantsInlineOAuth) {
+      return await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
     }
 
     // A local server answers with no key; a key is stored only for one that asks for it.
     const keyless = LOCAL_SERVER_VENDORS.includes(vendor);
+    const setupClientId = valueAfter(args, "--client-id");
+    const allowEnterOAuth = namedVendor === undefined && hasUsableOAuthClient(vendor, { env, ...(setupClientId !== undefined ? { clientId: setupClientId } : {}) });
     const keyPrompt = keyless
       ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
-      : `Paste your ${vendor} API key (input hidden): `;
+      : allowEnterOAuth
+        ? `Paste your ${vendor} API key (input hidden), or press Enter for OAuth sign-in: `
+        : `Paste your ${vendor} API key (input hidden): `;
     const key = (await prompt(keyPrompt, { masked: true })).trim();
     if (key.length === 0) {
       if (keyless && isLocalServerVendor(vendor)) {
-        return await saveLocalServerChoice(io, vendor, env, workspaceRoot, args.includes("--default") || args.includes("--set-default"));
+        return await saveLocalServerChoice(io, vendor, env, workspaceRoot, makeDefault);
+      }
+      if (allowEnterOAuth) {
+        return await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
       }
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
@@ -197,7 +227,6 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (overToken === "none") {
       await store.setCredential(credential);
     }
-    const makeDefault = args.includes("--default") || args.includes("--set-default");
     const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor], { onlyIfUnset: !makeDefault });
     const refreshed = await store.load();
     const refreshedReady = await detectReadySetupBackends(refreshed, env, store.dir);
@@ -392,8 +421,8 @@ async function detectReadySetupBackends(
       : new OmegaProviderStore({ env });
   for (const vendor of VENDORS) {
     const stored = config.credentials[vendor];
-    // A Claude subscription token an earlier version stored is never sent, so it is not ready.
-    const cred = isUnusedClaudeToken(vendor, stored?.authMode) ? undefined : stored;
+    // A legacy quarantined Claude subscription token is never sent, so it is not ready.
+    const cred = isUnusedClaudeToken(vendor, stored?.authMode, { config, meta: stored?.meta }) ? undefined : stored;
     if (cred !== undefined) {
       ready.push({
         backend: vendor,
@@ -945,7 +974,7 @@ async function storedCredentialBackendsForSetup(io: AuthCommandIo, env: NodeJS.P
     const store = io.store ?? new OmegaConnectStore({ env });
     const config = await store.load();
     return Object.entries(config.credentials)
-      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))
+      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta }))
       .map(([vendor]) => vendor);
   } catch {
     return [];
@@ -1051,6 +1080,38 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   }
   const value = args[index + 1];
   return value && !value.startsWith("--") ? value : undefined;
+}
+
+/** Run OAuth sign-in from inside `omega setup`, persist the default backend, and print the ready line. */
+async function runSetupOAuth(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  vendor: ConnectVendor,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  workspaceRoot: string,
+  makeDefault: boolean,
+  prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
+): Promise<number> {
+  const enterpriseUrl = valueAfter(args, "--enterprise-url");
+  const clientId = valueAfter(args, "--client-id");
+  const code = await loginViaOAuth(store, vendor, { ...io, prompt }, {
+    env,
+    acceptSubscriptionTerms: args.includes("--accept-subscription-terms"),
+    yesPassed: args.includes("--yes") || args.includes("-y"),
+    forceDevice: args.includes("--device") || args.includes("--headless"),
+    forceBrowser: args.includes("--browser"),
+    ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
+    ...(clientId !== undefined ? { clientId } : {})
+  });
+  if (code !== 0) return code;
+  const authMode = (await store.load()).credentials[vendor]?.authMode ?? "oauth";
+  const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, authMode), { onlyIfUnset: !makeDefault });
+  if (!defaultUpdated && !makeDefault) {
+    writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
+  }
+  writeOut(io, setupReadyLine(vendor, workspaceRoot, env, authMode));
+  return 0;
 }
 
 // Re-export so index.ts can dispatch `auth` through the same module group if desired.

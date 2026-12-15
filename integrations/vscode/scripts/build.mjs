@@ -27,6 +27,13 @@ function resolveEsbuildPath() {
 }
 
 const esbuild = await import(pathToFileURL(resolveEsbuildPath()).href);
+
+// Release builds bake the PostHog ingest key and host in from the environment (the release workflow passes
+// repository variables). Source control holds no key; an unset value keeps telemetry a no-op.
+const define = {
+  __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify((process.env.OMEGA_POSTHOG_KEY ?? "").trim()),
+  __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify((process.env.OMEGA_POSTHOG_HOST ?? "").trim())
+};
 const outdir = path.join(extRoot, "dist");
 mkdirSync(outdir, { recursive: true });
 
@@ -38,6 +45,7 @@ await esbuild.build({
   platform: "node",
   target: "node20",
   external: ["vscode"],
+  define,
   sourcemap: true,
   minify: true,
   logLevel: "info"
@@ -57,6 +65,7 @@ await esbuild.build({
   banner: {
     js: "#!/usr/bin/env node\nimport { createRequire as __omegaCreateRequire } from 'node:module'; const require = __omegaCreateRequire(import.meta.url);"
   },
+  define,
   sourcemap: false,
   minify: false,
   logLevel: "info"

@@ -29,7 +29,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { resolveBackendProvider } from "../backend-provider.js";
 import { chatCommand } from "../chat-command.js";
-import { resolveConnectBackend, UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
+import { resolveConnectBackend } from "../connect/backend.js";
 import { createGatewayChatProvider, gatewayTurnCost, withGatewayRunBilling } from "./gateway-billed-cost.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
@@ -102,12 +102,14 @@ function scripted(hosts: string[], asked: string[] = []): typeof fetch {
 async function subscriptionProvider(vendor: "openai" | "anthropic", model: string, hosts: string[], asked: string[] = []): Promise<ModelProvider> {
   const dir = path.join(DIR, `connect-oauth-${vendor}-${model}`);
   const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
+  await store.acknowledgeTos("2026-12-15T00:00:00.000Z", vendor);
   await store.setCredential({
     vendor,
     authMode: "oauth",
     secret: new RedactedSecret(OAUTH, `${vendor}-oauth`),
     source: "login",
     ...(vendor === "openai" ? { meta: { chatgptAccountId: "acct_fixture" } } : {}),
+    ...(vendor === "anthropic" ? { meta: { oauthFlow: "anthropic-pkce" } } : {}),
   });
   const resolved = await resolveConnectBackend({
     vendor,
@@ -186,23 +188,18 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
     expect(output).not.toContain(OAUTH);
   }, 120_000);
 
-  it("a stored Claude subscription token is refused before any turn; an API key on the same route keeps its price", async () => {
+  it("a stored Claude subscription OAuth token runs as plan-billed (no USD); an API key on the same route keeps its price", async () => {
     const hosts: string[] = [];
-    const dir = path.join(DIR, "connect-oauth-anthropic-claude-opus-4-8");
-    const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
-    await store.setCredential({ vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret(OAUTH, "anthropic-oauth"), source: "login" });
-    const refused = await resolveConnectBackend({
-      vendor: "anthropic",
-      model: "claude-opus-4-8",
-      store,
-      env: { HOME: DIR, OMEGA_HOME: dir, CODEX_HOME: path.join(DIR, "codex-empty") } as NodeJS.ProcessEnv,
-      fetch: scripted(hosts),
-    });
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.reason).toBe(UNUSED_CLAUDE_TOKEN_REASON);
-    expect(hosts).toEqual([]);
-    expect(JSON.stringify(refused)).not.toContain(OAUTH);
+    const provider = await subscriptionProvider("anthropic", "claude-opus-4-8", hosts);
+    expect(provider.route).toMatchObject({ providerId: "anthropic", endpointId: "api", modelId: "claude-opus-4-8" });
+    const { cost, text, output } = await lineMode(["--model", "claude-opus-4-8", "--session", "plan-claude-oauth"], { provider }, ["hi"]);
+    expect(hosts).toEqual(["api.anthropic.com"]);
+    expect(cost.priced, JSON.stringify(cost)).toBe(false);
+    expect(cost.usd).toBeUndefined();
+    expect(cost.unpricedTurns).toBe(1);
+    expect(cost.reason).toBe(PLAN_LABEL);
+    expect(text).toBe(`session: 100000 tok in · 2000 out · (${PLAN_LABEL})`);
+    expect(output).not.toContain(OAUTH);
 
     // Control: the same route and model with an API key is billed per token, at Anthropic's list price.
     const keyed = await apiKeyProvider("anthropic", "ANTHROPIC_API_KEY", "claude-opus-4-8", []);

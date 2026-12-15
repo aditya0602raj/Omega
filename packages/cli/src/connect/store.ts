@@ -44,7 +44,7 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot";
+  | "github-copilot" | "opencode";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
@@ -80,7 +80,7 @@ const CONNECT_VENDOR_IDS = [
   "telnyx",
   "apertis",
   "doubleword",
-  "github-copilot"
+  "github-copilot", "opencode"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */
@@ -306,7 +306,7 @@ export class OmegaConnectStore {
       const parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
-        !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
+        entry.authMode !== "oauth" || entry.secret !== expected.reveal()) {
         return false;
       }
       delete parsed.credentials!.anthropic;
@@ -546,19 +546,36 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 }
 
 /**
- * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
- * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
- * Claude plan credentials, so Omega quarantines it: it is never sent to any API, never counts
- * as ready, and can be cleared cleanly via `omega auth logout --claude-token`.
+ * True for a legacy quarantined Claude subscription token an earlier Omega version stored
+ * (`anthropic` with `authMode: "oauth"` that lacks `meta.oauthFlow` or Anthropic per-vendor
+ * terms acknowledgment). Legacy tokens stay quarantined so upgrading never silently activates
+ * an unacknowledged token over `ANTHROPIC_API_KEY`.
+ *
+ * Newly logged-in Claude OAuth credentials (`omega login claude --oauth`) carry
+ * `meta.oauthFlow` (e.g. `"anthropic-pkce"`) and record `tosAcknowledgedVendors.anthropic`,
+ * so this returns `false` and treats them as active.
  */
-export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
-  return vendor === "anthropic" && authMode === "oauth";
+export function isUnusedClaudeToken(
+  vendor: string,
+  authMode: unknown,
+  context?: {
+    readonly config?: Pick<ConnectConfig, "tosAcknowledged" | "tosAcknowledgedVendors"> | undefined;
+    readonly meta?: Readonly<Record<string, string>> | undefined;
+  }
+): boolean {
+  if (vendor !== "anthropic" || authMode !== "oauth") return false;
+  const hasFlowMarker = context?.meta?.oauthFlow === "anthropic-pkce";
+  if (!hasFlowMarker) return true;
+  if (context?.config !== undefined) {
+    return !isTosAcknowledgedForVendor(context.config as ConnectConfig, "anthropic");
+  }
+  return false;
 }
 
 /** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */
 export function hasUsableStoredCredential(config: ConnectConfig): boolean {
   return Object.entries(config.credentials).some(
-    ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode)
+    ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta })
   );
 }
 

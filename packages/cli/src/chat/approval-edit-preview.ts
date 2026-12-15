@@ -56,34 +56,37 @@ export function compactUnifiedDiff(diff: string, maxLines = APPROVAL_PREVIEW_MAX
  * arguments carry no usable edit — the tool will reject that call itself.
  */
 export function editRequestsFromArguments(args: JsonObject): FileEditRequest[] | undefined {
-  const raw = args["edits"];
+  const raw = ownField(args, "edits");
   if (Array.isArray(raw) && raw.length > 0) {
     const edits: FileEditRequest[] = [];
-    for (const entry of raw) {
+    for (let index = 0; index < raw.length; index += 1) {
+      const entry = ownField(raw, index);
       if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
         return undefined;
       }
       const item = entry as JsonObject;
-      if (typeof item["oldString"] !== "string" || item["oldString"].length === 0) {
+      const oldString = ownField(item, "oldString");
+      const newString = ownField(item, "newString");
+      if (typeof oldString !== "string" || oldString.length === 0 || typeof newString !== "string") {
         return undefined;
       }
       edits.push({
-        oldString: item["oldString"],
-        newString: typeof item["newString"] === "string" ? item["newString"] : "",
-        ...(item["replaceAll"] === true ? { replaceAll: true } : {})
+        oldString,
+        newString,
+        ...(ownField(item, "replaceAll") === true ? { replaceAll: true } : {})
       });
     }
     return edits;
   }
-  const oldString = args["oldString"];
-  if (typeof oldString !== "string" || oldString.length === 0) {
+  const oldString = ownField(args, "oldString");
+  const newString = ownField(args, "newString");
+  if (typeof oldString !== "string" || oldString.length === 0 || typeof newString !== "string") {
     return undefined;
   }
-  const newString = args["newString"];
   return [{
     oldString,
-    newString: typeof newString === "string" ? newString : "",
-    ...(args["replaceAll"] === true ? { replaceAll: true } : {})
+    newString,
+    ...(ownField(args, "replaceAll") === true ? { replaceAll: true } : {})
   }];
 }
 
@@ -368,11 +371,6 @@ export function buildK1EditPreview(identity: K1SemanticIdentity, path: string, c
     if (source.role === "edit-old" || source.role === "edit-new") {
       const number = Number(source.fieldId.slice(1));
       const index = Math.floor((number - 3) / 2), key = source.role === "edit-old" ? "oldString" : "newString";
-      const rawEdit = batch ? (data["edits"] as JsonObject[])[index]! : data;
-      if (key === "newString" && typeof rawEdit[key] !== "string") {
-        return { fieldId: source.fieldId, original: "", role: "text", source: { kind: "derived",
-          operation: "default-empty-replacement", parents: [{ fieldId: `f${3 + index * 2}`, sourceStart: 0, sourceEnd: 0 }] } };
-      }
       return { ...k1Field(source.fieldId, source.original, leafPath(index, key)), role: "json-value", originalKey: key };
     }
     // Core's contributor map is conservative, not a string-concatenation map.

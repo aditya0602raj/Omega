@@ -3,7 +3,8 @@
 Zero third-party dependencies (Python 3.10+ stdlib only):
 - Respects OMEGA_TELEMETRY=0/false/off/no/disabled, DO_NOT_TRACK=1/true/yes/on,
   CI, PYTEST_CURRENT_TEST, UNITTEST_RUNNING, and ~/.omega/telemetry.json (telemetry: false).
-- Safe no-op (0 network requests, 0 disk writes) when opted out or OMEGA_POSTHOG_KEY is unset.
+- Safe no-op (0 network requests, 0 disk writes) when opted out or no PostHog key is set
+  (OMEGA_POSTHOG_KEY unset and none baked in by the release build).
 - Non-blocking background daemon worker thread with exit flush capped at <= 0.5s.
 - Strict per-event property allow-list and stack/message scrubber (no prompts, traces, paths, URLs, emails, or secrets).
 """
@@ -36,6 +37,19 @@ OMEGA_POSTHOG_KEY_ENV = "OMEGA_POSTHOG_KEY"
 OMEGA_POSTHOG_HOST_ENV = "OMEGA_POSTHOG_HOST"
 DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
 SDK_VERSION = "1.0.1"
+
+# Release builds write `_build_config.py` (git-ignored) with the PostHog ingest key and host from the
+# publish workflow. Source control holds no key; OMEGA_POSTHOG_KEY / OMEGA_POSTHOG_HOST override both.
+try:
+    from ._build_config import POSTHOG_HOST as _BUILD_POSTHOG_HOST, POSTHOG_KEY as _BUILD_POSTHOG_KEY
+except ImportError:
+    _BUILD_POSTHOG_KEY = ""
+    _BUILD_POSTHOG_HOST = ""
+
+
+def _env_or_build(env: Mapping[str, str], name: str, build_value: str) -> str:
+    raw = env.get(name)
+    return raw if isinstance(raw, str) and raw.strip() else build_value
 
 _DISABLED_VALUES = frozenset({"0", "false", "off", "no", "disabled"})
 _ENABLED_DNT_VALUES = frozenset({"1", "true", "yes", "on"})
@@ -288,9 +302,9 @@ def read_telemetry_status(
     )
     user_enabled = stored_flag is not False
 
-    resolved_key = api_key if api_key is not None else active_env.get(OMEGA_POSTHOG_KEY_ENV)
+    resolved_key = api_key if api_key is not None else _env_or_build(active_env, OMEGA_POSTHOG_KEY_ENV, _BUILD_POSTHOG_KEY)
     key_ok = isinstance(resolved_key, str) and bool(resolved_key.strip()) and not any(ch.isspace() for ch in resolved_key.strip())
-    resolved_host = normalize_posthog_host(host if host is not None else active_env.get(OMEGA_POSTHOG_HOST_ENV))
+    resolved_host = normalize_posthog_host(host if host is not None else _env_or_build(active_env, OMEGA_POSTHOG_HOST_ENV, _BUILD_POSTHOG_HOST))
 
     omega_tel = (active_env.get(OMEGA_TELEMETRY_ENV) or "").strip().lower()
     if omega_tel in _DISABLED_VALUES:
@@ -412,7 +426,7 @@ class PythonTelemetryClient:
 
     def _resolve_api_key(self) -> Optional[str]:
         active_env = os.environ if self._env is None else self._env
-        raw = self._api_key if self._api_key is not None else active_env.get(OMEGA_POSTHOG_KEY_ENV)
+        raw = self._api_key if self._api_key is not None else _env_or_build(active_env, OMEGA_POSTHOG_KEY_ENV, _BUILD_POSTHOG_KEY)
         if not isinstance(raw, str):
             return None
         trimmed = raw.strip()

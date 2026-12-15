@@ -88,16 +88,21 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
   for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "OMEGA_API_KEY", "OMEGA_GATEWAY_URL"]) {
     assert.match(compose, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}\\n`), name);
   }
-  assert.match(compose, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile/);
+  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.0\.1\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
-  assert.match(compose, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile/);
+  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.0\.1\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
-  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+build: \.\n\s+image: [^\n]+\n\s+command: \["help"\]/);
+  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: [^\n]+\n\s+command: \["help"\]/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
-  assert.match(compose, /dockerfile: docker\/sandbox\.Dockerfile/);
   assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.0\.1\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);
+  // docker-compose.build.yml builds the same services from source and tags them :dev, never a release tag.
+  const build = read("docker-compose.build.yml");
+  assert.match(build, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile\n\s+image: omega-server:dev/);
+  assert.match(build, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile\n\s+image: omega-studio:dev/);
+  assert.match(build, /omega-cli:\n\s+build: \.\n\s+image: omega-cli:dev/);
+  assert.match(build, /dockerfile: docker\/sandbox\.Dockerfile/);
   assert.match(compose, /omega-browser-takeover:\n\s+profiles: \[computer-use\]/);
   // Nothing from the host is mounted: the server and Studio keep their state in named volumes.
   assert.doesNotMatch(compose, /^\s+- \.\.?\//m, "no relative bind mount");

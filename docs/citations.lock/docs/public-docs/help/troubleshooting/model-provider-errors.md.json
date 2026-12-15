@@ -11,7 +11,7 @@
       "packages/core/src/model-retry.ts:238-239": [{ "text": "/** Default for {@link ModelRetryOptions.maxRetryAfterMs}. */", "sha": "6f39bf02e974" }],
       "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
-      "packages/core/src/model-retry.ts:625-627": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
+      "packages/core/src/model-retry.ts:633-635": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:91-92": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|overloaded|server is busy|service unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "f642a5be1a9d" }],
       "packages/core/src/models.ts:1102": [{ "text": "if (ownField(options, \"mcpServers\") !== undefined) {", "sha": "ba097dd82895" }],
       "packages/core/src/models.ts:1224": [{ "text": "body,", "sha": "696c4dabcb25" }],

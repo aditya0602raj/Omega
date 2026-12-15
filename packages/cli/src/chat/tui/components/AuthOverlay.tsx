@@ -70,12 +70,12 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "apikey",
     label: "Use an API key",
-    hint: "paste a key from any supported model provider — recommended, fully supported"
+    hint: "paste a key from any supported model provider"
   },
   {
     method: "oauth",
     label: "Sign in with a subscription / OAuth",
-    hint: "ChatGPT (OpenAI), GitHub Copilot, xAI, Google Gemini (pilot), OpenRouter"
+    hint: "Claude, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google"
   },
   {
     method: "browser-anthropic",

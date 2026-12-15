@@ -11,7 +11,7 @@ export interface TuiCrashBoundaryProps {
    * Fires once per crash with the redacted one-line cause, after the card has been committed. The
    * entry uses it to exit non-zero; tests use it to observe the catch. Never throws itself.
    */
-  readonly onCrash?: (detail: string) => void;
+  readonly onCrash?: (detail: string, error?: unknown) => void;
   /**
    * The palette to draw the card in. Omitted (as entry.tsx does), the card reads the palette the chat
    * opens on: see {@link crashCardTheme}. `NO_COLOR` wins over it either way.
@@ -71,7 +71,7 @@ export class TuiCrashBoundary extends Component<TuiCrashBoundaryProps, TuiCrashB
 
   override componentDidCatch(error: unknown): void {
     try {
-      this.props.onCrash?.(safeTuiErrorDetail(error));
+      this.props.onCrash?.(safeTuiErrorDetail(error), error);
     } catch {
       // A crash reporter must never crash the crash card.
     }

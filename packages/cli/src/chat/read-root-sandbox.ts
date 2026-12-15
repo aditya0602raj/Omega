@@ -6,12 +6,13 @@ import {
   type SandboxDirectoryEntry,
   type SandboxListEntriesOptions
 } from "@omega/core";
-import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 
 export interface ReadRootSandboxOptions {
   readonly primaryRoot: string;
   readonly getExtraReadDirs?: () => readonly string[];
   readonly containerFullAccess?: boolean;
+  readonly policyOptions?: ChatSandboxPolicyOptions;
 }
 
 export class ReadRootSandbox extends LocalSandbox {
@@ -20,7 +21,10 @@ export class ReadRootSandbox extends LocalSandbox {
 
   constructor(options: ReadRootSandboxOptions) {
     const primaryRoot = path.resolve(options.primaryRoot);
-    super(chatSandboxPolicy(primaryRoot, options.containerFullAccess === true ? { containerFullAccess: true } : {}));
+    super(chatSandboxPolicy(primaryRoot, {
+      ...(options.policyOptions ?? {}),
+      ...(options.containerFullAccess === true ? { containerFullAccess: true } : {})
+    }));
     this.primaryRoot = primaryRoot;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
   }

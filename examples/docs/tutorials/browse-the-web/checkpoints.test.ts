@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { resolveChromiumExecutablePath } from "@omega/browser-tools-provider";
 import { createProviderFromModel, runAgent, type RunOutput, type ToolApprovalRequest } from "@omega/core";
 import { MODELS } from "../../_shared/models.ts";
-import { replyExchange } from "@omega/core/testing";
+import { type RecordedRequest, replyExchange } from "@omega/core/testing";
 import { createShopBrowser, INSTRUCTIONS } from "./01-allow-one-site.ts";
 import { main as browseAndExtract } from "./02-browse-and-extract.ts";
 import { AGENTS } from "./03-refuse-a-redirect.ts";
@@ -26,7 +26,6 @@ import {
   STEPS,
   withBrowserReplay as withReplay
 } from "./checkpoint.ts";
-import type { RecordedRequest } from "@omega/core/testing";
 import { providerFromCommandLine, withPracticeSites } from "./model.ts";
 import {
   BROWSER_TOOLS,

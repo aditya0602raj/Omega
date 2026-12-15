@@ -450,6 +450,10 @@ import {
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, effectiveChatEffort, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
+import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient } from "../../telemetry/index.js";
+import { checkManagedModePolicy } from "../managed-settings.js";
+import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
@@ -3232,6 +3236,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const oauthLoginGate = createOAuthLoginGate();
   let startupSettled: Promise<void> | undefined;
   let shutdownPromise: Promise<TuiShutdownResult> | undefined;
+  const tuiTelemetryStartedAt = Date.now();
+  let tuiTelemetryTurns = 0;
+  let tuiTelemetryInputTokens = 0;
+  let tuiTelemetryOutputTokens = 0;
+  let tuiTelemetryCostUsd = 0;
+  let tuiTurnApprovalsAsked = 0;
+  let tuiTurnApprovalsGranted = 0;
+  let tuiTurnApprovalsDenied = 0;
+  let tuiSessionEndedEmitted = false;
   let initialGovernedChildSweep: Promise<void> | undefined;
   interface GovernedCommandLifecycle {
     readonly id: number;
@@ -5651,6 +5664,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         const rt = startup.runtime;
+        const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
+          args: options.args,
+          workspaceRoot: options.workspaceRoot,
+          env: options.io.env ?? process.env,
+          resolvedModel: rt.model,
+          ...(rt.chatVendor !== undefined && rt.chatVendor.length > 0 ? { resolvedVendor: rt.chatVendor } : {})
+        });
+        if (!tuiLaunchPolicy.ok) {
+          recordStartupFailure(h, {
+            summary: `Blocked by managed settings: ${tuiLaunchPolicy.reason}`,
+            fixes: ["Check /etc/omega/managed-settings.json or pass a permitted --model / --permission-profile / --org."],
+            code: TUI_STARTUP_REFUSED_CODE,
+          });
+          h.onStatus({ busy: false, statusLabel: "blocked by managed settings" });
+          return;
+        }
+        let activeTuiProfileCache: PermissionProfile | undefined = tuiLaunchPolicy.profile;
         // f0000 — the configured MCP servers as they are NOW. `rt.config` is the startup snapshot, but
         // `/mcp add|enable|disable` write the user config mid-session (addMcpServer / the enable
         // toggle below), so `/mcp list` read from the snapshot said "mcp servers · 0 … none configured"
@@ -5801,6 +5831,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           json: false,
           isTty: true,
           getExtraReadDirs: () => extraReadDirsFn(),
+          sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
           benchmarkIdentity: {
             solo: hasFlag(options.args, "--solo"),
@@ -5905,6 +5936,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         workspaceId = resolveProjectId(options.args, options.workspaceRoot);
         userId = resolveChatUserId(options.args);
         const operatorState = createChatOperatorState(rt.config.terminalPreferences);
+        if (activeTuiProfileCache !== undefined) {
+          operatorState.permissionProfile = activeTuiProfileCache.name;
+          operatorState.permissionMode = activeTuiProfileCache.mode;
+        }
         liftDeclinedWritesFn = () => { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); };
         // HUD mode tag (Phase Y) = the named permission posture. Source of truth is operatorState.permissionMode
         // (set by /mode + Shift+Tab); NO longer derived from approvedCommandPrefixes (which misleadingly flipped to
@@ -5913,7 +5948,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         extraReadDirsFn = () => operatorState.extraReadDirs;
         permissionModeFn = () => operatorState.permissionMode;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
-        setPermissionModeImpl = (mode) => { operatorState.permissionMode = mode; handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
+        setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
         browserAutonomyFn = () => operatorState.browserAutonomy;
         setBrowserAutonomyImpl = (mode) => { operatorState.browserAutonomy = mode; refreshLiveSelfAwareness?.(); };
         applyDisplayPreferencesFn = () => {
@@ -5934,13 +5969,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // BEFORE that code runs, so `omega chat --yolo` / `--full-access` / `--dangerously-allow-all-tools`
         // used to launch fail-closed with no banner on the DEFAULT surface. Opt-in only, never inferred;
         // the loud banner mirrors line mode so the operator always knows the safety floor is lifted.
-        if (launchRequestsFullAccess(options.args)) {
+        if (launchRequestsFullAccess(options.args) && checkManagedModePolicy(tuiLaunchPolicy.managed.settings, "full-access").allowed) {
           operatorState.permissionMode = "full-access";
           handlers?.onMessage({
             id: `full-access-${createIdentifierSuffix()}`,
             role: "system",
             text: "⚠ FULL-ACCESS mode: every tool call is auto-approved (--dangerously-allow-all-tools). Use only for trusted, sandboxed, or supervised runs. Type /mode default to turn prompts back on.",
           });
+        } else if (!checkManagedModePolicy(tuiLaunchPolicy.managed.settings, operatorState.permissionMode).allowed) {
+          operatorState.permissionMode = checkManagedModePolicy(tuiLaunchPolicy.managed.settings, "default").allowed ? "default" : "plan";
         }
         // A team's execution check runs bash and python answers outside a container only on OMEGA_SOCIETY_VERIFY_UNCONFINED=1: say so, with the access they get (or that another value is refused).
         const societyVerifyNotice = societyVerifyUnconfinedNotice(options.io.env ?? process.env);
@@ -6248,6 +6285,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ),
           withControlPrompt: withSlashQuestionSession,
           getControlPromptSignal: () => commandScopes.current()?.signal ?? (modelTurnActive ? abort?.signal : undefined),
+          getPermissionProfile: (): PermissionProfile | undefined => {
+            if (operatorState.permissionProfile === undefined) return activeTuiProfileCache;
+            if (activeTuiProfileCache?.name.toLowerCase() === operatorState.permissionProfile.toLowerCase()) return activeTuiProfileCache;
+            const lookedUp = resolvePermissionProfile(operatorState.permissionProfile, options.workspaceRoot, options.io.env ?? process.env);
+            activeTuiProfileCache = lookedUp.ok ? lookedUp.profile : undefined;
+            return activeTuiProfileCache;
+          },
+          onToolApprovalDecision: (ev) => {
+            if (ev.asked) tuiTurnApprovalsAsked += 1;
+            if (ev.approved) tuiTurnApprovalsGranted += 1;
+            else tuiTurnApprovalsDenied += 1;
+          },
           confirm: async (request: ChatConfirmRequest) => {
             const owner = request.signal ?? commandScopes.current()?.signal ?? (modelTurnActive ? abort?.signal : undefined);
             const decision = await controlPrompts.run(owner, (signal) => new Promise<boolean>((resolve) => {
@@ -7489,6 +7538,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           },
         });
         dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
+          const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined;
+          if (slashToken !== undefined) {
+            const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
+            tuiTel.capture("tui_slash_command", { command_name: slashToken, success: true, surface: "tui" });
+            if (slashToken === "/resume" || slashToken === "/fork" || slashToken === "/export") {
+              tuiTel.capture("tui_session_lifecycle", { action: slashToken.slice(1), surface: "tui" });
+            }
+          }
           const output = currentCommandOutput();
           // OMEGA-QA-011 — a cancelled wizard must not poison the next command. Re-arm only when this
           // is the ONLY dispatch in flight: re-arming rejects an open question, and a second command
@@ -8310,6 +8367,31 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // flipped busy:false left those messages parked in the ⏳ panel until some unrelated turn
         // or slash happened to settle. It is not a turn settle (`settledTurn` stays off, so every
         // settle-counting consumer stays exact); the App's drain treats both the same way.
+        {
+          const tuiTelEnv = options.io.env ?? process.env;
+          const tuiTel = getTelemetryClient({ env: tuiTelEnv, workspaceRoot: options.workspaceRoot, isTty: true });
+          tuiTel.capture("tui_session_started", {
+            ...(activeProvider ? { backend: activeProvider } : {}),
+            ...(model ? { model } : {}),
+            endpoint_kind: classifyEndpointKind(tuiTelEnv["OMEGA_BASE_URL"] ?? tuiTelEnv["AGENTCC_BASE_URL"]),
+            permission_mode: modeFn(),
+            is_resumed: options.args.includes("--continue") || options.args.includes("--resume"),
+            surface: "tui",
+            mcp_server_count: toolRuntime.mcpDiagnostics.length,
+            skill_count: learnedSkills.entries.length
+          });
+          if (toolRuntime.mcpDiagnostics.length > 0) {
+            const connectedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "imported").length;
+            const blockedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "unavailable" && (d.error ?? "").includes("managed")).length;
+            const failedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "unavailable" && !(d.error ?? "").includes("managed")).length;
+            tuiTel.capture("tui_mcp_connected", {
+              server_count: toolRuntime.mcpDiagnostics.length,
+              connected_count: connectedCount,
+              failed_count: failedCount,
+              blocked_count: blockedCount
+            });
+          }
+        }
         h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), effort: effortFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
@@ -11443,6 +11525,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
+          if (!signal.aborted) {
+            const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
+            tuiTel.capture("tui_provider_error", {
+              ...(activeProvider ? { provider: activeProvider } : {}),
+              ...(model ? { model } : {}),
+              error_class: classifyTelemetryErrorClass(err),
+              surface: "tui"
+            });
+          }
           if (!turnUsageRecorded && out && out.usage) {
             turnUsageRecorded = true;
             sessionInputTokens += out.usage.inputTokens ?? 0;
@@ -11690,6 +11781,45 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             strictTaskFinalityProven = !strictTaskToolCap || strictTaskToolCapWitnessWritten;
             emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(settleError));
           } finally {
+            {
+              const tuiTelEnv = options.io.env ?? process.env;
+              const tuiTel = getTelemetryClient({ env: tuiTelEnv, workspaceRoot: options.workspaceRoot, isTty: true });
+              const durationMs = Math.max(0, Date.now() - turnStartedAtMs);
+              const lastCost = sessionSpendFn()?.cost;
+              const cumIn = lastCost?.inputTokens ?? tuiTelemetryInputTokens;
+              const cumOut = lastCost?.outputTokens ?? tuiTelemetryOutputTokens;
+              const cumUsd = lastCost?.usd ?? tuiTelemetryCostUsd;
+              const turnInTok = Math.max(0, cumIn - tuiTelemetryInputTokens);
+              const turnOutTok = Math.max(0, cumOut - tuiTelemetryOutputTokens);
+              const turnCost = Math.max(0, cumUsd - tuiTelemetryCostUsd);
+              tuiTelemetryInputTokens = cumIn;
+              tuiTelemetryOutputTokens = cumOut;
+              tuiTelemetryCostUsd = cumUsd;
+              tuiTelemetryTurns += 1;
+              tuiTel.capture("tui_turn_completed", {
+                ...(activeProvider ? { provider: activeProvider } : {}),
+                ...(model ? { model } : {}),
+                endpoint_kind: classifyEndpointKind(tuiTelEnv["OMEGA_BASE_URL"] ?? tuiTelEnv["AGENTCC_BASE_URL"]),
+                duration_ms: durationMs,
+                duration_bucket: bucketDurationMs(durationMs),
+                input_tokens: turnInTok,
+                output_tokens: turnOutTok,
+                cost_usd: turnCost,
+                tool_call_count: turnToolTraceResults.length,
+                tool_names: [...new Set(turnToolTraceResults.map((r) => r.name))].slice(0, 20),
+                approvals_asked: tuiTurnApprovalsAsked,
+                approvals_granted: tuiTurnApprovalsGranted,
+                approvals_denied: tuiTurnApprovalsDenied,
+                stop_reason: signal.aborted ? "interrupted" : turnError !== undefined ? "error" : "end_turn",
+                interrupted: signal.aborted,
+                permission_mode: modeFn(),
+                is_streamed: true,
+                surface: "tui"
+              });
+              tuiTurnApprovalsAsked = 0;
+              tuiTurnApprovalsGranted = 0;
+              tuiTurnApprovalsDenied = 0;
+            }
             modelTurnActive = false;
             // `settledTurn` marks this frame as a GENUINE completion — the only trigger the App's
             // queue drain accepts (findings 9/29: interrupt and mid-turn slash frames never carry it).
@@ -13344,6 +13474,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             await killGovernedChildren();
           }
           await postTurnDurability;
+          if (!tuiSessionEndedEmitted) {
+            tuiSessionEndedEmitted = true;
+            const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
+            const durMs = Math.max(0, Date.now() - tuiTelemetryStartedAt);
+            tuiTel.capture("tui_session_ended", {
+              duration_ms: durMs,
+              duration_bucket: bucketDurationMs(durMs),
+              turn_count: tuiTelemetryTurns,
+              total_input_tokens: tuiTelemetryInputTokens,
+              total_output_tokens: tuiTelemetryOutputTokens,
+              total_cost_usd: tuiTelemetryCostUsd,
+              exit_reason: "normal",
+              surface: "tui"
+            });
+            await tuiTel.flushDetached().catch(() => undefined);
+          }
         }
       })();
       shutdownPromise = shutdown.then((result) => {

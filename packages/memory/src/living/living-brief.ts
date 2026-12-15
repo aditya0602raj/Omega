@@ -110,6 +110,17 @@ export interface LivingReconciliationOptions {
   readonly distillMinSteps?: number;
 }
 
+/** A single concrete store mutation planned (in dry-run) or executed (in apply) by living reconciliation. */
+export interface LivingReconciliationPlannedWrite {
+  readonly source: "dream" | "playbook_distill" | "playbook_lifecycle";
+  readonly action: "added" | "superseded" | "demoted" | "reweighted" | "pruned" | "flagged" | "updated" | "archived";
+  readonly recordId: string;
+  readonly kind: string;
+  readonly scope: string;
+  readonly summary: string;
+  readonly contentPreview?: string;
+}
+
 /** Complete report returned by `runLivingReconciliation()`. */
 export interface LivingReconciliationReport {
   readonly protocol: typeof OMEGA_LIVING_BRIEF_PROTOCOL;
@@ -122,6 +133,7 @@ export interface LivingReconciliationReport {
   readonly demotedPlaybookIds: readonly string[];
   readonly archivedPlaybookIds: readonly string[];
   readonly utilityMetrics: readonly PlaybookUtilityMetrics[];
+  readonly plannedWrites: readonly LivingReconciliationPlannedWrite[];
   readonly profile: LivingProfile;
   readonly brief: LivingMemoryBrief;
 }
@@ -497,6 +509,7 @@ export async function runLivingReconciliation(
   }
 
   const distilledPlaybooks: ProceduralPlaybook[] = [];
+  const distilledPlannedWrites: LivingReconciliationPlannedWrite[] = [];
   for (const group of undistilledByGoal.values()) {
     const candidate = distillProceduralPlaybook(group, {
       minSteps: options?.distillMinSteps ?? 1,
@@ -505,9 +518,27 @@ export async function runLivingReconciliation(
     if (candidate === undefined) continue;
     if (dryRun) {
       distilledPlaybooks.push(candidate);
+      distilledPlannedWrites.push({
+        source: "playbook_distill",
+        action: "added",
+        recordId: candidate.id,
+        kind: "procedural",
+        scope: resolved.scope,
+        summary: `Distill procedural playbook: ${candidate.title}`,
+        contentPreview: cleanSingleLine(candidate.title, 160)
+      });
     } else {
       const saved = await saveProceduralPlaybook(store, tenant, candidate, { now: () => ranAt });
       distilledPlaybooks.push(saved.playbook);
+      distilledPlannedWrites.push({
+        source: "playbook_distill",
+        action: "added",
+        recordId: saved.record.id,
+        kind: saved.record.kind ?? "procedural",
+        scope: saved.record.scope,
+        summary: `Distill procedural playbook: ${saved.playbook.title}`,
+        contentPreview: cleanSingleLine(saved.playbook.title, 160)
+      });
     }
   }
 
@@ -517,6 +548,48 @@ export async function runLivingReconciliation(
     now: () => ranAt,
     dryRun
   });
+
+  // Build canonical write plan shared identically between dry-run preview and apply.
+  const lessonByRecordId = new Map(dreamReceipt.lessons.map((lesson) => [lesson.recordId, lesson] as const));
+  const plannedWrites: LivingReconciliationPlannedWrite[] = [
+    ...dreamReceipt.diff.map((entry): LivingReconciliationPlannedWrite => {
+      const lesson = lessonByRecordId.get(entry.recordId);
+      return {
+        source: "dream",
+        action: entry.action,
+        recordId: entry.recordId,
+        kind: entry.kind ?? "semantic",
+        scope: entry.scope,
+        summary: entry.summary,
+        ...(lesson !== undefined ? { contentPreview: cleanSingleLine(lesson.content, 160) } : {})
+      };
+    }),
+    ...distilledPlannedWrites,
+    ...lifecycleSweep.promotedIds.map((recordId): LivingReconciliationPlannedWrite => ({
+      source: "playbook_lifecycle",
+      action: "updated",
+      recordId,
+      kind: "procedural",
+      scope: resolved.scope,
+      summary: `Promote playbook ${recordId} based on utility metrics`
+    })),
+    ...lifecycleSweep.demotedIds.map((recordId): LivingReconciliationPlannedWrite => ({
+      source: "playbook_lifecycle",
+      action: "updated",
+      recordId,
+      kind: "procedural",
+      scope: resolved.scope,
+      summary: `Demote playbook ${recordId} based on utility metrics`
+    })),
+    ...lifecycleSweep.archivedIds.map((recordId): LivingReconciliationPlannedWrite => ({
+      source: "playbook_lifecycle",
+      action: "archived",
+      recordId,
+      kind: "procedural",
+      scope: resolved.scope,
+      summary: `Archive playbook ${recordId} based on utility metrics`
+    }))
+  ];
 
   // 5. Synthesize fresh Living Profile + token-capped OMEGA-MEMORY.md wake-up brief
   const profile = await buildLivingProfile(store, tenant, { now: () => ranAt });
@@ -536,6 +609,7 @@ export async function runLivingReconciliation(
     demotedPlaybookIds: lifecycleSweep.demotedIds,
     archivedPlaybookIds: lifecycleSweep.archivedIds,
     utilityMetrics: lifecycleSweep.metrics,
+    plannedWrites,
     profile,
     brief
   };

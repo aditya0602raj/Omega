@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:274-276`
+- `packages/agent-server/src/serve/front-server.ts:278-280`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
 - `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
 - `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10085-10090`
+- `packages/core/src/models.ts:10086-10091`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -192,7 +192,7 @@ An agent with no own `memory.retrieval` policy recalls with the runtime default 
 
 Source:
 
-- `packages/core/src/contexts.ts:149-177`
+- `packages/core/src/contexts.ts:150-178`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1286`
+- `packages/cli/src/cli-main.ts:1298`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:456-468`
-- `packages/core/src/sandbox.ts:606-613`
+- `packages/core/src/sandbox.ts:457-469`
+- `packages/core/src/sandbox.ts:607-614`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6519-6590`
+- `packages/core/src/sandbox.ts:6667-6738`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2262`
-- `packages/core/src/mcp.ts:2313-2319`
+- `packages/core/src/mcp.ts:2356`
+- `packages/core/src/mcp.ts:2405-2411`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3168-3172`
-- `packages/core/src/mcp.ts:3932-3948`
+- `packages/core/src/mcp.ts:3458-3462`
+- `packages/core/src/mcp.ts:4222-4238`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

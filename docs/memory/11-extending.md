@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11986
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12054
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives

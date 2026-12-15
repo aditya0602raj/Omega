@@ -1,3 +1,5 @@
+import { parseStrictFlags, refuseStrictFlags } from "./strict-flags.js";
+import * as strictFlagTables from "./strict-flag-tables.js";
 import {
   memoryScopeBindingRefusal,
   memoryScopeReachability,
@@ -27,6 +29,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   MemoryRestCycleRunner,
+  readBitemporalEnvelope,
   createTenantScopedMemoryStore, maskedMemoryWrite, memoryCallerMayDelete, resolveMemoryTenancy,
   type MemoryScopeIdentity, type MemoryTenancy,
   type MemoryStore,
@@ -138,6 +141,9 @@ export interface MemoryCommandIo {
   readonly stdout: {
     write(chunk: string): unknown;
   };
+  readonly stderr?: {
+    write(chunk: string): unknown;
+  };
   readonly stdin: AsyncIterable<Buffer | string>;
   /**
    * Optional store port injected for `rest-cycle --apply`. When absent, `--apply` binds the apply
@@ -181,19 +187,43 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     }
   }
 
+  const validateVerbFlags = (
+    verbArgs: string[],
+    tableKey: keyof typeof strictFlagTables,
+    commandLabel?: string
+  ): { readonly ok: true; readonly args: string[] } | { readonly ok: false; readonly exitCode: number } => {
+    if (verbArgs.includes("--help") || verbArgs.includes("-h")) {
+      return { ok: true, args: verbArgs };
+    }
+    const baseTable = strictFlagTables[tableKey];
+    const table = commandLabel !== undefined ? { ...baseTable, command: commandLabel } : baseTable;
+    const parsed = parseStrictFlags(verbArgs, table);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        exitCode: refuseStrictFlags(io.stdout, verbArgs.includes("--json"), parsed, io.stderr ?? process.stderr)
+      };
+    }
+    return { ok: true, args: parsed.args };
+  };
+
   if (command === "put") {
-    await memoryPut(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_PUT_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    await memoryPut(checked.args, io);
     return 0;
   }
 
   if (command === "list") { // an unread flag is refused, not dropped: `--workspace=ws_1` used to list every workspace
     const strict = await import("./strict-flags.js"), parsed = strict.parseStrictFlags(commandArgs, (await import("./strict-flag-tables.js")).MEMORY_LIST_FLAG_TABLE);
-    if (!parsed.ok) return strict.refuseStrictFlags(io.stdout, commandArgs.includes("--json"), parsed); const read = memoryReadSelectors(parsed.args); return "refusal" in read ? refuseMemoryReadSelectors(io, parsed.args, read.refusal) : memoryList(read.args, io).then(() => 0); // OME-1160: --user, --project
+    if (!parsed.ok) return strict.refuseStrictFlags(io.stdout, commandArgs.includes("--json"), parsed, io.stderr ?? process.stderr); const read = memoryReadSelectors(parsed.args); return "refusal" in read ? refuseMemoryReadSelectors(io, parsed.args, read.refusal) : memoryList(read.args, io).then(() => 0); // user and project read selectors
   }
 
   if (command === "search") {
+    const checked = validateVerbFlags(commandArgs, "MEMORY_SEARCH_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
     // GATE-CT-012 — the refusal path returns a non-zero code of its own; do not flatten it to 0.
-    const read = memoryReadSelectors(commandArgs); return "refusal" in read ? refuseMemoryReadSelectors(io, commandArgs, read.refusal) : memorySearch(read.args, io); // OME-1160: --user, --project
+    const read = memoryReadSelectors(checked.args); return "refusal" in read ? refuseMemoryReadSelectors(io, checked.args, read.refusal) : memorySearch(read.args, io); // user and project read selectors
   }
 
   if (command === "delete") {
@@ -202,79 +232,155 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   }
 
   if (command === "block" || command === "blocks") {
-    return memoryBlock(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_BLOCK_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    return memoryBlock(checked.args, io);
   }
 
   if (command === "link" || command === "links") {
-    return memoryLink(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LINK_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    return memoryLink(checked.args, io);
   }
 
   if (command === "conflict" || command === "conflicts") {
-    return memoryConflicts(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_CONFLICTS_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    return memoryConflicts(checked.args, io);
   }
 
   if (command === "operations" || command === "ops") {
-    await memoryOperations(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_OPERATIONS_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    await memoryOperations(checked.args, io);
     return 0;
   }
 
   if (command === "project") {
-    await memoryProject(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_PROJECT_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    await memoryProject(checked.args, io);
     return 0;
   }
 
   if (command === "snapshot") {
-    return memorySnapshot(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_SNAPSHOT_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memorySnapshot(checked.args, io);
   }
 
   if (command === "consolidation" || command === "consolidate") {
-    return memoryConsolidation(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_CONSOLIDATION_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    return memoryConsolidation(checked.args, io);
   }
 
   if (command === "rest-cycle") {
+    if (!commandArgs.includes("--help") && !commandArgs.includes("-h")) {
+      const parsed = parseStrictFlags(commandArgs, strictFlagTables.MEMORY_REST_CYCLE_FLAG_TABLE);
+      if (!parsed.ok) {
+        const onlyMissingInterval =
+          parsed.problems.length > 0 &&
+          parsed.problems.every((p) => p.kind === "missing-value" && p.flag === "--interval-ms");
+        if (!onlyMissingInterval) {
+          return refuseStrictFlags(io.stdout, commandArgs.includes("--json"), parsed, io.stderr ?? process.stderr);
+        }
+      } else {
+        return memoryRestCycle(parsed.args, io);
+      }
+    }
     return memoryRestCycle(commandArgs, io);
   }
 
   if (command === "event-log") {
-    return memoryEventLogCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_EVENT_LOG_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryEventLogCommand(checked.args, io);
   }
 
   if (command === "lessons" || command === "lesson") {
-    return memoryLessons(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LESSONS_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    return memoryLessons(checked.args, io);
   }
 
   if (command === "export" || command === "import") {
-    return memoryPortableCommand(command, commandArgs, io, storePathFromArgs(commandArgs));
+    const checked = validateVerbFlags(commandArgs, "MEMORY_PORTABLE_FLAG_TABLE", `omega memory ${command}`);
+    if (!checked.ok) return checked.exitCode;
+    return memoryPortableCommand(command, checked.args, io, storePathFromArgs(checked.args));
   }
 
   if (command === "team") {
-    return memoryTeamCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_TEAM_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryTeamCommand(checked.args, io);
   }
   if (command === "dream") {
-    return memoryDreamCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_DREAM_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryDreamCommand(checked.args, io);
   }
   if (command === "multimodal") {
-    return (await import("./memory-multimodal.js")).memoryMultimodalCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_MULTIMODAL_FLAG_TABLE", "omega memory multimodal");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-multimodal.js")).memoryMultimodalCommand(checked.args, io);
   }
   if (command === "ingest") {
-    return (await import("./memory-multimodal.js")).memoryMultimodalCommand(["ingest", ...commandArgs], io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_MULTIMODAL_FLAG_TABLE", "omega memory ingest");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-multimodal.js")).memoryMultimodalCommand(["ingest", ...checked.args], io);
   }
   if (command === "brief") {
-    return (await import("./memory-living-command.js")).memoryBriefCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LIVING_FLAG_TABLE", "omega memory brief");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-living-command.js")).memoryBriefCommand(checked.args, io);
   }
   if (command === "doctor") {
-    return (await import("./memory-living-command.js")).memoryDoctorCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LIVING_FLAG_TABLE", "omega memory doctor");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-living-command.js")).memoryDoctorCommand(checked.args, io);
   }
   if (command === "mcp") {
-    return (await import("./memory-living-command.js")).memoryMcpCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LIVING_FLAG_TABLE", "omega memory mcp");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-living-command.js")).memoryMcpCommand(checked.args, io);
   }
   if (command === "proxy") {
-    return (await import("./memory-living-command.js")).memoryProxyCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LIVING_FLAG_TABLE", "omega memory proxy");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-living-command.js")).memoryProxyCommand(checked.args, io);
   }
   if (command === "evolve") {
-    return (await import("./memory-living-command.js")).evolveCommand(commandArgs, io);
+    const checked = validateVerbFlags(commandArgs, "MEMORY_LIVING_FLAG_TABLE", "omega memory evolve");
+    if (!checked.ok) return checked.exitCode;
+    return (await import("./memory-living-command.js")).evolveCommand(checked.args, io);
   }
-  if (command === "audit-global") return memoryAuditGlobalCommand(commandArgs, io); if (command === "key") return memoryKeyCommand(commandArgs, io); if (command === "quarantine") return memoryQuarantineCommand(commandArgs, io); if (command === "status") return memoryConsolidation(["status", ...commandArgs], io); if (command === "repair-tenant-ids") return memoryRepairTenantIdsCommand(commandArgs, io); if (command === "erase") return (await import("./memory-erase-command.js")).memoryEraseCommand(commandArgs, io); // read-only (S4b, ruling 58(a)); a dry run unless --apply (S4c round 2)
+  if (command === "audit-global") {
+    const checked = validateVerbFlags(commandArgs, "MEMORY_AUDIT_GLOBAL_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryAuditGlobalCommand(checked.args, io);
+  }
+  if (command === "key") {
+    const checked = validateVerbFlags(commandArgs, "MEMORY_KEY_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryKeyCommand(checked.args, io);
+  }
+  if (command === "quarantine") {
+    const checked = validateVerbFlags(commandArgs, "MEMORY_QUARANTINE_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryQuarantineCommand(checked.args, io);
+  }
+  if (command === "status") {
+    const checked = validateVerbFlags(commandArgs, "MEMORY_CONSOLIDATION_FLAG_TABLE", "omega memory status");
+    if (!checked.ok) return checked.exitCode;
+    return memoryConsolidation(["status", ...checked.args], io);
+  }
+  if (command === "repair-tenant-ids") {
+    const checked = validateVerbFlags(commandArgs, "MEMORY_REPAIR_TENANT_IDS_FLAG_TABLE");
+    if (!checked.ok) return checked.exitCode;
+    return memoryRepairTenantIdsCommand(checked.args, io);
+  }
+  if (command === "erase") return (await import("./memory-erase-command.js")).memoryEraseCommand(commandArgs, io); // read-only (S4b, ruling 58(a)); a dry run unless --apply (S4c round 2)
   const knownMemoryCommands = ["put", "search", "list", "get", "delete", "consolidate", "export", "import", "inspect", "doctor", "mcp", "proxy", "evolve", "audit-global", "key", "quarantine", "status", "repair-tenant-ids", "erase", "help"];
   const levenshtein = (a: string, b: string): number => {
     const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -481,15 +587,16 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const sessionId = valueAfter(args, "--session-id");
   const tags = tagsFromArgs(args);
   const limit = optionalInt(args, "--limit");
-  const rawAsOf = valueAfter(args, "--as-of");
+  const eqAsOfToken = args.find((a) => a.startsWith("--as-of="));
+  const rawAsOf = valueAfter(args, "--as-of") ?? (eqAsOfToken !== undefined ? eqAsOfToken.slice("--as-of=".length) : undefined);
   let asOfIso: string | undefined;
-  if (args.includes("--as-of") || args.some((a) => a.startsWith("--as-of="))) {
+  if (args.includes("--as-of") || eqAsOfToken !== undefined) {
     if (!rawAsOf || rawAsOf.trim().length === 0 || Number.isNaN(Date.parse(rawAsOf))) {
       const msg = `Invalid --as-of date "${rawAsOf ?? ""}". Pass a valid ISO-8601 timestamp or date (e.g. 2026-01-01).`;
       if (args.includes("--json")) {
         io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
       } else {
-        io.stdout.write(`${msg}\n`);
+        (io.stderr ?? process.stderr).write(`${msg}\n`);
       }
       return 2;
     }
@@ -507,7 +614,8 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (agentId !== undefined) queryInput.agentId = agentId;
   if (sessionId !== undefined) queryInput.sessionId = sessionId;
   if (tags.length) queryInput.tags = tags;
-  if (limit !== undefined) queryInput.limit = limit;
+  // Apply --limit after --as-of filtering so newer records outside the cutoff cannot crowd out historical matches.
+  if (limit !== undefined && asOfIso === undefined) queryInput.limit = limit;
   // Quarantined memory (written but not endorsed by a review) is outside recall by
   // default. An operator inspecting the shelf asks for it explicitly.
   if (hasFlag(args, "--include-quarantined")) setOwn(queryInput, "includeQuarantined", true); // an own field, past any inherited setter (P-POLL)
@@ -530,12 +638,33 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   }
   const rawResults = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // OME-1045: the multi-tenant gate's copy, so an org-less record is no organization's
   const asOfMs = asOfIso !== undefined ? Date.parse(asOfIso) : undefined;
-  const results = asOfMs !== undefined
+  const filteredResults = asOfMs !== undefined
     ? rawResults.filter((hit) => {
-        const ts = Date.parse(hit.record.createdAt);
-        return !Number.isNaN(ts) && ts <= asOfMs;
+        const createdMs = Date.parse(hit.record.createdAt);
+        if (Number.isNaN(createdMs) || createdMs > asOfMs) return false;
+        try {
+          const env = readBitemporalEnvelope(hit.record.metadata);
+          if (env !== undefined) {
+            const recordedMs = Date.parse(env.recordedAt);
+            if (Number.isFinite(recordedMs) && recordedMs > asOfMs) return false;
+            const validFromMs = Date.parse(env.validFrom);
+            if (Number.isFinite(validFromMs) && validFromMs > asOfMs) return false;
+            if (env.validTo !== undefined) {
+              const validToMs = Date.parse(env.validTo);
+              if (Number.isFinite(validToMs) && validToMs <= asOfMs) return false;
+            }
+            if (env.invalidatedAt !== undefined) {
+              const invalidatedMs = Date.parse(env.invalidatedAt);
+              if (Number.isFinite(invalidatedMs) && invalidatedMs <= asOfMs) return false;
+            }
+          }
+        } catch {
+          // ignore malformed bitemporal metadata
+        }
+        return true;
       })
     : rawResults;
+  const results = asOfMs !== undefined && limit !== undefined ? filteredResults.slice(0, limit) : filteredResults;
   // The law is printed ABOVE the rows, once, because it is a property of the query and identical for
   // every row. Silent when the store reported none (`--strategy off`), so the human output never
   // names a law that did not run.
