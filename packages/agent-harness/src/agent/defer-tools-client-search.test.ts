@@ -162,8 +162,9 @@ describe("toolLoading: deferred, client-side tool search", () => {
       const second = toolNames(scripted.main[1]!, chat);
       expect(first).not.toContain("file_move");
       expect(second).toContain("file_move");
-      expect(second.slice(0, first.length)).toEqual(first); // append-only: the cache prefix only grows
-      const appended = second.slice(first.length);
+      expect(second).toEqual([...second].sort()); // canonical prompt-cache ordering
+      for (const name of first) expect(second).toContain(name);
+      const appended = second.filter((name) => !first.includes(name));
       expect(appended).toContain("file_move");
       for (const name of appended) expect(DEFERRED, name).toContain(name); // only tools the search listed come in, and only deferred ones
       return { status: result.status, toolsUsed: result.toolsUsed, toolFailures: result.toolFailures, moved: existsSync(join(dir, "b.txt")) && !existsSync(join(dir, "a.txt")) };

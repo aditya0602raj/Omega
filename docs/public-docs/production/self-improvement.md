@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7018-7055`, `packages/cli/src/cli-main.ts:6692-6727`, `packages/cli/src/cli-main.ts:9950-9955`, `packages/cli/src/cli-main.ts:10432-10434`.
+`packages/cli/src/cli-main.ts:7038-7075`, `packages/cli/src/cli-main.ts:6712-6747`, `packages/cli/src/cli-main.ts:9970-9975`, `packages/cli/src/cli-main.ts:10456-10458`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:56`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:57`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 

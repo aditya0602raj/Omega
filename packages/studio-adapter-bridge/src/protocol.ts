@@ -37,6 +37,8 @@ export interface BridgeStoreSearchRequest {
   readonly namespacePrefix: readonly string[];
   /** Native Store JSON filter, sent as compact UTF-8 with at most 64 KiB on the wire; omitted means unfiltered. */
   readonly filter?: JsonObject;
+  /** Optional text query for semantic/lexical Store search (up to 2048 UTF-8 bytes). */
+  readonly query?: string;
   readonly limit: number; // 1..100
   readonly offset: number; // 0..10000
 }
@@ -51,13 +53,13 @@ export function isStoreSearchRequest(value: unknown): value is BridgeStoreSearch
   try {
     const body = record(value);
     if (body === undefined || !["entryId", "namespacePrefix", "limit", "offset"].every(key => Object.hasOwn(body, key))
-      || Reflect.ownKeys(body).some(key => !["entryId", "namespacePrefix", "filter", "limit", "offset"].includes(String(key)))) return false;
+      || Reflect.ownKeys(body).some(key => !["entryId", "namespacePrefix", "filter", "query", "limit", "offset"].includes(String(key)))) return false;
     const { entryId, namespacePrefix, limit, offset } = body;
     return typeof entryId === "string" && isEntryName(entryId) && Array.isArray(namespacePrefix) && namespacePrefix.length <= 16
       && Array.from(namespacePrefix).every(part => typeof part === "string" && [...part].length >= 1 && [...part].length <= 128 && !part.includes(".") && !/[\p{C}\p{Z}]/u.test(part.replaceAll(" ", "")))
       && typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit <= 100
       && typeof offset === "number" && Number.isInteger(offset) && offset >= 0 && offset <= 10000
-      && (!Object.hasOwn(body, "filter") || (record(body.filter) !== undefined && boundedStoreFilter(body.filter)));
+      && (!Object.hasOwn(body, "filter") || (record(body.filter) !== undefined && boundedStoreFilter(body.filter))) && (!Object.hasOwn(body, "query") || (typeof body.query === "string" && Buffer.byteLength(body.query) <= 2048));
   } catch { return false; }
 }
 /** Validate and charge compact JSON bytes together, before any stringify. Shared
@@ -1031,6 +1033,8 @@ export interface BridgeInterruptEntry {
   readonly value: JsonValue;
   /** The JSON Schema the interrupt declared for its answer (native `interrupt(value, response_schema=...)`), when it did. */
   readonly responseSchema?: JsonObject;
+  /** The SDK namespace segments of the subgraph that raised this interrupt (`name:task` or `name`), when inside a subgraph. */
+  readonly ns?: readonly string[];
 }
 
 /**
@@ -1390,8 +1394,21 @@ function parseFrameBody(kind: string, data: unknown): BridgeFrame | undefined {
       const interrupts = listed.map((item): BridgeInterruptEntry | undefined => {
         const entry = record(item);
         const id = entry === undefined ? undefined : field(entry, "id");
-        return entry === undefined || Object.keys(entry).sort().join() !== "id,value" || typeof id !== "string" || id === ""
-          ? undefined : { id, value: jsonOf(field(entry, "value")) };
+        if (entry === undefined || typeof id !== "string" || id === "") return undefined;
+        const keys = Object.keys(entry).sort().join();
+        if (keys !== "id,value" && keys !== "id,ns,value") return undefined;
+        let ns: readonly string[] | undefined;
+        if (Object.hasOwn(entry, "ns")) {
+          const rawNs = field(entry, "ns");
+          if (!Array.isArray(rawNs)) return undefined;
+          const parts = Array.from(rawNs as unknown[]);
+          if (!parts.every((part): part is string => typeof part === "string" && part.length > 0 && !part.includes("|")
+            && !/[\p{C}\p{Z}]/u.test(part.replaceAll(" ", ""))
+            && (!part.includes(":") || (part.indexOf(":") > 0 && part.indexOf(":") < part.length - 1)))
+            || parts.join("|").length > 2048) return undefined;
+          if (parts.length > 0) ns = parts;
+        }
+        return { id, value: jsonOf(field(entry, "value")), ...(ns === undefined ? {} : { ns }) };
       });
       if (!Array.isArray(value) || interrupts.some((entry) => entry === undefined)
         || (pause === "interrupt" ? interrupts.length !== 1 : interrupts.length < 2)

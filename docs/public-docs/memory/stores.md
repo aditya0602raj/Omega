@@ -446,7 +446,7 @@ export async function main(databasePath = ".omega/vectors.db") {
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/sqlite.ts:208-219`; the workflow store captures it at `packages/core/src/sqlite.ts:1726-1740`, invokes it at `packages/core/src/sqlite.ts:1767-1778`, and rolls back failed transactions at `packages/core/src/sqlite.ts:1884-1899`. The memory store's `open` and constructor use other options at `packages/core/src/sqlite.ts:242-247`.
+The declaration is `packages/core/src/sqlite.ts:210-221`; the workflow store captures it at `packages/core/src/sqlite.ts:1728-1742`, invokes it at `packages/core/src/sqlite.ts:1769-1780`, and rolls back failed transactions at `packages/core/src/sqlite.ts:1922-1937`. The memory store's `open` and constructor use other options at `packages/core/src/sqlite.ts:244-249`.
 
 </details>
 
@@ -509,7 +509,7 @@ The options `SqliteMemoryStore.open` takes: `timeoutMs` from [`SqliteStoreOption
 
 <details><summary>Source</summary>
 
-The inherited declaration is `packages/core/src/sqlite-memory-legs.ts:19-24` and `packages/core/src/sqlite.ts:208-219`; memory-store construction and `put` are at `packages/core/src/sqlite.ts:242-263`. The shared database open, which reads only `timeoutMs` from the options, is at `packages/core/src/sqlite.ts:2276-2304`. Option resolution is at `packages/core/src/sqlite-memory-legs.ts:58-73`. The actual guard reader is the workflow store at `packages/core/src/sqlite.ts:1736-1740` and `packages/core/src/sqlite.ts:1767-1778`.
+The inherited declaration is `packages/core/src/sqlite-memory-legs.ts:19-24` and `packages/core/src/sqlite.ts:210-221`; memory-store construction and `put` are at `packages/core/src/sqlite.ts:244-265`. The shared database open, which reads only `timeoutMs` from the options, is at `packages/core/src/sqlite.ts:2314-2342`. Option resolution is at `packages/core/src/sqlite-memory-legs.ts:58-73`. The actual guard reader is the workflow store at `packages/core/src/sqlite.ts:1738-1742` and `packages/core/src/sqlite.ts:1769-1780`.
 
 </details>
 

@@ -35,7 +35,7 @@ test("the agent searches Gmail with the read tools and answers", async (t) => {
     replyExchange(MODELS.openai, { text: "One unread message from Alice: the plan is ready.", id: "02" }),
   ] }, () => main(googleFetch));
   assert.equal(result.content, "One unread message from Alice: the plan is ready.");
-  assert.deepEqual(requests[0]!.view.tools, ["gmail_search_messages", "gmail_get_message"]);
+  assert.deepEqual(requests[0]!.view.tools, ["gmail_get_message", "gmail_search_messages"]);
   assert.deepEqual(JSON.parse(requests[1]!.view.toolResults[0]!.output), {
     messages: [{ id: "m1", threadId: "t1", from: "Alice <alice@example.com>", subject: "Plan", snippet: "The plan is ready for review." }],
   });

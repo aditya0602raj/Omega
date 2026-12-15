@@ -106,7 +106,7 @@ for (const stream of [false, true]) {
       await invoke(plain.provider, request([shell, notes]), stream);
       await invoke(unset.provider, request([shell, notes]), stream);
       expect(unset.bytes[0]).toBe(plain.bytes[0]);
-      expect(wireTools(plain.bodies[0])![0]).toEqual({ name: "shell", description: shell.description, input_schema: shell.inputSchema });
+      expect(wireTools(plain.bodies[0])!.find((entry) => entry.name === "shell")).toEqual({ name: "shell", description: shell.description, input_schema: shell.inputSchema, cache_control: { type: "ephemeral" } });
       expect(plain.bytes[0]).not.toMatch(/bash_2025/);
     });
 
@@ -177,10 +177,10 @@ for (const stream of [false, true]) {
     it("(control) a tool named bash is an ordinary tool without clientTools, and a mapped request without it is unchanged", async () => {
       const plain = anthropic();
       await invoke(plain.provider, request([shell, tool("bash")]), stream);
-      expect(wireTools(plain.bodies[0])!.map((entry) => entry.name)).toEqual(["shell", "bash"]);
+      expect(wireTools(plain.bodies[0])!.map((entry) => entry.name)).toEqual(["bash", "shell"]);
       const mapped = anthropic(bashOn);
       await invoke(mapped.provider, request([shell, notes]), stream);
-      expect(wireTools(mapped.bodies[0])!.map((entry) => entry.name)).toEqual(["bash", "notes_save"]);
+      expect(wireTools(mapped.bodies[0])!.map((entry) => entry.name)).toEqual(["notes_save", "bash"]);
     });
 
     it("sends the command's output as the model would see a shell result: timeouts and network notes are kept, an unknown shape stays as it was", async () => {

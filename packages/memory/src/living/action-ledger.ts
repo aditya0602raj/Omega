@@ -555,10 +555,10 @@ export class ActionEpisodeLedger {
     }
 
     const importance = input.outcome === "success"
-      ? (derivedErrors.length > 0 ? 0.85 : 0.72)
+      ? (derivedErrors.length > 0 ? 0.48 : 0.42)
       : input.outcome === "partial"
-        ? 0.55
-        : 0.65; // Failures with error signals are valuable to avoid repeating!
+        ? 0.32
+        : 0.35;
 
     const metadata: JsonObject = {
       ...cleanExtraMeta,

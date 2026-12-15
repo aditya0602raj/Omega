@@ -16,7 +16,7 @@ test("the gateway backend reaches the endpoint, runs file_read and answers", asy
     "",
     "What the endpoint received:",
     "  requests with tools: 2  model=qwen3  stream=true",
-    "  tools offered: file_list, file_read, file_write, file_delete, file_move, shell, grep, find_files, edit_file, web_search, web_fetch, tool_search, remember, recall",
+    "  tools offered: edit_file, file_delete, file_list, file_move, file_read, file_write, find_files, grep, recall, remember, shell, tool_search, web_fetch, web_search",
     "  request 2 carries the tool result: true"
   ]);
   const first = requests.find((request) => request.toolNames.length > 0)!;

@@ -108,6 +108,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
       every("society"),
       every("runs"),
       every("threads"),
+      every("sessions"),
       every("crons"),
       every("assistants"),
       every("team"),
@@ -149,7 +150,7 @@ export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
   },
   {
     title: "Tools and integrations",
-    families: [every("mcp"), every("plugins"), every("hub"), every("a2a"), every("permissions"),
+    families: [every("mcp"), every("plugins"), every("ide"), every("acp"), every("hub"), every("a2a"), every("permissions"),
       every("runtime-adapter")]
   },
   {

@@ -703,12 +703,12 @@ When the run starts, the agent contract compares the list with the kinds the pro
 ```text
 request 1: gpt-4o-mini
 system: Answer questions about orders. Call lookup_order before you answer.
-tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
+tool lookup_order: Look up an order by its id. {"additionalProperties":false,"properties":{"orderId":{"type":"string"}},"required":["orderId"],"type":"object"}
 user: Where is order A-1042?
 
 request 2: gpt-4o-mini
 system: Answer questions about orders. Call lookup_order before you answer.
-tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
+tool lookup_order: Look up an order by its id. {"additionalProperties":false,"properties":{"orderId":{"type":"string"}},"required":["orderId"],"type":"object"}
 user: Where is order A-1042?
 tool result call_01: {"orderId":"A-1042","status":"shipped","eta":"2 October"}
 ```
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1646-1692`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1667-1713`).
 
 </details>
 

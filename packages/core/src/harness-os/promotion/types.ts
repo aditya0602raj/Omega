@@ -221,6 +221,17 @@ export interface DecidePromotionInput extends PromotionPolicyInput {
    * absent, the policy's `obligations`, if any.
    */
   readonly obligations?: PromotionObligations;
+  /** Optional candidate-vs-baseline comparison metrics attached as an additive verdict on the minted decision. */
+  readonly verdict?: {
+    readonly verdictId?: string;
+    readonly candidateRunId: string;
+    readonly baselineRunId: string;
+    readonly metric: string;
+    readonly candidateScore: number;
+    readonly baselineScore: number;
+    readonly bar: number;
+    readonly reason?: string;
+  };
   /** Free-form JSON recorded on the decision, next to the policy report under `promotionPolicy`. */
   readonly metadata?: JsonObject;
 }

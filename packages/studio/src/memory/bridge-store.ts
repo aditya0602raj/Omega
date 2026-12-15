@@ -10,7 +10,7 @@ import type { StudioEntryBody } from "../project/types.js";
 /** One read of the entry Store; the entry id is the loaded entry's own, never the caller's. */
 export type StudioBridgeStoreRead =
   | { readonly kind: "namespaces"; readonly prefix: readonly string[]; readonly suffix?: readonly string[]; readonly maxDepth?: number; readonly limit: number; readonly offset: number }
-  | { readonly kind: "search"; readonly namespacePrefix: readonly string[]; readonly filter?: JsonObject; readonly limit: number; readonly offset: number }
+  | { readonly kind: "search"; readonly namespacePrefix: readonly string[]; readonly filter?: JsonObject; readonly query?: string; readonly limit: number; readonly offset: number }
   | { readonly kind: "item"; readonly namespace: readonly string[]; readonly key: string };
 export type StudioBridgeStoreReply = BridgeStoreNamespacesResult | BridgeStoreSearchResult | BridgeStoreItemResult;
 

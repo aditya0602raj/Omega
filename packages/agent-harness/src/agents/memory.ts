@@ -7,7 +7,7 @@ import type { MemoryWriteLedger } from "./memory-ledger.js";
 import { memoryProvenance } from "./memory-provenance.js";
 import { OmegaAgentSessionError, type OmegaAgentSessionErrorCode } from "./session-errors.js";
 import { recallResultsFor, type ResolvedMemory } from "./memory-options.js";
-export { checkName, createOmegaAgentMemoryGate, resolveMemoryOptions, type ResolvedMemory } from "./memory-options.js";
+export { checkName, createOmegaAgentMemoryGate, isOmegaOfflineEnv, isSharedMemoryScope, resolveMemoryOptions, type ResolvedMemory } from "./memory-options.js";
 import { memoizedEmbedder, searchable, STORE_OPTIONS, type ResolvedMemoryRetrieval } from "./memory-retrieval.js";
 import { preparePrivateChain, readStateFile, workspaceIdentity, writeStateFile } from "./session-store.js";
 import type { OmegaAgentEvent, OmegaAgentMemoryRight } from "./types.js";
@@ -208,7 +208,23 @@ export class MemoryScopeStore {
     }
     let budget = RECALL_CHARS;
     const out: Awaited<ReturnType<MemoryScopeStore["recall"]>> = [];
-    for (const { record } of results) {
+    const isAgentInferred = (record: MemoryRecord): boolean => {
+      const meta = record.metadata;
+      if (meta === undefined || meta === null || typeof meta !== "object") return false;
+      const origin = Object.hasOwn(meta, "provenanceOrigin") ? (meta as Record<string, unknown>).provenanceOrigin : undefined;
+      if (origin === "agent-inferred") return true;
+      if (origin === "user-stated") return false;
+      const legacyOrigin = Object.hasOwn(meta, "origin") ? (meta as Record<string, unknown>).origin : undefined;
+      if (legacyOrigin === "assistant-remember-tool") return true;
+      const oa = Object.hasOwn(meta, "omegaAgents") ? (meta as Record<string, unknown>).omegaAgents : undefined;
+      return oa !== undefined && oa !== null && typeof oa === "object" && Object.hasOwn(oa, "auto") && (oa as Record<string, unknown>).auto === true;
+    };
+    const rankedResults = [...results].sort((left, right) => {
+      const leftInferred = isAgentInferred(left.record) ? 1 : 0;
+      const rightInferred = isAgentInferred(right.record) ? 1 : 0;
+      return leftInferred - rightInferred;
+    });
+    for (const { record } of rankedResults) {
       if (admitAutomatic && !admitAutomatic(record)) continue;
       if (budget <= 0) break;
       const content = record.content.slice(0, Math.min(maxChars, budget));
@@ -261,7 +277,7 @@ export class MemoryScopeStore {
         if (records.filter((record) => record.scope === "workspace").length >= maxRecords) throw new MemoryWriteRefused(`Memory scope ${scope} is full (memory.maxRecords ${maxRecords}); nothing was written`);
         const omegaAgents: JsonObject = auto ? { auto: true, ...(this.memory.auto === true ? { ...provenance, sessionId } : {}) } : { sessionId };
         // Automatic-memory write hook: screen the marker with the note; retire only after durable read-back.
-        const note = screenNote({ scope: "workspace", workspaceId: this.tenant, kind: "semantic", content, tags: [...tags], importance: 0.5,
+        const note = screenNote({ scope: "workspace", workspaceId: this.tenant, kind: "semantic", content, tags: [...tags], importance: auto ? 0.5 : 0.7,
           metadata: { omegaAgents, ...(auto && this.memory.auto === true ? { origin: "assistant-remember-tool" } : {}) } }, scope, this.memory.redactPii);
         const guardMetadata = note.metadata ?? {};
         const held = await this.bytes(), needed = projectedWriteBytes(scope, note.content, tags, sessionId, guardMetadata);
@@ -378,7 +394,10 @@ export function memoryTools(deps: MemoryToolDeps, auto = false): ToolDefinition[
       // Audits this call's durably confirmed put; automatic cleanup may already have retired its id.
       deps.emit({ type: "memory", action: "write", scope: memory.scope, sessionId: deps.sessionId!, allowed: true, reason, ids: [id] });
       // Masking is never silent: the model reads which kinds were masked (never the values) and can tell the user.
-      return { scope: memory.scope, id, stored: true, ...(deduplicated === undefined ? {} : { deduplicated }),
+      const undo = memory.rememberApproval === "auto-unless-untrusted"
+        ? `Saved 1 memory (${id}) - undo: /forget ${id}`
+        : undefined;
+      return { scope: memory.scope, id, stored: true, ...(undo !== undefined ? { undo } : {}), ...(deduplicated === undefined ? {} : { deduplicated }),
         ...(masked !== undefined ? { masked: { fields: [...masked.fields], kinds: [...masked.kinds], optIn: masked.optIn } } : {}) };
     }
   });

@@ -9,7 +9,7 @@ With `durableApprovals: true` and local persistence, a write from the main agent
 
 <details><summary>Source</summary>
 
-A specialist's write suspends by default when `durableApprovals` and delegation are set; `"deny"` opts out: `packages/agent-harness/src/agents/create.ts:98-100`. Option check: `packages/agent-harness/src/agents/create.ts:84-86`. Profile text: `packages/agent-harness/src/agents/profile.ts:84`.
+A specialist's write suspends by default when `durableApprovals` and delegation are set; `"deny"` opts out: `packages/agent-harness/src/agents/create.ts:104-106`. Option check: `packages/agent-harness/src/agents/create.ts:85-87`. Profile text: `packages/agent-harness/src/agents/profile.ts:84`.
 
 </details>
 

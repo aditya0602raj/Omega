@@ -64,7 +64,7 @@ function baseline(kind: Kind, mode: Mode): string {
     ...(mode === "stream" ? { stream: true, stream_options: { include_usage: true } } : {}) });
   if (kind === "responses") return JSON.stringify({ model: "test", input: messages,
     ...(mode === "stream" ? { stream: true } : {}) });
-  if (kind === "anthropic") return JSON.stringify({ model: "test", max_tokens: 4096, messages,
+  if (kind === "anthropic") return JSON.stringify({ model: "test", messages, max_tokens: 4096,
     ...(mode === "stream" ? { stream: true } : {}) });
   return JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }],
     generationConfig: { thinkingConfig: kind === "gemini2" ? { thinkingBudget: -1 } : { thinkingLevel: "HIGH" } } });

@@ -41,7 +41,7 @@ test("step 1: the researcher searches twice at once, reads both pages, and cites
   ]);
   assert.equal(result.content, ANSWER_1);
   assert.equal(requests.length, 3, "search, read, answer");
-  assert.deepEqual(requests[0]!.view.tools, ["web_search", "web_fetch"]);
+  assert.deepEqual(requests[0]!.view.tools, ["web_fetch", "web_search"]);
   assert.ok(requests[0]!.view.messages.some((m) => m.role === "user" && m.text === QUESTION));
 
   // toolConcurrency: 4 lets the two read-only searches of one turn run together.
@@ -79,7 +79,7 @@ test("step 2: two researchers run in one superstep, each on its own part, and th
   for (const part of Object.values(PARTS)) {
     const own = requests.filter((r) => r.view.system.includes(part));
     assert.equal(own.length, 3);
-    assert.deepEqual(own[0]!.view.tools, ["web_search", "web_fetch"]);
+    assert.deepEqual(own[0]!.view.tools, ["web_fetch", "web_search"]);
     assert.deepEqual(own[0]!.view.messages, [{ role: "user", text: QUESTION }]);
   }
   // Both researchers' first calls went out before either researcher's second call.

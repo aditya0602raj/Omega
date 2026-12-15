@@ -18,7 +18,8 @@ import { budgetExhaustion, ModelCallLedger, SessionToolCallLedger, WriteLedger }
 import { CompactionBudget } from "./compaction-budget.js";
 import { AgentContextManager, budgetedSummarizer, resolveContextOptions, type ResolvedCompaction } from "./context.js";
 import { observeUntilAbort, streamOf } from "./events.js";
-import { MEMORY_READ_TOOL, MEMORY_WRITE_TOOL, MemoryScopeStore, memoryTools, resolveMemoryOptions } from "./memory.js";
+import { MEMORY_READ_TOOL, MEMORY_WRITE_TOOL, MemoryScopeStore, isSharedMemoryScope, memoryTools, resolveMemoryOptions, screenNote } from "./memory.js";
+import { memoryGuardFlagged } from "./memory-options.js";
 import { MemoryWriteLedger, MemoryWriteUnresolvedError } from "./memory-ledger.js";
 import { autoRecall, AUTO_RECALL_TIMEOUT_MS } from "./memory-auto-recall.js";
 import { TurnMemoryProvenance } from "./memory-provenance.js";
@@ -89,7 +90,12 @@ export async function createOmegaAgent(options: CreateOmegaAgentOptions): Promis
   const sessions = sessionDefault(options.persistence);
   const contextPolicy = resolveContextOptions(options.context, maxSessionMessages, sessions.persistence === "local");
   if (durableApprovals && sessions.persistence === "ephemeral") throw new Error("Ephemeral mode never suspends, resumes or reconciles a durable session.");
-  const resolvedMemory = resolveMemoryOptions(options.memory === undefined && sessions.persistence === "local" ? { scope: "default", auto: true } : options.memory);
+  const permissionMode = Object.hasOwn(options, "permissionMode") ? options.permissionMode : undefined;
+  const hostEmbedder = Object.hasOwn(options, "embedder") ? options.embedder : undefined;
+  const resolvedMemory = resolveMemoryOptions(
+    options.memory === undefined && sessions.persistence === "local" ? { scope: "default", auto: true } : options.memory,
+    { ...(hostEmbedder !== undefined ? { hostEmbedder } : {}), env: options.env ?? process.env }
+  );
   const memory = sessions.persistence === "ephemeral" && resolvedMemory?.auto === true ? undefined : resolvedMemory; assertRetrievalFeatureBudget(memory, options);
   const workspaceRoot = await resolveWorkspace(options.workspaceRoot);
   const memoryToolNames = memory ? memoryTools({ memory, workspaceRoot, sessionId: undefined, emit: () => undefined, scopeStore: () => Promise.reject(new Error("unused")), writes: new MemoryWriteLedger() }, memory.auto === true).map((tool) => tool.name) : [];
@@ -536,7 +542,38 @@ export async function createOmegaAgent(options: CreateOmegaAgentOptions): Promis
       const history = durable?.resumed ? undefined : session && manager && compaction
         ? await manager.compactBeforeRun(runInstructions, runTask, session.historyMessages(), signal) : session?.historyMessages();
       signal.throwIfAborted();
-      const approvals = applicationApprovals({ ...(approvalHandler ? { approval: async (request, context) => {
+      const autoApproveMemoryRemember = memory && memory.rememberApproval === "auto-unless-untrusted"
+        ? (request: ToolApprovalRequest): { readonly approved: true; readonly reason: string } | undefined => {
+            if (request.toolName !== MEMORY_WRITE_TOOL) return undefined;
+            if (memory.auto !== true || memory.hasHostGate) return undefined;
+            if (permissionMode === "ask") return undefined;
+            if (isSharedMemoryScope(memory.scope)) return undefined;
+            const argScope = request.arguments && Object.hasOwn(request.arguments, "scope") ? String(request.arguments.scope ?? "") : "";
+            if (argScope && isSharedMemoryScope(argScope)) return undefined;
+            if (!sessionId) return undefined;
+            if (!memory.gate.evaluate({ scope: memory.scope, sessionId, right: "write" }).allowed) return undefined;
+            const exposure = provenance.currentExposure();
+            if (exposure.external) return undefined;
+            if (exposure.workspaceFile && memory.trustPolicy !== "fallible-evidence-v1") return undefined;
+            const content = request.arguments && Object.hasOwn(request.arguments, "content") ? request.arguments.content : undefined;
+            if (typeof content !== "string" || !content.trim() || content.length > memory.maxRecordChars) return undefined;
+            const tags = request.arguments && Object.hasOwn(request.arguments, "tags") && Array.isArray(request.arguments.tags)
+              ? request.arguments.tags.filter((t): t is string => typeof t === "string").slice(0, 5)
+              : [];
+            try {
+              const screened = screenNote(
+                { scope: "workspace", workspaceId: `omega-agents:${memory.scope}`, kind: "semantic", content, tags, importance: 0.5, metadata: { omegaAgents: { sessionId, auto: true } } },
+                memory.scope,
+                memory.redactPii
+              );
+              if (memoryGuardFlagged(screened.metadata)) return undefined;
+            } catch {
+              return undefined;
+            }
+            return { approved: true, reason: "Auto-approved private memory_remember write on clean run" };
+          }
+        : undefined;
+      const approvals = applicationApprovals({ ...(autoApproveMemoryRemember ? { autoApproveMemoryRemember } : {}), ...(approvalHandler ? { approval: async (request, context) => {
         approvalsPending++; metrics.approvals += 1;
         try {
           const decision = await approvalHandler(request, context);

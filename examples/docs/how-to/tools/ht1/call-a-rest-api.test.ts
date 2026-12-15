@@ -28,7 +28,7 @@ test("check that it works: lookup unasked, refund asked about, key sent to the A
 
   const offered = (requests[0]!.body.tools as { name: string; parameters: { properties: object } }[])[1]!;
   assert.equal(offered.name, "orders_refundOrder");
-  assert.deepEqual(Object.keys(offered.parameters.properties), ["path", "body"], "arguments are grouped by location");
+  assert.deepEqual(Object.keys(offered.parameters.properties), ["body", "path"], "arguments are grouped by location");
 });
 
 test("step 2: without includeOperation the admin DELETE is a tool too, at high risk", () => {

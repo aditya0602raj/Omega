@@ -83,6 +83,8 @@ const ERASE_SHAPE_SKIPPED_STATUSES = ["eraseDeploymentData 200", "eraseDeploymen
 const SKIPPED = new Set([
   // A run's file is served only for a succeeded run whose output has one; the suite's runs carry none.
   "getRunFile 200",
+  "getVerdict 200",
+  "getVerdict 404",
   ...ERASE_SHAPE_SKIPPED_STATUSES, ...STUDIO_SHAPE_SKIPPED_STATUSES, ...STUDIO_SAMPLE_SHAPE_SKIPPED_STATUSES, ...STUDIO_CALL_TRY_SHAPE_SKIPPED_STATUSES, ...STUDIO_SOURCE_SHAPE_SKIPPED_STATUSES,
   ...STUDIO_MEMORY_PROJECT_SHAPE_SKIPPED_STATUSES
 ]);

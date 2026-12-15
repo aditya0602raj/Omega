@@ -31,7 +31,8 @@ export type TuiSlashAction =
    * what `/cls` promises), so a refusal or receipt can quote the user's own verb.
    */
   | { readonly kind: "clear"; readonly command?: "/cls" }
-  | { readonly kind: "newSession"; readonly command?: string } // `command`: what was typed when not `/new` (`/clear context`)
+  | { readonly kind: "clearSession"; readonly command?: string }
+  | { readonly kind: "newSession"; readonly command?: string }
   | { readonly kind: "exit" }
   | { readonly kind: "interrupt" }
   | { readonly kind: "verbosity"; readonly mode: "toggle" | "compact" | "verbose" }
@@ -54,6 +55,8 @@ export type TuiSlashAction =
   | { readonly kind: "motion"; readonly level?: string }
   | { readonly kind: "access"; readonly on: boolean }
   | { readonly kind: "accessStatus" }
+  | { readonly kind: "accessCursor"; readonly on: boolean }
+  | { readonly kind: "accessLinear" }
   | { readonly kind: "keymapConfig"; readonly argv: readonly string[] }
   | TuiWorkflowSlashAction
   | { readonly kind: "societyMode"; readonly mode: "toggle" | "on" | "off" | "auto" | "elastic" }
@@ -206,7 +209,6 @@ const REMOTE_LOCAL_UI_COMMANDS = new Set([
   "/onboard",
   "/getstarted",
   "/get-started",
-  "/clear",
   "/cls",
   "/exit",
   "/quit",
@@ -262,6 +264,8 @@ export function sessionMutationCommandOf(line: string): string | undefined {
   const action = resolveTuiSlash(line);
   switch (action.kind) {
     case "clear":
+      return action.command ?? "/clear";
+    case "clearSession":
       return action.command ?? "/clear";
     case "newSession":
       return action.command ?? "/new";
@@ -742,9 +746,13 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/access":
     case "/accessibility": {
-      // The whole point is a one-word CALM switch, so bare `/access` (and `/access on`) turns it ON;
-      // `/access off` restores the defaults. `status` (or a bare `--json`) only reads — it used to fall
-      // through to ON, as did every word it did not know.
+      const words = slashArgWords(trimmed).map((w) => w.toLowerCase());
+      if (words[0] === "linear" || words[0] === "plain") return { kind: "accessLinear" };
+      if (words[0] === "cursor") {
+        if (words[1] === "off" || words[1] === "false") return { kind: "accessCursor", on: false };
+        if (words[1] === undefined || words[1] === "on" || words[1] === "true") return { kind: "accessCursor", on: true };
+        return usageAction("/access", trimmed);
+      }
       const mode = parseSwitchArgument(trimmed);
       if (mode === "status") return { kind: "accessStatus" };
       if (mode === "on" || mode === "toggle") return { kind: "access", on: true };
@@ -1016,6 +1024,7 @@ export interface TuiSubmitHandlers {
   readonly onboarding: () => void;
   /** The view-only clear; `command` is `/cls` when that is what the user typed. */
   readonly clear: (command?: "/cls") => void;
+  readonly clearSession?: (command?: string) => void;
   /**
    * Start a fresh conversation (`/new`). OPTIONAL: until the App supplies it, the router falls back to
    * `clear` so `/new` keeps working — but the real fix is a fresh named session, not a wiped screen.
@@ -1068,6 +1077,8 @@ export interface TuiSubmitHandlers {
   readonly access?: (on: boolean) => void;
   /** `/access status` (or a bare `--json`): report whether the profile is on — never change it. */
   readonly accessStatus?: () => void;
+  readonly accessCursor?: (on: boolean) => void;
+  readonly accessLinear?: () => void;
   /** K1 — keymap rebinding (`/keymap list|set|reset`). Optional: absent ⇒ routes but is inert. */
   readonly keymapConfig?: (argv: readonly string[]) => void;
   /** Inspect or override broad workflow routing (direct/organism/society). */
@@ -1147,6 +1158,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "modelPicker": handlers.modelPicker(action.query); return "modelPicker";
     case "onboarding": handlers.onboarding(); return "onboarding";
     case "clear": handlers.clear(action.command); return "clear";
+    case "clearSession": (handlers.clearSession ?? handlers.newSession ?? handlers.clear)(action.command as never); return "clearSession";
     case "newSession": if (handlers.newSession !== undefined) { handlers.newSession(action.command); } else { handlers.clear(); } return "newSession";
     case "exit": handlers.exit(); return "exit";
     case "interrupt": handlers.interrupt(); return "interrupt";
@@ -1179,6 +1191,8 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "motion": handlers.motion?.(action.level); return "motion";
     case "access": handlers.access?.(action.on); return "access";
     case "accessStatus": handlers.accessStatus?.(); return "accessStatus";
+    case "accessCursor": handlers.accessCursor?.(action.on); return "accessCursor";
+    case "accessLinear": handlers.accessLinear?.(); return "accessLinear";
     case "keymapConfig": handlers.keymapConfig?.(action.argv); return "keymapConfig";
     case "workflowMode": handlers.workflowMode(action.mode); return "workflowMode";
     case "societyMode": handlers.societyMode(action.mode); return "societyMode";
@@ -1579,10 +1593,10 @@ export function renderTuiHelp(extra: readonly TuiSlashCommandInfo[] = []): strin
  * which resets the model history the way line-mode `/clear` does. Any other word: undefined (usage line).
  */
 function resolveTuiClearWords(words: readonly string[]): TuiSlashAction | undefined {
-  if (words.length === 0) return { kind: "clear" };
+  if (words.length === 0) return { kind: "clearSession", command: "/clear" };
   const word = words.length === 1 ? words[0]!.toLowerCase() : "";
   if (CLEAR_SCREEN_WORDS.has(word)) return { kind: "clear" };
-  if (CLEAR_CONTEXT_WORDS.has(word)) return { kind: "newSession", command: `/clear ${word}` };
+  if (CLEAR_CONTEXT_WORDS.has(word)) return { kind: "clearSession", command: `/clear ${word}` };
   return undefined;
 }
 const CLEAR_SCREEN_WORDS: ReadonlySet<string> = new Set(["screen", "terminal", "display", "tty"]);

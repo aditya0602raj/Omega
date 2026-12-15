@@ -314,7 +314,7 @@ export interface StudioThreadStateUpdate {
    * only when `asNode` is named and `checkpointNs` is not: the node's own output at the checkpoint is written back as it
    * is (a new checkpoint that advances the state as that node, with the same values). `values: {}` stays refused.
    */
-  readonly values?: JsonObject;
+  readonly values?: JsonValue;
   /** The node the values are written as: default, the one node that finished at the checkpoint. */
   readonly asNode?: string;
   /** A checkpoint of the newest run: default, its newest after-step checkpoint with a next step (where `asNode` finished). */
@@ -360,8 +360,10 @@ export function parseStudioThreadStateUpdate(value: unknown): StudioThreadStateU
   const namespace = ownField(value, "checkpointNs");
   // `values` may be left out only when `asNode` names the node (its own output is written back) and no namespace is named.
   const withoutValues = !Object.hasOwn(value, "values") && typeof ownField(value, "asNode") === "string" && namespace === undefined;
-  if (!withoutValues && (!isJsonObject(values) || Object.keys(values).length === 0 || Object.keys(values).length > 100)) {
-    throw bad("values", "must be an object of 1 to 100 keys, or left out when only asNode is named (and no checkpointNs)");
+  const validValues = values !== undefined && values !== null && isJsonValue(values)
+    && (!isJsonObject(values) || (Object.keys(values).length >= 1 && Object.keys(values).length <= 100));
+  if (!withoutValues && !validValues) {
+    throw bad("values", "must be a non-null JSON value (an object must have 1 to 100 keys), or left out when only asNode is named (and no checkpointNs)");
   }
   if (typeof namespace === "string" && namespace.length > 1024) throw bad("checkpointNs", "must be at most 1024 characters");
   if (reason !== undefined && (typeof reason !== "string" || reason.length > 500)) throw bad("reason", "must be at most 500 characters");

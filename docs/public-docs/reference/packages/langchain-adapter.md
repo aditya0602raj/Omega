@@ -11,18 +11,11 @@ Use LangChain's tool catalog as Omega tools with an optional LangChain peer.
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/langchain-adapter/dist/index.js` | Structural LangChain tool contract; importing the adapter does not load LangChain. | `packages/langchain-adapter/src/index.ts` | `packages/langchain-adapter/dist/index.js` | 6 |
+| `packages/langchain-adapter/dist/index.js` | Structural LangChain tool contract; importing the adapter does not load LangChain. | `packages/langchain-adapter/src/index.ts` | `packages/langchain-adapter/dist/index.js` | not built |
 
 ## `packages/langchain-adapter/dist/index.js` value exports
 
-| Export | Kind | Summary | Declared in |
-| --- | --- | --- | --- |
-| `InvalidLangGraphNamespaceError` | class | Thrown for a namespace the LangGraph contract rejects: not an array of non-empty labels without a period. | `packages/langchain-adapter/src/langgraph-store.ts` |
-| `fromLangChainChatModel` | function | Wrap a chat model as an Omega provider, preserving invocation and tool-binding errors. | `packages/langchain-adapter/src/chat-model.ts` |
-| `fromLangChainRetriever` | function | Synchronously wrap a retriever; invocation errors propagate and unserialisable metadata is omitted. | `packages/langchain-adapter/src/retriever.ts` |
-| `fromLangChainTool` | function | Wrap one tool asynchronously; schema conversion and invocation errors propagate to the caller. | `packages/langchain-adapter/src/index.ts` |
-| `fromLangChainTools` | function | Wrap tools in input order, rejecting duplicate resulting names before schema conversion starts. | `packages/langchain-adapter/src/index.ts` |
-| `toLangGraphStore` | function | Use an Omega `MemoryStore` as a LangGraph or LangMem long-term `store`. | `packages/langchain-adapter/src/langgraph-store.ts` |
+The built module could not be imported: `Cannot find module '/srv/work/pr87-requeue-1797356883/repo/packages/langchain-adapter/dist/index.js' imported from /srv/work/pr87-requeue-1797356883/repo/[eval1]`. Run `pnpm build`, then regenerate this page.
 
 ## Documented in
 

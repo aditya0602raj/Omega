@@ -180,6 +180,8 @@ import {
 } from "./chat/active-turn-command-queue.js";
 import {
   checkpointCompletedTurn,
+  isExplicitMemoryCorrection,
+  isQuestionOnlyUserInput,
   checkpointFailedTurn,
   checkpointInterruptedTurn
 } from "./chat/turn-checkpoint.js";
@@ -542,6 +544,26 @@ async function runChatCommand(
   if (promptArgument !== undefined) {
     args = promptArgument.rest;
     io = { ...io, stdin: singleTurnInput(promptArgument.text), oneShot: true }; // read by every surface below (ChatCommandIo.oneShot)
+  }
+
+  {
+    const worktreeName = valueAfter(args, "--worktree");
+    if (worktreeName !== undefined) {
+      try {
+        const baseCwd = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+        const wt = ensureChatWorktree({ name: worktreeName, cwd: baseCwd });
+        io = { ...io, workspace: wt.worktreePath };
+        if (valueAfter(args, "--workspace") === undefined) {
+          args = [...args, "--workspace", wt.worktreePath];
+        }
+        if (!hasFlag(args, "--json")) {
+          writeOut(io, `  worktree: ${wt.worktreePath} (${wt.branch}${wt.reused ? ", reused" : ", created"})\n`);
+        }
+      } catch (err) {
+        process.stderr.write(`omega chat: ${err instanceof Error ? err.message : String(err)}\n`);
+        return 2;
+      }
+    }
   }
 
   // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
@@ -1608,6 +1630,8 @@ async function runChatCommand(
     }), false));
   }
 
+  let autoModelEnabled = false;
+  let lastAutoModelChoice: AutoModelSelectionResult | undefined;
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
@@ -1710,6 +1734,11 @@ async function runChatCommand(
     completionNames,
     emptyLineWizardCommand
   } = createChatSlashComposition({
+    autoModel: {
+      get: () => autoModelEnabled,
+      set: (enabled) => { autoModelEnabled = enabled; },
+      getLastChoice: () => lastAutoModelChoice
+    },
     getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
     getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
     getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
@@ -2156,6 +2185,14 @@ async function runChatCommand(
     const turnLiveStream = turnRich && turnLiveTerminal;
 
     turn += 1;
+    if (autoModelEnabled) {
+      const choice = selectAutoModel(line, {
+        backend: chatProviderBackendId(valueAfter(cfgArgs, "--backend")),
+        currentModel: model
+      });
+      lastAutoModelChoice = choice;
+      turnNotices.push(`  ${choice.receiptLine}`);
+    }
     // A trust decision recorded since the instructions were read (another process, `omega permissions
     // trust-directory`, or a trust log that stopped verifying) applies to this turn's prompt: read them again.
     if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
@@ -2755,25 +2792,36 @@ async function runChatCommand(
       : { captured: false };
     if (learningEnabled && (toolCalls.length > 0 || run.toolResults.length > 0)) {
       const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
-      await recordClosedLoopActionEpisode({
-        memory,
-        tenant: {
-          scope: "workspace",
-          workspaceId: projectId,
+      const closedLoopOutcome = deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events, content);
+      const savedFactThisTurn = checkpoint.memoryRecorded
+        || learned !== undefined
+        || run.toolResults.some((result) => result.name === "remember" && result.ok !== false);
+      const memoryDirectiveTurn = isExplicitMemoryCorrection(line) || /^(?:please\s+)?remember\b/i.test(line.trim());
+      const suppressBlockedMemoryFailure = closedLoopOutcome === "failure" && savedFactThisTurn && memoryDirectiveTurn;
+      const pureMemoryLookupQuestion = isQuestionOnlyUserInput(line)
+        && run.toolResults.length > 0
+        && run.toolResults.every((result) => result.name === "recall" || result.name === "remember" || result.name === "forget");
+      if (!suppressBlockedMemoryFailure && !pureMemoryLookupQuestion) {
+        await recordClosedLoopActionEpisode({
+          memory,
+          tenant: {
+            scope: "workspace",
+            workspaceId: projectId,
+            agentId: agent.spec.id,
+            ...(userId !== undefined ? { ownerId: userId } : {}),
+            sessionId: liveSessionId,
+            strict: false
+          },
+          enabled: true,
+          task: line,
           agentId: agent.spec.id,
-          ...(userId !== undefined ? { ownerId: userId } : {}),
           sessionId: liveSessionId,
-          strict: false
-        },
-        enabled: true,
-        task: line,
-        agentId: agent.spec.id,
-        sessionId: liveSessionId,
-        outcome: deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events, content),
-        summary: content,
-        traceEvents: lastTraceSink?.events,
-        toolResults: run.toolResults
-      });
+          outcome: closedLoopOutcome,
+          summary: content,
+          traceEvents: lastTraceSink?.events,
+          toolResults: run.toolResults
+        });
+      }
     }
     if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
     else renderSuccessfulTurnOutput({
@@ -3086,6 +3134,8 @@ async function resolveContinueSessionArgs(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
+import { ensureChatWorktree } from "./chat/worktree-launch.js";
+import { selectAutoModel, type AutoModelSelectionResult } from "./chat/auto-model-selector.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";

@@ -196,7 +196,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - Replicas that share a store judge each other's liveness by clocks. A replica writes its heartbeat with its own clock and another replica compares it with its own, and SQLite's time is the reading process's own clock too, so no single clock decides. A replica counts as running while its heartbeat is less than 30 seconds old on the reading replica's clock; at 30 seconds or more it counts as gone. The window holds while the replicas' clocks agree to within it. A replica whose clock is ahead by 30 seconds or more can settle a claim of a replica that is still running, as skipped `not_started` (and that replica's run, if it starts, is recorded as `late_start`). A replica whose clock is behind settles the claim of a replica that stopped later by the skew: at 30 seconds plus the skew after the stop, so 70 seconds for a clock 40 seconds behind, not at the 10 minute sweep. Keep the clocks of replicas that share a store synchronized (for example with NTP).
 - `packages/agent-server/src/serve/crons.ts:804-811`: A route authorization decision that hides a cron returns exactly the unknown-cron refusal.
 - `packages/agent-server/src/serve/crons.ts:869-871`: Unknown-cron responses use the same status, sentence and cron ID details.
-- `packages/agent-server/src/serve/auth/thread-resources.ts:51-65`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
+- `packages/agent-server/src/serve/auth/thread-resources.ts:52-66`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
 
 </details>
 

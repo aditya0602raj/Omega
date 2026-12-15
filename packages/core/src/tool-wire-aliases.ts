@@ -175,6 +175,8 @@ export function toolWireNameMaps(
   const run = scope.getStore();
   const prior = run?.prior(route, rules) ?? emptyMap();
   const next: AliasMap = { forward: new Map(prior.forward), reverse: new Map(prior.reverse), replay: new Set(prior.replay) };
+  // Aliases are assigned in declaration order (not the sorted wire order): which colliding tool keeps the base
+  // wire name must not change with the prompt-cache tool ordering, or a call could resolve to the other tool.
   for (const { name } of tools ?? []) assignAlias(next, name, rules);
   const configured = configure === undefined ? next : configure(next, prior.forward);
   if (run !== undefined && commit) {

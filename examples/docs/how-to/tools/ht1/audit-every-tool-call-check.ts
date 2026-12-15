@@ -24,7 +24,7 @@ export const fixture: ReplayFixture = {
         { id: "call_2", name: "post_webhook", arguments: { text: "T-42: EU checkout is down." } },
         { id: "call_3", name: "draft_reply", arguments: { text: "We are on it." } }
       ]
-    }, { tools: ["read_ticket", "post_webhook", "draft_reply"] }),
+    }, { tools: ["draft_reply", "post_webhook", "read_ticket"] }),
     replyExchange(MODELS.openai, { id: "02", text: "Reply drafted; on-call could not be notified." }, {
       toolResultIncludes: ["syscall denied"]
     })

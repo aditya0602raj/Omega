@@ -103,7 +103,6 @@ export function createOperatorControlSlashCommands<Ctx>(
     },
     {
       name: "/side",
-      aliases: ["/btw"],
       summary: "add side-channel instruction carried into future turns \u2014 /side <note>",
       acceptsArgs: true,
       source: "builtin",

@@ -93,7 +93,8 @@ export function foldModelsDevApi(api: ModelsDevApi): Partial<Record<ConnectVendo
   const out: Partial<Record<ConnectVendor, VendorCatalog>> = {};
   for (const [vendor, providerId] of Object.entries(MODELS_DEV_VENDOR_MAP)) {
     const models = api[providerId]?.models ?? {};
-    const ids = Object.keys(models).sort().slice(0, VENDOR_MODEL_CAP);
+    const allSorted = Object.keys(models).sort();
+    const ids = vendor === "openrouter" ? allSorted : allSorted.slice(0, VENDOR_MODEL_CAP);
     const rates: Record<string, readonly number[]> = {};
     for (const id of ids) {
       const cost = models[id]?.cost ?? {};

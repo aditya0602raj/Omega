@@ -15,7 +15,7 @@ export const fixture: ReplayFixture = {
     replyExchange(MODELS.openai, {
       id: "01",
       toolCalls: [{ id: "call_1", name: "http_get", arguments: { url: "https://orders.example.com/v1/orders/{id}", pathParams: { id: "A-2" } } }]
-    }, { tools: ["http_get", "http_post", "http_put", "http_patch", "http_delete"] }),
+    }, { tools: ["http_delete", "http_get", "http_patch", "http_post", "http_put"] }),
     replyExchange(MODELS.openai, {
       id: "02",
       toolCalls: [{

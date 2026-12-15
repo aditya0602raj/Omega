@@ -44,7 +44,7 @@ export const STEP1: readonly ReplayExchange[] = [
     userIncludes: ["What does Acme charge for one widget?"]
   }),
   turn("r2", { calls: [call("c1", "unit_price", { supplier: "Acme" })] }, {
-    tools: ["unit_price", "ask_agent", "ask_agent_result"],
+    tools: ["ask_agent", "ask_agent_result", "unit_price"],
     userIncludes: ["Continue this task. Handoff context: A price question about Acme."]
   }),
   turn("r3", { text: ACME_PRICE }, { toolResultIncludes: ['"unitUsd":12.5'] }),
@@ -52,7 +52,7 @@ export const STEP1: readonly ReplayExchange[] = [
     tools: ["ask_agent", "ask_agent_result", "omega_handoff"],
     userIncludes: ["How many days does Bolt need to deliver?"]
   }),
-  turn("r5", { calls: [call("c2", "lead_time", { supplier: "Bolt" })] }, { tools: ["lead_time", "ask_agent", "ask_agent_result"] }),
+  turn("r5", { calls: [call("c2", "lead_time", { supplier: "Bolt" })] }, { tools: ["ask_agent", "ask_agent_result", "lead_time"] }),
   turn("r6", { text: BOLT_DAYS }, { toolResultIncludes: ['"leadDays":21'] })
 ];
 
@@ -249,7 +249,7 @@ export const STEP6: readonly ReplayExchange[] = [
     userIncludes: ["Which supplier, Acme or Bolt, can deliver 500 widgets within 14 days, and at what cost?"]
   }),
   turn("s2", { calls: [call("p1", "unit_price", { supplier: "Acme" }), call("p2", "unit_price", { supplier: "Bolt" })] }, {
-    tools: ["unit_price", "ask_agent", "ask_agent_result"],
+    tools: ["ask_agent", "ask_agent_result", "unit_price"],
     userIncludes: ["Continue this task. Handoff context: Unit prices for Acme and Bolt."]
   }),
   turn("s3", { text: "Acme $12.50 and Bolt $11.00 a widget." }, {
@@ -260,7 +260,7 @@ export const STEP6: readonly ReplayExchange[] = [
     userIncludes: ["The pricing agent answered:", "Acme $12.50 and Bolt $11.00 a widget."]
   }),
   turn("s5", { calls: [call("l1", "lead_time", { supplier: "Acme" }), call("l2", "lead_time", { supplier: "Bolt" })] }, {
-    tools: ["lead_time", "ask_agent", "ask_agent_result"]
+    tools: ["ask_agent", "ask_agent_result", "lead_time"]
   }),
   turn("s6", { text: "Acme delivers in 9 days, Bolt in 21." }, {
     toolResultIncludes: ['"leadDays":9', '"leadDays":21']

@@ -21,7 +21,7 @@ const RECORDED: readonly ReplayExchange[] = [
         { id: "call_02", name: "arxiv_search", arguments: { query: "attention is all you need", maxResults: 1 } }
       ]
     },
-    { tools: ["wikipedia_search", "wikipedia_summary", "wikipedia_extract", "arxiv_search", "arxiv_get_paper"] }
+    { tools: ["arxiv_get_paper", "arxiv_search", "wikipedia_extract", "wikipedia_search", "wikipedia_summary"] }
   ),
   replyExchange(MODELS.openai, { id: "02", text: ANSWER }, { toolResultIncludes: ["1706.03762v7", "Ashish Vaswani"] })
 ];

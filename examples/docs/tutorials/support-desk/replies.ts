@@ -8,9 +8,9 @@ const turn = (id: string, reply: { text?: string; calls?: ToolCallReply[] }, exp
   replyExchange(MODELS.openai, { id, ...(reply.text !== undefined ? { text: reply.text } : {}), ...(reply.calls ? { toolCalls: reply.calls } : {}) }, expect);
 const call = (id: string, name: string, args: Record<string, unknown>): ToolCallReply => ({ id, name, arguments: args });
 
-export const BILLING_TOOLS = ["lookup_order", "issue_refund"];
+export const BILLING_TOOLS = ["issue_refund", "lookup_order"];
 /** Billing on the desk, next to the other agents: its tools and the ask tools. */
-export const DESK_BILLING_TOOLS = [...BILLING_TOOLS, "ask_agent", "ask_agent_result"];
+export const DESK_BILLING_TOOLS = ["ask_agent", "ask_agent_result", ...BILLING_TOOLS];
 export const REFUND_REQUEST = "I was charged twice for order A-1042. Please refund the extra charge.";
 export const REFUNDED = "I refunded the duplicate 42.00 charge on order A-1042.";
 export const TAKEOVER = "Someone logged in to my account from another country.";

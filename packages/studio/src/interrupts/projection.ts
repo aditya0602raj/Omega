@@ -93,15 +93,28 @@ function langGraphRow(
     // Every pending node by its graph id (`parent:child` inside a subgraph); the row sits on the root node that holds the subgraph.
     const ids = pause.nodes.map((id) => [...pause.path, id].join(STUDIO_GRAPH_NAMESPACE_SEPARATOR));
     const nodeId = pause.path[0] ?? pause.node;
-    const child = pause.path.length === 0 ? {} : { childNodeId: [...pause.path, pause.node].join(STUDIO_GRAPH_NAMESPACE_SEPARATOR), childLabel: null };
+    const bpChildId = pause.path.length === 0 ? undefined : [...pause.path, pause.node].join(STUDIO_GRAPH_NAMESPACE_SEPARATOR);
+    const child = bpChildId === undefined ? {} : {
+      childNodeId: bpChildId,
+      childLabel: labelOf(nodes.get(bpChildId))
+    };
     // The reason names at most 5 ids; the lists below stay complete.
     const named = ids.length > REASON_NODE_IDS ? `${ids.slice(0, REASON_NODE_IDS).join(", ")} and ${ids.length - REASON_NODE_IDS} more` : ids.join(", ");
     return { ...common, kind: "breakpoint", nodeId, label: labelOf(nodes.get(nodeId)), ...child, reason: `The graph paused ${pause.when} ${named}.`,
       input: null, breakpoint: { before: pause.when === "before" ? ids : [], after: pause.when === "after" ? ids : [],
         nextNodeIds: pause.when === "before" ? ids : [], ...(pause.listed ? { listed: true } : {}) } };
   }
-  const name = labelOf(nodes.get(step.nodeId)) ?? step.nodeId;
-  return { ...common, kind: "wait", nodeId: step.nodeId, label: pause.id === null || count === 1 ? labelOf(nodes.get(step.nodeId)) : `${name} · ${pause.id}`,
+  const waitPath = pause.path && pause.path.length > 0 ? pause.path : undefined;
+  const waitNodeId = waitPath ? waitPath[0]! : step.nodeId;
+  const name = labelOf(nodes.get(waitNodeId)) ?? waitNodeId;
+  const waitChildNodeId = waitPath ? waitPath.join(STUDIO_GRAPH_NAMESPACE_SEPARATOR) : undefined;
+  const waitLeaf = waitPath ? waitPath[waitPath.length - 1]! : undefined;
+  const waitChild = waitChildNodeId === undefined ? {} : {
+    childNodeId: waitChildNodeId,
+    childLabel: labelOf(nodes.get(waitChildNodeId)) ?? (waitPath!.length > 1 ? waitPath!.slice(1).join(" › ") : waitLeaf ?? null)
+  };
+  return { ...common, kind: "wait", nodeId: waitNodeId, label: pause.id === null || count === 1 ? labelOf(nodes.get(waitNodeId)) : `${name} · ${pause.id}`,
+    ...waitChild,
     reason: "The graph called interrupt() and waits for the value to resume with.", input: pause.value, breakpoint: null,
     answerSchema: pause.responseSchema ?? null };
 }

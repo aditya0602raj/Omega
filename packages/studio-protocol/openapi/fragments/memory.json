@@ -277,6 +277,16 @@
             }
           },
           {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "description": "Optional semantic search query (at most 2048 UTF-8 bytes).",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

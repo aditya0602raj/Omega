@@ -83,8 +83,9 @@ for (const stream of [false, true]) {
     it("uses the collision-safe declaration name for the selected tool", async () => {
       const { provider, bodies } = anthropic();
       await invoke(provider, request({ toolChoice: named("records.lookup") }, [tool("records_lookup"), tool("records.lookup")]), stream);
+      // Aliases follow declaration order; the wire list is sorted by real name ("records.lookup" first).
       expect(bodies[0]?.tool_choice).toEqual({ type: "tool", name: "records_lookup_2" });
-      expect(bodies[0]?.tools).toEqual([expect.objectContaining({ name: "records_lookup" }), expect.objectContaining({ name: "records_lookup_2" })]);
+      expect(bodies[0]?.tools).toEqual([expect.objectContaining({ name: "records_lookup_2" }), expect.objectContaining({ name: "records_lookup" })]);
     });
 
     it("rejects an undeclared tool before auth and fetch", async () => {

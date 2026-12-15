@@ -49,25 +49,25 @@ for (const stream of [false, true]) {
   describe(`Anthropic ${stream ? "stream" : "generate"} typed client tools skip deferred tools`, () => {
     it("a deferred shell goes out as a plain deferred tool, with no bash tool", async () => {
       const wire = await wireTools([shell(true), editFile(), other], {}, stream);
-      expect(wire).toEqual([plainDeferred("shell"), { type: "text_editor_20250728", name: "str_replace_based_edit_tool", cache_control: { type: "ephemeral" } }, plainDeferred("notes_save"), SEARCH]);
+      expect(wire).toEqual([{ type: "text_editor_20250728", name: "str_replace_based_edit_tool", cache_control: { type: "ephemeral" } }, plainDeferred("notes_save"), plainDeferred("shell"), SEARCH]);
       expectInvariants(wire);
     });
 
     it("a deferred edit_file goes out as a plain deferred tool, with no text editor tool", async () => {
       const wire = await wireTools([shell(), editFile(true)], {}, stream);
-      expect(wire).toEqual([{ type: "bash_20250124", name: "bash", cache_control: { type: "ephemeral" } }, plainDeferred("edit_file"), SEARCH]);
+      expect(wire).toEqual([plainDeferred("edit_file"), { type: "bash_20250124", name: "bash", cache_control: { type: "ephemeral" } }, SEARCH]);
       expectInvariants(wire);
     });
 
     it("an explicit clientTools entry for a deferred shell is also sent plain", async () => {
       const wire = await wireTools([shell(true), editFile()], { clientTools: { shell: "bash_20250124" } }, stream);
-      expect(wire[0]).toEqual(plainDeferred("shell"));
+      expect(wire.find((entry) => entry.name === "shell")).toEqual(plainDeferred("shell"));
       expectInvariants(wire);
     });
 
     it("tools that are not deferred stay typed, and an explicit deferLoading:false is not deferred", async () => {
       const wire = await wireTools([shell(false), editFile(), other], {}, stream);
-      expect(wire).toEqual([{ type: "bash_20250124", name: "bash" }, { type: "text_editor_20250728", name: "str_replace_based_edit_tool", cache_control: { type: "ephemeral" } }, plainDeferred("notes_save"), SEARCH]);
+      expect(wire).toEqual([{ type: "text_editor_20250728", name: "str_replace_based_edit_tool" }, plainDeferred("notes_save"), { type: "bash_20250124", name: "bash", cache_control: { type: "ephemeral" } }, SEARCH]);
       expectInvariants(wire);
     });
   });

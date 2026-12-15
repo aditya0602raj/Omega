@@ -1636,7 +1636,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1512-1519`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:9988-9992`, `packages/core/src/contexts.ts:380-391`, `packages/core/src/contexts.ts:597-606`, `packages/core/src/contexts.ts:4941-4969`.
+`packages/core/src/types.ts:1512-1519`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:9964-9968`, `packages/core/src/contexts.ts:381-392`, `packages/core/src/contexts.ts:598-607`, `packages/core/src/contexts.ts:4942-4970`.
 
 </details>
 
@@ -1820,7 +1820,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:601-603`, `packages/core/src/framework.ts:640-641`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4497-4503`, `packages/core/src/runtime.ts:5252`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:5259-5274`, `packages/core/src/models.ts:5029-5034`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:601-603`, `packages/core/src/framework.ts:640-641`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4497-4503`, `packages/core/src/runtime.ts:5252`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1576-1578`, `packages/core/src/models.ts:5259-5274`, `packages/core/src/models.ts:5029-5034`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1899,7 +1899,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2019-2022`, `packages/core/src/framework.ts:5406-5409`, `packages/core/src/framework.ts:8948-8956`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4941-4969`. `outputTruncation`: `packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:2244-2252`, `packages/core/src/framework.ts:5149-5156`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:11833-11850`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:5149-5156`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7646-7648`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11853-11860`.
+`currentDate`: `packages/core/src/framework.ts:2015-2018`, `packages/core/src/framework.ts:5363-5366`, `packages/core/src/framework.ts:8905-8913`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4942-4970`. `outputTruncation`: `packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2240-2248`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:11806-11823`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7642-7644`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11826-11833`.
 
 </details>
 
@@ -2065,7 +2065,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2702-2718`); per-call forwarding (`packages/core/src/framework.ts:2745-2752`, `packages/core/src/framework.ts:2766-2773`, `packages/core/src/framework.ts:2792-2809`, `packages/core/src/framework.ts:5149-5156`, `packages/core/src/framework.ts:5406-5409`); validation and runtime behavior (`packages/core/src/contexts.ts:4941-4969`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11853-11860`.
+Session construction stores identity only (`packages/core/src/framework.ts:2698-2714`); per-call forwarding (`packages/core/src/framework.ts:2741-2748`, `packages/core/src/framework.ts:2762-2769`, `packages/core/src/framework.ts:2788-2805`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/framework.ts:5363-5366`); validation and runtime behavior (`packages/core/src/contexts.ts:4942-4970`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11826-11833`.
 
 </details>
 

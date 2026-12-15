@@ -720,6 +720,7 @@ export async function main(file = "proof.json") {
 | `decidedBy` | `string` | No | — | Who made the decision. When absent, `"omega-promotion-policy"`. |
 | `reason` | `string` | No | — | Overrides the auto-generated reason string. |
 | `obligations` | `PromotionObligations` | No | — | The rollback and monitoring obligations recorded on the decision and in the ledger. When absent, the policy's `obligations`, if any. |
+| `verdict` | `{ verdictId, candidateRunId, baselineRunId, metric, … }` | No | — | Optional candidate-vs-baseline comparison metrics attached as an additive verdict on the minted decision. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON recorded on the decision, next to the policy report under `promotionPolicy`. |
 | `subject` | [`PromotionSubjectInput`](#promotionsubjectinput) | Yes | — | What is being promoted: its kind, id and references. |
 | `producer` | `PromotionActorIdentity` | No | — | Declared producer / author. Falls back to `subject.processRef` when omitted. |
@@ -882,7 +883,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/promotion/types.ts:190-226`, `packages/core/src/harness-os/promotion/engine.ts:63-111`, `packages/core/src/harness-os/promotion/engine.ts:155-174`, `packages/core/src/harness-os/promotion/engine.ts:265-332`, `packages/core/src/harness-os/promotion/internal.ts:37-105`, `packages/core/src/harness-os/promotion/internal.ts:128-144`.
+`packages/core/src/harness-os/promotion/types.ts:190-237`, `packages/core/src/harness-os/promotion/engine.ts:63-111`, `packages/core/src/harness-os/promotion/engine.ts:155-187`, `packages/core/src/harness-os/promotion/engine.ts:278-345`, `packages/core/src/harness-os/promotion/internal.ts:37-105`, `packages/core/src/harness-os/promotion/internal.ts:128-144`.
 
 </details>
 
@@ -1041,7 +1042,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:882-957`; the throw on an unknown risk tier or scope at `packages/memory/src/contracts.ts:1071-1094`; the risk floor at `packages/core/src/harness-os/promotion/rules.ts:27-97`; the contract kind match at `packages/core/src/harness-os/promotion/rules.ts:223-237`; the producer and hygiene fallbacks at `packages/core/src/harness-os/promotion/internal.ts:76-105`.
+`packages/memory/src/contracts.ts:882-957`; the throw on an unknown risk tier or scope at `packages/memory/src/contracts.ts:1129-1152`; the risk floor at `packages/core/src/harness-os/promotion/rules.ts:27-97`; the contract kind match at `packages/core/src/harness-os/promotion/rules.ts:223-237`; the producer and hygiene fallbacks at `packages/core/src/harness-os/promotion/internal.ts:76-105`.
 
 </details>
 
@@ -1270,7 +1271,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:1698-1894`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
+`contractSpec`: `packages/cli/src/cli-main.ts:1719-1915`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
 
 </details>
 
@@ -1447,7 +1448,7 @@ A gate that does not return a `promote` backed by passing receipts makes the cal
 
 <details><summary>Source</summary>
 
-The CLI's promotion, `releasePromote`, and its refusal: `packages/cli/src/release-command.ts:1434-1457`, `packages/cli/src/release-command.ts:1488-1534`. The alert dry run: `packages/cli/src/release-command.ts:1387-1391`. `createPromotedAgentReleaseRecord` and the promotion gate: `packages/core/src/releases.ts:2644-2776`. `createRolledBackAgentReleaseRecord`: `packages/core/src/releases.ts:2778-2813`. `assertAgentReleaseReady`: `packages/core/src/releases.ts:2998-3042`. A gate's decision must carry passing receipts: `packages/memory/src/contracts.ts:1044-1054`.
+The CLI's promotion, `releasePromote`, and its refusal: `packages/cli/src/release-command.ts:1434-1457`, `packages/cli/src/release-command.ts:1488-1534`. The alert dry run: `packages/cli/src/release-command.ts:1387-1391`. `createPromotedAgentReleaseRecord` and the promotion gate: `packages/core/src/releases.ts:2644-2776`. `createRolledBackAgentReleaseRecord`: `packages/core/src/releases.ts:2778-2813`. `assertAgentReleaseReady`: `packages/core/src/releases.ts:2998-3042`. A gate's decision must carry passing receipts: `packages/memory/src/contracts.ts:1102-1112`.
 
 </details>
 
@@ -1683,7 +1684,7 @@ The digest, how it is added and how it is checked: `packages/core/src/evidence-i
 
 <details><summary>Source</summary>
 
-`packages/core/src/releases.ts:3044-3118`, `packages/core/src/releases.ts:2685-2776`, `packages/core/src/harness-os/promotion/engine.ts:294-332`, `packages/core/src/harness-os/reality/harness.ts:68-81`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:69-74`.
+`packages/core/src/releases.ts:3044-3118`, `packages/core/src/releases.ts:2685-2776`, `packages/core/src/harness-os/promotion/engine.ts:307-345`, `packages/core/src/harness-os/reality/harness.ts:68-81`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:69-74`.
 
 </details>
 

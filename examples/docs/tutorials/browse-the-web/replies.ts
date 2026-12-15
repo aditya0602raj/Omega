@@ -18,7 +18,7 @@ const call = (id: string, name: string, args: Record<string, unknown>): ToolCall
   ({ id: `call_${id}`, name, arguments: args });
 
 /** The four tools the governed agent offers, in the order the model sees them. */
-export const BROWSER_TOOLS = ["browser_open", "browser_click", "browser_type", "browser_snapshot"];
+export const BROWSER_TOOLS = ["browser_click", "browser_open", "browser_snapshot", "browser_type"];
 
 /** The first request of every run: the four tools, step 1's instructions, and the task. */
 const first = (task: string): ReplayExpectation =>

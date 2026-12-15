@@ -1,3 +1,4 @@
+import { readStudioVerdict } from "../runs/verdicts.js";
 // `/studio/v1` runs: stateless runs (`POST /runs`, no thread), stateful runs on a thread, background runs
 // (`Prefer: respond-async` gives 202; `GET /runs/{id}/join` waits), run lists (all, or one thread's, newest
 // first), one run, and cancel (the run ends `cancelled` with every checkpoint it made, never a failure; or, with
@@ -467,6 +468,24 @@ async function getRunFile(context: StudioRouteContext): Promise<void> {
   }, { maxBytes: CHANNEL_FILE_MAX_BYTES, refusal: () => notServed(index, { reason: "too_large", limitBytes: CHANNEL_FILE_MAX_BYTES }) });
 }
 
+
+async function getVerdict(context: StudioRouteContext): Promise<void> {
+  const rawVerdictId = Object.hasOwn(context.params, "verdictId") ? context.params.verdictId : undefined;
+  const verdictId = typeof rawVerdictId === "string" ? rawVerdictId : "";
+  if (verdictId.length === 0) throw new StudioProtocolError("not_found", "Not found", 404);
+  const verdict = readStudioVerdict(context.state.devStore, verdictId);
+  if (verdict === undefined) throw new StudioProtocolError("not_found", "Not found", 404);
+  const scope = studioThreadScope(context);
+  if (scope !== undefined) {
+    const allowed = await listRunItems(context.state, undefined, scope, undefined, "none");
+    const readable = new Set(allowed.map((run) => run.id));
+    if (!readable.has(verdict.candidateRunId) || !readable.has(verdict.baselineRunId)) {
+      throw new StudioProtocolError("not_found", "Not found", 404);
+    }
+  }
+  context.reply.json(200, verdict);
+}
+
 export const runsRoutes: readonly StudioRoute[] = [
   { method: "POST", path: "/studio/v1/runs/cancel", group: "api", operationId: "cancelRuns", handle: cancelRuns },
   { method: "POST", path: "/studio/v1/runs", group: "api", operationId: "createRun", handle: startRun("stateless") },
@@ -480,6 +499,10 @@ export const runsRoutes: readonly StudioRoute[] = [
   {
     method: "GET", path: "/studio/v1/threads/{threadId}/runs", group: "api", operationId: "listThreadRuns",
     handle: (context) => listRuns(context, threadIdOf(context))
+  },
+  {
+    method: "GET", path: "/studio/v1/verdicts/{verdictId}", group: "api", operationId: "getVerdict",
+    handle: getVerdict
   },
   {
     method: "GET", path: "/studio/v1/runs/{runId}", group: "api", operationId: "getRun",

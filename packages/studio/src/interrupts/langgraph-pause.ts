@@ -43,6 +43,8 @@ const own = (value: JsonObject, key: string): JsonValue | undefined => (Object.h
 /** One pause of a waiting LangGraph step: an interrupt waiting for an answer, or a compiled breakpoint. */
 export type LangGraphPause =
   | { readonly kind: "interrupt"; readonly key: string; readonly id: string | null; readonly value: JsonValue;
+      /** The subgraph path holding the interrupt(), outermost first (bare node names); absent at the root. */
+      readonly path?: readonly string[];
       /** The JSON Schema the interrupt declared for its answer (`interrupt(value, response_schema=...)`); absent when it has none. */
       readonly responseSchema?: JsonObject }
   | { readonly kind: "breakpoint"; readonly key: string; readonly when: "before" | "after";
@@ -101,6 +103,7 @@ export function langGraphPauses(
   switch (frame.kind) {
     case "breakpoint": return [{ kind: "breakpoint", key, when: frame.when, node: frame.node, path: frame.path, nodes: frame.nodes, ...(frame.listed === true ? { listed: true as const } : {}) }];
     case "interrupts": return frame.items.map((item) => ({ kind: "interrupt", key: `${ID_PREFIX}${item.id}`, id: item.id, value: item.value,
+      ...(item.path !== undefined && item.path.length > 0 ? { path: item.path } : {}),
       ...(item.responseSchema === undefined ? {} : { responseSchema: item.responseSchema }) }));
     case "interrupt": return [{ kind: "interrupt", key, id: null, value: frame.value }];
   }
@@ -109,7 +112,7 @@ export function langGraphPauses(
 /** What one waiting frame of the bridge says: from its recorded marker when it has one, else from its value's shape. */
 type WaitingFrame =
   | { readonly kind: "breakpoint"; readonly when: "before" | "after"; readonly node: string; readonly path: readonly string[]; readonly nodes: readonly string[]; readonly listed?: true }
-  | { readonly kind: "interrupts"; readonly items: ReadonlyArray<{ readonly id: string; readonly value: JsonValue; readonly responseSchema?: JsonObject }> }
+  | { readonly kind: "interrupts"; readonly items: ReadonlyArray<{ readonly id: string; readonly value: JsonValue; readonly path?: readonly string[]; readonly responseSchema?: JsonObject }> }
   | { readonly kind: "interrupt"; readonly value: JsonValue };
 
 function decodeWaitingFrame(waiting: unknown, marker?: JsonValue): WaitingFrame | undefined {
@@ -151,10 +154,17 @@ function decodeMarker(marker: JsonValue, value: JsonValue): WaitingFrame | undef
   }
   const items = listed.map((item) => {
     const id = isObject(item) ? own(item, "id") : undefined;
-    // An optional answer schema; anything that is not a JSON object means no schema (it never fails the row).
     const schema = isObject(item) ? own(item, "responseSchema") : undefined;
+    const ns = isObject(item) ? own(item, "ns") : undefined;
+    const path: string[] = [];
+    if (Array.isArray(ns)) {
+      for (const segment of ns) {
+        const name = typeof segment === "string" ? segment.split(":")[0] : "";
+        if (name) path.push(name);
+      }
+    }
     return isObject(item) && typeof id === "string" && id !== "" && Object.hasOwn(item, "value")
-      ? { id, value: item.value!, ...(isObject(schema) ? { responseSchema: schema } : {}) } : undefined;
+      ? { id, value: item.value!, ...(path.length > 0 ? { path } : {}), ...(isObject(schema) ? { responseSchema: schema } : {}) } : undefined;
   });
   if (!items.every((item) => item !== undefined) || new Set(items.map((item) => item.id)).size !== items.length) return undefined;
   return (kind === "interrupt" ? items.length === 1 : items.length > 1) ? { kind: "interrupts", items } : undefined;

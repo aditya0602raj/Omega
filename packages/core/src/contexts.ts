@@ -14,7 +14,7 @@ import {
   SUPERSEDED_POLICY_STATUS
 } from "./policy-promotion.js";
 import { projectSemanticGoal } from "./semantic-goal.js";
-import { reserveFactSlots } from "./recall-fact-slots.js";
+import { isDerivedRecallRecord, rareQueryTokens, reserveFactSlots } from "./recall-fact-slots.js";
 import { DEFAULT_MULTIHOP_CANDIDATE_LIMIT, hasAnswerSubjectSupport, hasAnswerSupport, hasCalendarWeakAnswerSubjectSupport, hasCalendarWeakJointAnswerSubjectSupport, hasJointAnswerSubjectSupport, memoryAnswerBasis, memoryAnswerContract, memoryRecallEvidenceNote, reprojectMultiHopResolvedFacts, resolveExtractedFactClaims, resolveMultiHopFacts, resolveRecalledFacts, type EvidenceGate, type FactResolveExtractor, type MemoryAnswerMode, type MultiHopFactResolveDiagnostics, type ResolvedFactStep, type ResolvedFactsResult } from "@omega/memory/machinery";
 import { memoryQuestionAsksRecommendation, memoryQuestionReasoningRoute, PREFERENCE_CONTRACT_LINE } from "@omega/memory/strategy";
 import { buildDerivedNotes, buildPreferenceProfile, derivedStateNoteKeys, mergeDerivedNotes } from "@omega/memory/mgmt";
@@ -262,6 +262,7 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       // The extra searches are best effort: if one fails, the primary rows stand and recall is not reported as failed.
       try {
         results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search });
+        results = preferCorrectionFacts(results, query);
       } catch (error) {
         if (signal?.aborted === true) throw error;
       }
@@ -6793,4 +6794,46 @@ function shouldSkipOpenBookNoSupportContract(
     || ownDataBoolean(ownDataRetrieval(request.agent.memory), "answerFromRecalledEvidence") === true;
   if (explicitAnswerArm) return false;
   return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
+}
+
+function isFailureEpisodeRecord(record: MemoryRecord): boolean {
+  const content = ownField(record, "content");
+  if (typeof content === "string" && content.startsWith("Action Episode [FAILURE")) return true;
+  const tags = ownField(record, "tags");
+  return Array.isArray(tags) && tags.includes("failure-episode");
+}
+
+/** A note the user stated as a correction of an earlier fact (`checkpointCompletedTurn` tags and marks it). */
+function isCorrectionFactRecord(record: MemoryRecord): boolean {
+  const tags = ownField(record, "tags");
+  if (Array.isArray(tags) && tags.includes("correction")) return true;
+  const metadata = ownField(record, "metadata");
+  return metadata !== null && typeof metadata === "object" && !Array.isArray(metadata)
+    && Object.hasOwn(metadata, "correction") && (metadata as Record<string, unknown>)["correction"] === true;
+}
+
+function rareTokenHits(record: MemoryRecord, tokens: readonly string[]): number {
+  if (tokens.length === 0) return 0;
+  const content = ownField(record, "content");
+  if (typeof content !== "string") return 0;
+  const words = new Set(content.toLowerCase().match(/[a-z0-9][a-z0-9_-]*/gu) ?? []);
+  return tokens.filter((token) => words.has(token)).length;
+}
+
+/**
+ * Runs after `reserveFactSlots`. A FAILURE episode is dropped while a fact answers the query, and a correction the
+ * user stated comes before the facts it updates (after facts that hold more of the query's rare tokens). Otherwise the
+ * rows keep their order.
+ */
+function preferCorrectionFacts(results: readonly MemorySearchResult[], query: string): MemorySearchResult[] {
+  const hasFact = results.some((row) => !isDerivedRecallRecord(row.record));
+  const kept = hasFact ? results.filter((row) => !isFailureEpisodeRecord(row.record)) : [...results];
+  if (!kept.some((row) => isCorrectionFactRecord(row.record))) return kept;
+  const tokens = rareQueryTokens(query);
+  const facts = kept
+    .map((row, order) => ({ row, order, hits: rareTokenHits(row.record, tokens), correction: isCorrectionFactRecord(row.record) ? 1 : 0 }))
+    .filter(({ row }) => !isDerivedRecallRecord(row.record))
+    .sort((a, b) => (b.hits - a.hits) || (b.correction - a.correction) || (a.order - b.order))
+    .map(({ row }) => row);
+  return [...facts, ...kept.filter((row) => isDerivedRecallRecord(row.record))];
 }

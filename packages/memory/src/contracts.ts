@@ -968,6 +968,60 @@ export interface PromotionSubject extends Required<Pick<PromotionSubjectInput, "
   readonly metadata?: JsonObject;
 }
 
+/** Outcome of comparing a candidate run against a baseline run for promotion. */
+export type PromotionVerdictDecision = "promoted" | "rejected";
+
+/** Additive comparison verdict attached to a promotion decision explaining why a candidate won or lost. */
+export interface PromotionVerdict {
+  readonly verdictId: string;
+  readonly candidateRunId: string;
+  readonly baselineRunId: string;
+  readonly metric: string;
+  readonly candidateScore: number;
+  readonly baselineScore: number;
+  readonly bar: number;
+  readonly decision: PromotionVerdictDecision;
+  readonly reason: string;
+}
+
+/** Input shape for constructing a {@link PromotionVerdict}. */
+export interface PromotionVerdictInput {
+  readonly verdictId?: string;
+  readonly candidateRunId: string;
+  readonly baselineRunId: string;
+  readonly metric: string;
+  readonly candidateScore: number;
+  readonly baselineScore: number;
+  readonly bar: number;
+  readonly decision: PromotionVerdictDecision;
+  readonly reason: string;
+}
+
+function finiteNumber(value: number, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`${field} must be a finite number.`);
+  }
+  return value;
+}
+
+function normalizePromotionVerdict(input: PromotionVerdictInput | undefined): PromotionVerdict | undefined {
+  if (input === undefined) return undefined;
+  if (input.decision !== "promoted" && input.decision !== "rejected") {
+    throw new Error("verdict.decision must be promoted or rejected.");
+  }
+  return {
+    verdictId: optionalText(input.verdictId) ?? createId("verd"),
+    candidateRunId: requiredText(input.candidateRunId, "verdict.candidateRunId"),
+    baselineRunId: requiredText(input.baselineRunId, "verdict.baselineRunId"),
+    metric: requiredText(input.metric, "verdict.metric"),
+    candidateScore: finiteNumber(input.candidateScore, "verdict.candidateScore"),
+    baselineScore: finiteNumber(input.baselineScore, "verdict.baselineScore"),
+    bar: finiteNumber(input.bar, "verdict.bar"),
+    decision: input.decision,
+    reason: requiredText(input.reason, "verdict.reason")
+  };
+}
+
 /** Input to `createPromotionDecision`: the verdict on one subject and the evidence behind it. */
 export interface PromotionDecisionInput {
   /** Protocol id stamped on the decision. Leave it unset.
@@ -999,6 +1053,8 @@ export interface PromotionDecisionInput {
   readonly rollbackRef?: string;
   /** Rollback and monitoring obligations recorded with the decision. A malformed monitor window or blank signal throws. */
   readonly obligations?: PromotionObligations;
+  /** Optional candidate-vs-baseline comparison verdict explaining why the candidate was promoted or rejected. */
+  readonly verdict?: PromotionVerdictInput;
   /** Your own JSON data, stored with the decision. */
   readonly metadata?: JsonObject;
 }
@@ -1010,6 +1066,7 @@ export interface PromotionDecision extends Required<Pick<PromotionDecisionInput,
   readonly proofReceiptRefs?: readonly string[];
   readonly rollbackRef?: string;
   readonly obligations?: PromotionObligations;
+  readonly verdict?: PromotionVerdict;
   readonly metadata?: JsonObject;
 }
 
@@ -1037,6 +1094,7 @@ export function createPromotionDecision(input: PromotionDecisionInput): Promotio
     proofReceiptRefs: uniqueStrings(input.proofReceiptRefs),
     rollbackRef: optionalText(input.rollbackRef),
     obligations: normalizePromotionObligations(input.obligations),
+    verdict: normalizePromotionVerdict(input.verdict),
     metadata: input.metadata
   }) as PromotionDecision;
 }

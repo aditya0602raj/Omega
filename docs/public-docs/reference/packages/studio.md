@@ -11,8 +11,9 @@ Local-first headless Omega Studio workflow graph and run server.
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 126 |
+| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 129 |
 | `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
+| `packages/studio/dist/module-scope.js` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 36 |
 
 ## `packages/studio/dist/index.js` value exports
 
@@ -109,6 +110,8 @@ Local-first headless Omega Studio workflow graph and run server.
 | `readLangGraphDotenv` | function | Reads the project-relative dotenv file a Python langgraph.json names. | `packages/studio/src/project/langgraph-dotenv.ts` |
 | `readRevisionDrain` | function | The drain predicate of one runtime, read in ONE transaction of the shared file (a snapshot; it takes no write lock). | `packages/studio/src/store/revision-drain.ts` |
 | `readRevisionEvidence` | function | Reads a deployment's managed-revision ownership evidence from the SQLite store. | `packages/studio/src/store/revision-ownership.ts` |
+| `readStudioVerdict` | function | Read a stored promotion verdict by id, or undefined when absent or malformed. | `packages/studio/src/runs/verdicts.ts` |
+| `recordStudioVerdict` | function | Persist a promotion verdict in the Studio store so `GET /studio/v1/verdicts/{verdictId}` can serve it. | `packages/studio/src/runs/verdicts.ts` |
 | `refuseHeldPath` | function | Refuse a file inside a package under the held scope (the scope named by `HELD_SCOPE`), however it was named. | `packages/studio/src/module-scope.ts` |
 | `releaseRevisionBarrier` | function | Releases the barrier of exactly this switch; false when it is not the held one. | `packages/studio/src/store/revision-tickets.ts` |
 | `resolveProjectDependency` | function | The entry file of `name`, when the project whose package.json is `manifestFile` declares it: resolved from that project, as the project's own code would (Node's algorithm from the project's directory, so a hoisted install above it counts, as it does for the project). undefined when it is not declared or not installed; a file under the held scope is refused. | `packages/studio/src/module-scope.ts` |
@@ -120,6 +123,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | `runInCheckoutSync` | function | Run `checkoutCommand` in the checkout and wait for it (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runKeptPackageSync` | function | Run `keptPackageCommand` and wait for it: its stdout (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runRegistryRollbackNpm` | function | The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`, as an argument list with no shell. | `packages/studio/src/module-scope.ts` |
+| `sanitizeStudioVerdict` | function | Sanitize a promotion verdict to the strict read-only wire fields (no secrets or extra metadata). | `packages/studio/src/runs/verdicts.ts` |
 | `settleAdmissionTicket` | function | Settles a ticket once Studio answered its request: accepted is consumed, refused is a confirmed cancellation. | `packages/studio/src/store/revision-tickets.ts` |
 | `shownName` | function | `text` when it may be shown (isShownName), else "<what> (N chars)": the default says "an unknown key (N chars)". | `packages/studio/src/project/parse-error.ts` |
 | `skippedConfigLine` | function | The one line every surface prints for a skipped config: `omega serve`, `omega dev` and `omega deploy` use this wording. | `packages/studio/src/project/langgraph-refusal.ts` |
@@ -161,6 +165,47 @@ Local-first headless Omega Studio workflow graph and run server.
 | `serveChangeStream` | function | — | `packages/studio/src/changes/change-stream.ts` |
 | `setSteerWaitMsForTesting` | function | Internal test seam to shorten the queued timeout without touching production defaults. | `packages/studio/src/runs/steer.ts` |
 | `studioChangeHub` | function | The server's one change hub (a reload swaps the project into the same state object, so it keeps its hub). | `packages/studio/src/changes/change-hub.ts` |
+
+## `packages/studio/dist/module-scope.js` value exports
+
+| Export | Kind | Summary | Declared in |
+| --- | --- | --- | --- |
+| `CHECKOUT_COMMANDS` | const | The commands `checkoutCommand` runs, and only in an Omega checkout. | `packages/studio/src/module-scope.ts` |
+| `HELD_SCOPE` | const | The npm scope the workspace packages are named under, which a third party holds on the public registry. | `packages/studio/src/module-scope.ts` |
+| `MAX_HOPS` | const | How far above the calling module its package.json may be (a bundle chunk: 1; a workspace dist file: 3). | `packages/studio/src/module-scope.ts` |
+| `ModuleScopeError` | class | — | `packages/studio/src/module-scope.ts` |
+| `PUBLISHED_CORE` | const | — | `packages/studio/src/module-scope.ts` |
+| `checkoutCommand` | function | One of `CHECKOUT_COMMANDS`, to run with the Omega checkout the caller is built in as its working directory (`root`); refused anywhere else, so no package manager ever runs in a directory a user (or a stranger's files above it) supplies. | `packages/studio/src/module-scope.ts` |
+| `checkoutNodeCommand` | function | The command that runs `args` with this Node in the Omega checkout the caller is built in; refused anywhere else. | `packages/studio/src/module-scope.ts` |
+| `currentProcessCommand` | function | The command that runs again the program this process was started as (`process.argv[1]`, which omega's launcher points at its own entry): a detached refresh, or the command a service file it writes runs. | `packages/studio/src/module-scope.ts` |
+| `execOwnShellScript` | function | Run a POSIX shell script of the caller's own package with `sh` (omega update's swap helper); any other file is refused. | `packages/studio/src/module-scope.ts` |
+| `firstOwnFile` | function | The first of `candidates` (relative to the calling module) that exists in the caller's own package. | `packages/studio/src/module-scope.ts` |
+| `forkOwnScript` | function | Fork a script of the caller's own package (child_process.fork). | `packages/studio/src/module-scope.ts` |
+| `importAdmittedModule` | function | Worker-private: import a module the bootstrap broker admits by location (the protected-imports route). | `packages/studio/src/module-scope.ts` |
+| `importProjectDependency` | function | — | `packages/studio/src/module-scope.ts` |
+| `importProjectDependencyWithAuthority` | function | Worker-private project-core route: the same unchanged G1 checks, only with this worker's bootstrap capability. | `packages/studio/src/module-scope.ts` |
+| `importUserModule` | function | Import a module the user named (see `userModuleUrl`). | `packages/studio/src/module-scope.ts` |
+| `keptPackageCommand` | function | The command that runs, with this Node, the `omega` bin of the copy `omega update --yes` kept beside the caller's own package (`keptPackageDir`); `dir` must be that directory. | `packages/studio/src/module-scope.ts` |
+| `keptPackageDir` | function | Where `omega update --yes` keeps the package directory it replaced: its hidden sibling `.<name>.previous`. | `packages/studio/src/module-scope.ts` |
+| `loadWorkerCoreNamespace` | function | Only core-origin's native-file path calls this with its own resolved URL. | `packages/studio/src/module-scope.ts` |
+| `omegaCheckoutRoot` | function | The Omega checkout the calling module is built in: its own package is `<root>/packages/<name>` of a workspace with pnpm-workspace.yaml and the `@omega/cli` and `@omega/core` packages. undefined for any built or installed omega, whatever directories surround it. | `packages/studio/src/module-scope.ts` |
+| `ownCliCommand` | function | The command that runs omega itself (its package's `omega` bin) with this Node. | `packages/studio/src/module-scope.ts` |
+| `ownFile` | function | A file of the caller's own package, by a path relative to the calling module (as `new URL(relative, import.meta.url)`). | `packages/studio/src/module-scope.ts` |
+| `ownNodeCommand` | function | The command that runs a script of the caller's own package with this Node. | `packages/studio/src/module-scope.ts` |
+| `ownPackage` | function | The installed package that holds the module at `anchor` (pass `import.meta.url`). | `packages/studio/src/module-scope.ts` |
+| `ownPackageFile` | function | A file of the caller's own package, by a path relative to the package root (a file its manifest ships). | `packages/studio/src/module-scope.ts` |
+| `ownScript` | function | `script` itself, when it is a file of the caller's own package; refused otherwise. | `packages/studio/src/module-scope.ts` |
+| `refuseHeldPath` | function | Refuse a file inside a package under the held scope (the scope named by `HELD_SCOPE`), however it was named. | `packages/studio/src/module-scope.ts` |
+| `resolveProjectDependency` | function | The entry file of `name`, when the project whose package.json is `manifestFile` declares it: resolved from that project, as the project's own code would (Node's algorithm from the project's directory, so a hoisted install above it counts, as it does for the project). undefined when it is not declared or not installed; a file under the held scope is refused. | `packages/studio/src/module-scope.ts` |
+| `resolveWorkerCoreUrl` | function | Worker-private route, not a project resolver. | `packages/studio/src/module-scope.ts` |
+| `runInCheckoutSync` | function | Run `checkoutCommand` in the checkout and wait for it (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
+| `runKeptPackageSync` | function | Run `keptPackageCommand` and wait for it: its stdout (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
+| `runRegistryRollbackNpm` | function | The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`, as an argument list with no shell. | `packages/studio/src/module-scope.ts` |
+| `spawnInCheckout` | function | Start `checkoutCommand` in the checkout. | `packages/studio/src/module-scope.ts` |
+| `spawnUserShellCommand` | function | Run a capability pack's doctor or eval command through the shell, in the pack's directory, when the user asked for it (`omega capability-packs install --run-doctor/--run-eval`): the command they gave with `--doctor-command`/`--eval-command`, or else omega's default for that kind of pack, which runs the pack's own scripts (`bun run skill:check`, `memory-pack skillpack doctor`, ...). | `packages/studio/src/module-scope.ts` |
+| `startInlineWorker` | function | Start a worker thread on source held in a string (no module file is loaded by name). | `packages/studio/src/module-scope.ts` |
+| `userModuleUrl` | function | The URL of a module the user named: a file URL as given; a path (absolute, `./`, `../`, or a file name with a script extension) against `cwd`; a bare package name resolved from `cwd`, never from where omega is installed. | `packages/studio/src/module-scope.ts` |
+| `userNodeCommand` | function | The command that runs a script the user named, with this Node. | `packages/studio/src/module-scope.ts` |
 
 ## Documented in
 

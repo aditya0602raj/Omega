@@ -7,7 +7,7 @@ import { RefusedNote } from "../connection/RefusedNote.js";
 import { Icon } from "../icons/icons.js";
 import { isRunExecuting } from "../run/status.js";
 import { filterMemories, memoryScopes } from "./memory-filter.js";
-import { StoreBrowser, type StoreReads } from "./StoreBrowser.js";
+import { StoreBrowser, type StoreReads, type StoreWrites } from "./StoreBrowser.js";
 import { useDrawerEscape } from "../app/chunk-frame.js";
 import { DrawerLine, MEMORY_LOADING, MemoryAbout, MemoryFrame, MemoryNoRun } from "./memory-frame.js";
 import "../receipts/receipts.css";
@@ -303,9 +303,13 @@ export function MemoryDrawer({ close, runId, run }: DrawerProps): ReactElement {
     search: (search) => connection.call((api) => api.searchRunStore(runId, search)),
     item: (namespace, key) => connection.call((api) => api.getRunStoreItem(runId, namespace, key))
   };
+  const writes: StoreWrites | undefined = !writable || runId === undefined ? undefined : {
+    put: (item) => connection.call((api) => api.putRunStoreItem(runId, item)),
+    remove: (namespace, key) => connection.call((api) => api.deleteRunStoreItem(runId, namespace, key))
+  };
   return <MemoryFrame close={close} busy={runId !== undefined && current === undefined}>
     <MemoryAbout />
-    {runId === undefined ? <MemoryNoRun /> : store && reads !== undefined ? <StoreBrowser key={`${runId}:${epoch}`} scope={`${runId}:${String(epoch)}`} reads={reads} />
+    {runId === undefined ? <MemoryNoRun /> : store && reads !== undefined ? <StoreBrowser key={`${runId}:${epoch}`} scope={`${runId}:${String(epoch)}`} reads={reads} {...(writes !== undefined ? { writes } : {})} />
       : current?.memory !== undefined ? <MemoryBrowser key={`${runId}:${epoch}`} memory={current.memory} onDelete={remove} onUpdate={update} onCreate={create} onSearch={searchMemories} gate={writeGate} />
       : current?.error === undefined ? <DrawerLine text={MEMORY_LOADING} />
       : isRefusalWords(current.error) ? <p role="status"><RefusedNote reason={current.error} /></p> : <p>{current.error}</p>}

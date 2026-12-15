@@ -244,7 +244,8 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     ]);
 
     const out = await runtime.run(agent, { input: "go" });
-    expect(aliases(0)).toEqual(["notes_read", "notes_read_2"]);
+    // Wire order is sorted by tool name ("notes.read" first); aliases still follow declaration order.
+    expect(aliases(0)).toEqual(readFirst ? ["notes_read", "notes_read_2"] : ["notes_read_2", "notes_read"]);
     expect(out.toolResults.find(({ id }) => id === "read")).toMatchObject({ name: read.name, ok: true });
     expect.soft(executeRead).toHaveBeenCalledTimes(1);
     expect.soft(executeDelete).not.toHaveBeenCalled();
@@ -268,10 +269,11 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     ]);
 
     const out = await runtime.run(agent, { input: "go" });
-    expect(aliases(0)).toEqual(["x_y", "x_y_2", "x_y_3"]);
+    // Sorted wire order is x.y, x/y, x_y; the aliases keep declaration order (x.y, x_y, x/y).
+    expect(aliases(0)).toEqual(["x_y", "x_y_3", "x_y_2"]);
     expect(out.toolResults.find(({ id }) => id === "base")).toMatchObject({ name: base.name, ok: true });
-    expect.soft(aliases(1)).toEqual(["x_y_2", "x_y_3"]);
-    expect.soft(aliases(2)).toEqual(["x_y_2", "x_y_3"]);
+    expect.soft(aliases(1)).toEqual(["x_y_3", "x_y_2"]);
+    expect.soft(aliases(2)).toEqual(["x_y_3", "x_y_2"]);
     expect.soft(out.toolResults.find(({ id }) => id === "survivor")).toMatchObject({ name: third.name, ok: true, content: "third" });
     expect.soft(out.toolResults.find(({ id }) => id === "stale")).toMatchObject({
       name: base.name, ok: false, error: "tool withdrawn", metadata: { toolWithdrawn: true }
@@ -296,13 +298,13 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     };
 
     await runtime.run(agent, { input: "go" });
-    expect(aliases(0)).toEqual([literal, suffixed]);
+    expect(aliases(0)).toEqual([suffixed, literal]);
     expect(notices(0)).toEqual([]);
     expect.soft(notices(1)).toEqual([
       `Tool ${suffixed} is no longer available (unavailable); it has been removed from your tools. Do not call it.`
     ]);
     expect.soft(notices(2).filter((line) => line.endsWith(" is available again."))).toEqual([`Tool ${suffixed} is available again.`]);
-    expect(aliases(2)).toEqual([literal, suffixed]);
+    expect(aliases(2)).toEqual([suffixed, literal]);
   });
 });
 
@@ -393,8 +395,8 @@ describe.each(cases.slice(0, 3))("$label alias replay and approval resume", (c) 
       [{ id: "gate", name: "gate" }, { id: "unused", name: "notes_read_2" }, { id: "stale", name: "notes_read" }, undefined],
       [siblingTool, approvalGate]
     );
-    expect(aliases(0)).toEqual(["notes_read", "notes_read_2", "gate"]);
-    expect.soft(aliases(1)).toEqual(["notes_read_2", "gate"]);
+    expect(aliases(0)).toEqual(["gate", "notes_read", "notes_read_2"]);
+    expect.soft(aliases(1)).toEqual(["gate", "notes_read_2"]);
     expect.soft(read).not.toHaveBeenCalled();
     expect.soft(sibling).toHaveBeenCalledTimes(1);
     expect.soft(out.toolResults.find(({ id }) => id === "unused")).toMatchObject({ name: "notes_read", ok: true, content: "sibling" });
@@ -409,8 +411,8 @@ describe.each(cases.slice(0, 3))("$label alias replay and approval resume", (c) 
       [{ id: "gate", name: "gate" }, { id: "unused", name: "notes_read" }, undefined],
       [fixture("notes_read", sibling), readTool, approvalGate]
     );
-    expect(aliases(0)).toEqual(["notes_read", "gate"]);
-    expect.soft(aliases(1)).toEqual(["notes_read_2", "notes_read", "gate"]);
+    expect(aliases(0)).toEqual(["gate", "notes_read"]);
+    expect.soft(aliases(1)).toEqual(["gate", "notes_read", "notes_read_2"]);
     expect.soft(read).toHaveBeenCalledTimes(1);
     expect.soft(sibling).not.toHaveBeenCalled();
     expect.soft(out.toolResults.find(({ id }) => id === "unused")).toMatchObject({ name: "notes.read", ok: true, content: "read" });
@@ -469,8 +471,8 @@ it("matches the approval checkpoint and request bytes for identity-only tool nam
   expect(JSON.stringify(pending)).toMatchInlineSnapshot(`"{"index":0,"messages":[{"role":"system","content":"Use tools when needed."},{"role":"user","content":"go"},{"role":"assistant","content":"","toolCalls":[{"id":"gate","name":"gate","arguments":{}}],"metadata":{"omegaMemoryInputAcceptedAtMs":1750000000000,"omegaMemoryResponseProducedAtMs":1750000000000}}],"receiptCarry":{"protocol":"omega-society-receipt-carry/v0","messages":[],"droppedReceiptBearing":false,"unclassifiedMessages":0}}"`);
   expect(bodies).toMatchInlineSnapshot(`
     [
-      "{"model":"fixture-model","instructions":"Use tools when needed.","input":[{"role":"user","content":"go"}],"tools":[{"type":"function","name":"gate","description":"Fixture gate","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":false},"strict":false}]}",
-      "{"model":"fixture-model","instructions":"Use tools when needed.","input":[{"role":"user","content":"go"},{"type":"function_call","call_id":"gate","name":"gate","arguments":"{}"},{"type":"function_call_output","call_id":"gate","output":"\\"approved\\""}],"tools":[{"type":"function","name":"gate","description":"Fixture gate","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":false},"strict":false}]}",
+      "{"model":"fixture-model","instructions":"Use tools when needed.","tools":[{"type":"function","name":"gate","description":"Fixture gate","parameters":{"additionalProperties":false,"properties":{},"required":[],"type":"object"},"strict":false}],"input":[{"role":"user","content":"go"}]}",
+      "{"model":"fixture-model","instructions":"Use tools when needed.","tools":[{"type":"function","name":"gate","description":"Fixture gate","parameters":{"additionalProperties":false,"properties":{},"required":[],"type":"object"},"strict":false}],"input":[{"role":"user","content":"go"},{"type":"function_call","call_id":"gate","name":"gate","arguments":"{}"},{"type":"function_call_output","call_id":"gate","output":"\\"approved\\""}]}",
     ]
   `);
 });
@@ -827,7 +829,7 @@ it("keeps an offered identity binding after a budget refusal on resume", async (
   tools.unregister("notes_read");
   tools.register(fixture("notes.read", executeReplacement));
   const out = await runtime.run(steerAgent, { input: "go" }, { pendingToolTurn: pending! });
-  expect(aliases(2)).toEqual(["prime", "gate", "notes_read_2"]);
+  expect(aliases(2)).toEqual(["gate", "notes_read_2", "prime"]);
   expect(executeReplacement).not.toHaveBeenCalled();
   expect(out.toolResults.find(({ id }) => id === stale.id)).toMatchObject({
     name: stale.name, ok: false, error: "tool withdrawn"

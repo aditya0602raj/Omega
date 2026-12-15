@@ -14,7 +14,7 @@ test("a large result is admitted as a pointer and expanded on request", async ()
   ];
   const { result, requests } = await withReplay({ exchanges }, main);
 
-  assert.deepEqual(requests[0]!.view.tools, ["read_page", "read_appendix", "omega_expand"]);
+  assert.deepEqual(requests[0]!.view.tools, ["omega_expand", "read_appendix", "read_page"]);
   const pointer = requests[1]!.view.toolResults[0]!.output;
   assert.equal(pointer.length, 2383);
   assert.ok(pointer.startsWith(

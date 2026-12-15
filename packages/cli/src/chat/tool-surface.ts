@@ -156,6 +156,9 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "file_list",
   "grep",
   "find_files",
+  "remember",
+  "recall",
+  "forget",
   "view_image",
 ]);
 

@@ -18,9 +18,9 @@ test("each form of `tools` offers the model a different set, and `tools: []` ref
 
   // Next to other agents, each agent is also offered the ask tools (ask_agent, ask_agent_result).
   assert.deepEqual(requests.map((r) => r.view.tools), [
-    ["lookup_order", "ask_agent", "ask_agent_result"], // tool objects, registered on the app for you
-    ["cancel_order", "ask_agent", "ask_agent_result"], // a name of a tool the app already has
-    ["cancel_order", "lookup_order", "ask_agent", "ask_agent_result"], // `tools: "all"`: every registered tool
+    ["ask_agent", "ask_agent_result", "lookup_order"], // tool objects, registered on the app for you
+    ["ask_agent", "ask_agent_result", "cancel_order"], // a name of a tool the app already has
+    ["ask_agent", "ask_agent_result", "cancel_order", "lookup_order"], // `tools: "all"`: every registered tool
     ["ask_agent", "ask_agent_result"], // `tools: []`: no registered tool
     ["ask_agent", "ask_agent_result"],
     ["ask_agent", "ask_agent_result"] // no `tools` key, in an app with more than one agent: no registered tool

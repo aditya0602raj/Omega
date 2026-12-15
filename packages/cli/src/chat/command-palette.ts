@@ -162,6 +162,10 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
+  ["/share", "save, list, or revoke a redacted read-only session snapshot (local files; nothing is uploaded) — /share [list|revoke <id>]"],
+  ["/btw", "ask an isolated side question without modifying main chat history — /btw <question>"],
+  ["/stash", "save, list, pop, or clear unfinished prompt drafts — /stash [save <text>|list|pop|clear]"],
+  ["/cd", "check another working directory's trust; a chat's folder is fixed, so it says how to start omega chat there — /cd <dir>"],
   ["/bug", "record a local bug report — /bug <summary>"],
   ["/raw", "toggle raw text formatting (not answer-check timing) — /raw [on|off]"],
   ["/verbose", "toggle expanded tool/detail rendering - /verbose [on|off]"],
@@ -2239,7 +2243,6 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       examples: [
         "/feedback useful shortcut",
         "/feedback --json missing keybinding",
-        "/share looks good --json"
       ],
       safeNext: [
         "/feedback <note>",
@@ -2256,7 +2259,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
         "No model turn, shell command, network call, external send, workspace write, or secret read is started."
       ],
       notes: [
-        "Alias: /share."
+        "Use /share to create or revoke a redacted read-only session link."
       ]
     },
     "/logout": {
@@ -2501,6 +2504,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/delete": "session",
   "/resume": "session",
   "/export": "session",
+  "/share": "session",
   "/recap": "session",
   "/title": "session",
 
@@ -2515,6 +2519,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/goal": "operator",
   "/side": "operator",
   "/btw": "operator",
+  "/stash": "operator",
   "/voice": "operator",
   "/fewer-permission-prompts": "operator",
   "/yolo": "operator",
@@ -2676,10 +2681,13 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/rollback": "/rollback <id> --dry-run [--json] | /rollback <id> [--json]",
   "/correct": "/correct <convention> | /learn <convention>",
   "/why": "/why [--json] | /blame [--json]",
-  "/feedback": "/feedback <note> [--json] | /share <note> [--json]",
+  "/feedback": "/feedback <note> [--json]",
+  "/share": "/share [list|revoke <id>] [--json]",
+  "/btw": "/btw <question> [--json]",
+  "/stash": "/stash [save <text>|list|pop|clear] [--json]",
   "/bug": "/bug <summary> [--json] | /report-bug <summary> [--json]",
   "/output-style": "/output-style <style|default> [--json] | /style <style|default> [--json]",
-  "/side": "/side <note> [--json] | /btw <note> [--json]"
+  "/side": "/side <note> [--json]"
 };
 
 const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly string[]>> = {
@@ -2711,9 +2719,7 @@ const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly strin
   "/workflow": ["/recipe", "/first-task", "/acceptance"],
   "/correct": ["/learn"],
   "/memory": ["/memories"],
-  "/side": ["/btw"],
   "/bug": ["/report-bug"],
-  "/feedback": ["/share"],
   "/output-style": ["/style"],
   "/verbose": ["/details"],
   "/handoff": ["/handover"],
@@ -2847,6 +2853,9 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/recap": true,
   "/handoff": true,
   "/feedback": true,
+  "/share": true,
+  "/btw": true,
+  "/stash": true,
   "/bug": true,
   "/output-style": true,
   "/logout": true,

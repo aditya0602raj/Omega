@@ -2561,7 +2561,13 @@ def _interrupt_frame(pauses, thread_state):
     so a value shaped like a list or a breakpoint is never misread and a lone pending interrupt keeps its id. A marked
     frame also carries `responseSchemas` ({interrupt id: JSON Schema}) for the interrupts that declared a response_schema.
     """
-    entries = [{"id": pause.id, "value": pause.value} for pause in pauses]
+    entries = []
+    for pause in pauses:
+        entry = {"id": pause.id, "value": pause.value}
+        ns = getattr(pause, "ns", None)
+        if isinstance(ns, (list, tuple)) and len(ns) > 0 and all(isinstance(seg, str) and seg for seg in ns):
+            entry["ns"] = list(ns)
+        entries.append(entry)
     if thread_state.get("pauseMarker") is True:
         frame = {"kind": "interrupt", "pause": "interrupt" if len(entries) == 1 else "interrupts",
                  "value": _json_state(entries)}
@@ -4662,10 +4668,10 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
                 # through the ordinary resume path with the same per-task proof as a run's pause.
                 _remove_marker(static_pause)
                 state = await graph.aget_state(latest, subgraphs=True)
-                pending = await _interrupt_tasks(graph, state, saver)
+                pending = await _interrupt_tasks(graph, state, saver, allow_runtime=True)
                 replay_pause.unlink(missing_ok=True)
                 if pending:
-                    result = _interrupt_frame([task.interrupts[0] for task in pending], thread_state)
+                    result = _interrupt_frame([pause for task in pending for pause in task.interrupts], thread_state)
                 else:
                     _publish_marker(refusal, [thread_id, state.config["configurable"].get("checkpoint_id")])
                     result = {"kind": "error", "message": "LangGraph runtime-created subgraph or simultaneous interrupts are unsupported",

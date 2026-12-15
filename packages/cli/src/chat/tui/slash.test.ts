@@ -26,7 +26,7 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/onboarding --json")).toEqual({ kind: "passthrough", text: "/onboarding --json" });
     expect(resolveTuiSlash("/onboard").kind).toBe("onboarding");
     expect(resolveTuiSlash("/get-started").kind).toBe("onboarding");
-    expect(resolveTuiSlash("/clear").kind).toBe("clear");
+    expect(resolveTuiSlash("/clear").kind).toBe("clearSession");
     expect(resolveTuiSlash("/new").kind).toBe("newSession");
     expect(resolveTuiSlash("/exit").kind).toBe("exit");
     expect(resolveTuiSlash("/quit").kind).toBe("exit");
@@ -423,7 +423,7 @@ describe("/cls — the TUI's own screen clear", () => {
 
   it("stays local in a remote session, like /clear", () => {
     expect(shouldDispatchSlashToRemoteController("/cls")).toBe(false);
-    expect(shouldDispatchSlashToRemoteController("/clear")).toBe(false);
+    expect(shouldDispatchSlashToRemoteController("/clear")).toBe(true);
   });
 });
 
@@ -432,7 +432,7 @@ describe("routeChatSubmit", () => {
     const h = spyHandlers();
     expect(routeChatSubmit("/help", h)).toBe("help");
     expect(routeChatSubmit("/model", h)).toBe("modelPicker");
-    expect(routeChatSubmit("/clear", h)).toBe("clear");
+    expect(routeChatSubmit("/clear", h)).toBe("clearSession");
     expect(routeChatSubmit("/exit", h)).toBe("exit");
     expect(routeChatSubmit("/stop", h)).toBe("interrupt");
     expect(h.calls.interrupt).toEqual([]);
@@ -773,7 +773,7 @@ describe("native command arguments — each command does what its usage line say
     expect(resolveTuiSlash("/clear everything").kind).toBe("usage");
     // OT-FIX-TUI-2: the words line-mode `/clear` takes — screen clears the view, context starts fresh.
     expect(resolveTuiSlash("/clear screen")).toEqual({ kind: "clear" });
-    expect(resolveTuiSlash("/clear context")).toEqual({ kind: "newSession", command: "/clear context" });
+    expect(resolveTuiSlash("/clear context")).toEqual({ kind: "clearSession", command: "/clear context" });
   });
 
   it("/rewind, /checkpoint and /delete confirm are history rewrites the App re-syncs the screen after", () => {

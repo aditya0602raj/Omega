@@ -99,12 +99,13 @@ for (const wire of ["chat", "responses"] as const) {
     it("uses the collision-safe declaration name for the selected tool", async () => {
       const { provider, bodies } = fixture(wire);
       await provider.generate(request(named("records.lookup"), [tool("records_lookup"), tool("records.lookup")]));
+      // Aliases follow declaration order; the wire list is sorted by real name ("records.lookup" first).
       expect(bodies[0]?.tool_choice).toEqual(wire === "chat"
         ? { type: "function", function: { name: "records_lookup_2" } }
         : { type: "function", name: "records_lookup_2" });
       expect(bodies[0]?.tools).toEqual(wire === "chat"
-        ? [expect.objectContaining({ function: expect.objectContaining({ name: "records_lookup" }) }), expect.objectContaining({ function: expect.objectContaining({ name: "records_lookup_2" }) })]
-        : [expect.objectContaining({ name: "records_lookup" }), expect.objectContaining({ name: "records_lookup_2" })]);
+        ? [expect.objectContaining({ function: expect.objectContaining({ name: "records_lookup_2" }) }), expect.objectContaining({ function: expect.objectContaining({ name: "records_lookup" }) })]
+        : [expect.objectContaining({ name: "records_lookup_2" }), expect.objectContaining({ name: "records_lookup" })]);
     });
 
     for (const choice of ["auto", "none", "required"] as const) {

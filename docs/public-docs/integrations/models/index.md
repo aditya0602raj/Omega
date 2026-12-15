@@ -138,7 +138,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9781-9836`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9782-9837`.
 
 </details>
 
@@ -235,7 +235,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
@@ -277,7 +277,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-518`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-530`.
 
 </details>
 

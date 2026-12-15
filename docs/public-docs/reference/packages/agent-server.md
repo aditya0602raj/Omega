@@ -13,6 +13,7 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | --- | --- | --- | --- | --- |
 | `packages/agent-server/dist/index.js` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 221 |
 | `packages/agent-server/dist/deploy/client.js` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 13 |
+| `packages/agent-server/dist/acp-server.js` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 9 |
 
 ## `packages/agent-server/dist/index.js` value exports
 
@@ -32,8 +33,8 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | `DEFAULT_RUNTIME_IMAGE` | const | The tag the local runtime image gets unless --runtime-image names another. | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `DEFAULT_SERVE_GRACE_MS` | const | — | `packages/agent-server/src/serve/agent-server.ts` |
 | `DEFAULT_SERVE_HOST` | const | — | `packages/agent-server/src/serve/agent-server.ts` |
-| `DEFAULT_SERVE_MAX_CONCURRENT_RUNS` | const | Default bounded concurrent run cap per `omega serve` replica when unset. | `packages/agent-server/src/serve/overload-gate.ts` |
-| `DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | const | Default `Retry-After` header (in whole seconds) emitted on overload `503` responses. | `packages/agent-server/src/serve/overload-gate.ts` |
+| `DEFAULT_SERVE_MAX_CONCURRENT_RUNS` | const | Default bounded concurrent run cap per `omega serve` replica when unset (CPU-sized, bounded 4..32). | `packages/agent-server/src/serve/overload-gate.ts` |
+| `DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | const | Default `Retry-After` header (in whole seconds) emitted on overload `429` responses. | `packages/agent-server/src/serve/overload-gate.ts` |
 | `DEFAULT_SERVE_PORT` | const | — | `packages/agent-server/src/serve/agent-server.ts` |
 | `DEPENDENCY_KEY_LABEL` | const | — | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `DEPLOYMENTS_PATH` | const | — | `packages/agent-server/src/deploy/protocol.ts` |
@@ -96,7 +97,7 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | `SBOM_FORMAT` | const | — | `packages/agent-server/src/deploy/sbom.ts` |
 | `SERVE_CONTAINER_PORT` | const | — | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `SERVE_MAX_CONCURRENT_RUNS_ENV` | const | Environment variable overriding the per-replica concurrent run admission cap (`1..100000`, or `0`/`off`/`false`). | `packages/agent-server/src/serve/overload-gate.ts` |
-| `SERVE_OVERLOAD_RETRY_AFTER_ENV` | const | Environment variable overriding the `Retry-After` seconds header on overload `503` responses (`1..3600`). | `packages/agent-server/src/serve/overload-gate.ts` |
+| `SERVE_OVERLOAD_RETRY_AFTER_ENV` | const | Environment variable overriding the `Retry-After` seconds header on overload `429` responses (`1..3600`). | `packages/agent-server/src/serve/overload-gate.ts` |
 | `SERVE_TOKEN_ENV` | const | The variable `omega serve` reads its token from when no token file is named. | `packages/agent-server/src/serve/token.ts` |
 | `STAGE_GENERATOR_VERSION` | const | Bumped whenever the layout below changes, so an image built by an older layout is never taken for this one. | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `STORE_IN_IMAGE` | const | — | `packages/agent-server/src/deploy/dockerfile.ts` |
@@ -257,6 +258,20 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `packages/agent-server/src/deploy/client.ts` |
 | `normalizeDeploymentHostname` | function | The hostname a domain route takes, normalized as the control plane does (trimmed, lowercased, one trailing dot removed, an internationalized name in its ASCII form), or a refusal before any request: a public DNS name of at least two labels, without a scheme, user name, path, query, port or wildcard, and not an IP address. | `packages/agent-server/src/deploy/client.ts` |
 | `regionalBaseUrl` | function | The control-plane endpoint for `region`, from the OMEGA_DEPLOY_REGION_ENDPOINTS map in `env` (default: this process's environment), checked as `omega deploy --region` checks it: the whole map, before an endpoint is chosen. | `packages/agent-server/src/deploy/region.ts` |
+
+## `packages/agent-server/dist/acp-server.js` value exports
+
+| Export | Kind | Summary | Declared in |
+| --- | --- | --- | --- |
+| `ACP_ERROR_CODES` | const | Standard JSON-RPC 2.0 and ACP server error codes. | `packages/agent-server/src/acp-server.ts` |
+| `ACP_MAX_FRAME_BYTES` | const | Maximum byte length accepted for a single JSON-RPC stdio frame. | `packages/agent-server/src/acp-server.ts` |
+| `ACP_PROTOCOL_VERSION` | const | Supported Agent Client Protocol (ACP) protocol revision. | `packages/agent-server/src/acp-server.ts` |
+| `AcpServer` | class | Full JSON-RPC 2.0 ACP Server over arbitrary Readable/Writable streams (typically stdio). | `packages/agent-server/src/acp-server.ts` |
+| `createDefaultAcpBackend` | function | Default deterministic echo ACP backend used for offline unit tests or when `--echo-test` is requested. | `packages/agent-server/src/acp-server.ts` |
+| `createOmegaAcpBackend` | function | Real Omega agent ACP backend backed by a configured `ModelProvider`. | `packages/agent-server/src/acp-server.ts` |
+| `extractPromptText` | function | Concatenate readable prompt text from an array of ACP prompt blocks. | `packages/agent-server/src/acp-server.ts` |
+| `resolveOmegaAcpProvider` | function | Resolve a real `ModelProvider` from explicit options, environment variables (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`, `OMEGA_MODEL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `OMEGA_API_KEY`), or `~/.omega/connect.json`. | `packages/agent-server/src/acp-server.ts` |
+| `startStdioAcpServer` | function | Convenience launcher for stdio ACP usage (`node dist/acp-server.js`). | `packages/agent-server/src/acp-server.ts` |
 
 ## Documented in
 

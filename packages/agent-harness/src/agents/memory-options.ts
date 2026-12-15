@@ -1,7 +1,7 @@
 import { resolveMemoryRetrievalPlan } from "@omega/core";
 import { SESSION_ID_PATTERN } from "./session-schema.js";
 import { resolveMemoryRetrieval, type ResolvedMemoryRetrieval } from "./memory-retrieval.js";
-import type { OmegaAgentMemoryGate, OmegaAgentMemoryGateController, OmegaAgentMemoryGrant, OmegaAgentMemoryOptions, OmegaAgentMemoryRight } from "./types.js";
+import type { OmegaAgentMemoryGate, OmegaAgentMemoryGateController, OmegaAgentMemoryGrant, OmegaAgentMemoryOptions, OmegaAgentMemoryRememberApproval, OmegaAgentMemoryRight } from "./types.js";
 
 const RIGHTS: readonly OmegaAgentMemoryRight[] = ["read", "write"];
 export function checkName(value: unknown, what: string): string {
@@ -102,11 +102,38 @@ export function fallibleEvidenceLabel(metadata: unknown): FallibleEvidenceLabel 
   return { policy: "fallible-evidence-v1", exposure: memoryExposureTier(omegaAgents), flagged: memoryGuardFlagged(metadata) };
 }
 
+const REMEMBER_APPROVALS: readonly OmegaAgentMemoryRememberApproval[] = ["always", "auto-unless-untrusted"];
+const SHARED_SCOPE_EXACT = new Set(["workspace", "org", "org-shared", "shared", "team", "public"]);
+const SHARED_SCOPE_PREFIXES = ["workspace", "org", "shared", "team", "public"] as const;
+const SHARED_SCOPE_DELIMITERS = new Set(["_", ":", "-"]);
+
+/** Whether a memory scope name targets a shared workspace/org boundary rather than private user/session scope. */
+export function isSharedMemoryScope(scope: string): boolean {
+  const normalized = scope.trim().toLowerCase();
+  if (SHARED_SCOPE_EXACT.has(normalized)) return true;
+  for (const prefix of SHARED_SCOPE_PREFIXES) {
+    if (normalized.startsWith(prefix) && SHARED_SCOPE_DELIMITERS.has(normalized.charAt(prefix.length))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether OMEGA_OFFLINE is enabled in the given environment (disables network semantic recall). */
+export function isOmegaOfflineEnv(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  const raw = Object.hasOwn(env, "OMEGA_OFFLINE") ? env.OMEGA_OFFLINE : undefined;
+  return typeof raw === "string" && /^(?:1|true|yes|on)$/i.test(raw.trim());
+}
+
 export interface ResolvedMemory {
   readonly scope: string; readonly gate: OmegaAgentMemoryGate;
+  /** True when the host supplied an explicit memory.gate rather than relying on memory.auto's default gate. */
+  readonly hasHostGate: boolean;
   readonly maxRecords: number; readonly maxRecordChars: number; readonly maxRecallResults: number; readonly maxBytes: number;
   readonly redactPii: boolean; readonly auto?: boolean;
   readonly retrieval?: ResolvedMemoryRetrieval;
+  /** Always resolved: an omitted posture is "always". */
+  readonly rememberApproval: OmegaAgentMemoryRememberApproval;
   /** The host's single recalled-evidence answer opt-in. Absent is false. */
   readonly answerFromRecalledEvidence?: boolean;
   /**
@@ -122,7 +149,13 @@ function bounded(value: number | undefined, fallback: number, name: string, min:
   if (!Number.isSafeInteger(resolved) || resolved < min || resolved > max) throw new Error(`${name} must be an integer in ${min}..${max}`);
   return resolved;
 }
-export function resolveMemoryOptions(options: MemoryOptionsInput | false | undefined): ResolvedMemory | undefined {
+export function resolveMemoryOptions(
+  options: MemoryOptionsInput | false | undefined,
+  context?: {
+    readonly hostEmbedder?: MemoryOptionsInput["embedder"];
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  }
+): ResolvedMemory | undefined {
   if (options === undefined || options === false) return undefined;
   const scope = checkName(options.scope, "memory.scope");
   const answerDescriptor = Object.getOwnPropertyDescriptor(options, "answerFromRecalledEvidence");
@@ -143,8 +176,23 @@ export function resolveMemoryOptions(options: MemoryOptionsInput | false | undef
       ? `Automatic memory permits ${request.right} in scope ${scope}` : `Automatic memory permits only read/write in scope ${scope}` }) } : undefined);
   if (typeof gate?.evaluate !== "function") throw new Error("memory.gate must implement evaluate()");
   if (options.redactPii !== undefined && typeof options.redactPii !== "boolean") throw new Error("memory.redactPii must be true or false");
-  const retrieval = resolveMemoryRetrieval(options.retrieval);
-  return { ...(retrieval ? { retrieval } : {}), scope, gate, redactPii: options.redactPii ?? true, ...(options.auto === true ? { auto: true } : {}),
+  const rememberDescriptor = Object.getOwnPropertyDescriptor(options, "rememberApproval");
+  const requestedRemember: unknown = rememberDescriptor !== undefined && Object.hasOwn(rememberDescriptor, "value") ? rememberDescriptor.value : undefined;
+  let rememberApproval: OmegaAgentMemoryRememberApproval = "always";
+  if (requestedRemember !== undefined) {
+    if (!REMEMBER_APPROVALS.includes(requestedRemember as OmegaAgentMemoryRememberApproval)) {
+      throw new Error('memory.rememberApproval must be "always" or "auto-unless-untrusted"');
+    }
+    rememberApproval = requestedRemember as OmegaAgentMemoryRememberApproval;
+  }
+  const embedderDescriptor = Object.getOwnPropertyDescriptor(options, "embedder");
+  const suppliedEmbedder = (embedderDescriptor !== undefined && Object.hasOwn(embedderDescriptor, "value") ? embedderDescriptor.value : undefined) ?? context?.hostEmbedder;
+  const offline = isOmegaOfflineEnv(context?.env);
+  const retrievalInput = options.retrieval !== undefined
+    ? options.retrieval
+    : (suppliedEmbedder !== undefined ? { embedder: suppliedEmbedder } : undefined);
+  const retrieval = offline ? undefined : resolveMemoryRetrieval(retrievalInput);
+  return { ...(retrieval ? { retrieval } : {}), scope, gate, hasHostGate: options.gate !== undefined, rememberApproval, redactPii: options.redactPii ?? true, ...(options.auto === true ? { auto: true } : {}),
     maxRecords: bounded(options.maxRecords, 500, "memory.maxRecords", 1, 100_000),
     maxRecordChars: bounded(options.maxRecordChars, 2_000, "memory.maxRecordChars", 50, 20_000),
     maxRecallResults: bounded(options.maxRecallResults, 5, "memory.maxRecallResults", 1, 10),

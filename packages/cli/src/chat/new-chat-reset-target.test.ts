@@ -129,7 +129,8 @@ describe("new-chat reset target (OMEGA-QA-044)", () => {
       live: { sessionId: "chat-a", recordId: "chat-ephemeral-1" }
     });
 
-    expect(target).toEqual({ kind: "in-memory-only", reason: "session_record_unavailable" });
+    expect(target).toMatchObject({ kind: "in-memory-only", reason: "session_record_unavailable" });
+    expect(target.kind === "in-memory-only" ? target.sessionId : undefined).toMatch(/^chat-a-[0-9a-f-]{36}$/u);
   });
 
   it("derives a bounded, filesystem-safe UUID id that still names the session it came from", () => {

@@ -1775,6 +1775,7 @@ export interface RunRecordV1 {
     readonly evidence?: {
         readonly state: "verified" | "unverified" | "abstained" | "not_checked";
         readonly reason?: string;
+        readonly verdictId?: string;
     };
     // (undocumented)
     readonly kind: RunRecordKind;
@@ -8820,6 +8821,8 @@ export interface StudioRunStoreSearch {
     readonly namespacePrefix?: readonly string[];
     // (undocumented)
     readonly offset?: number;
+    // (undocumented)
+    readonly query?: string;
 }
 
 // @public
@@ -10128,7 +10131,7 @@ export interface StudioThreadStateUpdate {
     readonly checkpointNs?: string;
     // (undocumented)
     readonly reason?: string;
-    readonly values?: JsonObject;
+    readonly values?: JsonValue;
 }
 
 // @public

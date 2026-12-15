@@ -550,3 +550,327 @@ export function formatMcpReauthNote(server: string): string {
 
 // Token endpoint error bodies are screened before the cut. Imported last (hoisted) so the lines above keep their numbers.
 import { screenedTokenErrorText, tokenResponseJson } from "../connect/token-error-body.js";
+
+export interface McpOAuthDiscoveryOptions {
+  readonly fetch?: typeof fetch;
+  readonly redirectUri?: string;
+  readonly clientName?: string;
+  readonly clientMetadataUrl?: string;
+  readonly timeoutMs?: number;
+}
+
+export interface McpOAuthDiscoveredMeta {
+  readonly authorizationServer: string;
+  readonly registrationMethod: "manual" | "dcr" | "client-id-metadata";
+  readonly resourceMetadataUrl?: string;
+}
+
+export type McpOAuthDiscoveryResult =
+  | { readonly ok: true; readonly provider: McpOAuthProvider; readonly discovered: McpOAuthDiscoveredMeta }
+  | { readonly ok: false; readonly reason: string };
+
+const DEFAULT_CLIENT_METADATA_URL = "https://omega.futureagi.com/oauth/client-metadata.json";
+
+const MAX_OAUTH_DISCOVERY_BYTES = 256 * 1024;
+
+function normalizeHost(hostname: string): string {
+  return hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  const h = normalizeHost(hostname);
+  return h === "localhost" || h === "::1" || h === "0:0:0:0:0:0:0:1" || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(h);
+}
+
+function isPrivateOrReservedHost(hostname: string): boolean {
+  const h = normalizeHost(hostname);
+  if (!h || isLoopbackHost(h)) return true;
+  if (h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost")) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (h.includes(":")) {
+    if (h === "::" || h.startsWith("fc") || h.startsWith("fd") || /^fe[89ab][0-9a-f]:/.test(h) || h.startsWith("ff")) return true;
+    if (h.startsWith("64:ff9b:") || h.startsWith("2002:") || h.startsWith("::ffff:")) return true;
+  }
+  return false;
+}
+
+function isAllowedOAuthEndpoint(raw: unknown, allowLoopback = false): raw is string {
+  if (typeof raw !== "string" || raw.trim() === "") return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname;
+    if (parsed.protocol === "http:") {
+      return allowLoopback && isLoopbackHost(host);
+    }
+    if (parsed.protocol === "https:") {
+      if (isLoopbackHost(host)) return allowLoopback;
+      return !isPrivateOrReservedHost(host);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function parseResourceMetadataFromHeader(header: string | null, allowLoopback = false): string | undefined {
+  if (!header) return undefined;
+  const match = /resource_metadata\s*=\s*"([^"]+)"/i.exec(header) ?? /resource_metadata\s*=\s*([^\s,]+)/i.exec(header);
+  const candidate = match?.[1]?.trim();
+  return candidate && isAllowedOAuthEndpoint(candidate, allowLoopback) ? candidate : undefined;
+}
+
+async function readBoundedText(res: Response, maxBytes: number): Promise<string | undefined> {
+  const cl = res.headers?.get?.("content-length");
+  if (cl !== null && cl !== undefined && Number(cl) > maxBytes) return undefined;
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            return undefined;
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString("utf8");
+  }
+  const text = await res.text();
+  return Buffer.byteLength(text, "utf8") <= maxBytes ? text : undefined;
+}
+
+async function fetchJsonRecord(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Record<string, unknown> | undefined> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, { ...init, redirect: "error", signal: controller.signal });
+    if (!res.ok) return undefined;
+    const text = await readBoundedText(res, MAX_OAUTH_DISCOVERY_BYTES);
+    if (text === undefined) return undefined;
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Reserve an available loopback port on 127.0.0.1 so RFC 7591 DCR can register the exact callback URI. */
+export async function reserveLoopbackCallbackUri(host = "127.0.0.1", callbackPath = "/callback"): Promise<string> {
+  const { server, port } = await startLoopback(host, 0);
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return `http://${host}:${port}${callbackPath}`;
+}
+
+/**
+ * Discover OAuth 2.1 configuration for a URL-only remote MCP server using the MCP Authorization
+ * specification: HTTP 401 WWW-Authenticate / RFC 9728 Protected Resource Metadata -> RFC 8414
+ * Authorization Server Metadata (with OIDC fallback) -> RFC 7591 Dynamic Client Registration (or
+ * Client ID Metadata Document). Any manually configured `entry.oauth` fields override discovery.
+ */
+export async function discoverMcpOAuthProvider(
+  entry: McpOAuthServerEntry,
+  options: McpOAuthDiscoveryOptions = {}
+): Promise<McpOAuthDiscoveryResult> {
+  const manual = entry.oauth;
+  const baseUrl = ownField(entry, "url");
+  if (!isAllowedOAuthEndpoint(baseUrl, true)) {
+    return {
+      ok: false,
+      reason: `server "${entry.name}" needs a valid https:// MCP URL (or manual --oauth-* flags) for OAuth discovery.`
+    };
+  }
+  const fetchImpl = options.fetch ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const serverUrl = new URL(baseUrl);
+  const allowLoopbackDiscovery = isLoopbackHost(serverUrl.hostname);
+
+  // 1. Probe MCP endpoint for 401 WWW-Authenticate resource_metadata hint.
+  let headerMetaUrl: string | undefined;
+  try {
+    const probeController = new AbortController();
+    const probeTimer = setTimeout(() => probeController.abort(), timeoutMs);
+    try {
+      const probeRes = await fetchImpl(baseUrl, {
+        method: "GET",
+        headers: { accept: "application/json, text/event-stream" },
+        redirect: "error",
+        signal: probeController.signal
+      });
+      if (probeRes.status === 401) {
+        headerMetaUrl = parseResourceMetadataFromHeader(probeRes.headers.get("www-authenticate"), allowLoopbackDiscovery);
+      }
+    } finally {
+      clearTimeout(probeTimer);
+    }
+  } catch {
+    // Best-effort probe; continue with well-known RFC 9728 discovery.
+  }
+
+  // 2. RFC 9728 Protected Resource Metadata.
+  const prmCandidates: string[] = [];
+  if (headerMetaUrl !== undefined) prmCandidates.push(headerMetaUrl);
+  const pathSuffix = serverUrl.pathname && serverUrl.pathname !== "/" ? serverUrl.pathname.replace(/\/+$/, "") : "";
+  if (pathSuffix) prmCandidates.push(`${serverUrl.origin}/.well-known/oauth-protected-resource${pathSuffix}`);
+  prmCandidates.push(`${serverUrl.origin}/.well-known/oauth-protected-resource`);
+
+  let resourceMetadataUrl: string | undefined;
+  let prmDoc: Record<string, unknown> | undefined;
+  for (const candidate of prmCandidates) {
+    const doc = await fetchJsonRecord(fetchImpl, candidate, { method: "GET", headers: { accept: "application/json" } }, timeoutMs);
+    if (doc !== undefined) {
+      prmDoc = doc;
+      resourceMetadataUrl = candidate;
+      break;
+    }
+  }
+
+  let authServerOrigin = serverUrl.origin;
+  let authServerPath = "";
+  const rawAuthServers = prmDoc !== undefined ? ownField(prmDoc, "authorization_servers") : undefined;
+  if (Array.isArray(rawAuthServers)) {
+    const firstValid = rawAuthServers.find((candidate): candidate is string => isAllowedOAuthEndpoint(candidate, allowLoopbackDiscovery));
+    if (firstValid !== undefined) {
+      const parsedAs = new URL(firstValid);
+      authServerOrigin = parsedAs.origin;
+      authServerPath = parsedAs.pathname && parsedAs.pathname !== "/" ? parsedAs.pathname.replace(/\/+$/, "") : "";
+    }
+  }
+  const authorizationServer = `${authServerOrigin}${authServerPath}`;
+
+  // 3. RFC 8414 Authorization Server Metadata (with OIDC fallback).
+  const asmCandidates: string[] = [];
+  if (authServerPath) {
+    asmCandidates.push(`${authServerOrigin}/.well-known/oauth-authorization-server${authServerPath}`);
+    asmCandidates.push(`${authServerOrigin}${authServerPath}/.well-known/openid-configuration`);
+  }
+  asmCandidates.push(`${authServerOrigin}/.well-known/oauth-authorization-server`);
+  asmCandidates.push(`${authServerOrigin}/.well-known/openid-configuration`);
+
+  let asmDoc: Record<string, unknown> | undefined;
+  for (const candidate of asmCandidates) {
+    const doc = await fetchJsonRecord(fetchImpl, candidate, { method: "GET", headers: { accept: "application/json" } }, timeoutMs);
+    if (doc !== undefined && isAllowedOAuthEndpoint(ownField(doc, "authorization_endpoint"), allowLoopbackDiscovery) && isAllowedOAuthEndpoint(ownField(doc, "token_endpoint"), allowLoopbackDiscovery)) {
+      asmDoc = doc;
+      break;
+    }
+  }
+
+  const discoveredAuthUrl = asmDoc !== undefined ? ownField(asmDoc, "authorization_endpoint") : undefined;
+  const discoveredTokenUrl = asmDoc !== undefined ? ownField(asmDoc, "token_endpoint") : undefined;
+  const authorizeUrl = manual?.authorizeUrl ?? (isAllowedOAuthEndpoint(discoveredAuthUrl, allowLoopbackDiscovery) ? discoveredAuthUrl : undefined);
+  const tokenUrl = manual?.tokenUrl ?? (isAllowedOAuthEndpoint(discoveredTokenUrl, allowLoopbackDiscovery) ? discoveredTokenUrl : undefined);
+
+  if (authorizeUrl === undefined || tokenUrl === undefined) {
+    return {
+      ok: false,
+      reason:
+        `server "${entry.name}" has no OAuth configuration and automatic discovery could not find OAuth endpoints (${baseUrl}). Supply them manually:\n` +
+        `  omega mcp add ${entry.name} --url ${baseUrl} --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]`
+    };
+  }
+
+  // Scopes: manual override > protected resource scopes_supported > authorization server scopes_supported.
+  let scopes: readonly string[] = manual?.scopes ?? [];
+  if (scopes.length === 0) {
+    const prmScopes = prmDoc !== undefined ? ownField(prmDoc, "scopes_supported") : undefined;
+    const asmScopes = asmDoc !== undefined ? ownField(asmDoc, "scopes_supported") : undefined;
+    const picked = Array.isArray(prmScopes) ? prmScopes : Array.isArray(asmScopes) ? asmScopes : [];
+    scopes = picked.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+  }
+
+  const discoveredResource = prmDoc !== undefined ? ownField(prmDoc, "resource") : undefined;
+  const resource = manual?.resource ?? (isAllowedOAuthEndpoint(discoveredResource, allowLoopbackDiscovery) ? discoveredResource : baseUrl);
+  const redirectUri = manual?.redirectUri ?? options.redirectUri;
+
+  // 4. Client ID: manual override > RFC 7591 Dynamic Client Registration > Client ID Metadata Document.
+  let clientId = manual?.clientId;
+  let registrationMethod: "manual" | "dcr" | "client-id-metadata" = "manual";
+
+  if (clientId === undefined) {
+    const regEndpoint = asmDoc !== undefined ? ownField(asmDoc, "registration_endpoint") : undefined;
+    const supportsMetadataDoc = asmDoc !== undefined && ownField(asmDoc, "client_id_metadata_document_supported") === true;
+    if (isAllowedOAuthEndpoint(regEndpoint, allowLoopbackDiscovery)) {
+      const regRedirect = redirectUri ?? "http://127.0.0.1/callback";
+      const regDoc = await fetchJsonRecord(
+        fetchImpl,
+        regEndpoint,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({
+            client_name: options.clientName ?? "Omega CLI",
+            redirect_uris: [regRedirect],
+            grant_types: ["authorization_code", "refresh_token"],
+            response_types: ["code"],
+            token_endpoint_auth_method: "none"
+          })
+        },
+        timeoutMs
+      );
+      const registeredId = regDoc !== undefined ? ownField(regDoc, "client_id") : undefined;
+      if (typeof registeredId === "string" && registeredId.trim() !== "") {
+        clientId = registeredId.trim();
+        registrationMethod = "dcr";
+      }
+    }
+    if (clientId === undefined && supportsMetadataDoc) {
+      clientId = options.clientMetadataUrl ?? DEFAULT_CLIENT_METADATA_URL;
+      registrationMethod = "client-id-metadata";
+    }
+  }
+
+  if (clientId === undefined) {
+    return {
+      ok: false,
+      reason:
+        `discovered OAuth endpoints for "${entry.name}" (${authorizationServer}), but dynamic client registration was unavailable. Provide a client id:\n` +
+        `  omega mcp add ${entry.name} --url ${baseUrl} --oauth-authorize ${authorizeUrl} --oauth-token ${tokenUrl} --oauth-client-id <ID>`
+    };
+  }
+
+  return {
+    ok: true,
+    provider: {
+      authorizeUrl,
+      tokenUrl,
+      clientId,
+      scopes,
+      resource,
+      ...(redirectUri !== undefined ? { redirectUri } : {})
+    },
+    discovered: {
+      authorizationServer,
+      registrationMethod,
+      ...(resourceMetadataUrl !== undefined ? { resourceMetadataUrl } : {})
+    }
+  };
+}

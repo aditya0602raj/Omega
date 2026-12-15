@@ -8,8 +8,8 @@ const turn = (id: string, reply: { text?: string; calls?: ToolCallReply[] }, exp
   replyExchange(MODELS.openai, { id, ...(reply.text !== undefined ? { text: reply.text } : {}), ...(reply.calls ? { toolCalls: reply.calls } : {}) }, expect);
 const call = (id: string, name: string, args: Record<string, unknown>): ToolCallReply => ({ id, name, arguments: args });
 
-export const DRAFT_TOOLS = ["list_inbox", "read_email", "draft_reply"];
-export const TRIAGE_TOOLS = ["list_inbox", "read_email", "triage_email", "draft_reply"];
+export const DRAFT_TOOLS = ["draft_reply", "list_inbox", "read_email"];
+export const TRIAGE_TOOLS = ["draft_reply", "list_inbox", "read_email", "triage_email"];
 export const SEND_TOOLS = ["list_inbox", "read_email", "send_email"];
 
 export const DRAFT_ASK = "Draft a reply to Ana: Thursday at 10:00 or 15:00 works for me.";

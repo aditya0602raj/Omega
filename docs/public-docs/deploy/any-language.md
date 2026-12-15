@@ -117,7 +117,7 @@ The child's stdin is kept open without input. A cooperative process can watch fo
 
 - Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:226-284`.
 - Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:805-945`.
-- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:353-354`; `packages/studio-adapter-bridge/src/protocol.ts:1441-1477`.
+- Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:355-356`; `packages/studio-adapter-bridge/src/protocol.ts:1458-1494`.
 
 </details>
 
@@ -140,7 +140,7 @@ Closing the transport is a cancellation signal to the process, not a way to inte
 
 - Loopback HTTP, bearer token, redirects, run stream, cancel and forget requests: `packages/studio-adapter-bridge/src/client.ts:104-577`.
 - Startup timeout and readiness/description sequence: `packages/studio-adapter-bridge/src/kind.ts:18-20`; `packages/studio-adapter-bridge/src/kind.ts:111-182`.
-- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:169-174`; `sdks/python/omega_bridge/bootstrap.py:386-428`.
+- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:169-174`; `sdks/python/omega_bridge/bootstrap.py:397-439`.
 
 </details>
 
@@ -163,7 +163,7 @@ Return a JSON object with `protocol` set to `omega-bridge/1`, an `agent` object 
 <details>
 <summary>Source</summary>
 
-- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1059-1226`.
+- Description validation, entry defaults and load errors: `packages/studio-adapter-bridge/src/protocol.ts:1063-1230`.
 
 </details>
 
@@ -185,7 +185,7 @@ The request mapping and stream behavior are separate from any application's data
 <details>
 <summary>Source</summary>
 
-- Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:555-619`.
+- Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:557-621`.
 - Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:355-538`.
 
 </details>
@@ -211,7 +211,7 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <details>
 <summary>Source</summary>
 
-- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1312-1439`.
+- SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1316-1456`.
 - Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:506-613`.
 - Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:195-268`.
 
@@ -241,7 +241,7 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 - Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
 - State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
 - Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:618-633`.
-- Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1721-1727`.
+- Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1737-1743`.
 
 </details>
 
@@ -277,9 +277,9 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 
 - Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:13-15`.
 - Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:114-145`.
-- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:211-256`; `sdks/python/omega_bridge/bootstrap.py:365-470`.
-- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:477-535`.
-- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1491-1527`; `sdks/python/omega_bridge/registry.py:1391-1414`.
+- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:211-256`; `sdks/python/omega_bridge/bootstrap.py:376-481`.
+- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:488-546`.
+- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1502-1538`; `sdks/python/omega_bridge/registry.py:1391-1414`.
 - Earlier served-acceptance assertions and their explicit exclusions: `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24`; `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69`.
 - The bridge deletion fence and startup cleanup are bound in the preceding state section. Acceptance source defines assertions; it is not itself an execution result.
 
@@ -324,7 +324,7 @@ Keep full process logs private when diagnosing a load error. The single-line dia
 <summary>Source</summary>
 
 - Entry load-error mapping: `packages/studio-adapter-bridge/src/kind.ts:92-101`; startup failures are bound in the protocol section.
-- Candidate removal, restoration attempt and entry check: `packages/agent-server/src/deploy/local-docker.ts:1935-2022`; `packages/agent-server/src/deploy/local-docker.ts:2841-2860`.
+- Candidate removal, restoration attempt and entry check: `packages/agent-server/src/deploy/local-docker.ts:1970-2057`; `packages/agent-server/src/deploy/local-docker.ts:2876-2895`.
 - Failing import and two-agent command: `packages/studio-adapter-bridge/fixtures/pydantic-ai-two-agents/billing_agent.py:1-6`; `packages/studio-adapter-bridge/fixtures/pydantic-ai-two-agents/omega.studio.json:1-12`.
 - The sample's restoration assertions are included in the acceptance driver bound above; they do not certify other failure cases.
 

@@ -2093,6 +2093,16 @@ interface DecidePromotionInput extends PromotionPolicyInput {
     readonly proofReceiptRefs?: readonly string[];
     readonly reason?: string;
     readonly rollbackRef?: string;
+    readonly verdict?: {
+        readonly verdictId?: string;
+        readonly candidateRunId: string;
+        readonly baselineRunId: string;
+        readonly metric: string;
+        readonly candidateScore: number;
+        readonly baselineScore: number;
+        readonly bar: number;
+        readonly reason?: string;
+    };
 }
 
 // @public (undocumented)

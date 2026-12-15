@@ -39,7 +39,7 @@ export function shouldRouteToChatTui(
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue",
-  "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
+  "--workspace", "--worktree", "--project", "--workspace-id", "--memory-store", "--session-store",
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).

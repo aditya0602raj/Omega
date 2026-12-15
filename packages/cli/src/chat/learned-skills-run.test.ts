@@ -121,7 +121,7 @@ describe("omega run keeps a spec's tools when learned skills load (HIGH-1)", () 
     const { root, model } = await setup("sw11r-named-");
     await admitOneSkill(root.project);
     await omega(root, model, gatewayRun(spec(root.project, "named.agent.json", { tools: ["remember"] })));
-    expect(model.log[0]!.request.tools).toEqual(["remember", LOAD_SKILL_TOOL_NAME]);
+    expect(model.log[0]!.request.tools).toEqual([LOAD_SKILL_TOOL_NAME, "remember"]);
   }, 120_000);
 });
 
@@ -174,7 +174,7 @@ describe("a contract policy that would refuse load_skill gets none, and the run 
     writeFileSync(path.join(root.project, "policy.json"), JSON.stringify({ id: "medium-up", requireApprovalAtOrAbove: "medium" }));
     const result = await omega(root, model, gatewayRun(spec(root.project, "named.agent.json", { tools: ["remember"] }), "--policy-file", "policy.json"));
     expect(result.code).toBe(0);
-    expect(model.log[0]!.request.tools).toEqual(["remember", LOAD_SKILL_TOOL_NAME]);
+    expect(model.log[0]!.request.tools).toEqual([LOAD_SKILL_TOOL_NAME, "remember"]);
     expect(result.stderr).toContain("omega run: Stored skills: 1 loaded for load_skill (release-notes).");
   }, 120_000);
 

@@ -84,18 +84,18 @@ function anthropicBody(stream: boolean, breakpoints: readonly Breakpoint[] = [])
   const text = (value: string) => (blocks ? [{ type: "text", text: value }] : value);
   return {
     model: "test",
-    max_tokens: 4096,
+    system: [{ type: "text", text: "Rules.", ...(breakpoints.includes("system") ? { cache_control: ephemeral } : {}) }],
+    tools: tools.map((tool, index) => ({
+      name: tool.name, description: tool.description, input_schema: tool.inputSchema,
+      ...(breakpoints.includes("tools") && index === tools.length - 1 ? { cache_control: ephemeral } : {})
+    })),
     messages: [
       { role: "user", content: text("Earlier.") },
       { role: "assistant", content: text("Reply.") },
       { role: "user", content: breakpoints.includes("lastMessage")
         ? [{ type: "text", text: "Latest.", cache_control: ephemeral }] : "Latest." }
     ],
-    system: [{ type: "text", text: "Rules.", ...(breakpoints.includes("system") ? { cache_control: ephemeral } : {}) }],
-    tools: tools.map((tool, index) => ({
-      name: tool.name, description: tool.description, input_schema: tool.inputSchema,
-      ...(breakpoints.includes("tools") && index === tools.length - 1 ? { cache_control: ephemeral } : {})
-    })),
+    max_tokens: 4096,
     ...(stream ? { stream: true } : {})
   };
 }
@@ -103,18 +103,18 @@ function anthropicBody(stream: boolean, breakpoints: readonly Breakpoint[] = [])
 function openAiBody(wire: "chat" | "responses", stream: boolean): JsonObject {
   return wire === "chat" ? {
     model: "test",
-    messages: request().messages.map((message) => ({ role: message.role, content: message.content as string })),
     tools: tools.map((tool) => ({ type: "function", function: {
       name: tool.name, description: tool.description, parameters: tool.inputSchema
     } })),
+    messages: request().messages.map((message) => ({ role: message.role, content: message.content as string })),
     ...(stream ? { stream: true, stream_options: { include_usage: true } } : {})
   } : {
     model: "test",
     instructions: "Rules.",
-    input: request().messages.slice(1).map((message) => ({ role: message.role, content: message.content as string })),
     tools: tools.map((tool) => ({
       type: "function", name: tool.name, description: tool.description, parameters: tool.inputSchema, strict: false
     })),
+    input: request().messages.slice(1).map((message) => ({ role: message.role, content: message.content as string })),
     ...(stream ? { stream: true } : {})
   };
 }

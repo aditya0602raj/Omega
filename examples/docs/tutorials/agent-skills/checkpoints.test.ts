@@ -199,7 +199,7 @@ test("checkpoint 5: only the tools the skill allows run, and an edited file is r
     "after an edit to the file: local.sales-analytics not installed: skill artifact signature verification failed (untrusted key or tampered content)"
   ]);
   assert.equal(requests.length, STEP5.length);
-  assert.deepEqual(requests[0]!.view.tools, ["run_sql", "mark_refunded"], "the model is offered both tools");
+  assert.deepEqual(requests[0]!.view.tools, ["mark_refunded", "run_sql"], "the model is offered both tools");
   assert.equal(requests[0]!.view.system, system("sales-analytics"), "the signed skill's body reaches the model");
 });
 

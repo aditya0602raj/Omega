@@ -119,7 +119,7 @@ async function runPurgeCli(argv: readonly string[]): Promise<number> {
   try {
     for (let i = 0; i < argv.length; i++) {
       const arg = argv[i]!;
-      if (arg === "--json") { if (flags.has(arg)) throw new Error(`Repeated option ${arg}`); flags.add(arg); continue; }
+      if (arg === "--json" || arg === "--keep-session-copies") { if (flags.has(arg)) throw new Error(`Repeated option ${arg}`); flags.add(arg); continue; }
       if (!valued.has(arg)) throw new Error(`Unknown purge option ${arg}`);
       if (values.has(arg)) throw new Error(`Repeated option ${arg}`);
       const value = argv[++i];
@@ -130,9 +130,26 @@ async function runPurgeCli(argv: readonly string[]): Promise<number> {
     if (!workspace) throw new Error("--workspace is required");
     const session = values.get("--session"), memory = values.get("--memory");
     if ((session === undefined) === (memory === undefined)) throw new Error("purge requires exactly one of --session or --memory");
-    const result = session !== undefined ? await purgeOmegaAgentSession(resolve(workspace), session) : await purgeOmegaAgentMemory(resolve(workspace), memory!);
-    process.stdout.write(flags.has("--json") ? `${JSON.stringify(result)}\n` : `${result.kind} ${result.name}: ${result.removed ? `removed ${result.files} files` : "not found"}\n`);
-    return 0;
+    if (session !== undefined && flags.has("--keep-session-copies")) throw new Error("--keep-session-copies applies only with --memory");
+    const result = session !== undefined
+      ? await purgeOmegaAgentSession(resolve(workspace), session)
+      : await purgeOmegaAgentMemory(resolve(workspace), memory!, { keepSessionCopies: flags.has("--keep-session-copies") });
+    if (flags.has("--json")) {
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+    } else {
+      const lines = [`${result.kind} ${result.name}: ${result.removed ? `removed ${result.files} files` : "not found"}`];
+      if (result.tombstonedCopies !== undefined && result.tombstonedCopies > 0) {
+        lines.push(`tombstoned ${result.tombstonedCopies} recalled copy(s) across ${result.scrubbedSessions?.length ?? 0} session(s)`);
+      }
+      if (result.busySessions && result.busySessions.length > 0) {
+        lines.push(`busy sessions skipped (partial purge): ${result.busySessions.join(", ")}`);
+      }
+      if (result.disclosure) {
+        lines.push(`disclosure: ${result.disclosure}`);
+      }
+      process.stdout.write(`${lines.join("\n")}\n`);
+    }
+    return result.partial === true ? 1 : 0;
   } catch (error) {
     process.stderr.write(`omega-agents: ${error instanceof Error ? error.message : String(error)}\n`);
     return 2;

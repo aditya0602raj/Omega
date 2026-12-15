@@ -5,7 +5,7 @@
     "docs/public-docs/deploy/crons.md": {
       "packages/agent-server/src/serve/agent-server.ts:457-516": [{ "text": "crons = serveCrons({ ...(cronRevision === undefined ? {} : { revision: cronRevision }), ...(managed === undefined ? {} : { runtime: managed.identity }),", "sha": "19b2fe1e1651" }],
       "packages/agent-server/src/serve/agent-server.ts:558-574": [{ "text": "const cronLoop = crons;", "sha": "8e36655b2ad4" }],
-      "packages/agent-server/src/serve/auth/thread-resources.ts:51-65": [{ "text": "if ([\"getCron\", \"updateCron\", \"deleteCron\", \"runCron\"].includes(request.operationId)) {", "sha": "11640763af84" }],
+      "packages/agent-server/src/serve/auth/thread-resources.ts:52-66": [{ "text": "if ([\"getCron\", \"updateCron\", \"deleteCron\", \"runCron\"].includes(request.operationId)) {", "sha": "11640763af84" }],
       "packages/agent-server/src/serve/crons.ts:140-149": [{ "text": "return {", "sha": "abeec32c8c1d" }],
       "packages/agent-server/src/serve/crons.ts:167-173": [{ "text": "/** Starts a firing's run on Studio's loopback port, as a background run carrying the firing's Idempotency-Key. */", "sha": "b583d0142494" }],
       "packages/agent-server/src/serve/crons.ts:167-264": [{ "text": "/** Starts a firing's run on Studio's loopback port, as a background run carrying the firing's Idempotency-Key. */", "sha": "1ab91a08fe3b" }],

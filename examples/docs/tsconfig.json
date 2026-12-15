@@ -27,6 +27,9 @@
       "@future-agi/omega-agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],
+      "@future-agi/omega-agent-server/acp": [
+        "../../packages/agent-server/dist/acp-server.d.ts"
+      ],
       "@future-agi/omega-agent-server/deploy-client": [
         "../../packages/agent-server/dist/deploy/client.d.ts"
       ],
@@ -485,6 +488,9 @@
       ],
       "@omega/agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
+      ],
+      "@omega/agent-server/acp": [
+        "../../packages/agent-server/dist/acp-server.d.ts"
       ],
       "@omega/agent-server/deploy-client": [
         "../../packages/agent-server/dist/deploy/client.d.ts"

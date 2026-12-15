@@ -58,5 +58,14 @@ export class TurnMemoryProvenance {
       if (/sources: [^\n)]*\bworkspace-file\b|"contentSources"\s*:\s*\[[^\]]*"workspace-file"/.test(text)) this.sources.add("workspace-file");
     }
   }
+  /** Run-wide conservative exposure including restored history, recalled notes, and any earlier tool. */
+  currentExposure(): { readonly external: boolean; readonly workspaceFile: boolean } {
+    const prov = memoryProvenance(0, [...this.tools], [...this.sources]);
+    const sources = Array.isArray(prov.contentSources) ? prov.contentSources : [];
+    return {
+      external: prov.externalContentInTurn === true || sources.includes("external"),
+      workspaceFile: sources.includes("workspace-file")
+    };
+  }
   snapshot(): JsonObject { return structuredClone(this.write); }
 }

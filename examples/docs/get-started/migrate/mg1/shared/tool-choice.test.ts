@@ -35,12 +35,12 @@ test("the first request offers only the forced tool, with tool_choice required",
 test("after the tool result, the request offers every tool and sets no tool choice", async (t) => {
   t.mock.method(console, "log", () => {});
   const { requests } = await withReplay({ exchanges: TRIP }, main);
-  assert.deepEqual(requests[1]!.view.tools, ["weather", "attractions"]);
+  assert.deepEqual(requests[1]!.view.tools, ["attractions", "weather"]);
   assert.equal("tool_choice" in requests[1]!.body, false);
 });
 
 test("without the wrapper, the model is offered both tools and no tool choice", async () => {
-  const exchanges = [replyExchange(MODELS.openai, { text: TRIP_ANSWER }, { tools: ["weather", "attractions"] })];
+  const exchanges = [replyExchange(MODELS.openai, { text: TRIP_ANSWER }, { tools: ["attractions", "weather"] })];
   const { requests } = await withReplay({ exchanges }, () => runAgent(planner(MODELS.openai), QUESTION));
   assert.equal("tool_choice" in requests[0]!.body, false);
 });

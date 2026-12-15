@@ -95,6 +95,6 @@ export const STEP5: readonly ReplayExchange[] = [
       call("call_mark", "mark_refunded", { orderId: 1002 }),
       call("call_sql", "run_sql", { sql: SQL.revenuePaid })
     ]
-  }, { tools: ["run_sql", "mark_refunded"], system: system("sales-analytics"), userIncludes: [STEP5_QUESTION] }),
+  }, { tools: ["mark_refunded", "run_sql"], system: system("sales-analytics"), userIncludes: [STEP5_QUESTION] }),
   turn("s5-2", { text: STEP5_ANSWER }, { toolResultIncludes: ["pre-action authorization denied", '"revenue":377'] })
 ];

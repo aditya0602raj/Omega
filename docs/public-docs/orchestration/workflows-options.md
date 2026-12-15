@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:251-264`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5043-5070`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:251-264`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5064-5091`.
 
 </details>
 
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:1940-1954`, `packages/cli/src/cli-main.ts:2437-2464`, `packages/cli/src/cli-main.ts:8991`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:1961-1975`, `packages/cli/src/cli-main.ts:2458-2485`, `packages/cli/src/cli-main.ts:9011`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
 
 </details>
 

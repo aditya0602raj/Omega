@@ -29,7 +29,7 @@ export interface VsCodeTextDocument {
 
 export interface VsCodeTextEditor {
   readonly document: VsCodeTextDocument;
-  readonly selection: { readonly isEmpty: boolean };
+  readonly selection: { readonly isEmpty: boolean; readonly start?: { readonly line: number }; readonly end?: { readonly line: number } };
 }
 
 export interface VsCodeWebview {

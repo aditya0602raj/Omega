@@ -104,8 +104,8 @@ describe("OpenAI custom tools on Responses: wire shape", () => {
     const { provider, bodies } = responses();
     await provider.generate(request([calc(), plain]));
     expect(bodies[0]!.tools).toEqual([
-      { type: "custom", name: "math_exp", description: "Creates a valid mathematical expression.", format: GRAMMAR },
-      { type: "function", name: "lookup", description: "Looks a record up.", parameters: plain.inputSchema, strict: false }
+      { type: "function", name: "lookup", description: "Looks a record up.", parameters: plain.inputSchema, strict: false },
+      { type: "custom", name: "math_exp", description: "Creates a valid mathematical expression.", format: GRAMMAR }
     ]);
   });
 

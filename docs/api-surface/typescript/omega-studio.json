@@ -158,6 +158,8 @@
   {"id":"typescript:omega-studio/index/readLangGraphDotenv","kind":"function","signature":"73eacda55db1ed2c","doc":"c080c6ba3a8ab00a","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/readRevisionDrain","kind":"function","signature":"6912999feaa0e394","doc":"25a64a46342655fe","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/readRevisionEvidence","kind":"function","signature":"956016360e588ba1","doc":"f79ba43674f4eced","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
+  {"id":"typescript:omega-studio/index/readStudioVerdict","kind":"function","signature":"b5e9831dc4549403","doc":"078824d6973a3164","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
+  {"id":"typescript:omega-studio/index/recordStudioVerdict","kind":"function","signature":"445d37ebdf3ea484","doc":"4e121930b1014ec6","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/refuseHeldPath","kind":"function","signature":"92877e24f542fc8a","doc":"c90d8c1e3f5708a9","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/releaseRevisionBarrier","kind":"function","signature":"2f3b96b973100872","doc":"799324e2a6c0e413","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/resolveProjectDependency","kind":"function","signature":"4170c85ff7f6f61a","doc":"2346791ce76f6a97","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
@@ -168,6 +170,7 @@
   {"id":"typescript:omega-studio/index/runInCheckoutSync","kind":"function","signature":"8d61f3dc7019b1eb","doc":"05dc1d9502951e47","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/runKeptPackageSync","kind":"function","signature":"f287470c6401a02a","doc":"5a8697c79f391a5b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/runRegistryRollbackNpm","kind":"function","signature":"2a26e817fc7a2b2a","doc":"c377a3c590d1b86f","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
+  {"id":"typescript:omega-studio/index/sanitizeStudioVerdict","kind":"function","signature":"5664f3ac1d2b8d68","doc":"c6bb44d039fec1ce","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/settleAdmissionTicket","kind":"function","signature":"1c2249fffe57cb4a","doc":"53c840ea9d1c626b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/shownName","kind":"function","signature":"410171db67c2c84b","doc":"0c2cb273e3dea133","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
   {"id":"typescript:omega-studio/index/skippedConfigLine","kind":"function","signature":"82af0d224159d5ba","doc":"f9551031fab39617","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio"]},
@@ -205,5 +208,6 @@
   {"id":"typescript:omega-studio/testing/dropPostgresStudioRunStoreSchema","kind":"function","signature":"a130466816ca2fab","doc":"6fe8d66da1200fff","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
   {"id":"typescript:omega-studio/testing/receiptRoutes","kind":"variable","signature":"5aaf3f1fbcc56aed","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
   {"id":"typescript:omega-studio/testing/serveChangeStream","kind":"function","signature":"bb4ad8185acb8bfe","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
+  {"id":"typescript:omega-studio/testing/setSteerWaitMsForTesting","kind":"function","signature":"fed2a0014ab7fbfc","doc":"6ef89bbc85839ab1","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
   {"id":"typescript:omega-studio/testing/studioChangeHub","kind":"function","signature":"af26d18104166f2a","doc":"557019eb6f91db9f","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]}
 ]

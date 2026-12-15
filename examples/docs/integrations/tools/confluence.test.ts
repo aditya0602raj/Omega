@@ -11,7 +11,7 @@ import { approveTool, main } from "./confluence.ts";
 const SITE = "https://docs-example.atlassian.net";
 const TOKEN = "docs-example-token";
 const EMAIL = "editor@example.test";
-const TOOLS = ["confluence_search", "confluence_list_spaces", "confluence_list_pages", "confluence_get_page", "confluence_get_page_children", "confluence_create_page", "confluence_update_page"];
+const TOOLS = ["confluence_create_page", "confluence_get_page", "confluence_get_page_children", "confluence_list_pages", "confluence_list_spaces", "confluence_search", "confluence_update_page"];
 const page = (version: number, body = "<p>Launch is in February.</p>") => ({
   id: "123", title: "Launch plan", spaceId: "456", version: { number: version, createdAt: "2026-11-01T09:00:00.000Z" },
   body: { storage: { representation: "storage", value: body } }, _links: { webui: "/spaces/ENG/pages/123/Launch+plan" }

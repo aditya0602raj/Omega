@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1716,
-    "fields": 13739
+    "types": 1717,
+    "fields": 13754
   },
   "types": [
     {
@@ -6873,6 +6873,8 @@
         "maxSessionBytes",
         "context",
         "memory",
+        "embedder",
+        "permissionMode",
         "handoffs",
         "delegation",
         "skills",
@@ -8200,6 +8202,7 @@
         "decidedBy",
         "reason",
         "obligations",
+        "verdict",
         "metadata",
         {
           "name": "subject",
@@ -21454,7 +21457,9 @@
         "maxRecallResults",
         "maxBytes",
         "redactPii",
-        "retrieval"
+        "retrieval",
+        "embedder",
+        "rememberApproval"
       ]
     },
     {
@@ -32426,6 +32431,7 @@
         "proofReceiptRefs",
         "rollbackRef",
         "obligations",
+        "verdict",
         "metadata"
       ]
     },
@@ -32479,6 +32485,24 @@
         "riskTier",
         "blastRadius",
         "metadata"
+      ]
+    },
+    {
+      "id": "PromotionVerdictInput",
+      "name": "PromotionVerdictInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/contracts.ts",
+      "reachedFrom": "PromotionDecisionInput.verdict",
+      "fields": [
+        "verdictId",
+        "candidateRunId",
+        "baselineRunId",
+        "metric",
+        "candidateScore",
+        "baselineScore",
+        "bar",
+        "decision",
+        "reason"
       ]
     },
     {

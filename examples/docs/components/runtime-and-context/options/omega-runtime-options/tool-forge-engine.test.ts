@@ -11,7 +11,7 @@ const REPLY = [replyExchange(MODELS.openai, { id: "01", text: "lookup and forge_
 
 test("the engine adds forge_tool to what the model is offered; with no self-heal, no improve_tool", async () => {
   const { requests } = await withReplay({ exchanges: REPLY }, main);
-  assert.deepEqual(requests[0]!.view.tools, ["lookup", "forge_tool"]);
+  assert.deepEqual(requests[0]!.view.tools, ["forge_tool", "lookup"]);
 });
 
 test("without the engine the model sees only the agent's tools", async () => {

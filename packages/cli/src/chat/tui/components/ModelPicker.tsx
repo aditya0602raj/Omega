@@ -32,6 +32,16 @@ export type PickerAction =
  * (`j`/`k` are safe here: the model list's `/` filter intercepts printable characters before this
  * machine ever sees them, as the session picker does.)
  */
+/** Case-insensitive multi-token filter for the Level-2 model list (supports large catalogs like OpenRouter). */
+export function filterPickerModels(models: readonly string[], query: string): readonly string[] {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return models;
+  return models.filter((id) => {
+    const lower = id.toLowerCase();
+    return tokens.every((tok) => lower.includes(tok));
+  });
+}
+
 export function modelPickerAction(ch: string, key: PickerKey, sel: number, count: number): PickerAction {
   if (key.escape || (key.ctrl === true && ch === "c")) {
     return { kind: "cancel" };

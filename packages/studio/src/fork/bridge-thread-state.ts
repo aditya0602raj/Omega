@@ -273,7 +273,7 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
       action: "run.fork", operationId: "updateThreadState", runId: run.id, threadId, actor: studioReceiptActor(context),
       summary: `Updated native thread state${request.asNode === undefined ? "" : `: ${request.asNode}`}`,
       detail: { kind: "update_state", parentRunId: parent.id, checkpointId: checkpoint.id, nativeCheckpointId: sdk,
-        asNode: request.asNode ?? null, checkpointNs: request.checkpointNs ?? null, keys: Object.keys(request.values), reason: request.reason ?? null, status: run.status,
+        asNode: request.asNode ?? null, checkpointNs: request.checkpointNs ?? null, keys: isObject(request.values) ? Object.keys(request.values) : [], reason: request.reason ?? null, status: run.status,
         planHash: `sha256:${createHash("sha256").update(canonicalJson(plan)).digest("hex")}` }
     });
     const result: StudioThreadStateUpdateResult = { run, plan, state: writtenState };
@@ -345,7 +345,7 @@ async function updateEmptyBridgeThread(context: StudioRouteContext, threadId: st
     action: "run.fork", operationId: "updateThreadState", runId: run.id, threadId, actor: studioReceiptActor(context),
     summary: `Updated native thread state: ${request.asNode}`,
     detail: { kind: "update_state", parentRunId: null, checkpointId: null, nativeCheckpointId: null,
-      asNode: request.asNode, keys: Object.keys(request.values), reason: request.reason ?? null, status: run.status,
+      asNode: request.asNode, keys: isObject(request.values) ? Object.keys(request.values) : [], reason: request.reason ?? null, status: run.status,
       planHash: `sha256:${createHash("sha256").update(canonicalJson(plan)).digest("hex")}` }
   });
   const result: StudioThreadStateUpdateResult = { run, plan, state: writtenState };

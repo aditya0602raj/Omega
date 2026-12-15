@@ -9,7 +9,7 @@
  * store, and the module survives the W2-10 store-v2 migration under the same metadata contract.
  */
 import { withBuiltInToolIdentity, type DurableRunRecord, type JsonObject, type JsonValue, type Message, type ToolDefinition } from "@omega/core";
-import { restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
+import { isSessionRecallExcluded, restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { CHAT_WORKFLOW_TURN_RECEIPT_PROTOCOL } from "./workflow-turn-receipt.js";
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -69,6 +69,7 @@ export interface SessionSearchHit {
 }
 
 export interface SessionSearchOptions {
+  readonly includeRecallExcluded?: boolean;
   /** The live session id (post-switch truth) — marks its hit `current: true`. */
   readonly currentSessionId?: string;
   /** Restrict to one project's sessions; omitted = every session in the store. */
@@ -102,6 +103,9 @@ export function searchChatSessions(
   const sessions = records
     .filter((record) => {
       if (metadataString(record, CHAT_SESSION_METADATA_KEY) === undefined) {
+        return false;
+      }
+      if (options.includeRecallExcluded !== true && isSessionRecallExcluded(record)) {
         return false;
       }
       return (options.projectId === undefined || metadataString(record, "projectId") === options.projectId) &&

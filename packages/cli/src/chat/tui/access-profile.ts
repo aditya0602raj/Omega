@@ -79,9 +79,9 @@ export function accessNotifyToggles(on: boolean): NotifyEventToggles {
  * moved, with the durability suffix keyed on whether ALL of the writes actually landed (the fix-pass
  * convention — "(saved)" only on real success; the caller passes the computed suffix in).
  */
-export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
+export function accessProfileReceipt(on: boolean, savedSuffix: string, hardwareCursor = on): string {
   return on
-    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
+    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · hardware cursor ${hardwareCursor ? "on" : "off"} · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
     : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · notifications${savedSuffix}`;
 }
 
@@ -98,3 +98,14 @@ export function accessProfileStatusLine(current: { readonly motion: string; read
     ? "accessibility profile: on (motion off · plain theme · mono skin) — /access off restores your previous settings · for linear screen-reader output, run `omega chat --no-tui --plain`"
     : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
 }
+
+
+/** ANSI DECTCEM sequence that keeps the real terminal hardware cursor visible for screen magnifiers. */
+export const HARDWARE_CURSOR_SHOW_SEQ = "\x1b[?25h";
+export const HARDWARE_CURSOR_HIDE_SEQ = "\x1b[?25l";
+
+export function hardwareCursorEscape(visible: boolean): string {
+  return visible ? HARDWARE_CURSOR_SHOW_SEQ : HARDWARE_CURSOR_HIDE_SEQ;
+}
+
+export const LINEAR_MODE_HINT = "Linear mode (tracking cursor, no alternate screen): omega chat --no-tui (or --plain)";

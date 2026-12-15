@@ -32,10 +32,10 @@ async function wire(request: ModelRequest, selected = model, baseUrl = router, s
 // Direct OpenRouter requests with tools also ask for providers that support every parameter.
 function expected(selected: string, at?: Breakpoint, direct = true) {
   return JSON.stringify({ model: selected,
-    messages: prompts.map(({ role, content }, i) => ({ role, content: (at === "system" && i === 1) || (at === "lastMessage" && i === 4)
-      ? [{ type: "text", text: content, ...marker }] : content })),
     tools: tools.map(({ name, description, inputSchema }, i) => ({ type: "function", function: { name, description, parameters: inputSchema },
       ...(at === "tools" && i === 1 ? marker : {}) })),
+    messages: prompts.map(({ role, content }, i) => ({ role, content: (at === "system" && i === 1) || (at === "lastMessage" && i === 4)
+      ? [{ type: "text", text: content, ...marker }] : content })),
     ...(direct ? { provider: { require_parameters: true } } : {}) });
 }
 

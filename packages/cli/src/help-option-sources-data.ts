@@ -25,6 +25,8 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--port"], families: ["sandbox"], authored: "an integer from 1 through 65535 on the Omega-owned sandbox" },
   { options: ["--yes"], families: ["sandbox"], gate: "stop: confirm stopping the Omega-owned sandbox; without it nothing is requested" },
   { options: ["--json"], families: ["sandbox"], authored: "one-line JSON: owned sandbox rows for list, or sandbox id, provider, port and public URL for tunnel" },
+  { options: ["--file"], families: ["ide"], authored: "the workspace file the editor diff reviews; a missing file is shown as empty" },
+  { options: ["--proposed"], families: ["ide"], authored: "a file holding the proposed new content for --file" },
   { options: ["--store"], families: ["evaluators"], authored: "a local evaluator registry directory; defaults to .omega/evaluators" },
   { options: ["--name"], families: ["evaluators", "experiment"], authored: "an evaluator name: lowercase letter followed by up to 39 lowercase letters, digits or hyphens; for experiment start, a text name of 1 to 120 characters" },
   { options: ["--force"], families: ["evaluators"], authored: "explicit permission to replace an existing local evaluator after validation" },
@@ -417,6 +419,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--regression-store"], families: ["learning"], writtenBy: ["learning materialize-plan"] },
   { options: ["--release-checklist-store", "--runbook-store", "--skill-store"], families: ["learning"], writtenBy: ["learning review-apply"] },
   { options: ["--store"], families: ["memory"], writtenBy: ["memory put"] },
+  { options: ["--store"], families: ["sessions"], writtenBy: ["chat", "sessions import"] },
   { options: ["--bundle", "--from", "--to", "--rollback-bundle"], families: ["memory"], writtenBy: ["memory snapshot", "memory export"] },
   {
     options: ["--plan", "--apply-result", "--rehearsal", "--undo-rehearsal", "--receipt-store", "--rollback-store"],

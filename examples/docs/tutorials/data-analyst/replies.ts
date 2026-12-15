@@ -10,7 +10,7 @@ const call = (id: string, name: string, args: Record<string, string> = {}): Repl
   ({ id, toolCalls: [{ id: `call_${id}`, name, arguments: args }] });
 
 export const ANALYST_TOOLS = ["describe_table", "run_query"];
-export const CHART_TOOLS = ["describe_table", "run_query", "draw_chart"];
+export const CHART_TOOLS = ["describe_table", "draw_chart", "run_query"];
 
 /** sales.csv, as the test expects to find it: revenue per region for each month. */
 export const MONTHS = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"];

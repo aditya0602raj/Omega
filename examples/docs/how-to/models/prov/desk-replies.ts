@@ -13,7 +13,7 @@ export const BILLING_ANSWER =
   "It reaches your statement within five business days.";
 export const NOTE = "INV-7: duplicate $19 charge refunded to the original card, as Ada prefers.";
 // Next to the other agents, each agent is also offered the ask tools.
-export const BILLING_TOOLS = ["lookup_invoice", "issue_refund", "ask_agent", "ask_agent_result"];
+export const BILLING_TOOLS = ["ask_agent", "ask_agent_result", "issue_refund", "lookup_invoice"];
 
 export interface RoleModels {
   readonly triage: string;

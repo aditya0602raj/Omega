@@ -112,7 +112,7 @@ for (const stream of [false, true]) {
     it("on a supported model, shell goes out as the typed bash tool and edit_file as the typed text editor, in place", async () => {
       const { provider, bodies } = anthropic();
       await invoke(provider, request([notes, shell, editFile]), stream);
-      expect(wireTools(bodies[0])).toEqual(marked([plain(notes), BASH, EDITOR]));
+      expect(wireTools(bodies[0])).toEqual(marked([EDITOR, plain(notes), BASH]));
     });
 
     it("covers the Claude 4.5+ and Claude 5 ids, on the API and on Bedrock / Vertex ids", async () => {
@@ -120,7 +120,7 @@ for (const stream of [false, true]) {
         "anthropic.claude-sonnet-4-5-20250929-v1:0", "claude-sonnet-4-6@20260101", "claude-mythos-preview"]) {
         const { provider, bodies } = anthropic({ model });
         await invoke(provider, request([shell, editFile]), stream);
-        expect(wireTools(bodies[0]), model).toEqual(marked([BASH, EDITOR]));
+        expect(wireTools(bodies[0]), model).toEqual(marked([EDITOR, BASH]));
       }
     });
 
@@ -128,41 +128,41 @@ for (const stream of [false, true]) {
       for (const model of ["claude-sonnet-4-20250514", "claude-opus-4-1-20250805", "claude-3-7-sonnet-20250219", "test", "gpt-4o"]) {
         const { provider, bodies } = anthropic({ model });
         await invoke(provider, request([shell, editFile]), stream);
-        expect(wireTools(bodies[0]), model).toEqual(marked([plain(shell), plain(editFile)]));
+        expect(wireTools(bodies[0]), model).toEqual(marked([plain(editFile), plain(shell)]));
       }
     });
 
     it("defaults only toward Anthropic's own API, or a server declared to honour its controls; an explicit entry goes anywhere", async () => {
       const gateway = anthropic({ baseUrl: "https://gateway.example.test" });
       await invoke(gateway.provider, request([shell, editFile]), stream);
-      expect(wireTools(gateway.bodies[0])).toEqual(marked([plain(shell), plain(editFile)]));
+      expect(wireTools(gateway.bodies[0])).toEqual(marked([plain(editFile), plain(shell)]));
       const declared = anthropic({ baseUrl: "https://gateway.example.test", toolChoiceControls: true });
       await invoke(declared.provider, request([shell, editFile]), stream);
-      expect(wireTools(declared.bodies[0])).toEqual(marked([BASH, EDITOR]));
+      expect(wireTools(declared.bodies[0])).toEqual(marked([EDITOR, BASH]));
       const explicit = anthropic({ baseUrl: "https://gateway.example.test", clientTools: { shell: "bash_20250124" } });
       await invoke(explicit.provider, request([shell, editFile]), stream);
-      expect(wireTools(explicit.bodies[0])).toEqual(marked([BASH, plain(editFile)]));
+      expect(wireTools(explicit.bodies[0])).toEqual(marked([plain(editFile), BASH]));
     });
 
     it("clientTools: false opts out of both; { shell: false } opts out of one", async () => {
       const off = anthropic({ clientTools: false });
       await invoke(off.provider, request([shell, editFile]), stream);
-      expect(wireTools(off.bodies[0])).toEqual(marked([strictPlain(shell), plain(editFile)]));
+      expect(wireTools(off.bodies[0])).toEqual(marked([plain(editFile), strictPlain(shell)]));
       const one = anthropic({ clientTools: { shell: false } });
       await invoke(one.provider, request([shell, editFile]), stream);
-      expect(wireTools(one.bodies[0])).toEqual(marked([strictPlain(shell), EDITOR]));
+      expect(wireTools(one.bodies[0])).toEqual(marked([EDITOR, strictPlain(shell)]));
     });
 
     it("an explicit clientTools wins, on any model", async () => {
       const { provider, bodies } = anthropic({ model: "test", clientTools: { shell: "bash_20250124" } });
       await invoke(provider, request([shell, editFile]), stream);
-      expect(wireTools(bodies[0])).toEqual(marked([BASH, plain(editFile)]));
+      expect(wireTools(bodies[0])).toEqual(marked([plain(editFile), BASH]));
     });
 
     it("a default mapping whose wire name another tool takes stays plain (no error); an explicit one is refused", async () => {
       const { provider, bodies } = anthropic();
       await invoke(provider, request([shell, tool("bash"), editFile]), stream);
-      expect(wireTools(bodies[0])!.map((entry) => entry.type ?? entry.name)).toEqual(["shell", "bash", "text_editor_20250728"]);
+      expect(wireTools(bodies[0])!.map((entry) => entry.type ?? entry.name)).toEqual(["bash", "text_editor_20250728", "shell"]);
       const explicit = anthropic({ clientTools: { edit_file: "text_editor_20250728" } });
       await expect(invoke(explicit.provider, request([editFile, tool("str_replace_based_edit_tool")]), stream))
         .rejects.toThrow(/"str_replace_based_edit_tool".*"edit_file".*wire name/s);

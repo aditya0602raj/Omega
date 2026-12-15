@@ -433,9 +433,12 @@ async function handle(
       const refused = await authRefusal(authOf(options, req), authConfigured(options), verb, path, principal);
       return refused === undefined ? undefined : refused.status ?? 403;
     },
-    authorizeAction: async ({ operationId, resource, action }) => {
+    authorizeAction: async ({ operationId, resource, action, resourceContext }) => {
       if (principal === undefined) return 403;
-      const decision = await decideServeRequest(authOf(options, req), { operationId, resource, action, method, pathname, principal });
+      const decision = await decideServeRequest(authOf(options, req), {
+        operationId, resource, action, method, pathname, principal,
+        ...(resourceContext !== undefined ? { resourceContext } : {})
+      });
       return decision.allow === true ? undefined : decision.status ?? 403;
     },
     decisionFilter: async ({ operationId, resource, action, method, pathname }) => {

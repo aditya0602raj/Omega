@@ -44,7 +44,7 @@ export const STEP3: readonly ReplayExchange[] = [
 /** The model asks to cancel `orderId`, refunded to the card. */
 export const cancelCall = (id: string, orderId: string, expect: ReplayExpectation = {}) =>
   turn(id, { calls: [call(`call_${id}`, "cancel_order", { orderId, refundTo: "card" })] }, {
-    tools: ["lookup_order", "cancel_order"],
+    tools: ["cancel_order", "lookup_order"],
     ...expect
   });
 

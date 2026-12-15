@@ -72,7 +72,7 @@ export function deskExchanges(
   let previous: Call | undefined;
   path.forEach((call, index) => {
     // Anthropic's own endpoint appends the web_search and web_fetch server tools after the desk's tools.
-    const tools = ["lookup_order", "check_refund_policy", "issue_refund", ...(model.startsWith("anthropic:") ? ["web_search", "web_fetch"] : [])];
+    const tools = ["check_refund_policy", "issue_refund", "lookup_order", ...(model.startsWith("anthropic:") ? ["web_search", "web_fetch"] : [])];
     const expect = index === 0
       ? { userIncludes: [question], tools }
       : { toolResultIncludes: [previous!.resultIncludes] };

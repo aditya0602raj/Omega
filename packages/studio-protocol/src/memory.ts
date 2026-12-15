@@ -61,7 +61,7 @@ export interface StudioRunStoreNamespacesQuery {
 }
 /** Store items under `namespacePrefix` matching the native JSON `filter`, up to `limit` (1–100, default 20) from `offset`. */
 export interface StudioRunStoreSearch {
-  readonly namespacePrefix?: readonly string[]; readonly filter?: JsonObject; readonly limit?: number; readonly offset?: number;
+  readonly namespacePrefix?: readonly string[]; readonly filter?: JsonObject; readonly query?: string; readonly limit?: number; readonly offset?: number;
 }
 
 /** One item of the server's keyed store (/studio/v1/store, table serve_memory_items): not a run's LangGraph Store. */

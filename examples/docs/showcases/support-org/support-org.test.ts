@@ -60,9 +60,9 @@ test("the two days on the pgvector driver: routes, approvals, notes, and what ea
   // Triage is offered only the handoff tool; each specialist only its own tools; every agent can also ask the others.
   for (const request of shownTo(requests, "You are the front desk")) assert.deepEqual(request.view.tools, ["ask_agent", "ask_agent_result", "omega_handoff"]);
   for (const request of shownTo(requests, "You are billing")) {
-    assert.deepEqual(request.view.tools, ["lookup_order", "issue_refund", "save_case_note", "ask_agent", "ask_agent_result"]);
+    assert.deepEqual(request.view.tools, ["ask_agent", "ask_agent_result", "issue_refund", "lookup_order", "save_case_note"]);
   }
-  for (const request of shownTo(requests, "You are shipping")) assert.deepEqual(request.view.tools, ["track_parcel", "save_case_note", "ask_agent", "ask_agent_result"]);
+  for (const request of shownTo(requests, "You are shipping")) assert.deepEqual(request.view.tools, ["ask_agent", "ask_agent_result", "save_case_note", "track_parcel"]);
   assert.equal(shownTo(requests, "You handle hacked accounts").length, 0, "the held route never reached security's model");
 
   // Tuesday: billing gets Monday's conversation back from the file; shipping reads billing's notes.

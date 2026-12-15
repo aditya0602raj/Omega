@@ -207,7 +207,7 @@ import {
   type TuiPreferencesStore,
 } from "./preferences.js";
 import { MOTION_LEVELS, type MotionLevel } from "./motion.js";
-import { accessAppearance, accessNotifyToggles, accessProfileReceipt, accessProfileStatusLine } from "./access-profile.js";
+import { accessAppearance, accessNotifyToggles, accessProfileReceipt, accessProfileStatusLine, HARDWARE_CURSOR_SHOW_SEQ, LINEAR_MODE_HINT } from "./access-profile.js";
 import {
   fileNotifySettingsStore,
   memoryNotifySettingsStore,
@@ -2861,6 +2861,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         controller.refreshModelOptions?.();
         dispatch({ type: "onboarding", show: true });
       },
+      clearSession: (command?: string) => {
+        if (refuseSessionMutationWhileBusy(command ?? "/clear")) { return; }
+        pendingTranscriptReloadRef.current = undefined;
+        controller.clearInterruptedTurn?.();
+        clearScreen();
+        dispatch({ type: "clear" });
+        setTodoModel(undefined);
+        setTranscriptKey((k) => k + 1);
+        if (controller.dispatchSlash !== undefined) {
+          controller.dispatchSlash("/clear");
+        } else {
+          dispatch({ type: "system", text: "In-memory chat context cleared (partial: durable session recall store unavailable). Use /cls to clear only the screen." });
+        }
+      },
       clear: (command?: "/cls") => {
         // View-only: it touches no model history, so while the session is only STARTING (nothing is
         // streaming yet) it clears as it always did; beside live work it would drop the live stream.
@@ -3108,11 +3122,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : prefsSaved && notifySaved
             ? " (saved)"
             : " (couldn't save — session only)";
-        dispatch({ type: "system", text: accessProfileReceipt(on, suffix) });
+        if (on && process.stdout.isTTY) { process.stdout.write(HARDWARE_CURSOR_SHOW_SEQ); }
+        dispatch({ type: "system", text: accessProfileReceipt(on, suffix, on) });
       },
       accessStatus: () => {
         dispatch({ type: "localEcho", text: line });
-        dispatch({ type: "system", text: accessProfileStatusLine({ motion: motionLevel, theme: themeName, skin: skinName }) });
+        dispatch({ type: "system", text: `${accessProfileStatusLine({ motion: motionLevel, theme: themeName, skin: skinName })} · ${LINEAR_MODE_HINT} · /access cursor on|off` });
+      },
+      accessCursor: (visible) => {
+        dispatch({ type: "localEcho", text: line });
+        if (visible && process.stdout.isTTY) {
+          process.stdout.write(HARDWARE_CURSOR_SHOW_SEQ);
+        }
+        dispatch({ type: "system", text: `✓ hardware cursor: ${visible ? "on (visible at input for screen magnifiers)" : "off (default TUI cursor)"}` });
+      },
+      accessLinear: () => {
+        dispatch({ type: "localEcho", text: line });
+        dispatch({ type: "system", text: `${LINEAR_MODE_HINT}. Run /access cursor on to keep the hardware cursor visible inside the TUI.` });
       },
       keymapConfig: (argv) => {
         dispatch({ type: "localEcho", text: line });

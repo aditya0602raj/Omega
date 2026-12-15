@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/browse-the-web.md": {
       "examples/docs/integrations/tools/it2/browser/fixture-site.ts:70-99": [{ "text": "export async function startFixtureSite(): Promise<FixtureSite> {", "sha": "fb2859ca61a4" }],
-      "examples/docs/integrations/tools/it2/browser/governed-agent.test.ts:14-24": [{ "text": "test(\"the allowed page opens, the off-list site is refused, and the answer comes from the page\", async (t) => {", "sha": "bae4ba28c2c6" }],
+      "examples/docs/integrations/tools/it2/browser/governed-agent.test.ts:14-24": [{ "text": "test(\"the allowed page opens, the off-list site is refused, and the answer comes from the page\", async (t) => {", "sha": "a8bbb7dd4a48" }],
       "examples/docs/tutorials/browse-the-web/checkpoints.test.ts:103-144": [{ "text": "test(\"checkpoint 3: the host gate alone follows the redirect; the origin boundary stops it\", async (t) => {", "sha": "f77d0549aece" }],
       "examples/docs/tutorials/browse-the-web/checkpoints.test.ts:146-219": [{ "text": "test(\"checkpoint 4: a person approves the click that posts the form; a refused click posts nothing\", async (t) => {", "sha": "18a8b6339fd6" }],
       "examples/docs/tutorials/browse-the-web/checkpoints.test.ts:48-66": [{ "text": "test(\"checkpoint 1: the shop opens; the other site is refused before the browser contacts it\", async (t) => {", "sha": "520a9a78466b" }],

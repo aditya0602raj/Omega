@@ -215,8 +215,23 @@ export function createPromptWorkflowSlashCommands<Ctx extends PromptWorkflowSlas
       source: "builtin",
       run: (line, ctx) => {
         const parsed = parseBranchArgs(line, input.json);
+        if (/^(?:--chat|--conversation|conversation|chat)$/i.test(parsed.branchName)) {
+          if (parsed.json) {
+            writeOut(input.io, `${JSON.stringify({
+              branch: {
+                ok: false,
+                reason: "conversation_branch_uses_fork",
+                pointer: "/fork",
+                message: "To branch this conversation, use /fork [label]. To create or switch a git branch, use /branch <git-branch-name>."
+              }
+            })}\n`);
+            return;
+          }
+          writeOut(input.io, "\n  Tip: to branch this conversation, use /fork [label]. For a git branch, use /branch <git-branch-name>.\n");
+          return;
+        }
         if (parsed.branchName.length === 0) {
-          writeOut(input.io, formatMissingBranch(parsed));
+          writeOut(input.io, parsed.json ? formatMissingBranch(parsed) : formatMissingBranch(parsed) + "  Tip: to branch this conversation, use /fork [label].\n");
           return;
         }
         const prompt = buildBranchPrompt(parsed.branchName);

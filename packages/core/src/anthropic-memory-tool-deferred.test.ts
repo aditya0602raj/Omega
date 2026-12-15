@@ -57,13 +57,13 @@ describe("a deferred memory tool is sent plain, like bash and the editor", () =>
 
   it("a memory tool that is not deferred is still the typed tool, with no schema and no defer_loading", async () => {
     const entries = await wire([asSchema(), fileRead, other]);
-    expect(entries.filter((entry) => entry.name === "memory")).toEqual([MEMORY]);
+    expect(entries.filter((entry) => entry.name === "memory")).toEqual([{ ...MEMORY, cache_control: { type: "ephemeral" } }]);
     expectInvariants(entries);
   });
 
   it("an explicit deferLoading:false is not deferred", async () => {
     const entries = await wire([asSchema(false), fileRead, other]);
-    expect(entries.filter((entry) => entry.name === "memory")).toEqual([MEMORY]);
+    expect(entries.filter((entry) => entry.name === "memory")).toEqual([{ ...MEMORY, cache_control: { type: "ephemeral" } }]);
   });
 
   it("the whole set at once: each typed tool once, never typed next to defer_loading, one tool_search entry", async () => {

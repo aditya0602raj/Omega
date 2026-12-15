@@ -17,7 +17,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints , orderedPromptSchema, orderedPromptTools } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { maskRequestWithReasoning, readRequestReasoning } from "./model-request-reasoning.js";
 import {
@@ -1528,7 +1528,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // omitted too, since OpenAI-compatible APIs reject `tools: []`.
     const asText = this.options.toolChoiceNoneAsText === true && request.toolChoice === "none";
     if (asText) request = foldToolHistoryIntoText(request);
-    const toolList = asText ? [] : request.tools ?? [];
+    const toolList = asText ? [] : orderedPromptTools(request.tools);
     const { tools: routedTools, ...routed } = snapshotModelRequestOptions(this, request, () => openRouterBody(this.options.baseUrl, Object.hasOwn(this.options, "openRouter") ? ownField(this.options, "openRouter") : undefined, request));
     assertSearchDenyHolds(request.agent, { provider: this.id, model: this.options.model, baseUrl: this.options.baseUrl, models: Array.isArray(routed.models) ? (routed.models as string[]) : [] });
     const serverTools = asText || !Array.isArray(routedTools) ? [] : routedTools;
@@ -1561,6 +1561,22 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       : this.options.extraBody;
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
+      ...(hasTools
+        ? {
+            tools: [...toolList.map((tool) => ({
+              type: "function",
+              function: {
+                // OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),
+                // but Omega tools use dotted namespaces (e.g. terminal.exec). Sanitize here
+                // and map back on the response so the runtime still resolves the real tool.
+                name: toolNameForward?.get(tool.name) ?? sanitizeChatToolName(tool.name),
+                description: tool.description,
+                parameters: orderedPromptSchema(tool.inputSchema),
+                ...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })
+              }
+            })), ...serverTools]
+          }
+        : {}),
       messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
@@ -1574,22 +1590,6 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns
       )),
-      ...(hasTools
-        ? {
-            tools: [...toolList.map((tool) => ({
-              type: "function",
-              function: {
-                // OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),
-                // but Omega tools use dotted namespaces (e.g. terminal.exec). Sanitize here
-                // and map back on the response so the runtime still resolves the real tool.
-                name: toolNameForward?.get(tool.name) ?? sanitizeChatToolName(tool.name),
-                description: tool.description,
-                parameters: tool.inputSchema,
-                ...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })
-              }
-            })), ...serverTools]
-          }
-        : {}),
       ...(webSearchOptions !== undefined ? { web_search_options: webSearchOptions } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}), ...chatCompletionsResponseFormatField(request, this.options),
       ...(request.parallelToolCalls !== undefined && hasTools
@@ -3085,7 +3085,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const nativeAudio = (this.supports as readonly string[]).includes("audio");
     const nativeVideo = (this.supports as readonly string[]).includes("video");
     const wireName = (name: string): string => toolNames.forward.get(name) ?? sanitizeResponsesToolName(name);
-    const responsesToolList = request.tools ?? [];
+    const responsesToolList = orderedPromptTools(request.tools);
     // Without `toolSearch`, deferred tools are sent as plain tools.
     const searchable = this.options.toolSearch === "hosted" && responsesToolList.some((tool) => tool.deferLoading === true);
     // A kept search turn goes back only when this request still sends the search tool and every tool it loaded, each
@@ -3197,10 +3197,6 @@ export class StructuredResponsesProvider implements ModelProvider {
     const body: JsonObject = {
       model: this.options.model,
       ...(split.instructions ? { instructions: split.instructions } : {}),
-      input,
-      ...(chained !== undefined ? { previous_response_id: chained.previousResponseId } : {}),
-      ...(this.conversation !== undefined ? { conversation: this.conversation } : {}),
-      ...(this.promptTemplate !== undefined ? { prompt: this.promptTemplate } : {}),
       ...(responsesToolList.length > 0 || hostedToolList.length > 0 || this.mcp !== undefined
         ? {
             tools: [
@@ -3215,7 +3211,7 @@ export class StructuredResponsesProvider implements ModelProvider {
                 type: "function",
                 name: wireName(tool.name),
                 description: tool.description,
-                parameters: tool.inputSchema,
+                parameters: orderedPromptSchema(tool.inputSchema),
                 ...(this.options.strictTools === null ? {} : { strict: this.options.strictTools ?? false }),
                 ...(defers(tool) ? { defer_loading: true } : {})
               })),
@@ -3225,6 +3221,10 @@ export class StructuredResponsesProvider implements ModelProvider {
             ]
           }
         : {}),
+      input,
+      ...(chained !== undefined ? { previous_response_id: chained.previousResponseId } : {}),
+      ...(this.conversation !== undefined ? { conversation: this.conversation } : {}),
+      ...(this.promptTemplate !== undefined ? { prompt: this.promptTemplate } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       ...(parallelToolCalls !== undefined && responsesToolList.length > 0
         ? { parallel_tool_calls: parallelToolCalls }
@@ -5176,7 +5176,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const nativeVideo = (this.supports as readonly string[]).includes("video");
     const agentCachingOff = request.agent !== undefined && ownField(request.agent, "promptCaching") === false;
     const wireName = (name: string): string => toolNames.forward.get(name) ?? sanitizeChatToolName(name);
-    const anthropicToolList = request.tools ?? [];
+    const anthropicToolList = orderedPromptTools(request.tools);
     // Unset, tool search is "regex" on a model that supports it, sent to Anthropic or a route trusted like it
     // (`toolChoiceControls`); `toolSearch: false`, another model or a third-party server get plain tools.
     const requestedSearch: unknown = Object.hasOwn(request, "toolSearch") ? ownField(request, "toolSearch") : undefined;
@@ -5378,20 +5378,20 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     return {
       model: this.options.model,
+      ...(systemBlocks.length ? { system: systemBlocks } : {}),
+      ...(toolList.length || this.mcp !== undefined
+        ? { tools: [...toolList, ...(this.mcp === undefined ? [] : anthropicMcpToolsetsWithDeny(this.mcp.toolsets, this.mcp.declared, request.agent, this.id, this.betas))] }
+        : {}),
+      ...(this.mcp !== undefined ? { mcp_servers: this.mcp.servers } : {}),
+      messages: !breakpoints.includes("lastMessage") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl)
+        : requestedBreakpoints === undefined ? withAnthropicReachBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl)
+        : withAnthropicMessageBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl),
       max_tokens: maxTokens,
       ...(adaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
       ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
       ...anthropicOutputConfigField(request, this.options, this.baseUrl, adaptiveThinking ? thinkingEffort : undefined),
-      messages: !breakpoints.includes("lastMessage") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl)
-        : requestedBreakpoints === undefined ? withAnthropicReachBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl)
-        : withAnthropicMessageBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl),
-      ...(systemBlocks.length ? { system: systemBlocks } : {}),
-      ...(toolList.length || this.mcp !== undefined
-        ? { tools: [...toolList, ...(this.mcp === undefined ? [] : anthropicMcpToolsetsWithDeny(this.mcp.toolsets, this.mcp.declared, request.agent, this.id, this.betas))] }
-        : {}),
-      ...(this.mcp !== undefined ? { mcp_servers: this.mcp.servers } : {}),
       ...(container !== undefined ? { container } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       // Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.
@@ -10184,8 +10184,8 @@ import { withOmegaEvidenceIntegrity } from "./evidence-integrity.js";
 function anthropicFunctionTool(tool: ModelRequest["tools"][number], name: string, strict: boolean): JsonObject {
   const shaped = strict && tool.inputSchema !== undefined ? anthropicToolInputSchema(tool.inputSchema) : undefined;
   return shaped !== undefined
-    ? { name, description: tool.description, input_schema: shaped, strict: true }
-    : { name, description: tool.description, input_schema: tool.inputSchema };
+    ? { name, description: tool.description, input_schema: orderedPromptSchema(shaped), strict: true }
+    : { name, description: tool.description, input_schema: orderedPromptSchema(tool.inputSchema) };
 }
 
 /** The request without its byte limit: a provider that collects its own stream leaves the cut to the runtime, which then counts the whole answer. */

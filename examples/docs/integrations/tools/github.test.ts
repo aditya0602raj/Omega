@@ -49,11 +49,7 @@ async function startGitHub() {
   return { url: `http://127.0.0.1:${port}`, received, stop: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
-const TOOLS = [
-  "github_get_repo", "github_list_issues", "github_list_pull_requests", "github_search_issues", "github_get_issue",
-  "github_get_pull_request", "github_get_file", "github_search_code", "github_create_issue", "github_comment",
-  "github_put_file", "github_create_pull_request"
-];
+const TOOLS = ["github_comment", "github_create_issue", "github_create_pull_request", "github_get_file", "github_get_issue", "github_get_pull_request", "github_get_repo", "github_list_issues", "github_list_pull_requests", "github_put_file", "github_search_code", "github_search_issues"];
 
 /** Sets GITHUB_TOKEN for one test and puts the old value back after it. */
 function withToken(t: { after(fn: () => void): void }, value: string): void {

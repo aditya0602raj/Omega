@@ -1,3 +1,4 @@
+import { readStudioVerdict } from "@omega/studio";
 import { threadScopeCovers, type StudioCronStoreLike, type StudioDevStore } from "@omega/studio";
 import { findOperation } from "@omega/studio-protocol";
 import { applyServeFilter, serveActionOf, serveRetainsFilter, SERVE_IMPLICIT_ALLOW, SERVE_UNSTAMPED_SCOPE_REASON, serveCronByIdOperation, serveHandlerOf, serveHasHandlers, serveIsStampingDecision, serveRunAnalyticsReadRequest, SERVE_RUN_ANALYTICS_KEY, serveStampSatisfiesFilter, type ServeAuthHandler, type ServeAuthHandlers, type ServeAuthRequest, type ServeResourceContext, serveValidDecision } from "./actions.js";
@@ -178,6 +179,36 @@ export function bindThreadResourceAuth(original: ServeAuthHandlers | undefined, 
   try { analyticsHandler = original[SERVE_RUN_ANALYTICS_KEY] ?? undefined; } catch { analyticsHandler = undefined; }
   const decide: ServeAuthHandler = async request => {
     if (!Object.hasOwn(request, "resource") || !Object.hasOwn(request, "action")) return { allow: false, status: 403, reason: "Resource authorization unavailable." };
+    // Promotion verdict read: the caller must be authorized to read BOTH candidateRunId and baselineRunId.
+    // Otherwise answer the exact same 404 as an unknown verdict, revealing no baseline data.
+    if (request.method === "GET" && request.operationId === "getVerdict") {
+      const [, , , , wireId] = request.pathname.split("/");
+      let verdictId: string | undefined;
+      try { verdictId = wireId === undefined ? undefined : decodeURIComponent(wireId); } catch { verdictId = undefined; }
+      const verdict = verdictId === undefined || verdictId.length === 0 ? undefined : readStudioVerdict(store, verdictId);
+      if (verdict === undefined) return { allow: false, status: 404, reason: "Not found" };
+      const checkRunReadable = async (runId: string): Promise<boolean> => {
+        try {
+          const ctx = await runContext(store, runId);
+          if (ctx.kind !== "run" || ctx.state === "missing" || ctx.state === "orphan") return false;
+          const runPath = `/studio/v1/runs/${encodeURIComponent(runId)}`;
+          const runReq = Object.assign(Object.create(null), request, { operationId: "getRun", pathname: runPath, resourceContext: ctx }) as ServeAuthRequest;
+          const handlerForRun = serveHandlerOf(original, runReq);
+          if (handlerForRun === undefined) return true;
+          return applyServeFilter(ctx, serveValidDecision(await handlerForRun(runReq))).allow;
+        } catch {
+          return false;
+        }
+      };
+      const [canCandidate, canBaseline] = await Promise.all([
+        checkRunReadable(verdict.candidateRunId),
+        checkRunReadable(verdict.baselineRunId)
+      ]);
+      if (!canCandidate || !canBaseline) {
+        return { allow: false, status: 404, reason: "Not found" };
+      }
+      return SERVE_IMPLICIT_ALLOW;
+    }
     let hiddenAskedRun: string | undefined;
     // A child is read through the policy of the indexed asking run. Rebase the path as well as the resource
     // context: a rule keyed to the asking run's id must not be bypassed through an asked-run URL.
@@ -216,8 +247,11 @@ export function bindThreadResourceAuth(original: ServeAuthHandlers | undefined, 
     if (handler === undefined) return hidden ?? SERVE_IMPLICIT_ALLOW;
     let resourceContext: ServeResourceContext;
     try {
-      resourceContext = hiddenAskedRun === undefined ? await resolve(store, request, crons)
-        : { kind: "run", state: "missing", runId: hiddenAskedRun };
+      resourceContext = hiddenAskedRun !== undefined
+        ? { kind: "run", state: "missing", runId: hiddenAskedRun }
+        : request.resourceContext?.kind === "store"
+          ? request.resourceContext
+          : await resolve(store, request, crons);
     }
     catch { return { allow: false, status: 403, reason: "Resource authorization unavailable." }; }
     // Never merge metadata into the request or catch a malformed/throwing policy as an allow.

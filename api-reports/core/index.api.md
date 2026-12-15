@@ -167,6 +167,9 @@ import { PromotionObligations } from '@omega/memory';
 import { PromotionSubject } from '@omega/memory';
 import { PromotionSubjectInput } from '@omega/memory';
 import { PromotionSubjectKind } from '@omega/memory';
+import { PromotionVerdict } from '@omega/memory';
+import { PromotionVerdictDecision } from '@omega/memory';
+import { PromotionVerdictInput } from '@omega/memory';
 import { RealtimeSessionRef } from '@omega/memory';
 import { RealtimeSessionRefInput } from '@omega/memory';
 import { RealtimeSessionStatusRef } from '@omega/memory';
@@ -27354,6 +27357,16 @@ export interface DecidePromotionInput extends PromotionPolicyInput {
     readonly proofReceiptRefs?: readonly string[];
     readonly reason?: string;
     readonly rollbackRef?: string;
+    readonly verdict?: {
+        readonly verdictId?: string;
+        readonly candidateRunId: string;
+        readonly baselineRunId: string;
+        readonly metric: string;
+        readonly candidateScore: number;
+        readonly baselineScore: number;
+        readonly bar: number;
+        readonly reason?: string;
+    };
 }
 
 // @public
@@ -70870,6 +70883,14 @@ export interface OracleVerdict {
 }
 
 // @public
+export function orderedPromptSchema<T extends JsonValue | undefined>(value: T): T;
+
+// @public
+export function orderedPromptTools<T extends {
+    readonly name: string;
+}>(tools: readonly T[] | undefined): T[];
+
+// @public
 export interface OrderedSubtask {
     readonly dependsOn: readonly string[];
     readonly id: string;
@@ -74952,6 +74973,12 @@ export { PromotionSubject }
 export { PromotionSubjectInput }
 
 export { PromotionSubjectKind }
+
+export { PromotionVerdict }
+
+export { PromotionVerdictDecision }
+
+export { PromotionVerdictInput }
 
 // @public
 export interface PromptMessage {

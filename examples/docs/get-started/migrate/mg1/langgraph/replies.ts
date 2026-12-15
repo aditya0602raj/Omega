@@ -11,7 +11,7 @@ export const CALCULATOR: readonly ReplayExchange[] = [
   replyExchange(
     MODELS.openai,
     { id: "01", toolCalls: [{ id: "call_01", name: "add", arguments: { a: 3, b: 4 } }] },
-    { tools: ["add", "multiply", "divide"], userIncludes: ["Add 3 and 4."] }
+    { tools: ["add", "divide", "multiply"], userIncludes: ["Add 3 and 4."] }
   ),
   replyExchange(MODELS.openai, { id: "02", text: SUM_ANSWER }, { toolResultIncludes: ["7"] })
 ];
@@ -60,7 +60,7 @@ export const SUPERVISED: readonly ReplayExchange[] = [
     MODELS.openai,
     { id: "r1", toolCalls: [{ id: "call_r1", name: "web_search", arguments: { query: "FAANG headcount 2024" } }] },
     {
-      tools: ["web_search", "ask_agent", "ask_agent_result", "omega_handoff"],
+      tools: ["ask_agent", "ask_agent_result", "omega_handoff", "web_search"],
       userIncludes: [QUESTION, "Continue this task. Handoff context: Find each FAANG company's 2024 headcount."]
     }
   ),
@@ -77,7 +77,7 @@ export const SUPERVISED: readonly ReplayExchange[] = [
   replyExchange(
     MODELS.openai,
     { id: "m1", toolCalls: [{ id: "call_m1", name: "sum", arguments: { numbers: [67317, 164000, 1551000, 14000, 181269] } }] },
-    { tools: ["sum", "ask_agent", "ask_agent_result", "omega_handoff"] }
+    { tools: ["ask_agent", "ask_agent_result", "omega_handoff", "sum"] }
   ),
   replyExchange(
     MODELS.openai,

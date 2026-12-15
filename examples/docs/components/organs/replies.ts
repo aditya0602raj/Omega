@@ -26,7 +26,7 @@ export const DB_REFUSAL = '{"approval":"rejected","reason":"Database restarts ne
 export const PREMATURE = "The database restart was refused; checkout should recover on its own.";
 export const FIXED = "Restarted checkout-cache; checkout p99 is back to 180 ms.";
 // Next to triage, each agent is also offered the ask tools.
-const FIXER_TOOLS = ["read_metrics", "restart_service", "ask_agent", "ask_agent_result"];
+const FIXER_TOOLS = ["ask_agent", "ask_agent_result", "read_metrics", "restart_service"];
 
 export function incidentExchanges(model: string = MODELS.openai): ReplayExchange[] {
   // Anthropic's own API adds its default server tools after the agent's tools.

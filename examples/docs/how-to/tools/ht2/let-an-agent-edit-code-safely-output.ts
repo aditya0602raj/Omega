@@ -36,7 +36,7 @@ export const RECORDED = [
   replyExchange(
     MODEL,
     { id: "01", toolCalls: [{ id: "read", name: "file_read", arguments: { path: "src/math.mjs" } }] },
-    { tools: ["file_read", "file_write", "edit_file"] }
+    { tools: ["edit_file", "file_read", "file_write"] }
   ),
   replyExchange(
     MODEL,

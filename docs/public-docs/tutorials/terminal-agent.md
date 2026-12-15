@@ -181,7 +181,7 @@ To work with a real model instead, name its backend. The chat reads the vendor's
 
 <details><summary>Source</summary>
 
-The `gateway` backend refuses to start without `OMEGA_MODEL_BASE_URL` and builds an OpenAI-compatible provider from `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` (`packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:350-363`). Each vendor backend names its key variable and default model (`packages/cli/src/connect/backend.ts:72-96`); Ollama and LM Studio need no key (`packages/cli/src/connect/backend.ts:210-355`).
+The `gateway` backend refuses to start without `OMEGA_MODEL_BASE_URL` and builds an OpenAI-compatible provider from `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY` (`packages/cli/src/chat/backend-resolution.ts:111-114`, `packages/cli/src/chat/backend-resolution.ts:353-366`). Each vendor backend names its key variable and default model (`packages/cli/src/connect/backend.ts:78-102`); Ollama and LM Studio need no key (`packages/cli/src/connect/backend.ts:221-366`).
 
 </details>
 
@@ -286,7 +286,7 @@ The full-screen interface sends such a line to the model as a normal turn, so th
 
 <details><summary>Source</summary>
 
-The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:179-217`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:456-481`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:101-106`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:46`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:57-84`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:26-29`, `packages/cli/src/chat/help-text.ts:53`). Line mode stores the convention (`packages/cli/src/chat-command.ts:2479-2494`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:3181-3193`).
+The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:179-217`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:456-481`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:111-116`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:46`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:57-84`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:26-29`, `packages/cli/src/chat/help-text.ts:54`). Line mode stores the convention (`packages/cli/src/chat-command.ts:2516-2531`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:3207-3219`).
 
 </details>
 
@@ -443,7 +443,7 @@ Nothing was committed. `git status` lists the two files the agent changed. Read 
 
 <details><summary>Source</summary>
 
-The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:71-81`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:539-549`).
+The transcript is checkpointed after each turn (`packages/cli/src/chat/turn-checkpoint.ts:80-90`), and `--continue` resumes it in a fresh process. `--continue [title]` becomes an explicit `--session <id>` before the chat starts (`packages/cli/src/chat-command.ts:541-571`).
 
 </details>
 

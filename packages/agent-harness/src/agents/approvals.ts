@@ -47,6 +47,8 @@ export function applicationApprovals(options: {
   readonly delegatedDurable?: (sessionId: string) => DurableApprovalPort | undefined;
   /** Prepare a delegate while still inside core's checkpointable approval boundary. */
   readonly prepareDelegation?: (request: ToolApprovalRequest, context: RuntimeContext) => Promise<void>;
+  /** Narrow opt-in auto-approval hook for private memory_remember writes on clean runs. */
+  readonly autoApproveMemoryRemember?: (request: ToolApprovalRequest, context: RuntimeContext | undefined) => { readonly approved: true; readonly reason: string } | undefined;
 }): { approveTool: ToolApprovalHandler; preActionAuthorizer: OmegaPreActionAuthorizer } {
   const classes = options.classes ?? BUILT_IN_TOOL_CLASSES;
   const prepareDelegation = Object.hasOwn(options, "prepareDelegation") ? options.prepareDelegation : undefined;
@@ -78,6 +80,14 @@ export function applicationApprovals(options: {
       // Default behavior is unchanged; only the opt-in child port makes specialist requests durable.
       const durable = from ? delegatedDurable?.(context!.sessionId) : options.durable;
       const recorded = durable?.decided(request);
+      if (recorded === undefined && from === undefined && options.autoApproveMemoryRemember !== undefined) {
+        const autoDecision = options.autoApproveMemoryRemember(structuredClone(request), context);
+        if (autoDecision?.approved === true) {
+          options.emit({ type: "approval", request: structuredClone(request), decided: true });
+          granted.set(key(context?.runId, request.callId), { name: request.toolName, arguments: original });
+          return { approved: true, reason: autoDecision.reason };
+        }
+      }
       // A resumed call already has its answer: the event says so, so a UI never prompts for it again.
       options.emit({ type: "approval", request: structuredClone(request), ...(from ? { agent: from.agent } : {}), ...(recorded !== undefined ? { decided: recorded } : {}) });
       const answer = recorded !== undefined ? recorded : options.approval ? await options.approval(structuredClone(request), {

@@ -249,6 +249,16 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
     responses: { 200: { description: "A page of runs.", body: "StudioRunListPage" }, 400: error("Invalid or unknown query parameter; details.field names it."), ...guarded, 404: noThread }
   },
   {
+    operationId: "getVerdict", method: "get", path: "/studio/v1/verdicts/{verdictId}", tag: "Runs",
+    parameters: [{ name: "verdictId", in: "path", description: "The promotion verdict id.", schema: { type: "string", minLength: 1 } }],
+    summary: "One promotion verdict comparing a candidate run against its baseline.",
+    responses: {
+      200: { description: "The promotion verdict.", body: "StudioPromotionVerdict" },
+      ...guarded,
+      404: { description: "No verdict with this id is readable by the caller.", body: "StudioErrorBody" }
+    }
+  },
+  {
     operationId: "getRun", method: "get", path: "/studio/v1/runs/{runId}", tag: "Runs", parameters: [runId, includeRequest], summary: "One run.",
     responses: { 200: { description: "The run.", body: "StudioRunView" }, 400: error("include is not request, or is repeated."), ...guarded, 404: noRun }
   },

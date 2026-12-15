@@ -244,9 +244,9 @@ describe("Anthropic Messages sends memoryFilesTool as memory_20250818", () => {
     const { provider, bodies } = anthropic();
     await provider.generate(request([notes, memory]));
     expect(wireTools(bodies[0])).toEqual([
-      { name: "notes", description: "Notes.", input_schema: notes.inputSchema },
+      { type: "memory_20250818", name: "memory" },
       // A first request that offers tools caches its prefix: the last tool carries the breakpoint.
-      { type: "memory_20250818", name: "memory", cache_control: { type: "ephemeral" } }
+      { name: "notes", description: "Notes.", input_schema: notes.inputSchema, cache_control: { type: "ephemeral" } }
     ]);
   });
 

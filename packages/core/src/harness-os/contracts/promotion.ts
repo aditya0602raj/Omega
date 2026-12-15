@@ -30,5 +30,8 @@ export type {
   PromotionObligations,
   PromotionSubject,
   PromotionSubjectInput,
-  PromotionSubjectKind
+  PromotionSubjectKind,
+  PromotionVerdict,
+  PromotionVerdictDecision,
+  PromotionVerdictInput
 } from "@omega/memory";

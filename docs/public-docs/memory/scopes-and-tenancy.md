@@ -345,7 +345,7 @@ A receipt or promotion subject stores the references you give it as they are. `d
 
 <details><summary>Source</summary>
 
-The factories: `packages/core/src/harness-os/contracts/refs.ts:44-95`. The normalization: `packages/core/src/harness-os/contracts/internal.ts:19-38`. The protocol tags: `packages/core/src/harness-os/contracts/protocols.ts:10-13`. Subjects keep the references as given: `packages/memory/src/contracts.ts:671-682`, `packages/memory/src/contracts.ts:1056-1069`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`, and the two rules that use it: `packages/core/src/harness-os/promotion/rules.ts:324-363`.
+The factories: `packages/core/src/harness-os/contracts/refs.ts:44-95`. The normalization: `packages/core/src/harness-os/contracts/internal.ts:19-38`. The protocol tags: `packages/core/src/harness-os/contracts/protocols.ts:10-13`. Subjects keep the references as given: `packages/memory/src/contracts.ts:671-682`, `packages/memory/src/contracts.ts:1114-1127`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`, and the two rules that use it: `packages/core/src/harness-os/promotion/rules.ts:324-363`.
 
 </details>
 
@@ -832,7 +832,7 @@ In `omega chat`, `--user <id>` (alias `--user-id`) writes `remember` facts at us
 
 <details><summary>Source</summary>
 
-The scopes: `packages/memory/src/types.ts:231`. The id `put` requires per scope: `packages/memory/src/stores/memory.ts:11202-11229`. An agent run passes `userId` as `ownerId`, and its own id and session: `packages/core/src/contexts.ts:241-253`. Chat `--user`: `packages/cli/src/chat/memory-tools.ts:234-235` (the `remember` write), `packages/cli/src/chat/agent-runtime.ts:886` (the recall scopes), `packages/cli/src/chat/chat-user-id.ts:69-106` (the flag and its refusals).
+The scopes: `packages/memory/src/types.ts:231`. The id `put` requires per scope: `packages/memory/src/stores/memory.ts:11202-11229`. An agent run passes `userId` as `ownerId`, and its own id and session: `packages/core/src/contexts.ts:242-254`. Chat `--user`: `packages/cli/src/chat/memory-tools.ts:234-235` (the `remember` write), `packages/cli/src/chat/agent-runtime.ts:886` (the recall scopes), `packages/cli/src/chat/chat-user-id.ts:69-106` (the flag and its refusals).
 
 </details>
 

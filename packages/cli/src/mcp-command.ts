@@ -8,13 +8,16 @@ import { defaultOpenBrowser } from "./auth-command.js";
 import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
+  discoverMcpOAuthProvider,
   loginMcpServer,
   logoutMcpServer,
   mcpLoginReceiptLine,
   mcpLogoutReceiptLine,
+  reserveLoopbackCallbackUri,
   resolveMcpOAuthProvider,
   type McpLoginResult,
   type McpLogoutResult,
+  type McpOAuthProvider,
   type McpServerOAuthConfig
 } from "./chat/mcp-oauth.js";
 
@@ -436,15 +439,44 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-logout/v1", ...result, receipt: result.receipt?.entryId ?? null })}\n` : `${mcpLogoutReceiptLine(result)}\n`);
       return 0;
     }
+    const pasteMode = rest.includes("--paste");
     const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entry.url !== undefined ? { url: entry.url } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
-    if (!resolved.ok) {
+    let provider: McpOAuthProvider;
+    const discoveredEntryUrl = ownField(entry, "url");
+    if (resolved.ok) {
+      provider = resolved.provider;
+    } else if (discoveredEntryUrl !== undefined) {
+      const discoveryRedirect = entry.oauth?.redirectUri ?? (pasteMode ? "urn:ietf:wg:oauth:2.0:oob" : await reserveLoopbackCallbackUri());
+      const discovered = await discoverMcpOAuthProvider(
+        { name: entry.name, url: discoveredEntryUrl, ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) },
+        { ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {}), redirectUri: discoveryRedirect }
+      );
+      if (!discovered.ok) {
+        out(`${maskEchoedSpan(discovered.reason)}\n`);
+        return 2;
+      }
+      provider = discovered.provider;
+      // Persist discovered non-secret OAuth endpoints + clientId so refreshes and future logins reuse them.
+      entry = {
+        ...entry,
+        oauth: {
+          ...entry.oauth,
+          authorizeUrl: provider.authorizeUrl,
+          tokenUrl: provider.tokenUrl,
+          clientId: provider.clientId,
+          ...(provider.scopes.length > 0 ? { scopes: [...provider.scopes] } : {}),
+          ...(provider.resource !== undefined ? { resource: provider.resource } : {})
+        }
+      };
+      upsert(file, entry);
+    } else {
       out(`${maskEchoedSpan(resolved.reason)}\n`);
       return 2;
     }
     try {
       const result: McpLoginResult = await loginMcpServer({
         server: entry.name,
-        provider: resolved.provider,
+        provider,
         env,
         paste: rest.includes("--paste"),
         openBrowser: io.openBrowser ?? defaultOpenBrowser,

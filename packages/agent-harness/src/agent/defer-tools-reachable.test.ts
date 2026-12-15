@@ -179,7 +179,8 @@ describe("cost defaults keep every deferred built-in reachable", () => {
             for (const hidden of DEFERRED) expect(first, `${name}: ${hidden} is left out of request 1`).not.toContain(hidden);
             const second = names(scripted.main[1]!, chat);
             expect(second, `${name}: definition carried after the search`).toContain(name);
-            expect(second.slice(0, first.length), `${name}: append-only`).toEqual(first);
+            expect(second, `${name}: canonical-order`).toEqual([...second].sort());
+            for (const baseTool of first) expect(second, `${name}: base-tool`).toContain(baseTool);
             expect(result.status, name).toBe("completed");
             expect(result.toolsUsed, name).toEqual(["tool_search", name]);
             expect(result.toolFailures, name).toBe(0);

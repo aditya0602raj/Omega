@@ -37,7 +37,7 @@ test("step 1: the desk looks the order up and answers; the model is shown all th
   const log = printed(t);
   const { result, requests } = await withReplay({ exchanges: deskExchanges(STATUS) }, () => step1(STATUS));
   assert.equal(result.content, ANSWERS[STATUS]);
-  assert.deepEqual(requests[0]!.view.tools, ["lookup_order", "check_refund_policy", "issue_refund"]);
+  assert.deepEqual(requests[0]!.view.tools, ["check_refund_policy", "issue_refund", "lookup_order"]);
   assert.equal(requests[0]!.view.system.includes("Always call lookup_order first."), true);
   assert.deepEqual(lines(log), ["tools: lookup_order", `answer: ${ANSWERS[STATUS]}`]);
 });

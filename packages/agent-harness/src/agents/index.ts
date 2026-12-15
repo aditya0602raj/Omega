@@ -16,13 +16,13 @@ export {
 } from "./observe.js";
 export { readOmegaAgentSession, listOmegaAgentSessions, OMEGA_AGENT_SESSION_SNAPSHOT_PROTOCOL, type OmegaAgentSessionSnapshot } from "./session-read.js";
 export { listSessionCheckpoints, forkSession, OmegaAgentCheckpointError, MAX_SESSION_CHECKPOINTS, OMEGA_AGENT_SESSION_CHECKPOINTS_PROTOCOL, type OmegaAgentCheckpointErrorCode, type OmegaAgentSessionCheckpoint } from "./session-checkpoints.js";
-export { purgeOmegaAgentMemory, purgeOmegaAgentSession, type OmegaAgentPurgeResult } from "./purge.js";
+export { purgeOmegaAgentMemory, purgeOmegaAgentSession, type OmegaAgentPurgeResult, type PurgeOmegaAgentMemoryOptions } from "./purge.js";
 export type {
   CreateOmegaAgentOptions, OmegaAgentHandle, OmegaAgentInput, OmegaAgentPersistence, OmegaAgentRunResult, OmegaAgentRunStatus,
   OmegaAgentEvent, OmegaAgentApprovalHandler, OmegaAgentCapability, OmegaAgentCapabilities,
   OmegaAgentTodoState, OmegaTodoItem, OmegaTodoStatus, OmegaAgentSessionStatus, OmegaAgentMetrics,
   OmegaAgentContextOptions, OmegaAgentCompactionOptions, OmegaAgentOffloadOptions, OmegaAgentContextStats, OmegaAgentCompactionRefusal, OmegaAgentCompactionFailure,
-  OmegaAgentMemoryOptions, OmegaAgentMemoryGate, OmegaAgentMemoryGateController, OmegaAgentMemoryGrant, OmegaAgentMemoryRight,
+  OmegaAgentMemoryOptions, OmegaAgentMemoryRememberApproval, OmegaAgentMemoryGate, OmegaAgentMemoryGateController, OmegaAgentMemoryGrant, OmegaAgentMemoryRight,
   OmegaAgentBudgetExhaustion, OmegaAgentSubagent, OmegaAgentDelegationOptions, OmegaAgentDelegationRecord,
   OmegaAgentSkillsOptions, OmegaAgentMcpOptions, OmegaAgentMcpServer,
   OmegaAgentSandboxOptions, OmegaAgentSandboxBackend, OmegaAgentBrowserOptions, OmegaAgentSandboxRunRequest, OmegaAgentSandboxRunResult,

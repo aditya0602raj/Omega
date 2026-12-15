@@ -152,9 +152,9 @@ for (const stream of [false, true]) {
       await invoke(provider, request(searchTools), stream);
       // A first request that offers tools caches its prefix: the last tool loaded up front carries the breakpoint.
       expect(wireTools(bodies[0])).toEqual([
+        { name: "records_archive", description: "The records.archive tool.", input_schema: searchTools[2]!.inputSchema, defer_loading: true },
         { name: "records_lookup", description: "The records.lookup tool.", input_schema: searchTools[0]!.inputSchema, cache_control: { type: "ephemeral" } },
         { name: "records_search", description: "The records.search tool.", input_schema: searchTools[1]!.inputSchema, defer_loading: true },
-        { name: "records_archive", description: "The records.archive tool.", input_schema: searchTools[2]!.inputSchema, defer_loading: true },
         { type: "tool_search_tool_regex_20251119", name: "tool_search_tool_regex" }
       ]);
     });
@@ -199,7 +199,7 @@ for (const stream of [false, true]) {
         { role: "tool", toolCallId: "toolu_01", name: "records.archive", content: "archived" }
       ]), stream);
       for (const body of [forced.bodies[0], rebuilt.bodies[0]]) {
-        expect(wireTools(body).map((entry) => entry.name)).toEqual(["records_lookup", "records_archive"]);
+        expect(wireTools(body).map((entry) => entry.name)).toEqual(["records_archive", "records_lookup"]);
         expect(JSON.stringify(body?.tools)).not.toContain("defer_loading");
       }
     });
@@ -209,9 +209,9 @@ for (const stream of [false, true]) {
       const forced = { type: "tool", name: "records.archive" } as unknown as NonNullable<ModelRequest["toolChoice"]>;
       await invoke(provider, { ...request(searchTools), toolChoice: forced }, stream);
       expect(wireTools(bodies[0])).toEqual([
-        { name: "records_lookup", description: "The records.lookup tool.", input_schema: searchTools[0]!.inputSchema },
+        { name: "records_archive", description: "The records.archive tool.", input_schema: searchTools[2]!.inputSchema },
+        { name: "records_lookup", description: "The records.lookup tool.", input_schema: searchTools[0]!.inputSchema, cache_control: { type: "ephemeral" } },
         { name: "records_search", description: "The records.search tool.", input_schema: searchTools[1]!.inputSchema, defer_loading: true },
-        { name: "records_archive", description: "The records.archive tool.", input_schema: searchTools[2]!.inputSchema, cache_control: { type: "ephemeral" } },
         { type: "tool_search_tool_regex_20251119", name: "tool_search_tool_regex" }
       ]);
       expect(bodies[0]?.tool_choice).toEqual({ type: "tool", name: "records_archive" });
@@ -367,17 +367,17 @@ describe("Anthropic tool search response and replay", () => {
       { role: "tool", toolCallId: "toolu_01", name: "records.archive", content: "archived" }
     ]));
     expect(wireTools(second.bodies[0])).toEqual([
-      { name: "records_lookup", description: "The records.lookup tool.", input_schema: searchTools[0]!.inputSchema },
-      { name: "records_search", description: "The records.search tool.", input_schema: searchTools[1]!.inputSchema, defer_loading: true },
       expect.objectContaining({ name: "records_archive" }),
+      { name: "records_lookup", description: "The records.lookup tool.", input_schema: searchTools[0]!.inputSchema, cache_control: { type: "ephemeral" } },
+      { name: "records_search", description: "The records.search tool.", input_schema: searchTools[1]!.inputSchema, defer_loading: true },
       { type: "tool_search_tool_regex_20251119", name: "tool_search_tool_regex" }
     ]);
-    expect(wireTools(second.bodies[0])[2]).not.toHaveProperty("defer_loading");
+    expect(wireTools(second.bodies[0])[0]).not.toHaveProperty("defer_loading");
   });
 
   it("keeps defer_loading on a found tool while its search turn is replayed", async () => {
     const { second } = await replay(false);
-    expect(wireTools(second.bodies[0])[2]).toEqual(expect.objectContaining({ name: "records_archive", defer_loading: true }));
+    expect(wireTools(second.bodies[0])[0]).toEqual(expect.objectContaining({ name: "records_archive", defer_loading: true }));
   });
 });
 

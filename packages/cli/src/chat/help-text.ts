@@ -45,6 +45,7 @@ export function chatHelpText(): string {
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
     ...helpOption("--continue [title]", "Last-active saved-turn session in this project, or unique [title] match."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
+    ...helpOption("--worktree <name>", "Start chat in an isolated git worktree (.omega/worktrees/<name>)."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."), // OME-1160
@@ -114,7 +115,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: OME-1160 `--user`). */
-export const CHAT_HELP_MAX_LINES = 126; // 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 127; // +1 for `--worktree <name>`
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

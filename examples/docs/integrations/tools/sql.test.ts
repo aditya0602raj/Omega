@@ -22,7 +22,7 @@ test("the agent answers from a read-only query", async (t) => {
     replyExchange(MODELS.openai, { text: "3 orders are still open.", id: "02" }),
   ] }, () => main());
   assert.equal(result.content, "3 orders are still open.");
-  assert.deepEqual(requests[0]!.view.tools, ["sql_list_tables", "sql_describe_table", "sql_run_query"]);
+  assert.deepEqual(requests[0]!.view.tools, ["sql_describe_table", "sql_list_tables", "sql_run_query"]);
   assert.deepEqual(JSON.parse(requests[1]!.view.toolResults[0]!.output), {
     columns: ["open"], rows: [[3]], rowCount: 1, truncated: false,
   });

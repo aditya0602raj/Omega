@@ -735,7 +735,11 @@ export function fromLangGraphStateUpdate(value: unknown, threadId: string): Json
   const values = own(request, "values"), direct = own(request, "checkpoint_id");
   const asNode = own(request, "as_node");
   const writesNoValues = values === null && typeof asNode === "string" && asNode !== "";
-  if (!writesNoValues && (!isObject(values) || Object.keys(values).length === 0 || Object.keys(values).length > 100)) throw new LangGraphRequestError();
+  // A scalar or list update is a Functional API entrypoint's return value, so it must name the node it writes as.
+  const validValues = values !== undefined && values !== null && (isObject(values)
+    ? Object.keys(values).length >= 1 && Object.keys(values).length <= 100
+    : typeof asNode === "string" && asNode !== "");
+  if (!writesNoValues && !validValues) throw new LangGraphRequestError();
   if (direct !== undefined && direct !== null && !string(direct)) throw new LangGraphRequestError();
   const named = configCheckpoint(own(request, "checkpoint"), threadId, true), namespace = stateUpdateNamespace(own(request, "checkpoint"));
   if (typeof direct === "string" && named !== undefined && direct !== named) throw new LangGraphRequestError();

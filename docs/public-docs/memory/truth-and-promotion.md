@@ -542,6 +542,7 @@ quorum.minDistinctKinds must be a non-negative finite number.
 | `proofReceiptRefs` | `string[]` | No | — | References to release-evidence receipts. Blanks and duplicates are removed. |
 | `rollbackRef` | `string` | No | — | How to reverse this promotion, when a rollback path is known. Blank is dropped. |
 | `obligations` | `PromotionObligations` | No | — | Rollback and monitoring obligations recorded with the decision. A malformed monitor window or blank signal throws. |
+| `verdict` | `PromotionVerdictInput` | No | — | Optional candidate-vs-baseline comparison verdict explaining why the candidate was promoted or rejected. |
 | `metadata` | `JsonObject` | No | — | Your own JSON data, stored with the decision. |
 
 <!-- /fields -->
@@ -637,7 +638,7 @@ zero monitor window: obligations.monitor.windowMs must be a positive finite numb
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:839-856`, `packages/memory/src/contracts.ts:863-967`, `packages/memory/src/contracts.ts:1020-1054`, `packages/memory/src/contracts.ts:1071-1120`.
+`packages/memory/src/contracts.ts:839-856`, `packages/memory/src/contracts.ts:863-967`, `packages/memory/src/contracts.ts:1077-1112`, `packages/memory/src/contracts.ts:1129-1178`.
 
 </details>
 
@@ -768,7 +769,7 @@ blank kind: subject.kind is required.
 
 <details><summary>Source</summary>
 
-The input and its checks: `packages/memory/src/contracts.ts:931-957`, `packages/memory/src/contracts.ts:1056-1094`. The blast-radius floors and how the floor is resolved: `packages/core/src/harness-os/promotion/rules.ts:27-37`, `packages/core/src/harness-os/promotion/rules.ts:57-97`, and the rule that applies it: `packages/core/src/harness-os/promotion/rules.ts:259-286`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`.
+The input and its checks: `packages/memory/src/contracts.ts:931-957`, `packages/memory/src/contracts.ts:1114-1152`. The blast-radius floors and how the floor is resolved: `packages/core/src/harness-os/promotion/rules.ts:27-37`, `packages/core/src/harness-os/promotion/rules.ts:57-97`, and the rule that applies it: `packages/core/src/harness-os/promotion/rules.ts:259-286`. The producer taken from `processRef`: `packages/core/src/harness-os/promotion/internal.ts:76-83`.
 
 </details>
 

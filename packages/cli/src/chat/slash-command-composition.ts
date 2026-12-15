@@ -7,6 +7,7 @@ import {
   planContextCompaction, renderCompactionTranscript, reportedUsageForSpendResponse, spendBudgetLedgerForProvider,
   toolMemoryRecord, traceEvent
 } from "@omega/core";
+import { verifiablyDeleteMemories } from "@omega/memory";
 import type {
   DurableRunRecord,
   DurableRunStore,
@@ -77,6 +78,10 @@ import { createOperatorControlSlashCommands } from "./operator-controls-surface.
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { createFeedbackSlashCommand } from "./feedback-surface.js";
+import { createShareSlashCommand } from "./share-surface.js";
+import { createBtwSlashCommand, createStashSlashCommand } from "./btw-surface.js";
+import { createCdSlashCommand } from "./cd-surface.js";
+import type { AutoModelSelectionResult } from "./auto-model-selector.js";
 import { createPrivacySlashCommand } from "./privacy-surface.js";
 import { createExternalPlatformSlashCommands } from "./external-platform-surface.js";
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
@@ -119,6 +124,7 @@ import {
   resolveMemoryStorePath
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { markSessionRecallExcluded } from "./session-controls.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -278,6 +284,11 @@ export interface ChatSlashCompositionInput {
   >;
   readonly getModel: () => string;
   readonly requestedModel?: ChatRequestedModelSlot;
+  readonly autoModel?: {
+    readonly get: () => boolean;
+    readonly set: (enabled: boolean) => void;
+    readonly getLastChoice?: () => AutoModelSelectionResult | undefined;
+  };
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
   readonly setActiveProviderId: (providerId: string) => void;
@@ -449,7 +460,7 @@ export function createChatSlashComposition(
   const modelSlashCommands = createModelSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
-    getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
+    getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}), ...(input.autoModel !== undefined ? { autoModel: input.autoModel } : {}),
     getProviderId: input.getActiveProviderId,
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
@@ -573,11 +584,42 @@ export function createChatSlashComposition(
     await persistTranscript(input.sessionStore, target.recordId, input.history);
     return target;
   };
+  const clearSessionMemory = async () => {
+    const live = liveChatSessionRef(input.sessionStore) ?? { sessionId: input.sessionId, recordId: input.sessionRecord.id };
+    let deletedCount = 0;
+    let verifiedCount = 0;
+    let failedCount = 0;
+    let partial = false;
+    try {
+      const records = await input.memory.list("session");
+      const ids = records.filter((rec) => rec.scope === "session" && ownField(rec, "sessionId") === live.sessionId).map((rec) => rec.id);
+      deletedCount = ids.length;
+      if (ids.length > 0) {
+        const receipts = await verifiablyDeleteMemories(input.memory, ids, { reason: "chat-clear", requestedBy: "user" });
+        verifiedCount = receipts.filter((r) => r.verified).length;
+        failedCount = receipts.length - verifiedCount;
+        if (failedCount > 0) partial = true;
+      }
+    } catch {
+      partial = true;
+    }
+    const stamped = await markSessionRecallExcluded(input.sessionStore, live.recordId);
+    if (!stamped.stamped) partial = true;
+    return {
+      deletedCount,
+      verifiedCount,
+      failedCount,
+      recallExcludedSessionId: live.sessionId,
+      ...(stamped.recallExcludedAt !== undefined ? { recallExcludedAt: stamped.recallExcludedAt } : {}),
+      partial
+    };
+  };
   const clearSlashCommand = createClearSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
     isTty: input.isTty,
     resetChat: resetChatContext,
+    clearSessionMemory,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const diffSlashCommand = createDiffSlashCommand<ChatSlashContext>({
@@ -742,6 +784,49 @@ export function createChatSlashComposition(
     get sessionId() { return liveSessionId(); },
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId
+  });
+  const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    workspaceRoot: input.workspaceRoot,
+    getHistory: () => input.history,
+    get sessionId() { return liveSessionId(); },
+    env: io.env ?? process.env
+  });
+  const btwSlashCommand = createBtwSlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    getHistory: () => input.history,
+    askSideQuestion: async (question, snapshot) => {
+      const signal = input.getSignal?.();
+      const sideUserId = ownField(input, "userId");
+      const result = await input.app.runtime.run(input.getAgent().spec, {
+        input: question,
+        sessionId: liveSessionId(),
+        workspaceId: input.projectId,
+        ...(sideUserId !== undefined ? { userId: sideUserId } : {}),
+        ...(snapshot.length > 0 ? { history: [...snapshot] } : {}),
+        ...(signal !== undefined ? { signal } : {})
+      });
+      return contentToText(result.content);
+    }
+  });
+  const stashSlashCommand = createStashSlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json
+  });
+  const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    // No setCwd: the agent, tools and sandbox are bound to input.workspaceRoot for the whole chat.
+    getCwd: () => input.workspaceRoot,
+    recheckTrust: (nextDir) => {
+      const trusted = directoryTrustAllowsRelaxations({ workspaceRoot: nextDir, env: io.env ?? process.env });
+      return trusted
+        ? { trustState: "trusted" }
+        : { trustState: "ask", prompt: "Folder trust is not yet granted — run /trust trusted or /trust reduced." };
+    },
+    getHistoryCount: () => input.history.length
   });
   const privacySlashCommand = createPrivacySlashCommand<ChatSlashContext>({
     io: io,
@@ -1115,6 +1200,7 @@ export function createChatSlashComposition(
   const planSlashCommand = createPlanSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
+    workspaceRoot: input.workspaceRoot,
     getHistory: () => input.history,
     ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
     runModel: async (modelInput, carriedHistory) => {
@@ -1830,6 +1916,10 @@ export function createChatSlashComposition(
     taskTree: taskTreeSlashCommand,
     process: processSlashCommand,
     feedback: feedbackSlashCommand,
+    share: shareSlashCommand,
+    btw: btwSlashCommand,
+    stash: stashSlashCommand,
+    cd: cdSlashCommand,
     privacy: privacySlashCommand,
     // QA #11 parity — `/mode` works in line mode too (same permission posture the TUI switches):
     // it mutates the SAME operatorState.permissionMode the approval gate reads, so the switch is real.

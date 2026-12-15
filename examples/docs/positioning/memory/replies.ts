@@ -32,7 +32,7 @@ export const REFUSAL = '{"approval":"rejected","reason":"Prod restarts need the 
 
 // On the on-call team each agent is also offered the ask tools.
 const CLIENT_TRIAGE_TOOLS = ["ask_agent", "ask_agent_result", "omega_handoff"];
-const CLIENT_FIXER_TOOLS = ["restart_service", "record_incident", "ask_agent", "ask_agent_result"];
+const CLIENT_FIXER_TOOLS = ["ask_agent", "ask_agent_result", "record_incident", "restart_service"];
 // Anthropic's own endpoint appends the web_search and web_fetch server tools after the tools of an agent that lists some.
 const SERVER_TOOLS = ["web_search", "web_fetch"];
 

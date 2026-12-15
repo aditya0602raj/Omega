@@ -7,7 +7,7 @@
       "packages/core/src/agent-toolkit.ts:217-226": [{ "text": "const accessOverrides: Partial<FullAccessToolkitOptions> = fullAccess", "sha": "66ef9d908318" }],
       "packages/core/src/baseline-bash-tools.ts:101": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
       "packages/core/src/runtime.ts:2388-2392": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/runtime.ts:5644-5657": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "7f149f235aa1" }],
+      "packages/core/src/runtime.ts:5644-5657": [{ "text": "(!thinkingOnlyReaskThisTurn || thinkingOnlyReaskWasTruncatedThisTurn) &&", "sha": "f30de7c25c27" }],
       "packages/core/src/sandbox-shell-confinement.ts:487": [{ "text": "if (platform !== \"darwin\") {", "sha": "eead83ce3cf3" }],
       "packages/core/src/sandbox.ts:1574": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
       "packages/core/src/sandbox.ts:1646-1674": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],

@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { main } from "./smallest-example-model-view.ts";
 
 const SCHEMA =
-  '  parameters: {"type":"object","properties":{"sku":{"type":"string"}},' +
-  '"required":["sku"],"additionalProperties":false}';
+  '  parameters: {"additionalProperties":false,"properties":{"sku":{"type":"string"}},' +
+  '"required":["sku"],"type":"object"}';
 
 test("each request carries the instructions and the tool's schema; the second adds the call and its output", async () => {
   assert.deepEqual(await main(), [

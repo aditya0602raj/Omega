@@ -16,7 +16,7 @@ export const fixture: ReplayFixture = {
         { id: "call_2", name: "open_ticket", arguments: { summary: "User cannot log in." } },
         { id: "call_3", name: "delete_account", arguments: { accountId: "A-7" } }
       ]
-    }, { tools: ["search_docs", "open_ticket", "delete_account"] }),
+    }, { tools: ["delete_account", "open_ticket", "search_docs"] }),
     replyExchange(MODELS.openai, {
       id: "02",
       text: "See Reset your password. Ticket T-1 is open; deleting A-7 needs a person."

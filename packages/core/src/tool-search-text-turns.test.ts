@@ -142,8 +142,8 @@ for (const stream of [false, true]) {
     it("replays the search blocks and the text byte-equal, with the search tool and the found tool still sent", async () => {
       const { sent, body } = await replay(A_TEXT_TURN);
       expect(sent[1]).toEqual({ role: "assistant", content: A_TEXT_TURN });
-      expect(wireTools(body).map((entry) => entry.name)).toEqual(["records_lookup", "records_search", "records_archive", "tool_search_tool_regex"]);
-      expect(wireTools(body)[2]).toMatchObject({ name: "records_archive", defer_loading: true });
+      expect(wireTools(body).map((entry) => entry.name)).toEqual(["records_archive", "records_lookup", "records_search", "tool_search_tool_regex"]);
+      expect(wireTools(body)[0]).toMatchObject({ name: "records_archive", defer_loading: true });
     });
 
     it("rebuilds the turn when the next request sends no search tool (control)", async () => {
@@ -270,9 +270,9 @@ for (const stream of [false, true]) {
         { role: "user", content: expect.anything() }, ...R_TEXT_TURN
       ]);
       expect(wireTools(body)).toEqual([
+        wireFunction("records_archive", { defer_loading: true }),
         wireFunction("records_lookup"),
         wireFunction("records_search", { defer_loading: true }),
-        wireFunction("records_archive", { defer_loading: true }),
         { type: "tool_search" }
       ]);
     });

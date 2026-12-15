@@ -6,7 +6,7 @@ export const LOOK_UP_ORDER = [
   replyExchange(
     MODELS.openai,
     { id: "01", toolCalls: [{ id: "call_1", name: "getOrder", arguments: { path: { id: "A-2" } } }] },
-    { tools: ["getOrder", "cancelOrder", "listOrders", "createOrder", "getLabel", "dailyReport", "status"] }
+    { tools: ["cancelOrder", "createOrder", "dailyReport", "getLabel", "getOrder", "listOrders", "status"] }
   ),
   replyExchange(
     MODELS.openai,
