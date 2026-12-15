@@ -7,6 +7,7 @@ import {
   COMPOSER_ALT_ENTER_MS,
   createPasteDecoder,
   isComposerNewlineSequence,
+  isKittyKeyReleaseSequence,
   PASTE_FLUSH_MS,
   sanitizePastedText,
   type TerminalInputEvent
@@ -448,6 +449,12 @@ export interface ComposerKey {
   readonly home?: boolean;
   /** End (`ESC[F`, `ESC OF`, `ESC[4~`, `ESC[8~`). */
   readonly end?: boolean;
+  /** Kitty protocol Super/Cmd modifier (must never fall through to printable text insertion). */
+  readonly super?: boolean;
+  /** Kitty protocol Hyper modifier (must never fall through to printable text insertion). */
+  readonly hyper?: boolean;
+  /** Kitty protocol key event type (`release` events must never fire edits or submits). */
+  readonly eventType?: "press" | "repeat" | "release";
 }
 
 export interface ComposerState {
@@ -573,6 +580,10 @@ function applyComposerKeyStep(
   const cursor = clampCursor(value, state.cursor);
   const keep: ComposerKeyResult = { value, historyIndex, cursor };
 
+  if (key.eventType === "release" || isKittyKeyReleaseSequence(input)) {
+    return keep;
+  }
+
   // Tab: complete a slash command (longest common prefix, or the unique match + space). Shift+Tab is NOT
   // completion — it's the global permission-mode cycle (Phase W), so let it fall through to App's handler.
   if (key.tab && !key.shift) {
@@ -632,6 +643,13 @@ function applyComposerKeyStep(
     const killed = value.slice(ls, cursor); // W4-06 — the cut head feeds the kill ring
     const next: ComposerKeyResult = { value: value.slice(0, ls) + value.slice(cursor), historyIndex: 0, cursor: ls };
     return killed.length > 0 ? { ...next, killed } : next;
+  }
+
+  // Ctrl+J inserts a newline: legacy terminals deliver raw LF (`\n`, caught in `useInput` below),
+  // while Kitty keyboard mode sends CSI-u `106;5u` (`input: "j", key.ctrl: true`).
+  if (key.ctrl && !key.meta && !key.shift && input.toLowerCase() === "j") {
+    const next = value.slice(0, cursor) + "\n" + value.slice(cursor);
+    return { value: next, historyIndex: 0, cursor: cursor + 1 };
   }
 
   // xterm modifyOtherKeys / kitty CSI for Shift+Enter or Alt+Enter. Ink strips ESC, so the chunk is
@@ -731,7 +749,7 @@ function applyComposerKeyStep(
   // owned by App's global handler). Without the `key.ctrl` guard these fell through to `isPrintable` and
   // inserted a stray letter (e.g. Ctrl-C left a "c" in the buffer). The Composer's OWN readline combos
   // (Ctrl-A/E/W/K/U) are handled above, so they're unaffected.
-  if (key.escape || key.meta || key.ctrl) { return keep; }
+  if (key.escape || key.meta || key.ctrl || key.super || key.hyper) { return keep; }
 
   // Printable input → insert at the cursor. W1-13 — a huge single-line paste has no newlines/tabs
   // (so it missed pasteChunkText above) and lands here as one multi-char chunk: collapse it too.
@@ -1168,11 +1186,13 @@ export function Composer({
       }
       return;
     }
-    // W4-06 — ⌃Z undo / ⌃_ redo (raw 0x1f, which Ink surfaces as input "\x1f" with no ctrl flag).
+    // W4-06 — ⌃Z undo / ⌃_ redo (raw 0x1f in legacy mode, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
     // Restores an earlier (or re-applied) draft from the 200-step history; a paste token is one
     // recorded step, so it undoes/redoes whole. `suppressRecord` keeps the restore from re-recording.
-    if ((key.ctrl && input === "z") || input === "\x1f") {
-      const step = (key.ctrl && input === "z")
+    const isUndo = key.ctrl && !key.meta && input === "z";
+    const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
+    if (isUndo || isRedo) {
+      const step = isUndo
         ? undo(editHistory.current, { value, cursor: curCursor })
         : redo(editHistory.current, { value, cursor: curCursor });
       if (step !== undefined) {
@@ -1593,6 +1613,9 @@ export function Composer({
   const pendingAltEnter = useRef<{ readonly at: number; readonly vim: VimState; readonly cursor: number } | undefined>(undefined);
 
   useInput((input, key) => {
+    if (key.eventType === "release") {
+      return;
+    }
     if (flushTimer.current !== undefined) {
       clearTimeout(flushTimer.current);
       flushTimer.current = undefined;

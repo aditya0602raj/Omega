@@ -6,7 +6,10 @@ import {
   crashesInkKeyParser,
   installTerminalInputGuard,
   isCtrlCEvent,
+  isKittyKeyReleaseEvent,
   metaPunctuationAsKitty,
+  modifyOtherKeysAsKitty,
+  normalizeKittyKeypadEnter,
 } from "./terminal-input-guard.js";
 
 const ESC = "\u001b";
@@ -128,9 +131,62 @@ describe("createTerminalInputGuard", () => {
     expect(seen).toEqual([`${ESC}[<64;10;5M`, `${ESC}[<65;10;5M`]);
   });
 
-  it("recognises the kitty-keyboard Ctrl-C report as Ctrl-C", () => {
+  it("recognises the kitty-keyboard Ctrl-C report as Ctrl-C (incl. lock keys, excl. release and Ctrl+Shift+C)", () => {
     expect(isCtrlCEvent(`${ESC}[99;5u`)).toBe(true);
+    expect(isCtrlCEvent(`${ESC}[99;5:1u`)).toBe(true);
+    expect(isCtrlCEvent(`${ESC}[99;5:2u`)).toBe(true);
+    expect(isCtrlCEvent(`${ESC}[99;69u`)).toBe(true);  // Ctrl + CapsLock
+    expect(isCtrlCEvent(`${ESC}[99;133u`)).toBe(true); // Ctrl + NumLock
+    expect(isCtrlCEvent(`${ESC}[99;5:3u`)).toBe(false); // key release
+    expect(isCtrlCEvent(`${ESC}[99;6u`)).toBe(false);   // Ctrl+Shift+C
     expect(isCtrlCEvent("c")).toBe(false);
+  });
+
+  it("drops Kitty key-release events (:3) before handlers and before Ctrl-C counting", () => {
+    const clock = { t: 1_000 };
+    const { guard, onExit, onArmed } = guardAt(clock);
+    for (const rel of [
+      `${ESC}[13;2:3u`,
+      `${ESC}[99;5:3u`,
+      `${ESC}[1;1:3A`,
+      `${ESC}[3;1:3~`,
+      `${ESC}[57414;2:3u`,
+    ]) {
+      expect(isKittyKeyReleaseEvent(rel), JSON.stringify(rel)).toBe(true);
+      expect(guard.filter(rel), JSON.stringify(rel)).toBeUndefined();
+    }
+    // Single Ctrl-C press + release arms ONCE and never triggers exit.
+    expect(guard.filter(`${ESC}[99;5:1u`)).toBe(`${ESC}[99;5:1u`);
+    clock.t += 50;
+    expect(guard.filter(`${ESC}[99;5:3u`)).toBeUndefined();
+    expect(onArmed).toHaveBeenCalledTimes(1);
+    expect(onExit).not.toHaveBeenCalled();
+    // A second actual press inside the window exits.
+    clock.t += 200;
+    expect(guard.filter(`${ESC}[99;5:1u`)).toBeUndefined();
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("normalizes xterm modifyOtherKeys and Kitty keypad Enter to Kitty CSI-u so Ink parses all modified keys", () => {
+    expect(modifyOtherKeysAsKitty(`${ESC}[27;2;13~`)).toBe(`${ESC}[13;2u`);
+    expect(modifyOtherKeysAsKitty(`${ESC}[27;2;32~`)).toBe(`${ESC}[32;2u`);   // Shift+Space
+    expect(modifyOtherKeysAsKitty(`${ESC}[27;2;127~`)).toBe(`${ESC}[127;2u`); // Shift+Backspace
+    expect(modifyOtherKeysAsKitty(`${ESC}[27;2;9~`)).toBe(`${ESC}[9;2u`);     // Shift+Tab
+    expect(modifyOtherKeysAsKitty(`${ESC}[27;5;99~`)).toBe(`${ESC}[99;5u`);   // Ctrl+C
+    expect(normalizeKittyKeypadEnter(`${ESC}[57414u`)).toBe(`${ESC}[13u`);
+    expect(normalizeKittyKeypadEnter(`${ESC}[57414;2u`)).toBe(`${ESC}[13;2u`);
+    expect(normalizeKittyKeypadEnter(`${ESC}[57414;130u`)).toBe(`${ESC}[13;130u`);
+
+    const clock = { t: 1_000 };
+    const { guard, onExit } = guardAt(clock);
+    expect(guard.filter(`${ESC}[27;2;13~`)).toBe(`${ESC}[13;2u`);
+    expect(guard.filter(`${ESC}[27;2;32~`)).toBe(`${ESC}[32;2u`);
+    expect(guard.filter(`${ESC}[57414;130u`)).toBe(`${ESC}[13;130u`);
+    // Normalized modifyOtherKeys Ctrl-C participates in double-press exit too.
+    expect(guard.filter(`${ESC}[27;5;99~`)).toBe(`${ESC}[99;5u`);
+    clock.t += 200;
+    expect(guard.filter(`${ESC}[27;5;99~`)).toBeUndefined();
+    expect(onExit).toHaveBeenCalledTimes(1);
   });
 });
 

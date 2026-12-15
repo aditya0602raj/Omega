@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
-import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
+import {
+  COMPOSER_ALT_ENTER_MS,
+  KEYBOARD_ENHANCE_DISABLE,
+  KEYBOARD_ENHANCE_ENABLE,
+} from "./terminal-input.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
 /**
@@ -302,5 +306,90 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
     await submitLine(stdin, lastFrame, "/paste");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/nothing to paste/u));
     expect(composerDraft(lastFrame() ?? "")).toBe("");
+  });
+});
+
+describe("OME-2695 — enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to-end", () => {
+  it("enables enhanced keyboard modes on TTY mount and disables them on unmount (balanced 1:1 push/pop)", async () => {
+    const originalIsTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    const originalFd = Object.getOwnPropertyDescriptor(process.stdout, "fd");
+    const written: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(((chunk: string | Uint8Array) => {
+      written.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    }) as typeof process.stdout.write);
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    // Keep the test hermetic even when run from an interactive TTY: stub fd so writeTtyControlSequence
+    // routes through the spied stdout.write instead of calling writeSync(1, ...) on the runner's terminal.
+    Object.defineProperty(process.stdout, "fd", { value: undefined, configurable: true });
+    try {
+      const { controller } = recordingController();
+      const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+      await vi.waitFor(() => expect(written.join("")).toContain(KEYBOARD_ENHANCE_ENABLE));
+      expect(written.join("")).toContain("\x1b[?2004h");
+      view.unmount();
+      const all = written.join("");
+      expect(all).toContain(KEYBOARD_ENHANCE_DISABLE);
+      expect(all).toContain("\x1b[?2004l");
+      expect(all.split("\x1b[>1u").length - 1).toBe(1);
+      expect(all.split("\x1b[<u").length - 1).toBe(1);
+    } finally {
+      writeSpy.mockRestore();
+      if (originalIsTTY !== undefined) {
+        Object.defineProperty(process.stdout, "isTTY", originalIsTTY);
+      } else {
+        delete (process.stdout as { isTTY?: boolean }).isTTY;
+      }
+      if (originalFd !== undefined) {
+        Object.defineProperty(process.stdout, "fd", originalFd);
+      } else {
+        delete (process.stdout as { fd?: number }).fd;
+      }
+    }
+  });
+
+  it("handles Kitty Shift+Enter (press+release), modifyOtherKeys Shift+Enter, Kitty Ctrl+J, Shift+Space, Esc, Shift+Tab, and Ctrl-C cleanly", async () => {
+    const { controller, submitted } = recordingController();
+    const stop = vi.fn();
+    const originalStop = controller.stop.bind(controller);
+    controller.stop = () => { stop(); originalStop(); };
+    let modeCycles = 0;
+    controller.cyclePermissionMode = () => { modeCycles += 1; return "auto-edit"; };
+
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+
+    stdin.write("first");
+    stdin.write("\x1b[13;2:1u"); // Kitty Shift+Enter press
+    stdin.write("\x1b[13;2:3u"); // Kitty Shift+Enter release (ignored -> no double newline)
+    stdin.write("second");
+    stdin.write("\x1b[27;2;13~"); // xterm modifyOtherKeys Shift+Enter (normalized by guard)
+    stdin.write("third");
+    stdin.write("\x1b[106;5u"); // Kitty Ctrl+J
+    stdin.write("fourth");
+    stdin.write("\x1b[27;2;32~"); // xterm modifyOtherKeys Shift+Space -> space, not literal CSI
+    stdin.write("ok");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fourth ok"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["first\nsecond\nthird\nfourth ok"]));
+
+    // Kitty Shift+Tab cycles permission mode.
+    stdin.write("\x1b[9;2u");
+    await vi.waitFor(() => expect(modeCycles).toBe(1));
+
+    // Kitty Escape clears draft after the Alt+Enter disambiguation window.
+    stdin.write("discard me");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("discard me"));
+    stdin.write("\x1b[27u");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+
+    // Kitty Ctrl+C press + release arms once (does not exit); a second press exits.
+    stdin.write("\x1b[99;5:1u");
+    stdin.write("\x1b[99;5:3u");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
+    expect(stop).not.toHaveBeenCalled();
+    stdin.write("\x1b[99;5:1u");
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
 });
