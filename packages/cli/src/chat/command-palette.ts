@@ -3477,7 +3477,8 @@ export function renderCommandPalette(
   if (compactDefault) {
     return renderCommandHome(palette);
   }
-  const all = withSurfaceCommandRecords(commandPaletteRecords(palette, { includeHidden: options.showAll === true }), options.surfaceCommands);
+  const builtins = commandPaletteRecords(palette, { includeHidden: options.showAll === true });
+  const all = withSurfaceCommandRecords(builtins, options.surfaceCommands);
   const defaultDiscovery = options.showAll !== true &&
     query === undefined &&
     options.category === undefined &&
@@ -3499,8 +3500,10 @@ export function renderCommandPalette(
     : undefined;
   // An outcome keyword (e.g. "route") deliberately outranks the same-named command so the query
   // groups related commands; a query that is ONLY a command name still resolves exactly below.
+  // A surface command replaces the built-in of the same name, but the built-in's other aliases still run
+  // (`/reset`, `/backend`, `/recipe`), so a token no listed command owns falls back to that built-in (OME-2202).
   const exact = outcome === undefined && options.category === undefined && options.turnEffect === undefined && query !== undefined && query.length > 0
-    ? all.find((entry) => commandTokens(entry).some((candidate) => normalizeCommandToken(candidate) === normalizeCommandToken(query)))
+    ? findCommandRecordByToken(all, query) ?? findCommandRecordByToken(builtins, query)
     : undefined;
   // OT-FIX-TUI-1-d: `/help /release` without OMEGA_MAINTAINER=1. The lists leave the maintainer commands out, so a
   // lookup by one's exact name or alias says how to see it instead of printing search hits that merely mention it.
@@ -4314,6 +4317,14 @@ function isWholeUsageForm(usage: string): boolean {
 
 function commandTokens(entry: ChatCommandPaletteRecord): readonly string[] {
   return [entry.name, ...entry.aliases];
+}
+
+function findCommandRecordByToken(
+  records: readonly ChatCommandPaletteRecord[],
+  token: string
+): ChatCommandPaletteRecord | undefined {
+  const needle = normalizeCommandToken(token);
+  return records.find((entry) => commandTokens(entry).some((candidate) => normalizeCommandToken(candidate) === needle));
 }
 
 function suggestCommandRecords(token: string, rows: readonly ChatCommandPaletteRecord[], limit = 5): ChatCommandPaletteRecord[] {

@@ -141,6 +141,28 @@ describe("fullscreen /help and the command registry agree (OME-2202)", () => {
     expect(await helpText(runtime, out, "/help /skin")).toContain("branding skin");
   });
 
+  it("/help <alias> still finds a registry alias whose command the TUI replaced", async () => {
+    // A TUI command replaces the line-mode entry of the same name, but that entry's other aliases still run
+    // in the TUI (`/reset`, `/backend`, `/auth`, `/signout`, `/recipe`). `/help` must keep finding them.
+    const out = capture();
+    const runtime = fullscreenRuntime(out);
+    const surface = tuiNativeHelpCommands();
+    const replaced = new Set(surface.map((command) => command.name));
+    const claimed = new Set(surface.flatMap((command) => [command.name, ...command.aliases]));
+    const lost: string[] = [];
+    const replacedEntries = runtime.registry.palette().filter((entry) => replaced.has(entry.name.trim().split(/\s+/)[0] ?? entry.name));
+    expect(replacedEntries.length).toBeGreaterThan(10);
+    for (const entry of replacedEntries) {
+      for (const alias of entry.aliases.filter((token) => isDiscoverableCommandToken(token) && !claimed.has(token))) {
+        if ((await helpText(runtime, out, `/help ${alias}`)).includes("Commands matching")) lost.push(`${alias} (${entry.name})`);
+      }
+    }
+    expect(lost, `/help no longer finds: ${lost.join(", ")}`).toEqual([]);
+    expect(await helpText(runtime, out, "/help /reset")).toContain("/new");
+    expect(await helpText(runtime, out, "/help /backend")).toContain("/model");
+    expect(await helpText(runtime, out, "/help /recipe")).toContain("/workflow");
+  });
+
   it("line mode keeps its own catalog: the TUI-only commands are not listed there", async () => {
     const out = capture();
     const runtime = createChatSlashComposition(fixtureInput({ out }));
