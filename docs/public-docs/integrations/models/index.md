@@ -246,14 +246,14 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-chat` | yes |
 | `mistral/api` | Mistral | chat-completions | `https://api.mistral.ai/v1` | api-key | `MISTRAL_API_KEY` | `mistral-large-latest` | yes |
 | `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
-| `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key | `MOONSHOT_API_KEY` | `kimi-k2-0711-preview` | yes |
+| `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k2-0711-preview` | yes |
 | `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
 | `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` | yes |
 | `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` | yes |
 | `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/gpt-oss-120b` | yes |
 | `cerebras/api` | Cerebras | chat-completions | `https://api.cerebras.ai/v1` | api-key | `CEREBRAS_API_KEY` | `gpt-oss-120b` | yes |
 | `perplexity/api` | Perplexity | chat-completions | `https://api.perplexity.ai` | api-key | `PERPLEXITY_API_KEY` | `sonar` | yes |
-| `huggingface/api` | Hugging Face | chat-completions | `https://router.huggingface.co/v1` | api-key | `HF_TOKEN` | `meta-llama/Llama-3.3-70B-Instruct` | yes |
+| `huggingface/api` | Hugging Face | chat-completions | `https://router.huggingface.co/v1` | api-key, oauth | `HF_TOKEN` | `meta-llama/Llama-3.3-70B-Instruct` | yes |
 | `baseten/api` | Baseten | chat-completions | `https://inference.baseten.co/v1` | api-key | `BASETEN_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `nebius/api` | Nebius Token Factory | chat-completions | `https://api.tokenfactory.nebius.com/v1` | api-key | `NEBIUS_API_KEY` | `google/gemma-3-27b-it` | yes |
 | `upstage/api` | Upstage (Solar) | chat-completions | `https://api.upstage.ai/v1/solar` | api-key | `UPSTAGE_API_KEY` | `solar-pro2` | yes |
@@ -269,6 +269,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-4o-mini` | yes |
 | `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `openai/gpt-oss-20b` | yes |
 | `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
+| `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
 | `ollama/api` | Ollama (local) | chat-completions | `http://localhost:11434/v1` | none, api-key | `OLLAMA_API_KEY` | `llama3.3` | yes |
 | `lmstudio/api` | LM Studio (local) | chat-completions | `http://localhost:1234/v1` | none, api-key | `LMSTUDIO_API_KEY` | `local-model` | yes |
 

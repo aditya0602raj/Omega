@@ -2082,23 +2082,49 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // gpt-4o — unchanged for api-key
   });
 
-  it("a stored anthropic OAuth token is quarantined and never sent or refreshed", async () => {
+  it("a stored anthropic OAuth token resolves, sends Bearer + oauth-2025-04-20, and refreshes via console.anthropic.com", async () => {
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("stale-access", "anthropic-oauth"),
       refreshToken: new RedactedSecret("rotating-refresh", "anthropic-refresh"),
+      expiresAt: Date.now() - 10_000,
       source: "login"
     });
     const urls: string[] = [];
-    const fakeFetch = (async (url: string) => {
-      urls.push(String(url));
-      throw new Error("quarantined token must never trigger network calls");
+    let messagesHeaders: Headers | undefined;
+    const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+      const target = String(url);
+      urls.push(target);
+      if (target === "https://console.anthropic.com/v1/oauth/token") {
+        return Response.json({ access_token: "fresh-anthropic-access", refresh_token: "fresh-refresh", expires_in: 3600 });
+      }
+      messagesHeaders = new Headers(init?.headers);
+      return Response.json({
+        id: "m1",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-4-6",
+        content: [{ type: "text", text: "ok" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 1, output_tokens: 1 }
+      });
     }) as unknown as typeof fetch;
     const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
-    expect(resolved.ok).toBe(false);
-    expect(urls).toEqual([]);
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    await resolved.provider.generate({
+      agent: { ...agent, model: resolved.model },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+      maxOutputTokens: 32
+    });
+    expect(urls).toEqual(["https://console.anthropic.com/v1/oauth/token", "https://api.anthropic.com/v1/messages"]);
+    expect(messagesHeaders?.get("authorization")).toBe("Bearer fresh-anthropic-access");
+    expect(messagesHeaders?.get("anthropic-beta")).toContain("oauth-2025-04-20");
+    expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe("fresh-anthropic-access");
   });
 
   it("an OpenAI API key still uses the standard /responses endpoint (not the ChatGPT backend)", async () => {

@@ -187,7 +187,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     const at = rows.map((label) => menu.indexOf(label));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(menu).toContain("paste a key from any supported model provider — recommended, fully supported");
+    expect(menu).toContain("paste a key from any supported model provider");
     expect(browserCalls(machine)).toEqual([]);
   }, 300_000);
 

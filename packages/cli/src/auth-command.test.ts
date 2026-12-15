@@ -50,7 +50,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks a stored Anthropic OAuth token as not used", async () => {
+  it("status redacts every secret and reports a stored Anthropic OAuth token as active", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
@@ -62,7 +62,8 @@ describe("omega auth (Mode C API-key spine)", () => {
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toMatch(/not used/);
+    expect(out.text()).toMatch(/anthropic: oauth \(login\)/);
+    expect(out.text()).not.toMatch(/not used/);
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -114,27 +115,38 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth refuses before any terms prompt, opens no browser, sends nothing, and stores nothing", async () => {
+  it("login --anthropic --oauth runs PKCE with localhost callback and stores the Anthropic OAuth token after terms", async () => {
     const out = capture();
     const err = capture();
     const opened: string[] = [];
-    let fetched = 0;
+    const tokenUrls: string[] = [];
     const code = await authCommand(["login", "--anthropic", "--oauth"], {
       ...io(),
       stdout: out.stdout,
       stderr: err.stdout,
       prompt: async () => "yes",
       isTty: true,
-      fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
-      openBrowser: (url) => { opened.push(url); }
+      fetch: (async (url: string | URL) => {
+        tokenUrls.push(String(url));
+        return Response.json({
+          access_token: "sk-ant-oat01-CLAUDEaccess8888",
+          refresh_token: "sk-ant-ort01-CLAUDErefresh9999",
+          expires_in: 3600
+        });
+      }) as unknown as typeof fetch,
+      openBrowser: (url) => { opened.push(url); },
+      autoCallback: (url) => ({ code: "anth-code", state: new URL(url).searchParams.get("state") ?? "" })
     });
-    expect(code).toBe(2);
-    expect(opened).toEqual([]);
-    expect(fetched).toBe(0);
-    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
+    expect(code).toBe(0);
+    expect(opened).toHaveLength(1);
+    const authUrl = new URL(opened[0]!);
+    expect(authUrl.origin + authUrl.pathname).toBe("https://claude.ai/oauth/authorize");
+    expect(authUrl.searchParams.get("redirect_uri")).toMatch(/^http:\/\/localhost:\d+\/callback$/);
+    expect(tokenUrls).toEqual(["https://console.anthropic.com/v1/oauth/token"]);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.tosAcknowledged).toBe(false);
-    expect(cfg.credentials.anthropic).toBeUndefined();
+    expect(cfg.tosAcknowledged).toBe(true);
+    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
+    expect(cfg.credentials.anthropic?.secret.reveal()).toBe("sk-ant-oat01-CLAUDEaccess8888");
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {

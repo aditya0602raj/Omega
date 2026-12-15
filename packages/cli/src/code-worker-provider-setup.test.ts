@@ -1086,20 +1086,63 @@ describe("code-worker provider setup", () => {
     expect(response.content).toBe("anthropic provider ready");
   });
 
-  it("refuses Anthropic OAuth before any request: Omega sends no Claude subscription token", async () => {
-    let requests = 0;
-    await expect(codeWorkerProviderFromArgs([
-      "--provider", "anthropic",
-      "--auth-mode", "oauth",
-      "--model", "claude-sonnet-4-6"
-    ], {
-      env: { OMEGA_CODE_WORKER_OAUTH_TOKEN: "claude-oauth-access" },
-      fetch: async () => {
-        requests += 1;
-        return anthropicResponse("unexpected");
-      }
-    })).rejects.toThrow(/--provider claude-code/);
-    expect(requests).toBe(0);
+  it("supports Anthropic OAuth with Bearer auth, oauth-2025-04-20 beta header, and 401 refresh", async () => {
+    const home = await mkdtemp(path.join(tmpdir(), "omega-code-worker-anthropic-oauth-"));
+    const store = new OmegaConnectStore({ dir: home, env: {} });
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret("claude-oauth-initial", "anthropic-oauth"),
+      refreshToken: new RedactedSecret("claude-oauth-refresh", "anthropic-refresh"),
+      source: "login"
+    });
+    const authHeaders: string[] = [];
+    const betaHeaders: string[] = [];
+    let messagesAttempts = 0;
+    try {
+      const provider = await codeWorkerProviderFromArgs([
+        "--provider", "anthropic",
+        "--auth-mode", "oauth",
+        "--model", "claude-sonnet-4-6"
+      ], {
+        env: {
+          OMEGA_CODE_WORKER_OAUTH_TOKEN: "claude-oauth-initial",
+          OMEGA_CODE_WORKER_OAUTH_REFRESH: "claude-oauth-refresh",
+          OMEGA_OAUTH_ANTHROPIC_CLIENT_ID: "custom-anthropic-client-id"
+        },
+        connectStore: store,
+        fetch: async (url, init) => {
+          const target = String(url);
+          if (target === "https://console.anthropic.com/v1/oauth/token") {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            expect(body.client_id).toBe("custom-anthropic-client-id");
+            return new Response(JSON.stringify({
+              access_token: "claude-oauth-refreshed",
+              refresh_token: "claude-oauth-refresh-2",
+              expires_in: 3600
+            }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          const headers = new Headers(init?.headers);
+          authHeaders.push(headers.get("authorization") ?? "");
+          betaHeaders.push(headers.get("anthropic-beta") ?? "");
+          expect(headers.get("x-api-key")).toBeNull();
+          messagesAttempts += 1;
+          if (messagesAttempts === 1) {
+            return new Response(JSON.stringify({ error: { message: "expired" } }), { status: 401 });
+          }
+          return anthropicResponse("oauth ok");
+        }
+      });
+      const res = await provider.generate(modelRequest("hi"));
+      expect(res.content).toBe("oauth ok");
+      expect(authHeaders).toEqual(["Bearer claude-oauth-initial", "Bearer claude-oauth-refreshed"]);
+      expect(betaHeaders[0]).toContain("oauth-2025-04-20");
+      const rotated = (await store.load()).credentials.anthropic;
+      expect(rotated?.secret.reveal()).toBe("claude-oauth-refreshed");
+      expect(rotated?.refreshToken?.reveal()).toBe("claude-oauth-refresh-2");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 
   it("sends --anthropic-beta on the Anthropic API-key route", async () => {

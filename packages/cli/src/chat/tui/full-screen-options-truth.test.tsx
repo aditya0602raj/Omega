@@ -392,7 +392,7 @@ describe("--demo says it is a scripted demo with no model", () => {
 });
 
 describe("the auth menu offers only sign-in methods that are proven", () => {
-  it("only the API key and Anthropic Console are offered, with no Codex reuse row", async () => {
+  it("offers API key, Subscription/OAuth, Anthropic Console, and Gateway, with no Codex reuse row", async () => {
     expect(AUTH_METHODS.map((method) => method.method)).not.toContain("browser-openai");
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
@@ -400,10 +400,11 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     await submitSlashLine(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use an API key"));
     const frame = lastFrame() ?? "";
+    expect(frame).toContain("Sign in with a subscription / OAuth");
     expect(frame).toContain("Sign in to the Anthropic Console");
+    expect(frame).toContain("Future AGI AI Gateway");
     expect(frame).not.toContain("Reuse existing login");
-    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "browser-anthropic"]);
-    expect(frame).not.toContain("ChatGPT");
+    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
     expect(frame).not.toMatch(/experimental/i);
   });
 });

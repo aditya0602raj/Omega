@@ -379,7 +379,7 @@ describe("omega setup (interactive) with a local model server", () => {
   });
 });
 
-describe("omega setup asks before an anthropic API key replaces a quarantined Claude subscription token", () => {
+describe("omega setup recognizes Anthropic OAuth as ready and supports interactive OAuth sign-in", () => {
   let home: string;
   let workspace: string;
   let store: OmegaConnectStore;
@@ -396,12 +396,12 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
     rmSync(workspace, { recursive: true, force: true });
   });
 
-  async function run(answers: string[]): Promise<{ code: number; text: string; prompts: string[] }> {
+  async function run(answers: string[], args: readonly string[] = []): Promise<{ code: number; text: string; prompts: string[] }> {
     const out = capture();
     const prompts: string[] = [];
-    const code = await setupCommand([], {
+    const code = await setupCommand(args, {
       stdout: out.stdout,
-      env: {} as NodeJS.ProcessEnv,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store,
       workspaceRoot: workspace,
       prompt: async (question: string) => (prompts.push(question), answers.shift() ?? "")
@@ -409,36 +409,172 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
     return { code, text: out.text(), prompts };
   }
 
-  it("says so, and any answer but y stores nothing", async () => {
-    const before = readFileSync(store.file, "utf8");
-    const r = await run(["anthropic", KEY, "n"]);
-    expect(r.code).toBe(1);
-    expect(r.prompts[2]).toBe("Replace the token with this API key? Type y to replace it: ");
-    expect(r.text).toContain(
-      `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
-        `quarantine (${new RedactedSecret(TOKEN, "anthropic-oauth").preview()}); this API key replaces it.\nNot stored; the token is kept.\n`
-    );
+  it("reports a stored Anthropic OAuth token as ready without prompting", async () => {
+    const r = await run([]);
+    expect(r.code).toBe(0);
+    expect(r.prompts).toEqual([]);
+    expect(r.text).toContain("Credentials ready for: anthropic (oauth, stored).");
     expect(r.text).not.toContain(TOKEN);
-    expect(r.text).not.toContain(KEY);
-    expect(readFileSync(store.file, "utf8")).toBe(before);
   });
 
-  it("a typed y replaces the token with the key", async () => {
-    const r = await run(["anthropic", KEY, "y"]);
+  it("with --add, storing an anthropic API key replaces the OAuth credential cleanly", async () => {
+    const r = await run(["anthropic", KEY], ["--add"]);
     expect(r.code).toBe(0);
     expect(r.text).toContain("✓ Stored anthropic API key.");
+    expect(r.text).not.toContain(KEY);
     const stored = (await store.load()).credentials.anthropic;
     expect(stored?.authMode).toBe("apiKey");
     expect(stored?.secret.reveal()).toBe(KEY);
-    // Saving an API key also writes default backend/model into config.json so `omega chat` launches on it.
     expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ backend: "anthropic" });
   });
 
   it("unknown vendor input returns exit code 2 instead of silently saying Skipped", async () => {
-    const r = await run(["notavendor"]);
+    const r = await run(["notavendor"], ["--add"]);
     expect(r.code).toBe(2);
     expect(r.text).toContain("Unknown vendor");
     expect(r.text).not.toContain("Skipped.");
+  });
+
+  it("interactive setup lists neutral connection options and lets Enter start OAuth on an OAuth-capable vendor", async () => {
+    const freshHome = mkdtempSync(path.join(tmpdir(), "omega-setup-oauth-"));
+    try {
+      const freshStore = new OmegaConnectStore({ dir: freshHome });
+      const out = capture();
+      const answers = ["xai", "", "yes"];
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: freshHome } as NodeJS.ProcessEnv,
+        store: freshStore,
+        workspaceRoot: workspace,
+        isTty: true,
+        pollIntervalMs: 5,
+        sleep: async () => undefined,
+        prompt: async () => answers.shift() ?? "",
+        fetch: (async (url: string | URL) => {
+          if (String(url).includes("/device/code")) {
+            return Response.json({
+              device_code: "xai_setup_dev",
+              user_code: "GROK-1234",
+              verification_uri: "https://accounts.x.ai/oauth2/device",
+              expires_in: 300,
+              interval: 1
+            });
+          }
+          return Response.json({ access_token: "xai-setup-access", refresh_token: "xai-setup-refresh", expires_in: 3600 });
+        }) as unknown as typeof fetch
+      });
+      expect(code).toBe(0);
+      expect(out.text()).not.toMatch(/research-only|API keys are the supported path|recommended, fully supported/i);
+      expect(out.text()).toContain("GROK-1234");
+      expect(out.text()).toContain("Ready. Model:");
+      expect((await freshStore.load()).credentials.xai?.authMode).toBe("oauth");
+    } finally {
+      rmSync(freshHome, { recursive: true, force: true });
+    }
+  });
+
+  it("omega setup --provider google --oauth forwards --client-id and --accept-subscription-terms (and --enterprise-url for Copilot)", async () => {
+    const freshHome = mkdtempSync(path.join(tmpdir(), "omega-setup-oauth-flags-"));
+    try {
+      const freshStore = new OmegaConnectStore({ dir: freshHome });
+      const out = capture();
+      const seenAuthUrls: string[] = [];
+      const seenTokenBodies: string[] = [];
+      const code = await setupCommand(
+        ["--provider", "google", "--oauth", "--client-id", "my-google-client.apps.googleusercontent.com", "--accept-subscription-terms", "--browser"],
+        {
+          stdout: out.stdout,
+          stderr: out.stdout,
+          env: { OMEGA_HOME: freshHome } as NodeJS.ProcessEnv,
+          store: freshStore,
+          workspaceRoot: workspace,
+          isTty: true,
+          prompt: async () => "",
+          openBrowser: async () => undefined,
+          autoCallback: (authorizeUrl) => {
+            seenAuthUrls.push(authorizeUrl);
+            const parsed = new URL(authorizeUrl);
+            return { code: "google-auth-code", state: parsed.searchParams.get("state") ?? "" };
+          },
+          fetch: (async (_url: string | URL, init?: RequestInit) => {
+            seenTokenBodies.push(String(init?.body ?? ""));
+            return Response.json({ access_token: "google-setup-tok", refresh_token: "google-setup-ref", expires_in: 3600 });
+          }) as unknown as typeof fetch
+        }
+      );
+      expect(code, out.text()).toBe(0);
+      expect(seenAuthUrls[0]).toContain("client_id=my-google-client.apps.googleusercontent.com");
+      expect(seenTokenBodies[0]).toContain("client_id=my-google-client.apps.googleusercontent.com");
+      expect((await freshStore.load()).credentials.google?.authMode).toBe("oauth");
+
+      // Also verify --enterprise-url forwarding for GitHub Copilot
+      const gheUrls: string[] = [];
+      const gheCode = await setupCommand(
+        ["--provider", "github-copilot", "--oauth", "--enterprise-url", "https://ghe.example.com", "--accept-subscription-terms", "--add"],
+        {
+          stdout: out.stdout,
+          stderr: out.stdout,
+          env: { OMEGA_HOME: freshHome } as NodeJS.ProcessEnv,
+          store: freshStore,
+          workspaceRoot: workspace,
+          isTty: true,
+          pollIntervalMs: 5,
+          sleep: async () => undefined,
+          prompt: async () => "",
+          fetch: (async (url: string | URL) => {
+            gheUrls.push(String(url));
+            if (String(url).includes("/device/code")) {
+              return Response.json({
+                device_code: "ghe_dev",
+                user_code: "GHE-9999",
+                verification_uri: "https://ghe.example.com/login/device",
+                expires_in: 300,
+                interval: 1
+              });
+            }
+            return Response.json({ access_token: "ghe-tok", token_type: "bearer" });
+          }) as unknown as typeof fetch
+        }
+      );
+      expect(gheCode, out.text()).toBe(0);
+      expect(gheUrls[0]).toBe("https://ghe.example.com/login/device/code");
+    } finally {
+      rmSync(freshHome, { recursive: true, force: true });
+    }
+  });
+
+  it("interactive setup honors OMEGA_OAUTH_GOOGLE_CLIENT_ID env override so Enter enters OAuth instead of refusing", async () => {
+    const freshHome = mkdtempSync(path.join(tmpdir(), "omega-setup-google-env-"));
+    try {
+      const freshStore = new OmegaConnectStore({ dir: freshHome });
+      const out = capture();
+      const answers = ["google", "", "yes"];
+      const seenPrompts: string[] = [];
+      const code = await setupCommand(["--browser"], {
+        stdout: out.stdout,
+        stderr: out.stdout,
+        env: { OMEGA_HOME: freshHome, OMEGA_OAUTH_GOOGLE_CLIENT_ID: "env-google-client-id" } as NodeJS.ProcessEnv,
+        store: freshStore,
+        workspaceRoot: workspace,
+        isTty: true,
+        prompt: async (q) => {
+          seenPrompts.push(q);
+          return answers.shift() ?? "";
+        },
+        openBrowser: async () => undefined,
+        autoCallback: (authorizeUrl) => {
+          const parsed = new URL(authorizeUrl);
+          expect(parsed.searchParams.get("client_id")).toBe("env-google-client-id");
+          return { code: "google-env-code", state: parsed.searchParams.get("state") ?? "" };
+        },
+        fetch: (async () => Response.json({ access_token: "google-env-tok", refresh_token: "google-env-ref", expires_in: 3600 })) as unknown as typeof fetch
+      });
+      expect(code, out.text()).toBe(0);
+      expect(seenPrompts[1]).toContain("or press Enter for OAuth sign-in");
+      expect((await freshStore.load()).credentials.google?.authMode).toBe("oauth");
+    } finally {
+      rmSync(freshHome, { recursive: true, force: true });
+    }
   });
 });
 

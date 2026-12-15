@@ -158,7 +158,10 @@ export function buildAuthReceipt(
       ],
       oauth: CONNECT_OAUTH_VENDORS.map((vendor) => `omega auth login --${vendor} --oauth`),
       gateway: "omega login --api-key <key> --gateway-url <url>",
-      reuse: ["omega auth login --openai --reuse"],
+      reuse: [
+        "omega auth login --openai --reuse",
+        "omega auth login --opencode --reuse"
+      ],
       anthropicConsoleKey: "omega login claude",
       claudeCodeRouteCheck: "omega auth login --anthropic --reuse",
       // OMEGA-QA-034 — the JSON half. The text surface already refuses to prescribe a credential

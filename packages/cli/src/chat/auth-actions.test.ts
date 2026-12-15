@@ -93,7 +93,7 @@ describe("API-key vendors (FR-03)", () => {
 
   it("is every Connect vendor except the keyless local servers, with its profile label", () => {
     expect([...API_KEY_VENDORS]).toEqual(CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true));
-    expect(API_KEY_VENDORS).toHaveLength(32);
+    expect(API_KEY_VENDORS).toHaveLength(33);
     expect(API_KEY_VENDORS).not.toContain("ollama");
     expect(API_KEY_VENDORS).not.toContain("lmstudio");
     expect(API_KEY_VENDOR_CHOICES.find((choice) => choice.id === "together")).toEqual({ id: "together", label: "Together AI" });

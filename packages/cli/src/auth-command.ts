@@ -29,7 +29,7 @@ import {
   runOAuthLogin,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
-import { readCodexCredential } from "./connect/foreign-readers.js";
+import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   claudeCodeStatusLine,
@@ -73,6 +73,10 @@ export interface AuthCommandIo {
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
   /** Codex credential reader override (tests inject fixtures instead of the real file). */
   readonly readCodex?: typeof readCodexCredential;
+  /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
+  readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
+  readonly supportsCodePastePrompt?: boolean;
   /**
    * Finds the user's Claude Code binary for the Claude subscription route (tests inject a fixed answer).
    * Omega never reads Claude Code's credentials.
@@ -365,8 +369,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const method = explicitMethod ?? (explicitVendor === "github-copilot" ? "--oauth" : "--api-key");
     const keyValue = valueAfter(args, "--key");
+    const method = explicitMethod ?? (keyValue !== undefined ? "--api-key" : (explicitVendor === "github-copilot" || explicitVendor === "opencode") ? "--oauth" : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
     const clientId = valueAfter(args, "--client-id");
     return await authCommand(
@@ -397,33 +401,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   const prompt = io.prompt ?? readLine;
   try {
-    writeOut(io, "Connect a model to Omega:\n");
-    writeOut(
-      io,
-      "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker; Omega never handles your Claude sign-in\n"
-    );
-    writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
-    writeOut(io, "  3) OpenAI API key\n");
-    const choice = (await prompt("Choose [1/2/3]: ")).trim();
-    if (choice === "1") {
-      // The Claude subscription is used only through Claude Code itself: no credential is read or
-      // stored, so there is no terms question to ask.
-      return claudeCodeSubscriptionRoute(claudeRouteContext({ ...io, prompt }, io.env ?? process.env));
-    }
-    if (choice === "2") {
-      const env = io.env ?? process.env;
-      const store = io.store ?? new OmegaConnectStore({ env });
-      return await anthropicConsoleLogin({ ...io, prompt }, store, env, undefined, false);
-    }
-    if (choice === "3") {
-      return await authCommand(["login", "--openai", "--api-key"], { ...io, prompt });
-    }
-    if (choice.length > 0) {
-      writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1, 2, or 3.\n`);
-      return 2;
-    }
-    writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
-    return 0;
+    return await runInteractiveLoginPicker(io, prompt);
   } finally {
     if (io.prompt === undefined) {
       closeInteractivePrompt();
@@ -481,6 +459,8 @@ function loginHelp(): string {
     "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
+    "  4) Sign in with OAuth / subscription — Claude, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
+    "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
@@ -956,11 +936,11 @@ async function oauthLogin(
         ...(io.onDevicePrompt !== undefined ? { onDevicePrompt: io.onDevicePrompt } : {})
       });
     } else if (flowVariant === "code-paste") {
-      if (io.prompt === undefined && io.isTty !== true) {
+      if (io.supportsCodePastePrompt === false || (io.prompt === undefined && io.isTty !== true)) {
         writeErr(
           io,
           `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
-            `Run in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
         );
         return 1;
       }
@@ -996,6 +976,12 @@ async function oauthLogin(
     }
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
+    }
+    if (vendor === "opencode") {
+      const orgId = await fetchOpenCodeOrgId(result.accessToken.reveal(), io.fetch ?? fetch);
+      if (orgId !== undefined) {
+        meta.opencodeOrgId = orgId;
+      }
     }
     const credential: ConnectCredential = {
       vendor,
@@ -1034,7 +1020,7 @@ async function reuseForeignCredential(
   options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined || vendor !== "openai") {
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1048,8 +1034,9 @@ async function reuseForeignCredential(
   ) {
     return 1;
   }
-  const reader = io.readCodex ?? readCodexCredential;
-  const result = await reader({});
+  const result = vendor === "opencode"
+    ? await (io.readOpenCode ?? readOpenCodeCredential)({})
+    : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;
@@ -1069,7 +1056,7 @@ function authHelp(): string {
   return [
     "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]",
     "",
-    "  login   --<vendor> --api-key             store a vendor API key (Mode C, the sanctioned default)",
+    "  login   --<vendor> --api-key             store a vendor API key",
     "          --key <value>                    provide the key inline (else a hidden paste prompt)",
     "          --oauth                          OAuth / subscription sign-in for supported vendors:",
     `                                           ${CONNECT_OAUTH_VENDORS.join(", ")}`,
@@ -1080,7 +1067,7 @@ function authHelp(): string {
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",
-    "          --reuse                          --openai: import the local Codex login, READ-ONLY;",
+    "          --reuse                          --openai / --opencode: import the local CLI login, READ-ONLY;",
     "                                           --anthropic: the Claude subscription route through Claude Code",
     "                                           (reads no Claude credential, stores nothing)",
     "  status  [--json]                         show configured backends without printing secrets",
@@ -1107,6 +1094,114 @@ function claudeTokenContext(io: AuthCommandIo): Pick<ClaudeRouteContext, "out" |
   return { out: (text) => writeOut(io, text), err: (text) => writeErr(io, text), ...(prompt !== undefined ? { prompt } : {}) };
 }
 
+/** Best-effort lookup of the user's primary OpenCode Console organization ID after device OAuth login. */
+async function fetchOpenCodeOrgId(accessToken: string, fetchImpl: typeof fetch): Promise<string | undefined> {
+  try {
+    const resp = await fetchImpl(OPENCODE_CONSOLE_ORGS_URL, {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "user-agent": "opencode/cli",
+        accept: "application/json"
+      }
+    });
+    if (!resp.ok) return undefined;
+    const raw = (await resp.json()) as unknown;
+    const list: unknown[] = Array.isArray(raw)
+      ? raw
+      : raw !== null && typeof raw === "object"
+        ? Array.isArray((raw as Record<string, unknown>).orgs)
+          ? ((raw as Record<string, unknown>).orgs as unknown[])
+          : Array.isArray((raw as Record<string, unknown>).data)
+            ? ((raw as Record<string, unknown>).data as unknown[])
+            : []
+        : [];
+    for (const entry of list) {
+      if (entry !== null && typeof entry === "object" && Object.hasOwn(entry, "id")) {
+        const id = (entry as Record<string, unknown>).id;
+        if (typeof id === "string" && id.trim().length > 0) {
+          return id.trim();
+        }
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Interactive `omega login` picker supporting Claude Code, API keys, and all OAuth/subscription providers. */
+async function runInteractiveLoginPicker(
+  io: AuthCommandIo,
+  prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
+): Promise<number> {
+  writeOut(io, "Connect a model to Omega:\n");
+  writeOut(io, "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker\n");
+  writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
+  writeOut(io, "  3) OpenAI API key\n");
+  writeOut(io, "  4) Sign in with OAuth / subscription — Claude, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google\n");
+  writeOut(io, "  5) Other vendor API key — any supported model provider\n");
+  const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
+  if (choice === "1") {
+    return claudeCodeSubscriptionRoute(claudeRouteContext({ ...io, prompt }, io.env ?? process.env));
+  }
+  if (choice === "2") {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await anthropicConsoleLogin({ ...io, prompt }, store, env, undefined, false);
+  }
+  if (choice === "3") {
+    return await authCommand(["login", "--openai", "--api-key"], { ...io, prompt });
+  }
+  if (choice === "4") {
+    writeOut(io, "Sign in with OAuth / subscription:\n");
+    for (let i = 0; i < CONNECT_OAUTH_VENDORS.length; i += 1) {
+      const v = CONNECT_OAUTH_VENDORS[i]!;
+      const cfg = CONNECT_OAUTH_PROVIDERS[v];
+      writeOut(io, `  ${i + 1}) ${cfg?.label ?? v} (${v})\n`);
+    }
+    const pick = (await prompt(`Choose provider [1-${CONNECT_OAUTH_VENDORS.length}] or name: `)).trim();
+    if (pick.length === 0) {
+      writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
+      return 0;
+    }
+    const idx = Number.parseInt(pick, 10);
+    const chosenVendor: ConnectVendor | undefined =
+      Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= CONNECT_OAUTH_VENDORS.length
+        ? CONNECT_OAUTH_VENDORS[idx - 1]
+        : vendorForBackend(pick);
+    if (chosenVendor === undefined || CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined) {
+      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${CONNECT_OAUTH_VENDORS.join(", ")}.\n`);
+      return 2;
+    }
+    return await authCommand(["login", `--${chosenVendor}`, "--oauth"], { ...io, prompt });
+  }
+  if (choice === "5") {
+    const rawVendor = (await prompt("Vendor name (e.g. groq, deepseek, mistral, openrouter): ")).trim();
+    if (rawVendor.length === 0) {
+      writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
+      return 0;
+    }
+    const pickedVendor = vendorForBackend(rawVendor);
+    if (pickedVendor === undefined) {
+      writeErr(io, unknownVendorMessage(rawVendor, "login"));
+      return UNKNOWN_VENDOR_EXIT_CODE;
+    }
+    return await authCommand(["login", `--${pickedVendor}`, "--api-key"], { ...io, prompt });
+  }
+  if (choice.length > 0) {
+    const directVendor = vendorForBackend(choice);
+    if (directVendor !== undefined) {
+      const useOAuth = hasUsableOAuthClient(directVendor, { env: io.env ?? process.env });
+      return await authCommand(["login", `--${directVendor}`, useOAuth ? "--oauth" : "--api-key"], { ...io, prompt });
+    }
+    writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1-5 or a supported vendor name.\n`);
+    return 2;
+  }
+  writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
+  return 0;
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
-import { isPlaceholderOAuthClientId, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
