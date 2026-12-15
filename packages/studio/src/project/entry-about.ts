@@ -38,14 +38,29 @@ export function studioEntryAbout(declared: unknown, inputSchema: unknown): Studi
   };
 }
 
-function schemaExamples(schema: unknown): string[] {
-  if (!isObject(schema)) return [];
+/** The single string field a plain-string input maps to for an object input schema, when unambiguous. */
+export function singleTextInputField(schema: unknown): string | undefined {
+  if (!isObject(schema)) return undefined;
   const properties = isObject(schema.properties) ? schema.properties : {};
   const textFields = Object.entries(properties).filter(([, field]) => isObject(field) && field.type === "string").map(([name]) => name);
   const required = Array.isArray(schema.required) ? schema.required.filter((name): name is string => typeof name === "string") : [];
   // The one field a typed sentence fills: the only text field, or the only required one when it is text.
-  const textField = textFields.length === 1 && Object.keys(properties).length === 1 ? textFields[0]
+  return textFields.length === 1 && Object.keys(properties).length === 1 ? textFields[0]
     : required.length === 1 && textFields.includes(required[0]!) ? required[0] : undefined;
+}
+
+/** Map a plain-string run input to the entry's single required text field when its input schema expects an object. */
+export function coerceStudioEntryInput<T>(input: T, inputSchema: unknown): T | Record<string, string> {
+  if (typeof input !== "string" || !isObject(inputSchema)) return input;
+  if (inputSchema.type !== undefined && inputSchema.type !== "object") return input;
+  const field = singleTextInputField(inputSchema);
+  return field === undefined ? input : { [field]: input };
+}
+
+function schemaExamples(schema: unknown): string[] {
+  if (!isObject(schema)) return [];
+  const properties = isObject(schema.properties) ? schema.properties : {};
+  const textField = singleTextInputField(schema);
   const found: string[] = [];
   const add = (value: unknown) => { const text = words(value); if (text !== undefined && !found.includes(text)) found.push(text); };
   for (const item of Array.isArray(schema.examples) ? schema.examples : []) {

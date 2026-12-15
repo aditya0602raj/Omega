@@ -5,7 +5,7 @@ import { STUDIO_COMPONENT_SCHEMAS, StudioClient, validateStudioJsonSchema } from
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { loadStudioProject } from "./entry-loader.js";
-import { projectEntryAbout, studioEntryAbout } from "./entry-about.js";
+import { coerceStudioEntryInput, projectEntryAbout, studioEntryAbout } from "./entry-about.js";
 import { discoverStudioProject } from "./manifest.js";
 
 const SAMPLES = fileURLToPath(new URL("../../samples/support-desk", import.meta.url));
@@ -60,5 +60,37 @@ describe("an entry's about fields", () => {
     expect(studioEntryAbout(undefined, {
       type: "object", properties: { order_id: { type: "string", examples: ["A-1"] }, country: { type: "string" } }, required: ["order_id", "country"]
     })).toEqual({});
+  });
+});
+
+describe("coerceStudioEntryInput", () => {
+  it("maps plain-string input and listed examples to the single required text field of an object schema", () => {
+    const schema = {
+      type: "object",
+      required: ["message"],
+      properties: {
+        message: { type: "string", examples: ["My order A-1001 never arrived"] },
+        priority: { type: "string" }
+      }
+    };
+    const about = studioEntryAbout("Support", schema);
+    expect(about.examples).toEqual(["My order A-1001 never arrived"]);
+    for (const example of about.examples ?? []) {
+      expect(coerceStudioEntryInput(example, schema)).toEqual({ message: example });
+    }
+    expect(coerceStudioEntryInput("hello", schema)).toEqual({ message: "hello" });
+    expect(coerceStudioEntryInput({ message: "already object" }, schema)).toEqual({ message: "already object" });
+  });
+
+  it("leaves plain-string input untouched when the schema expects a string, multiple fields, or is absent", () => {
+    expect(coerceStudioEntryInput("hello", undefined)).toBe("hello");
+    expect(coerceStudioEntryInput("hello", { type: "string" })).toBe("hello");
+    expect(
+      coerceStudioEntryInput("hello", {
+        type: "object",
+        required: ["a", "b"],
+        properties: { a: { type: "string" }, b: { type: "string" } }
+      })
+    ).toBe("hello");
   });
 });

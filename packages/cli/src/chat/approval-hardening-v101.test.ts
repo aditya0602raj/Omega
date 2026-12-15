@@ -631,3 +631,101 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     }
   });
 });
+
+describe("command-risk hardening across shell, terminal_exec, durable rules, and web gate", () => {
+  it("requires explicit approval in a trusted directory for all hardened bypass probes and leaves benign controls auto-approved", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-hardening-r3-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    const probes = [
+      "rg --pre sh pattern .",
+      "rg --pre-glob '*.txt' --pre cat pattern .",
+      "rg --search-zip pattern .",
+      "rg -z pattern .",
+      "rg --config-path evil.conf pattern .",
+      "RIPGREP_CONFIG_PATH=/tmp/evil.conf rg pattern .",
+      "GIT_EXTERNAL_DIFF=./evil.sh git diff",
+      "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='sh -c id' git log",
+      `GIT_CONFIG_PARAMETERS="'diff.external=./evil.sh'" git diff`,
+      "PAGER='sh -c id' git log",
+      "GIT_PAGER='sh -c id' git log",
+      "git -c diff.external=./evil.sh diff",
+      "git --config-env=core.pager=EVIL log",
+      "git --exec-path=/tmp/evil status",
+      "git diff --ext-diff",
+      "git grep -O sh pattern",
+      "jq -n env",
+      "cat package.json | jq '$ENV'",
+      "ps eww",
+      "ps -ef",
+      "sort -o out.txt in.txt",
+      "sort --compress-program=sh in.txt",
+      "uniq in.txt out.txt",
+      "tree -o tree.txt src",
+      "xxd -r in.hex out.bin"
+    ];
+
+    for (const cmd of probes) {
+      prompts.length = 0;
+      const decision = await approve(approval("shell", { command: cmd }));
+      expect(decision.approved, `expected shell refusal for: ${cmd}`).toBe(false);
+      expect(looksOpaqueOrEgressCapable(cmd), `expected saved-rule block for: ${cmd}`).toBe(true);
+    }
+
+    const structuredProbes = [
+      { command: "rg", args: ["--pre", "sh", "pattern", "."] },
+      { command: "rg", args: ["--search-zip", "pattern", "."] },
+      { command: "rg", args: ["--config-path", "evil.conf", "pattern", "."] },
+      { command: "git", args: ["--config-env=core.pager=EVIL", "log"] },
+      { command: "git", args: ["diff", "--ext-diff"] },
+      { command: "jq", args: ["-n", "env"] },
+      { command: "ps", args: ["eww"] },
+      { command: "sort", args: ["--compress-program=sh", "in.txt"] },
+      { command: "uniq", args: ["in.txt", "out.txt"] },
+      { command: "tree", args: ["-o", "tree.txt", "src"] },
+      { command: "xxd", args: ["-r", "in.hex", "out.bin"] }
+    ];
+
+    for (const argv of structuredProbes) {
+      prompts.length = 0;
+      const decision = await approve(approval("terminal_exec", argv));
+      expect(decision.approved, `expected terminal_exec refusal for: ${argv.command} ${argv.args.join(" ")}`).toBe(false);
+    }
+
+    const controls = [
+      "rg -n foo src/",
+      "rg -e -z src/",
+      "git status",
+      "git diff",
+      "git --no-pager log -p",
+      "cat package.json | jq -r .version",
+      "jq '{env: .name}' package.json",
+      "ps aux",
+      "sort data.txt",
+      "uniq data.txt",
+      "tree -L 2 src",
+      "xxd file.bin",
+      "xxd -r in.hex"
+    ];
+    for (const cmd of controls) {
+      prompts.length = 0;
+      const decision = await approve(approval("shell", { command: cmd }));
+      expect(decision.approved, `expected auto-approval for benign control: ${cmd} (reason: ${decision.reason})`).toBe(true);
+      expect(prompts, `expected no confirmation prompt for: ${cmd}`).toHaveLength(0);
+      expect(looksOpaqueOrEgressCapable(cmd), `expected saved-rule eligible for: ${cmd}`).toBe(false);
+    }
+  });
+});

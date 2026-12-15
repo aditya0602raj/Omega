@@ -1,11 +1,14 @@
 {
   "name": "@omega/realtime-adapter",
-  "version": "1.0.1",
+  "version": "1.3.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "description": "Vendor-neutral realtime adapter helpers for Omega provider SDK bindings.",
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "omega-realtime-provider-kit": "./bin/cli.mjs"
   },

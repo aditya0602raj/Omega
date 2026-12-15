@@ -5,11 +5,11 @@
 
 The local Omega Studio page: a React canvas bundled into static assets that omega dev serves.
 
-Publication receipt: `@future-agi/omega-studio-ui@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:38:19.652Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio-ui@1.3.0` at `https://registry.npmjs.org/` (2026-12-15T05:48:06.286Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-studio-ui@1.0.1
+npm install @future-agi/omega-studio-ui@1.3.0
 ```
 
 ## Entry points

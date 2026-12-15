@@ -30,7 +30,7 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- Pull a prebuilt GA `v1.0.1` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.0.1`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- Pull a prebuilt GA `v1.3.0` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:1.3.0`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
 - The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
@@ -117,7 +117,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
-ARG OMEGA_VERSION=1.0.1
+ARG OMEGA_VERSION=1.3.0
 LABEL org.opencontainers.image.title="omega-cli" \
       org.opencontainers.image.description="Omega CLI/TUI: terminal-first agent framework, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \
@@ -266,7 +266,7 @@ services:
   # /app/project (the bundled support-desk sample; mount your own project there to serve it).
   # API calls need the bearer token: docker compose exec omega-server cat /data/serve-token
   omega-server:
-    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.3.0}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_PORT:-4100}:4100"
@@ -285,7 +285,7 @@ services:
   # Studio: the web app and its API on the same project. Open http://localhost:4110 and paste
   # the token from: docker compose exec omega-studio cat /data/serve-token
   omega-studio:
-    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.3.0}
     environment: *omega-env
     ports:
       - "127.0.0.1:${OMEGA_STUDIO_PORT:-4110}:4110"
@@ -305,7 +305,7 @@ services:
   #   docker compose run --rm omega-cli <command>
   omega-cli:
     profiles: [cli]
-    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.3.0}
     command: ["help"]
     user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
@@ -316,7 +316,7 @@ services:
   # source via docker-compose.build.yml tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`.
   omega-sandbox:
     profiles: [sandbox]
-    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.0.1}}
+    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.3.0}}
     command: ["sleep", "infinity"]
     network_mode: none
     read_only: true
@@ -332,7 +332,7 @@ services:
   # server listens on the container's loopback only; no port is published.
   omega-computer-use:
     profiles: [computer-use]
-    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}
+    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.3.0}
     network_mode: none
     read_only: true
     user: "1000:1000"
@@ -417,7 +417,7 @@ OMEGA_STUDIO_PORT=4110
 
 # Execution sandbox image tag: default pulls prebuilt GHCR release image. For local source builds via
 # `docker compose -f docker-compose.yml -f docker-compose.build.yml --profile sandbox build`, use `:dev` or `omega-agent-sandbox:latest`.
-OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
+OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.3.0
 
 # Optional: noVNC password for omega-browser-takeover (`--profile computer-use`), 8+ non-whitespace chars
 # VNC_PASSWORD=
@@ -431,7 +431,7 @@ OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
 - Compose reads `.env` to fill in this file. The provider and Future AGI Gateway variables in `x-omega-env` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OMEGA_API_KEY`, `OMEGA_GATEWAY_URL`) are forwarded into the server, Studio and CLI containers; nothing from the host is mounted.
 - `omega-cli` (profile `cli`) runs the release CLI image (`omega-cli:dev` when built via `docker-compose.build.yml`), prints `help` and exits.
 - `omega-computer-use` pulls `ghcr.io/future-agi/omega-computer` (or builds `docker/computer-use` as `omega-computer:dev` with `docker-compose.build.yml`) and `omega-browser-takeover` (profile `computer-use`) builds `docker/browser-takeover`. The desktop runs the way `@omega/computer-use-provider` starts it: no network, read-only, as UID `1000`. The take-over container publishes noVNC (6080) and CDP (9222) on loopback only, and CDP opens only behind a bearer token installed through `accept-cdp-token` within 30 seconds of the container starting; with none by then, CDP stays closed until the container restarts.
-- `omega-sandbox` (profile `sandbox`) defaults to `OMEGA_SANDBOX_IMAGE` (`ghcr.io/future-agi/omega-sandbox:1.0.1`). Building `docker/sandbox.Dockerfile` (`node:22-bookworm-slim` with `git`, Python 3, `pip`, CA certificates, `ripgrep`, `curl` and `jq`) with `docker-compose.build.yml` tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`, the image Omega's Docker sandbox uses when none is named. The image's own command prints `node --version`; compose keeps the container up (`sleep infinity`) for `docker compose exec`, with no network, a read-only root filesystem, every capability dropped, and `tmpfs` mounts for `/workspace`, `/home/node` and `/tmp`, as the image's `node` user (UID/GID `1000:1000`), selected after package installation. The image's `/workspace` belongs to `node`.
+- `omega-sandbox` (profile `sandbox`) defaults to `OMEGA_SANDBOX_IMAGE` (`ghcr.io/future-agi/omega-sandbox:1.3.0`). Building `docker/sandbox.Dockerfile` (`node:22-bookworm-slim` with `git`, Python 3, `pip`, CA certificates, `ripgrep`, `curl` and `jq`) with `docker-compose.build.yml` tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`, the image Omega's Docker sandbox uses when none is named. The image's own command prints `node --version`; compose keeps the container up (`sleep infinity`) for `docker compose exec`, with no network, a read-only root filesystem, every capability dropped, and `tmpfs` mounts for `/workspace`, `/home/node` and `/tmp`, as the image's `node` user (UID/GID `1000:1000`), selected after package installation. The image's `/workspace` belongs to `node`.
 
 For direct sandbox-image runs, Docker's `--user UID:GID` overrides the image user. On POSIX,
 use the non-root workspace owner's UID/GID for a writable bind mount; on Windows, prepare

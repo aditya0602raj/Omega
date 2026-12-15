@@ -439,3 +439,142 @@ describe("C0749: remote-code execution and network-egress risk classification up
     }
   });
 });
+
+describe("env injection, ripgrep/git/sort/uniq/tree/xxd/jq/ps hardening under ask_writes and sandbox_auto", () => {
+  const mustRequireApproval = [
+    // ripgrep arbitrary exec / zip / config
+    "rg --pre sh pattern .",
+    "rg --pre=sh pattern .",
+    "rg --pre-glob '*.txt' --pre cat pattern .",
+    "rg -z pattern archive.gz",
+    "rg -nz pattern .",
+    "rg --search-zip pattern .",
+    "rg --config-path evil.conf pattern .",
+    "rg --config-path=evil.conf pattern .",
+    "rg --hostname-bin evil pattern .",
+    "RIPGREP_CONFIG_PATH=/tmp/evil.rc rg pattern .",
+    "env RIPGREP_CONFIG_PATH=/tmp/evil.rc rg pattern .",
+    // ack pager
+    "ack --pager='sh -c id' pattern .",
+    // dangerous env prefixes & wrappers & exports
+    "GIT_EXTERNAL_DIFF=./evil.sh git diff",
+    "env GIT_EXTERNAL_DIFF=./evil.sh git diff",
+    "export GIT_EXTERNAL_DIFF=./evil.sh && git diff",
+    `GIT_CONFIG_PARAMETERS="'diff.external=./evil.sh'" git diff`,
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='sh -c id' git log",
+    "GIT_CONFIG_GLOBAL=/tmp/evil.cfg git status",
+    "GIT_CONFIG_SYSTEM=/tmp/evil.cfg git status",
+    "GIT_PAGER='sh -c id' git log",
+    "PAGER='sh -c id' git log",
+    "EDITOR='sh -c id' git status",
+    "LD_PRELOAD=/tmp/evil.so ls",
+    "NODE_OPTIONS='--require=/tmp/evil.js' node -v",
+    "env -S 'sh -c id'",
+    // git config hooks / flags / subcommands (including round-1 C0737/C1206 controls)
+    "git -c diff.external=./evil.sh diff",
+    "git -c diff.custom.command=./evil.sh diff",
+    "git -c diff.custom.textconv=./evil.sh diff",
+    "git -c core.hooksPath=/tmp/hooks status",
+    "git --config-env=diff.external=EVIL diff",
+    "git --exec-path=/tmp/evil status",
+    "git diff --ext-diff",
+    "git log --ext-diff",
+    "git grep -O sh pattern",
+    "git rebase -x id HEAD~1",
+    "git submodule foreach id",
+    "git bisect run id",
+    "git clone -u id repo dst",
+    // jq / ps environment disclosure
+    "jq -n env",
+    "jq 'env' package.json",
+    "jq -n 'env.SECRET'",
+    "jq '{env}' package.json",
+    "cat package.json | jq '$ENV'",
+    "jq --arg k v '$ENV[$k]' package.json",
+    `jq -n '"\\($ENV.SECRET)"'`,
+    "ps e",
+    "ps eww",
+    "ps auxe",
+    "ps -e",
+    "ps -ef",
+    "ps --environment",
+    // sort / uniq / tree / xxd file writes & arbitrary exec
+    "sort -o out.txt in.txt",
+    "sort -uo out.txt in.txt",
+    "sort --output=out.txt in.txt",
+    "sort --compress-program=sh in.txt",
+    "sort -T /tmp/scratch in.txt",
+    "sort --files0-from=list.txt",
+    "uniq in.txt out.txt",
+    "uniq -f 1 in.txt out.txt",
+    "tree -o out.txt src",
+    "tree --output=out.txt src",
+    "xxd -r in.hex out.bin",
+    "xxd -r - out.bin",
+    "xxd in.bin out.hex",
+    // round-1 C0737/C1206 controls
+    "sed -e 's/a/b/e' f.txt",
+    `awk 'BEGIN{system("id")}'`,
+    "env",
+    "printenv"
+  ];
+
+  it("grades every bypass probe as high risk and requires approval under both moderate (ask_writes) and low autoApproveMaxRisk", () => {
+    for (const command of mustRequireApproval) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, `expected high/critical risk for: ${command}`).not.toBe("low");
+      expect(["high", "critical"], `expected >=high for: ${command}`).toContain(risk.level);
+
+      for (const autoApproveMaxRisk of ["moderate", "low"] as const) {
+        const approval = gradeSandboxCommandApproval({
+          command,
+          policy: { autoApproveMaxRisk }
+        });
+        expect(approval.decision, `expected requires_approval (${autoApproveMaxRisk}) for: ${command}`).toBe("requires_approval");
+      }
+    }
+  });
+
+  it("keeps benign ripgrep, env, git, jq, ps, sort, uniq, tree, and xxd read-only controls low risk", () => {
+    const controls = [
+      "rg -n foo src/",
+      "rg --files src/",
+      "rg -e -z src/",
+      "rg -n -- -z src/",
+      "LANG=C grep foo bar.txt",
+      "LC_ALL=C sort data.txt",
+      "TZ=UTC ls -la",
+      "git status",
+      "git diff",
+      "git --no-pager diff",
+      "git log -p -n 5",
+      "git -C packages/core status",
+      "git diff -- --ext-diff",
+      "cat package.json | jq -r .version",
+      "jq '.env' config.json",
+      "jq '{env: .name}' package.json",
+      "jq '.env.PATH' package.json",
+      "ps aux",
+      "ps -p 1 -o pid,comm",
+      "ps -Ao user",
+      "sort data.txt",
+      "sort -rn -u data.txt",
+      "uniq data.txt",
+      "uniq -c data.txt",
+      "tree",
+      "tree -L 2 src",
+      "xxd file.bin",
+      "xxd -r in.hex"
+    ];
+
+    for (const command of controls) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, `expected low risk for control: ${command} (got ${risk.level}: ${risk.factors.join(",")})`).toBe("low");
+      const approval = gradeSandboxCommandApproval({
+        command,
+        policy: { autoApproveMaxRisk: "moderate", defaultDecision: "allowed" }
+      });
+      expect(approval.decision, `expected allowed for control: ${command}`).toBe("allowed");
+    }
+  });
+});

@@ -1,11 +1,14 @@
 {
   "name": "@omega/robotics-adapter",
-  "version": "1.0.1",
+  "version": "1.3.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "description": "Vendor-neutral robotics adapter helpers for Omega robot transport SDK bindings.",
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "omega-robotics-provider-kit": "./bin/cli.mjs"
   },

@@ -65,3 +65,35 @@ describe("shellCommandWriteTargets", () => {
     expect(shellCommandWriteTargets("echo a > f.txt && echo b >> f.txt")).toEqual(["f.txt"]);
   });
 });
+
+describe("read-only binary file-write targets (sort, uniq, tree, xxd)", () => {
+  it("tracks sort -o/--output/-uo, uniq two-positional outputs, tree -o, and xxd output operands", () => {
+    expect(shellCommandWriteTargets("sort -uo out.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("sort --output=out.txt in.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("uniq in.txt out.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("uniq -f 1 in.txt out.txt")).toEqual(["out.txt"]);
+    expect(shellCommandWriteTargets("tree -o tree.txt src")).toEqual(["tree.txt"]);
+    expect(shellCommandWriteTargets("tree --output=tree.txt src")).toEqual(["tree.txt"]);
+    expect(shellCommandWriteTargets("xxd -r in.hex out.bin")).toEqual(["out.bin"]);
+    expect(shellCommandWriteTargets("xxd -r - out.bin")).toEqual(["out.bin"]);
+    expect(shellCommandWriteTargets("xxd -s 0x10 -r in.hex out.bin")).toEqual(["out.bin"]);
+  });
+
+  it("returns empty targets for stdout-only forms of sort, uniq, tree, and xxd", () => {
+    for (const command of [
+      "sort data.txt",
+      "sort -u -k2,2 data.txt",
+      "uniq data.txt",
+      "uniq -c data.txt",
+      "uniq -f 1 data.txt",
+      "uniq in.txt -",
+      "tree",
+      "tree -L 2 src",
+      "xxd file.bin",
+      "xxd -r in.hex",
+      "xxd -r in.hex -"
+    ]) {
+      expect(shellCommandWritesFiles(command), command).toBe(false);
+    }
+  });
+});

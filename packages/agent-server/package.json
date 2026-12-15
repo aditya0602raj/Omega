@@ -1,6 +1,6 @@
 {
   "name": "@omega/agent-server",
-  "version": "1.0.1",
+  "version": "1.3.0",
   "engines": {
     "node": ">=22.18.0"
   },
@@ -8,7 +8,10 @@
   "license": "Apache-2.0",
   "type": "module",
   "description": "Production Omega agent server (omega serve) for a Studio project, and the project bundle, local Docker and control-plane deploy behind omega deploy.",
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

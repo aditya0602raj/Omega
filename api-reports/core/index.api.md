@@ -76555,6 +76555,9 @@ export function readOmegaSchemaVersion(document: unknown): string | undefined;
 export function readOneKeyGatewayEvidence(headers: Headers): OneKeyGatewayEvidence;
 
 // @public
+export function readOnlyBinaryWriteTargets(verb: string, rest: readonly string[]): readonly string[];
+
+// @public
 export type ReadOnlySqlCheck = {
     readonly ok: true;
 } | {

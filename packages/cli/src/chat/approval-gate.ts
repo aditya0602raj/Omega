@@ -1576,11 +1576,26 @@ const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
   /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i
 ];
 
+const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
+  "env_command_injection",
+  "rg_command_exec",
+  "git_command_hook",
+  "credential_access",
+  "file_write",
+  "arbitrary_command_exec"
+]);
+
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)
-    || (PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
-      && classifyHardenedCommandRisk({ command }).factors.includes("remote_code_execution"));
+  if (OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)) {
+    return true;
+  }
+  const hardened = classifyHardenedCommandRisk({ command });
+  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor))) {
+    return true;
+  }
+  return PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
+    && hardened.factors.includes("remote_code_execution");
 }
 
 const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;

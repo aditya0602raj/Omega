@@ -51,7 +51,7 @@ npm install -g pnpm@10.12.1
 
 <details><summary>Source</summary>
 
-`install.sh:47-48`, `package.json:120`.
+`install.sh:47-48`, `package.json:121`.
 
 </details>
 
@@ -69,7 +69,7 @@ A current checkout should not print `WARN Failed to create bin at … ENOENT` on
 
 <details><summary>Source</summary>
 
-`packages/cli/package.json:27-29`, `packages/cli/bin/omega.mjs:1-17`.
+`packages/cli/package.json:40-42`, `packages/cli/bin/omega.mjs:1-17`.
 
 </details>
 
@@ -121,7 +121,7 @@ runAgent: function
 
 <details><summary>Source</summary>
 
-`package.json:102`, `package.json:119-126`.
+`package.json:103`, `package.json:120-127`.
 
 </details>
 
