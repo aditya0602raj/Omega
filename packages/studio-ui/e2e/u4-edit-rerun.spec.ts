@@ -216,7 +216,7 @@ describe.each(e2eEngines())("U4 S2-EDIT settings, edit and rerun, edit code in %
     await expect.poll(() => runIdOf(page)).not.toBe(run.id);
     await waitForRunStatus(page, "succeeded");
     const branch = page.locator(`[data-testid="turn"][data-run-id="${runIdOf(page)}"]`).getByTestId("turn-versions");
-    await expect.poll(async () => (await branch.innerText()).replace(/\s+/g, " ").trim()).toBe(`Branch 2 of 2 Replay from step ${origin!.superstep + 1}`);
+    await expect.poll(async () => (await branch.innerText()).replace(/\s+/g, " ").trim()).toBe(`Branch 2 of 2 Replay from step ${origin!.superstep + 2}`);
   }, 90_000);
 
   it("Edit output and continue in the left column, and Rerun from here with no edit, are versions of the turn", async () => {

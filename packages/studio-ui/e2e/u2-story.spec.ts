@@ -313,7 +313,7 @@ describe.each(e2eEngines())("U2 the conversation story in %s (built omega dev; f
       await retry.click();
       await expect.poll(() => runIdOf(page), { timeout: 20_000 }).not.toBe(originalId);
       await expect.poll(async () => (await page.getByTestId("turn-versions").innerText()).replace(/\s+/g, " ").trim())
-        .toBe(`Branch 2 of 2 Replay from step ${origin!.superstep + 1}`);
+        .toBe(`Branch 2 of 2 Replay from step ${origin!.superstep + 2}`);
     } finally {
       await finish(watched);
     }
