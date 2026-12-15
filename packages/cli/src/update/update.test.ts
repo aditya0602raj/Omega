@@ -765,7 +765,8 @@ describe("F-058 — update-check cadence + privacy disclosure", () => {
       const parsed = JSON.parse(runPrivacyCommand(input, "/privacy --json").trim()) as {
         privacy: { telemetry: boolean; networkChecks: Array<{ what: string; optOut: string }> };
       };
-      expect(parsed.privacy.telemetry).toBe(false);
+      // CLI/TUI telemetry is on by default; the JSON reports it next to the network checks.
+      expect(parsed.privacy.telemetry).toBe(true);
       const updateCheck = parsed.privacy.networkChecks.find((check) => check.what === "updateCheck");
       expect(updateCheck?.optOut).toContain("OMEGA_NO_UPDATE_CHECK");
       const catalog = parsed.privacy.networkChecks.find((check) => check.what === "modelCatalogRefresh");

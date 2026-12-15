@@ -26,6 +26,7 @@ import {
   type DoctorStatus
 } from "./checks.js";
 import { applyChatBackendFix } from "./fixes.js";
+import { getTelemetryClient, resolveTelemetryConfig } from "../telemetry/index.js";
 
 export const DOCTOR_REPORT_PROTOCOL = "omega-doctor-report/v1";
 
@@ -228,6 +229,12 @@ export async function runDoctorCommand(
     results = collectMachineDoctorChecks(env, workspaceRoot, io).results;
   }
 
+  const doctorTelemetry = getTelemetryClient({ env });
+  for (const r of results) {
+    if (r.status === "fail") {
+      doctorTelemetry.capture("cli_doctor_failed", { check_id: r.id, check_group: r.group, status: r.status });
+    }
+  }
   if (json) {
     writeOut(io, `${JSON.stringify(buildDoctorReport(results))}\n`);
     return results.some((r) => r.status === "fail") ? 1 : 0;

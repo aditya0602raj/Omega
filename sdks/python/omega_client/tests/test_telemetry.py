@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -243,6 +244,35 @@ class TestPythonTelemetry(unittest.TestCase):
                 self.assertNotIn(secret, wire)
         finally:
             agent.close()
+            sink.close()
+
+    def test_on_by_default_with_the_release_build_key(self) -> None:
+        sink = _LoopbackSink()
+        try:
+            # No key anywhere (the source default): a no-op.
+            with tempfile.TemporaryDirectory(prefix="omega-py-nokey-") as tmp:
+                client = _telemetry.PythonTelemetryClient(env={}, config_dir=tmp, host=sink.url, allow_in_test=True)
+                self.assertFalse(client.capture("sdk_initialized", {"sdk_client": "sync"}))
+                client.shutdown(0.2)
+            self.assertEqual(len(sink.batches), 0)
+
+            # The key a release build writes to _build_config.py: on by default, one capture gives one request.
+            build_key = "_".join(["phc", "buildconfigkey0123456789abcdef"])
+            with mock.patch.object(_telemetry, "_BUILD_POSTHOG_KEY", build_key), tempfile.TemporaryDirectory(prefix="omega-py-build-") as tmp:
+                client = _telemetry.PythonTelemetryClient(env={}, config_dir=tmp, host=sink.url, allow_in_test=True)
+                self.assertTrue(client.capture("sdk_initialized", {"sdk_client": "sync"}))
+                self.assertTrue(client.flush(1.0))
+                client.shutdown(0.2)
+                self.assertEqual(len(sink.batches), 1)
+                self.assertEqual(sink.batches[0].get("api_key"), build_key)
+
+                # OMEGA_POSTHOG_KEY at run time overrides the baked-in key.
+                client = _telemetry.PythonTelemetryClient(env={"OMEGA_POSTHOG_KEY": FIXTURE_KEY}, config_dir=tmp, host=sink.url, allow_in_test=True)
+                self.assertTrue(client.capture("sdk_initialized", {"sdk_client": "sync"}))
+                self.assertTrue(client.flush(1.0))
+                client.shutdown(0.2)
+                self.assertEqual(sink.batches[-1].get("api_key"), FIXTURE_KEY)
+        finally:
             sink.close()
 
     def test_offline_flush_bounded_under_500ms(self) -> None:

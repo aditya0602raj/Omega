@@ -13,7 +13,7 @@ import {
   openAIEmbeddingDimensions,
   vertexEmbeddingDimensions
 } from "@omega/core";
-import { BEDROCK_MODELS, EMBEDDING_MODELS, MEASURED_MODELS, MODEL_IDS, MODEL_KEY_ENV, MODELS, routeEnv, type ModelVendor } from "./models.ts";
+import { BEDROCK_MODELS, EMBEDDING_MODELS, MEASURED_MODELS, MODEL_IDS, MODEL_KEY_ENV, MODELS, README_OPENAI_MODEL, routeEnv, type ModelVendor } from "./models.ts";
 import { withReplay } from "./replay-fetch.ts";
 import { replyExchange } from "./wire-builders.ts";
 
@@ -42,6 +42,10 @@ test("every embedding id is an embedder's default or one whose length createOpen
   }
   assert.equal(vertexEmbeddingDimensions(EMBEDDING_MODELS.vertex005), 768);
   assert.equal(vertexEmbeddingDimensions(EMBEDDING_MODELS.vertexGemini), 3072);
+});
+
+test("the README's OpenAI id is one the built-in price table knows", () => {
+  assert.notEqual(knownModelPrice(README_OPENAI_MODEL), undefined);
 });
 
 test("the Vertex AI id is one the built-in price table knows", () => {

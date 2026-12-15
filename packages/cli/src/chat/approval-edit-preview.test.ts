@@ -10,9 +10,25 @@ import {
 describe("approval edit previews", () => {
   it("reads both edit shapes the tool accepts (a non-empty edits[] wins)", () => {
     expect(editRequestsFromArguments({ oldString: "a", newString: "b" })).toEqual([{ oldString: "a", newString: "b" }]);
+    expect(editRequestsFromArguments({ oldString: "a", newString: "" })).toEqual([{ oldString: "a", newString: "" }]);
     expect(editRequestsFromArguments({ edits: [], oldString: "a", newString: "b" })).toEqual([{ oldString: "a", newString: "b" }]);
     expect(editRequestsFromArguments({ edits: [{ oldString: "x", newString: "y", replaceAll: true }] })).toEqual([{ oldString: "x", newString: "y", replaceAll: true }]);
+    expect(editRequestsFromArguments({ edits: [{ oldString: "x", newString: "" }] })).toEqual([{ oldString: "x", newString: "" }]);
     expect(editRequestsFromArguments({ path: "a" })).toBeUndefined();
+  });
+
+  it("rejects omitted or non-string newString instead of previewing a deletion", () => {
+    expect(editRequestsFromArguments({ oldString: "a" })).toBeUndefined();
+    expect(editRequestsFromArguments({ oldString: "a", newString: null as unknown as string })).toBeUndefined();
+    expect(editRequestsFromArguments({ edits: [{ oldString: "a" }] })).toBeUndefined();
+    expect(editRequestsFromArguments({ edits: [{ oldString: "a", newString: 123 as unknown as string }] })).toBeUndefined();
+    expect(editRequestsFromArguments({ edits: new Array(1) as unknown as Record<string, never>[] })).toBeUndefined();
+    expect(editApprovalPreview("f.txt", "a\n", { oldString: "a" })).toBe(
+      "! this call carries no oldString/newString edit — the tool will reject it",
+    );
+    expect(editApprovalPreview("f.txt", "a\n", { edits: [{ oldString: "a" }] })).toBe(
+      "! this call carries no oldString/newString edit — the tool will reject it",
+    );
   });
 
   it("a multi-hunk batch shows every hunk in one diff", () => {

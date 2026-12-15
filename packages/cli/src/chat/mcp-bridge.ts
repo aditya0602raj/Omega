@@ -14,6 +14,7 @@ import {
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, isValidMcpQueryAuth, isValidMcpNonSecretHeaders, isValidMcpRemoteTransport, readJsonFileSafely, userChatConfigPath, type ChatMcpServerConfig } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
+import { filterMcpServersByManagedPolicy, loadManagedSettings } from "./managed-settings.js";
 import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
@@ -356,13 +357,33 @@ export async function loadChatMcpTools(
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
   const openedClients: McpClient[] = [];
   const env = io.env ?? process.env;
+  const managed = loadManagedSettings(env);
+  const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
+  const serverByName = new Map(servers.map((s) => [s.name, s]));
+  for (const blocked of managedFiltered.blocked) {
+    const orig = serverByName.get(blocked.name);
+    const transport = (orig !== undefined && ownField(orig, "url")) ? "http" as const : "stdio" as const;
+    const note = `  · ${blocked.name} blocked by managed settings — ${blocked.reason}`;
+    notes.push(note);
+    diagnostics.push({
+      name: blocked.name,
+      transport,
+      trusted: false,
+      status: "unavailable",
+      toolCount: 0,
+      toolNames: [],
+      note,
+      error: blocked.reason
+    });
+  }
+  const activeServers = managedFiltered.allowed;
   // Config reloads, injected factories and disabled servers can bypass client
   // creation. All inline values are already held; admit before any client or
   // callback can persist, without resolving a disabled server's placeholders.
-  for (const server of servers) registerMcpEnvironmentValues(server.env ?? {});
+  for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
   // Stored-secret NAMES (never values), read lazily on the first failure — classification only.
   let storedSecretNamesCache: ReadonlySet<string> | undefined;
-  for (const server of servers) {
+  for (const server of activeServers) {
     // W1-08 — a disabled server (`omega mcp disable` / `/mcp disable`) is skipped entirely at startup:
     // no spawn, no probe, no diagnostic-as-failure ("disabled ≠ failed"). Config kept; the note names
     // the exact re-enable command.

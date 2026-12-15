@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/models/index.md": {
       "packages/cli/src/chat/tui/model-catalog.ts:81-92": [{ "text": "export function ratesForVendor(vendor: string): ModelRateTable {", "sha": "1bfb95122c3a" }],
-      "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "41dc4623dfc3" }],
+      "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "165b6b508934" }],
       "packages/cli/src/chat/turn-cost.ts:56-122": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
       "packages/cli/src/os-serve-provider.ts:191-204": [{ "text": "const rate = catalogRatesForVendor(vendor)[resolved.model];", "sha": "7ee1f3785c0b" }],
       "packages/core/src/azure-openai-provider.ts:205-230": [{ "text": "export function createAzureOpenAIProviderFromModelSpec(", "sha": "312e6d46d727" }],
@@ -26,7 +26,7 @@
       "packages/core/src/models.ts:6807-6817": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:6807-6981": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "c8d89e028ae7" }],
       "packages/core/src/models.ts:7027-7055": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "fc14c6d4cd9a" }],
-      "packages/core/src/models.ts:9781-9836": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
+      "packages/core/src/models.ts:9781-9836": [{ "text": "request: ModelRequest,", "sha": "d30f5fd35dc8" }],
       "packages/core/src/native-protocol-routes.ts:81-113": [{ "text": "export const NATIVE_PROTOCOL_VENDOR_INFO: readonly NativeProtocolVendorInfo[] = Object.freeze([", "sha": "7947410c0058" }],
       "packages/core/src/prompt-cache.ts:60-79": [{ "text": "return value !== null && typeof value === \"object\" && !Array.isArray(value);", "sha": "bfc7df118181" }],
       "packages/core/src/spend-budget.ts:1006-1008": [{ "text": "private priceFor(provider: ModelProvider): OmegaModelPrice | undefined {", "sha": "c9195a127714" }],

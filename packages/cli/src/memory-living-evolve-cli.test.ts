@@ -1,3 +1,5 @@
+import { evolveCommand } from "./memory-living-command.js";
+import { createEvolveSlashCommand } from "./chat/evolve-slash-command.js";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -535,5 +537,118 @@ describe("living-memory-hook unit controls", () => {
     });
     const allEpisodes = await listActionEpisodes(store, tenant, { limit: 10 });
     expect(allEpisodes.some((ep) => ep.errors.some((e) => e.tool === "file_read" && e.message === "EACCES"))).toBe(true);
+  });
+
+  it("lists every record that /evolve --apply writes (including dream lessons) in /evolve --dry-run preview", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-evolve-preview-parity-"));
+    try {
+      const storePath = path.join(dir, "chat-memory.json");
+      const store = new FileMemoryStore(storePath);
+      const workspaceId = "ws-evolve-parity";
+      const agentId = "agent-evolve-parity";
+
+      await store.put({
+        scope: "workspace",
+        workspaceId,
+        agentId,
+        sessionId: "sess-a",
+        kind: "semantic",
+        content: "Keep pantry inventory updated every Monday morning.",
+        tags: ["pantry"],
+        importance: 0.85
+      });
+      await store.put({
+        scope: "workspace",
+        workspaceId,
+        agentId,
+        sessionId: "sess-b",
+        kind: "semantic",
+        content: "Store pears in the cool pantry shelf.",
+        tags: ["pantry"],
+        importance: 0.85
+      });
+
+      const beforeIds = new Set((await store.list()).map((r) => r.id));
+      let dryOut = "";
+      let dryTextOut = "";
+      const makeCmd = (sink: (s: string) => void) =>
+        createEvolveSlashCommand({
+          memory: store,
+          getAgentSpec: () => ({ id: agentId, name: "Parity Agent", model: "echo", instructions: "Help." }) as never,
+          workspaceId,
+          json: false,
+          io: {
+            stdout: { write: (chunk: string) => { sink(chunk); return true; } } as never,
+
+            stdin: process.stdin
+          }
+        });
+
+      await makeCmd((s) => { dryOut += s; }).run("/evolve --dry-run --json", {} as never);
+      await makeCmd((s) => { dryTextOut += s; }).run("/evolve --dry-run", {} as never);
+
+      const afterDryIds = new Set((await store.list()).map((r) => r.id));
+      expect([...afterDryIds].sort()).toEqual([...beforeIds].sort());
+
+      const dryPayload = JSON.parse(dryOut) as {
+        dryRun: boolean;
+        plannedWrites: Array<{ source: string; action: string; kind: string; scope: string; summary: string; contentPreview?: string }>;
+      };
+      expect(dryPayload.dryRun).toBe(true);
+      expect(dryPayload.plannedWrites.length).toBeGreaterThanOrEqual(1);
+      expect(dryPayload.plannedWrites.some((w) => w.source === "dream" && w.action === "added")).toBe(true);
+      expect(dryTextOut).toContain("Planned writes");
+      expect(dryTextOut).toContain("[dream:added]");
+
+      await makeCmd(() => {}).run("/evolve --apply --json", {} as never);
+      const afterApplyRecords = await store.list();
+      const addedRecords = afterApplyRecords.filter((r) => !beforeIds.has(r.id));
+      expect(addedRecords.length).toBeGreaterThanOrEqual(1);
+
+      const plannedAdded = dryPayload.plannedWrites.filter((w) => w.action === "added");
+      expect(plannedAdded.length).toBe(addedRecords.length);
+      for (const added of addedRecords) {
+        expect(
+          plannedAdded.some(
+            (w) =>
+              w.scope === added.scope &&
+              (w.contentPreview === undefined || added.content.includes(w.contentPreview.replace(/\.\.\.$/, "")))
+          )
+        ).toBe(true);
+      }
+
+      const storePath2 = path.join(dir, "cli-evolve-memory.json");
+      const store2 = new FileMemoryStore(storePath2);
+      await store2.put({
+        scope: "workspace",
+        workspaceId,
+        agentId,
+        sessionId: "sess-1",
+        kind: "semantic",
+        content: "Archive invoices in quarterly folders.",
+        tags: ["ops"],
+        importance: 0.85
+      });
+      await store2.put({
+        scope: "workspace",
+        workspaceId,
+        agentId,
+        sessionId: "sess-2",
+        kind: "semantic",
+        content: "Label invoices with vendor and fiscal quarter.",
+        tags: ["ops"],
+        importance: 0.85
+      });
+      let cliDryOut = "";
+      const rc = await evolveCommand(
+        ["--store", storePath2, "--workspace-id", workspaceId, "--agent-id", agentId, "--dry-run", "--json"],
+        { stdout: { write: (s: string) => { cliDryOut += s; return true; } } }
+      );
+      expect(rc).toBe(0);
+      const cliDryPayload = JSON.parse(cliDryOut) as { plannedWrites: Array<{ source: string; action: string }> };
+      expect(cliDryPayload.plannedWrites.some((w) => w.source === "dream" && w.action === "added")).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -167,32 +167,32 @@ function readEditBatch(input: JsonObject): FileEditRequest[] {
   // array parameter with `[]` while putting the real hunk in oldString/newString, and rejecting that
   // made the tool unusable for the very shape it already supported.
   if (Array.isArray(raw) && raw.length > 0) {
-    return raw.map((entry, index) => {
-      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-        throw new Error(`edits[${index}] must be an object with oldString and newString`);
-      }
-      const item = entry as JsonObject;
-      if (typeof declaredField(item, "oldString") !== "string" || (declaredField(item, "oldString") as string).length === 0) {
-        throw new Error(`edits[${index}].oldString must be a non-empty string`);
-      }
-      return {
-        oldString: declaredField(item, "oldString") as string,
-        newString: typeof declaredField(item, "newString") === "string" ? declaredField(item, "newString") as string : "",
-        ...(declaredField(item, "replaceAll") === true ? { replaceAll: true } : {}),
-      };
-    });
+    return readEditArray(raw);
   }
   const oldString = declaredField(input, "oldString");
+  const newString = declaredField(input, "newString");
+  const hasOp = declaredField(input, "operation") !== undefined;
   if (typeof oldString !== "string" || oldString.length === 0) {
     throw new Error(
-      "supply either oldString + newString, or a non-empty 'edits' array of {oldString,newString}"
+      oldString === undefined && !hasOp
+        ? missingEditStringsMessage(
+            newString === undefined
+              ? "`oldString` and `newString` were not supplied"
+              : "`oldString` was not supplied",
+          )
+        : "supply either oldString + newString, or a non-empty 'edits' array of {oldString,newString}",
     );
   }
-  return [{
-    oldString,
-    newString: typeof declaredField(input, "newString") === "string" ? declaredField(input, "newString") as string : "",
-    ...(optBool(input, "replaceAll") === true ? { replaceAll: true } : {}),
-  }];
+  if (typeof newString !== "string") {
+    throw new Error(
+      newString === undefined && !hasOp
+        ? missingEditStringsMessage("`newString` was not supplied")
+        : 'No edit was made: `newString` must be a string (use `newString: ""` only to delete).',
+    );
+  }
+  return [
+    { oldString, newString, ...(optBool(input, "replaceAll") === true ? { replaceAll: true } : {}) },
+  ];
 }
 
 /**
@@ -733,3 +733,58 @@ const SHELL_BACKGROUND_PROPERTIES = {
   background: { type: "boolean" },
   wallClockMs: { type: "integer" }
 } as const;
+
+function readEditArray(raw: readonly unknown[]): FileEditRequest[] {
+  const edits: FileEditRequest[] = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    edits.push(readEditArrayItem(declaredField(raw, index), index));
+  }
+  return edits;
+}
+
+function readEditArrayItem(entry: unknown, index: number): FileEditRequest {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+    throw new Error(`edits[${index}] must be an object with oldString and newString`);
+  }
+  const item = entry as JsonObject;
+  const oldString = declaredField(item, "oldString");
+  const newString = declaredField(item, "newString");
+  if (typeof oldString !== "string" || oldString.length === 0) {
+    if (oldString === undefined) {
+      const missing =
+        newString === undefined
+          ? `\`edits[${index}].oldString\` and \`edits[${index}].newString\` were not supplied`
+          : `\`edits[${index}].oldString\` was not supplied`;
+      throw new Error(
+        `No edit was made: ${missing}. Retry \`edit_file\` with a non-empty \`oldString\` and string \`newString\` on every \`edits\` item (use \`newString: ""\` only to delete). ` +
+          "If you already sent both strings and got this error, stop retrying and report that no edit was made.",
+      );
+    }
+    throw new Error(`edits[${index}].oldString must be a non-empty string`);
+  }
+  if (typeof newString !== "string") {
+    if (newString === undefined) {
+      throw new Error(
+        `No edit was made: \`edits[${index}].newString\` was not supplied. Retry \`edit_file\` with a string \`edits[${index}].newString\` (use \`newString: ""\` only to delete). ` +
+          "If you already sent `newString` and got this error, stop retrying and report that no edit was made.",
+      );
+    }
+    throw new Error(
+      `No edit was made: \`edits[${index}].newString\` must be a string (use \`newString: ""\` only to delete).`,
+    );
+  }
+  return {
+    oldString,
+    newString,
+    ...(declaredField(item, "replaceAll") === true ? { replaceAll: true } : {}),
+  };
+}
+
+function missingEditStringsMessage(missing: string): string {
+  return (
+    `No edit was made: ${missing}. Retry \`edit_file\` with the same path and a one-item \`edits\` array. ` +
+    "Put the exact existing text in `edits[0].oldString`, the replacement in `edits[0].newString`, " +
+    'and any `replaceAll` on that item. Use `newString: ""` only to delete. ' +
+    "If you already sent `edits` and got this error, stop retrying and report that no edit was made."
+  );
+}

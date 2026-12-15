@@ -42,6 +42,7 @@ import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
+import { ANTHROPIC_OAUTH_BETA, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
@@ -105,7 +106,10 @@ export async function resolveModelSelection(
   // F-L04-03: OAuth material on an Anthropic account came from a Claude subscription login (no other path
   // stores one), and Omega never sends it. Only an explicit `selection.accountId` reaches here with one
   // (default resolution filters on the endpoint's api-key-only `authMethods`); it is refused before any request.
-  if (isUnusedClaudeToken(route.provider.id, binding.material.kind)) {
+  if (
+    binding.account?.provenance === "connect-v1" &&
+    isUnusedClaudeToken(route.provider.id, binding.material.kind, { meta: binding.account?.meta })
+  ) {
     return { ok: false, code: "no_credential", message: unusedClaudeAccountMessage(binding.account?.id) };
   }
 
@@ -117,6 +121,7 @@ export async function resolveModelSelection(
     route: withOllamaHost(route, env),
     material: binding.material,
     env,
+    ...(binding.account?.meta !== undefined ? { meta: binding.account.meta } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.selection.reasoningEffort !== undefined
@@ -336,6 +341,7 @@ function buildTransport(input: {
   readonly route: ResolvedRoute;
   readonly material: ProviderSecretMaterial;
   readonly env?: NodeJS.ProcessEnv;
+  readonly meta?: Readonly<Record<string, string>>;
   readonly fetch?: typeof fetch;
   readonly reasoningEffort?: string;
   readonly verbosity?: ResponsesTextVerbosity;
@@ -348,14 +354,20 @@ function buildTransport(input: {
   const customOpenAiBase = route.provider.id === "openai" && route.endpoint.id === "api" && env.OPENAI_BASE_URL?.trim()
     ? normalizeOpenAIBaseUrl(env.OPENAI_BASE_URL)
     : undefined;
+  const oauthRoute =
+    material.kind === "oauth" && isConnectVendor(route.provider.id)
+      ? resolveOAuthInferenceRoute(route.provider.id, env, input.meta)
+      : undefined;
+  const mergedDefaultHeaders =
+    route.endpoint.defaultHeaders !== undefined || oauthRoute?.defaultHeaders !== undefined
+      ? { ...(route.endpoint.defaultHeaders ?? {}), ...(oauthRoute?.defaultHeaders ?? {}) }
+      : undefined;
   const common = {
     id,
     model: route.ref.modelId,
-    baseUrl: customOpenAiBase ?? route.endpoint.baseUrl,
+    baseUrl: customOpenAiBase ?? oauthRoute?.baseUrl ?? route.endpoint.baseUrl,
     token,
-    ...(route.endpoint.defaultHeaders !== undefined
-      ? { defaultHeaders: { ...route.endpoint.defaultHeaders } }
-      : {}),
+    ...(mergedDefaultHeaders !== undefined ? { defaultHeaders: mergedDefaultHeaders } : {}),
     ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
   };
 
@@ -387,6 +399,7 @@ function buildTransport(input: {
         id,
         model: route.ref.modelId,
         authMode: material.kind === "oauth" ? "oauth" : "apiKey",
+        ...(material.kind === "oauth" ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
         token,
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
         ...(input.fetch !== undefined ? { fetch: input.fetch } : {})

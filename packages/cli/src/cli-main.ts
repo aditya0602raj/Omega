@@ -878,6 +878,16 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "telemetry") {
+    const { telemetryCommand } = await import("./telemetry/index.js");
+    process.exitCode = await telemetryCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env
+    });
+    return;
+  }
+
   await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
@@ -10030,6 +10040,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
+  omega telemetry [status|on|off] [--json]
   omega setup
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
@@ -10610,6 +10621,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
   const help = command === "profiles" ? profilesHelpRequested(args.slice(1))
     : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
   if (!help) {
+    return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
     } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
@@ -10652,6 +10664,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
       throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
     }
+    });
   }
   const { wrapHelpText } = await import("./help-public.js");
   const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import("./help-family-filter.js");
@@ -11751,6 +11764,108 @@ export async function embeddedMain(args?: string[]): Promise<void> {
     const rawMessage = error instanceof Error ? (error.message || error.name) : String(error);
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
+  }
+}
+
+let telemetryProcessCrashHooksInstalled = false;
+
+function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
+  if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
+  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
+  return "cli";
+}
+
+function installTelemetryCrashHooks(
+  telemetryMod: typeof import("./telemetry/index.js"),
+  subcommand: string | undefined
+): void {
+  if (telemetryProcessCrashHooksInstalled) return;
+  telemetryProcessCrashHooksInstalled = true;
+  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
+  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
+  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
+  process.on("uncaughtExceptionMonitor", (error, origin) => {
+    try {
+      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
+      client.captureCrash("cli_crash", error, {
+        subcommand: safeSubcommand,
+        surface,
+        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
+      });
+      // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
+      // flusher when the process lives long enough; otherwise the next command's exit sends it.
+      void client.flushDetached();
+    } catch {
+      // Never interfere with Node crash reporting.
+    }
+  });
+}
+
+async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
+  const startedAt = Date.now();
+  const command = args[0];
+  const isJsonCli = args.includes("--json");
+  const telemetryMod = await import("./telemetry/index.js");
+  const telemetry = telemetryMod.getTelemetryClient({
+    env: process.env,
+    version: cliVersion(),
+    isTty: process.stdout.isTTY === true
+  });
+  if (
+    process.stderr.isTTY === true &&
+    !isJsonCli &&
+    command !== "--version" &&
+    command !== "-v" &&
+    command !== "version" &&
+    command !== "telemetry"
+  ) {
+    const notice = telemetryMod.maybeConsumeFirstRunTelemetryNotice(process.env);
+    if (notice !== undefined) {
+      process.stderr.write(`${notice}\n`);
+    }
+  }
+  if (telemetry.isEnabled()) {
+    installTelemetryCrashHooks(telemetryMod, command);
+  }
+  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
+  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  let threw = false;
+  try {
+    await fn();
+  } catch (error) {
+    threw = true;
+    if (telemetry.isEnabled()) {
+      telemetry.captureCrash("cli_crash", error, {
+        subcommand: safeSubcommand,
+        surface,
+        signal: "unhandledError"
+      });
+    }
+    throw error;
+  } finally {
+    if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
+      const durationMs = Date.now() - startedAt;
+      const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      telemetry.capture("cli_invoked", {
+        subcommand: safeSubcommand,
+        exit_code: exitCode,
+        duration_ms: durationMs,
+        duration_bucket: telemetryMod.bucketDurationMs(durationMs),
+        is_json: isJsonCli
+      });
+      if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
+        const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
+        const verb = allowedMemoryVerbs.has(args[1].toLowerCase()) ? args[1].toLowerCase() : "other";
+        telemetry.capture("cli_memory_action", { verb, success: exitCode === 0, exit_code: exitCode });
+      } else if (safeSubcommand === "deploy") {
+        const allowedDeployActions = new Set(["deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback"]);
+        const rawAction = args[1] && !args[1].startsWith("-") ? args[1].toLowerCase() : "deploy";
+        const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
+        telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
+      }
+      await telemetry.flushDetached();
+    }
   }
 }
 

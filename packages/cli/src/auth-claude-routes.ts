@@ -145,7 +145,7 @@ export async function removeUnusedClaudeToken(
     return 1;
   }
   const stored = (await store.load()).credentials.anthropic;
-  if (stored === undefined || !isUnusedClaudeToken("anthropic", stored.authMode)) {
+  if (stored === undefined || stored.authMode !== "oauth") {
     context.out(
       `No Claude subscription token is stored in ${store.file}; nothing removed` +
         `${stored !== undefined ? " (the anthropic API key there is kept)" : ""}.\n`
@@ -208,11 +208,15 @@ export async function replaceUnusedClaudeTokenWithApiKey(
   yes: boolean
 ): Promise<"none" | "replaced" | 1> {
   if (credential.vendor !== "anthropic") return "none";
-  const stored = (await store.load()).credentials.anthropic;
-  if (stored === undefined || !isUnusedClaudeToken("anthropic", stored.authMode)) return "none";
+  const config = await store.load();
+  const stored = config.credentials.anthropic;
+  if (stored === undefined || stored.authMode !== "oauth") return "none";
+  const quarantined = isUnusedClaudeToken("anthropic", stored.authMode, { config, meta: stored.meta });
   context.out(
-    `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
-      `quarantine (${stored.secret.preview()}); this API key replaces it.\n`
+    quarantined
+      ? `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
+          `quarantine (${stored.secret.preview()}); this API key replaces it.\n`
+      : `The anthropic entry in ${store.file} is a Claude OAuth token (${stored.secret.preview()}); this API key replaces it.\n`
   );
   if (!yes) {
     if (context.prompt === undefined) {

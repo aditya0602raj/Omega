@@ -41,7 +41,9 @@ describe("privacy surface", () => {
     void command.run("/privacy", {});
     const text = out.text();
     expect(text).toContain("everything stays on this machine");
-    expect(text).toContain("phones home nowhere");
+    // Product telemetry is on by default, with the controls that turn it off.
+    expect(text).toContain("are ON by default");
+    expect(text).toContain("omega telemetry off");
     expect(text).toContain("never uploaded");
     expect(text).toContain("Local diagnostics: OFF");
     expect(text).toContain(".omega/local-diagnostics.json");

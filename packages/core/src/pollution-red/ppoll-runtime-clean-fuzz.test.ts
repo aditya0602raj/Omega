@@ -52,7 +52,12 @@ const DIGESTS: Record<string, string> = {
   // lane dump (scratch/ppoll-runtime/repair/dump-head, which hashes to the digests before). Before: b3512bf1, 9df6c08e, 5526aa49.
   // Re-recorded for edit_file write-readback: toolInputs (1 of 300 lines) and shapes (2 of 275) differ only by the added
   // `"verification":{"status":"verified"}` in edit_file outcomes, once the stub sandboxes persist writes. Before: 943aa7f9, c6ccfa1a.
-  toolInputs: "17d74e9e6558941eb081d0bd06bd53122e124b4c1722c0600719e26f1f4a1eea",
+  // Re-recorded for edit_file fail-closed missing strings: clean origin/main (32e8bf60ce) already produced
+  // 6fba0555... (toolInputs) and 6fdc6ea5... (shapes); against that baseline, this change alters exactly 6 of 300
+  // toolInputs lines (all edit_file: i=204, 208, 264 missing edits[0].oldString; i=231, 240 missing oldString; i=232
+  // missing newString, which previously silently deleted "alpha" with ok:true and now fails closed) and 6 of 275 shapes
+  // lines (all edit_file: i=4, 32, 44, 83 missing oldString/both; i=82, 109 missing newString). Before: 17d74e9e, 4e21d1f7.
+  toolInputs: "a8bca10b6dcd299751a52251e72a32e7b95f72dee172e2b09224505667d4999c",
   runIdentity: "85adf0c8358e932a525e68d765e75ccaf9267c36dd0359b4285d3b6e75c6fe96",
   // Lead ruling 192 (PPOLL-DECLARED): `shapes` is the family's lines whose values no get-trap-only Proxy holds (275 of
   // 360). Its digest, printed from 02d2b5c89's lines, is unchanged; all 360 lines there digest to the 9df6c08e... this
@@ -61,7 +66,7 @@ const DIGESTS: Record<string, string> = {
   // Re-pinned at the 4cd port (orchestrator, B1 checkpoint): these 275 lines sit on port 4b's re-recorded family, and
   // exactly 2 of them (i=29 and i=88, both fetch_url) differ from 02d2b5c89's, carrying port 4a's fetch_url outcome.
   // Both cited: port 4b's re-recording 21d289086f, and port 4a's fetch_url change (L02-F01, in 7368f77b2).
-  shapes: "4e21d1f7ac462516ad38682b9de54f900f2e4c2373f733c574c8e344eb04823c",
+  shapes: "e7993c5a0728d115bcfe4544226c57424a847d5135ecaf1937de0a344c013768",
   webAndToolkit: "1de39004f7891b83b42488993aea5ce952e9c8b377397c120bb41cd145f466af",
   // Lead ruling 318 (PPOLL-DECLARED-c, Q1): a refusal names the tool, so 25 of these 85 lines differ from 72a6f0b507's (which
   // digest to b846d651...) only by ` (tool "act")` or ` (tool "echo")` after the holder; re-recorded from those lines.

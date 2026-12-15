@@ -167,8 +167,9 @@ export const MODEL_FAMILY_WINDOWS: readonly ModelFamilyWindow[] = Object.freeze(
   // READMEs and model cards read 2026-10-23 and 2026-10-24 state smaller windows only for the models with their own
   // entries above.
   // DeepSeek's Models & Pricing page (api-docs.deepseek.com/quick_start/pricing), read 2026-11-30: a context length of
-  // 1M for the V4 models it serves (DeepSeek-V4.1-Flash-1017, DeepSeek-V4-Pro-0813), taken as 1,000,000.
-  { family: "deepseek v4", match: /deepseek(?:.*[^a-z0-9])?v4(?![0-9])/, contextTokens: 1_000_000 },
+  // 1M for the V4 models it serves (DeepSeek-V4.1-Flash-1017, DeepSeek-V4-Pro-0813), taken as 1,000,000. Read again
+  // 2026-12-15: `deepseek-flash`, the name that now serves DeepSeek-V4.1-Flash-1214, also takes 1M.
+  { family: "deepseek v4", match: /deepseek(?:.*[^a-z0-9])?v4(?![0-9])|deepseek-flash(?![a-z0-9])/, contextTokens: 1_000_000 },
   { family: "deepseek", match: /deepseek/, except: /coder(?!-v2)/, contextTokens: 65_536 }
 ]);
 

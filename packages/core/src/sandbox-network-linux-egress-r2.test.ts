@@ -166,7 +166,7 @@ describe.runIf(LINUX)("F6: the command runs without the namespace's capabilities
 
   it("probes with a PID namespace, so nothing outlives the command (the live proof is the namespace test)", () => {
     const plan = confinement.resolveSandboxNetworkConfinement({ network: "none", platform: "linux" });
-    if (plan.enforcement === "enforced") expect(plan.namespaceCommand?.args).toEqual(expect.arrayContaining(["--pid", "--fork", "--kill-child"]));
+    if (plan.enforcement === "enforced" && plan.mechanism === "linux-network-namespace") expect(plan.namespaceCommand?.args).toEqual(expect.arrayContaining(["--pid", "--fork", "--kill-child"]));
     expect(confinement.probeSandboxEgressNamespace().ok === true ? "ok" : "unavailable").toMatch(/^(ok|unavailable)$/u);
     const source = String(confinement.LINUX_EGRESS_BRIDGE_SOURCE);
     expect(source).toContain("setpriv");

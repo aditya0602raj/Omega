@@ -123,6 +123,101 @@ export async function readCodexCredential(options: {
   return { ok: false, reason: "Codex auth.json has no usable API key or supported token." };
 }
 
+/** Read OpenCode's `~/.local/share/opencode/auth.json`, read-only. */
+export async function readOpenCodeCredential(options: {
+  readonly home?: string;
+  readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+} = {}): Promise<ForeignCredentialResult> {
+  const env = options.env;
+  let file = options.authPath;
+  if (file === undefined) {
+    if (options.home !== undefined) {
+      file = path.join(options.home, ".local", "share", "opencode", "auth.json");
+    } else if (env !== undefined) {
+      const xdgDataHome = env.XDG_DATA_HOME?.trim();
+      const envHome = env.HOME?.trim() || env.USERPROFILE?.trim();
+      if (xdgDataHome) {
+        file = path.join(xdgDataHome, "opencode", "auth.json");
+      } else if (envHome) {
+        file = path.join(envHome, ".local", "share", "opencode", "auth.json");
+      } else {
+        return {
+          ok: false,
+          reason: "No HOME or XDG_DATA_HOME set to locate OpenCode credentials. Run `omega login opencode --oauth` or `omega login opencode --api-key`."
+        };
+      }
+    } else {
+      const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
+      file = path.join(xdgDataHome || path.join(homedir(), ".local", "share"), "opencode", "auth.json");
+    }
+  }
+
+  let rawJson: string;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    return {
+      ok: false,
+      reason: `No OpenCode credentials at ${file}. Run \`omega login opencode --oauth\` or \`omega login opencode --api-key\`.`
+    };
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "OpenCode auth.json has an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "OpenCode auth.json is not valid JSON." };
+  }
+
+  const entry = recordValue(parsed.opencode);
+  if (entry === undefined) {
+    return { ok: false, reason: "OpenCode auth.json has no `opencode` entry." };
+  }
+
+  if (entry.type === "api") {
+    const apiKey = nonEmptyString(entry.key);
+    if (apiKey !== undefined) {
+      return {
+        ok: true,
+        origin: file,
+        credential: {
+          vendor: "opencode",
+          authMode: "apiKey",
+          secret: new RedactedSecret(apiKey, "opencode-apiKey"),
+          source: "reuse"
+        }
+      };
+    }
+  }
+
+  if (entry.type === "oauth") {
+    const accessToken = nonEmptyString(entry.access);
+    if (accessToken !== undefined) {
+      const refreshToken = nonEmptyString(entry.refresh);
+      const expiresAt = typeof entry.expires === "number" && Number.isFinite(entry.expires) ? entry.expires : undefined;
+      return {
+        ok: true,
+        origin: file,
+        credential: {
+          vendor: "opencode",
+          authMode: "oauth",
+          secret: new RedactedSecret(accessToken, "opencode-oauth"),
+          ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "opencode-refresh") } : {}),
+          ...(expiresAt !== undefined ? { expiresAt } : {}),
+          source: "reuse"
+        }
+      };
+    }
+  }
+
+  return { ok: false, reason: "OpenCode auth.json has no usable API key or OAuth token." };
+}
+
 function recordValue(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>

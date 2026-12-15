@@ -58,6 +58,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--organs", "--context-repair-policy-record-store", "--context-store", // the last two: run-context-repair-policies.ts
   // OME-1160: the chat's user inside the project (chat/chat-user-id.ts).
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
+  "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
 ];
 
 const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts", "--no-orchestration-scripts"];

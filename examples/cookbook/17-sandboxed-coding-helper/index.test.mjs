@@ -134,15 +134,14 @@ test("shell-write confinement is per platform, and describeConfinement says whic
   assert.equal(report.fileTools.pathConfinement, "enforced");
   assert.equal(report.shell.readConfinement, "unenforced", "shell reads are never confined");
 
-  if (process.platform !== "darwin") {
-    assert.equal(report.shell.mechanism, "none");
+  if (report.shell.mechanism === "none") {
     assert.equal(report.shell.writeConfinement, "unenforced");
     const required = new LocalSandbox({ mode: "local", root: workspace, confineShell: "required" });
     await assert.rejects(required.run({ command: "true" }));
     return;
   }
 
-  assert.equal(report.shell.mechanism, "macos-seatbelt");
+  assert.equal(report.shell.mechanism, process.platform === "darwin" ? "macos-seatbelt" : "linux-landlock");
   assert.equal(report.shell.writeConfinement, "enforced");
   assert.ok(report.shell.writableRoots.includes(realpathSync(workspace)));
   assert.ok(!report.shell.writableRoots.includes(realpathSync(tmpdir())), "the shared temp directory is not writable");
@@ -184,5 +183,5 @@ test("node examples/cookbook/17-sandboxed-coding-helper/index.mjs prints the fix
   assert.match(child.stdout, /^tool shell ok=true -> exit 0: token=unset$/m);
   assert.match(child.stdout, /^approvals asked: shell, edit_file, file_write, shell, shell, shell$/m);
   assert.match(child.stdout, /^answer: Fixed src\/math\.mjs \(a - b became a \+ b\) and node test\.mjs passes\. The sandbox refused 2 call\(s\)\.$/m);
-  assert.match(child.stdout, /^confinement: shell writes (enforced \(macos-seatbelt\)|unenforced \(none\)), shell reads unenforced$/m);
+  assert.match(child.stdout, /^confinement: shell writes (enforced \((?:macos-seatbelt|linux-landlock)\)|unenforced \(none\)), shell reads unenforced$/m);
 });
