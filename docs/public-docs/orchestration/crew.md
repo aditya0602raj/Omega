@@ -32,7 +32,7 @@ The smallest crew has a researcher and a writer. The research output reaches the
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
-  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [

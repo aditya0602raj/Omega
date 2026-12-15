@@ -44,6 +44,13 @@ export const MEASURED_MODELS = [
   "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
 ] as const;
 
+/**
+ * The current OpenAI model the README's setup steps and its hello-agent, crew and durable-run snippets name.
+ * Newer than the docs' `MODELS.openai` default; the built-in price table knows it
+ * (packages/core/src/model-list-prices.ts).
+ */
+export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
+
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;
 

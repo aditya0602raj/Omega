@@ -563,11 +563,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 >   Add `--api-key`.
 >
-> - The shell offers an experimental ChatGPT browser login or Codex reuse; an OpenAI API key is the supported path.
->
->   Full-screen `/login` offers neither: only an API key and the Anthropic Console.
->
->   Azure OpenAI and Amazon Bedrock are not backends.
+> - Azure OpenAI and Amazon Bedrock are not backends.
 >
 > - `--provider claude-code` is a local code worker, not chat. `omega chat` reaches Claude with an Anthropic API key (`omega login claude`) or Claude Pro/Max OAuth (`omega login claude --oauth`).
 >

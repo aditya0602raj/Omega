@@ -15,9 +15,9 @@
  * - `omega chat` reads every entry ({@link modelListPrice}) for `/cost` and `--cost-budget-usd`.
  *
  * Left out on purpose:
- * - models whose rate depends on the prompt's length (Gemini 2.5 Pro and GPT-5.5 above 200,000 and
- *   272,000 input tokens, Claude Haiku 5.5 above 100,000): one rate per token class would misprice a
- *   long prompt, and a chat turn's usage sums several calls, so the tier cannot be told afterwards;
+ * - models whose rate depends on the prompt's length (GPT-5.5 above 272,000 input tokens, Claude Haiku 5.5 above
+ *   100,000): one rate per token class would misprice a long prompt, and a turn's summed usage cannot tell the tier.
+ *   The Gemini API's Pro models and GPT-6.3 Astra are listed at the short-context rate their `source.row` names;
  * - models no price page lists: `gemini-3.5-flash` on the Gemini API (`google:`), whose price page
  *   does not list it, and Gemini 3.5 Pro, which no Google price page lists.
  *
@@ -103,7 +103,7 @@ const DEEPSEEK_ROW = "Standard: Input (Cache Miss), Output, Input (Cache Hit)";
 const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
 
 /**
- * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC).
+ * Every list price Omega carries, read from the vendors' public price pages on 2026-10-24 (UTC; GPT-6.3 Astra: 2026-12-15).
  * All mainstream entries are marked `builtIn: true` so both `OMEGA_KNOWN_MODEL_PRICES` / `knownModelPrice`
  * (SDK spend budgets) and `modelListPrice` (`omega chat` `/cost`, `omega society run --cost-budget-usd`,
  * and OTel run cost readouts) work out of the box across Vertex, OpenAI, Anthropic, Google Gemini,
@@ -146,6 +146,10 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry([...claude("claude-haiku-4-5"), ...claude("claude-haiku-4-5-20251001")], anthropicPrice(1, 5, 1.25, 0.1), ANTHROPIC,
     `${ANTHROPIC_ROW}: Claude Haiku 4.5`),
   // OpenAI
+  entry(["openai:gpt-6.3-astra"],
+    { inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
+    { vendor: "OpenAI", url: "https://developers.openai.com/api/docs/models/gpt-6.3-astra", accessed: "2026-12-15" },
+    "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output"),
   entry(["openai:gpt-6.2", "openai:gpt-6.2-astra"], openaiPrice(3, 18, 0.3), OPENAI, `${OPENAI_ROW}: gpt-6.2`),
   entry(["openai:gpt-5.4"], openaiPrice(2.5, 15, 0.25), OPENAI, `${OPENAI_ROW}: gpt-5.4`),
   entry(["openai:gpt-5.4-mini"], openaiPrice(0.75, 4.5, 0.075), OPENAI, `${OPENAI_ROW}: gpt-5.4-mini`),
@@ -189,9 +193,17 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
     { inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
     GEMINI_API, "Gemini 4, Standard, Paid Tier (<= 200K input tokens; output)"),
   // DeepSeek
+  // deepseek-flash bills half these rates off-peak; the list carries the peak (weekday) rates, the higher of the two.
+  entry(["deepseek:deepseek-flash"], openaiPrice(0.3, 1.2, 0.006),
+    { vendor: "DeepSeek", url: "https://api-docs.deepseek.com/quick_start/pricing.md", accessed: "2026-12-15" },
+    "PRICING, PEAK: 1M INPUT TOKENS (CACHE MISS), 1M OUTPUT TOKENS, 1M INPUT TOKENS (CACHE HIT): deepseek-flash"),
   entry(["deepseek:deepseek-chat"], openaiPrice(0.28, 0.42, 0.028), DEEPSEEK, `${DEEPSEEK_ROW}: deepseek-chat`),
   entry(["deepseek:deepseek-reasoner"], openaiPrice(0.28, 0.42, 0.028), DEEPSEEK, `${DEEPSEEK_ROW}: deepseek-reasoner`),
   // OpenRouter mainstream models (0% markup pass-through vendor list rates)
+  entry(["openrouter:openai/gpt-6.3-astra"],
+    { inputPerMillionUsd: 8, outputPerMillionUsd: 40, cacheReadPerMillionUsd: 0.4, cacheWritePerMillionUsd: 10 },
+    { vendor: "OpenRouter", url: "https://openrouter.ai/openai/gpt-6.3-astra", accessed: "2026-12-15" },
+    "How much does GPT-6.3 Astra cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)"),
   entry(["openrouter:openai/gpt-6.2", "openrouter:openai/gpt-6.2-astra"], openaiPrice(3, 18, 0.3), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-6.2`),
   entry(["openrouter:openai/gpt-5.4"], openaiPrice(2.5, 15, 0.25), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-5.4`),
   entry(["openrouter:openai/gpt-5.4-mini"], openaiPrice(0.75, 4.5, 0.075), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-5.4-mini`),

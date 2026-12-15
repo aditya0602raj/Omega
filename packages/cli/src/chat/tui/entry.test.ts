@@ -16,6 +16,7 @@ import {
   resolveManagedTuiDaemon,
   shouldOnboard,
   resolveTuiWorkspaceRoot,
+  TUI_INPUT_MODES_RESTORE,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_KIND,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_SUFFIX,
   TUI_TERMINAL_BENCH_TURN_DIAGNOSTIC_KIND,
@@ -29,6 +30,12 @@ import {
   readOnboardingDismissal,
 } from "../onboarding-persistence.js";
 import { projectChatConfigPath, readJsonFileSafely } from "../config.js";
+import {
+  consumeKeyboardEnhanceRestore,
+  disableKeyboardEnhance,
+  enableKeyboardEnhance,
+  isKeyboardEnhanceActive,
+} from "./terminal-input.js";
 
 describe("local TUI production composition entry", () => {
   it("routes effective CLI/config args through the live controller instead of a direct runtime", () => {
@@ -379,7 +386,9 @@ describe("TUI terminal lifecycle cleanup", () => {
     readonly shutdown?: () => Promise<void>;
     readonly shutdownTimeoutMs?: number;
     readonly output?: { readonly fd?: number; write(value: string): unknown };
+    readonly freezeRenderer?: () => void;
     readonly restoreInputModes?: boolean;
+    readonly restoreKeyboardEnhance?: () => boolean;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -409,8 +418,10 @@ describe("TUI terminal lifecycle cleanup", () => {
         removeListener: (signal) => { removed.push(signal); }
       },
       terminate: (code) => { exits.push(code); },
+      ...(options.freezeRenderer !== undefined ? { freezeRenderer: options.freezeRenderer } : {}),
       ...(options.shutdownTimeoutMs !== undefined ? { shutdownTimeoutMs: options.shutdownTimeoutMs } : {}),
-      ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {})
+      ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {}),
+      ...(options.restoreKeyboardEnhance !== undefined ? { restoreKeyboardEnhance: options.restoreKeyboardEnhance } : {})
     });
     return {
       cleanup,
@@ -463,17 +474,43 @@ describe("TUI terminal lifecycle cleanup", () => {
     expect(fixture.removed.sort()).toEqual(["SIGHUP", "SIGTERM", "disconnect", "exit"].sort());
   });
 
-  // Mouse reporting (pager/pickers) and bracketed paste (the whole session) were disabled only in
-  // React effect cleanups, which never run on SIGTERM/SIGHUP or a crash — the shell was left
-  // printing `[<65;10;5M` on every wheel tick and `[200~` around every paste.
-  it("restores mouse reporting and bracketed paste together with the alternate screen", () => {
+  // Mouse reporting (pager/pickers), enhanced keyboard modes (Kitty CSI-u + xterm modifyOtherKeys),
+  // and bracketed paste (the whole session) were disabled only in React effect cleanups, which never
+  // run on SIGTERM/SIGHUP or a crash — the shell was left printing `[<65;10;5M`, raw CSI-u codes,
+  // and `[200~` around every paste.
+  it("restores mouse reporting, enhanced keyboard modes, and bracketed paste together with the alternate screen", () => {
     const fixture = lifecycleFixture({ restoreInputModes: true });
     fixture.listeners.get("SIGTERM")!();
     const written = fixture.writes.join("");
     expect(written).toContain("\x1b[?1000l");
     expect(written).toContain("\x1b[?1006l");
+    expect(written).toContain("\x1b[<u");
+    expect(written).toContain("\x1b[>4;0m");
+    expect(written.indexOf("\x1b[<u")).toBeLessThan(written.indexOf("\x1b[>4;0m"));
     expect(written).toContain("\x1b[?2004l");
     expect(written).toContain("\x1b[?1049l");
+    expect(TUI_INPUT_MODES_RESTORE).toContain("\x1b[<u\x1b[>4;0m");
+  });
+
+  it("writes enhanced keyboard restore directly to the file descriptor on signal/exit cleanup", () => {
+    const target = path.join(mkdtempSync(path.join(os.tmpdir(), "omega-tui-kbd-restore-")), "fd.out");
+    const fd = openSync(target, "w");
+    const writes: string[] = [];
+    try {
+      const fixture = lifecycleFixture({
+        output: { fd, write: (value: string) => { writes.push(value); } },
+        restoreInputModes: true,
+      });
+      fixture.listeners.get("SIGTERM")!();
+    } finally {
+      closeSync(fd);
+    }
+    const fdOutput = readFileSync(target, "utf8");
+    expect(fdOutput).toContain("\x1b[<u");
+    expect(fdOutput).toContain("\x1b[>4;0m");
+    expect(fdOutput).toContain("\x1b[?2004l");
+    expect(fdOutput).toContain("\x1b[?1049l");
+    expect(writes).toEqual([]);
   });
 
   it("an uncaught crash (process 'exit') still restores the terminal exactly once", () => {
@@ -481,8 +518,54 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.listeners.get("exit")!();
     fixture.listeners.get("exit")!();
     expect(fixture.counts().rawModeCalls).toBe(1);
+    expect(fixture.writes.join("")).toContain("\x1b[<u");
+    expect(fixture.writes.join("")).toContain("\x1b[>4;0m");
     expect(fixture.writes.join("")).toContain("\x1b[?2004l");
     expect(fixture.writes.join("")).toContain("\x1b[?1049l");
+  });
+
+  it("balances Kitty keyboard stack pop (at most one CSI < u across unmount, $EDITOR, pre-mount, and crash)", () => {
+    const countPop = (text: string): number => text.split("\x1b[<u").length - 1;
+    // 1) Normal exit: freezeRenderer unmounts App (which calls disableKeyboardEnhance) -> cleanup() must NOT pop a second time.
+    const normalWrites: string[] = [];
+    const normalOut = { write: (value: string) => { normalWrites.push(value); } };
+    expect(enableKeyboardEnhance(normalOut)).toBe(true);
+    const normal = lifecycleFixture({
+      output: normalOut,
+      freezeRenderer: () => { disableKeyboardEnhance(normalOut); },
+      restoreInputModes: true,
+      restoreKeyboardEnhance: consumeKeyboardEnhanceRestore,
+    });
+    normal.cleanup.cleanup();
+    const normalAll = normalWrites.join("");
+    expect(countPop(normalAll)).toBe(1);
+    expect(normalAll).toContain("\x1b[?2004l");
+    expect(isKeyboardEnhanceActive()).toBe(false);
+
+    // 2) Signal/crash where freezeRenderer throws before unmount: cleanup() STILL pops exactly once.
+    const crashWrites: string[] = [];
+    const crashOut = { write: (value: string) => { crashWrites.push(value); } };
+    expect(enableKeyboardEnhance(crashOut)).toBe(true);
+    const crash = lifecycleFixture({
+      output: crashOut,
+      freezeRenderer: () => { throw new Error("renderer wedged"); },
+      restoreInputModes: true,
+      restoreKeyboardEnhance: consumeKeyboardEnhanceRestore,
+    });
+    crash.listeners.get("SIGTERM")!();
+    expect(countPop(crashWrites.join(""))).toBe(1);
+    expect(isKeyboardEnhanceActive()).toBe(false);
+
+    // 3) Signal before ChatApp mounts (0 pushes) or while $EDITOR already popped: cleanup() emits 0 extra pops.
+    const preMountWrites: string[] = [];
+    const preMount = lifecycleFixture({
+      output: { write: (value: string) => { preMountWrites.push(value); } },
+      restoreInputModes: true,
+      restoreKeyboardEnhance: consumeKeyboardEnhanceRestore,
+    });
+    preMount.listeners.get("SIGTERM")!();
+    expect(countPop(preMountWrites.join(""))).toBe(0);
+    expect(preMountWrites.join("")).toContain("\x1b[?2004l");
   });
 
   it.each([

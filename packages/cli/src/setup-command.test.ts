@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chatCommand } from "./chat-command.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { DEFAULT_MODELS } from "./connect/backend.js";
+import { CONNECT_OAUTH_VENDORS } from "./connect/providers.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { setupCommand } from "./setup-command.js";
 
@@ -80,6 +81,31 @@ describe("omega setup ends with the model and the one next command", () => {
   });
 
   const internals = ["still needs onboarding", "not complete yet", "chat setup contract:", "/setup wizard", "/now --json", "boundary", "Headless:"];
+
+  it("lists all supported connection methods without research-only disclaimers when nothing is configured", async () => {
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      prompt: async () => "skip"
+    });
+    expect(code).toBe(0);
+    const text = out.text();
+    expect(text).toContain("No model backend is configured yet. Ways to connect:");
+    expect(text).toContain(`Subscription / OAuth: ${CONNECT_OAUTH_VENDORS.join(", ")}`);
+    expect(text).toContain("omega login <vendor> --oauth");
+    expect(text).toContain("omega login openai --reuse");
+    expect(text).toContain("omega login opencode --reuse");
+    expect(text).toContain("omega login claude");
+    expect(text).toContain("omega login --reuse");
+    expect(text).toContain("omega login --api-key <key> --gateway-url <url>");
+    expect(text).not.toMatch(/research[- ]only/iu);
+    expect(text).not.toContain("API keys are the supported path");
+    expect(text).not.toContain("recommended, fully supported");
+  });
 
   it("after a stored key: a confirmation, the model and how to change it, then omega chat", async () => {
     const answers = ["openrouter", "sk-or-v1-fake-setup-key"];

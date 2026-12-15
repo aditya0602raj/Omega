@@ -357,9 +357,24 @@ describe("Composer (Ink render states)", () => {
 });
 
 /** Controlled wrapper so stdin keystrokes drive real value state, matching production wiring. */
-function Harness(props: { onSubmit: (v: string) => void; initial?: string }) {
+function Harness(props: {
+  onSubmit: (v: string) => void;
+  initial?: string;
+  commands?: readonly string[];
+  commandEntries?: readonly { readonly name: string; readonly summary: string }[];
+}) {
   const [value, setValue] = useState(props.initial ?? "");
-  return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={props.onSubmit} placeholder="type here" />;
+  return (
+    <Composer
+      theme={defaultTuiTheme}
+      value={value}
+      onChange={setValue}
+      onSubmit={props.onSubmit}
+      placeholder="type here"
+      {...(props.commands !== undefined ? { commands: props.commands } : {})}
+      {...(props.commandEntries !== undefined ? { commandEntries: props.commandEntries } : {})}
+    />
+  );
 }
 
 describe("Composer rendered states", () => {
@@ -501,6 +516,93 @@ describe("Composer type / IME / Enter (rendered)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("omega-shift-b"));
     expect(submitted).toEqual([]);
     expect(lastFrame() ?? "").not.toContain("[13;2u");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["omega-shift-a\nomega-shift-b"]));
+  });
+
+  it("kitty CSI-u Shift+Enter press + release inserts ONE newline (never doubles on key-up)", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("line1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("line1"));
+    stdin.write("\x1b[13;2:1u");
+    stdin.write("\x1b[13;2:3u");
+    stdin.write("line2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("line2"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["line1\nline2"]));
+  });
+
+  it("kitty CSI-u Shift+Enter with CapsLock/NumLock modifier bits inserts a newline, while CapsLock+Enter still submits", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("caps");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("caps"));
+    stdin.write("\x1b[13;66u"); // Shift + CapsLock
+    stdin.write("num");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("num"));
+    stdin.write("\x1b[13;130u"); // Shift + NumLock
+    stdin.write("done");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("done"));
+    expect(submitted).toEqual([]);
+    stdin.write("\x1b[13;65u"); // plain Enter + CapsLock only -> submit
+    await vi.waitFor(() => expect(submitted).toEqual(["caps\nnum\ndone"]));
+  });
+
+  it("bare LF (legacy Ctrl+J / Terminal.app Shift+Enter) and Kitty Ctrl+J both insert a newline", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("one");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("one"));
+    stdin.write("\n"); // legacy Ctrl+J / LF
+    stdin.write("two");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("two"));
+    stdin.write("\x1b[106;5u"); // Kitty CSI-u Ctrl+J
+    stdin.write("three");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("three"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["one\ntwo\nthree"]));
+  });
+
+  it("Kitty Super/Cmd chords do not leak characters into the composer, and Kitty Ctrl+Z/Ctrl+_ undo/redo works", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hi");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi"));
+    stdin.write("\x1b[107;9u"); // Super+k (Cmd+K)
+    stdin.write("!");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi!"));
+    expect(lastFrame() ?? "").not.toContain("hik");
+    stdin.write("\x1b[122;5u"); // Kitty Ctrl+Z undo
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("hi!"));
+    stdin.write("\x1b[95;5u"); // Kitty Ctrl+_ redo
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi!"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["hi!"]));
+  });
+
+  it("Shift+Enter inserts a newline even while the slash menu is open (does not run the command)", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(
+      <Harness
+        onSubmit={(v) => submitted.push(v)}
+        commands={["/help", "/status"]}
+        commandEntries={[
+          { name: "/help", summary: "show commands" },
+          { name: "/status", summary: "show status" },
+        ]}
+      />
+    );
+    stdin.write("/he");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/help"));
+    stdin.write("\x1b[13;2u");
+    stdin.write("next line");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("next line"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["/he\nnext line"]));
   });
 });
 

@@ -13,7 +13,7 @@ import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { STREAM_REVEAL_CADENCE_MS } from "./stream-reveal.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, sanitizePastedText } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -1090,12 +1090,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     try {
       if (isRawModeSupported) setRawMode(false);
       // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
-      // drop alt-screen, mouse tracking, or bracketed paste on return.
+      // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
       if (stdout?.isTTY) {
-        stdout.write(BRACKETED_PASTE_DISABLE);
-        stdout.write(MOUSE_DISABLE);
+        disableKeyboardEnhance(stdout);
+        writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
         if (fullscreen) {
-          stdout.write("\x1b[?1049l");
+          writeTtyControlSequence(stdout, "\x1b[?1049l");
         }
       }
       // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
@@ -1108,11 +1108,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } finally {
       if (stdout?.isTTY) {
         if (fullscreen) {
-          stdout.write("\x1b[?1049h");
+          writeTtyControlSequence(stdout, "\x1b[?1049h");
         }
-        stdout.write(BRACKETED_PASTE_ENABLE);
+        writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
         if (mouseOverlayActiveRef.current) {
-          stdout.write(MOUSE_ENABLE);
+          writeTtyControlSequence(stdout, MOUSE_ENABLE);
         }
       }
       if (isRawModeSupported) setRawMode(true);
@@ -1286,8 +1286,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    out.write(BRACKETED_PASTE_ENABLE);
-    return () => { out.write(BRACKETED_PASTE_DISABLE); };
+    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
+    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
 
   // Backend slash commands (the ~250 real registry commands) run through the real chat machinery and

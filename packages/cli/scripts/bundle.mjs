@@ -675,11 +675,13 @@ this artifact does not fetch npm dependencies.
 ## Connecting a model
 
 \`\`\`
-omega login openai --api-key    # your own OpenAI API key (the supported path)
+omega login openai --api-key        # store an OpenAI API key
+omega login openai --oauth          # sign in with ChatGPT (also: github-copilot, xai, google, openrouter)
 omega auth login --openai --reuse   # reuse a Codex CLI login already on this machine
-omega login claude              # Claude subscription, browser login
-omega auth status               # what is configured (secrets never printed)
-omega doctor                    # diagnose the environment
+omega login claude                  # Anthropic Console API key
+omega login --reuse                 # Claude subscription through Claude Code
+omega auth status                   # what is configured (secrets never printed)
+omega doctor                        # diagnose the environment
 \`\`\`
 
 Subscription reuse asks for an explicit acknowledgement first and needs a TTY; it

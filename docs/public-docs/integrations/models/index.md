@@ -330,6 +330,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `claude:claude-haiku-4-5` | $1.00 | $5.00 |
 | `anthropic:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
 | `claude:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
+| `openai:gpt-6.3-astra` | $8.00 | $40.00 |
 | `openai:gpt-6.2` | $3.00 | $18.00 |
 | `openai:gpt-6.2-astra` | $3.00 | $18.00 |
 | `openai:gpt-5.4` | $2.50 | $15.00 |
@@ -372,8 +373,10 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `gemini:gemini-4` | $2.00 | $12.00 |
 | `google:gemini-4-pro` | $2.00 | $12.00 |
 | `gemini:gemini-4-pro` | $2.00 | $12.00 |
+| `deepseek:deepseek-flash` | $0.30 | $1.20 |
 | `deepseek:deepseek-chat` | $0.28 | $0.42 |
 | `deepseek:deepseek-reasoner` | $0.28 | $0.42 |
+| `openrouter:openai/gpt-6.3-astra` | $8.00 | $40.00 |
 | `openrouter:openai/gpt-6.2` | $3.00 | $18.00 |
 | `openrouter:openai/gpt-6.2-astra` | $3.00 | $18.00 |
 | `openrouter:openai/gpt-5.4` | $2.50 | $15.00 |
@@ -457,6 +460,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `anthropic:claude-sonnet-4-5`, `claude:claude-sonnet-4-5`, `anthropic:claude-sonnet-4-5-20250929`, `claude:claude-sonnet-4-5-20250929` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-sonnet-4-0`, `claude:claude-sonnet-4-0`, `anthropic:claude-sonnet-4-20250514`, `claude:claude-sonnet-4-20250514` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-haiku-4-5`, `claude:claude-haiku-4-5`, `anthropic:claude-haiku-4-5-20251001`, `claude:claude-haiku-4-5-20251001` | $1.00 | $0.10 | $1.25 | $5.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `openai:gpt-6.3-astra` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.3-astra), read 2026-12-15 | yes |
 | `openai:gpt-6.2`, `openai:gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
 | `openai:gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
 | `openai:gpt-5.4-mini` | $0.75 | $0.075 | — | $4.50 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
@@ -482,8 +486,10 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `google:gemini-3.1-flash-lite`, `gemini:gemini-3.1-flash-lite`, `google:gemini-3.1-flash-lite-preview`, `gemini:gemini-3.1-flash-lite-preview` | $0.25 | $0.025 | — | $1.50 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
 | `google:gemini-3.1-pro-preview`, `gemini:gemini-3.1-pro-preview` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
 | `google:gemini-4`, `gemini:gemini-4`, `google:gemini-4-pro`, `gemini:gemini-4-pro` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `deepseek:deepseek-flash` | $0.30 | $0.006 | — | $1.20 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing.md), read 2026-12-15 | yes |
 | `deepseek:deepseek-chat` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
 | `deepseek:deepseek-reasoner` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-6.3-astra` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenRouter](https://openrouter.ai/openai/gpt-6.3-astra), read 2026-12-15 | yes |
 | `openrouter:openai/gpt-6.2`, `openrouter:openai/gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 | `openrouter:openai/gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 | `openrouter:openai/gpt-5.4-mini` | $0.75 | $0.075 | — | $4.50 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
@@ -524,7 +530,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-256`, `packages/core/src/model-list-prices.ts:260-279`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 

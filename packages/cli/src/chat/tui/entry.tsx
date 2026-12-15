@@ -48,6 +48,7 @@ import {
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
+import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
@@ -272,12 +273,11 @@ interface TuiLifecycleProcess {
 }
 
 /**
- * The input modes the live TUI turns on: SGR mouse reporting (pager / pickers, App.tsx) and bracketed
- * paste (the whole session). Their React-effect cleanups never run on a signal or a crash, so the
- * lifecycle restores them too — otherwise the shell prints `[<65;10;5M` per wheel tick and wraps
- * every paste in `[200~`…`[201~` after the TUI is gone.
+ * Input modes the live TUI turns on: SGR mouse reporting, enhanced keyboard reporting (Kitty CSI-u
+ * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
+ * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = "\x1b[?1006l\x1b[?1000l\x1b[?2004l";
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
@@ -385,7 +385,7 @@ export interface TuiLifecycleCleanupOptions {
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
   readonly afterRestore?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
-  readonly restoreInputModes?: boolean;
+  readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
   /** Test seam; production exits after terminal cleanup has completed. */
   readonly terminate?: (code: number) => void;
@@ -443,7 +443,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? TUI_INPUT_MODES_RESTORE : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -813,7 +813,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,
-    restoreInputModes: out.isTTY === true
+    restoreInputModes: out.isTTY === true,
+    restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
   let exitArmed = false;
   controller.stop = () => {
