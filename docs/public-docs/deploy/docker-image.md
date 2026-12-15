@@ -3,7 +3,7 @@
 
 ## Check that it works
 
-The container runs `node /app/packages/cli/dist/index.js help` from `/app`: its entrypoint, then its default command. The check reads both from the Dockerfile, runs that command against a built checkout and prints what `docker run --rm omega-cli` prints on stdout:
+The container runs `node -- /app/packages/cli/dist/index.js help` from `/app`: its entrypoint, then its default command. The check reads both from the Dockerfile, runs that command against a built checkout and prints what `docker run --rm omega-cli` prints on stdout:
 
 <!-- verified-by: examples/docs/deploy/docker/container-command.test.ts -->
 ```bash

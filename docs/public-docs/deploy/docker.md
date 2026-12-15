@@ -134,7 +134,7 @@ ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
 # An absolute path, so `-w` can make a mounted directory the working directory.
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 CMD ["help"]
 ```
 
