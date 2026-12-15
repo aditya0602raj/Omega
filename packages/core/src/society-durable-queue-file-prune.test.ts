@@ -8,11 +8,20 @@ vi.mock("node:fs", async (importOriginal) => {
     ...actual,
     readdirSync: vi.fn(actual.readdirSync),
     lstatSync: vi.fn(actual.lstatSync),
-    writeFileSync: vi.fn(actual.writeFileSync)
+    writeFileSync: vi.fn(actual.writeFileSync),
   };
 });
 
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -22,7 +31,7 @@ import {
   removeSocietyDurableQueueFile,
   resetSocietyDurableQueuePruneForTests,
   societyDurableQueueDirectory,
-  waitForSocietyDurableQueuePruneForTests
+  waitForSocietyDurableQueuePruneForTests,
 } from "./society-durable-queue-file.js";
 
 let root: string;
@@ -53,15 +62,27 @@ describe("society durable queue file: background removal of old run files (OME-2
   it("opening a run reads only its own society directory; old files elsewhere go in the background", async () => {
     const stale = otherRunFile("old-society", "run-000000000000001-00000000.jsonl", OLD);
     const fresh = otherRunFile("live-society", "run-000000000000002-00000000.jsonl", 0);
-    const others = [path.dirname(stale), path.dirname(fresh), path.join(root, ".omega", "societies")];
+    const others = [
+      path.dirname(stale),
+      path.dirname(fresh),
+      path.join(root, ".omega", "societies"),
+    ];
     vi.mocked(readdirSync).mockClear();
     vi.mocked(lstatSync).mockClear();
 
-    const opened = openSocietyDurableQueueFile({ societyId: "starting-society", resume: false, root });
+    const opened = openSocietyDurableQueueFile({
+      societyId: "starting-society",
+      resume: false,
+      root,
+    });
     expect("queueFilePath" in opened).toBe(true);
     const own = societyDurableQueueDirectory(root, "starting-society");
-    const touched = [...vi.mocked(readdirSync).mock.calls, ...vi.mocked(lstatSync).mock.calls].map((call) => path.resolve(String(call[0])));
-    expect(touched.every((target) => target === own || target.startsWith(own + path.sep))).toBe(true);
+    const touched = [...vi.mocked(readdirSync).mock.calls, ...vi.mocked(lstatSync).mock.calls].map(
+      (call) => path.resolve(String(call[0])),
+    );
+    expect(touched.every((target) => target === own || target.startsWith(own + path.sep))).toBe(
+      true,
+    );
     expect(touched.some((target) => others.includes(target))).toBe(false);
     // Nothing was removed on the way to the open.
     expect(existsSync(stale)).toBe(true);
@@ -92,9 +113,11 @@ describe("society durable queue file: background removal of old run files (OME-2
   });
 
   it("schedules one removal pass per root for a burst of starts", async () => {
-    for (let index = 0; index < 5; index += 1) otherRunFile(`peer-${index}`, "run-000000000000003-00000000.jsonl", 0);
+    for (let index = 0; index < 5; index += 1)
+      otherRunFile(`peer-${index}`, "run-000000000000003-00000000.jsonl", 0);
     vi.mocked(readdirSync).mockClear();
-    for (let index = 0; index < 50; index += 1) openSocietyDurableQueueFile({ societyId: `burst-${index}`, resume: false, root });
+    for (let index = 0; index < 50; index += 1)
+      openSocietyDurableQueueFile({ societyId: `burst-${index}`, resume: false, root });
     await waitForSocietyDurableQueuePruneForTests(root);
     // Each start lists only its own directory (createRunFile); the background pass uses asynchronous calls.
     expect(vi.mocked(readdirSync).mock.calls.length).toBe(50);
@@ -102,8 +125,12 @@ describe("society durable queue file: background removal of old run files (OME-2
   });
 
   it("makes the society directory again when a removal takes it between mkdir and the create", () => {
-    const enoent = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
-    vi.mocked(writeFileSync).mockImplementationOnce(() => { throw enoent; });
+    const enoent = Object.assign(new Error("ENOENT: no such file or directory"), {
+      code: "ENOENT",
+    });
+    vi.mocked(writeFileSync).mockImplementationOnce(() => {
+      throw enoent;
+    });
     const opened = openSocietyDurableQueueFile({ societyId: "raced", resume: false, root });
     expect("queueFilePath" in opened).toBe(true);
     if ("queueFilePath" in opened) expect(existsSync(opened.queueFilePath)).toBe(true);
