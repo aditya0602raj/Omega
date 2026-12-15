@@ -82,17 +82,21 @@ test("the runtime image is only that tree, owned by and run as the node user", (
 
 test("compose runs the server and Studio by default, puts the CLI, sandbox and computer-use images behind profiles, and tags the sandbox", () => {
   const compose = read("docker-compose.yml");
+  const buildCompose = read("docker-compose.build.yml");
   // Every provider and Future AGI Gateway credential reaches the containers through one shared block.
   for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "OMEGA_API_KEY", "OMEGA_GATEWAY_URL"]) {
     assert.match(compose, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}\\n`), name);
   }
-  assert.match(compose, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile/);
+  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.0\.1\}/);
+  assert.match(buildCompose, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile\n\s+image: omega-server:dev/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
-  assert.match(compose, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile/);
+  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.0\.1\}/);
+  assert.match(buildCompose, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile\n\s+image: omega-studio:dev/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
-  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+build: \.\n\s+image: [^\n]+\n\s+command: \["help"\]/);
+  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io\/future-agi\/omega-cli:\$\{OMEGA_VERSION:-1\.0\.1\}\n\s+command: \["help"\]/);
+  assert.match(buildCompose, /omega-cli:\n\s+build: \.\n\s+image: omega-cli:dev/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
-  assert.match(compose, /dockerfile: docker\/sandbox\.Dockerfile/);
+  assert.match(buildCompose, /omega-sandbox:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/sandbox\.Dockerfile\n\s+tags: \["omega-agent-sandbox:latest"\]\n\s+image: omega-sandbox:dev/);
   assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.0\.1\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);

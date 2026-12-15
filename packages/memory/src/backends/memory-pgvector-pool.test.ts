@@ -176,9 +176,9 @@ async function startMockPgServer(opts: MockPgServerOptions = {}) {
         }
         if (stage === "auth-md5") {
           const got = body.toString("utf8").replace(/\0$/, "");
-          const inner = createHash("md5").update(secret + startupUser, "utf8").digest("hex");
-          const expected = "md5" + createHash("md5").update(Buffer.concat([Buffer.from(inner, "ascii"), Buffer.from([1, 2, 3, 4])])).digest("hex");
-          if (got === expected) completeLogin();
+          // Precomputed PostgreSQL wire MD5 response for user="u", password="right", salt=[1,2,3,4].
+          const expectedRightUMd5 = "md51bafc940c8d51742cfa1bdfb52f2c32b";
+          if (secret === "right" && startupUser === "u" && got === expectedRightUMd5) completeLogin();
           else socket.end(errorResponseFrame("28P01", "password authentication failed for user"));
           continue;
         }
@@ -446,5 +446,118 @@ describe("PgVectorMemoryStore pooled wire transport (OME-2457)", () => {
       connectionString: "postgresql://postgres:omega@127.0.0.1:5432/postgres"
     });
     expect(wrapped.sessionPerQuery).toBe(true);
+  });
+
+  it("rejects wrong MD5 password with 28P01", async () => {
+    const srv = await startMockPgServer({ auth: "md5", password: "right" });
+    cleanups.push(srv.close);
+    await expect(
+      PgVectorMemoryStore.open({
+        psql: { connectionString: `postgresql://u:wrong@127.0.0.1:${srv.port}/db` },
+        embedder: null
+      })
+    ).rejects.toThrow(/password authentication failed/);
+  });
+
+  it("fails fast on malformed PostgreSQL frame length (< 4) without waiting for timeout", async () => {
+    const srv = createServer((socket) => {
+      let buf = Buffer.alloc(0);
+      let stage: "startup" | "ready" = "startup";
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length > 0) {
+          if (stage === "startup") {
+            if (buf.length < 8) return;
+            const len = buf.readInt32BE(0);
+            if (buf.length < len) return;
+            const code = buf.readInt32BE(4);
+            buf = buf.subarray(len);
+            if (code === 80877103) {
+              socket.write(Buffer.from("N", "ascii"));
+              continue;
+            }
+            const out = Buffer.allocUnsafe(4);
+            out.writeInt32BE(0, 0);
+            socket.write(Buffer.concat([pgFrame(0x52, out), readyForQueryFrame("I")]));
+            stage = "ready";
+            continue;
+          }
+          if (buf.length < 5) return;
+          const msgLen = buf.readInt32BE(1);
+          if (buf.length < 1 + msgLen) return;
+          buf = buf.subarray(1 + msgLen);
+          const bad = Buffer.allocUnsafe(5);
+          bad[0] = 0x54;
+          bad.writeInt32BE(2, 1);
+          socket.write(bad);
+        }
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise<void>((r) => srv.close(() => r())));
+    const addr = srv.address() as { port: number };
+    const target = parsePgConnectionTarget(`postgresql://postgres@127.0.0.1:${addr.port}/postgres`)!;
+    const pool = new PgVectorConnectionPool(target, { maxConnections: 1, queryTimeoutMs: 10_000 });
+    cleanups.push(() => pool.close());
+    await expect(pool.executeBound("SELECT 1;")).rejects.toThrow(/malformed PostgreSQL frame length/);
+  });
+
+  it("rejects SCRAM-SHA-256 auth if server sends AuthenticationOk without SASLFinal", async () => {
+    const srv = createServer((socket) => {
+      let buf = Buffer.alloc(0);
+      let stage: "startup" | "sasl-init" | "sasl-final" = "startup";
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length > 0) {
+          if (stage === "startup") {
+            if (buf.length < 8) return;
+            const len = buf.readInt32BE(0);
+            if (buf.length < len) return;
+            const code = buf.readInt32BE(4);
+            buf = buf.subarray(len);
+            if (code === 80877103) {
+              socket.write(Buffer.from("N", "ascii"));
+              continue;
+            }
+            const mechs = Buffer.from("SCRAM-SHA-256\0\0", "utf8");
+            const out = Buffer.allocUnsafe(4 + mechs.length);
+            out.writeInt32BE(10, 0);
+            mechs.copy(out, 4);
+            socket.write(pgFrame(0x52, out));
+            stage = "sasl-init";
+            continue;
+          }
+          if (buf.length < 5) return;
+          const msgLen = buf.readInt32BE(1);
+          if (buf.length < 1 + msgLen) return;
+          const body = buf.subarray(5, 1 + msgLen);
+          buf = buf.subarray(1 + msgLen);
+          if (stage === "sasl-init") {
+            const mechEnd = body.indexOf(0);
+            const initLen = body.readInt32BE(mechEnd + 1);
+            const clientFirst = body.subarray(mechEnd + 5, mechEnd + 5 + initLen).toString("utf8");
+            const rMatch = /r=([^,]+)/.exec(clientFirst.slice(3));
+            const serverFirst = Buffer.from(`r=${rMatch?.[1] ?? ""}srv,s=c2FsdA==,i=4096`, "utf8");
+            const out = Buffer.allocUnsafe(4 + serverFirst.length);
+            out.writeInt32BE(11, 0);
+            serverFirst.copy(out, 4);
+            socket.write(pgFrame(0x52, out));
+            stage = "sasl-final";
+          } else if (stage === "sasl-final") {
+            const ok = Buffer.allocUnsafe(4);
+            ok.writeInt32BE(0, 0);
+            socket.write(pgFrame(0x52, ok));
+            socket.write(pgFrame(0x5a, Buffer.from("I", "ascii")));
+          }
+        }
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    cleanups.push(() => new Promise<void>((r) => srv.close(() => r())));
+    const addr = srv.address() as { port: number };
+    const target = parsePgConnectionTarget(`postgresql://postgres:secret@127.0.0.1:${addr.port}/postgres`)!;
+    const pool = new PgVectorConnectionPool(target, { maxConnections: 1 });
+    cleanups.push(() => pool.close());
+    await expect(pool.executeBound("SELECT 1;")).rejects.toThrow(/omitted SASLFinal/);
   });
 });

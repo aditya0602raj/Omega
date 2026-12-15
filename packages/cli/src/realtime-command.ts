@@ -507,7 +507,7 @@ function writeOut(io: RealtimeCommandIo, value: string): void {
 /** What these commands need, in neutral words, ahead of the usage lines. */
 export const REALTIME_SERVER_STATUS =
   "`omega realtime` is a client of the /realtime/sessions API of an Omega runtime server. No server in this open-source CLI serves that API: " +
-  "`omega serve` serves a Studio project, not this API, and the hosted server is part of the hosted Future AGI product, not available in this release. Pass --server <url> of a running server.";
+  "`omega serve` serves a Studio project, not this API, and the hosted server is part of the hosted Future AGI product, not included in the open-source packages. Pass --server <url> of a running server.";
 
 function printRealtimeHelp(io: RealtimeCommandIo): void {
   writeOut(io, `${REALTIME_SERVER_STATUS}

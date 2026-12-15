@@ -1423,6 +1423,15 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
         : { ...current.dependencies, reused: true, installSeconds: null, summaries: project.stages.map((stage) => stage.summary) }, ...settingsResult
     };
   }
+  // A bridge project's revisions cannot share its `/data` directory, so its redeploy stops the live revision before the
+  // candidate starts (exclusiveBridgeData below). That is an in-place replace, which refuseInPlaceReplace forbids, and behind
+  // a front the candidate would need the user's port, which the front holds. Refused once an identical repeat (a no-op) has
+  // returned, before the release command runs or anything is stopped.
+  if (project.bridge === true && managed !== undefined && record !== undefined && record.current !== null && (refuseInPlace || behindFront !== undefined)) {
+    throw new LocalDeployError(behindFront !== undefined
+      ? `${name} is a bridge project served behind a front on port ${record.port}: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and the front holds the port. Tear it down (omega deploy teardown --local-docker --name ${name}) and deploy again.`
+      : `${name} is a bridge project: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and this deploy refuses to stop a live revision in place. Deploy without refusing an in-place replace, or tear it down first.`);
+  }
   const previous = record?.current ?? null;
   // A rollback allocates a new revision; a token rotation serves the live revision in place.
   const inPlace = back !== undefined && same;
@@ -1506,12 +1515,16 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   const previousId = previousContainer === undefined ? undefined : await readContainerId(docker, previousContainer);
   // Docker holds a different container under the name than the one checked above (a restored boot, or one put there since): check it again before it is stopped, parked or removed.
   if (previousId !== undefined && previousId !== liveContainerId) await refuseForeignLiveContainer(docker, owner, prefix, name, record);
+  // Bridge projects (e.g. Python LangGraph) hold a lifetime-exclusive OS file lock on the shared `/data` bridge
+  // directory, so two revisions cannot mount the same volume simultaneously. Hand over sequentially (drain and
+  // stop the live revision to release the lock, then boot the candidate and restore the prior revision on failure).
+  const exclusiveBridgeData = project.bridge === true;
   // Behind a front (or, with frontCutover or refuseInPlaceReplace, its first one) a same-port managed redeploy is a parallel cutover too: the
   // candidate publishes an ephemeral loopback port beside the old revision, and the front, not a revision, owns the user's port.
-  const frontMode = managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && port === record.port &&
+  const frontMode = !exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && port === record.port &&
     (behindFront !== undefined || managed.frontCutover || managed.refuseInPlaceReplace);
   const servePort = frontMode ? await freePort() : port;
-  const parallel = managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && (port !== record.port || frontMode);
+  const parallel = !exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && (port !== record.port || frontMode);
   // The live revision served again (rotate-token): the new container takes its name, so the old one moves aside by id
   // once stopped, and back if the new one fails.
   const parked = same && previousContainer !== undefined && previousId !== undefined ? parkedName(previousContainer, previousId) : undefined;

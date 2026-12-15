@@ -6,7 +6,9 @@
 //
 // Reads GitHub's own run variables (GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, GITHUB_REPOSITORY) and
 // REPOSITORY_PRIVATE (github.event.repository.private, passed through env:).
-// - On workflow_dispatch: passes only on tag v<version> whose commit is GITHUB_SHA.
+// - On workflow_dispatch: passes only on tag v<version> whose commit is GITHUB_SHA, and only when the
+//   release dry-run of that checkout plans this version (its x.y.z, for an x.y.z-rc.N) and finds
+//   nothing the policy refuses, so a hand run never publishes a version the changesets do not plan.
 // - On push to refs/heads/<releaseBranch>: skips cleanly (should_release=false) if HEAD already has
 //   a v* tag or commit message contains [skip release]. Otherwise the version is the release
 //   dry-run's plan (scripts/version-policy/release-plan.mjs: the recorded last release, the pending
@@ -14,6 +16,7 @@
 //   (bump none) skips cleanly, and a planned version enables npm, ghcr, pypi-client and github-release.
 //   The tag v<version> is the version's reservation (publish.yml reserve-tag creates it before any
 //   publish job), so a version that is already tagged refuses until the release is recorded.
+// - On either path: a version whose major is above MAX_MAJOR refuses (Omega stays on 1.x).
 // Writes outputs to GITHUB_OUTPUT. Exit 0 pass (or clean skip); 1 refused; 2 usage/unreadable policy.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -24,6 +27,12 @@ import { loadPublishPolicy, parseFlags } from "./lib.mjs";
 
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 const REGISTRIES = { npm: { npm: true } };
+
+/**
+ * The highest major a release may have. Omega stays on 1.x: a plan or a dispatch for 2.0.0 or later
+ * refuses, so a major changeset never publishes a new major by itself. Raising it is a deliberate edit.
+ */
+export const MAX_MAJOR = 1;
 
 /**
  * What a push to the release branch releases, decided by the release dry-run's plan (E17) alone. Pure.
@@ -53,11 +62,13 @@ export function shouldSkipPushRelease({ headTags = [], commitMessage = "" } = {}
  * Every reason this run may not publish; empty means it may. Pure: `env` is the process environment,
  * `tagCommit(tag)` resolves a tag to its commit (null when absent), `notesLinks` the relative link
  * targets the release notes keep (the plan's `notesRelativeLinks`): a relative link in published notes
- * resolves nowhere, so a release whose notes hold one does not publish.
+ * resolves nowhere, so a release whose notes hold one does not publish. `planProblems` are the problems
+ * the release dry-run finds for a dispatched version (releasePlanAt), each one a refusal.
  */
-export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [] }) {
+export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [], planProblems = [] }) {
   const reasons = [];
   if (!SEMVER.test(version ?? "")) reasons.push(`version ${JSON.stringify(version)} is not x.y.z`);
+  else if (Number(version.split(".")[0]) > MAX_MAJOR) reasons.push(`version ${version} is a new major, and Omega stays on ${MAX_MAJOR}.x: no ${version.split(".")[0]}.x release publishes while MAX_MAJOR in scripts/ci/publish/guard.mjs is ${MAX_MAJOR} (\`pnpm release:plan\` names the pending changesets and API changes that plan the major)`);
   if (!Object.hasOwn(REGISTRIES, registries)) reasons.push(`registries must be one of ${Object.keys(REGISTRIES).join(", ")}`);
   const event = env.GITHUB_EVENT_NAME;
   const tag = `v${version}`;
@@ -81,18 +92,31 @@ export function refusals({ version, registries, env, policy, tagCommit, notesLin
   if (!policy.publish.repository) reasons.push("the policy names no canonical public repository yet (.github/workflow-policy.json publish.repository)");
   else if (env.GITHUB_REPOSITORY !== policy.publish.repository) reasons.push(`this is ${env.GITHUB_REPOSITORY}, not ${policy.publish.repository}`);
   if (env.REPOSITORY_PRIVATE !== "false") reasons.push("the repository is not public: npm provenance names a public source");
+  // A dispatch publishes only the version the release dry-run plans from the recorded releases and
+  // the pending changesets (release/version-policy.json, .changeset/): a tag that disagrees refuses.
+  for (const problem of planProblems) reasons.push(`the release dry-run at this checkout refuses ${tag}: ${problem}`);
   const links = notesLinks.length;
   if (links > 0) reasons.push(`the release notes hold ${links} relative link${links === 1 ? "" : "s"} (${notesLinks.slice(0, 3).join(", ")}${links > 3 ? ` and ${links - 3} more` : ""}), which resolve only inside this repository; the release dry-run points them at the tag ${tag} once publish.repository is set, and its notes-links warning names any it cannot (scripts/version-policy/release-plan.mjs)`);
   return reasons;
 }
 
-/** The relative link targets the release dry-run's notes keep, planned at the checkout `root` with `--version <version>`. */
-export function notesLinksAt(root, version) {
+/** The core x.y.z of a version: a pre-release x.y.z-rc.N is planned as the release it stages. */
+export function plannedVersionOf(version) {
+  return String(version ?? "").replace(/-[0-9A-Za-z.-]+$/, "");
+}
+
+/**
+ * The release dry-run at the checkout `root` for a dispatched `version`: the relative link targets
+ * its notes keep, and every problem it finds (a version other than the planned one among them).
+ */
+export function releasePlanAt(root, version) {
+  let plan;
   try {
-    return planRelease({ root, version }).notesRelativeLinks;
+    plan = planRelease({ root, version: plannedVersionOf(version) });
   } catch (error) {
     throw new Error(`the release notes cannot be planned: ${error.message}`);
   }
+  return { notesLinks: plan.notesRelativeLinks, planProblems: [...plan.problems] };
 }
 
 function tagCommitIn(cwd) {
@@ -183,14 +207,17 @@ function main() {
   }
 
   let notesLinks = planned;
-  try {
-    notesLinks ??= notesLinksAt(process.cwd(), version);
-  } catch (error) {
-    console.error(`publish guard: ${error.message}`);
-    process.exit(2);
+  let planProblems = [];
+  if (notesLinks === null) {
+    try {
+      ({ notesLinks, planProblems } = releasePlanAt(process.cwd(), version));
+    } catch (error) {
+      console.error(`publish guard: ${error.message}`);
+      process.exit(2);
+    }
   }
 
-  const reasons = refusals({ version, registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks });
+  const reasons = refusals({ version, registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks, planProblems });
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);

@@ -375,7 +375,7 @@ The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/c
 - **Handoffs.** A `handoffPolicies` entry with `requireApproval: true` stops `app.run` from routing that handoff unless the run's `approveHandoff` handler approves it. The run waits for the handler, every decision is listed in `metadata.handoffApprovals`, and a held route is named in `metadata.handoffBlocked`. See [Handoffs and teams](../orchestration/handoffs-and-teams.md).
 - **Workflows.** A workflow has its own approval node, `approvalStep`, separate from tool approvals. See [Workflows](../orchestration/workflows.md).
 - **Served runs.** `omega serve` shows every pause of a served run as one approval record, with `GET /studio/v1/approvals`, `omega approvals` and the channel prompts. See [Approvals](../deploy/approvals.md).
-- **Managed approvals.** `omega permissions watch` streams permission prompts from a personal-process server, which needs the managed Future AGI product, not available in this release. Managed approval callbacks have no Future AGI SDK equivalent ([Approval callbacks](../deploy/managed-offering.md#approval-callbacks)).
+- **Managed approvals.** `omega permissions watch` streams permission prompts from a personal-process server, which needs the managed Future AGI product, not included in the open-source packages. Managed approval callbacks have no Future AGI SDK equivalent ([Approval callbacks](../deploy/managed-offering.md#approval-callbacks)).
 
 <details><summary>Source</summary>
 

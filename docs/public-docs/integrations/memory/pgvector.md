@@ -167,9 +167,9 @@ The pushed-down id filter is `packages/memory/src/backends/memory-pgvector.ts:52
 
 ## Transport and deployment
 
-When `psql.connectionString` targets TCP Postgres without a `command` wrapper, `PgVectorMemoryStore.open` reuses a bounded connection pool directly over the PostgreSQL wire protocol (`maxConnections = 4`, retrying connect-time `53300` saturation with backoff). `createPsqlBridge` remains available for `command`/`commandArgs` wrappers or Unix-socket/env-var connections and runs `psql` once per statement with the statement on stdin and values in one dollar-quoted JSON literal.
+When `psql.connectionString` targets TCP Postgres without a `command` wrapper, `PgVectorMemoryStore.open` pools wire connections directly (`maxConnections = 4`, retrying `53300` saturation). `createPsqlBridge` remains available for `command` wrappers, Unix sockets, or env-var connections and runs `psql` per statement (stdin SQL, dollar-quoted JSON literal).
 
-Each spawn costs process start-up time: one statement per `put`, at most two per `search`. To avoid it, pass a `client` over your own pool, [through an adapter](#client). For a bulk load, write with `putExact` through that client, then call `indexVectors()` once; it writes 200 vectors per statement.
+With `createPsqlBridge`, each spawn adds process overhead; pass a `client` over your own pool, [through an adapter](#client), to avoid it. For bulk loads, write with `putExact` through that client, then call `indexVectors()` once (200 vectors per statement).
 
 You bring the server and its tenancy; the store creates and owns its two tables, and cannot read tables you already have. To copy rows from your own tables into memory, use [`databasePuller`](../../memory/ingestion.md#databasepuller).
 
@@ -620,7 +620,7 @@ The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read 
 > **Limits.**
 > - Each `exact`-mode search reads all of its tenant's records in the queried scopes and every admitted vector.
 > - ANN mode is not score-identical to the in-memory store, can miss nearest rows, especially before 0.8, and without `vectorDimensions` runs exact queries.
-> - The default transport needs the `psql` binary and starts one process per statement.
+> - The default transport uses pooled TCP/TLS wire connections, falling back to `psql` for Unix sockets or custom wrappers.
 > - The store cannot read tables you already have; it creates and owns its own two.
 > - One vector per record: switching embedders replaces the stored vectors.
 > - `tablePrefix` is not validated; it is written into SQL as given.

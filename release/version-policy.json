@@ -50,6 +50,18 @@
     "decided": true,
     "note": "The owner's decision: the first public release is 1.0.0, as the docs state. Semantic Versioning 2.0.0 applies from 1.0.0 onward: a breaking change to a stable item increments the major release."
   },
+  "ownerDecisions": {
+    "note": "Owner decisions the version-policy gate honours as data. loweredBumps: a changeset already on the default branch whose bump for one package the owner lowered from major to minor, so Omega stays on 1.x (check-api-changes.mjs ownerLoweredBumps). Each entry covers exactly that changeset and package; the release dry-run still judges every API change since the last release.",
+    "loweredBumps": [
+      {
+        "changeset": ".changeset/studio-memory-tls-budgets.md",
+        "package": "@omega/core",
+        "from": "major",
+        "to": "minor",
+        "decided": "2026-12-14"
+      }
+    ]
+  },
   "releases": [
     {
       "version": "1.0.0",
@@ -60,6 +72,11 @@
       "version": "1.0.1",
       "date": "2026-12-11",
       "commit": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6"
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-12-14",
+      "commit": "dcad9a6c6883633c19c505f6e95cd330b5904701"
     }
   ]
 }

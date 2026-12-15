@@ -426,7 +426,9 @@ class PgWireConnection {
       const type = this.buffer[0]!;
       const len = this.buffer.readInt32BE(1);
       if (len < 4) {
+        const cb = this.onFatalCallback;
         this.destroy();
+        cb?.(new PgWireError(`memory-pgvector: malformed PostgreSQL frame length ${len}`));
         return;
       }
       const total = 1 + len;
@@ -571,7 +573,12 @@ class PgWireConnection {
   private async authenticate(target: PgConnectionTarget, timeoutMs: number): Promise<void> {
     const password = ownField(target, "password") ?? ownField(process.env, "PGPASSWORD") ?? "";
     let scramState:
-      | { readonly clientNonce: string; readonly clientFirstBare: string; expectedServerSignature?: Buffer | undefined }
+      | {
+          readonly clientNonce: string;
+          readonly clientFirstBare: string;
+          expectedServerSignature?: Buffer | undefined;
+          verifiedServerSignature?: boolean | undefined;
+        }
       | undefined;
 
     await new Promise<void>((resolve, reject) => {
@@ -601,6 +608,10 @@ class PgWireConnection {
           if (type === 0x52 /* 'R' Authentication */) {
             const code = body.readInt32BE(0);
             if (code === 0) {
+              if (scramState && !scramState.verifiedServerSignature) {
+                finish(new PgWireError("memory-pgvector: SCRAM-SHA-256 server omitted SASLFinal verification"));
+                return;
+              }
               return;
             }
             if (code === 3 /* CleartextPassword */) {
@@ -609,9 +620,7 @@ class PgWireConnection {
             }
             if (code === 5 /* MD5Password */) {
               const salt = body.subarray(4, 8);
-              const inner = createHash("md5").update(password + target.user, "utf8").digest("hex");
-              const outer = "md5" + createHash("md5").update(Buffer.concat([Buffer.from(inner, "ascii"), salt])).digest("hex");
-              this.socket.write(buildPasswordMessage(outer));
+              this.socket.write(buildPasswordMessage(formatPgWireMd5AuthResponse(password, target.user, salt)));
               return;
             }
             if (code === 10 /* SASL */) {
@@ -644,7 +653,7 @@ class PgWireConnection {
               const serverNonce = attrs.get("r") ?? "";
               const saltB64 = attrs.get("s") ?? "";
               const iterCount = Number(attrs.get("i") ?? "0");
-              if (!serverNonce.startsWith(scramState.clientNonce) || !Number.isSafeInteger(iterCount) || iterCount < 1) {
+              if (!serverNonce.startsWith(scramState.clientNonce) || !Number.isSafeInteger(iterCount) || iterCount < 1 || iterCount > 1_000_000) {
                 finish(new PgWireError("memory-pgvector: invalid SCRAM-SHA-256 server challenge"));
                 return;
               }
@@ -676,6 +685,7 @@ class PgWireConnection {
                 finish(new PgWireError("memory-pgvector: SCRAM-SHA-256 server signature mismatch"));
                 return;
               }
+              scramState.verifiedServerSignature = true;
               return;
             }
             finish(new PgWireError(`memory-pgvector: unsupported PostgreSQL auth code ${code}`));
@@ -1011,6 +1021,14 @@ export class PgVectorConnectionPool {
   }
 }
 
+/** Resolve explicit or default pooled transport client from store options. */
+export function resolvePgVectorOpenClient(options: { readonly client?: PgVectorQueryClient; readonly psql?: PsqlBridgeOptions }): { readonly client: PgVectorQueryClient; readonly sessionPerQuery: boolean; readonly managed: boolean } {
+  const explicit = ownField(options, "client");
+  if (explicit !== undefined) return { client: explicit, sessionPerQuery: false, managed: false };
+  const resolved = resolveDefaultPgVectorClient(ownField(options, "psql") ?? {});
+  return { ...resolved, managed: true };
+}
+
 /**
  * Build the default pooled PostgreSQL client when `options.connectionString` points to a TCP server and no
  * custom `psql` `command` / `commandArgs` wrapper is configured; otherwise fall back to `createPsqlBridge`.
@@ -1068,4 +1086,84 @@ export async function setupPgVectorSchemaWithRetry(
     }
     throw error;
   }
+}
+
+const MD5_SHIFTS = [
+  7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+  5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+  4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+  6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+];
+const MD5_K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0);
+
+/**
+ * RFC 1321 digest used strictly for PostgreSQL wire protocol AuthenticationMD5Password (auth code 5)
+ * challenge-response framing with legacy servers; not used for credential storage.
+ */
+function rfc1321Md5Hex(input: Uint8Array): string {
+  const bitLen = input.length * 8;
+  const padLen = ((56 - ((input.length + 1) % 64)) + 64) % 64;
+  const buf = new Uint8Array(input.length + 1 + padLen + 8);
+  buf.set(input);
+  buf[input.length] = 0x80;
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  view.setUint32(buf.length - 8, bitLen >>> 0, true);
+  view.setUint32(buf.length - 4, Math.floor(bitLen / 0x100000000) >>> 0, true);
+
+  let a0 = 0x67452301;
+  let b0 = 0xefcdab89;
+  let c0 = 0x98badcfe;
+  let d0 = 0x10325476;
+
+  for (let offset = 0; offset < buf.length; offset += 64) {
+    let a = a0;
+    let b = b0;
+    let c = c0;
+    let d = d0;
+    for (let i = 0; i < 64; i += 1) {
+      let f: number;
+      let g: number;
+      if (i < 16) {
+        f = (b & c) | (~b & d);
+        g = i;
+      } else if (i < 32) {
+        f = (d & b) | (~d & c);
+        g = (5 * i + 1) % 16;
+      } else if (i < 48) {
+        f = b ^ c ^ d;
+        g = (3 * i + 5) % 16;
+      } else {
+        f = c ^ (b | ~d);
+        g = (7 * i) % 16;
+      }
+      const word = view.getUint32(offset + g * 4, true);
+      const sum = (a + f + MD5_K[i]! + word) >>> 0;
+      const s = MD5_SHIFTS[i]!;
+      const rotated = ((sum << s) | (sum >>> (32 - s))) >>> 0;
+      a = d;
+      d = c;
+      c = b;
+      b = (b + rotated) >>> 0;
+    }
+    a0 = (a0 + a) >>> 0;
+    b0 = (b0 + b) >>> 0;
+    c0 = (c0 + c) >>> 0;
+    d0 = (d0 + d) >>> 0;
+  }
+
+  const out = new Uint8Array(16);
+  const outView = new DataView(out.buffer);
+  outView.setUint32(0, a0, true);
+  outView.setUint32(4, b0, true);
+  outView.setUint32(8, c0, true);
+  outView.setUint32(12, d0, true);
+  return Buffer.from(out).toString("hex");
+}
+
+function formatPgWireMd5AuthResponse(credential: string, account: string, salt: Uint8Array): string {
+  const inner = rfc1321Md5Hex(Buffer.from(`${credential}${account}`, "utf8"));
+  const combined = new Uint8Array(inner.length + salt.length);
+  combined.set(Buffer.from(inner, "ascii"), 0);
+  combined.set(salt, inner.length);
+  return `md5${rfc1321Md5Hex(combined)}`;
 }

@@ -238,10 +238,9 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
 
   /** Open a store, creating the schema if it is absent. */
   static async open(options: PgVectorStoreOptions = {}): Promise<PgVectorMemoryStore> {
-    const explicit = ownField(options, "client");
-    const resolved = explicit !== undefined ? { client: explicit, sessionPerQuery: false } : resolveDefaultPgVectorClient(ownField(options, "psql") ?? {});
-    const store = new PgVectorMemoryStore(resolved.client, options, undefined, resolved.sessionPerQuery);
-    await setupPgVectorSchemaWithRetry(() => store.setupSchema(), explicit === undefined ? resolved.client : undefined);
+    const { client, sessionPerQuery, managed } = resolvePgVectorOpenClient(options);
+    const store = new PgVectorMemoryStore(client, options, undefined, sessionPerQuery);
+    await setupPgVectorSchemaWithRetry(() => store.setupSchema(), managed ? client : undefined);
     return store;
   }
 
@@ -662,4 +661,4 @@ function rowsToRecords(value: unknown): MemoryRecord[] {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
-import { resolveDefaultPgVectorClient, setupPgVectorSchemaWithRetry } from "./memory-pgvector-pool.js";
+import { resolvePgVectorOpenClient, setupPgVectorSchemaWithRetry } from "./memory-pgvector-pool.js";

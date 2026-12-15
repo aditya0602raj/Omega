@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/realtime/realtime-rooms.md": {
-      "packages/cli/src/omega-server-unreachable.ts:24-26": [{ "text": "const REMEDY =", "sha": "b5f885072e69" }],
+      "packages/cli/src/omega-server-unreachable.ts:24-26": [{ "text": "const REMEDY =", "sha": "b739a8f702d3" }],
       "packages/core/src/realtime.ts:1193-1828": [{ "text": "export interface OmegaRealtimeSessionOptions {", "sha": "d455876d59b1" }],
       "packages/core/src/realtime.ts:1304-1336": [{ "text": "constructor(options: OmegaRealtimeSessionOptions) {", "sha": "6dd1574bf659" }],
       "packages/core/src/realtime.ts:1369-1409": [{ "text": "async start(): Promise<void> {", "sha": "0a108aa1ee99" }],

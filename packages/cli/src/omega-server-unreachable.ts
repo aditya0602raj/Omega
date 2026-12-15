@@ -22,7 +22,7 @@ const NOT_SENT = "The request was never sent, so nothing on the server changed."
 
 /** What the CLI can honestly tell someone who has no server running. */
 const REMEDY =
-  "Start an Omega runtime server (the hosted one is part of the hosted Future AGI product, not available in this release; this CLI's `omega serve` serves a Studio project, not this API), " +
+  "Start an Omega runtime server (the hosted one is part of the hosted Future AGI product, not included in the open-source packages; this CLI's `omega serve` serves a Studio project, not this API), " +
   "or pass --server <url> pointing at a running Omega server.";
 
 /** Node attaches the OS-level reason to `error.cause.code`; these are the ones worth naming. */

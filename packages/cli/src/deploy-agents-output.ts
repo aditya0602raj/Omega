@@ -47,3 +47,16 @@ export function describedAgentLines(entries: LocalDeployment["entries"]): string
     ];
   });
 }
+
+/** Summary row listing declared `--env` and `--secret` names forwarded to the deployment (names only, never values). */
+export function forwardedEnvLines(
+  env: Readonly<Record<string, string>> | undefined,
+  secrets: readonly string[] | undefined
+): string[] {
+  const names = [...new Set([
+    ...(env === undefined ? [] : Object.keys(env)),
+    ...(secrets ?? [])
+  ])].filter((name) => !/^(?:OMEGA_|FI_|PYTHON|NODE_)/i.test(name)).sort();
+  if (names.length === 0) return [];
+  return [`  Forwarded env   ${names.join(", ")}`];
+}

@@ -270,7 +270,8 @@ const DNS_AND_NETWORK_EGRESS_PROGRAMS: ReadonlySet<string> = new Set([
 const REMOTE_PACKAGE_RUNNERS: ReadonlySet<string> = new Set([
   "npx",
   "bunx",
-  "uvx"
+  "uvx",
+  "pnpx"
 ]);
 
 /** Skip global git flags (`-C <dir>`, `-c <k=v>`, `--git-dir=<dir>`, etc.) to locate the git subcommand. */
@@ -304,6 +305,195 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
   return undefined;
 }
 
+const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel"])],
+  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package"])],
+  ["yarn", new Set(["--cwd", "--modules-folder", "--cache-folder", "--registry", "--network-concurrency", "--mutex"])],
+  ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
+]);
+
+function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  let i = 0;
+  while (i < args.length) {
+    const token = args[i] ?? "";
+    if (token === "--") return args[i + 1];
+    if (token.startsWith("-")) {
+      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
+        i += 2;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    return token;
+  }
+  return undefined;
+}
+
+const STDIN_SCRIPT_OPERAND = /^(?:-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/(?:self|\d+)\/fd\/\d+)$/;
+
+function splitUnquotedPipes(command: string): string[] {
+  const stages: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && quote !== "'") {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (quote !== null) {
+      current += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "|" && command[i + 1] !== "|" && command[i - 1] !== "|") {
+      stages.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim().length > 0) stages.push(current.trim());
+  return stages;
+}
+
+/**
+ * Per-program argv grammar for the piped-interpreter check. `valueFlags` take a separate value (a count of words,
+ * usually 1); `argvCodeFlags` carry the program text on argv, so stdin is data; `programFileFlags` name the program
+ * file, so the stage reads code from stdin only when that file is stdin; `stdinFlags` read the program from stdin
+ * whatever follows; `firstOperandIsProgram` (awk, jq) means the first operand is the program text, never a file;
+ * `stdinIsData` means stdin is never code (bc evaluates arithmetic only). Programs not listed here use the
+ * conservative fallback: any flag is skipped, the first operand is a script file, and no operand means stdin.
+ */
+interface StdinProgramGrammar {
+  readonly valueFlags?: ReadonlyMap<string, number>;
+  readonly argvCodeFlags?: ReadonlySet<string>;
+  readonly programFileFlags?: ReadonlySet<string>;
+  readonly stdinFlags?: ReadonlySet<string>;
+  readonly firstOperandIsProgram?: boolean;
+  readonly stdinIsData?: boolean;
+}
+
+const oneValue = (...flags: string[]): ReadonlyMap<string, number> => new Map(flags.map((flag) => [flag, 1]));
+const PYTHON_GRAMMAR: StdinProgramGrammar = { valueFlags: oneValue("-W", "-X", "--check-hash-based-pycs"), argvCodeFlags: new Set(["-c", "-m"]) };
+const NODE_GRAMMAR: StdinProgramGrammar = {
+  valueFlags: oneValue("-r", "--require", "--import", "--loader", "--experimental-loader", "--input-type", "-C", "--conditions", "--env-file", "--title"),
+  argvCodeFlags: new Set(["-e", "--eval", "-p", "--print"])
+};
+const AWK_GRAMMAR: StdinProgramGrammar = {
+  valueFlags: oneValue("-v", "-F", "--assign", "--field-separator", "-i", "--include", "-l", "--load"),
+  argvCodeFlags: new Set(["-e", "--source"]),
+  programFileFlags: new Set(["-f", "--file", "-E", "--exec"]),
+  firstOperandIsProgram: true
+};
+const SHELL_GRAMMAR: StdinProgramGrammar = {
+  valueFlags: oneValue("-o", "+o", "-O", "+O", "--rcfile", "--init-file"),
+  argvCodeFlags: new Set(["-c"]),
+  stdinFlags: new Set(["-s"])
+};
+const STDIN_PROGRAM_GRAMMARS: ReadonlyMap<string, StdinProgramGrammar> = new Map<string, StdinProgramGrammar>([
+  ["node", NODE_GRAMMAR],
+  ["nodejs", NODE_GRAMMAR],
+  ["perl", { valueFlags: oneValue("-I"), argvCodeFlags: new Set(["-e", "-E"]) }],
+  ["ruby", { valueFlags: oneValue("-r", "-I", "-C", "-E", "--encoding"), argvCodeFlags: new Set(["-e"]) }],
+  ["php", { valueFlags: oneValue("-d", "-c", "-z"), argvCodeFlags: new Set(["-r", "-B", "-R", "-E"]), programFileFlags: new Set(["-f", "-F"]) }],
+  ["lua", { valueFlags: oneValue("-l"), argvCodeFlags: new Set(["-e"]) }],
+  ["luajit", { valueFlags: oneValue("-l", "-j", "-O"), argvCodeFlags: new Set(["-e"]) }],
+  ["rscript", { argvCodeFlags: new Set(["-e"]) }],
+  ["osascript", { valueFlags: oneValue("-l", "-s"), argvCodeFlags: new Set(["-e"]) }],
+  ["awk", AWK_GRAMMAR],
+  ["gawk", AWK_GRAMMAR],
+  ["mawk", AWK_GRAMMAR],
+  ["nawk", AWK_GRAMMAR],
+  ["jq", {
+    valueFlags: new Map<string, number>([["--arg", 2], ["--argjson", 2], ["--slurpfile", 2], ["--rawfile", 2], ["--indent", 1], ["-L", 1]]),
+    programFileFlags: new Set(["-f", "--from-file"]),
+    firstOperandIsProgram: true
+  }],
+  ["bc", { stdinIsData: true }],
+  ...[...SHELL_PROGRAMS].map((shell): [string, StdinProgramGrammar] => [shell, SHELL_GRAMMAR])
+]);
+
+function stdinProgramGrammar(program: string): StdinProgramGrammar | undefined {
+  const known = STDIN_PROGRAM_GRAMMARS.get(program);
+  if (known !== undefined) return known;
+  if (/^python\d*(?:\.\d+)*$/.test(program)) return PYTHON_GRAMMAR;
+  if (/^node\d+$/.test(program)) return NODE_GRAMMAR;
+  if (/^(?:perl|ruby|php|lua)\d+(?:\.\d+)*$/.test(program)) return STDIN_PROGRAM_GRAMMARS.get(program.replace(/[\d.]+$/, ""));
+  return undefined;
+}
+
+function interpreterStageReadsStdin(segment: string): boolean {
+  const firstLine = segment.split(/\r?\n/, 1)[0] ?? "";
+  const words = tokenizeSegmentWords(firstLine);
+  const effective = peelToEffectiveProgram(words);
+  if (effective === undefined) return false;
+  const program = effective.program;
+  if (!isCodeReadingStdinProgram(program)) return false;
+  const grammar = stdinProgramGrammar(program) ?? {};
+  if (grammar.stdinIsData === true) return false;
+  const firstOperandIsProgram = grammar.firstOperandIsProgram === true;
+  const args = effective.args;
+  let i = 0;
+  while (i < args.length) {
+    const token = args[i] ?? "";
+    if (token === "--") {
+      const next = args[i + 1];
+      if (next === undefined) return !firstOperandIsProgram;
+      return !firstOperandIsProgram && STDIN_SCRIPT_OPERAND.test(next);
+    }
+    // An operand: the first one is the script file (stdin only when it names stdin), or, for awk/jq, the program text.
+    if (token === "-" || !/^[-+]./.test(token)) return !firstOperandIsProgram && STDIN_SCRIPT_OPERAND.test(token);
+    const eq = token.startsWith("--") ? token.indexOf("=") : -1;
+    const name = eq >= 0 ? token.slice(0, eq) : token;
+    // A short flag with its value attached (`-cprint(1)`, `-fprog.awk`, `-F,`).
+    const attached = !token.startsWith("--") && token.length > 2 ? token.slice(0, 2) : undefined;
+    if (grammar.argvCodeFlags?.has(name) === true || (attached !== undefined && grammar.argvCodeFlags?.has(attached) === true)) return false;
+    if (grammar.stdinFlags?.has(name) === true) return true;
+    if (grammar.programFileFlags?.has(name) === true) {
+      const file = eq >= 0 ? token.slice(eq + 1) : args[i + 1];
+      return file !== undefined && STDIN_SCRIPT_OPERAND.test(file);
+    }
+    if (attached !== undefined && grammar.programFileFlags?.has(attached) === true) return STDIN_SCRIPT_OPERAND.test(token.slice(2));
+    const valueCount = eq >= 0 ? undefined : grammar.valueFlags?.get(name);
+    i += 1 + (valueCount ?? 0);
+  }
+  // No operand: the program reads its code from stdin, except awk/jq (no program text: usage error, or jq's `.` filter).
+  return !firstOperandIsProgram;
+}
+
+/**
+ * True when a shell pipeline pipes input into a code-reading interpreter or shell with no
+ * non-stdin script file operand (e.g. `printf "..." | python3`, `cat <<EOF | python3`,
+ * `echo ... | base64 -d | node`).
+ */
+export function hasPipedCodeReadingInterpreter(command: string): boolean {
+  const segments = splitOmegaShellCommandSegments(command);
+  const lines = [command, ...segments.all];
+  for (const line of lines) {
+    const stages = splitUnquotedPipes(line);
+    if (stages.length < 2) continue;
+    for (let idx = 1; idx < stages.length; idx += 1) {
+      if (interpreterStageReadsStdin(stages[idx]!)) return true;
+    }
+  }
+  return false;
+}
+
 function classifySingleSegment(segment: string): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
   if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
@@ -331,13 +521,19 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   }
 
   // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`, `pipx`, `uv tool run`, remote `go run`).
+  const runnerSub =
+    program === "pnpm" || program === "yarn" || program === "npm" || program === "bun"
+      ? findPackageRunnerSubcommand(program, args)
+      : undefined;
   if (REMOTE_PACKAGE_RUNNERS.has(program)) {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "pnpm" && (args[0] === "dlx" || args[0] === "exec")) {
+  } else if (program === "pnpm" && (runnerSub === "dlx" || runnerSub === "exec")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "yarn" && args[0] === "dlx") {
+  } else if (program === "yarn" && runnerSub === "dlx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "npm" && (args[0] === "exec" || args[0] === "x")) {
+  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "x")) {
+    hits.push({ level: "high", factor: "remote_code_execution" });
+  } else if (program === "bun" && runnerSub === "x") {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "pipx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
@@ -486,6 +682,11 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
         raise(stdinRisk.level, factor);
       }
     }
+  }
+
+  if (hasPipedCodeReadingInterpreter(command)) {
+    raise("high", "stdin_code_execution");
+    raise("high", "opaque_or_egress_shape");
   }
 
   return { level, factors: [...factorSet] };

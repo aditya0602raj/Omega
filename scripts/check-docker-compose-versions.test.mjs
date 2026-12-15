@@ -35,7 +35,7 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
     "    image: ghcr.io/future-agi/omega-server:1.0.1",
     "  omega-studio:",
     "    build: .",
-    "    image: omega-studio:dev",
+    "    image: ghcr.io/future-agi/omega-studio:dev",
     "  omega-cli:",
     "    build: .",
     "    image: omega-cli:dev",
@@ -58,13 +58,14 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
     }
   });
 
-  assert.equal(errors.length, 6, errors.join("\n"));
+  assert.equal(errors.length, 7, errors.join("\n"));
   assert.match(errors[0], /omega-cli/);
   assert.match(errors[1], /omega-sandbox/);
   assert.match(errors[2], /must not declare build:/);
-  assert.match(errors[3], /:dev/);
-  assert.match(errors[4], /\.env\.example/);
-  assert.match(errors[5], /agent-server\.Dockerfile/);
+  assert.match(errors[3], /omega-server.*:dev/);
+  assert.match(errors[4], /omega-studio.*:dev/);
+  assert.match(errors[5], /\.env\.example/);
+  assert.match(errors[6], /agent-server\.Dockerfile/);
 });
 
 test("rejects a README that still pins or announces the previous release", () => {

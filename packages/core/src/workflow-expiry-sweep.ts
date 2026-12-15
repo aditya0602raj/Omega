@@ -51,7 +51,9 @@ export async function expireWorkflowRunWaits(store: WorkflowRunStore, now: Date 
   const marked: string[] = [];
   const pageFn = ownField(store, "listWaitingExpiryCandidates");
   if (typeof pageFn === "function") {
-    const nowMs = now.getTime(); const pageSize = 200; const seenIds = new Set<string>();
+    const nowMs = now.getTime();
+    const pageSize = 200;
+    const seenIds = new Set<string>();
     for (let offset = 0; ; offset += pageSize) {
       const page = await (pageFn as NonNullable<WorkflowRunStore["listWaitingExpiryCandidates"]>).call(store, { limit: pageSize, offset });
       if (page.length === 0) break; let newInPage = 0;
@@ -72,8 +74,6 @@ export async function expireWorkflowRunWaits(store: WorkflowRunStore, now: Date 
       }
       if (page.length < pageSize || newInPage === 0) break;
     }
-
-
     return marked;
   }
   for (const candidate of await store.list("waiting")) {

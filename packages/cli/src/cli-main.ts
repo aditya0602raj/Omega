@@ -2,6 +2,7 @@ let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand 
 import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
+import { cliVersion } from "./cli-version.js";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -202,7 +203,9 @@ import {
 } from "./delegated-work-artifact-store.js";
 import { evalRegistryFromPath, recordEvalRunFromArgs, recordedEvalRunLines, withEvalRegistry, type RecordedEvalRun } from "./eval-registry-store.js";
 import {
+  collectDueWaitingRunExpiries,
   durableRunStoreFromPath,
+  workflowApprovalRecordsForRun,
   workflowRunStoreFromPath,
   withDurableRunStore,
   withWorkflowRunStore
@@ -488,13 +491,9 @@ import {
   summarizePersonalAgentProcess,
   summarizeWorkflowEvalRunRecord,
   workflowApprovalQueue,
-  FileWorkflowRunStore,
-  InMemoryWorkflowRunStore,
   workflowApprovalRequest,
   workflowRunApprovalRequests,
   workflowRunCheckpoint,
-  workflowRunExpiresAt,
-  workflowRunsPastExpiry,
   expireDueWorkflowRuns,
   continueWorkflowRunRecord,
   summarizeWorkflowRunLineage,
@@ -780,7 +779,7 @@ interface RemoteWorkerResult {
 }
 
 function localServerCommandUnavailable(command: string): void {
-  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.\n`);
+  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`);
   process.exitCode = 1;
 }
 
@@ -1718,7 +1717,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
         enabled: true,
         task: input,
         agentId: ranAgent.id,
-        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events),
+        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events, answer),
         summary: answer,
         traceEvents: trace.events,
         toolResults: output.toolResults
@@ -5144,29 +5143,7 @@ async function workflowApprove(args: string[]): Promise<number> {
     return 2;
   }
   const store = await workflowRunStoreFromPath(runStorePath);
-  let records: readonly WorkflowRunRecord[];
-  if (typeof store.findByMetadata === "function" && !(store instanceof FileWorkflowRunStore) && !(store instanceof InMemoryWorkflowRunStore)) {
-    const targetRecord = await store.get(id);
-    if (targetRecord === undefined) {
-      records = [];
-    } else {
-      const waitingCps = targetRecord.run.checkpoints.filter((cp) => cp.phase === "waiting");
-      const matches = await Promise.all(waitingCps.map((cp) => store.findByMetadata!("resumedFromCheckpointId", cp.id)));
-      const seen = new Set<string>([targetRecord.id]);
-      const extras: WorkflowRunRecord[] = [];
-      for (const batch of matches) {
-        for (const item of batch) {
-          if (!seen.has(item.id)) {
-            seen.add(item.id);
-            extras.push(item);
-          }
-        }
-      }
-      records = [targetRecord, ...extras];
-    }
-  } else {
-    records = await store.list();
-  }
+  const records = await workflowApprovalRecordsForRun(store, id);
   const approvalId = valueAfter(args, "--approval") ?? inferApprovalId(records, id);
   if (!approvalId) {
     throw new Error(`Approval id required for ${workflowApprovalDisplayText(String(id))}. Use omega workflow approvals --run-store ${workflowApprovalDisplayText(String(runStorePath))}`);
@@ -5434,45 +5411,13 @@ async function workflowResume(args: string[]): Promise<number> {
   return continued.run.status === "failed" || continued.run.status === "refused" ? 1 : 0;
 }
 
-async function collectDueWaitingRunExpiries(store: Awaited<ReturnType<typeof workflowRunStoreFromPath>>, at: Date): Promise<Map<string, string>> {
-  const due = new Map<string, string>();
-  if (typeof store.listWaitingExpiryCandidates === "function") {
-    const atMs = at.getTime();
-    const pageSize = 200;
-    const seenIds = new Set<string>();
-    for (let offset = 0; ; offset += pageSize) {
-      const page = await store.listWaitingExpiryCandidates({ limit: pageSize, offset });
-      if (page.length === 0) break;
-      let newInPage = 0;
-      for (const stub of page) {
-        if (seenIds.has(stub.id)) continue;
-        seenIds.add(stub.id);
-        newInPage += 1;
-        if (stub.expiresAt !== undefined) {
-          const expiresMs = Date.parse(stub.expiresAt);
-          if (!Number.isFinite(expiresMs) || expiresMs > atMs) continue;
-        }
-        const record = await store.get(stub.id);
-        if (record !== undefined && workflowRunsPastExpiry([record], at).length > 0) {
-          due.set(record.id, workflowRunExpiresAt(record) ?? "");
-        }
-      }
-      if (page.length < pageSize || newInPage === 0) break;
-    }
-    return due;
-  }
-  for (const record of workflowRunsPastExpiry(await store.list("waiting"), at)) {
-    due.set(record.id, workflowRunExpiresAt(record) ?? "");
-  }
-  return due;
-}
-
 async function workflowExpire(args: string[]): Promise<number> {
   const capabilities = await projectRuntimeCapabilities(args);
   const runStorePath = workflowRunStorePath(args);
   const store = await workflowRunStoreFromPath(runStorePath);
   const at = new Date();
-  const dueExpiresAt = await collectDueWaitingRunExpiries(store, at);
+  const dueExpiresAt =
+    await collectDueWaitingRunExpiries(store, at);
   const text = (value: unknown) => workflowApprovalDisplayText(String(value));
   const lines: string[] = [];
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
@@ -5709,7 +5654,7 @@ function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): Personal
             kind: action.kind,
             mode: "manual",
             reason:
-              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which is not available in this release; this public CLI cannot start " +
+              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which the open-source packages do not include; this public CLI cannot start " +
               "or restart it."
           }
         : action
@@ -9790,26 +9735,6 @@ async function writeJsonFile(outputPath: string, value: unknown): Promise<void> 
 function omegaProcess(): { readonly nodePath: string; readonly cliPath: string } {
   const again = currentProcessCommand([]);
   return { nodePath: again.command, cliPath: again.args[0]! };
-}
-
-/**
- * This build's version, read from its own package.json — resolves correctly for both the workspace
- * checkout (dist/../package.json) and the published bundle (whose package.json is release-stamped).
- * Falls back to "0.0.0-dev" if the manifest can't be located.
- */
-function cliVersion(): string {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.join(here, "..", "package.json"), path.join(here, "package.json")]) {
-    try {
-      const parsed = JSON.parse(readFileSync(candidate, "utf8")) as { version?: unknown };
-      if (typeof parsed.version === "string" && parsed.version.length > 0) {
-        return parsed.version;
-      }
-    } catch {
-      // try the next candidate
-    }
-  }
-  return "0.0.0-dev";
 }
 
 function printWelcome(): void {

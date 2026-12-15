@@ -6,8 +6,10 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileKeyError } from "@omega/
 import {
   ensureMemoryStoreMigrated,
   ensureOmegaUserDataMigrated,
+  newerUserDataWarning,
   OMEGA_USER_DATA_SCHEMA_VERSION
 } from "./user-data-migration.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
 import { memoryCommand } from "./memory-command.js";
@@ -48,7 +50,7 @@ async function seedLegacyPlaintextMemoryStore(filePath: string, entries: readonl
   return ids;
 }
 
-describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/v1.0.1 -> v1.0.2)", () => {
+describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/v1.0.1 layout -> state schema 2)", () => {
   it("migrates legacy plaintext FileMemoryStore, v0 user/project config, and legacy connect.json with backup + one-line notice, and is idempotent", async () => {
     const root = mkTemp("omega-upgrade-e2e-");
     const omegaHome = path.join(root, ".omega-home");
@@ -126,7 +128,9 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     expect(first.schemaVersion).toBe(OMEGA_USER_DATA_SCHEMA_VERSION);
     expect(first.items.length).toBe(5);
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain("Upgraded local user data to v1.0.2");
+    // Labelled with the running CLI's own version (what `omega --version` prints), never a hardcoded future release.
+    expect(notices[0]).toContain(`Upgraded local user data to v${cliVersion()} (`);
+    expect(path.basename(first.backupDir!).startsWith(`upgrade-v${cliVersion()}-`)).toBe(true);
     expect(notices[0]).toContain("5 files migrated");
     expect(first.backupDir).toBeDefined();
     expect(existsSync(first.backupDir!)).toBe(true);
@@ -174,9 +178,11 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     // State version receipt stamped
     const receipt = JSON.parse(readFileSync(path.join(omegaHome, "state-version.json"), "utf8")) as {
       schemaVersion: number;
+      release: string;
       migratedCount: number;
     };
     expect(receipt.schemaVersion).toBe(OMEGA_USER_DATA_SCHEMA_VERSION);
+    expect(receipt.release).toBe(cliVersion());
     expect(receipt.migratedCount).toBe(5);
 
     // Second invocation is an instant idempotent no-op with zero notices and zero new backups
@@ -261,5 +267,73 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
       if (prevHome === undefined) delete process.env.OMEGA_HOME;
       else process.env.OMEGA_HOME = prevHome;
     }
+  });
+
+  it("labels the receipt with the release passed in and warns once when a newer release or schema stamped ~/.omega", async () => {
+    const root = mkTemp("omega-upgrade-newer-");
+    const omegaHome = path.join(root, ".omega");
+    mkdirSync(omegaHome, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(omegaHome, "config.json"), JSON.stringify({ backend: "openai" }), { mode: 0o600 });
+    const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: omegaHome };
+
+    // A 1.0.2 build migrates and stamps its own version.
+    const first = await ensureOmegaUserDataMigrated({ env, release: "1.0.2", notice: () => undefined });
+    expect(first.migrated).toBe(true);
+    expect(first.newerDataWarning).toBeUndefined();
+    const receipt = JSON.parse(readFileSync(path.join(omegaHome, "state-version.json"), "utf8")) as { release: string; releaseSource: string };
+    expect(receipt.release).toBe("1.0.2");
+    expect(receipt.releaseSource).toBe("cli");
+    expect(path.basename(first.backupDir!)).toMatch(/^upgrade-v1\.0\.2-/);
+
+    // An older 1.0.1 CLI on the same home warns once, names both versions, and migrates nothing.
+    const older: string[] = [];
+    const second = await ensureOmegaUserDataMigrated({ env, release: "1.0.1", notice: (line) => older.push(line) });
+    expect(second.migrated).toBe(false);
+    expect(older).toHaveLength(1);
+    expect(older[0]).toContain("Warning");
+    expect(older[0]).toContain("omega v1.0.2");
+    expect(older[0]).toContain("newer than this CLI (v1.0.1)");
+    expect(second.newerDataWarning).toBe(older[0]);
+
+    // The same or a newer release is silent.
+    for (const release of ["1.0.2", "1.1.0"]) {
+      const lines: string[] = [];
+      await ensureOmegaUserDataMigrated({ env, release, notice: (line) => lines.push(line) });
+      expect(lines).toEqual([]);
+    }
+
+    // A receipt written before OME-2611 (fixed "1.0.2" label, no releaseSource) at the current schema is not "newer".
+    writeFileSync(
+      path.join(omegaHome, "state-version.json"),
+      JSON.stringify({ schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, release: "1.0.2", migratedAt: "", migratedCount: 1 }),
+      { mode: 0o600 }
+    );
+    const legacyLines: string[] = [];
+    await ensureOmegaUserDataMigrated({ env, release: "1.0.1", notice: (line) => legacyLines.push(line) });
+    expect(legacyLines).toEqual([]);
+
+    // A receipt from a newer state schema warns even when the release label is not newer.
+    writeFileSync(
+      path.join(omegaHome, "state-version.json"),
+      JSON.stringify({ schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION + 1, release: "1.0.1", migratedAt: "", migratedCount: 1 }),
+      { mode: 0o600 }
+    );
+    const schemaLines: string[] = [];
+    await ensureOmegaUserDataMigrated({ env, release: "1.0.1", notice: (line) => schemaLines.push(line) });
+    expect(schemaLines).toHaveLength(1);
+    expect(schemaLines[0]).toContain(`state schema ${OMEGA_USER_DATA_SCHEMA_VERSION + 1}`);
+  });
+
+  it("compares releases by major.minor.patch and never warns for unversioned builds", () => {
+    expect(isNewerRelease("1.0.2", "1.0.1")).toBe(true);
+    expect(isNewerRelease("1.10.0", "1.9.9")).toBe(true);
+    expect(isNewerRelease("2.0.0-rc.1", "1.9.0")).toBe(true);
+    expect(isNewerRelease("1.0.1", "1.0.1")).toBe(false);
+    expect(isNewerRelease("1.0.0", "1.0.1")).toBe(false);
+    expect(isNewerRelease("", "1.0.1")).toBe(false);
+    expect(isNewerRelease("1.0.2", "0.0.0-dev")).toBe(false);
+    expect(newerUserDataWarning({ schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, release: "1.0.1", releaseSource: "cli" }, "1.0.1", "/h/.omega")).toBeUndefined();
+    expect(newerUserDataWarning({ schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, release: "1.0.2", releaseSource: "cli" }, "1.0.1", "/h/.omega")).toContain("omega v1.0.2");
+    expect(newerUserDataWarning({ schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION, release: "1.0.2" }, "1.0.1", "/h/.omega")).toBeUndefined();
   });
 });

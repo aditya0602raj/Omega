@@ -131,7 +131,7 @@ export function checkDockerComposeVersions({
       if (!svc || !svc.hasBuild) {
         errors.push(`docker-compose.build.yml service "${serviceName}" must declare a build: section`);
       }
-      if (!svc?.image || !svc.image.endsWith(":dev") || svc.image.includes("ghcr.io/")) {
+      if (!svc?.image || !/^[a-z0-9-]+:dev$/u.test(svc.image)) {
         errors.push(
           `docker-compose.build.yml service "${serviceName}" must tag local builds as :dev (got "${svc?.image ?? "missing"}")`
         );

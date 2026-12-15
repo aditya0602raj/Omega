@@ -296,7 +296,7 @@ The stored input is the text of the input, bounded to 12,000 characters: a longe
 
 A run whose automatic writes or `context.remember` writes were masked lists them in its output's `memoriesMasked`. Each entry has the record's `memoryId`, the `fields` and `kinds` masked (such as `pii.email`, not the values), and `optIn`. That names the settings that keep personal data as written: `memoryWriteGate: { redactPii: false }`, and `writeGate: { redactPii: false }` on a store you pass ([Masked writes say what was masked](write-guards-scanning.md#masked-writes-say-what-was-masked)).
 
-`omega chat` writes your messages this way and reads the same field. It also writes to memory itself: a project note of each line-mode turn (a correction stores a convention instead), and facts its `remember` tool stores.
+`omega chat` writes your messages this way and reads the same field. It also writes to memory itself: a project note of each line-mode turn (a correction stores a convention instead, and a turn that only asks a question stores none), and facts its `remember` tool stores.
 
 After a turn whose writes were masked, it prints one line with the kinds and the number of masked writes, counting both, such as `memory: masked pii.email, pii.credit-card in 2 writes`, not a value. The TUI adds that line to the transcript, and each `--json` turn record carries `memoriesMasked`. The stored record keeps only the kind and location of each masked value under `metadata.memoryGuard`, no prefix, length or hash of it ([Findings and redacted previews](write-guards-scanning.md#findings-and-redacted-previews)).
 
