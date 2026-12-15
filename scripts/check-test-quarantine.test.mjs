@@ -11,6 +11,7 @@ import { QUARANTINE_PATH, REPO_ROOT, quarantinedGlobs, readQuarantine, testDir, 
 
 const entries = readQuarantine();
 const ISSUE = /^https:\/\/github\.com\/future-agi\/omega\/issues\/\d+$/;
+const PLATFORMS = new Set(["aix", "android", "darwin", "freebsd", "haiku", "linux", "openbsd", "sunos", "win32", "cygwin", "netbsd"]);
 
 test("test/quarantine.json holds an array of entries", () => {
   const data = JSON.parse(readFileSync(QUARANTINE_PATH, "utf8"));
@@ -21,7 +22,12 @@ test("each quarantined file exists in its package and has a reason and an owner,
   const seen = new Set();
   for (const entry of entries) {
     const where = `${entry.package}/${entry.file}`;
-    assert.deepEqual(Object.keys(entry).sort(), ["file", "issue", "owner", "package", "reason"], `${where}: package, file, reason, owner, issue`);
+    const keys = Object.keys(entry).filter((key) => key !== "platforms").sort();
+    assert.deepEqual(keys, ["file", "issue", "owner", "package", "reason"], `${where}: package, file, reason, owner, issue`);
+    if (entry.platforms !== undefined) {
+      assert.ok(Array.isArray(entry.platforms) && entry.platforms.length > 0, `${where}: platforms is a non-empty list`);
+      for (const platform of entry.platforms) assert.ok(PLATFORMS.has(platform), `${where}: ${platform} is a process.platform value`);
+    }
     assert.ok(existsSync(join(REPO_ROOT, entry.package, "package.json")), `${entry.package} is a workspace package`);
     assert.match(entry.file, /\.test\.[cm]?[jt]sx?$/, `${where} is a test file`);
     assert.ok(existsSync(join(REPO_ROOT, entry.package, entry.file)), `${where} exists`);
@@ -70,6 +76,10 @@ test("withQuarantine skips the listed files by default and runs only them when O
     assert.deepEqual(quarantinedGlobs(pkgDir, list, root), ["src/a.test.ts"]);
     // vitest matches globs relative to --dir: the file is listed from the package root and excluded relative to src.
     assert.deepEqual(quarantinedGlobs(srcDir, list, root), ["b/c.test.ts"]);
+    // An entry with platforms applies only there.
+    const unix = [{ ...list[0], platforms: ["linux", "darwin"] }];
+    assert.deepEqual(quarantinedGlobs(pkgDir, unix, root, "linux"), ["src/a.test.ts"]);
+    assert.deepEqual(quarantinedGlobs(pkgDir, unix, root, "win32"), []);
 
     const url = (dir) => pathToFileURL(join(dir, "vitest.config.ts")).href;
     const base = { test: { include: ["src/**/*.test.ts"], setupFiles: ["./setup.ts"] } };

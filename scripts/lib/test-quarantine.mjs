@@ -1,5 +1,5 @@
 // The workspace test quarantine (test/quarantine.json): test files that fail on main and are not fixed yet, each with
-// the package, a plain-words reason, an owner and the issue that tracks the fix. A package's vitest.config.ts wraps its
+// the package, a plain-words reason, an owner, the issue that tracks the fix and, optionally, the platforms it applies on. A package's vitest.config.ts wraps its
 // config in withQuarantine(): a default `pnpm test` skips the listed files, and `pnpm test:quarantined`
 // (OMEGA_TEST_QUARANTINED=only) runs only them, so each one can be checked and taken off the list once it passes.
 // Plain JavaScript so the vitest configs load it without a build.
@@ -43,13 +43,16 @@ export function testDir(packageDir) {
   return match ? posix.normalize(match[1].replace(/^["']|["']$/g, "")).replace(/\/$/, "") : ".";
 }
 
-/** The quarantined files of one package as globs relative to its test directory. */
-export function quarantinedGlobs(packageDir, entries = readQuarantine(), root = REPO_ROOT) {
+/**
+ * The quarantined files of one package as globs relative to its test directory. An entry with `platforms` (values of
+ * process.platform) applies only there: a file that fails on Linux but passes in CI's Windows job stays in that job.
+ */
+export function quarantinedGlobs(packageDir, entries = readQuarantine(), root = REPO_ROOT, platform = process.platform) {
   const key = packageKey(packageDir, root);
   const dir = testDir(packageDir);
   const prefix = dir === "." ? "" : `${dir}/`;
   return entries
-    .filter((entry) => entry.package === key)
+    .filter((entry) => entry.package === key && (entry.platforms === undefined || entry.platforms.includes(platform)))
     .map((entry) => (prefix !== "" && entry.file.startsWith(prefix) ? entry.file.slice(prefix.length) : entry.file));
 }
 

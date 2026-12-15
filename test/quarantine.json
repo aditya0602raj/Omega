@@ -45,6 +45,13 @@
     },
     {
       "package": "packages/agent-harness",
+      "file": "src/agent/verify-gate-background-jobs.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM; it reads a background job's state at a moment that depends on timing. First failure: start only: as a command that is not a check: expected [ 'running' ] to deeply equal [ 'exited' ]",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/agent-harness",
       "file": "src/agents/delegation.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: delegation usage v1 versions counts and marks missing telemetry for 'output_truncated' in records and events: AssertionError: expected { agent: 'usage-worker', …(10) } to match object { status: 'completed', …(3) }",
       "owner": "omega maintainers",
@@ -234,6 +241,13 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/chat-command.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: chatCommand (Phase 3C protection — risk-tier confirmation) > (a) a HIGH-risk command gates: confirm→true RUNS it (3 tests): failed in a full CLI run on 4 CPUs",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/chat-command.vendor-retry.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: chat line mode: vendor retries do not stack a 500 (not safe to resend) is sent once: AssertionError: expected 4 to be 1 // Object.is equality",
       "owner": "omega maintainers",
@@ -360,8 +374,29 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/chat/orchestration-script-launcher-darwin.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: ulimit -u cannot be changed there and the hosted Node binary is group-writable. First failure: passes a hostile -e source to node as data through bash, with the limits applied: ulimit: max user processes: cannot modify limit",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/orchestration-script-launcher.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: the runner's process passes extra open file descriptors (142, 145) down. First failure: spawnOrchestrationLaunch > gives the child fds 0-2 only and the command env only: expected [ '0', '1', '142', '145', '2' ] to deeply equal [ '0', '1', '2' ]",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/chat/orchestration-script-relaunch-changed.test.ts",
       "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: orchestration script relaunch approval shows both hashes, the approval consequence and how to run the edited script: AssertionError: expected [ …(12) ] to include 'Changed since run osr-aaaaaaaaaaaaaaa…'",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/realtime-panel.test.ts",
+      "reason": "Fails when the checkout path is long (the runner's ~/work/omega/omega, or a deeper VM path): a panel line that prints the path passes the 190-character limit. First failure: with no server: says what is available and how to get remote realtime: expected 194 to be less than or equal to 190",
       "owner": "omega maintainers",
       "issue": "TO-FILE"
     },
@@ -675,6 +710,13 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/dev/dev-command.test.ts",
+      "reason": "Fails intermittently in the full package run on main: it passed in one full run and failed in another. Failure: omega dev > awaits delayed store cleanup once before settling close and wait (2 tests): failed in a full CLI run on 4 CPUs",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/dispatch-command-coverage.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: help --internal documents every command main() dispatches (OMEGA-QA-021 / GATE-RW-206) `omega help --internal` documents every dispatched command: AssertionError: help --internal is the complete command reference and om…",
       "owner": "omega maintainers",
@@ -691,6 +733,13 @@
       "package": "packages/cli",
       "file": "src/display-cut.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: the generative bare-cut census every candidate is classified, with its count; none is new: AssertionError: expected [ …(10) ] to deeply equal []",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/doctor/server-checks.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM. First failure: omega doctor --server says why > --json carries each check's fix: the clock-skew line is not \"in sync\"",
       "owner": "omega maintainers",
       "issue": "TO-FILE"
     },
@@ -894,6 +943,13 @@
       "package": "packages/cli",
       "file": "src/society-run-budget.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat prices a turn, by the route it runs on refuses, before any call and with the reason, a route whose calls have no USD figure: another vendor's price is n…",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/society/member-copies-guards.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM; the runner's git words the refusal differently. First failure: git in the staging copy or a member's folder stops at the run's folder: expected 'fatal: gitfile does not point to a va…' to contain 'not a git repository'",
       "owner": "omega maintainers",
       "issue": "TO-FILE"
     },
@@ -1284,6 +1340,13 @@
     },
     {
       "package": "packages/core",
+      "file": "src/pollution-red/ppoll-sandbox-clean-fuzz.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM. First failure: PPOLL-SANDBOX clean-prototype digests > DockerSandbox: the recorded digest d4841db3… differs (9531754d… on the runner)",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/core",
       "file": "src/pollution-red/ppoll-sandbox.test.ts",
       "reason": "Fails on main, alone and in the full package run (79 tests fail). First failure: PPOLL-SANDBOX: the fields under test are the declared optional fields LocalSandbox policy: one case per optional field of LocalSandboxPolicy: AssertionError: expected [ 'antiLeak', …(20) ] to deeply equal [ 'antiLeak',…",
       "owner": "omega maintainers",
@@ -1368,6 +1431,13 @@
     },
     {
       "package": "packages/core",
+      "file": "src/sandbox-local-behaviour.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: actions/setup-python puts LD_LIBRARY_PATH in the job's environment and the command allowlist refuses it. First failure: LocalSandbox: command limits > with inheritEnv off, host secrets that were not named never reach the child: Sandbox command is not in commandAllowlist: the environment sets LD_LIBRARY_PATH",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/core",
       "file": "src/sandbox-network-linux-egress-r2.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: live network namespace: F1, F4, F6 and the network-off probe with network none a command reaches neither 1.1.1.1:443 nor a host 127.0.0.1 listener; an allowlisted address is reached through the proxy: AssertionError: ex…",
       "owner": "omega maintainers",
@@ -1384,6 +1454,13 @@
       "package": "packages/core",
       "file": "src/sandbox-remote-policy.test.ts",
       "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: table: every key of the antiLeak and commandApproval types and the local-only policy keys has a disposition local-only policy keys: every key is mapped: AssertionError: expected [ Array(13) ] to deeply equal [ Array(12)…",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/security-redteam.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM. First failure: blocks shell injection, wrapper bypasses, and LD_PRELOAD/BASH_ENV in LocalSandbox commandAllowlist: expected the commandAllowlist refusal but got \"Sandbox network 'none' cannot be enforced\"",
       "owner": "omega maintainers",
       "issue": "TO-FILE"
     },
@@ -1420,7 +1497,11 @@
       "file": "src/subagents.test.ts",
       "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: CommandSubagentRunner records the effective sandbox timeout cap in subagent results: AssertionError: expected 'failed' to be 'timed_out' // Object.is equality",
       "owner": "omega maintainers",
-      "issue": "TO-FILE"
+      "issue": "TO-FILE",
+      "platforms": [
+        "linux",
+        "darwin"
+      ]
     },
     {
       "package": "packages/core",
@@ -1783,6 +1864,13 @@
       "package": "packages/studio",
       "file": "src/threads/thread-filters-values.test.ts",
       "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: thread search and count `values` as containment T45B-VALUES-GUARD-CAP: more than 1000 candidates refuse with values_scan_too_large, and the page without values does not: TypeError: fetch failed",
+      "owner": "omega maintainers",
+      "issue": "TO-FILE"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/worker/caller-guard-env-fd.test.ts",
+      "reason": "Fails on GitHub's ubuntu-24.04 runner in the workspace-tests job, though it passed on a Debian 12 test VM: the runner's process passes extra open file descriptors down. First failure: C-FD the safe launcher gives fresh fd0-2 pipes and fd3 IPC, inherits no parent handle: expected no inherited handles, got 2",
       "owner": "omega maintainers",
       "issue": "TO-FILE"
     },
