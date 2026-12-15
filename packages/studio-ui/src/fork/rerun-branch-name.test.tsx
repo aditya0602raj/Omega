@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// "Rerun from step 2" makes the branch "Replay from step 2" (OME-1578 item 4): the button counts the first step that runs,
-// and the branch name now counts the same step from the checkpoint the replay starts after (its lineage's parentStep,
-// the checkpoint's step as the strip numbers it), instead of naming that checkpoint ("Replay from step 1").
+// "Rerun from step 2" makes the branch "Replay after step 1" (OME-1578 item 4): the button counts the first step that
+// runs; the branch counts the checkpoint it continues after (its lineage's parentStep, the step as the strip, the fork
+// panel and the lineage note number it) and now says "after", instead of "Replay from step 1", one step before the button.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioForkPlan, StudioForkRequest } from "@omega/studio-protocol/client";
@@ -53,7 +53,7 @@ async function renderRerun(): Promise<{ host: HTMLElement; forked: StudioForkReq
 }
 
 describe("Rerun from step and the branch it makes", () => {
-  it("names the branch by the same step the button says", async () => {
+  it("names the branch after the step before the one the button says", async () => {
     const { host, forked } = await renderRerun();
     const button = host.querySelector<HTMLButtonElement>('[data-testid="rerun-confirm"]')!;
     const label = button.textContent;
@@ -62,9 +62,10 @@ describe("Rerun from step and the branch it makes", () => {
     expect(forked).toEqual([expect.objectContaining({ checkpointId: checkpoint.id })]);
     // The new run's lineage records the plan's step as its parentStep (the server's fork routes).
     const name = runVersionName({ relation: "replay", fromStep: plan.step });
-    expect(name).toBe("Replay from step 2");
-    expect(label).toBe(name.replace("Replay", "Rerun"));
-    expect(branchName({ relation: "replay", fromStep: plan.step, number: 2 }, 2)).toBe("Branch 2 · Replay from step 2");
+    expect(name).toBe("Replay after step 1");
+    // The step the button starts from is the one right after the step the branch continues after.
+    expect(Number(/from step (\d+)$/.exec(label ?? "")?.[1])).toBe(Number(/after step (\d+)$/.exec(name)?.[1]) + 1);
+    expect(branchName({ relation: "replay", fromStep: plan.step, number: 2 }, 2)).toBe("Branch 2 · Replay after step 1");
   });
 
   it("keeps a replay from the input, and one with no known step, as they were", () => {
