@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { Composer, applyComposerKey, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
+import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { ChatCompletionListPathEntries } from "../../input-completion.js";
@@ -1355,6 +1355,187 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
       vi.advanceTimersByTime(11_000);
       expect(vi.getTimerCount()).toBe(baseline);
       view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", () => {
+  it("marks the character under a mid-word cursor without inserting extra characters", () => {
+    const plan = composerLineRuns("do", 1);
+    expect(plan).toEqual({
+      runs: [
+        { text: "d", isToken: false, isCursor: false },
+        { text: "o", isToken: false, isCursor: true }
+      ],
+      trailingCursor: false
+    });
+    expect(plan.runs.map((r) => r.text).join("")).toBe("do");
+  });
+
+  it("marks the first character when cursor is at column 0 of non-empty text", () => {
+    const plan = composerLineRuns("do", 0);
+    expect(plan).toEqual({
+      runs: [
+        { text: "d", isToken: false, isCursor: true },
+        { text: "o", isToken: false, isCursor: false }
+      ],
+      trailingCursor: false
+    });
+  });
+
+  it("uses trailingCursor at end-of-line and on empty lines, and no cursor when absent", () => {
+    expect(composerLineRuns("do", 2)).toEqual({
+      runs: [{ text: "do", isToken: false, isCursor: false }],
+      trailingCursor: true
+    });
+    expect(composerLineRuns("", 0)).toEqual({
+      runs: [],
+      trailingCursor: true
+    });
+    expect(composerLineRuns("do", undefined)).toEqual({
+      runs: [{ text: "do", isToken: false, isCursor: false }],
+      trailingCursor: false
+    });
+  });
+
+  it("highlights whole grapheme clusters for surrogate pairs, ZWJ emoji, combining marks, and CJK", () => {
+    const flag = "🇮🇳";
+    const flagPlan = composerLineRuns(`a${flag}b`, 1);
+    expect(flagPlan.trailingCursor).toBe(false);
+    expect(flagPlan.runs).toEqual([
+      { text: "a", isToken: false, isCursor: false },
+      { text: flag, isToken: false, isCursor: true },
+      { text: "b", isToken: false, isCursor: false }
+    ]);
+    // Even a mid-surrogate offset snaps to the whole grapheme rather than splitting UTF-16 code units.
+    expect(composerLineRuns(`a${flag}b`, 2)).toEqual(flagPlan);
+
+    const family = "👨‍👩‍👧‍👦";
+    const familyPlan = composerLineRuns(`hi${family}!`, 2);
+    expect(familyPlan.runs).toEqual([
+      { text: "hi", isToken: false, isCursor: false },
+      { text: family, isToken: false, isCursor: true },
+      { text: "!", isToken: false, isCursor: false }
+    ]);
+
+    const combining = "e\u0301x";
+    expect(composerLineRuns(combining, 0).runs).toEqual([
+      { text: "e\u0301", isToken: false, isCursor: true },
+      { text: "x", isToken: false, isCursor: false }
+    ]);
+
+    expect(composerLineRuns("你好", 1).runs).toEqual([
+      { text: "你", isToken: false, isCursor: false },
+      { text: "好", isToken: false, isCursor: true }
+    ]);
+  });
+
+  it("preserves paste-token styling across the entire token when the cursor rests on it", () => {
+    const token = "[pasted 8 lines — sent in full]";
+    const line = `fix ${token} now`;
+    const plan = composerLineRuns(line, 4);
+    expect(plan.trailingCursor).toBe(false);
+    expect(plan.runs).toEqual([
+      { text: "fix ", isToken: false, isCursor: false },
+      { text: "[", isToken: true, isCursor: true },
+      { text: token.slice(1), isToken: true, isCursor: false },
+      { text: " now", isToken: false, isCursor: false }
+    ]);
+    expect(plan.runs.map((r) => r.text).join("")).toBe(line);
+  });
+});
+
+describe("Composer — mid-line cursor does not split words or insert phantom spaces (OME-2696)", () => {
+  const LEFT = "\x1b[D";
+  const RIGHT = "\x1b[C";
+  const UP = "\x1b[A";
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("moving cursor inside 'do' never renders 'd▍o' or a phantom space 'd o' on blink-on or blink-off", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" />);
+      await flush();
+      // Cursor starts at end-of-line: trailing glyph is present on blink-on.
+      expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
+
+      // Move cursor left onto 'o' (mid-word).
+      stdin.write(LEFT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
+      const blinkOnLine = promptLine(lastFrame() ?? "");
+      expect(blinkOnLine).toContain("› do");
+      expect(blinkOnLine).not.toContain("d▍o");
+      expect(blinkOnLine).not.toContain("d o");
+
+      // Advance one 500ms blink tick to blink-off: word must remain intact with no phantom space.
+      vi.advanceTimersByTime(500);
+      await flush();
+      const blinkOffLine = promptLine(lastFrame() ?? "");
+      expect(blinkOffLine).toContain("› do");
+      expect(blinkOffLine).not.toContain("d o");
+      expect(blinkOffLine).not.toContain("▍");
+
+      // Moving right back to end-of-line restores the trailing caret cleanly.
+      stdin.write(RIGHT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› do▍"));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps end-of-line and empty-draft cursors intact without shifting text", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const emptyView = render(<EditHarness initial="" />);
+      await flush();
+      expect(promptLine(emptyView.lastFrame() ?? "")).toContain("› ▍type here");
+      emptyView.unmount();
+
+      const view = render(<EditHarness initial="word" />);
+      await flush();
+      expect(promptLine(view.lastFrame() ?? "")).toContain("› word▍");
+      vi.advanceTimersByTime(500); // blink-off at EOL
+      await vi.waitFor(() => expect(promptLine(view.lastFrame() ?? "")).not.toContain("▍"));
+      expect(promptLine(view.lastFrame() ?? "")).toContain("› word");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("handles multi-line, wide-char CJK, and surrogate-pair emoji mid-line cursor positions without corruption", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const multi = render(<EditHarness initial={"alpha\nbeta"} />);
+      await flush();
+      multi.stdin.write(LEFT); // cursor onto 'a' of "beta"
+      multi.stdin.write(UP);   // cursor onto 'h' of "alpha"
+      await vi.waitFor(() => expect(multi.lastFrame() ?? "").not.toContain("▍"));
+      const onFrame = multi.lastFrame() ?? "";
+      expect(onFrame).toContain("alpha");
+      expect(onFrame).toContain("beta");
+      vi.advanceTimersByTime(500); // blink-off
+      await flush();
+      const offFrame = multi.lastFrame() ?? "";
+      expect(offFrame).toContain("alpha");
+      expect(offFrame).toContain("beta");
+      expect(offFrame).not.toContain("alp ha");
+      multi.unmount();
+
+      const flag = "🇮🇳";
+      const unicode = render(<EditHarness initial={`你${flag}好`} />);
+      await flush();
+      unicode.stdin.write(LEFT); // onto '好'
+      unicode.stdin.write(LEFT); // onto '🇮🇳'
+      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).not.toContain("▍"));
+      expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你${flag}好`);
+      vi.advanceTimersByTime(500);
+      await flush();
+      expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你${flag}好`);
+      unicode.unmount();
     } finally {
       vi.useRealTimers();
     }
