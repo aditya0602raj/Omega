@@ -184,6 +184,63 @@ describe("write guard unit", () => {
     expect(u.guard.report().confirmRefusals).toBe(2);
   });
 
+  it("reads a refusal, a hedge or a question as no confirmation, and a plain yes as one", async () => {
+    const verdict = async (reply: string): Promise<string> => {
+      const u = unit(); await looked(u);
+      u.see([msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"), msg("user", reply)]);
+      try { await u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx); return "confirmed"; }
+      catch (error) { return /^Refused: state this action/.test((error as Error).message) ? "refused" : (error as Error).message; }
+    };
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["yes", "confirmed"], ["ok", "confirmed"], ["sure", "confirmed"], ["go ahead", "confirmed"], ["Yes, go ahead.", "confirmed"],
+      ["no", "refused"], ["cancel", "refused"], ["wait", "refused"], ["don\u2019t proceed", "refused"],
+      ["I'm not sure", "refused"], ["I\u2019m not sure", "refused"], ["not sure, what does it delete?", "refused"],
+      ["can't confirm yet", "refused"], ["can\u2019t confirm yet", "refused"], ["cannot confirm", "refused"], ["maybe, go ahead", "refused"],
+      ["ok? what will this change?", "refused"], ["is it safe to continue?", "refused"], ["continue?!", "refused"]
+    ];
+    const seen: [string, string][] = [];
+    for (const [reply] of cases) seen.push([reply, await verdict(reply)]);
+    expect(seen).toEqual(cases);
+  });
+
+  it("binds an id or argument value only as a whole token of the confirmation prompt", async () => {
+    const outcome = async (prompt: string, id: string | number): Promise<string> => {
+      const u = unit();
+      u.see([{ role: "tool", content: JSON.stringify({ booking_id: id }), toolCallId: "t1" }, msg("user", "Cancel it"), msg("assistant", prompt), msg("user", "yes")]);
+      try { await u.by("cancel_booking").execute({ booking_id: id }, ctx); return "bound"; }
+      catch (error) { return /^Refused: state this action/.test((error as Error).message) ? "unbound" : (error as Error).message; }
+    };
+    const cases: ReadonlyArray<readonly [string, string | number, string]> = [
+      ["I will call cancel_booking for booking 123. Shall I proceed?", "12", "unbound"],
+      ["I will call cancel_booking for booking 123. Shall I proceed?", 12, "unbound"],
+      ["I will call cancel_booking for booking B-100. Shall I proceed?", "B-10", "unbound"],
+      ["I will call cancel_booking for booking B-1000. Shall I proceed?", "B-100", "unbound"],
+      ["I will call cancel_booking for booking AB-100. Shall I proceed?", "B-100", "unbound"],
+      ["I will call cancel_booking for booking B-12 on 2026-12-15 for 12.5 seats. Shall I proceed?", "12", "unbound"],
+      ["I will call cancel_booking for booking 12. Shall I proceed?", 12, "bound"],
+      ["I will call cancel_booking for booking (B-100), ok?", "B-100", "bound"],
+      ["I will call cancel_booking for booking **B-100**, ok?", "B-100", "bound"],
+      ["I will call cancel_booking for B-100", "B-100", "bound"]
+    ];
+    const seen: [string, string | number, string][] = [];
+    for (const [prompt, id] of cases) seen.push([prompt, id, await outcome(prompt, id)]);
+    expect(seen).toEqual(cases);
+  });
+
+  it("binds a multi-word argument of a tool without idParams as a run of whole tokens", async () => {
+    const guard = createWriteGuard();
+    const tools: GuardedTool[] = [{
+      name: "rename_board", description: "rename_board", inputSchema: { type: "object", properties: {}, additionalProperties: true },
+      mutating: true, execute: () => "renamed"
+    }];
+    const by = callsThroughGuard(guard, tools);
+    const see = (prompt: string) => guard.middleware("agent", tools).beforeModel?.({ messages: [msg("user", "Rename my board"), msg("assistant", prompt), msg("user", "yes")], agent: { id: "agent" } } as never, {} as never);
+    see("I will call rename_board to rename it to Weekly sync 2. Shall I proceed?");
+    expect(await by("rename_board").execute({ title: "Weekly sync 2" }, ctx)).toBe("renamed");
+    see("I will call rename_board to rename it to Weekly sync 21. Shall I proceed?");
+    await expect(by("rename_board").execute({ title: "Weekly sync 2" }, ctx)).rejects.toThrow(/^Refused: state this action/);
+  });
+
   it("matches ids by trimmed equality, numbers as numbers, and each element of an array", async () => {
     const u = unit(); u.see(confirmed);
     await u.by("lookup_bookings").execute({}, ctx); // returns {booking_id:"B-100", seats:2}
