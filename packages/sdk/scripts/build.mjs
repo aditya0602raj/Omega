@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,8 +24,9 @@ try {
   const out = args[1];
   demand(path.dirname(out) === root && /^\.dist-staging-.+$/.test(path.basename(out))
     && lstatSync(out).isDirectory() && !lstatSync(out).isSymbolicLink() && realpathSync(out) === out);
-  const compiled = spawnSync("tsc", ["-p", "tsconfig.json", "--outDir", out], {
-    cwd: root, stdio: "inherit", shell: process.platform === "win32"
+  const packageRequire = createRequire(path.join(root, "package.json"));
+  const compiled = spawnSync(process.execPath, [packageRequire.resolve("typescript/bin/tsc"), "-p", "tsconfig.json", "--outDir", out], {
+    cwd: root, stdio: "inherit", shell: false
   });
   if (compiled.error || compiled.status !== 0) process.exit(compiled.status || 1);
 

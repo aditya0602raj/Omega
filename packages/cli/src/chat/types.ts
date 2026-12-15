@@ -68,6 +68,10 @@ export interface ChatCommandIo {
    * read it (undefined: no mount namespace is asked for, as off Linux). Unset, this host is asked.
    */
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
+  /** Active reusable permission profile for this chat session, when selected. */
+  readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** Optional observer invoked on each tool approval decision for per-turn metrics. */
+  readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {
@@ -266,6 +270,8 @@ export interface ChatTurnRecord {
   readonly fusion?: ClthFusionTelemetry;
   /** Warning surfaced when project memory could not be saved for this turn. */
   readonly memoryWarning?: string;
+  /** Warning surfaced when the session transcript or automatic session memory copy could not be saved for this turn. */
+  readonly sessionWarning?: string;
 }
 
 export interface ChatEditDelta {

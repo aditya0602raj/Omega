@@ -46,13 +46,13 @@ Declared at `packages/core/src/computed-result-fidelity.ts:19-22`.
 
 An alias of `noteArtifactBackedComputeObserved()`. Call that instead.
 
-Declared at `packages/core/src/evidence-ledger.ts:164-167`.
+Declared at `packages/core/src/evidence-ledger.ts:177-180`.
 
 ### recomputeEvidence
 
 `EvidenceLedgerSnapshot.recomputeEvidence` and `SourceDiversityGateResult.recomputeEvidence` are aliases of `certifiedRecomputeEvidence`, and stay `false` while no certification is available. Read `certifiedRecomputeEvidence`.
 
-Declared at `packages/core/src/evidence-ledger.ts:130-134` and `packages/core/src/evidence-ledger.ts:1139-1140`.
+Declared at `packages/core/src/evidence-ledger.ts:143-147` and `packages/core/src/evidence-ledger.ts:1152-1153`.
 
 ### ToolRepetitionDecision.reason
 

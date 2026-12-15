@@ -3,7 +3,7 @@
 
 > **Experimental package surface:** `@omega/sandbox-hosted-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 
-Run an agent's commands and files on a machine that Daytona or E2B hosts, through the same `SandboxProvider` contract as the local and container providers. The package makes the machine, runs commands in it, and deletes it when you call `close()`.
+Run an agent's commands and files on a machine that Daytona or E2B hosts ([Modal and Omega](../../reference/packages/sandbox-hosted-provider.md)), through the same `SandboxProvider` contract as the local and container providers. It makes the machine, runs commands in it, and deletes it on `close()`.
 
 ## When to use
 

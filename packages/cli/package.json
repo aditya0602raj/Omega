@@ -7,7 +7,8 @@
   "engines": {
     "node": ">=22.18.0"
   },
-  "description": "CLI for running Omega agent specs.",
+  "description": "The terminal-first agent framework: guided setup, full-screen chat, MCP servers and agent specs from one omega command.",
+  "keywords": ["omega", "cli", "agent", "agents", "ai-agents", "agent-framework", "llm", "mcp", "terminal"],
   "files": ["dist", "bin"],
   "exports": {
     ".": {

@@ -34,7 +34,7 @@
  * and the POST with its retry policy are in `otel-egress-delivery.ts`.
  */
 
-import { createHash } from "node:crypto";
+import { createHash } from "node:crypto"; import { omegaVersion } from "./omega-version.js";
 import { DEFAULT_OTEL_SERVICE_NAME, OTEL_SPAN_ATTRIBUTE_ALLOWLIST, withoutSessionAliases } from "./otel-attribute-allowlist.js";
 import {
   DEFAULT_RETRY_POLICY,
@@ -144,7 +144,7 @@ export interface OtelEgressOptions {
   /**
    * The `service.version` resource attribute, also used as the instrumentation scope version.
    *
-   * @default "0.0.1"
+   * @default this Omega release
    */
   readonly serviceVersion?: string;
   /**
@@ -498,7 +498,7 @@ export class OtelEgressSink implements TraceSink {
     this.doFetch = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? ((): number => Date.now());
     this.serviceName = options.serviceName ?? DEFAULT_OTEL_SERVICE_NAME;
-    this.serviceVersion = options.serviceVersion ?? "0.0.1";
+    this.serviceVersion = options.serviceVersion ?? omegaVersion();
     this.attributeAllowlist = withoutSessionAliases(options.attributeAllowlist ?? OTEL_SPAN_ATTRIBUTE_ALLOWLIST);
     this.maxTraceAgeMs = options.maxTraceAgeMs ?? DEFAULT_MAX_TRACE_AGE_MS;
     this.encodeTrace = options.encodeTrace;

@@ -1,5 +1,5 @@
 # Media generation
-<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/core import=@omega/core applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/core import=@omega/core applies-to=sdk live=experimental-unverified live-checked=2026-12-14 -->
 
 Generate images, video clips and speech for the media deliverables: the image, design, video and audio engines each call a text model to plan the piece, then a media port to make it. Omega ships Vertex AI providers for the three ports, and any object with the same one method works as a port.
 
@@ -169,7 +169,7 @@ Imagen (`packages/core/src/vertex-imagen.ts:14-93`); Veo, its durations and its 
 
 `examples/docs/integrations/models/live/media-generation.live.test.ts` asks Imagen for one picture and Text-to-Speech for one clip, and checks that both come back with real bytes. Media is billed per request, so it needs `OMEGA_LIVE_MEDIA=1` as well as a key file; without both it is skipped as `KEY-PENDING`. Its keyless half runs in CI and checks the Imagen `:predict` and `text:synthesize` URLs.
 
-**Status:** not run: no live run of these providers (Imagen, Text-to-Speech) is on record.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14): no live run of these providers (Imagen, Text-to-Speech) is on record.
 
 > [!CAUTION]
 > This command makes one Imagen and one Text-to-Speech request, and Google bills your project for both.

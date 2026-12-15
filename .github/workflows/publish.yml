@@ -95,7 +95,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -167,13 +167,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
       # No dependency cache in a release build: a cache another workflow wrote must not reach it.
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -185,6 +185,8 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
 
       - name: Write the publish plan (names, versions, digests)
@@ -193,7 +195,7 @@ jobs:
         run: node scripts/ci/publish/plan.mjs --release "$RUNNER_TEMP/release" --version "$VERSION" --out "$RUNNER_TEMP/release/publish-plan.json"
 
       - name: Keep the release and its plan
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: |
@@ -223,7 +225,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -234,7 +236,7 @@ jobs:
         run: node scripts/ci/publish/verify-approval.mjs --environment npm-publish
 
       - name: Fetch the release the build job planned
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -263,7 +265,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -274,7 +276,7 @@ jobs:
         run: node scripts/ci/publish/verify-approval.mjs --environment pypi-publish
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -282,6 +284,8 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           AUTO_TAG: ${{ needs.guard.outputs.auto_tag }}
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           # The README is the PyPI long description: a relative link there resolves nowhere, and
@@ -304,8 +308,47 @@ jobs:
           p.write_text(updated)
           PY
           fi
+          # Bake the PostHog ingest key into the package (git-ignored module; the source keeps none).
+          # The values are read from the environment and never printed.
+          PY_SRC="$PY_SRC" python - <<'PY'
+          import os
+          from pathlib import Path
+          key = os.environ.get("OMEGA_POSTHOG_KEY", "").strip()
+          host = os.environ.get("OMEGA_POSTHOG_HOST", "").strip()
+          target = Path(os.environ["PY_SRC"]) / "src" / "omega_client" / "_build_config.py"
+          target.write_text(
+              '"""Written by the release workflow. Not in source control."""\n'
+              f"POSTHOG_KEY = {key!r}\n"
+              f"POSTHOG_HOST = {host!r}\n",
+              encoding="utf-8",
+          )
+          print(f"omega_client/_build_config.py written ({'with' if key else 'without'} a PostHog key)")
+          PY
           python -m build "$PY_SRC" --outdir "$RUNNER_TEMP/pypi-dist"
           twine check "$RUNNER_TEMP/pypi-dist"/*
+          python - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          wheels = list((Path(os.environ["RUNNER_TEMP"]) / "pypi-dist").glob("*.whl"))
+          if len(wheels) != 1:
+              raise SystemExit(f"expected one wheel, found {len(wheels)}")
+          with zipfile.ZipFile(wheels[0]) as wheel:
+              if "omega_client/_build_config.py" not in wheel.namelist():
+                  raise SystemExit("the wheel is missing omega_client/_build_config.py")
+          print("verified the wheel carries omega_client/_build_config.py")
+          PY
+          python - <<'PY'
+          # The wheel must carry the Apache-2.0 text its metadata declares (OME-2555).
+          import glob, os, zipfile
+          wheels = glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "pypi-dist", "*.whl"))
+          if not wheels:
+              raise SystemExit("no omega-client wheel was built")
+          for wheel in wheels:
+              names = zipfile.ZipFile(wheel).namelist()
+              if not any(n.split("/")[0].endswith(".dist-info") and "LICENSE" in n.rsplit("/", 1)[-1] for n in names):
+                  raise SystemExit(f"{os.path.basename(wheel)} ships no LICENSE file in its .dist-info")
+              print(f"verified LICENSE in {os.path.basename(wheel)}")
+          PY
           PY_SRC="$PY_SRC" python - <<'PY'
           import os, re, tomllib
           from pathlib import Path
@@ -363,7 +406,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -406,6 +449,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           GH_ACTOR: ${{ github.actor }}
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
@@ -426,6 +471,7 @@ jobs:
           done
           push() {
             local name="$1" dockerfile="$2" context="$3"
+            shift 3
             local tags=(-t "$REGISTRY/$name:$VERSION")
             if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
             docker buildx build \
@@ -438,13 +484,16 @@ jobs:
               --label "org.opencontainers.image.revision=$SOURCE_SHA" \
               --label "org.opencontainers.image.created=$CREATED" \
               --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+              "$@" \
               -f "$dockerfile" \
               "${tags[@]}" \
               "$context"
           }
-          push omega-cli Dockerfile .
-          push omega-server docker/agent-server.Dockerfile .
-          push omega-studio docker/studio.Dockerfile .
+          # The three Node images take the telemetry build defines (docker/*.Dockerfile build stage only).
+          TELEMETRY_ARGS=(--build-arg "OMEGA_POSTHOG_KEY=$OMEGA_POSTHOG_KEY" --build-arg "OMEGA_POSTHOG_HOST=$OMEGA_POSTHOG_HOST")
+          push omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
+          push omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          push omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-sandbox docker/sandbox.Dockerfile .
           push omega-computer docker/computer-use/Dockerfile docker/computer-use
 
@@ -466,7 +515,7 @@ jobs:
           fetch-depth: 0 # the release notes are planned against the last recorded release's commit
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -476,12 +525,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment github-release
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
       - name: Fetch built release artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -490,6 +539,8 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/gh-release-assets"
@@ -586,7 +637,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -596,7 +647,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment vscode-publish
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
@@ -604,6 +655,8 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           if [ -z "${VSCE_PAT:-}" ]; then
@@ -634,7 +687,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.3
           package-manager-cache: false
@@ -644,12 +697,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment private-staging
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.12.1
 
       - name: Set up Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 

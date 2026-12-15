@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -90,6 +90,18 @@ describe("loadModelsDevCatalog (4-tier)", () => {
     // the disk cache was written
     const cache = JSON.parse(readFileSync(path.join(dir, "models-dev.json"), "utf8")) as { fetchedAt: number };
     expect(cache.fetchedAt).toBe(1000);
+  });
+
+  it.skipIf(process.platform === "win32")("writes the disk cache 0600 and repairs an existing group-writable cache", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "modelsdev-mode-"));
+    const cachePath = path.join(dir, "models-dev.json");
+    await loadModelsDevCatalog({ fetch: fakeFetch(FAKE_API), now: () => 1000, cacheDir: dir, force: true });
+    expect(statSync(cachePath).mode & 0o777).toBe(0o600);
+    // a cache left 0664 by an older release is tightened on the next write
+    chmodSync(cachePath, 0o664);
+    resetModelsDevRefreshCache();
+    await loadModelsDevCatalog({ fetch: fakeFetch(FAKE_API), now: () => 2000, cacheDir: dir, force: true });
+    expect(statSync(cachePath).mode & 0o777).toBe(0o600);
   });
 
   it("tier 2: a fresh disk cache short-circuits the network", async () => {

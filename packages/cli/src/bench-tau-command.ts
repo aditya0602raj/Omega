@@ -1,7 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import {
+  TAU_BENCH_BUILTIN_AGENT,
+  TAU_BENCH_BUILTIN_AGENT_LABEL,
   TAU_BENCH_CORE_DOMAINS,
   TAU_BENCH_DOMAINS,
+  TAU_BENCH_OMEGA_AGENT,
+  TAU_BENCH_OMEGA_AGENT_FLAG,
   createTauBenchReferenceGateResult,
   createTauBenchReferenceRunManifest,
   importTauBenchReferenceRunEvidence,
@@ -39,6 +43,7 @@ const TAU_PLAN_VALUE_FLAGS = [
   "--audio-native-model",
   "--speech-complexity",
   "--dataset-version",
+  "--tau2-checkout",
   "--out"
 ] as const;
 
@@ -63,8 +68,12 @@ const TAU_GATE_VALUE_FLAGS = [
 export async function benchTauPlanCommand(args: string[]): Promise<number> {
   const tauExecutable = valueAfter(args, "--tau") ?? valueAfter(args, "--tau-executable");
   const workingDirectory = valueAfter(args, "--cwd") ?? valueAfter(args, "--working-directory");
+  const omegaRoute = valueAfter(args, "--agent") === TAU_BENCH_OMEGA_AGENT;
+  const domainsGiven = hasFlag(args, "--all-domains") || valuesAfter(args, "--domain").length > 0;
   const manifest = createTauBenchReferenceRunManifest({
-    domains: tauDomainsFromArgs(args),
+    // The Omega route defaults to the domains it covers (telecom), not the three core domains.
+    ...(omegaRoute && !domainsGiven ? {} : { domains: tauDomainsFromArgs(args) }),
+    ...(valueAfter(args, "--tau2-checkout") !== undefined ? { tau2Checkout: valueAfter(args, "--tau2-checkout")! } : {}),
     agentLlm: requiredValue(args, "--agent-llm"),
     userLlm: requiredValue(args, "--user-llm"),
     ...(valueAfter(args, "--agent") !== undefined ? { agent: valueAfter(args, "--agent")! } : {}),
@@ -182,6 +191,8 @@ function printTauManifest(manifest: TauBenchReferenceRunManifest, out: string | 
     `Domains: ${manifest.domains.join(", ")}`,
     `Modality: ${manifest.modality}`,
     `Trials: ${manifest.numTrials}`,
+    `Agent: ${tauAgentLabel(manifest)}`,
+    manifest.agent !== TAU_BENCH_OMEGA_AGENT ? `To run Omega instead: add ${TAU_BENCH_OMEGA_AGENT_FLAG} (telecom domain; needs a git checkout of omega, see the omega bench reference)` : undefined,
     `Agent LLM: ${manifest.agentLlm}`,
     `User LLM: ${manifest.userLlm}`,
     out !== undefined ? `Manifest written: ${out}` : undefined,
@@ -194,6 +205,14 @@ function printTauManifest(manifest: TauBenchReferenceRunManifest, out: string | 
     `  Leaderboard candidate: ${manifest.integrity.leaderboardComparableCandidate ? "yes" : "no"}`,
     ...manifest.integrity.antiLeakNotes.map((note) => `  - ${note}`)
   ].filter((line): line is string => line !== undefined).join("\n") + "\n");
+}
+
+/** The manifest's agent label; manifests written before the label existed fall back to the agent name. */
+function tauAgentLabel(manifest: TauBenchReferenceRunManifest): string {
+  if (typeof manifest.agentLabel === "string" && manifest.agentLabel.length > 0) {
+    return manifest.agentLabel;
+  }
+  return manifest.agent === TAU_BENCH_BUILTIN_AGENT ? TAU_BENCH_BUILTIN_AGENT_LABEL : `tau2 agent "${manifest.agent}" (not Omega)`;
 }
 
 function printTauEvidence(evidence: TauBenchReferenceRunEvidence, out: string | undefined): void {

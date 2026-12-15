@@ -56,34 +56,37 @@ export function compactUnifiedDiff(diff: string, maxLines = APPROVAL_PREVIEW_MAX
  * arguments carry no usable edit — the tool will reject that call itself.
  */
 export function editRequestsFromArguments(args: JsonObject): FileEditRequest[] | undefined {
-  const raw = args["edits"];
+  const raw = ownField(args, "edits");
   if (Array.isArray(raw) && raw.length > 0) {
     const edits: FileEditRequest[] = [];
-    for (const entry of raw) {
+    for (let index = 0; index < raw.length; index += 1) {
+      const entry = ownField(raw, index);
       if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
         return undefined;
       }
       const item = entry as JsonObject;
-      if (typeof item["oldString"] !== "string" || item["oldString"].length === 0) {
+      const oldString = ownField(item, "oldString");
+      const newString = ownField(item, "newString");
+      if (typeof oldString !== "string" || oldString.length === 0 || typeof newString !== "string") {
         return undefined;
       }
       edits.push({
-        oldString: item["oldString"],
-        newString: typeof item["newString"] === "string" ? item["newString"] : "",
-        ...(item["replaceAll"] === true ? { replaceAll: true } : {})
+        oldString,
+        newString,
+        ...(ownField(item, "replaceAll") === true ? { replaceAll: true } : {})
       });
     }
     return edits;
   }
-  const oldString = args["oldString"];
-  if (typeof oldString !== "string" || oldString.length === 0) {
+  const oldString = ownField(args, "oldString");
+  const newString = ownField(args, "newString");
+  if (typeof oldString !== "string" || oldString.length === 0 || typeof newString !== "string") {
     return undefined;
   }
-  const newString = args["newString"];
   return [{
     oldString,
-    newString: typeof newString === "string" ? newString : "",
-    ...(args["replaceAll"] === true ? { replaceAll: true } : {})
+    newString,
+    ...(ownField(args, "replaceAll") === true ? { replaceAll: true } : {})
   }];
 }
 
@@ -111,28 +114,38 @@ function literalEditLines(edits: readonly FileEditRequest[]): string[] {
  * apply says so first — approving it only lets the tool report the mismatch — and then shows the
  * literal change.
  */
-export function editApprovalPreview(path: string, current: string | undefined, args: JsonObject): string {
+export function editApprovalPreview(
+  path: string,
+  current: string | undefined,
+  args: JsonObject,
+  maxLines = APPROVAL_PREVIEW_MAX_LINES
+): string {
   const edits = editRequestsFromArguments(args);
   if (edits === undefined) {
     return "! this call carries no oldString/newString edit — the tool will reject it";
   }
   if (current === undefined) {
-    return capLines([`! ${displayLine(path) || "the file"} could not be read — the tool will report it`, ...literalEditLines(edits)], APPROVAL_PREVIEW_MAX_LINES);
+    return capLines([`! ${displayLine(path) || "the file"} could not be read — the tool will report it`, ...literalEditLines(edits)], maxLines);
   }
   const outcome = applyFileEdits(current, edits);
   if (!outcome.ok) {
     const reason = displayLine(outcome.error.split("\n")[0] ?? "");
-    return capLines([`! this edit does not match the file as it stands (${reason})`, ...literalEditLines(edits)], APPROVAL_PREVIEW_MAX_LINES);
+    return capLines([`! this edit does not match the file as it stands (${reason})`, ...literalEditLines(edits)], maxLines);
   }
-  const diff = compactUnifiedDiff(unifiedDiff(path, current, outcome.updated));
-  return diff.length > 0 ? diff : capLines(literalEditLines(edits), APPROVAL_PREVIEW_MAX_LINES);
+  const diff = compactUnifiedDiff(unifiedDiff(path, current, outcome.updated), maxLines);
+  return diff.length > 0 ? diff : capLines(literalEditLines(edits), maxLines);
 }
 
 /**
  * The reviewable body for a `file_write` approval: a unified diff against the current file, or — for a
- * new file — its first lines, headed by the line count so a long file is never mistaken for a short one.
+ * new file — its lines, headed by the line count so a long file is never mistaken for a short one.
  */
-export function writeApprovalPreview(path: string, current: string | undefined, proposed: string): string {
+export function writeApprovalPreview(
+  path: string,
+  current: string | undefined,
+  proposed: string,
+  maxLines = APPROVAL_PREVIEW_MAX_LINES
+): string {
   if (current === undefined) {
     // K1-M1 compatibility display: project the entire original before any split.
     // This string remains non-authoritative; K1 grants use the mapped builder.
@@ -142,13 +155,14 @@ export function writeApprovalPreview(path: string, current: string | undefined, 
     const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
     const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
     const header = `@@ new file · ${count} line${count === 1 ? "" : "s"} @@`;
-    return capLines([header, ...lines.map((line) => `+${line}`)], APPROVAL_PREVIEW_MAX_LINES);
+    return capLines([header, ...lines.map((line) => `+${line}`)], maxLines);
   }
   if (current === proposed) {
     return "@@ no change — the content is identical to the file @@";
   }
-  const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed));
-  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file.
+  const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
+  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file. That line is
+  // not a review, so the card never unlocks a grant for it (REG2-001), whatever maxLines asked for.
   return diff.length > 0
     ? diff
     : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
@@ -357,11 +371,6 @@ export function buildK1EditPreview(identity: K1SemanticIdentity, path: string, c
     if (source.role === "edit-old" || source.role === "edit-new") {
       const number = Number(source.fieldId.slice(1));
       const index = Math.floor((number - 3) / 2), key = source.role === "edit-old" ? "oldString" : "newString";
-      const rawEdit = batch ? (data["edits"] as JsonObject[])[index]! : data;
-      if (key === "newString" && typeof rawEdit[key] !== "string") {
-        return { fieldId: source.fieldId, original: "", role: "text", source: { kind: "derived",
-          operation: "default-empty-replacement", parents: [{ fieldId: `f${3 + index * 2}`, sourceStart: 0, sourceEnd: 0 }] } };
-      }
       return { ...k1Field(source.fieldId, source.original, leafPath(index, key)), role: "json-value", originalKey: key };
     }
     // Core's contributor map is conservative, not a string-concatenation map.

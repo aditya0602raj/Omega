@@ -1,5 +1,5 @@
 # OpenAI
-<!-- page: type=integration status=ready evidence=ci-replay vendor=openai package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=openai package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on OpenAI models through the Responses API. Set `OPENAI_API_KEY` and name the model with the `openai:` prefix; no provider object is needed.
 
@@ -169,7 +169,7 @@ The route reads the original-detail and temperature facts: `packages/core/src/mo
 
 `examples/docs/integrations/models/live/openai.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `OPENAI_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.openai.com` and carries the schema as `text.format`.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls OpenAI, and OpenAI bills the calls.

@@ -1,7 +1,7 @@
 // The "After" code the omega-migrate-* skills show: the tool-calling agent that every framework's
 // quickstart builds, written for Omega. A tool is a name, a description, an input schema and the
 // code that runs; runAgent runs the model and tool loop until the model answers.
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const getWeather = tool({

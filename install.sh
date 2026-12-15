@@ -308,11 +308,20 @@ write_artifact_owner() {
 artifact_layout_matches() {
   [ -d "${INSTALL_DIR}" ] && [ ! -L "${INSTALL_DIR}" ] &&
     [ -x "${INSTALL_DIR}/node_modules/.bin/omega" ] &&
-    [ -f "${INSTALL_DIR}/node_modules/@omega/cli/package.json" ] &&
-    node -e '
-      const pkg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-      if (pkg.name !== "@omega/cli") process.exit(1);
-    ' "${INSTALL_DIR}/node_modules/@omega/cli/package.json" >/dev/null 2>&1
+    [ -f "${INSTALL_DIR}/node_modules/@omega/cli/package.json" ] || return 1
+  local allow_github="0"
+  local release_source="${INSTALL_DIR}/.omega-release-source"
+  if [ -f "${release_source}" ] && [ ! -L "${release_source}" ] &&
+    [ "$(sed -n '1p' "${release_source}")" = "omega-release-source-v1" ] &&
+    [ "$(sed -n '3p' "${release_source}")" = "channel=github" ]; then
+    allow_github="1"
+  fi
+  node -e '
+    const pkg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const allowGithub = process.argv[2] === "1";
+    const valid = pkg.name === "@omega/cli" || (allowGithub && pkg.name === "@future-agi/omega");
+    if (!valid) process.exit(1);
+  ' "${INSTALL_DIR}/node_modules/@omega/cli/package.json" "${allow_github}" >/dev/null 2>&1
 }
 
 CURRENT_INSTALL_ID=""

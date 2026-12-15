@@ -463,7 +463,9 @@ test("npm publishing refuses a stored token and a job without OIDC", () => {
 test("the build runs only the npm release packaging steps", () => {
   assert.deepEqual(REQUIRED, ["scripts/release/build-release.mjs", "release/distribution.json"]);
   const steps = buildSteps({ version: "1.2.3", out: "/r/release" });
-  assert.deepEqual(steps.map(([, command]) => command), ["pnpm", "node", "node"]);
+  assert.deepEqual(steps.map(([, command]) => command), ["pnpm", "node", "node", "node"]);
+  // The telemetry key is baked into the compiled libraries after they build and before the CLI bundles them.
+  assert.deepEqual(steps.map(([, , args]) => args[0]).slice(1), ["scripts/release/stamp-telemetry-key.mjs", "packages/cli/scripts/bundle.mjs", "scripts/release/build-release.mjs"]);
   assert.ok(steps.every(([, , args]) => !args.some((arg) => /python|pypi|venv/.test(arg))));
 });
 
@@ -539,4 +541,18 @@ test("the publish plan refuses every JSON legacy manifest coordinate and returns
       assert.ok(!Object.hasOwn(result, "plan"), "legacy manifest coordinates never yield a publishable plan");
     });
   }
+});
+
+test("the guard refuses staging and rehearsal versions, and still passes x.y.z and x.y.z-rc.N", () => {
+  const envFor = (version) => ({ ...GOOD_ENV, GITHUB_REF: `refs/tags/v${version}` });
+  const at = (version) => (tag) => (tag === `v${version}` ? SHA : null);
+  for (const version of ["0.0.0", "0.0.0-stage", "1.0.2-stage.1", "1.0.2-staging", "1.0.2-test", "1.0.2-atest", "1.0.2-dev.3"]) {
+    const reasons = refusals({ version, registries: "npm", env: envFor(version), policy: WITH_REPO, tagCommit: at(version) });
+    assert.match(reasons.join("\n"), /staging\/rehearsal version/, version);
+  }
+  for (const version of ["1.0.2", "1.0.2-rc.1", "1.2.3"]) {
+    assert.deepEqual(refusals({ version, registries: "npm", env: envFor(version), policy: WITH_REPO, tagCommit: at(version) }), [], version);
+  }
+  const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  assert.deepEqual(refusals({ version: "1.0.3", registries: "npm", env: pushEnv, policy: WITH_REPO, tagCommit: () => null }), []);
 });

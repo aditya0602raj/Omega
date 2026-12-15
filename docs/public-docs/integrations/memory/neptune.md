@@ -1,5 +1,5 @@
 # Amazon Neptune
-<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in an Amazon Neptune Database cluster with `NeptuneMemoryStore`: records and their vectors are nodes behind the cluster's openCypher endpoint. The store signs each request with AWS Signature Version 4 itself and calls the endpoint with `fetch`, so there is no AWS SDK to install.
 
@@ -25,6 +25,7 @@ Keep agent memory in an Amazon Neptune Database cluster with `NeptuneMemoryStore
 | Tenants on one cluster | yes | `partition`, sent as a query parameter |
 | ANN retrieval mode | no | Neptune Database has no vector index; `retrievalMode: "ann"` is refused |
 | Blocks, links and the operation log | no | Records and vectors only |
+| Verified against the live service | no | Experimental: not yet verified against the live service (status as of 2026-12-14). CI runs the examples against an in-process emulator of Neptune |
 
 - **Import:** `import { NeptuneMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a Neptune Database cluster that your process can reach, its endpoint with the port, its region, and AWS credentials allowed to run openCypher queries on it.

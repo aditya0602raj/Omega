@@ -113,13 +113,13 @@ const LINE_DOCKER =
 const LINE_DOCKER_MISSING =
   "Sandbox: restricted on this host (no user namespaces): this project's shell commands need Docker, which is not usable here. Details: omega doctor sandbox";
 
-const LINE_SHELL = "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation. Details: omega doctor sandbox";
+const LINE_SHELL = "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation, so every command asks first. Details: omega doctor sandbox";
 const LINE_SHELL_DOCKER =
-  "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation; code scripts run in Docker. Details: omega doctor sandbox";
+  "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation, so every command asks first; code scripts run in Docker. Details: omega doctor sandbox";
 const LINE_SHELL_DOCKER_REFUSED =
-  "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation; code scripts run in Docker; this project's shell commands are refused; a docker sandbox works here. Details: omega doctor sandbox";
+  "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation, so every command asks first; code scripts run in Docker; this project's shell commands are refused; a docker sandbox works here. Details: omega doctor sandbox";
 const LINE_SHELL_REFUSED =
-  "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation; this project's shell commands are refused. Details: omega doctor sandbox";
+  "Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation, so every command asks first; this project's shell commands are refused. Details: omega doctor sandbox";
 
 type ProjectSandbox = "none" | "local-network-none" | "docker-network-none" | "local-network-full" | "local-network-egress" | "spec-is-directory";
 

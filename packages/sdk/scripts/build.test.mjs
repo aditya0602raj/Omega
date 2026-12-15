@@ -139,6 +139,14 @@ for (const [name, contents] of Object.entries(configuration.files)) {
 process.exit(configuration.status);
 `);
   await chmod(compiler, 0o755);
+  await put(root, 'node_modules/typescript/package.json', JSON.stringify({ name: 'typescript', version: '0.0.0' }));
+  await put(root, 'node_modules/typescript/bin/tsc.js', `#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+const result = spawnSync(process.execPath, [${JSON.stringify(compiler)}, ...process.argv.slice(2)], {
+  cwd: process.cwd(), env: process.env, stdio: 'inherit',
+});
+process.exit(result.status ?? 1);
+`);
   await symlink(compiler, join(bin, 'tsc'));
   await symlink(process.execPath, join(bin, 'node'));
   return { sandbox, root, server, canonical, cwd, bin, stage, script, invocation, evaluated };

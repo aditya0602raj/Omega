@@ -7,7 +7,7 @@
 //   K2   a write_file decision inline: "What led here" quotes the input; Tab to a field, edit, Esc, `a`; the card folds
 //        to "Approved by you · write_file · … · content edited", the wait is its own step row, and the file holds the edit
 //   K5   a failed step: the failure card, Retry this step previewed from the dry run, Enter; the retry is version 2 of the
-//        turn ("Replay from step N"), reusing every earlier step with no new calls for them
+//        turn ("Replay after step N"), reusing every earlier step with no new calls for them
 //        decided in another window; reading levels (d) kept per agent across a reload; Raw is the only level with ids
 //   P10  at 390: no horizontal scroll in any state; Send and Approve work; the map opens full-screen and comes back,
 //        the same map each time (edges drawn in every frame a card shows), with focus on the way back, the
@@ -313,7 +313,7 @@ describe.each(e2eEngines())("U2 the conversation story in %s (built omega dev; f
       await retry.click();
       await expect.poll(() => runIdOf(page), { timeout: 20_000 }).not.toBe(originalId);
       await expect.poll(async () => (await page.getByTestId("turn-versions").innerText()).replace(/\s+/g, " ").trim())
-        .toBe(`Branch 2 of 2 Replay from step ${origin!.superstep + 1}`);
+        .toBe(`Branch 2 of 2 Replay after step ${origin!.superstep + 1}`);
     } finally {
       await finish(watched);
     }

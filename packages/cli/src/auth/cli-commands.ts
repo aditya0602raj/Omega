@@ -1,3 +1,4 @@
+import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../chat/managed-settings.js";
 import { defaultOpenBrowser } from "../open-browser.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { fetchGatewayCredits } from "../gateway-client.js";
@@ -279,6 +280,38 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
   const tokenFlag = valueAfter(args, "--token");
   const useDevice = args.includes("--device");
   const usePkce = args.includes("--oauth") || args.includes("--pkce");
+  const orgFlag = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginMethod: ManagedLoginMethod =
+    (apiKeyFlag !== undefined || tokenFlag !== undefined)
+      ? "api-key"
+      : useDevice
+        ? "oauth-device"
+        : usePkce
+          ? "oauth-browser"
+          : provider === "future-agi"
+            ? "gateway"
+            : "api-key";
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    const msg = `Managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).`;
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: msg })}\n`);
+    else writeErr(io, `${msg}\n`);
+    return 2;
+  }
+  const managedAuthCheck = checkManagedLoginPolicy(
+    loadedManaged.settings,
+    {
+      method: managedLoginMethod,
+      provider,
+      ...(orgFlag !== undefined && orgFlag.length > 0 ? { orgId: orgFlag } : {})
+    }
+  );
+  if (!managedAuthCheck.allowed) {
+    const msg = managedAuthCheck.reason;
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+    else writeErr(io, `${msg}\n`);
+    return 2;
+  }
   const baseUrl = valueAfter(args, "--base-url") ?? valueAfter(args, "--gateway-url");
   const accountLabel = valueAfter(args, "--account");
   const clientId = valueAfter(args, "--client-id") ?? env[profile.clientIdEnvVar]?.trim();

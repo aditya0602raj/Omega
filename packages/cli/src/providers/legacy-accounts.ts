@@ -34,7 +34,7 @@ export function nonSecretMeta(
   meta: Record<string, string> | undefined
 ): Readonly<Record<string, string>> | undefined {
   if (meta === undefined) return undefined;
-  const allowed = ["subscriptionType", "scopes", "codexLastRefresh", "plan", "organization"];
+  const allowed = ["subscriptionType", "scopes", "codexLastRefresh", "plan", "organization", "opencodeOrgId", "oauthFlow"];
   const out: Record<string, string> = {};
   for (const key of allowed) {
     const value = meta[key];
@@ -49,8 +49,8 @@ export function liftLegacyConnectAccounts(config: ConnectConfig): LiftedLegacyAc
   const defaults: Record<string, string> = {};
   const secrets: Record<string, ProviderSecretMaterial> = {};
   for (const [vendor, credential] of Object.entries(config.credentials)) {
-    // A Claude subscription token an earlier version stored is never sent, so it lifts to no account.
-    if (credential === undefined || isUnusedClaudeToken(vendor, credential.authMode)) continue;
+    // A legacy quarantined Claude subscription token is never sent, so it lifts to no account.
+    if (credential === undefined || isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta })) continue;
     const id = `acct_${vendor}_legacy`;
     const material: ProviderSecretMaterial =
       credential.authMode === "oauth"

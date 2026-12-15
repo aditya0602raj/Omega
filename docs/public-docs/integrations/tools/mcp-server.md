@@ -112,7 +112,7 @@ A result is text (non-strings as JSON); an object is also `structuredContent`. A
 
 <details><summary>Source</summary>
 
-The server registers the tools with input validation on and decides what it withholds at creation (`packages/core/src/mcp-server.ts:184-226`). A call is refused when the tool is withheld, checked against the schema, sent to `approveTool` when it needs approval, then run (`packages/core/src/mcp-server.ts:249-295`). The approval rule mirrors the runtime's (`packages/core/src/mcp-server.ts:441-459`, `packages/core/src/runtime.ts:10882-10915`). The listing and the result shape are `packages/core/src/mcp-server.ts:463-490`, and the methods `packages/core/src/mcp-server.ts:297-377`.
+The server registers the tools with input validation on and decides what it withholds at creation (`packages/core/src/mcp-server.ts:184-226`). A call is refused when the tool is withheld, checked against the schema, sent to `approveTool` when it needs approval, then run (`packages/core/src/mcp-server.ts:249-295`). The approval rule mirrors the runtime's (`packages/core/src/mcp-server.ts:441-459`, `packages/core/src/runtime.ts:10909-10942`). The listing and the result shape are `packages/core/src/mcp-server.ts:463-490`, and the methods `packages/core/src/mcp-server.ts:297-377`.
 
 </details>
 
@@ -250,7 +250,7 @@ The agent tool is `medium` risk and not destructive, so it is served without app
 
 <details><summary>Source</summary>
 
-`mcpAgentTool` is `packages/core/src/mcp-server.ts:417-439`. The command reads the spec, resolves the model and tools as `omega run` does, refuses an agent the runtime would refuse (`packages/cli/src/mcp-serve-command.ts:110-120`) and serves the agent tool (`packages/cli/src/mcp-serve-command.ts:66-193`); `omega mcp serve` is dispatched at `packages/cli/src/cli-main.ts:1265`.
+`mcpAgentTool` is `packages/core/src/mcp-server.ts:417-439`. The command reads the spec, resolves the model and tools as `omega run` does, refuses an agent the runtime would refuse (`packages/cli/src/mcp-serve-command.ts:110-120`) and serves the agent tool (`packages/cli/src/mcp-serve-command.ts:66-193`); `omega mcp serve` is dispatched at `packages/cli/src/cli-main.ts:1277`.
 
 </details>
 
@@ -337,7 +337,7 @@ The MCP Inspector's CLI also lists and calls the agent from the client config ab
 | `resources` | `McpServedResource[]` | No | — | Resources to list and read, registered once at creation. URIs must be unique. |
 | `prompts` | `McpServedPrompt[]` | No | — | Prompts to list and get, registered once at creation. Prompt names and each prompt's argument names must be unique. |
 | `name` | `string` | No | `"omega"` | The server name reported to clients in `initialize`. |
-| `version` | `string` | No | `"0.0.1"` | The server version reported to clients in `initialize`. |
+| `version` | `string` | No | `this Omega release` | The server version reported to clients in `initialize`. |
 | `instructions` | `string` | No | — | Text sent to clients in `initialize` as `instructions`, for example when to use these tools. |
 | `approveTool` | `ToolApprovalHandler` | No | — | Decides the calls of tools that need approval, like the runtime's `approveTool`, which can approve with edited `arguments`. Without it, such tools are withheld: not listed, and a call to one is refused. |
 | `approvalRiskThreshold` | `"low"` \| `"medium"` \| `"high"` \| `"critical"` | No | `"high"` | Lowest tool risk (`low` < `medium` < `high` < `critical`) that needs approval, for tools whose approval policy is `on-risk` or absent. |

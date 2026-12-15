@@ -111,7 +111,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     apiKeyEnv: "MOONSHOT_API_KEY",
     modelEnv: "OMEGA_MOONSHOT_MODEL",
     aliases: ["kimi"],
-    catalogProviderId: "moonshotai"
+    catalogProviderId: "moonshotai",
+    oauthLabel: "Moonshot Kimi (Device OAuth)"
   },
   {
     id: "zai",
@@ -180,7 +181,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     apiKeyEnv: "HF_TOKEN",
     modelEnv: "OMEGA_HUGGINGFACE_MODEL",
     aliases: ["hf"],
-    catalogProviderId: "huggingface"
+    catalogProviderId: "huggingface",
+    oauthLabel: "Hugging Face (Device OAuth)"
   },
   {
     id: "baseten",
@@ -334,6 +336,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     oauthLabel: "GitHub Copilot (Device OAuth)"
   },
   {
+    id: "opencode",
+    label: "OpenCode",
+    baseUrl: "https://opencode.ai/zen/v1",
+    defaultModel: "big-pickle",
+    apiKeyEnv: "OPENCODE_API_KEY",
+    modelEnv: "OMEGA_OPENCODE_MODEL",
+    catalogProviderId: "opencode",
+    oauthLabel: "OpenCode Console (Device OAuth)"
+  },
+  {
     id: "ollama",
     label: "Ollama (local)",
     baseUrl: "http://localhost:11434/v1",
@@ -374,7 +386,7 @@ const NATIVE_PROVIDERS: readonly ProviderDescriptor[] = [
     id: "anthropic",
     label: "Anthropic (Claude)",
     aliases: ["claude"],
-    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY")],
+    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY"), { id: "oauth", label: "Claude Pro / Max (OAuth)", requiresTosAcknowledgment: true }],
     defaultEndpointId: "api",
     catalogProviderId: "anthropic"
   },
@@ -395,7 +407,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     label: "Anthropic API",
     transport: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
-    authMethods: ["api-key"],
+    authMethods: ["api-key", "oauth"],
     defaultModel: "claude-sonnet-4-6",
     modelEnv: "OMEGA_ANTHROPIC_MODEL"
   },

@@ -39,11 +39,11 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
-| On Linux, unprivileged user namespaces and util-linux `unshare` | Chat's shell tool runs in a Linux mount namespace that hides the credential stores in your home folder, and a local sandbox with `network: "none"` uses a network namespace; both need unprivileged user namespaces. Ubuntu 23.10 and later restrict them (`kernel.apparmor_restrict_unprivileged_userns=1`). Without them the shell tool runs without filesystem isolation, so your home folder's credential stores stay readable, and a project's local sandbox with `network: "none"` refuses its shell commands. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows them for the whole machine, which lowers a kernel protection. Docker access for your user (the `docker` group) runs a docker sandbox with `network: "none"` and code scripts in containers instead, but chat's own shell still runs on the host. Bubblewrap (`bwrap`), which runs code scripts, also needs user namespaces. `omega doctor` warns when this host cannot confine them, and [`omega doctor sandbox`](../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
+| On Linux, unprivileged user namespaces and util-linux `unshare` | Chat's shell tool runs in a Linux mount namespace that hides the credential stores in your home folder, and a local sandbox with `network: "none"` uses a network namespace; both need unprivileged user namespaces. Ubuntu 23.10 and later restrict them (`kernel.apparmor_restrict_unprivileged_userns=1`). Without them the shell tool runs without filesystem isolation, so your home folder's credential stores stay readable and every command asks before it runs, even a low-risk one, and a project's local sandbox with `network: "none"` refuses its shell commands. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows them for the whole machine, which lowers a kernel protection. Docker access for your user (the `docker` group) runs a docker sandbox with `network: "none"` and code scripts in containers instead, but chat's own shell still runs on the host. Bubblewrap (`bwrap`), which runs code scripts, also needs user namespaces. `omega doctor` warns when this host cannot confine them, and [`omega doctor sandbox`](../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
 | Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
 | [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
@@ -57,7 +57,7 @@ export PATH="$HOME/.npm-global/bin:$PATH"
 pnpm -v
 ```
 
-Packages are Apache-2.0 licensed. The `@omega/` names in this repository are workspace names, not the names on npm.
+Packages are Apache-2.0 licensed; `@omega/` names are workspace-only, not npm package names.
 
 ### If Node is missing or old
 
@@ -172,7 +172,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 <details><summary>Source</summary>
 
-What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks: `install.sh:34-39`.
+What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks: `install.sh:44-49`.
 
 </details>
 
@@ -205,6 +205,7 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `~/.omega/plugins.json` | `omega plugins` | Installed plugins and their integrity records, with `plugins.json.lock` while a change runs |
 | `~/.omega/registry-install-history.json` | `omega update`, on a copy installed from a package registry | The last five registry installs (package, version and the npm prefix that owns it), newest last; `omega update rollback` reads it. Readable only by you |
 | `~/.omega/update-check.json`, `~/.omega/auto-update.lock/owner.json` | the update check and opt-in background auto-update | When updates were last checked, and the lock held while an auto-update runs. A corrupt check file moves to `update-check.json.corrupt-<time>` |
+| `~/.omega/telemetry.json` | `omega telemetry on` / `off`, and CLI/TUI telemetry when enabled | Telemetry choice, notice state and an anonymous install ID, readable only by you |
 | `~/.omega/models-dev.json` | full-screen `omega chat` | A cached copy of the models.dev model catalog |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
@@ -253,13 +254,13 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:840`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:909`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 
 ### What Omega contacts on its own
 
-Beyond configured destinations, Omega contacts these automatically. It sends no telemetry, analytics or crash reports.
+Beyond configured destinations, Omega contacts these automatically. It also sends anonymous usage data by default ([how to turn it off](../chat/telemetry.md)).
 
 | Check | When | Contacts | Turn it off |
 | --- | --- | --- | --- |
@@ -271,7 +272,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:131`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

@@ -408,8 +408,8 @@ export function ApprovalOverlay({
   const isScriptCard = cardKind === "orchestration-script";
   const tipText = browserLoginTakeover
     ? undefined
-    : !reviewAllowed && isEdit
-      ? "tip: press v and page through hidden lines with Space to unlock approve"
+    : !reviewAllowed && !isScriptCard
+      ? "tip: press v or ctrl-o and page through hidden lines with Space to unlock approve"
       : approvalTip(cardKind, opts.includes("always"), shortcutsArmed && reviewAllowed && opts.includes("session"), strayHint);
   const pillOf = (opt: TuiApprovalDecision, shown: { readonly digits: boolean; readonly esc: boolean }): string => {
     const optionKey = approvalOptionKey(opt, shown);
@@ -637,7 +637,8 @@ export function ApprovalOverlay({
         return;
       }
       // The script card's letters work inside the full view too (same arming): d denies, a approves once every
-      // row was on screen. Either closes the view and decides through the path below.
+      // row was on screen. Either closes the view and decides through the path below. Digits stay viewer keys here:
+      // the card's warning is not on screen in the full view, so a grant is only taken from the card itself.
       const viewLetter = isScriptCard && (ch === "a" || ch === "d") && key.meta !== true
         && consentShortcutsArmed({ shownMs: shownMs(Date.now()), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
         && (ch === "d" || editReviewRef.current.allowed);

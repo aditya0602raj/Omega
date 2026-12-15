@@ -1,5 +1,5 @@
 # S3 Vectors
-<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=aws package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in Amazon S3 Vectors with `S3VectorsMemoryStore`: records and their vectors live in two vector indexes of one vector bucket, and an optional ANN mode uses `QueryVectors` to pick candidates. The store signs each request with AWS Signature Version 4 itself and calls the data plane with `fetch`, so there is no AWS SDK to install.
 
@@ -25,6 +25,7 @@ Keep agent memory in Amazon S3 Vectors with `S3VectorsMemoryStore`: records and 
 | Graph and BM25 legs | yes | Computed in your process from the loaded records |
 | Creates its indexes | no | You create both indexes; `open` checks them and refuses a wrong setup |
 | Blocks, links and the operation log | no | Records and vectors only |
+| Verified against the live service | no | Experimental: not yet verified against the live service (status as of 2026-12-14). CI runs the examples against an in-process emulator of S3 Vectors |
 
 - **Import:** `import { S3VectorsMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a vector bucket holding two indexes set up as below, its region, and AWS credentials allowed to read and write vectors in them.

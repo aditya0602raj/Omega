@@ -298,17 +298,20 @@ export interface ChatPlanStepConfirm extends K1DisplayCarrier {
 }
 
 /** What the operator decided for one gated step. */
-export type ChatPlanStepDecision = "approved" | "skipped" | "aborted";
+export type ChatPlanStepDecision = "approved" | "skipped" | "denied" | "aborted";
 
 /** The per-step outcome recorded in the execution receipt. */
 export interface ChatPlanStepResult {
   readonly id: number;
   readonly title: string;
-  /** `ran` = executed; `skipped` = operator skipped it; `aborted` = the abort happened AT this step. */
-  readonly status: "ran" | "skipped" | "aborted";
-  /** When the step ran, the one-line result text from `runStep` (or an error note). */
+  /** `ran` = executed; `skipped` = operator skipped it; `denied` = operator denied the step or an action inside it; `aborted` = the abort happened AT this step. */
+  readonly status: "ran" | "skipped" | "denied" | "aborted";
+  /** When the step ran (or was denied), the one-line result text from `runStep` (or an error/denial note). */
   readonly detail?: string;
 }
+
+/** Return value of `ChatPlanExecutorIo.runStep`: either a plain summary string or a structured status + detail. */
+export type ChatPlanStepRunOutput = string | { readonly status: "ran" | "denied"; readonly detail: string };
 
 /** The full, honest receipt of a plan execution: per-step results + whether the plan was aborted. */
 export interface ChatPlanExecution {
@@ -326,8 +329,8 @@ export interface ChatPlanExecutorIo {
    * GATED step is treated as skipped (never silently run); a non-gated step runs without asking.
    */
   readonly confirm?: (request: ChatPlanStepConfirm) => Promise<ChatPlanStepDecision>;
-  /** Run one approved step. Returns a one-line result; a throw is captured as the step's error detail. */
-  readonly runStep: (step: ChatPlanStep) => Promise<string>;
+  /** Run one approved step. Returns a one-line result or structured status; a throw is captured as the step's error detail. */
+  readonly runStep: (step: ChatPlanStep) => Promise<ChatPlanStepRunOutput>;
   /** Emit a human-readable progress line (the executor narrates each step). Optional. */
   readonly writeLine?: (line: string) => void;
   /**
@@ -407,6 +410,14 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
       aborted = true;
       break;
     }
+    if (decision === "denied") {
+      const remaining = plan.steps.length - step.id;
+      const tail = remaining > 0 ? `; ${remaining} later step(s) not run` : "";
+      io.writeLine?.(`  ✗ step ${step.id} denied (${step.title})${tail}.`);
+      results.push({ id: step.id, title: step.title, status: "denied", detail: "denied by operator" });
+      aborted = true;
+      break;
+    }
     if (decision === "skipped") {
       io.writeLine?.(`  – skipped step ${step.id} (${step.title}).`);
       results.push({ id: step.id, title: step.title, status: "skipped" });
@@ -415,10 +426,25 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
     // approved (or non-gated): run it.
     io.writeLine?.(`  ▸ step ${step.id}/${plan.steps.length}: ${step.title}…`);
     let detail: string;
+    let stepStatus: "ran" | "denied" = "ran";
     try {
-      detail = await io.runStep(step);
+      const outcome = await io.runStep(step);
+      if (typeof outcome === "string") {
+        detail = outcome;
+      } else {
+        detail = outcome.detail;
+        stepStatus = outcome.status;
+      }
     } catch (error) {
       detail = `error: ${cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 200)}`;
+    }
+    if (stepStatus === "denied") {
+      const remaining = plan.steps.length - step.id;
+      const tail = remaining > 0 ? ` (${remaining} later step(s) not run)` : "";
+      io.writeLine?.(`  ✗ step ${step.id} denied — ${detail}${tail}`);
+      results.push({ id: step.id, title: step.title, status: "denied", detail });
+      aborted = true;
+      break;
     }
     io.writeLine?.(`  ✓ step ${step.id} done — ${detail}`);
     results.push({ id: step.id, title: step.title, status: "ran", detail });
@@ -426,18 +452,20 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
   return { goal: plan.goal, steps: results, aborted };
 }
 
-/** Render a compact end-of-plan receipt: ran/skipped/aborted counts + per-step status. Pure. */
+/** Render a compact end-of-plan receipt: ran/skipped/denied/aborted counts + per-step status. Pure. */
 export function renderChatPlanReceipt(execution: ChatPlanExecution): string {
   const ran = execution.steps.filter((s) => s.status === "ran").length;
   const skipped = execution.steps.filter((s) => s.status === "skipped").length;
+  const denied = execution.steps.filter((s) => s.status === "denied").length;
   const lines: string[] = [];
   lines.push("");
   lines.push(
     `  plan ${execution.aborted ? "aborted" : "complete"} · ${ran} ran · ${skipped} skipped` +
+      `${denied > 0 ? ` · ${denied} denied` : ""}` +
       `${execution.aborted ? " · stopped early" : ""}`
   );
   for (const step of execution.steps) {
-    const mark = step.status === "ran" ? "✓" : step.status === "skipped" ? "–" : "⊘";
+    const mark = step.status === "ran" ? "✓" : step.status === "skipped" ? "–" : step.status === "denied" ? "✗" : "⊘";
     const detail = step.detail !== undefined ? ` — ${step.detail}` : "";
     lines.push(`  ${mark} ${step.id}. ${step.title}${detail}`);
   }

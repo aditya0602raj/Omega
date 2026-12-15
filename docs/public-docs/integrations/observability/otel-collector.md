@@ -1,5 +1,5 @@
 # OpenTelemetry Collector
-<!-- page: type=integration status=ready evidence=daemon vendor=opentelemetry package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=daemon vendor=opentelemetry package=@omega/core import=@omega/core applies-to=sdk,cli live=live-pass live-checked=2026-10-06 -->
 
 Send Omega's traces to LangSmith, Arize Phoenix and APM backends through an OpenTelemetry Collector. Omega exports OTLP over HTTP as JSON, or protobuf when `protocol` is `http/protobuf`; this page tests JSON through a Collector, whose `otlp_http` exporters send the spans on as protobuf, which every OTLP backend accepts.
 

@@ -54,8 +54,10 @@ test("H614-HOWTO-A-02: Vertex batch command overrides an inherited named model",
   try {
     const cookbook = join(fixture, "examples/cookbook");
     mkdirSync(join(cookbook, "01-selection"), { recursive: true });
+    mkdirSync(join(cookbook, "_shared"), { recursive: true });
     mkdirSync(join(fixture, "scripts/lib"), { recursive: true });
     writeFileSync(join(cookbook, "run-all.mjs"), readFileSync(join(root, "examples/cookbook/run-all.mjs")));
+    writeFileSync(join(cookbook, "_shared/live-gate.mjs"), readFileSync(join(root, "examples/cookbook/_shared/live-gate.mjs")));
     writeFileSync(join(fixture, "scripts/lib/no-sign-in-preload.mjs"), "// This fixture has no model or tool code.\n");
     writeFileSync(join(cookbook, "01-selection/index.mjs"), 'console.log("SELECTED=" + process.env.OMEGA_LIVE_MODEL);\n');
     const result = spawnSync(process.execPath, [join(cookbook, "run-all.mjs"), "--live", "--verbose"], {
@@ -247,8 +249,8 @@ test("README benchmark section uses honest sealed Dec-2026 evaluations with per-
   assert.deepEqual(errors, [], errors.join("\n"));
   for (const required of [
     "claude-opus-5-5",
-    "48/66",
-    "72.73%",
+    "43/66",
+    "65.15%",
     "167/175",
     "95.43%",
     "92/100",
@@ -279,7 +281,7 @@ test("README benchmark claims guard fails closed on unlabelled/unlinked rows, co
     "Superhuman GAIA",
     "top of the leaderboard"
   ]) {
-    const mutatedTable = baseline.replace("| **72.73%** (`48/66`) |", `| **${forbidden}** |`);
+    const mutatedTable = baseline.replace("| **65.15%** (`43/66` strict ITT, `v60-k1`; `43/65 = 66.15%` excl. 1 zero-call preflight timeout) |", `| **${forbidden}** |`);
     assert.ok(
       validateReadmeBenchmarkClaims(mutatedTable).length > 0,
       `Expected table mutation with "${forbidden}" to fail`
@@ -449,7 +451,7 @@ test("the coding-agents page calls Omega generally available and names its npm p
 test("the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
   const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
   assert.doesNotMatch(skill, /pre-release|not on npm/i);
-  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);
+  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core`, `@future-agi\/omega-sdk` and the other `@future-agi\/omega-\*` packages/);
   for (const file of ["scripts/docs/mcp/prompts.mjs", "scripts/docs/mcp/protocol.mjs"]) {
     const source = readFileSync(join(root, file), "utf8");
     assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);

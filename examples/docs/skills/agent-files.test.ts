@@ -242,3 +242,35 @@ test("the MCP client configurations the coding-agents page shows start the local
     }
   }
 });
+
+test("skills use published @future-agi/omega-* package names, trigger on them, and plugin.json is on the release line", () => {
+  const plugin = JSON.parse(read(".claude-plugin/plugin.json"));
+  const cliPkg = JSON.parse(read("packages/cli/package.json"));
+  // The release line, not the exact version: a patch or minor release bumps packages/*/package.json
+  // first, and the plugin follows in the same bump without turning this check red in between.
+  assert.match(plugin.version, /^\d+\.\d+\.\d+$/, "plugin.json version is x.y.z");
+  assert.notEqual(plugin.version, "0.0.1", "plugin.json must not stay at placeholder 0.0.1");
+  assert.equal(plugin.version.split(".")[0], cliPkg.version.split(".")[0], "plugin.json is on the same major as packages/cli/package.json");
+
+  const coreSkill = read("skills/omega-core/SKILL.md");
+  const front = /^---\n([\s\S]*?)\n---\n/.exec(coreSkill);
+  assert.ok(front, "omega-core SKILL.md has YAML frontmatter");
+  const desc = /^description: (.+)$/m.exec(front[1]!)?.[1] ?? "";
+  assert.ok(desc.includes("@future-agi/omega-core"), "omega-core skill triggers on @future-agi/omega-core");
+  assert.ok(desc.includes("@future-agi/omega-sdk"), "omega-core skill triggers on @future-agi/omega-sdk");
+  assert.doesNotMatch(coreSkill, /Until the packages are published|Its packages are not on npm/i, "omega-core skill must not claim packages are unpublished");
+
+  for (const file of skillFiles) {
+    const text = read(file);
+    for (const fence of fences(text)) {
+      assert.doesNotMatch(
+        fence.body.join("\n"),
+        /from\s+["']@omega\//,
+        `${file}:${fence.line}: a skill example imports @omega/* (the workspace name) instead of @future-agi/omega-*`
+      );
+    }
+    if (file.startsWith("skills/omega-core/references/")) {
+      assert.doesNotMatch(text, /Import from `@omega\//, `${file}: reference tells agents to import @omega/*`);
+    }
+  }
+});

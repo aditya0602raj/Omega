@@ -29,7 +29,7 @@
   "forbiddenTriggers": ["pull_request_target", "workflow_run"],
   "requiredChecks": {
     "$comment": "The jobs the owner marks as required status checks in the default branch's ruleset (source: GitHub Actions), so that a red gate blocks the merge (READINESS L26; owner step 6 in docs/maintainers/CI-SECURITY.md). Keyed by workflow file, as job ids; GitHub names each check by the job's name: (its id when it has none). policy.test.mjs fails when a job that every pull request runs is missing here (a job with continue-on-error: true reports without gating, so it need not be listed), when a job here can be skipped or does not run on pull_request and merge_group, or when CI-SECURITY.md does not name a check.",
-    "ci.yml": ["verify", "docs-examples", "docs-outputs", "subagents-windows", "postgres", "live-containers", "memory-postgres", "docker-image", "hub", "browser-engines", "cli-bundle-update"],
+    "ci.yml": ["verify", "lint", "docs-examples", "docs-outputs", "subagents-windows", "postgres", "live-containers", "memory-postgres", "docker-image", "hub", "browser-engines", "cli-bundle-update"],
     "repository-hygiene.yml": ["repository-hygiene"],
     "docker-publish.yml": ["docker-smoke"],
     "security-gitleaks.yml": ["gitleaks"],
@@ -40,7 +40,7 @@
     "workflow": "publish.yml",
     "repository": "future-agi/omega",
     "repositoryNote": "The canonical public repository (owner/name) the publish workflow may run in. The canonical public repository is future-agi/omega. npm trusted publishers are registered for this repository, this workflow file name and these environment names, so renaming any of them breaks the binding.",
-    "approvers": ["nik13"],
+    "approvers": ["nik13", "NVJKKartik"],
     "approversSource": "The GitHub account the owner's machine is signed in as on 2026-10-20 (gh api user). The owner confirms it, and is the only release approver: a protected environment with required reviewers waits for this approver's approval, and in one without them a hand dispatch must be started by this approver; a push to releaseBranch publishes the release plan's version through whichever protection the environment has (docs/maintainers/CI-SECURITY.md).",
     "tagPattern": "v*",
     "releaseBranch": "main",

@@ -425,7 +425,7 @@ async function fetchBytes(url, label) {
 
 async function loadCachedBytes({ path, url, offline, label }) {
   if (existsSync(path)) return readFileSync(path);
-  if (offline) throw new Error(`${label} is not cached at ${path} and offline was requested`);
+  if (offline) throw new Error(`${label} is not cached at ${path} and offline was requested. Run coding-bench-corpus.mjs once without --offline to populate the staged cache (${dirname(path)}), then re-run with --offline.`);
   const bytes = await fetchBytes(url, label);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, bytes);

@@ -171,7 +171,11 @@ describe("a host that cannot confine reads says so", () => {
         sandboxMode: "local", root: "/tmp/ws", fileToolWritableRoots: ["/tmp/ws"], fileToolReadRoots: ["/tmp/ws"], shell
       });
       expect(report.shell.readConfinement).toBe("unenforced");
-      expect(report.summary).toMatch(/can read AND write outside these roots/);
+      if (report.shell.writeConfinement === "enforced") {
+        expect(report.summary).toMatch(/shell reads: NOT confined/);
+      } else {
+        expect(report.summary).toMatch(/can read AND write outside these roots/);
+      }
       expect(report.shell.warnings.join(" ")).toContain(`your home directory's credentials (${SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((store) => `~/${store}`).join(", ")}) included`);
       const homeWarning = report.shell.warnings.find((warning) => warning.includes("your home directory's credentials"))!;
       expect(homeWarning).toContain("The kernel confines no read on this host");

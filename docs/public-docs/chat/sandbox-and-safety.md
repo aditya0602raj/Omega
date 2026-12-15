@@ -50,7 +50,7 @@ $ omega chat --backend echo --json --dangerously-allow-all-tools    # then /mode
   full-access: FULL ACCESS — everything auto-approved (use with care)
 $ omega chat --backend echo --json    # then /privacy and /sandbox off
   telemetry=false  phoneHome=false  uploaded=false
-  network checks: updateCheck (opt out: OMEGA_NO_UPDATE_CHECK=1); modelCatalogRefresh (opt out: OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0)
+  network checks: updateCheck (opt out: OMEGA_NO_UPDATE_CHECK=1); modelCatalogRefresh (opt out: OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0); trajectDbAutodetect (opt out: OMEGA_TRAJECTDB_AUTODETECT=0 or OMEGA_OFFLINE=1)
   /sandbox off: applied=false, A running governed chat cannot weaken or disable its sandbox from inside chat.
 ```
 
@@ -64,7 +64,7 @@ The [chat safety options](approvals-and-safety.md#options) list the trust flag, 
 
 The file tools read and write inside the workspace only. Six programs are refused outright (`rm`, `sudo`, `shutdown`, `reboot`, `mkfs`, `dd`), and five paths are protected in every mode: `.git`, `.env`, `.ssh`, `secrets` and `.omega`. The home directory's credential stores are protected the same way: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`. Paths are checked after they resolve, so `cat .env` is refused while `.env.example` and `.gitignore` are not.
 
-A session's turns and `!` commands share one `$TMPDIR`, deleted when the session ends. On macOS, shell commands also run under Seatbelt kernel confinement, which keeps their writes inside the workspace, plus that `$TMPDIR` (a write to `/tmp` or `/var/tmp` itself is refused), and keeps `.git` write-protected. With confinement on, `rm` moves from refused to asked every time, because a delete cannot leave the workspace. `/sandbox --json` reports the mechanism in force. A running session cannot switch its own sandbox off.
+A session's turns and `!` commands share one `$TMPDIR`, deleted when the session ends. On macOS, shell commands run under Seatbelt kernel confinement; on Linux (kernel 5.13+ with Landlock LSM), shell commands run under Linux Landlock kernel write confinement. Network `off` and `allowlist` on Linux need an unprivileged network namespace; Landlock is not used for them because it filters TCP only (UDP would stay open), so where user namespaces are restricted those settings refuse every command instead. Kernel confinement keeps shell writes inside the workspace plus that private `$TMPDIR` (writes to `/tmp`, `/var/tmp`, and `$HOME` outside the workspace are denied). Set `OMEGA_SHELL_CONFINEMENT=required` to fail closed if kernel confinement is unavailable on Linux (recovery: enable the Landlock LSM in your kernel, use a Docker sandbox, or set `OMEGA_SHELL_CONFINEMENT=off`). Chat also accepts `--sandbox-network <full|allowlist|off>` (`OMEGA_SANDBOX_NETWORK`) and `--sandbox-egress-allowlist <hosts>` (`OMEGA_SANDBOX_EGRESS_ALLOWLIST`), and enterprise administrators can lock sandbox, mode, tool, hook, MCP, auth, and model policies via [Managed settings and permission profiles](managed-settings.md). With confinement on, `rm` moves from refused to asked every time, because a delete cannot leave the workspace. `/sandbox --json` reports the mechanism in force. A running session cannot switch its own sandbox off.
 
 Code scripts use a separate sandbox with the network off. The launch line describes the local project sandbox's ability to enforce `network: "none"`, not whether a code script's sandbox passes its probe. For script diagnostics, see [Sandbox refusals](../reference/orchestration-script-sandbox.md#sandbox-refusals).
 
@@ -72,12 +72,12 @@ Chat's own shell commands run with full network. The project `omega init` writes
 
 - `/sandbox --json` and `/permissions --json` carry `networkNone`: `enforceable`, `backend` (`local`, `docker` or `refused`), `reason`, Docker's answer and a one-line `fix`. `/sandbox` and `/permissions` print it as one line where it is not enforceable.
 - A first launch prints one `Sandbox:` line, only where it matters: chat's own shell gets no mount namespace here, or this host cannot hold network "none" for a local sandbox and the workspace's `omega.agent.json` sets a sandbox with `network: "none"`, or a local one with `network: "egress"`. Line mode prints it before the setup guidance; the full-screen interface shows it as a system message before anything you typed runs. A first launch is a session with nothing to resume in a project whose setup has not completed. Otherwise it prints nothing about the sandbox.
-- Chat's own shell: where the session runs `shell` and `terminal_exec` on this host and the host makes no Linux mount namespace (restricted user namespaces), the line says `the shell tool runs without filesystem isolation`: protected paths are put back after a command, not made read-only before it, and home credential stores stay readable. `omega doctor sandbox` shows the probe and fixes.
+- Chat's own shell: where the session runs `shell` and `terminal_exec` on this host and the host makes no Linux mount namespace (restricted user namespaces), the line says `the shell tool runs without filesystem isolation, so every command asks first`: protected paths are put back after a command, not made read-only before it, and home credential stores stay readable. Commands are then treated as in a reduced directory: no command runs unasked, even a low-risk one in a trusted directory, and `/approve` grants and saved rules ask again; the approval card offers only once or deny, and `/permissions` says every command asks. `omega doctor sandbox` shows the probe and fixes.
 - The line names the cause in a few words, `no user namespaces` where a kernel setting restricts them, then chat's shell clause, then `code scripts run in Docker` where it is true (see [when it applies here](../reference/cli/doctor.md#this-hosts-sandbox)), then what happens to the project's shell commands on this host: they run in Docker (a docker sandbox, and Docker answers), need Docker (a docker sandbox, and Docker does not answer), or are refused (a local sandbox; for network "none" where Docker answers, the line adds that a docker sandbox works here). For example, on Ubuntu 24.04 without Docker, in an `omega init` project:
 
 <!-- verified-by: packages/cli/src/chat/sandbox-start-line.test.ts -->
 ```text
-  Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation; this project's shell commands are refused. Details: omega doctor sandbox
+  Sandbox: restricted on this host (no user namespaces): the shell tool runs without filesystem isolation, so every command asks first; this project's shell commands are refused. Details: omega doctor sandbox
 ```
 
 - `omega doctor sandbox` prints the detail: the probe's answer, the kernel setting, Docker's answer, what is affected, the workspace project's sandbox, whether chat's own shell gets its Linux mount namespace, each fix with what it gives up, and the line a launch here prints ([omega doctor](../reference/cli/doctor.md#this-hosts-sandbox)). On Linux the fixes name the `sudo sysctl -w` command where a kernel setting restricts user namespaces, or installing util-linux where `unshare` is missing, and Docker: install it, start it, turn off its `userns-remap`, or switch from a rootless daemon to a rootful one, whichever this host needs. Last comes `"network": "full"` in the spec. Omega does not pick a rootless daemon for the docker sandbox that replaces the local network-none one. This is a precaution: whether the daemon's user mapping lets the container write the owner-only root has not been measured.
@@ -86,7 +86,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:16-73`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:179-236` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:210-222`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1390-1394` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:8170-8175`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:269-286`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:446-457`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:751-760`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:16-73`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:179-236` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:210-222`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1511-1515` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:8261-8266`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:269-286`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:751-760`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -124,16 +124,17 @@ See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-
 
 The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls before they are made.
 
-The CLI sends no telemetry, analytics or crash reports. It makes two automatic network requests, each with an opt-out:
+The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
 
 - an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off;
-- a model catalog refresh in the full-screen interface, when its cache is over an hour old: `OMEGA_OFFLINE=1` turns it off.
+- a model catalog refresh in the full-screen interface, when its cache is over an hour old: `OMEGA_OFFLINE=1` turns it off;
+- a local TrajectDB loopback health probe (`GET http://127.0.0.1:8090/health`, 300 ms timeout) when no TrajectDB URL is set: `OMEGA_TRAJECTDB_AUTODETECT=0` or `OMEGA_OFFLINE=1` turns it off.
 
 With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [Future AGI](../integrations/observability/futureagi.md); `OMEGA_FI_TRACING=off` stops it. `/privacy` lists what is stored on your machine and where, and says when traces go to Future AGI.
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:476-488`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:16-46`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:134-144`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:481-493`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
@@ -146,7 +147,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1011-1019`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:18-23` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:66-98` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1090-1098`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
 
 </details>
 
@@ -157,9 +158,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467
 >
 > - A card is approve or deny: you cannot edit the command or the change before it runs.
 >
-> - Kernel confinement is macOS only.
->
->   On Linux the path and command-line checks apply without it, and `rm` is refused outright.
+> - On Linux, Landlock confines shell writes (not the network) without confining arbitrary reads unless a Linux mount namespace is active; on hosts without Landlock or Seatbelt, only path and command-line checks apply and `rm` is refused outright.
 >
 > - Shell lines are rated by patterns, so a line that matches none, such as `git push` without `--force`, counts as low risk and runs in every mode except `plan`.
 >
@@ -171,7 +170,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:446-457` and `packages/cli/src/chat/sandbox-policy.ts:269-286`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:1419-1436`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:269-286`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:963-968`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

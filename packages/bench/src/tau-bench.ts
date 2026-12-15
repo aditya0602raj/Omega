@@ -9,6 +9,24 @@ export const OMEGA_TAU_BENCH_REFERENCE_SOURCE_URL = "https://github.com/sierra-r
 export const OMEGA_TAU_BENCH_REFERENCE_SOURCE_COMMIT = "1746a25" as const;
 
 export const TAU_BENCH_CORE_DOMAINS = ["retail", "airline", "telecom"] as const;
+
+/** tau2's own baseline agent: the default `agent`. Runs tau2's LLM agent, not Omega. */
+export const TAU_BENCH_BUILTIN_AGENT = "llm_agent" as const;
+/** The `agent` value that runs Omega instead of a tau2 agent implementation. */
+export const TAU_BENCH_OMEGA_AGENT = "omega" as const;
+/** The CLI flag that switches a plan to the Omega route. */
+export const TAU_BENCH_OMEGA_AGENT_FLAG = "--agent omega" as const;
+export const TAU_BENCH_BUILTIN_AGENT_LABEL = "tau2 built-in baseline agent (not Omega)" as const;
+export const TAU_BENCH_OMEGA_AGENT_LABEL = "Omega agent (Omega CLI driving tau2's telecom environment, tools and evaluator)" as const;
+/** Domains the Omega route covers: the tau2 bridge drives telecom tasks. */
+export const TAU_BENCH_OMEGA_DOMAINS = ["telecom"] as const;
+/** The Omega route's runner, relative to the root of a git checkout of omega (not shipped in the npm package). */
+export const TAU_BENCH_OMEGA_RUNNER = "bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs" as const;
+/** Where the Omega route expects the tau2-bench source checkout by default, relative to the omega checkout. */
+export const TAU_BENCH_OMEGA_DEFAULT_TAU2_CHECKOUT = "research/repos/tau2-bench" as const;
+
+/** Which agent a plan runs: Omega, tau2's built-in baseline, or another tau2 agent implementation. */
+export type TauBenchAgentRoute = "omega" | "tau2-builtin" | "tau2-custom";
 export const TAU_BENCH_DOMAINS = ["mock", "airline", "retail", "telecom", "banking_knowledge"] as const;
 
 export type TauBenchCoreDomainName = (typeof TAU_BENCH_CORE_DOMAINS)[number];
@@ -49,6 +67,8 @@ export interface TauBenchReferenceRunManifestOptions {
   readonly speechComplexity?: string;
   readonly sourceRepository?: TauBenchReferenceSourceRepository;
   readonly datasetVersion?: string;
+  /** Omega route only: the tau2-bench source checkout at the pinned commit (default research/repos/tau2-bench). */
+  readonly tau2Checkout?: string;
 }
 
 export interface TauBenchReferenceRunManifest {
@@ -60,6 +80,12 @@ export interface TauBenchReferenceRunManifest {
   readonly agentLlm: string;
   readonly userLlm: string;
   readonly agent: string;
+  /** Which agent runs: `omega`, `tau2-builtin` (tau2's `llm_agent`) or `tau2-custom`. */
+  readonly agentRoute: TauBenchAgentRoute;
+  /** Plain-language name of the agent that runs, e.g. "tau2 built-in baseline agent (not Omega)". */
+  readonly agentLabel: string;
+  /** Set when the plan does not run Omega: the flag that runs Omega instead. */
+  readonly omegaAgentFlag?: string;
   readonly user: string;
   readonly numTrials: number;
   readonly passK: readonly number[];
@@ -246,11 +272,17 @@ interface LoadedTauResults {
 export function createTauBenchReferenceRunManifest(
   options: TauBenchReferenceRunManifestOptions
 ): TauBenchReferenceRunManifest {
+  const agent = nonEmptyText(options.agent ?? TAU_BENCH_BUILTIN_AGENT, "agent");
+  if (agent === TAU_BENCH_OMEGA_AGENT) {
+    return createTauBenchOmegaRunManifest(options);
+  }
+  if (options.tau2Checkout !== undefined) {
+    throw new Error(`tau2Checkout applies only to the Omega route (${TAU_BENCH_OMEGA_AGENT_FLAG}).`);
+  }
   const domains = uniqueTextList(options.domains ?? TAU_BENCH_CORE_DOMAINS, "domains").map(tauDomainFromText);
   const executable = nonEmptyText(options.tauExecutable ?? "tau2", "tauExecutable");
   const agentLlm = nonEmptyText(options.agentLlm, "agentLlm");
   const userLlm = nonEmptyText(options.userLlm, "userLlm");
-  const agent = nonEmptyText(options.agent ?? "llm_agent", "agent");
   const user = nonEmptyText(options.user ?? "user_simulator", "user");
   const numTrials = positiveInteger(options.numTrials ?? 4, "numTrials");
   const env = uniqueTextList(options.env ?? [], "env");
@@ -307,6 +339,9 @@ export function createTauBenchReferenceRunManifest(
     agentLlm,
     userLlm,
     agent,
+    agentRoute: agent === TAU_BENCH_BUILTIN_AGENT ? "tau2-builtin" : "tau2-custom",
+    agentLabel: agent === TAU_BENCH_BUILTIN_AGENT ? TAU_BENCH_BUILTIN_AGENT_LABEL : `tau2 agent "${agent}" (not Omega)`,
+    omegaAgentFlag: TAU_BENCH_OMEGA_AGENT_FLAG,
     user,
     numTrials,
     passK,
@@ -330,6 +365,125 @@ export function createTauBenchReferenceRunManifest(
         "Tau-bench leaderboard evidence requires repeated trials; single-run pass^1 is not enough for Omega's reliability claim.",
         "Do not train on graded tau-bench trajectories or copy raw messages/ticks into public release evidence.",
         "Text, voice, and knowledge domains have different comparability constraints; this manifest only plans runner commands."
+      ]
+    }
+  };
+}
+
+/**
+ * The Omega route (`agent: "omega"`): plans one `node tau2-omega-run.mjs` command per domain, which drives
+ * the Omega CLI through tau2's own telecom environment, tools and evaluator (the tau2 bridge). Runs from a
+ * git checkout of omega with a tau2-bench source install at the pinned commit; nothing runs here.
+ */
+function createTauBenchOmegaRunManifest(options: TauBenchReferenceRunManifestOptions): TauBenchReferenceRunManifest {
+  const unsupported = [
+    options.tauExecutable !== undefined ? "tauExecutable (--tau)" : undefined,
+    options.user !== undefined && options.user !== "user_simulator" ? "user (--user)" : undefined,
+    options.taskSetName !== undefined ? "taskSetName" : undefined,
+    options.maxSteps !== undefined ? "maxSteps" : undefined,
+    options.maxErrors !== undefined ? "maxErrors" : undefined,
+    options.maxConcurrency !== undefined ? "maxConcurrency" : undefined,
+    options.seed !== undefined ? "seed" : undefined,
+    options.timeoutSeconds !== undefined ? "timeoutSeconds" : undefined,
+    options.retrievalConfig !== undefined ? "retrievalConfig" : undefined,
+    options.audioNative === true ? "audioNative" : undefined,
+    options.audioNativeProvider !== undefined ? "audioNativeProvider" : undefined,
+    options.audioNativeModel !== undefined ? "audioNativeModel" : undefined,
+    options.speechComplexity !== undefined ? "speechComplexity" : undefined
+  ].filter((name): name is string => name !== undefined);
+  if (unsupported.length > 0) {
+    throw new Error(`The Omega tau2 route (${TAU_BENCH_OMEGA_AGENT_FLAG}) does not take ${unsupported.join(", ")}.`);
+  }
+  const domains = uniqueTextList(options.domains ?? TAU_BENCH_OMEGA_DOMAINS, "domains").map(tauDomainFromText);
+  const outside = domains.filter((domain) => !(TAU_BENCH_OMEGA_DOMAINS as readonly string[]).includes(domain));
+  if (outside.length > 0) {
+    throw new Error(
+      `The Omega tau2 route (${TAU_BENCH_OMEGA_AGENT_FLAG}) covers the ${TAU_BENCH_OMEGA_DOMAINS.join(", ")} domain only; ` +
+      `${outside.join(", ")} would run tau2's built-in baseline agent. Drop those domains or the flag.`
+    );
+  }
+  const agentLlm = nonEmptyText(options.agentLlm, "agentLlm");
+  const userLlm = nonEmptyText(options.userLlm, "userLlm");
+  const numTrials = positiveInteger(options.numTrials ?? 4, "numTrials");
+  const taskSplitName = options.taskSplitName ?? "base";
+  if (taskSplitName !== "base") {
+    throw new Error(`The Omega tau2 route (${TAU_BENCH_OMEGA_AGENT_FLAG}) runs the pinned telecom "base" split only.`);
+  }
+  const tau2Checkout = nonEmptyText(options.tau2Checkout ?? TAU_BENCH_OMEGA_DEFAULT_TAU2_CHECKOUT, "tau2Checkout");
+  const env = uniqueTextList(options.env ?? [], "env");
+  const extraArgs = textList(options.extraArgs ?? [], "extraArgs");
+  const taskIds = textList(options.taskIds ?? [], "taskIds");
+  const passK = Array.from({ length: Math.min(4, numTrials) }, (_, index) => index + 1);
+  const commands = domains.map((domain): TauBenchDomainRunCommand => {
+    const label = options.saveToPrefix !== undefined ? `${nonEmptyText(options.saveToPrefix, "saveToPrefix")}_${domain}` : `tau_omega_${domain}`;
+    const command = [
+      "node",
+      TAU_BENCH_OMEGA_RUNNER,
+      "--tau2-checkout",
+      tau2Checkout,
+      "--agent-llm",
+      agentLlm,
+      "--user-llm",
+      userLlm,
+      "--num-trials",
+      String(numTrials),
+      "--task-split-name",
+      taskSplitName
+    ];
+    appendOption(command, "--num-tasks", options.numTasks !== undefined ? positiveInteger(options.numTasks, "numTasks") : undefined);
+    if (taskIds.length > 0) {
+      command.push("--task-ids", ...taskIds);
+    }
+    command.push("--label", label);
+    if (extraArgs.length > 0) {
+      command.push("--", ...extraArgs);
+    }
+    return { domain, command };
+  });
+  const sourceRepository = options.sourceRepository ?? {
+    url: OMEGA_TAU_BENCH_REFERENCE_SOURCE_URL,
+    commit: OMEGA_TAU_BENCH_REFERENCE_SOURCE_COMMIT
+  };
+  const id = `tau_ref_manifest_${hashStrings([
+    ...commands.flatMap((command) => command.command),
+    sourceRepository.url,
+    sourceRepository.commit ?? "",
+    options.datasetVersion ?? ""
+  ]).slice(0, 16)}`;
+  return {
+    protocol: OMEGA_TAU_BENCH_REFERENCE_MANIFEST_PROTOCOL,
+    id,
+    createdAt: nowIso(),
+    domains,
+    modality: "text",
+    agentLlm,
+    userLlm,
+    agent: TAU_BENCH_OMEGA_AGENT,
+    agentRoute: "omega",
+    agentLabel: TAU_BENCH_OMEGA_AGENT_LABEL,
+    user: "user_simulator",
+    numTrials,
+    passK,
+    executable: "node",
+    ...(options.workingDirectory !== undefined ? { workingDirectory: path.resolve(options.workingDirectory) } : {}),
+    env,
+    commands,
+    sourceRepository,
+    ...(options.datasetVersion !== undefined ? { datasetVersion: options.datasetVersion } : {}),
+    integrity: {
+      sourceReference: `${sourceRepository.url}${sourceRepository.commit !== undefined ? `@${sourceRepository.commit}` : ""}`,
+      benchmarkPrivate: true,
+      requiresExternalRunner: true,
+      requiresModelCredentials: true,
+      commandIsDryPlan: true,
+      allCoreDomainsIncluded: false,
+      leaderboardComparableCandidate: false,
+      repeatedTrialsRequired: true,
+      passKRequired: true,
+      antiLeakNotes: [
+        "Tau-bench leaderboard evidence requires repeated trials; single-run pass^1 is not enough for Omega's reliability claim.",
+        "Do not train on graded tau-bench trajectories or copy raw messages/ticks into public release evidence.",
+        `The Omega route runs from a git checkout of omega (${TAU_BENCH_OMEGA_RUNNER} is not in the npm package) with a tau2-bench source install at ${OMEGA_TAU_BENCH_REFERENCE_SOURCE_COMMIT}; it covers the telecom domain only, so it is not a leaderboard candidate.`
       ]
     }
   };

@@ -111,10 +111,21 @@ export function connectConfiguredVendorAuthModes(
   read: (path: string) => string = (p) => readFileSync(p, "utf8")
 ): ReadonlyMap<ConnectVendor, "oauth" | "apiKey"> {
   try {
-    const parsed = JSON.parse(read(connectStorePath(env))) as { credentials?: Record<string, { authMode?: string }> };
+    const parsed = JSON.parse(read(connectStorePath(env))) as {
+      tosAcknowledged?: boolean;
+      tosAcknowledgedVendors?: Record<string, string>;
+      credentials?: Record<string, { authMode?: string; meta?: Record<string, string> }>;
+    };
+    const configHint = {
+      tosAcknowledged: parsed.tosAcknowledged === true,
+      ...(parsed.tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors: parsed.tosAcknowledgedVendors } : {})
+    };
     const out = new Map<ConnectVendor, "oauth" | "apiKey">();
     for (const [vendor, cred] of Object.entries(parsed.credentials ?? {})) {
-      if (cred?.authMode === "oauth" || cred?.authMode === "apiKey") out.set(vendor as ConnectVendor, cred.authMode);
+      if ((cred?.authMode === "oauth" || cred?.authMode === "apiKey") &&
+        !isUnusedClaudeToken(vendor, cred.authMode, { config: configHint, ...(cred.meta !== undefined ? { meta: cred.meta } : {}) })) {
+        out.set(vendor as ConnectVendor, cred.authMode);
+      }
     }
     return out;
   } catch {
@@ -128,8 +139,22 @@ export function connectConfiguredVendors(
   read: (path: string) => string = (p) => readFileSync(p, "utf8")
 ): ReadonlySet<ConnectVendor> {
   try {
-    const parsed = JSON.parse(read(connectStorePath(env))) as { credentials?: Record<string, unknown> };
-    return new Set(Object.keys(parsed.credentials ?? {}) as ConnectVendor[]);
+    const parsed = JSON.parse(read(connectStorePath(env))) as {
+      tosAcknowledged?: boolean;
+      tosAcknowledgedVendors?: Record<string, string>;
+      credentials?: Record<string, { authMode?: string; meta?: Record<string, string> }>;
+    };
+    const configHint = {
+      tosAcknowledged: parsed.tosAcknowledged === true,
+      ...(parsed.tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors: parsed.tosAcknowledgedVendors } : {})
+    };
+    const usable: ConnectVendor[] = [];
+    for (const [vendor, cred] of Object.entries(parsed.credentials ?? {})) {
+      if (!isUnusedClaudeToken(vendor, cred?.authMode, { config: configHint, ...(cred?.meta !== undefined ? { meta: cred.meta } : {}) })) {
+        usable.push(vendor as ConnectVendor);
+      }
+    }
+    return new Set(usable);
   } catch {
     return new Set();
   }
@@ -159,9 +184,8 @@ function connectProviderStatuses(
   return CONNECT_VENDORS.map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
     const hasEnv = vendorEnvApiKey(vendor, env) !== undefined;
-    // A Claude subscription token an earlier version stored is never sent: it does not make
-    // Anthropic configured, so the picker and the wizard never offer it as ready.
-    const hasConnect = connectVendors.has(vendor) && !isUnusedClaudeToken(vendor, connectAuthModes.get(vendor));
+    // Legacy quarantined Claude tokens are already filtered by connectConfiguredVendors / AuthModes.
+    const hasConnect = connectVendors.has(vendor);
     // A keyless local server (Ollama/LM Studio) needs no credential to SELECT — but this read cannot know
     // it is actually running, so it is NOT counted as a ready provider here (that would falsely tell a
     // first-run user "you're set"). It surfaces as a distinct `via: "local"` state with its own "needs the

@@ -385,7 +385,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
       input.signal?.throwIfAborted();
       throw error;
     }
-    const text = withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies);
+    const text = withSocietyPartialResult(withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies), retainedTree, ledger.memberOutputs()); // the finished members' work is the partial result
     for (const node of retainedTree.nodes.values()) {
       for (const agent of node.agents) {
         if (agent.status === "running") retainedTree = foldSocietyEvent(retainedTree,
@@ -653,3 +653,19 @@ function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<So
 // Imports for the opt-in member copies, at the end so the cited lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome } from "./member-copies.js";
+
+/**
+ * A time-limit stop's text with the partial result appended: each member that finished before the limit, by
+ * role and id, with its latest answer (else its completion summary). Says so when no member finished.
+ */
+export function withSocietyPartialResult(stopText: string, tree: SocietyTree, outputs: ReadonlyMap<string, string>): string {
+  const agents = [...tree.nodes.values()].flatMap((node) => node.agents);
+  const finished = agents.filter((agent) => agent.status === "ok");
+  if (agents.length === 0) return stopText;
+  if (finished.length === 0) return `${stopText}\n\nPartial result: no member finished before the limit.`;
+  const parts = finished.map((agent) => {
+    const work = outputs.get(agent.id) ?? agent.activity ?? "(no output recorded)";
+    return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
+  });
+  return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}

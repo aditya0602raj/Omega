@@ -211,6 +211,24 @@ export function formatVerificationCaveat(output: Pick<RunOutput, "metadata"> | u
 }
 
 /**
+ * The verdict lines a turn shows after its answer, reconciling the independent check's caveat with the fast
+ * verify-tree receipt. A refuted or failed independent check is never hidden by a fast PASS: the caveat leads as
+ * its own line and a contradicting fast PASS line is not shown beside it (the receipt stays in `/verify status`).
+ * A fast WARN/FAIL agrees with the caveat and follows it as detail (finding code, rollbacks). A skipped fast
+ * receipt is not a verdict. Empty when there is nothing to say.
+ */
+export function reconcileTurnVerdict(
+  caveat: string | undefined,
+  fastVerify: { readonly verdict: string; readonly summaryLine: string } | undefined,
+): readonly { readonly kind: "caveat" | "verify"; readonly text: string }[] {
+  const fast = fastVerify !== undefined && fastVerify.verdict !== "skipped" ? fastVerify : undefined;
+  const lines: { readonly kind: "caveat" | "verify"; readonly text: string }[] = [];
+  if (caveat !== undefined) lines.push({ kind: "caveat", text: caveat });
+  if (fast !== undefined && !(caveat !== undefined && fast.verdict === "pass")) lines.push({ kind: "verify", text: fast.summaryLine });
+  return lines;
+}
+
+/**
  * Did the skeptic actually JUDGE this run — accept it (`verified`) or object to it (`refuted`)? Read
  * off the run's own receipt, never inferred. Every other outcome — no receipt (no verifier armed:
  * `--lean`, `--json`), `abstained` (a question-phrased turn without red→green, a refusal, an

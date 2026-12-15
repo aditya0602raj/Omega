@@ -1,5 +1,5 @@
 # IBM watsonx.ai
-<!-- page: type=integration status=ready evidence=ci-replay vendor=ibm package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=ibm package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on models IBM watsonx.ai hosts, such as IBM Granite, by writing `watsonx:<model_id>` as the agent's model. Omega exchanges your IBM Cloud API key for an access token and calls watsonx.ai's chat API with `WatsonxChatProvider`.
 
@@ -140,7 +140,7 @@ The token cache and the retry after a `401`: `packages/core/src/native-provider-
 
 `examples/docs/integrations/models/live/watsonx.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `WATSONX_AI_APIKEY` and `WATSONX_AI_PROJECT_ID` (and `WATSONX_AI_URL` outside Dallas), and is skipped as `KEY-PENDING` without them. Its keyless half runs in CI: it checks that the route calls `iam.cloud.ibm.com` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from scripted replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from scripted replies, not a live call.
 
 > [!CAUTION]
 > This command calls IBM watsonx.ai, and IBM bills the calls.

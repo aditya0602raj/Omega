@@ -1,4 +1,4 @@
-import { suspendableTool } from "./tool-suspension.js";
+import { suspendableTool } from "./tool-suspension.js"; import { omegaVersion } from "./omega-version.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -63,7 +63,7 @@ export interface McpStdioClientOptions {
    * @default false
    */
   readonly cacheToolsList?: boolean;
-  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.0.1" }`. */
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. */
   readonly clientInfo?: McpClientInfo;
   /**
    * How long each request waits for its response before it fails, in milliseconds.
@@ -1382,7 +1382,7 @@ export class McpStdioClient implements McpClient {
     mcpLogLevelOption(options.logLevel);
     this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.0.1" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   }
 
@@ -2074,7 +2074,7 @@ export interface McpHttpAuthTokenContext {
 export type McpHttpAuthTokenProvider = (context: McpHttpAuthTokenContext) => Promise<string | undefined>;
 
 export interface McpHttpClientOptions {
-  /** The MCP server endpoint (Streamable HTTP transport), e.g. https://host/mcp. */
+  /** The MCP server endpoint (Streamable HTTP transport), e.g. `https://host/mcp`. */
   readonly url: string;
   /** Extra headers (auth, tenant, etc.). */
   readonly headers?: Record<string, string>;
@@ -2114,7 +2114,7 @@ export interface McpHttpClientOptions {
    * @default false
    */
   readonly cacheToolsList?: boolean;
-  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. */
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. */
   readonly clientInfo?: McpClientInfo;
   /**
    * How long each request waits for its response, in milliseconds, at most 5 minutes.
@@ -2231,13 +2231,34 @@ function mcpHttpCauseSummary(error: unknown): string | undefined {
   return lastCode;
 }
 
+/** The only cause a transport error carries: an allow-listed socket or undici code, never the raw rejection. */
+interface McpHttpTransportCause {
+  readonly code: string;
+}
+
 class McpHttpTransportError extends Error {
   readonly code = MCP_HTTP_ERROR_CODE;
+  /** The server's origin (scheme, host and port); never its path, query or userinfo. */
+  readonly server?: string;
+  declare readonly cause?: McpHttpTransportCause;
 
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, details: { readonly server?: string | undefined; readonly causeCode?: string | undefined } = {}) {
+    super(message, details.causeCode === undefined ? undefined : { cause: { code: details.causeCode } });
     this.name = "McpHttpTransportError";
+    if (details.server !== undefined) this.server = details.server;
   }
+}
+
+/**
+ * The fixed "MCP HTTP request failed." error for a request that got no response. The message stays fixed (the CLI
+ * bridge matches it, and a rejection may reflect a credential); the server's origin and the allow-listed cause code,
+ * such as `UND_ERR_SOCKET` for a pooled connection the server closed, ride on `server` and `cause.code`.
+ */
+function mcpHttpRequestFailed(url: string, error: unknown): McpHttpTransportError {
+  return new McpHttpTransportError("MCP HTTP request failed.", {
+    server: mcpHttpServerLabel(url),
+    causeCode: mcpHttpCauseSummary(error)
+  });
 }
 
 /** A provider ask shared by every request waiting on it. */
@@ -2364,7 +2385,7 @@ export class McpHttpClient implements McpClient {
     try { serverLabel = new URL(options.url).origin; } catch { /* the first request reports the URL */ }
     this.serverLabel = serverLabel;
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption(
       "maxResponseBytes",
@@ -3117,7 +3138,7 @@ export class McpHttpClient implements McpClient {
         throw new McpHttpTransportError("MCP HTTP request timed out.");
       }
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
@@ -3441,6 +3462,25 @@ function sanitizeMcpHttpErrorText(value: string, secrets: ReadonlySet<string>): 
 
 function isMcpHttpTransportError(error: unknown): error is McpHttpTransportError {
   return error instanceof Error && (error as { readonly code?: unknown }).code === MCP_HTTP_ERROR_CODE;
+}
+
+/**
+ * The operator-facing text of an MCP error: its message, plus the server origin and allow-listed cause code an MCP
+ * HTTP transport error carries (OME-2443), e.g. "MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).".
+ * Any other error, or a transport error without either detail, reads as its message. Match on `message`, not this text.
+ */
+export function describeMcpError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!isMcpHttpTransportError(error)) return message;
+  const server = Object.getOwnPropertyDescriptor(error, "server")?.value;
+  const cause = Object.getOwnPropertyDescriptor(error, "cause")?.value;
+  const causeCode = typeof cause === "object" && cause !== null ? Object.getOwnPropertyDescriptor(cause, "code")?.value : undefined;
+  const details = [
+    typeof server === "string" && server.length > 0 ? server : undefined,
+    typeof causeCode === "string" && MCP_SAFE_TRANSPORT_ERROR_CODES.has(causeCode) ? causeCode : undefined
+  ].filter((part): part is string => part !== undefined);
+  if (details.length === 0) return message;
+  return `${message.replace(/\.$/u, "")} (${details.join(", ")})${message.endsWith(".") ? "." : ""}`;
 }
 
 /**
@@ -5262,7 +5302,7 @@ const MCP_SSE_PROTOCOL_VERSION = "2024-11-05";
 /** Options of {@link McpSseClient}: those of {@link McpHttpClientOptions} except `authQueryParam`, with its own `url` and protocol version. */
 export interface McpSseClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "protocolVersion"> {
   /**
-   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. https://host/sse. The
+   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. `https://host/sse`. The
    * client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be
    * on the same origin.
    */
@@ -5370,7 +5410,7 @@ export class McpSseClient implements McpClient {
       ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
     };
     this.protocolVersion = options.protocolVersion ?? MCP_SSE_PROTOCOL_VERSION;
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: omegaVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
     let headers: Headers;
@@ -5617,7 +5657,7 @@ export class McpSseClient implements McpClient {
       if (providerFailure !== undefined && error === providerFailure) throw error;
       if (deadline.timedOut()) throw new McpHttpTransportError("MCP HTTP request timed out.");
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.signal.removeEventListener("abort", onTimeout);
       deadline.dispose();
@@ -5883,7 +5923,7 @@ export class McpSseClient implements McpClient {
         throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
       }
       if (isMcpHttpTransportError(error)) throw error;
-      throw new McpHttpTransportError("MCP HTTP request failed.");
+      throw mcpHttpRequestFailed(this.url, error);
     } finally {
       deadline.dispose();
       if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
@@ -5948,7 +5988,7 @@ export class McpSseClient implements McpClient {
           continue;
         }
         if (isMcpHttpTransportError(fetchError)) throw fetchError;
-        throw new McpHttpTransportError("MCP HTTP request failed.");
+        throw mcpHttpRequestFailed(this.url, fetchError);
       }
     }
     if (response.redirected) {
@@ -6018,7 +6058,7 @@ export type McpRemoteTransport = "http" | "sse" | "auto";
 /** Options of {@link McpAutoClient}: those of {@link McpSseClient}. `protocolVersion`, when set, is sent on either transport. */
 export interface McpAutoClientOptions extends Omit<McpSseClientOptions, "url" | "protocolVersion"> {
   /**
-   * The server's URL, e.g. https://host/mcp: `initialize` is posted here first, and on the fallback the client opens
+   * The server's URL, e.g. `https://host/mcp`: `initialize` is posted here first, and on the fallback the client opens
    * the event stream at the same URL.
    */
   readonly url: string;

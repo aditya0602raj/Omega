@@ -1,5 +1,5 @@
 # xAI
-<!-- page: type=integration status=ready evidence=ci-replay vendor=xai package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=xai package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on xAI's Grok models by writing `xai:<model>`, or its alias `grok:<model>`, as the agent's model. Omega reaches xAI through its OpenAI-compatible Chat Completions endpoint, with the built-in `ChatCompletionsCompatibleProvider`.
 
@@ -171,7 +171,7 @@ node --import tsx examples/docs/integrations/models/im2/xai.ts
 
 `examples/docs/integrations/models/live/xai.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `XAI_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.x.ai` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls xAI, and xAI bills the calls.

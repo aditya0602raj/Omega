@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/59-proof-receipts-and-promotion-ledger/README.md": {
-      "packages/cli/src/os-command.ts:80-83": [{ "text": "function localOsServerCommandUnavailable(io: OsCommandIo): number {", "sha": "437e6714540a" }],
+      "packages/cli/src/os-command.ts:80-83": [{ "text": "function localOsServerCommandUnavailable(io: OsCommandIo): number {", "sha": "8718542942bf" }],
       "packages/cli/src/proof-command.ts:271-287": [{ "text": "function proofReceiptRecordFilterFromArgs(args: readonly string[]): OmegaProofReceiptRecordFilter {", "sha": "3a3eadf2a741" }],
       "packages/cli/src/proof-command.ts:304": [{ "text": "Proof receipts are portable evidence envelopes for visual, command, release, and governance gates. Supported protocols include omega-builder-visual-proof/v0 and omega-evidence-proof/v0. Store paths ending in .sqlite, .sqlite3, or .db use the native SQLite proof ledger. validate and summary always fail an edited receipt; with --require-integrity they also fail one that records no sha256 digest.", "sha": "902abbcbda12" }],
       "packages/cli/src/proof-command.ts:56-88": [{ "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "5547a0559bd7" }],

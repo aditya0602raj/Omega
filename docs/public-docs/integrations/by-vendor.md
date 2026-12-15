@@ -5,47 +5,47 @@ Every vendor Omega integrates with, A to Z, with the page that covers it and the
 
 ## Vendors
 
-The last column says how each integration was tested on 2026-10-06, 2026-10-07 and 2026-10-08, beyond CI. **Live** means a test ran it against the real server, package or browser, and the page's Run the test section gives the command. **Live, key** means a run against the vendor's managed service with a key. **Emulator** means the vendor's own local image.
+The last column says how each integration was tested beyond CI. **Live** means a test ran it against the real server, package or browser, and the page's Run the test section gives the command. **Live, key** means a run against the vendor's managed service with a key. **Emulator** means the vendor's own local image.
 
-**Key pending** means a key-gated live test exists but has not run: only CI's stand-in or recorded responses have. **Not run** means no live test has run it. **CI; live test** means the named example runs only in CI, and the live run was the named test, which does not run the example. Every row also runs keyless in CI.
+**Experimental: unverified** means no live run is on record; the page gives the date. **Key pending** means a key-gated live test exists but has not run: only CI's stand-in or recorded responses have. **Not run** means no live test has run it. **CI; live test** means the named example runs only in CI, and the live run was the named test, which does not run the example. Every row also runs keyless in CI.
 
 | Vendor | Read | Area | Tested example | How it is tested |
 | --- | --- | --- | --- | --- |
 | A2A protocol | [A2A](protocols/a2a.md) | Protocols | `examples/docs/integrations/ix2/a2a/sdk-interop.ts` | Live (official A2A SDK agents in Docker) |
 | AI/ML API | [AI/ML API](models/models-dev.md#vendors-in-omegas-own-table): `aimlapi:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
-| AI21 Labs | [AI21 Labs (Jamba)](models/ai21.md) | Models | `examples/docs/integrations/models/live/ai21.ts` | Key pending |
+| AI21 Labs | [AI21 Labs (Jamba)](models/ai21.md) | Models | `examples/docs/integrations/models/live/ai21.ts` | Experimental: unverified (key pending) |
 | Airtable | [Airtable](tools/airtable.md): `createAirtableTools` | Tools | `examples/docs/integrations/tools/airtable.ts` | Not run live; in CI (replayed model turns, stand-in for the Airtable API) |
-| Alibaba | [Alibaba Qwen (DashScope)](models/alibaba-qwen.md) | Models | `examples/docs/integrations/models/live/alibaba-qwen.ts` | Key pending |
-| Amazon Web Services | [AWS Bedrock](models/aws-bedrock.md): `bedrock:` models and `createBedrockEmbedder` | Models | `examples/docs/integrations/models/im1/aws-bedrock.ts` | Key pending |
-| Amazon Web Services | [DynamoDB](memory/dynamodb.md) | Memory | `examples/docs/integrations/memory/dynamodb-stores.ts` | CI against a stand-in table; no AWS account |
-| Amazon Web Services | [Amazon Neptune](memory/neptune.md) | Memory | `examples/docs/integrations/memory/m08/neptune.ts` | Key pending |
-| Amazon Web Services | [Neptune Analytics](memory/neptune-analytics.md) | Memory | `examples/docs/integrations/memory/m08/neptune-analytics.ts` | Key pending |
-| Amazon Web Services | [S3 Vectors](memory/s3-vectors.md) | Memory | `examples/docs/integrations/memory/m08/s3-vectors.ts` | Key pending |
-| Amazon Web Services | [Amazon Nova](models/amazon-nova.md) | Models | `examples/docs/integrations/models/live/amazon-nova.ts` | Key pending |
-| Anthropic | [Anthropic](models/anthropic.md) | Models | `examples/docs/integrations/models/im1/anthropic.ts` | Key pending |
+| Alibaba | [Alibaba Qwen (DashScope)](models/alibaba-qwen.md) | Models | `examples/docs/integrations/models/live/alibaba-qwen.ts` | Experimental: unverified (key pending) |
+| Amazon Web Services | [AWS Bedrock](models/aws-bedrock.md): `bedrock:` models and `createBedrockEmbedder` | Models | `examples/docs/integrations/models/im1/aws-bedrock.ts` | Live, key (Nova Lite) |
+| Amazon Web Services | [DynamoDB](memory/dynamodb.md) | Memory | `examples/docs/integrations/memory/dynamodb-stores.ts` | Experimental: unverified (CI stand-in table only; no AWS account) |
+| Amazon Web Services | [Amazon Neptune](memory/neptune.md) | Memory | `examples/docs/integrations/memory/m08/neptune.ts` | Experimental: unverified (key pending) |
+| Amazon Web Services | [Neptune Analytics](memory/neptune-analytics.md) | Memory | `examples/docs/integrations/memory/m08/neptune-analytics.ts` | Experimental: unverified (key pending) |
+| Amazon Web Services | [S3 Vectors](memory/s3-vectors.md) | Memory | `examples/docs/integrations/memory/m08/s3-vectors.ts` | Experimental: unverified (key pending) |
+| Amazon Web Services | [Amazon Nova](models/amazon-nova.md) | Models | `examples/docs/integrations/models/live/amazon-nova.ts` | Experimental: unverified (key pending) |
+| Anthropic | [Anthropic](models/anthropic.md) | Models | `examples/docs/integrations/models/im1/anthropic.ts` | Experimental: unverified (key pending) |
 | Apache Cassandra | [Cassandra](memory/cassandra.md) | Memory | `examples/docs/integrations/memory/m06/cassandra.ts` | Live (Cassandra 5 in Docker) |
 | Apertis | [Apertis](models/models-dev.md#vendors-in-omegas-own-table): `apertis:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | Arize AI | [Arize Phoenix, through the OpenTelemetry Collector](observability/otel-collector.md) | Observability | `examples/docs/integrations/ix2/otlp/collector/otel-collector-config.yaml` | Live (Phoenix 20.19 through Collector 0.161) |
 | Asana | [Asana](tools/asana.md): `createAsanaTools` | Tools | `examples/docs/integrations/tools/asana.ts` | Not run live; in CI (replayed model turns, stand-in for the Asana API) |
-| Baidu | [Mochow (Baidu VectorDB)](memory/mochow.md) | Memory | `examples/docs/integrations/memory/m07/mochow.ts` | Key pending |
+| Baidu | [Mochow (Baidu VectorDB)](memory/mochow.md) | Memory | `examples/docs/integrations/memory/m07/mochow.ts` | Experimental: unverified (key pending) |
 | BambooHR | [BambooHR](tools/bamboohr.md): `createBambooHrTools` | Tools | `examples/docs/integrations/tools/bamboohr.ts` | Not run live; in CI (replayed model turns, stand-in for the BambooHR API) |
-| Baseten | [Baseten Model APIs](models/baseten.md) | Models | `examples/docs/integrations/models/live/baseten.ts` | Key pending |
+| Baseten | [Baseten Model APIs](models/baseten.md) | Models | `examples/docs/integrations/models/live/baseten.ts` | Experimental: unverified (key pending) |
 | Box | [Box](tools/box.md): `createBoxTools` | Tools | `examples/docs/integrations/tools/box.ts` | Not run live; in CI (replayed model turns, stand-in for the Box API) |
-| Cerebras | [Cerebras](models/cerebras.md) | Models | `examples/docs/integrations/models/live/cerebras.ts` | Key pending |
+| Cerebras | [Cerebras](models/cerebras.md) | Models | `examples/docs/integrations/models/live/cerebras.ts` | Experimental: unverified (key pending) |
 | Chroma | [Chroma](memory/chroma.md) | Memory | `examples/docs/integrations/memory/m07/chroma.ts` | Live (Chroma 1.0 in Docker) |
 | ClickUp | [ClickUp](tools/clickup.md): `createClickUpTools` | Tools | `examples/docs/integrations/tools/clickup.ts` | Not run live; in CI (replayed model turns, stand-in for the ClickUp API) |
 | Cloudflare | [Workers AI embedder](../memory/embedders/cloudflare.md) | Memory | `examples/docs/memory/embedders/cloudflare.ts` | CI stand-in; live key pending |
-| Cloudflare | [Cloudflare Workers AI](models/cloudflare-workers-ai.md) | Models | `examples/docs/integrations/models/live/cloudflare-workers-ai.ts` | Key pending |
+| Cloudflare | [Cloudflare Workers AI](models/cloudflare-workers-ai.md) | Models | `examples/docs/integrations/models/live/cloudflare-workers-ai.ts` | Experimental: unverified (key pending) |
 | Coda | [Coda](tools/coda.md): `createCodaTools` | Tools | `examples/docs/integrations/tools/coda.ts` | Not run live; in CI (replayed model turns, stand-in for the Coda API) |
-| Cohere | [Cohere](models/cohere.md) | Models | `examples/docs/integrations/models/im3/cohere.ts` | Key pending |
-| Crusoe | [Crusoe Managed Inference](models/crusoe.md) | Models | `examples/docs/integrations/models/live/crusoe.ts` | Key pending |
-| Databricks | [Databricks Vector Search](memory/databricks-vector-search.md) | Memory | `examples/docs/integrations/memory/m07/databricks-vector-search.ts` | Key pending |
-| Databricks | [Databricks](models/databricks.md) | Models | `examples/docs/integrations/models/live/databricks.ts` | Key pending |
+| Cohere | [Cohere](models/cohere.md) | Models | `examples/docs/integrations/models/im3/cohere.ts` | Experimental: unverified (key pending) |
+| Crusoe | [Crusoe Managed Inference](models/crusoe.md) | Models | `examples/docs/integrations/models/live/crusoe.ts` | Experimental: unverified (key pending) |
+| Databricks | [Databricks Vector Search](memory/databricks-vector-search.md) | Memory | `examples/docs/integrations/memory/m07/databricks-vector-search.ts` | Experimental: unverified (key pending) |
+| Databricks | [Databricks](models/databricks.md) | Models | `examples/docs/integrations/models/live/databricks.ts` | Experimental: unverified (key pending) |
 | Datadog | [Datadog](tools/datadog.md): `createDatadogTools` | Tools | `examples/docs/integrations/tools/datadog.ts` | Not run live; in CI (replayed model turns, stand-in for the Datadog API) |
 | Daytona | [Managed sandboxes](tools/hosted-sandboxes.md): `createDaytonaSandboxProvider` | Tools | `examples/docs/integrations/tools/hosted-sandboxes/daytona.ts` | Live, key (Daytona sandbox; conformance kit 10 of 10) |
 | Deep Infra | [Deep Infra](models/models-dev.md#vendors-in-omegas-own-table): `deepinfra:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
-| DeepSeek | [DeepSeek](models/deepseek.md) | Models | `examples/docs/integrations/models/im2/deepseek.ts` | Key pending |
-| DigitalOcean | [DigitalOcean Gradient AI](models/digitalocean-gradient.md) | Models | `examples/docs/integrations/models/live/digitalocean-gradient.ts` | Key pending |
+| DeepSeek | [DeepSeek](models/deepseek.md) | Models | `examples/docs/integrations/models/im2/deepseek.ts` | Experimental: unverified (key pending) |
+| DigitalOcean | [DigitalOcean Gradient AI](models/digitalocean-gradient.md) | Models | `examples/docs/integrations/models/live/digitalocean-gradient.ts` | Experimental: unverified (key pending) |
 | Discord | [Discord](tools/discord.md): `createDiscordTools` | Tools | `examples/docs/integrations/tools/discord.ts` | Not run live; in CI (replayed model turns, stand-in for the Discord API) |
 | Doubleword | [Doubleword](models/models-dev.md#vendors-in-omegas-own-table): `doubleword:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | Dropbox | [Dropbox](tools/dropbox.md): `createDropboxTools` | Tools | `examples/docs/integrations/tools/dropbox.ts` | Not run live; in CI (replayed model turns, stand-in for the Dropbox API) |
@@ -58,28 +58,28 @@ The last column says how each integration was tested on 2026-10-06, 2026-10-07 a
 | Fireworks AI | [Fireworks AI](models/fireworks.md) | Models | `examples/docs/integrations/models/live/fireworks.ts` | Live, key |
 | Freshdesk | [Freshdesk](tools/freshdesk.md): `createFreshdeskTools` | Tools | `examples/docs/integrations/tools/freshdesk.ts` | Not run live; in CI (replayed model turns, stand-in for the Freshdesk API) |
 | Front | [Front](tools/front.md): `createFrontTools` | Tools | `examples/docs/integrations/tools/front.ts` | Not run live; in CI (replayed model turns, stand-in for the Front API) |
-| Future AGI | [Future AGI tracing](observability/futureagi.md) | Observability | `examples/docs/integrations/ix2/futureagi/trace-every-run.ts` | Key pending |
+| Future AGI | [Future AGI tracing](observability/futureagi.md) | Observability | `examples/docs/integrations/ix2/futureagi/trace-every-run.ts` | Experimental: unverified (key pending) |
 | GitHub | [GitHub](tools/github.md): `createGitHubTools` | Tools | `examples/docs/integrations/tools/github.ts` | Not run live; in CI (replayed model turns, local stand-in for the GitHub API) |
 | GitHub | [GitHub Copilot](models/index.md#providers-the-cli-knows): `github-copilot/api` | Models | `packages/cli/src/connect/oauth-providers.test.ts` | In CI (unit tests against stubbed OAuth and token exchange) |
-| Google | [Google Gemini](models/google-gemini.md) | Models | `examples/docs/integrations/models/im1/google-gemini.ts` | Key pending |
+| Google | [Google Gemini](models/google-gemini.md) | Models | `examples/docs/integrations/models/im1/google-gemini.ts` | Experimental: unverified (key pending) |
 | Google | [Gemini API embeddings](../memory/embedders/gemini.md) | Memory | `examples/docs/memory/embeddings/gemini.ts` | Key pending |
 | Google | [Vertex AI](models/vertex-ai.md) | Models | `examples/docs/integrations/models/im1/vertex-ai.ts` | Live, key (Gemini 3.5 Flash) |
-| Google | [Claude on Vertex AI](models/claude-on-vertex.md): `vertex-anthropic:` models | Models | `examples/docs/integrations/models/im3/claude-on-vertex.ts` | Key pending |
-| Google | [Open models on Vertex AI (MaaS)](models/vertex-maas.md): `vertex-maas:` models, such as GLM 5 | Models | `examples/docs/integrations/models/im3/vertex-maas.ts` | Key pending |
-| Google | [Media generation](models/media-generation.md): Imagen, Veo and Cloud Text-to-Speech on Vertex AI | Models | `examples/docs/gaps/gap-work/media/vertex.ts` | Key pending |
-| Google | [Vertex AI Vector Search](memory/vertex-vector-search.md) | Memory | `examples/docs/integrations/memory/m08/vertex-vector-search.ts` | Key pending |
-| Google | [Firestore](memory/firestore.md) | Memory | `examples/docs/integrations/memory/firestore-stores.ts` | CI against a stand-in; no Google Cloud project |
+| Google | [Claude on Vertex AI](models/claude-on-vertex.md): `vertex-anthropic:` models | Models | `examples/docs/integrations/models/im3/claude-on-vertex.ts` | Experimental: unverified (key pending) |
+| Google | [Open models on Vertex AI (MaaS)](models/vertex-maas.md): `vertex-maas:` models, such as GLM 5 | Models | `examples/docs/integrations/models/im3/vertex-maas.ts` | Experimental: unverified (key pending) |
+| Google | [Media generation](models/media-generation.md): Imagen, Veo and Cloud Text-to-Speech on Vertex AI | Models | `examples/docs/gaps/gap-work/media/vertex.ts` | Experimental: unverified (key pending) |
+| Google | [Vertex AI Vector Search](memory/vertex-vector-search.md) | Memory | `examples/docs/integrations/memory/m08/vertex-vector-search.ts` | Experimental: unverified (key pending) |
+| Google | [Firestore](memory/firestore.md) | Memory | `examples/docs/integrations/memory/firestore-stores.ts` | Experimental: unverified (CI stand-in only; no Google Cloud project) |
 | Google | [Google Workspace](tools/google-workspace.md): `createGoogleWorkspaceTools` for Gmail, Drive and Sheets | Tools | `examples/docs/integrations/tools/google-workspace.ts` | Not run live; in CI (replayed model turns, recorded stand-in for the Google APIs) |
 | Google | [Google Calendar](tools/google-calendar.md): `createGoogleCalendarTools` for calendars and events | Tools | `examples/docs/integrations/tools/google-calendar.ts` | Not run live; in CI (replayed model turns, recorded stand-in for the Google Calendar API) |
 | Google | [Google Cloud speech](realtime/google-speech.md): Cloud Text-to-Speech and Speech-to-Text | Voice and realtime | `examples/docs/integrations/realtime/google-speech.ts` | Not run live; in CI (stand-in for the Google APIs) |
-| Google | [Gmail](channels/gmail.md) | Channels | `examples/docs/integrations/channels/gmail-channel.ts` | Key pending |
+| Google | [Gmail](channels/gmail.md) | Channels | `examples/docs/integrations/channels/gmail-channel.ts` | Experimental: unverified (key pending) |
 | Greenhouse | [Greenhouse](tools/greenhouse.md): `createGreenhouseTools` | Tools | `examples/docs/integrations/tools/greenhouse.ts` | Not run live; in CI (replayed model turns, stand-in for the Greenhouse API) |
-| Groq | [Groq](models/groq.md) | Models | `examples/docs/integrations/models/im2/groq.ts` | Key pending |
+| Groq | [Groq](models/groq.md) | Models | `examples/docs/integrations/models/im2/groq.ts` | Live, key (gpt-oss-120b) |
 | Help Scout | [Help Scout](tools/help-scout.md): `createHelpScoutTools` | Tools | `examples/docs/integrations/tools/help-scout.ts` | Not run live; in CI (replayed model turns, stand-in for the Help Scout API) |
 | HubSpot | [HubSpot](tools/hubspot.md): `createHubSpotTools` | Tools | `examples/docs/integrations/tools/hubspot.ts` | Not run live; in CI (replayed model turns, stand-in for the HubSpot API) |
-| Hugging Face | [Hugging Face Inference Providers](models/hugging-face.md) | Models | `examples/docs/integrations/models/live/hugging-face.ts` | Key pending |
-| Hugging Face | [Hugging Face TGI](models/tgi.md) | Models | `examples/docs/integrations/models/live/tgi.ts` | Not run (fake-server test only) |
-| IBM | [IBM watsonx.ai](models/watsonx.md) | Models | `examples/docs/integrations/models/im3/watsonx.ts` | Key pending |
+| Hugging Face | [Hugging Face Inference Providers](models/hugging-face.md) | Models | `examples/docs/integrations/models/live/hugging-face.ts` | Experimental: unverified (key pending) |
+| Hugging Face | [Hugging Face TGI](models/tgi.md) | Models | `examples/docs/integrations/models/live/tgi.ts` | Experimental: unverified (fake-server test only) |
+| IBM | [IBM watsonx.ai](models/watsonx.md) | Models | `examples/docs/integrations/models/im3/watsonx.ts` | Experimental: unverified (key pending) |
 | IBM | [watsonx embedder](../memory/embedders/watsonx.md) | Memory | `examples/docs/memory/embedders/watsonx.ts` | CI stand-in; live key pending |
 | Intercom | [Intercom](tools/intercom.md): `createIntercomTools` | Tools | `examples/docs/integrations/tools/intercom.ts` | Not run live; in CI (replayed model turns, stand-in for the Intercom API) |
 | Jaeger | [Send straight to Jaeger](observability/otlp.md#send-straight-to-jaeger) | Observability | `examples/docs/integrations/ix2/otlp/live/jaeger.docker.test.ts` | Live (Jaeger 2.11 in Docker) |
@@ -87,54 +87,54 @@ The last column says how each integration was tested on 2026-10-06, 2026-10-07 a
 | Kuzu | [Kuzu Local](memory/kuzu-local.md) | Memory | `examples/docs/integrations/memory/m08/kuzu-local.ts` | Live (kuzu package) |
 | Klaviyo | [Klaviyo](tools/klaviyo.md): `createKlaviyoTools` | Tools | `examples/docs/integrations/tools/klaviyo.ts` | Not run live; in CI (replayed model turns, stand-in for the Klaviyo API) |
 | LanceDB | [LanceDB](memory/lancedb.md) | Memory | `examples/docs/integrations/memory/m07/lancedb.ts` | Live (LanceDB package) |
-| LangChain | [LangSmith, through the OpenTelemetry Collector](observability/otel-collector.md) | Observability | `examples/docs/integrations/ix2/otlp/collector/otel-collector-config.yaml` | Not run |
+| LangChain | [LangSmith, through the OpenTelemetry Collector](observability/otel-collector.md) | Observability | `examples/docs/integrations/ix2/otlp/collector/otel-collector-config.yaml` | Live (Collector 0.161 in Docker); the LangSmith export not run |
 | Langfuse | [Langfuse](observability/langfuse.md) | Observability | `examples/docs/integrations/ix2/otlp/langfuse.ts` | Live (self-hosted Langfuse 4.53); Cloud not run |
 | LinkedIn | [LinkedIn](tools/linkedin.md): `createLinkedInTools` | Tools | `examples/docs/integrations/tools/linkedin.ts` | Not run live; in CI (replayed model turns, stand-in for the LinkedIn API) |
 | LiteLLM | [Through a LiteLLM proxy](models/openai-compatible.md#through-a-litellm-proxy) | Models | `examples/docs/integrations/models/local/litellm.yaml` | Live (LiteLLM 1.103 in Docker) |
 | LiveKit | [LiveKit](realtime/livekit.md) | Voice and realtime | `examples/docs/integrations/realtime/livekit/livekit-agent.ts` | Live (LiveKit server 1.13 in Docker) |
 | LiveKit | [LiveKit voice](realtime/livekit-voice.md) | Voice and realtime | `examples/docs/integrations/realtime/livekit/livekit-voice.ts` | Live (LiveKit server 1.13 and speaches in Docker; recorded model reply) |
 | llama.cpp | [llama.cpp server](models/llama-cpp.md) | Models | `examples/docs/integrations/models/live/llama-cpp.ts` | Live (llama.cpp server in Docker) |
-| LM Studio | [LM Studio](models/lm-studio.md) | Models | `examples/docs/integrations/models/live/lm-studio.ts` | Not run (fake-server test only) |
-| LocalAI | [LocalAI](models/localai.md) | Models | `examples/docs/integrations/models/live/localai.ts` | Not run (fake-server test only) |
+| LM Studio | [LM Studio](models/lm-studio.md) | Models | `examples/docs/integrations/models/live/lm-studio.ts` | Experimental: unverified (fake-server test only) |
+| LocalAI | [LocalAI](models/localai.md) | Models | `examples/docs/integrations/models/live/localai.ts` | Live (LocalAI in Docker, CPU) |
 | Mailchimp | [Mailchimp](tools/mailchimp.md): `createMailchimpTools` | Tools | `examples/docs/integrations/tools/mailchimp.ts` | Not run live; in CI (replayed model turns, stand-in for the Mailchimp API) |
 | Memgraph | [Memgraph](memory/memgraph.md) | Memory | `examples/docs/integrations/memory/m08/memgraph.ts` | Live (Memgraph 3.13 in Docker) |
-| Meta | [WhatsApp](channels/whatsapp.md) | Channels | `examples/docs/integrations/channels/whatsapp.ts` | Key pending |
-| Microsoft | [Azure AI Search](memory/azure-ai-search.md) | Memory | `examples/docs/integrations/memory/m08/azure-ai-search.ts` | Key pending |
-| Microsoft | [Azure OpenAI](models/azure-openai.md) | Models | `examples/docs/integrations/models/im2/azure-openai.ts` | Key pending |
+| Meta | [WhatsApp](channels/whatsapp.md) | Channels | `examples/docs/integrations/channels/whatsapp.ts` | Experimental: unverified (key pending) |
+| Microsoft | [Azure AI Search](memory/azure-ai-search.md) | Memory | `examples/docs/integrations/memory/m08/azure-ai-search.ts` | Experimental: unverified (key pending) |
+| Microsoft | [Azure OpenAI](models/azure-openai.md) | Models | `examples/docs/integrations/models/im2/azure-openai.ts` | Experimental: unverified (key pending) |
 | Microsoft | [Azure AI Foundry](models/models-dev.md#vendors-in-omegas-own-table): `azure-foundry:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | Microsoft | [Microsoft 365](tools/microsoft-365.md): `createMicrosoft365Tools` for Outlook, calendar, OneDrive and Teams | Tools | `examples/docs/integrations/tools/microsoft-365.ts` | Not run live; in CI (replayed model turns, recorded stand-in for Microsoft Graph) |
 | Milvus | [Milvus](memory/milvus.md) | Memory | `examples/docs/integrations/memory/m07/milvus.ts` | Live (Milvus 2.5 in Docker) |
-| MiniMax | [MiniMax](models/minimax.md) | Models | `examples/docs/integrations/models/live/minimax.ts` | Key pending |
+| MiniMax | [MiniMax](models/minimax.md) | Models | `examples/docs/integrations/models/live/minimax.ts` | Experimental: unverified (key pending) |
 | Miro | [Miro](tools/miro.md): `createMiroTools` | Tools | `examples/docs/integrations/tools/miro.ts` | Not run live; in CI (replayed model turns, stand-in for the Miro API) |
-| Mistral AI | [Mistral](models/mistral.md) | Models | `examples/docs/integrations/models/im2/mistral.ts` | Key pending |
+| Mistral AI | [Mistral](models/mistral.md) | Models | `examples/docs/integrations/models/im2/mistral.ts` | Experimental: unverified (key pending) |
 | Mixpanel | [Mixpanel](tools/mixpanel.md): `createMixpanelTools` | Tools | `examples/docs/integrations/tools/mixpanel.ts` | Not run live; in CI (replayed model turns, stand-in for the Mixpanel API) |
 | Model Context Protocol | [MCP servers](tools/mcp.md) | Tools | `examples/docs/integrations/tools/it1/mcp/reference/playwright.ts` | Live (official MCP servers) |
 | Model Context Protocol | [Serve tools over MCP](tools/mcp-server.md): your tools, or a whole agent, to any MCP client | Tools | `examples/docs/integrations/tools/it1/mcp/serve/orders.ts` | Live (official MCP SDK client and Inspector) |
-| ModelScope | [ModelScope](models/modelscope.md) | Models | `examples/docs/integrations/models/live/modelscope.ts` | Key pending |
+| ModelScope | [ModelScope](models/modelscope.md) | Models | `examples/docs/integrations/models/live/modelscope.ts` | Experimental: unverified (key pending) |
 | monday.com | [monday.com](tools/monday.md): `createMondayTools` | Tools | `examples/docs/integrations/tools/monday.ts` | Not run live; in CI (replayed model turns, stand-in for the monday.com API) |
 | MongoDB | [MongoDB](memory/mongodb.md) | Memory | `examples/docs/integrations/memory/m06/mongodb.ts` | Live (MongoDB 8 in Docker) |
-| Moonshot AI | [Moonshot AI (Kimi)](models/moonshot.md) | Models | `examples/docs/integrations/models/live/moonshot.ts` | Key pending |
+| Moonshot AI | [Moonshot AI (Kimi)](models/moonshot.md) | Models | `examples/docs/integrations/models/live/moonshot.ts` | Experimental: unverified (key pending) |
 | MySQL | [MySQL](memory/mysql.md) | Memory | `examples/docs/integrations/memory/m06/mysql.ts` | Live (MySQL 8.4 and 9 in Docker) |
 | Naver | [Naver CLOVA Studio](models/models-dev.md#vendors-in-omegas-own-table): `clova:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
-| Nebius | [Nebius Token Factory](models/nebius.md) | Models | `examples/docs/integrations/models/live/nebius.ts` | Key pending |
+| Nebius | [Nebius Token Factory](models/nebius.md) | Models | `examples/docs/integrations/models/live/nebius.ts` | Experimental: unverified (key pending) |
 | Neo4j | [Neo4j](memory/neo4j.md) | Memory | `examples/docs/integrations/memory/m08/neo4j.ts` | Live (Neo4j 5.26 in Docker) |
 | Nomic | [Nomic embedder](../memory/embedders/nomic.md) | Memory | `examples/docs/memory/embedders/nomic.ts` | CI stand-in; live key pending |
 | Notion | [Notion](tools/notion.md): `createNotionTools` | Tools | `examples/docs/integrations/tools/notion.ts` | Not run live; in CI (replayed model turns, fake Notion API) |
-| NVIDIA | [NVIDIA NIM](models/nvidia-nim.md) | Models | `examples/docs/integrations/models/live/nvidia-nim.ts` | Key pending |
+| NVIDIA | [NVIDIA NIM](models/nvidia-nim.md) | Models | `examples/docs/integrations/models/live/nvidia-nim.ts` | Experimental: unverified (key pending) |
 | Okta | [Okta](tools/okta.md): `createOktaTools` | Tools | `examples/docs/integrations/tools/okta.ts` | Not run live; in CI (replayed model turns, stand-in for the Okta API) |
 | Ollama | [Ollama (native API)](models/ollama.md) | Models | `examples/docs/integrations/models/im3/ollama.ts` | Live (Ollama 0.32) |
-| OpenAI | [OpenAI](models/openai.md) | Models | `examples/docs/integrations/models/im1/openai.ts` | Key pending |
+| OpenAI | [OpenAI](models/openai.md) | Models | `examples/docs/integrations/models/im1/openai.ts` | Experimental: unverified (key pending) |
 | OpenAI-compatible servers (Ollama, vLLM, LM Studio, llama.cpp, LiteLLM) | [OpenAI-compatible endpoints](models/openai-compatible.md) | Models | `examples/docs/integrations/models/im1/openai-compatible.ts` | Live (Ollama /v1); vLLM, LM Studio and llama.cpp not run |
 | OpenAPI | [OpenAPI tools](tools/openapi.md) | Tools | `examples/docs/integrations/tools/it1/openapi/petstore/petstore.ts` | CI (replays a recording of a live run); live test: `packages/core/src/openapi-petstore.docker.test.ts` (Swagger Petstore in Docker) |
-| OpenRouter | [OpenRouter](models/openrouter.md) | Models | `examples/docs/integrations/models/im2/openrouter.ts` | Key pending |
+| OpenRouter | [OpenRouter](models/openrouter.md) | Models | `examples/docs/integrations/models/im2/openrouter.ts` | Live, key (qwen3-coder) |
 | OpenSearch | [OpenSearch](memory/opensearch.md) | Memory | `examples/docs/integrations/memory/m06/opensearch.ts` | Live (OpenSearch 2.19 and 3.9 in Docker) |
 | OpenTelemetry | [OTLP](observability/otlp.md) | Observability | `examples/docs/integrations/ix2/otlp/connect-a-collector.ts` | Live (Jaeger 2.11, Collector 0.161) |
 | OpenTelemetry | [OpenTelemetry Collector](observability/otel-collector.md) | Observability | `examples/docs/integrations/ix2/otlp/collector/otel-collector-config.yaml` | Live (Collector 0.161 in Docker) |
-| Oracle | [OCI Generative AI](models/oci-generative-ai.md) | Models | `examples/docs/integrations/models/live/oci-generative-ai.ts` | Key pending |
+| Oracle | [OCI Generative AI](models/oci-generative-ai.md) | Models | `examples/docs/integrations/models/live/oci-generative-ai.ts` | Experimental: unverified (key pending) |
 | PagerDuty | [PagerDuty](tools/pagerduty.md): `createPagerDutyTools` | Tools | `examples/docs/integrations/tools/pagerduty.ts` | Not run live; in CI (replayed model turns, stand-in for the PagerDuty API) |
-| Perplexity | [Perplexity](models/perplexity.md) | Models | `examples/docs/integrations/models/live/perplexity.ts` | Key pending |
+| Perplexity | [Perplexity](models/perplexity.md) | Models | `examples/docs/integrations/models/live/perplexity.ts` | Experimental: unverified (key pending) |
 | Pipedrive | [Pipedrive](tools/pipedrive.md): `createPipedriveTools` | Tools | `examples/docs/integrations/tools/pipedrive.ts` | Not run live; in CI (replayed model turns, stand-in for the Pipedrive API) |
-| Pinecone | [Pinecone](memory/pinecone.md) | Memory | `examples/docs/integrations/memory/m07/pinecone.ts` | Emulator (Pinecone Local); service key pending |
+| Pinecone | [Pinecone](memory/pinecone.md) | Memory | `examples/docs/integrations/memory/m07/pinecone.ts` | Live, key (a round trip and a verified erasure, not the kit); the kit on Pinecone Local |
 | Playwright | [Browser](tools/browser.md) | Tools | `examples/docs/integrations/tools/it2/browser/governed-agent.ts` | Live (Chromium) |
 | PostgreSQL | [PostgreSQL + pgvector](memory/pgvector.md) | Memory | `examples/docs/integrations/memory/m06/pgvector.ts` | Live (PostgreSQL 16, pgvector 0.8 in Docker) |
 | PostHog | [PostHog](tools/posthog.md): `createPostHogTools` | Tools | `examples/docs/integrations/tools/posthog.ts` | Not run live; in CI (replayed model turns, stand-in for the PostHog API) |
@@ -144,40 +144,40 @@ The last column says how each integration was tested on 2026-10-06, 2026-10-07 a
 | ROS 2 | [ROS 2](robotics/ros2.md) | Robotics | `examples/docs/integrations/ix2/ros2/wrap-clients.ts` | CI; live test: `packages/robotics-ros2-provider/src/ros2-rosbridge.docker.test.ts` (ROS 2 Jazzy graph in Docker) |
 | Runpod | [Runpod serverless vLLM](models/models-dev.md#vendors-in-omegas-own-table): `runpod:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | SambaNova | [SambaNova](models/models-dev.md#vendors-in-omegas-own-table): `sambanova:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
-| SAP | [SAP AI Core](models/sap-ai-core.md) | Models | `examples/docs/integrations/models/im3/sap-ai-core.ts` | Key pending |
+| SAP | [SAP AI Core](models/sap-ai-core.md) | Models | `examples/docs/integrations/models/im3/sap-ai-core.ts` | Experimental: unverified (key pending) |
 | Salesforce | [Salesforce](tools/salesforce.md): `createSalesforceTools` | Tools | `examples/docs/integrations/tools/salesforce.ts` | Not run live; in CI (replayed model turns, stand-in for the Salesforce API) |
-| Sarvam AI | [Sarvam AI](models/sarvam.md) | Models | `examples/docs/integrations/models/live/sarvam.ts` | Key pending |
+| Sarvam AI | [Sarvam AI](models/sarvam.md) | Models | `examples/docs/integrations/models/live/sarvam.ts` | Experimental: unverified (key pending) |
 | ServiceNow | [ServiceNow](tools/servicenow.md): `createServiceNowTools` | Tools | `examples/docs/integrations/tools/servicenow.ts` | Not run live; in CI (replayed model turns, stand-in for the ServiceNow API) |
 | Shopify | [Shopify](tools/shopify.md): `createShopifyTools` | Tools | `examples/docs/integrations/tools/shopify.ts` | Not run live; in CI (replayed model turns, stand-in for the Shopify Admin API) |
-| SiliconFlow | [SiliconFlow](models/siliconflow.md) | Models | `examples/docs/integrations/models/live/siliconflow.ts` | Key pending |
-| Slack | [Slack](channels/slack.md) | Channels | `examples/docs/integrations/channels/slack.ts` | Key pending |
+| SiliconFlow | [SiliconFlow](models/siliconflow.md) | Models | `examples/docs/integrations/models/live/siliconflow.ts` | Experimental: unverified (key pending) |
+| Slack | [Slack](channels/slack.md) | Channels | `examples/docs/integrations/channels/slack.ts` | Experimental: unverified (key pending) |
 | Slack | [Slack tools](tools/slack.md): `createSlackTools` | Tools | `examples/docs/integrations/tools/slack.ts` | Not run live; in CI (recorded model and Slack responses) |
 | Smartsheet | [Smartsheet](tools/smartsheet.md): `createSmartsheetTools` | Tools | `examples/docs/integrations/tools/smartsheet.ts` | Not run live; in CI (replayed model turns, stand-in for the Smartsheet API) |
 | Telnyx | [Telnyx Inference](models/models-dev.md#vendors-in-omegas-own-table): `telnyx:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | Voyage AI | [Voyage embedder](../memory/embedders/voyage.md) | Memory | `examples/docs/memory/embedders/voyage.ts` | CI stand-in; live key pending |
-| Snowflake | [Snowflake Cortex](models/snowflake-cortex.md) | Models | `examples/docs/integrations/models/live/snowflake-cortex.ts` | Key pending |
+| Snowflake | [Snowflake Cortex](models/snowflake-cortex.md) | Models | `examples/docs/integrations/models/live/snowflake-cortex.ts` | Experimental: unverified (key pending) |
 | speaches | [speaches](realtime/speaches.md): local speech-to-text and text-to-speech | Voice and realtime | `examples/docs/integrations/realtime/speaches/local-speech.ts` | Live (speaches 0.9 in Docker) |
 | SQLite | [SQLite + vector](memory/sqlite-vector.md) | Memory | `examples/docs/integrations/memory/m06/sqlite-vector.ts` | Live, in CI (node:sqlite) |
 | Stripe | [Stripe](tools/stripe.md): `createStripeTools` | Tools | `examples/docs/integrations/tools/stripe.ts` | Not run live; in CI (replayed model turns, stand-in for the Stripe API) |
 | Supabase | [Supabase](memory/supabase.md) | Memory | `examples/docs/integrations/memory/m06/supabase.ts` | Live (supabase/postgres image); managed Supabase project key pending |
 | Supabase | [Supabase tools](tools/supabase.md): `createSupabaseTools` | Tools | `examples/docs/integrations/tools/supabase.ts` | Not run live; in CI (replayed model turns, stand-in for the Supabase API) |
-| Telegram | [Telegram](channels/telegram.md) | Channels | `examples/docs/integrations/channels/telegram.ts` | Key pending |
+| Telegram | [Telegram](channels/telegram.md) | Channels | `examples/docs/integrations/channels/telegram.ts` | Experimental: unverified (key pending) |
 | Todoist | [Todoist](tools/todoist.md): `createTodoistTools` | Tools | `examples/docs/integrations/tools/todoist.ts` | Not run live; in CI (replayed model turns, stand-in for the Todoist API) |
 | Together AI | [Together AI](models/together.md) | Models | `examples/docs/integrations/models/live/together.ts` | Live, key |
 | Trello | [Trello](tools/trello.md): `createTrelloTools` | Tools | `examples/docs/integrations/tools/trello.ts` | Not run live; in CI (replayed model turns, stand-in for the Trello API) |
-| Turbopuffer | [Turbopuffer](memory/turbopuffer.md) | Memory | `examples/docs/integrations/memory/m07/turbopuffer.ts` | Key pending |
+| Turbopuffer | [Turbopuffer](memory/turbopuffer.md) | Memory | `examples/docs/integrations/memory/m07/turbopuffer.ts` | Experimental: unverified (key pending) |
 | Twilio | [Twilio](tools/twilio.md): `createTwilioTools` | Tools | `examples/docs/integrations/tools/twilio.ts` | Not run live; in CI (replayed model turns, stand-in for the Twilio API) |
-| Upstage | [Upstage (Solar)](models/upstage.md) | Models | `examples/docs/integrations/models/live/upstage.ts` | Key pending |
-| Upstash | [Upstash Vector](memory/upstash-vector.md) | Memory | `examples/docs/integrations/memory/m07/upstash-vector.ts` | Key pending |
-| vLLM | [vLLM](models/vllm.md) | Models | `examples/docs/integrations/models/live/vllm.ts` | Not run (fake-server test only) |
+| Upstage | [Upstage (Solar)](models/upstage.md) | Models | `examples/docs/integrations/models/live/upstage.ts` | Experimental: unverified (key pending) |
+| Upstash | [Upstash Vector](memory/upstash-vector.md) | Memory | `examples/docs/integrations/memory/m07/upstash-vector.ts` | Experimental: unverified (key pending) |
+| vLLM | [vLLM](models/vllm.md) | Models | `examples/docs/integrations/models/live/vllm.ts` | Experimental: unverified (fake-server test only) |
 | Vercel | [Vercel](tools/vercel.md): `createVercelTools` | Tools | `examples/docs/integrations/tools/vercel.ts` | Not run live; in CI (replayed model turns, stand-in for the Vercel API) |
-| Volcengine | [Volcengine Ark (Doubao)](models/volcengine-ark.md) | Models | `examples/docs/integrations/models/live/volcengine-ark.ts` | Key pending |
+| Volcengine | [Volcengine Ark (Doubao)](models/volcengine-ark.md) | Models | `examples/docs/integrations/models/live/volcengine-ark.ts` | Experimental: unverified (key pending) |
 | Weaviate | [Weaviate](memory/weaviate.md) | Memory | `examples/docs/integrations/memory/m07/weaviate.ts` | Live (Weaviate 1.27 in Docker) |
 | Webflow | [Webflow](tools/webflow.md): `createWebflowTools` | Tools | `examples/docs/integrations/tools/webflow.ts` | Not run live; in CI (replayed model turns, stand-in for the Webflow API) |
-| xAI | [xAI](models/xai.md) | Models | `examples/docs/integrations/models/im2/xai.ts` | Key pending |
+| xAI | [xAI](models/xai.md) | Models | `examples/docs/integrations/models/im2/xai.ts` | Experimental: unverified (key pending) |
 | X (Twitter) | [X (Twitter)](tools/twitter.md): `createXTools` | Tools | `examples/docs/integrations/tools/twitter.ts` | Not run live; in CI (replayed model turns, stand-in for the X API) |
-| Xinference | [Xinference](models/xinference.md) | Models | `examples/docs/integrations/models/live/xinference.ts` | Not run (fake-server test only) |
-| Z.AI | [Z.AI (GLM)](models/z-ai.md) | Models | `examples/docs/integrations/models/live/z-ai.ts` | Key pending |
+| Xinference | [Xinference](models/xinference.md) | Models | `examples/docs/integrations/models/live/xinference.ts` | Experimental: unverified (fake-server test only) |
+| Z.AI | [Z.AI (GLM)](models/z-ai.md) | Models | `examples/docs/integrations/models/live/z-ai.ts` | Experimental: unverified (key pending) |
 | Google | [Google Docs and Google Tasks](tools/google-docs-tasks.md): `createGoogleDocsTools`, `createGoogleTasksTools` | Tools | `examples/docs/integrations/tools/google-docs-tasks.ts` | Not run live; in CI (replayed model turns, stand-in for the Google APIs) |
 | Gong | [Gong](tools/gong.md): `createGongTools` | Tools | `examples/docs/integrations/tools/gong.ts` | Not run live; in CI (replayed model turns, stand-in for the Gong API) |
 | Zoho CRM | [Zoho CRM](tools/zoho-crm.md): `createZohoCrmTools` | Tools | `examples/docs/integrations/tools/zoho-crm.ts` | Not run live; in CI (replayed model turns, stand-in for the Zoho CRM API) |

@@ -83,25 +83,30 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("Sign in with a subscription / OAuth");
     expect(frame).toContain("Sign in to the Anthropic Console");
     expect(frame).toContain("Future AGI AI Gateway");
-    expect(frame).toContain("paste a key from any supported model provider — recommended, fully supported");
+    expect(frame).toContain("paste a key from any supported model provider");
     expect(frame).toMatch(/▸ {2}1\. Use an API key /);
     expect(frame).toContain("connect.json");
     expect(frame).toContain("omega account login");
     expect(frame).toContain("email code");
   });
-  it("choosing 2 opens the 5-provider OAuth sub-picker displaying per-provider methods without Anthropic OAuth", async () => {
+  it("choosing 2 opens the 9-provider OAuth sub-picker displaying Claude, OpenAI, Copilot, xAI, OpenCode, HF, Kimi, OpenRouter, Google", async () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
     stdin.write("2");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ChatGPT (OpenAI)"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (Anthropic)"));
     const frame = lastFrame() ?? "";
-    expect(frame).not.toContain("Claude Pro/Max (Anthropic)");
+    expect(frame).toContain("Claude Pro/Max (Anthropic)");
+    expect(frame).toContain("ChatGPT (OpenAI)");
     expect(frame).toContain("GitHub Copilot");
-    expect(frame).toContain("xAI (SuperGrok / X Premium)");
-    expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("xAI (Grok)");
+    expect(frame).toContain("OpenCode");
+    expect(frame).toContain("Hugging Face");
+    expect(frame).toContain("Moonshot (Kimi)");
     expect(frame).toContain("OpenRouter");
-    expect(frame).toContain("available for openai:");
-    stdin.write("2");
+    expect(frame).toContain("Google Gemini (AI Ultra — pilot)");
+    expect(frame).toContain("available for anthropic:");
+    await new Promise((r) => setTimeout(r, 25));
+    stdin.write("3");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-github-copilot"));
   });
   it("Esc cancels without choosing", async () => {

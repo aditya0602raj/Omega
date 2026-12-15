@@ -24,8 +24,11 @@ never used):
 - `links.docs` (`https://docs.futureagi.com/`): every package's `homepage` and README link. The
   in-tree repository is internal, so no published manifest or README names it; `repository` and `bugs`
   are written only once `links.repository` and `links.issues` name public ones.
-- `releaseServer.baseUrl` (`https://releases.futureagi.com`): the default of the release's `curl | sh`
-  installer and of `make-release-manifest.mjs`. Empty means none, and the installer then refuses to run.
+- `releaseServer.baseUrl` (empty today): the default of the release's `curl | sh` installer and of
+  `make-release-manifest.mjs`. Empty means none: the installer then refuses to run without `--base-url`,
+  `OMEGA_RELEASE_BASE_URL` or `--github`, and the manifest needs `--base-url`. No Future AGI host serves
+  releases yet (`releases.futureagi.com` has no DNS record), so set it only once one serves the
+  contract in `docs/maintainers/RELEASE-SERVER-CONTRACT.md`.
 
 ## Steps and commands
 
@@ -86,6 +89,46 @@ pnpm test:release                                # unit tests of all of the abov
 
 Only the publish workflow's `scripts/ci/publish/build.mjs` passes `--public-registry` to `build-release.mjs`, selecting public npm manifests and README install steps and recording that registry in MANIFEST and provenance; without the flag, staging keeps the loopback placeholder and channel instructions.
 This staging option publishes nothing and does not change `publish-local.mjs`, which still refuses public registries.
+
+## Public registries hold only releases
+
+What an anonymous user sees on npm and Docker Hub is what Omega releases: the `x.y.z` versions of the
+25 `@future-agi/omega*` packages that `.github/workflows/publish.yml` publishes with trusted publishing, and
+the five images (`omega-cli`, `omega-server`, `omega-studio`, `omega-sandbox`, `omega-computer`) with release
+tags and `latest`: `docker-publish.yml` pushes them to GHCR on a `v<version>` tag, and the `futureagi`
+Docker Hub organisation carries the same names (nothing in this repository pushes to Docker Hub). A
+rehearsal of the release never publishes to any of them:
+
+- **npm.** Rehearse with `build-release.mjs` (publishes nothing), `publish-local.mjs` against the loopback
+  registry (`local-registry.mjs`) or the private channel (`channel.privateHosts`), or publish.yml's
+  `publish_private_staging` (an `x.y.z-rc.N` to the private Artifact Registry). Never `npm publish` a
+  rehearsal or staging build (such as `0.0.0-stage`) to registry.npmjs.org: npm keeps a published version
+  number forever, even after an unpublish, and a version that is not deprecated is offered to anyone who
+  pins it. The owner's one-time `0.0.0` bootstrap placeholder (`docs/maintainers/CI-SECURITY.md`, owner
+  step 4) is deprecated as soon as the first release is out.
+- **Docker.** Test images stay in the builder's local Docker (as `docker-publish.yml`'s `docker-smoke` job
+  builds and smoke-tests them, pushing nothing) or a private repository. Never push a test tag or a test
+  repository (such as `futureagi/omega-cliatest`) to a public Docker Hub or GHCR namespace.
+
+After every release, and after any rehearsal, check what is public from a machine with no credentials:
+
+```sh
+node scripts/release/registry-leftovers.mjs     # [--json true]; exit 0 clean, 1 leftovers, 2 a registry did not answer
+```
+
+It reads every published package's npm document and the `futureagi` Docker Hub repository list
+anonymously and reports each npm version that is not a release (`x.y.z`, `x` of 1 or more) and is not
+deprecated, each dist-tag that points at one, each `omega*` Docker Hub repository that is not one of the
+five image names, and each tag on those five that is neither `x.y.z` nor `latest`, with the owner's command
+that removes it. (GHCR is not listed anonymously; its tags come only from `docker-publish.yml`.) It changes nothing: the cleanup needs the owner's
+npm account (two-factor) and Docker Hub organisation. For the 12-10 rehearsal leftovers (OME-2541):
+
+```sh
+node scripts/release/registry-leftovers.mjs     # lists the 25 npm deprecate commands and the 4 repositories
+# As the owner, logged in to npm: run each printed npm deprecate line (one per package's 0.0.0-stage).
+# Docker Hub > futureagi > omega-cliatest, omega-serveratest, omega-studioatest, omega-sandboxatest > Settings > Delete repository
+node scripts/release/registry-leftovers.mjs     # exit 0
+```
 
 ## What each step guarantees
 

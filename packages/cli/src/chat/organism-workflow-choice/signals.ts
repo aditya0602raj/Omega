@@ -8,7 +8,9 @@ function isNoCodeChangeInventory(text: string): boolean {
 }
 
 const CODE_CHANGE_VERB = /\b(?:implement|fix|build|edit|wire|change|add|refactor|rewrite|modify|update|patch|delete|remove|improve|optimi[sz]e|harden|coding)\b/iu;
-const FOLLOW_ON_CODE_CHANGE = /\b(?:(?:and\s+)?then|after(?:wards)?|next)\s+(?:please\s+)?(?:go\s+ahead\s+and\s+)?(?:implement|fix|build|edit|wire|change|add|refactor|rewrite|modify|update|patch|delete|remove|improve|optimi[sz]e|harden|code)\b/iu;
+const FILE_OUTPUT_REQUEST = /\b(?:write|save|create|generate|export|output|dump)\b[^.!?\n]{0,100}(?:[a-z0-9_-]+\.[a-z0-9]{1,8}\b|\b(?:file|csv|json|yaml|yml|md|markdown|txt|report|summary|table|artifact)\b)/iu;
+const FILE_OUTPUT_TO_DEST = /\b(?:write|save|export)\s+(?:it|that|this|the\s+(?:result|output|report|summary|table|data|list|findings?))\s+(?:to|into|in)\b/iu;
+const FOLLOW_ON_CODE_CHANGE = /\b(?:(?:and\s+)?then|after(?:wards)?|next)\s+(?:please\s+)?(?:go\s+ahead\s+and\s+)?(?:implement|fix|build|edit|wire|change|add|refactor|rewrite|modify|update|patch|delete|remove|improve|optimi[sz]e|harden|code|write|save|create|generate|export)\b/iu;
 
 function preserveExplicitFollowOn(clause: string): string {
   const followOn = clause.search(FOLLOW_ON_CODE_CHANGE);
@@ -31,8 +33,13 @@ function withoutAdvisoryCodeChangeClauses(text: string): string {
   );
 }
 
+function explicitlyRequestsFileOutput(text: string): boolean {
+  return hasAny(text, FILE_OUTPUT_REQUEST) || hasAny(text, FILE_OUTPUT_TO_DEST);
+}
+
 function explicitlyRequestsCodeChanges(text: string): boolean {
-  return hasAny(withoutAdvisoryCodeChangeClauses(text), CODE_CHANGE_VERB);
+  const cleaned = withoutAdvisoryCodeChangeClauses(text);
+  return hasAny(cleaned, CODE_CHANGE_VERB) || explicitlyRequestsFileOutput(cleaned);
 }
 
 function isBroadRepositoryReviewScope(text: string): boolean {

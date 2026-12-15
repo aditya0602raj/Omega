@@ -1,5 +1,5 @@
 # Mistral
-<!-- page: type=integration status=ready evidence=ci-replay vendor=mistral package=@omega/core import=@omega/core -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=mistral package=@omega/core import=@omega/core live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on Mistral's models by writing `mistral:<model>` as the agent's model. On the direct route, Omega reaches Mistral through its OpenAI-compatible Chat Completions endpoint, with the built-in `ChatCompletionsCompatibleProvider`. A selected one-key gateway route supplies its own endpoint and model.
 
@@ -170,7 +170,7 @@ node --import tsx examples/docs/integrations/models/im2/mistral.ts
 
 `examples/docs/integrations/models/live/mistral.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `MISTRAL_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.mistral.ai` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls Mistral, and Mistral bills the calls.

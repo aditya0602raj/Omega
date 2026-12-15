@@ -1,5 +1,5 @@
 # Google Gemini
-<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=google package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on Gemini models through the Gemini API with an API key. Set `GEMINI_API_KEY` and name the model with the `google:` or `gemini:` prefix; for Gemini on a Google Cloud project, use [Vertex AI](vertex-ai.md).
 
@@ -174,7 +174,7 @@ Any model name works: the prefix does not check it. The built-in model registry 
 
 `examples/docs/integrations/models/live/google-gemini.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `GEMINI_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `generativelanguage.googleapis.com` and carries the schema in the system prompt, with no native format field.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls the Gemini API, and Google bills the calls.

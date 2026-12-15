@@ -35,7 +35,7 @@ export function assertQualifiedBrowserLoggingDisabled(): void {
     const playwrightRequire = createRequire(localRequire.resolve("playwright/package.json"));
     const version = (playwrightRequire("playwright-core/package.json") as { version?: unknown }).version;
     const { debug } = playwrightRequire("playwright-core/lib/utilsBundle") as { debug?: { namespaces?: unknown; enabled?: unknown } };
-    if (version !== "1.60.0" || typeof debug?.enabled !== "function" || (debug.namespaces !== undefined && (typeof debug.namespaces !== "string" || debug.namespaces.trim()))) throw new BrowserAttachOnlyError();
+    if (version !== "1.65.1" || typeof debug?.enabled !== "function" || (debug.namespaces !== undefined && (typeof debug.namespaces !== "string" || debug.namespaces.trim()))) throw new BrowserAttachOnlyError();
   } catch { throw new BrowserAttachOnlyError(); }
 }
 

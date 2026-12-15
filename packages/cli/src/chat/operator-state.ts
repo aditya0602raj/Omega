@@ -169,6 +169,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   permissionMode: ChatPermissionMode;
   /** Browser-tool approval posture. */
   browserAutonomy: ChatBrowserAutonomy;
+  /** Active reusable named permission profile, if any. */
+  permissionProfile: string | undefined;
 }
 
 export interface ChatOperatorSnapshot {
@@ -227,7 +229,8 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     extraReadDirs: [],
     archivedAt: undefined,
     permissionMode: "default",
-    browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY
+    browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
+    permissionProfile: undefined
   };
 }
 

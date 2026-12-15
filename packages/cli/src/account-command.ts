@@ -520,7 +520,7 @@ function reportFailure(
     writeErr(
       io,
       `Could not reach an Omega server at ${maskEchoedSpan(server.url)}: ${maskCaughtErrorText(error, message)}.\n` +
-        "`omega account` needs a hosted Omega server there, which is part of the hosted Future AGI product, not available in this release; the open-source packages do not include that server.\n" +
+        "`omega account` needs a hosted Omega server there. That server is part of the hosted Future AGI product (https://app.futureagi.com) and is not included in the open-source packages.\n" +
         `${maskEchoedSpan(server.hint ?? "This is the server your stored session points at; run `omega account login --server URL` to use another.")}\n`
     );
     return 2;

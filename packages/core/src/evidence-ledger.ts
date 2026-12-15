@@ -81,7 +81,20 @@ const STRUCTURED_SPREADSHEET_TOOL = "extract_spreadsheet";
  * successful orchestration-script result with a done zero-lane envelope also counts as observed
  * computation, with no certification.
  */
-const LOCAL_COMPUTE_RE = /\b(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|ruby|perl|php|lua|Rscript|sqlite3|jq|[gnm]?awk|bc|dc)\b/iu;
+const LOCAL_COMPUTE_RE = /\b(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|ruby|perl|php|lua|Rscript|sqlite3|jq|[gnm]?awk|bc|dc|expr)\b/iu;
+
+function hasShellArithmeticExpansion(text: string): boolean {
+  let pos = 0;
+  while (pos < text.length) {
+    const open = text.indexOf("$((", pos);
+    if (open < 0) return false;
+    const firstParen = text.indexOf(")", open + 3);
+    if (firstParen < 0) return false;
+    if (firstParen > open + 3 && text.startsWith("))", firstParen)) return true;
+    pos = firstParen + 1;
+  }
+  return false;
+}
 /**
  * Common two-label public suffixes: for these the registrable key keeps THREE labels
  * (`bbc.co.uk`), so distinct sites under them are not collapsed into the suffix itself.
@@ -961,7 +974,7 @@ export function createEvidenceLedger(): EvidenceLedger {
       }
       const url = retrievalTargetUrl(name, call.args);
       const originCandidate = url !== undefined ? evidenceOriginKey(url) : undefined;
-      const compute = LOCAL_EXEC_TOOLS.has(name) && LOCAL_COMPUTE_RE.test(argsText);
+      const compute = LOCAL_EXEC_TOOLS.has(name) && (LOCAL_COMPUTE_RE.test(argsText) || hasShellArithmeticExpansion(argsText));
       const orchestrationScript = name === ORCHESTRATION_SCRIPT_TOOL && call.id !== undefined;
       const spreadsheet = name === STRUCTURED_SPREADSHEET_TOOL
         ? spreadsheetRequest(call.args)

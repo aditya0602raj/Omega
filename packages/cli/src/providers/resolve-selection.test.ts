@@ -462,37 +462,114 @@ describe("the google/vertex endpoint names its service-account path, not an API 
   });
 });
 
-/**
- * F-L04-03 (verify L-2): an Anthropic account holding OAuth material is a Claude subscription token, and
- * Omega never sends one. Picking that account explicitly used to build the Messages provider in bearer mode
- * and send the token; it is now refused before any request, with the two routes named.
- */
-describe("an Anthropic account with OAuth material resolves as a plan-billed Messages provider", () => {
+describe("Anthropic, xAI, OpenCode, and Moonshot OAuth model-selection routing", () => {
   const CLAUDE_TOKEN_FIXTURE = ["sk", "ant", "oat01", "RESOLVESELECTIONFIXTURE"].join("-");
 
-  it("resolves the explicitly selected OAuth account and marks the route plan-billed without leaking the token", async () => {
+  it("resolves an Anthropic OAuth account with Bearer auth + oauth-2025-04-20 beta header and plan billing", async () => {
     const claudeStore = new OmegaProviderStore({ dir: path.join(dir, "claude-oauth"), env: {} });
     const account = await claudeStore.addAccount({
       providerId: "anthropic",
-      label: "claude pro oauth",
+      label: "claude oauth login",
       authMethod: "oauth",
       material: { kind: "oauth", access: new RedactedSecret(CLAUDE_TOKEN_FIXTURE, "o") }
     });
-    let requests = 0;
+    let seenHeaders: Headers | undefined;
     const resolution = await resolveModelSelection({
       selection: { ref: { providerId: "anthropic", modelId: "claude-sonnet-4-6" }, accountId: account.id },
       store: claudeStore,
       env: {},
-      fetch: (async () => {
-        requests += 1;
-        return new Response("{}", { status: 200 });
+      fetch: (async (_url: string | URL, init?: RequestInit) => {
+        seenHeaders = new Headers(init?.headers);
+        return Response.json({
+          id: "m1",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-4-6",
+          content: [{ type: "text", text: "ok" }],
+          stop_reason: "end_turn",
+          usage: { input_tokens: 1, output_tokens: 1 }
+        });
       }) as typeof fetch
     });
     expect(resolution.ok).toBe(true);
     if (!resolution.ok) return;
+    await resolution.provider.generate({
+      agent: { id: "a", name: "a", instructions: "Hi", model: "claude-sonnet-4-6", sandbox: { mode: "none" } },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+      maxOutputTokens: 32
+    });
+    expect(seenHeaders?.get("authorization")).toBe(`Bearer ${CLAUDE_TOKEN_FIXTURE}`);
+    expect(seenHeaders?.get("x-api-key")).toBeNull();
+    expect(seenHeaders?.get("anthropic-beta")).toContain("oauth-2025-04-20");
     expect(routeBilling(resolution.provider.route)).toBe("plan");
-    expect(JSON.stringify(resolution.route)).not.toContain(CLAUDE_TOKEN_FIXTURE);
-    expect(requests).toBe(0);
+  });
+
+  it("routes xAI, OpenCode (with org ID), and Moonshot OAuth accounts to their OAuth inference endpoints and headers", async () => {
+    const oauthStore = new OmegaProviderStore({ dir: path.join(dir, "multi-oauth-routes"), env: {} });
+    const cases = [
+      {
+        providerId: "xai",
+        modelId: "grok-4.3",
+        meta: undefined,
+        expectedUrl: "https://cli-chat-proxy.grok.com/v1/chat/completions",
+        expectedHeaders: { "x-grok-client-identifier": "grok-shell", "x-xai-token-auth": "xai-grok-cli" }
+      },
+      {
+        providerId: "opencode",
+        modelId: "big-pickle",
+        meta: { opencodeOrgId: "org_oc_123" },
+        expectedUrl: "https://opencode.ai/inference/openai/v1/chat/completions",
+        expectedHeaders: { "user-agent": "opencode/cli", "x-opencode-org-id": "org_oc_123" }
+      },
+      {
+        providerId: "moonshot",
+        modelId: "kimi-for-coding",
+        meta: undefined,
+        expectedUrl: "https://api.kimi.com/coding/v1/chat/completions",
+        expectedHeaders: { "x-msh-platform": "kimi_cli", "user-agent": "KimiCLI/1.0.0" }
+      }
+    ] as const;
+
+    for (const c of cases) {
+      const acct = await oauthStore.addAccount({
+        providerId: c.providerId,
+        label: `${c.providerId} oauth`,
+        authMethod: "oauth",
+        material: { kind: "oauth", access: new RedactedSecret(`tok-${c.providerId}`, "o") },
+        ...(c.meta !== undefined ? { meta: c.meta } : {})
+      });
+      let seenUrl = "";
+      let seenHeaders: Headers | undefined;
+      const resolution = await resolveModelSelection({
+        selection: { ref: { providerId: c.providerId, modelId: c.modelId }, accountId: acct.id },
+        store: oauthStore,
+        env: {},
+        fetch: (async (url: string | URL, init?: RequestInit) => {
+          seenUrl = String(url);
+          seenHeaders = new Headers(init?.headers);
+          return Response.json({
+            id: "chatcmpl-1",
+            choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }]
+          });
+        }) as typeof fetch
+      });
+      expect(resolution.ok, c.providerId).toBe(true);
+      if (!resolution.ok) continue;
+      await resolution.provider.generate({
+        agent: { id: "a", name: "a", instructions: "Hi", model: c.modelId, sandbox: { mode: "none" } },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        modalities: ["text"],
+        maxOutputTokens: 32
+      });
+      expect(seenUrl).toBe(c.expectedUrl);
+      expect(seenHeaders?.get("authorization")).toBe(`Bearer tok-${c.providerId}`);
+      for (const [k, v] of Object.entries(c.expectedHeaders)) {
+        expect(seenHeaders?.get(k)).toBe(v);
+      }
+    }
   });
 });
 

@@ -117,6 +117,12 @@ describe("the sandbox boundary around a worker", () => {
       expect(existsSync(outside)).toBe(false);
       expect(result.status).toBe("failed");
       expect(result.stderr).toMatch(/blocked/);
+    } else if (confined.describeConfinement().shell.writeConfinement === "enforced") {
+      // Linux with Landlock: the kernel confines the worker, so the write outside the root fails and nothing lands there.
+      // A host whose user groups can reach a host socket refuses the command instead; either way it fails closed.
+      expect(existsSync(outside)).toBe(false);
+      expect(result.status).toBe("failed");
+      expect(result.stderr).toMatch(/blocked|refused/);
     } else {
       // No kernel mechanism here: the sandbox must say so instead of pretending, and "required" must refuse to run.
       // The sandbox throws the refusal before spawning; the runner reports it as a failed run with that message.

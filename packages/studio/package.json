@@ -16,6 +16,10 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
+    },
+    "./module-scope": {
+      "types": "./dist/module-scope.d.ts",
+      "import": "./dist/module-scope.js"
     }
   },
   "scripts": {

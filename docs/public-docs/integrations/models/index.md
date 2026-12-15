@@ -46,48 +46,48 @@ An agent names its provider in `model`. For a `vendor:model` string, `runAgent` 
 
 ## Provider directory
 
-One page per additional vendor (OpenAI, Anthropic, Gemini, Groq, Mistral and the other built-in routes are in [Choose a provider](#choose-a-provider) and the routes matrix), like the provider list in LangChain: the model string, the key variable, whether tool calling is tested, how much of the vendor's own documentation could be checked, and how the route was run. Every row is built from the models.dev catalog snapshot, so the model string and key variable are the router's. "Key pending" means a keyless test ran the page's snippet against a fake server and no call has reached the vendor.
+One page per additional vendor (OpenAI, Anthropic, Gemini, Groq, Mistral and the other built-in routes are in [Choose a provider](#choose-a-provider) and the routes matrix), like the provider list in LangChain: the model string, the key variable, whether tool calling is tested, how much of the vendor's own documentation could be checked, and how the route was run. Every row is built from the models.dev catalog snapshot, so the model string and key variable are the router's. "Experimental: unverified" means a keyless test ran the page's snippet against a fake server and no call has reached the vendor (or, for a local runtime, no server was started); a live status gives the date of the recorded run.
 
 <!-- vendor-directory -->
 
 | Provider | Model string | Key variable | Tool calling | Docs checked | Status |
 | --- | --- | --- | --- | --- | --- |
-| [Together AI](together.md) | `togetherai:<model>` | `TOGETHER_API_KEY` or `TOGETHER_AI_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key |
-| [Fireworks AI](fireworks.md) | `fireworks-ai:<model>` | `FIREWORKS_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key |
-| [NVIDIA NIM](nvidia-nim.md) | `nvidia:<model>` | `NVIDIA_API_KEY` | Route tested; vendor docs: not stated | 2 of 4 | Key pending |
-| [Cerebras](cerebras.md) | `cerebras:<model>` | `CEREBRAS_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Perplexity](perplexity.md) | `perplexity:<model>` | `PERPLEXITY_API_KEY` or `PPLX_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Hugging Face Inference Providers](hugging-face.md) | `huggingface:<model>` | `HF_TOKEN` or `HUGGINGFACEHUB_API_TOKEN` | Route tested; vendor docs: not stated | All four | Key pending |
-| [Databricks](databricks.md) | `databricks:<model>` | `DATABRICKS_HOST` + `DATABRICKS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [Alibaba Qwen (DashScope)](alibaba-qwen.md) | `alibaba:<model>` | `DASHSCOPE_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Moonshot AI (Kimi)](moonshot.md) | `moonshotai:<model>` | `MOONSHOT_API_KEY` | Route tested; vendor docs: supported | All four | Key pending |
-| [Z.AI (GLM)](z-ai.md) | `zai:<model>` | `ZHIPU_API_KEY` or `ZAI_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Nebius Token Factory](nebius.md) | `nebius:<model>` | `NEBIUS_API_KEY` | Route tested; vendor docs: not stated | All four | Key pending |
-| [Baseten Model APIs](baseten.md) | `baseten:<model>` | `BASETEN_API_KEY` | Route tested; vendor docs: supported | All four | Key pending |
-| [Upstage (Solar)](upstage.md) | `upstage:<model>` | `UPSTAGE_API_KEY` | Route tested; vendor docs: not stated | 1 of 4 | Key pending |
-| [OCI Generative AI](oci-generative-ai.md) | `oci:<model>` | `OCI_GENAI_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [Cloudflare Workers AI](cloudflare-workers-ai.md) | `cloudflare-workers-ai:<model>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_KEY` | Route tested; vendor docs: not stated | All four | Key pending |
-| [Snowflake Cortex](snowflake-cortex.md) | `snowflake-cortex:<model>` | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_CORTEX_PAT` | Route tested; vendor docs: not stated | 3 of 4 | Key pending |
-| [Amazon Nova](amazon-nova.md) | `nova:<model>` | `NOVA_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [AI21 Labs (Jamba)](ai21.md) | `ai21:<model>` | `AI21_API_KEY` | Route tested; vendor docs: supported | All four | Key pending |
-| [Crusoe Managed Inference](crusoe.md) | `crusoe:<model>` | `CRUSOE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [DigitalOcean Gradient AI](digitalocean-gradient.md) | `digitalocean:<model>` | `DIGITALOCEAN_ACCESS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [Sarvam AI](sarvam.md) | `sarvam:<model>` | `SARVAM_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Key pending |
-| [ModelScope](modelscope.md) | `modelscope:<model>` | `MODELSCOPE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [MiniMax](minimax.md) | `minimax:<model>` | `MINIMAX_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Key pending |
-| [Volcengine Ark (Doubao)](volcengine-ark.md) | `volcengine:<model>` | `ARK_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Key pending |
-| [SiliconFlow](siliconflow.md) | `siliconflow:<model>` | `SILICONFLOW_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Key pending |
+| [Together AI](together.md) | `togetherai:<model>` | `TOGETHER_API_KEY` or `TOGETHER_AI_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key (2026-10-08) |
+| [Fireworks AI](fireworks.md) | `fireworks-ai:<model>` | `FIREWORKS_API_KEY` | Live (tool call); vendor docs: not stated | 3 of 4 | Live, key (2026-10-08) |
+| [NVIDIA NIM](nvidia-nim.md) | `nvidia:<model>` | `NVIDIA_API_KEY` | Route tested; vendor docs: not stated | 2 of 4 | Experimental: unverified (key pending) |
+| [Cerebras](cerebras.md) | `cerebras:<model>` | `CEREBRAS_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Perplexity](perplexity.md) | `perplexity:<model>` | `PERPLEXITY_API_KEY` or `PPLX_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Hugging Face Inference Providers](hugging-face.md) | `huggingface:<model>` | `HF_TOKEN` or `HUGGINGFACEHUB_API_TOKEN` | Route tested; vendor docs: not stated | All four | Experimental: unverified (key pending) |
+| [Databricks](databricks.md) | `databricks:<model>` | `DATABRICKS_HOST` + `DATABRICKS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [Alibaba Qwen (DashScope)](alibaba-qwen.md) | `alibaba:<model>` | `DASHSCOPE_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Moonshot AI (Kimi)](moonshot.md) | `moonshotai:<model>` | `MOONSHOT_API_KEY` | Route tested; vendor docs: supported | All four | Experimental: unverified (key pending) |
+| [Z.AI (GLM)](z-ai.md) | `zai:<model>` | `ZHIPU_API_KEY` or `ZAI_API_KEY` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Nebius Token Factory](nebius.md) | `nebius:<model>` | `NEBIUS_API_KEY` | Route tested; vendor docs: not stated | All four | Experimental: unverified (key pending) |
+| [Baseten Model APIs](baseten.md) | `baseten:<model>` | `BASETEN_API_KEY` | Route tested; vendor docs: supported | All four | Experimental: unverified (key pending) |
+| [Upstage (Solar)](upstage.md) | `upstage:<model>` | `UPSTAGE_API_KEY` | Route tested; vendor docs: not stated | 1 of 4 | Experimental: unverified (key pending) |
+| [OCI Generative AI](oci-generative-ai.md) | `oci:<model>` | `OCI_GENAI_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [Cloudflare Workers AI](cloudflare-workers-ai.md) | `cloudflare-workers-ai:<model>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_KEY` | Route tested; vendor docs: not stated | All four | Experimental: unverified (key pending) |
+| [Snowflake Cortex](snowflake-cortex.md) | `snowflake-cortex:<model>` | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_CORTEX_PAT` | Route tested; vendor docs: not stated | 3 of 4 | Experimental: unverified (key pending) |
+| [Amazon Nova](amazon-nova.md) | `nova:<model>` | `NOVA_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [AI21 Labs (Jamba)](ai21.md) | `ai21:<model>` | `AI21_API_KEY` | Route tested; vendor docs: supported | All four | Experimental: unverified (key pending) |
+| [Crusoe Managed Inference](crusoe.md) | `crusoe:<model>` | `CRUSOE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [DigitalOcean Gradient AI](digitalocean-gradient.md) | `digitalocean:<model>` | `DIGITALOCEAN_ACCESS_TOKEN` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [Sarvam AI](sarvam.md) | `sarvam:<model>` | `SARVAM_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Experimental: unverified (key pending) |
+| [ModelScope](modelscope.md) | `modelscope:<model>` | `MODELSCOPE_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [MiniMax](minimax.md) | `minimax:<model>` | `MINIMAX_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Experimental: unverified (key pending) |
+| [Volcengine Ark (Doubao)](volcengine-ark.md) | `volcengine:<model>` | `ARK_API_KEY` | Route tested; vendor docs: not stated | 0 of 4 | Experimental: unverified (key pending) |
+| [SiliconFlow](siliconflow.md) | `siliconflow:<model>` | `SILICONFLOW_API_KEY` | Route tested; vendor docs: supported | 3 of 4 | Experimental: unverified (key pending) |
 
 ### Local runtimes
 
 | Runtime | How to reach it | Default URL | Tool calling | Status |
 | --- | --- | --- | --- | --- |
-| [vLLM](vllm.md) | `chatCompletionsModel` | `http://127.0.0.1:8000/v1` | Route tested; the model decides | Keyless only |
-| [llama.cpp server](llama-cpp.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) |
-| [LM Studio](lm-studio.md) | `chatCompletionsModel` | `http://127.0.0.1:1234/v1` | Route tested; the model decides | Keyless only |
-| [LocalAI](localai.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) |
-| [Hugging Face TGI](tgi.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route tested; the model decides | Keyless only |
-| [Xinference](xinference.md) | `chatCompletionsModel` | `http://127.0.0.1:9997/v1` | Route tested; the model decides | Keyless only |
+| [vLLM](vllm.md) | `chatCompletionsModel` | `http://127.0.0.1:8000/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
+| [llama.cpp server](llama-cpp.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) (2026-10-08) |
+| [LM Studio](lm-studio.md) | `chatCompletionsModel` | `http://127.0.0.1:1234/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
+| [LocalAI](localai.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route live; the model decides | Live (Docker, CPU) (2026-10-08) |
+| [Hugging Face TGI](tgi.md) | `chatCompletionsModel` | `http://127.0.0.1:8080/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
+| [Xinference](xinference.md) | `chatCompletionsModel` | `http://127.0.0.1:9997/v1` | Route tested; the model decides | Experimental: unverified (keyless only) |
 
 <!-- /vendor-directory -->
 
@@ -235,7 +235,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
@@ -246,14 +246,14 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `deepseek/api` | DeepSeek | chat-completions | `https://api.deepseek.com/v1` | api-key | `DEEPSEEK_API_KEY` | `deepseek-chat` | yes |
 | `mistral/api` | Mistral | chat-completions | `https://api.mistral.ai/v1` | api-key | `MISTRAL_API_KEY` | `mistral-large-latest` | yes |
 | `qwen/api` | Qwen (Alibaba) | chat-completions | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | api-key | `DASHSCOPE_API_KEY` | `qwen-max` | yes |
-| `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key | `MOONSHOT_API_KEY` | `kimi-k2-0711-preview` | yes |
+| `moonshot/api` | Moonshot (Kimi) | chat-completions | `https://api.moonshot.ai/v1` | api-key, oauth | `MOONSHOT_API_KEY` | `kimi-k2-0711-preview` | yes |
 | `zai/api` | Z.AI (GLM) | chat-completions | `https://api.z.ai/api/paas/v4` | api-key | `ZAI_API_KEY` | `glm-4.6` | yes |
 | `nvidia/api` | NVIDIA NIM | chat-completions | `https://integrate.api.nvidia.com/v1` | api-key | `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` | yes |
 | `together/api` | Together AI | chat-completions | `https://api.together.xyz/v1` | api-key | `TOGETHER_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` | yes |
 | `fireworks/api` | Fireworks AI | chat-completions | `https://api.fireworks.ai/inference/v1` | api-key | `FIREWORKS_API_KEY` | `accounts/fireworks/models/gpt-oss-120b` | yes |
 | `cerebras/api` | Cerebras | chat-completions | `https://api.cerebras.ai/v1` | api-key | `CEREBRAS_API_KEY` | `gpt-oss-120b` | yes |
 | `perplexity/api` | Perplexity | chat-completions | `https://api.perplexity.ai` | api-key | `PERPLEXITY_API_KEY` | `sonar` | yes |
-| `huggingface/api` | Hugging Face | chat-completions | `https://router.huggingface.co/v1` | api-key | `HF_TOKEN` | `meta-llama/Llama-3.3-70B-Instruct` | yes |
+| `huggingface/api` | Hugging Face | chat-completions | `https://router.huggingface.co/v1` | api-key, oauth | `HF_TOKEN` | `meta-llama/Llama-3.3-70B-Instruct` | yes |
 | `baseten/api` | Baseten | chat-completions | `https://inference.baseten.co/v1` | api-key | `BASETEN_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `nebius/api` | Nebius Token Factory | chat-completions | `https://api.tokenfactory.nebius.com/v1` | api-key | `NEBIUS_API_KEY` | `google/gemma-3-27b-it` | yes |
 | `upstage/api` | Upstage (Solar) | chat-completions | `https://api.upstage.ai/v1/solar` | api-key | `UPSTAGE_API_KEY` | `solar-pro2` | yes |
@@ -269,6 +269,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `apertis/api` | Apertis | chat-completions | `https://api.apertis.ai/v1` | api-key | `APERTIS_API_KEY` | `gpt-4o-mini` | yes |
 | `doubleword/api` | Doubleword | chat-completions | `https://api.doubleword.ai/v1` | api-key | `DOUBLEWORD_API_KEY` | `openai/gpt-oss-20b` | yes |
 | `github-copilot/api` | GitHub Copilot | chat-completions | `https://api.githubcopilot.com` | api-key, oauth | `GITHUB_TOKEN` | `gpt-4o` | no |
+| `opencode/api` | OpenCode | chat-completions | `https://opencode.ai/zen/v1` | api-key, oauth | `OPENCODE_API_KEY` | `big-pickle` | yes |
 | `ollama/api` | Ollama (local) | chat-completions | `http://localhost:11434/v1` | none, api-key | `OLLAMA_API_KEY` | `llama3.3` | yes |
 | `lmstudio/api` | LM Studio (local) | chat-completions | `http://localhost:1234/v1` | none, api-key | `LMSTUDIO_API_KEY` | `local-model` | yes |
 
@@ -329,6 +330,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `claude:claude-haiku-4-5` | $1.00 | $5.00 |
 | `anthropic:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
 | `claude:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
+| `openai:gpt-6.3-astra` | $8.00 | $40.00 |
 | `openai:gpt-6.2` | $3.00 | $18.00 |
 | `openai:gpt-6.2-astra` | $3.00 | $18.00 |
 | `openai:gpt-5.4` | $2.50 | $15.00 |
@@ -371,8 +373,10 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `gemini:gemini-4` | $2.00 | $12.00 |
 | `google:gemini-4-pro` | $2.00 | $12.00 |
 | `gemini:gemini-4-pro` | $2.00 | $12.00 |
+| `deepseek:deepseek-flash` | $0.30 | $1.20 |
 | `deepseek:deepseek-chat` | $0.28 | $0.42 |
 | `deepseek:deepseek-reasoner` | $0.28 | $0.42 |
+| `openrouter:openai/gpt-6.3-astra` | $8.00 | $40.00 |
 | `openrouter:openai/gpt-6.2` | $3.00 | $18.00 |
 | `openrouter:openai/gpt-6.2-astra` | $3.00 | $18.00 |
 | `openrouter:openai/gpt-5.4` | $2.50 | $15.00 |
@@ -456,6 +460,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `anthropic:claude-sonnet-4-5`, `claude:claude-sonnet-4-5`, `anthropic:claude-sonnet-4-5-20250929`, `claude:claude-sonnet-4-5-20250929` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-sonnet-4-0`, `claude:claude-sonnet-4-0`, `anthropic:claude-sonnet-4-20250514`, `claude:claude-sonnet-4-20250514` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
 | `anthropic:claude-haiku-4-5`, `claude:claude-haiku-4-5`, `anthropic:claude-haiku-4-5-20251001`, `claude:claude-haiku-4-5-20251001` | $1.00 | $0.10 | $1.25 | $5.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `openai:gpt-6.3-astra` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenAI](https://developers.openai.com/api/docs/models/gpt-6.3-astra), read 2026-12-15 | yes |
 | `openai:gpt-6.2`, `openai:gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
 | `openai:gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
 | `openai:gpt-5.4-mini` | $0.75 | $0.075 | — | $4.50 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
@@ -481,8 +486,10 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `google:gemini-3.1-flash-lite`, `gemini:gemini-3.1-flash-lite`, `google:gemini-3.1-flash-lite-preview`, `gemini:gemini-3.1-flash-lite-preview` | $0.25 | $0.025 | — | $1.50 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
 | `google:gemini-3.1-pro-preview`, `gemini:gemini-3.1-pro-preview` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
 | `google:gemini-4`, `gemini:gemini-4`, `google:gemini-4-pro`, `gemini:gemini-4-pro` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `deepseek:deepseek-flash` | $0.30 | $0.006 | — | $1.20 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing.md), read 2026-12-15 | yes |
 | `deepseek:deepseek-chat` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
 | `deepseek:deepseek-reasoner` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-6.3-astra` | $8.00 | $0.40 | $10.00 | $40.00 | [OpenRouter](https://openrouter.ai/openai/gpt-6.3-astra), read 2026-12-15 | yes |
 | `openrouter:openai/gpt-6.2`, `openrouter:openai/gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 | `openrouter:openai/gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 | `openrouter:openai/gpt-5.4-mini` | $0.75 | $0.075 | — | $4.50 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
@@ -523,7 +530,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-256`, `packages/core/src/model-list-prices.ts:260-279`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 

@@ -15,7 +15,7 @@ import { renderPublishedNames } from "./generate-published-names.mjs";
 import { HELD_TEXT_OWED } from "./held-text-lint.mjs";
 import { STAMP_LINE } from "./installer-stamp.mjs";
 import { RESOLVER_MODULE } from "./load-sites.mjs";
-import { packageReadme } from "./package-readme.mjs";
+import { PACKAGE_README_MAX_BYTES, packageReadme, readmeSections } from "./package-readme.mjs";
 import { publishRelease } from "./publish-local.mjs";
 import { rewriteMentions } from "./rewrite-specifiers.mjs";
 import { REVIEWED_COMPUTED_IMPORTS } from "./runtime-imports.mjs";
@@ -29,14 +29,23 @@ const originalReadme = (name) => readFile(path.join(REPO_ROOT, "packages", short
 
 function checkPublicReadme(text, original, name) {
   const published = `${dist.names.npm}-${shortName(name)}`;
-  assert.ok(text.includes(`Install \`${published}\` from public npm`), `${name}: the preserved install section must describe public npm`);
+  // The generated install block leads the page; Core keeps its corrected "Install and import" section
+  // (subpath documentation), while a plain source-checkout "## Install" section is not published.
+  assert.ok(text.startsWith(`# ${published}\n`), `${name}: the page starts with the generated header`);
+  assert.equal(text.search(/npm (i|install) /), text.indexOf(`npm install ${published}`), `${name}: the first install command is the public npm one`);
+  if (name === "@omega/core") assert.ok(text.includes(`Install \`${published}\` from public npm`), `${name}: the preserved install section must describe public npm`);
   assert.doesNotMatch(text, /is not on npm|not published to npm|"private": true|name on the public npm registry belongs to another project|<your Omega package channel>/);
   assert.doesNotMatch(text, /From the repository root, .* resolves by name/);
   // Everything outside the obsolete install section, including all package-specific limitations,
   // examples and security guidance, must survive exactly as the normal coordinate mapping produces it.
-  const withoutInstall = (body) => body.replace(/^## Install(?: and import)?\n\n[\s\S]*?(?=^## )/m, "");
-  const body = text.split("\n\n## Package channel\n\n")[0];
-  assert.equal(withoutInstall(body), withoutInstall(rewriteMentions(dist, original).trimEnd()));
+  // The page is cut at a section boundary to the registry size limit; every section it does publish
+  // is exactly the mapped source section, and the rest is linked from "## Documentation".
+  const reference = rewriteMentions(dist, original);
+  const sections = readmeSections(text).slice(1).filter((section) => !/^(Install(?: and import)?|Documentation)$/.test(section.heading));
+  assert.ok(sections.length > 0, `${name}: the page keeps the package's own sections`);
+  for (const section of sections) assert.ok(reference.includes(section.text.trimEnd()), `${name}: section "${section.heading}" is published as the coordinate mapping produces it`);
+  assert.ok(Buffer.byteLength(text) <= PACKAGE_README_MAX_BYTES, `${name}: the page fits the registry limit`);
+  assert.match(text, /^## Documentation$/m);
   if (name === "@omega/core") {
     const subpaths = original.split("\n").find((line) => line.startsWith("From the repository root,")).split("Besides ")[1];
     assert.ok(text.includes(`Besides ${rewriteMentions(dist, subpaths)}`), "keep Core's subpath documentation");

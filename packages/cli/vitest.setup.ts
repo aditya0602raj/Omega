@@ -8,3 +8,8 @@ vi.mock("./src/init-wording.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./src/init-wording.js")>()),
   probePnpmVersion: () => "10.12.1"
 }));
+
+// OME-1579: an unconfined chat shell (no Linux mount namespace) makes every command ask. Pin a host whose namespace
+// holds so the suite does not depend on whether this machine allows user namespaces;
+// src/chat/approval-gate-unconfined-shell.test.ts covers the unconfined host against the real helper.
+vi.mock("./src/chat/shell-confinement-posture.js", () => ({ chatShellUnconfined: () => false, confinementReportUnconfined: () => false }));

@@ -1,5 +1,5 @@
 # Messaging gateway
-<!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/gateway import=@omega/gateway applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/gateway import=@omega/gateway applies-to=sdk,cli live=no-service -->
 
 The gateway decides whether the sender may talk to the agent, maps the chat to a session, drops redelivered messages, runs one turn of your agent and hands back the reply.
 
@@ -253,7 +253,7 @@ The test restarts the desk between two messages, and the second request still ca
 
 <details><summary>Source</summary>
 
-The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7603-7605`).
+The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7646-7648`).
 
 </details>
 

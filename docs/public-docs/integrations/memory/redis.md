@@ -1,5 +1,5 @@
 # Redis
-<!-- page: type=integration status=ready evidence=daemon vendor=redis package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=redis package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in Redis, or in any server that speaks the Redis protocol such as Valkey, with `RedisMemoryStore`. Records and vectors are stored as exact JSON strings in hashes, and no Redis module is needed, because ranking runs in your process.
 

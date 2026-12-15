@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { replyExchange, withReplay } from "@omega/core/testing";
-import { MODELS } from "../../_shared/models.ts";
+import { README_OPENAI_MODEL as MODEL } from "../../_shared/models.ts";
 import { main } from "./crew.ts";
 
 const NOTES = "- The Moon pulls the sea.\n- Most coasts get two high tides a day.";
 const SENTENCE = "The Moon pulls the sea, so the beach floods and drains twice a day.";
 
 test("a crew runs research, then the summary with the research as context", async () => {
-  const exchanges = [replyExchange(MODELS.openai, { text: NOTES }), replyExchange(MODELS.openai, { text: SENTENCE })];
+  const exchanges = [replyExchange(MODEL, { text: NOTES }), replyExchange(MODEL, { text: SENTENCE })];
   const { result, requests } = await withReplay({ exchanges }, main);
   assert.deepEqual(result, {
     output: SENTENCE,

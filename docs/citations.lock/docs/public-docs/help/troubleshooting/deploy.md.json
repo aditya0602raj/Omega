@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/deploy.md": {
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
-      "packages/cli/src/auth-command.ts:763-794": [{ "text": "let line = first;", "sha": "7e3c6f823b56" }],
+      "packages/cli/src/auth-command.ts:821-852": [{ "text": "let line = first;", "sha": "7e3c6f823b56" }],
       "packages/cli/src/chat/tui/oauth-login-relay.ts:64-109": [{ "text": "export function createTuiOAuthLoginIo(options: {", "sha": "108576861e25" }],
-      "packages/cli/src/cli-main.ts:7546-7547": [{ "text": ": undefined;", "sha": "743242e88652" }],
-      "packages/cli/src/cli-main.ts:7546-7555": [{ "text": ": undefined;", "sha": "8f5139fd3f66" }],
+      "packages/cli/src/cli-main.ts:7635-7636": [{ "text": ": undefined;", "sha": "743242e88652" }],
+      "packages/cli/src/cli-main.ts:7635-7644": [{ "text": ": undefined;", "sha": "8f5139fd3f66" }],
       "packages/cli/src/deployment-command.ts:160-168": [{ "text": "function deploymentHealthCheckOptionsFromArgs(args: string[]): AgentDeploymentHealthCheckOptions {", "sha": "eff5b302ef59" }],
       "packages/cli/src/deployment-command.ts:76-97": [{ "text": "const passed = health.passed && (adapterReadiness === undefined || adapterReadiness.ready);", "sha": "5cf687578788" }, { "text": "const passed = health.passed && (adapterReadiness === undefined || adapterReadiness.ready);", "sha": "5cf687578788" }],
-      "packages/cli/src/omega-server-unreachable.ts:20-41": [{ "text": "/** A transport failure never reached the application, so no request was processed. */", "sha": "a63ae45d330a" }],
+      "packages/cli/src/omega-server-unreachable.ts:20-41": [{ "text": "/** A transport failure never reached the application, so no request was processed. */", "sha": "2bd3ef32dc25" }],
       "packages/cli/src/omega-server-unreachable.ts:85-100": [{ "text": "export function omegaServerUnreachableMessage(input: {", "sha": "aade7b39f2a3" }],
       "packages/cli/src/web-command.ts:331-366": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "e0f756abbf83" }],
       "packages/cli/src/web-command.ts:468-482": [{ "text": "const origin = req.headers.origin;", "sha": "b142580bc155" }],

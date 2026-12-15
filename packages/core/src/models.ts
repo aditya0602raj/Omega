@@ -700,7 +700,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request.
    */
   readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;
-  /** Native routing and reasoning for https://openrouter.ai/api/v1 only; ignored by other endpoints. */
+  /** Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. */
   readonly openRouter?: {
     /** Root plugins, including enabled: false to disable account defaults. */
     readonly plugins?: readonly OpenRouterPlugin[];
@@ -5088,9 +5088,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
         token,
         headers: {
           ...base,
-          authorization: `Bearer ${token}`,
-          // No `anthropic-beta` OAuth header and no `claude-code/` user-agent: the provider never
-          // presents itself as Claude Code.
+          ...(token.trim().length > 0 ? { authorization: `Bearer ${token}` } : {}),
+          // No auto-injected `anthropic-beta` header or `claude-code/` user-agent; callers opt in
+          // to OAuth betas explicitly via `betas` (e.g. `oauth-2025-04-20`).
           ...this.extraHeaders()
         }
       };

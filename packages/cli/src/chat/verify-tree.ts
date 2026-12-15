@@ -345,6 +345,62 @@ function isDependencyManifest(filePath: string): boolean {
   return DEPENDENCY_MANIFEST_BASENAMES.has(path.basename(filePath).toLowerCase());
 }
 
+const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "shell", "terminal_exec", "bash", "run_command", "exec"
+]);
+
+/** Extract workspace-relative target paths written by shell heredocs, redirects, tee, or touch. */
+export function extractShellWrittenPaths(command: string): string[] {
+  if (command.trim().length === 0) return [];
+  const out = new Set<string>();
+  const addCandidate = (raw: string | undefined): void => {
+    if (raw === undefined) return;
+    const cleaned = raw.trim().replace(/^['"]|['"]$/gu, "");
+    if (cleaned.length === 0 || cleaned.startsWith("-") || cleaned.startsWith("/dev/") || cleaned.startsWith("&")) return;
+    out.add(cleaned);
+  };
+  const lines = command.split(/\r?\n/u);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const heredocMatch = /<<-?\s*(?:'([^']+)'|"([^"]+)"|\\([^\s]+)|([A-Za-z0-9_.-]+))/u.exec(line);
+    const scanLine = heredocMatch !== null ? line.replace(heredocMatch[0], " ") : line;
+    for (const match of scanLine.matchAll(/(?:^|[\s;|&])(?:\d?>>?)\s*(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    for (const match of scanLine.matchAll(/\btee\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    for (const match of scanLine.matchAll(/\btouch\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    if (heredocMatch !== null) {
+      const stripTabs = /<<-/u.test(line);
+      const delimiter = heredocMatch[1] ?? heredocMatch[2] ?? heredocMatch[3] ?? heredocMatch[4] ?? "";
+      let j = i + 1;
+      while (j < lines.length) {
+        const candidate = stripTabs ? lines[j]!.replace(/^\t+/u, "") : lines[j]!;
+        j += 1;
+        if (candidate === delimiter) break;
+      }
+      i = j;
+      continue;
+    }
+    i += 1;
+  }
+  return [...out];
+}
+
+/**
+ * The shell text carried by a tool result's command field. Core's `shell` tool records its evidence as an argv
+ * (`commandLine: ["bash", "-lc", command]`), other surfaces as one string; each string element is scanned.
+ */
+function shellCommandTexts(cmd: unknown): string[] {
+  if (typeof cmd === "string") return cmd.length > 0 ? [cmd] : [];
+  if (Array.isArray(cmd)) return cmd.filter((part): part is string => typeof part === "string" && part.length > 0);
+  return [];
+}
+
 /** Extract workspace-relative file paths mutated by tool results. */
 export function extractChangedFilesFromToolResults(
   toolResults: readonly ToolResult[] | undefined,
@@ -380,6 +436,51 @@ export function extractChangedFilesFromToolResults(
       if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
       }
+      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
+        const list = ownField(record, arrayKey);
+        if (Array.isArray(list)) {
+          for (const item of list) addPath(item);
+        }
+      }
+      if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
+        const evidenceObj = ownField(record, "evidence");
+        const evidenceRec = evidenceObj !== null && typeof evidenceObj === "object" && !Array.isArray(evidenceObj)
+          ? (evidenceObj as Record<string, unknown>)
+          : undefined;
+        const candidateCmds = [
+          ownField(record, "command"),
+          ownField(record, "commandLine"),
+          evidenceRec !== undefined ? ownField(evidenceRec, "commandLine") : undefined,
+          evidenceRec !== undefined ? ownField(evidenceRec, "command") : undefined
+        ];
+        for (const cmd of candidateCmds) {
+          for (const text of shellCommandTexts(cmd)) {
+            for (const written of extractShellWrittenPaths(text)) {
+              addPath(written);
+            }
+          }
+        }
+      }
+    }
+    const meta = (result as { readonly metadata?: unknown }).metadata;
+    if (meta !== null && typeof meta === "object" && !Array.isArray(meta)) {
+      const metaRec = meta as Record<string, unknown>;
+      if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
+        const candidateCmds = [ownField(metaRec, "command"), ownField(metaRec, "commandLine")];
+        for (const cmd of candidateCmds) {
+          for (const text of shellCommandTexts(cmd)) {
+            for (const written of extractShellWrittenPaths(text)) {
+              addPath(written);
+            }
+          }
+        }
+      }
+      for (const arrayKey of ["filesChanged", "changedFiles"] as const) {
+        const list = ownField(metaRec, arrayKey);
+        if (Array.isArray(list)) {
+          for (const item of list) addPath(item);
+        }
+      }
     }
   }
   return [...seen].sort();
@@ -413,25 +514,45 @@ export async function collectWorkspaceDiffStats(
         });
       }
     }
+    const countFileLines = (absPath: string): number => {
+      try {
+        const content = readFileSync(absPath, "utf8");
+        if (content.length === 0) return 0;
+        const lines = content.split(/\r?\n/u);
+        return content.endsWith("\n") ? Math.max(1, lines.length - 1) : lines.length;
+      } catch {
+        return 1;
+      }
+    };
     // Also capture untracked hint files not yet in git diff HEAD.
     for (const file of hintFiles) {
       const normalized = file.replace(/\\/gu, "/");
       if (byPath.has(normalized)) continue;
       const abs = path.resolve(workspaceRoot, normalized);
       if (existsSync(abs)) {
-        byPath.set(normalized, { path: normalized, added: 1, removed: 0, deleted: false });
+        byPath.set(normalized, { path: normalized, added: countFileLines(abs), removed: 0, deleted: false });
       } else {
         byPath.set(normalized, { path: normalized, added: 0, removed: 0, deleted: true });
       }
     }
     return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
   } catch {
+    const countFileLines = (absPath: string): number => {
+      try {
+        const content = readFileSync(absPath, "utf8");
+        if (content.length === 0) return 0;
+        const lines = content.split(/\r?\n/u);
+        return content.endsWith("\n") ? Math.max(1, lines.length - 1) : lines.length;
+      } catch {
+        return 1;
+      }
+    };
     return hintFiles.map((file) => {
       const normalized = file.replace(/\\/gu, "/");
       const abs = path.resolve(workspaceRoot, normalized);
       return {
         path: normalized,
-        added: existsSync(abs) ? 1 : 0,
+        added: existsSync(abs) ? countFileLines(abs) : 0,
         removed: 0,
         deleted: !existsSync(abs)
       };

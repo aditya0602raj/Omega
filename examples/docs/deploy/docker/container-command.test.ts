@@ -11,18 +11,20 @@ import { REPO, containerCommand, execForm, inCheckout, lastValue, main, readStag
 
 const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 
-test("the CLI image runs `node /app/packages/cli/dist/index.js help` from /app, in exec form", () => {
+test("the CLI image runs `node -- /app/packages/cli/dist/index.js help` from /app, in exec form", () => {
   const { workdir, argv } = containerCommand();
   assert.equal(workdir, "/app");
-  assert.deepEqual(argv, ["node", "/app/packages/cli/dist/index.js", "help"]);
+  assert.deepEqual(argv, ["node", "--", "/app/packages/cli/dist/index.js", "help"]);
 });
 
 test("the entrypoint names its script by absolute path, so `-w` can pick another working directory", () => {
   const runtime = readStages(read("Dockerfile")).at(-1)!;
   const entrypoint = execForm(lastValue(runtime, "ENTRYPOINT"))!;
-  assert.ok(entrypoint[1]!.startsWith("/app/"), entrypoint[1]);
-  assert.deepEqual(inCheckout(["node", "/app/packages/cli/dist/index.js", "/apps/x"], "/app", "/checkout"), [
+  const script = entrypoint.at(-1)!;
+  assert.ok(script.startsWith("/app/"), script);
+  assert.deepEqual(inCheckout(["node", "--", "/app/packages/cli/dist/index.js", "/apps/x"], "/app", "/checkout"), [
     "node",
+    "--",
     join("/checkout", "packages/cli/dist/index.js"),
     "/apps/x"
   ]);
@@ -86,16 +88,21 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
   for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "OMEGA_API_KEY", "OMEGA_GATEWAY_URL"]) {
     assert.match(compose, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}\\n`), name);
   }
-  assert.match(compose, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile/);
+  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.0\.1\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
-  assert.match(compose, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile/);
+  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.0\.1\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
-  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+build: \.\n\s+image: [^\n]+\n\s+command: \["help"\]/);
+  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: [^\n]+\n\s+command: \["help"\]/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
-  assert.match(compose, /dockerfile: docker\/sandbox\.Dockerfile/);
   assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.0\.1\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);
+  // docker-compose.build.yml builds the same services from source and tags them :dev, never a release tag.
+  const build = read("docker-compose.build.yml");
+  assert.match(build, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile\n\s+image: omega-server:dev/);
+  assert.match(build, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile\n\s+image: omega-studio:dev/);
+  assert.match(build, /omega-cli:\n\s+build: \.\n\s+image: omega-cli:dev/);
+  assert.match(build, /dockerfile: docker\/sandbox\.Dockerfile/);
   assert.match(compose, /omega-browser-takeover:\n\s+profiles: \[computer-use\]/);
   // Nothing from the host is mounted: the server and Studio keep their state in named volumes.
   assert.doesNotMatch(compose, /^\s+- \.\.?\//m, "no relative bind mount");
@@ -208,7 +215,7 @@ test("check that it works: the command the image runs prints the CLI's help", as
   const run = await main();
   assert.equal(run.status, 0);
   const printed = log.mock.calls.map((call) => String(call.arguments[0])).join("\n").split("\n");
-  assert.equal(printed[0], "$ node /app/packages/cli/dist/index.js help");
+  assert.equal(printed[0], "$ node -- /app/packages/cli/dist/index.js help");
   assert.equal(printed[1], "omega — terminal-first agent framework");
   assert.ok(printed.includes("  omega run --spec <file> --input \"...\"  run an agent spec"));
 });

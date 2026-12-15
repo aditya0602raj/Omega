@@ -14,7 +14,7 @@
  * snapshot merged with whatever the last async {@link loadModelsDevCatalog} refreshed into memory. So a
  * fresh install shows real lists immediately; a live refresh only widens/updates them.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ConnectVendor } from "./store.js";
 import { connectHomeDir } from "./store.js";
@@ -258,8 +258,11 @@ async function readDiskCache(cachePath: string): Promise<DiskCache | undefined> 
 
 async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache): Promise<void> {
   try {
-    await mkdir(dir, { recursive: true });
-    await writeFile(cachePath, JSON.stringify(cache), "utf8");
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    // Private like every other file under ~/.omega (OME-2555). `mode` only applies on create, so an
+    // existing cache written 0664 by an older release is repaired with an explicit chmod.
+    await writeFile(cachePath, JSON.stringify(cache), { encoding: "utf8", mode: 0o600 });
+    await chmod(cachePath, 0o600);
   } catch {
     // cache write is best-effort; the in-memory refresh already applies for this process
   }

@@ -19,6 +19,11 @@ ARG NODE_OPTIONS=--max-old-space-size=6144
 # package it depends on (@omega/agent-server, @omega/studio, @omega/studio-ui, @omega/core, ...).
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
+# Telemetry build defines: the release workflow passes them; a local build leaves them empty (no-op).
+# Declared after the shared build step, so that step's cache layer stays the same across the images.
+ARG OMEGA_POSTHOG_KEY=""
+ARG OMEGA_POSTHOG_HOST=""
+RUN node scripts/release/stamp-telemetry-key.mjs
 # The runtime tree: production dependencies only, and of each built package its manifest, dist/, links
 # and shipped files; no source, tests, docs, examples or scripts. Then the default project.
 RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
@@ -65,5 +70,5 @@ EXPOSE 4100
 # /health answers 200 once the project's worker is ready and 503 while it starts, fails or drains.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=5 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:4100/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 CMD ["serve", "--project", "/app/project", "--host", "0.0.0.0", "--port", "4100", "--store", "/data/server.sqlite", "--token-file", "/data/serve-token", "--create-token-file", "--no-studio"]

@@ -72,7 +72,7 @@ export type TerminalInputEvent =
  * macOS terminals is commonly `ESC CR` (`\x1b\r`) — without this check the paste/submit decoder
  * treats the trailing CR as a send.
  */
-const COMPOSER_NEWLINE_CSI = /^(?:\x1b)?\[(?:27;[234];13~|13;[234]u|13;[234]~)$/;
+// CSI newline + Kitty lock-modifier / event-type matchers live at the bottom of this file.
 
 /**
  * Esc then Return within this window is Option/Alt+Enter. Darwin `script` and many PTYs deliver
@@ -88,7 +88,7 @@ export function isComposerNewlineSequence(chunk: string): boolean {
   if (chunk === "\x1b\r" || chunk === "\x1b\n") {
     return true;
   }
-  return COMPOSER_NEWLINE_CSI.test(chunk);
+  return matchesComposerNewlineCsi(chunk);
 }
 
 export interface PasteDecoder {
@@ -204,7 +204,7 @@ function textEvent(text: string): readonly TerminalInputEvent[] {
 }
 
 function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalInputEvent[] {
-  if (run.length === 0) {
+  if (run.length === 0 || isKittyKeyReleaseSequence(run)) {
     return [];
   }
   // Before submit-disambiguation: `\x1b\r` normalizes to `\x1b\n` and would otherwise become
@@ -448,3 +448,143 @@ export function createPasteDecoder(): PasteDecoder {
 
   return { push, flush, isPasting: () => pasting };
 }
+
+// ── Enhanced keyboard reporting (Kitty CSI-u + xterm modifyOtherKeys) ────────────────────────────
+// Kept below line 450 so earlier doc citation line anchors stay unchanged.
+
+/**
+ * Request enhanced keyboard reporting so Shift+Enter / Alt+Enter arrive distinctly instead of plain `\r`:
+ *  - xterm `modifyOtherKeys=1` (`CSI > 4 ; 1 m`): enables modified Enter/Tab/Space/Backspace on
+ *    xterm, tmux (`extended-keys on`), and terminals without Kitty protocol, while leaving standard
+ *    Ctrl+letter chords and shifted printable characters unchanged.
+ *  - Kitty keyboard protocol push flag 1 (`CSI > 1 u`, disambiguate escape codes): pushes onto the
+ *    Kitty mode stack in Ghostty, Kitty, WezTerm, Alacritty, iTerm2, foot, Rio, Zed, etc.
+ *
+ * Terminals that do not support either sequence ignore unknown private CSI parameters cleanly.
+ */
+export const KEYBOARD_ENHANCE_ENABLE = "\x1b[>4;1m\x1b[>1u";
+/**
+ * Symmetric teardown in reverse order: pop our Kitty stack entry first (`CSI < u`), then turn off
+ * xterm `modifyOtherKeys` (`CSI > 4 ; 0 m`). Because Kitty's `CSI < u` pops a stack shared with the
+ * parent shell, callers use {@link enableKeyboardEnhance} / {@link disableKeyboardEnhance} /
+ * {@link consumeKeyboardEnhanceRestore} so each push produces at most one pop.
+ */
+export const KEYBOARD_ENHANCE_DISABLE = "\x1b[<u\x1b[>4;0m";
+
+export interface TtyControlStream {
+  readonly fd?: number;
+  readonly isTTY?: boolean;
+  write(value: string): unknown;
+}
+
+/**
+ * Write a constant terminal mode escape sequence directly to the TTY file descriptor when one is
+ * attached, bypassing `process.stdout.write` wrappers like `OutputMaskStream`.
+ *
+ * `OutputMaskStream` can withhold trailing alphanumeric bytes (`1u` of `\x1b[>1u`, `2004l` of
+ * `\x1b[?2004l`) as potential secret-prefix tails: on mount that left the terminal with an
+ * unterminated `\x1b[>` until the next repaint, and on exit `entry.tsx`'s `writeSync` restore
+ * raced ahead of the buffered `2004l`, printing literal `2004l` to the shell. Checking `isatty(fd)`
+ * keeps non-TTY test streams (e.g. Vitest spies with a mocked `isTTY: true`) on `output.write`.
+ */
+export function writeTtyControlSequence(output: TtyControlStream, sequence: string): void {
+  if (typeof output.fd === "number" && isatty(output.fd)) {
+    try {
+      writeSync(output.fd, sequence);
+      return;
+    } catch {
+      // EIO/EBADF: the terminal is already gone.
+    }
+  }
+  try {
+    output.write(sequence);
+  } catch {
+    // stdout may already be gone.
+  }
+}
+
+let keyboardEnhanceActive = false;
+
+/** True while an {@link enableKeyboardEnhance} push is active and has not yet been popped. */
+export function isKeyboardEnhanceActive(): boolean {
+  return keyboardEnhanceActive;
+}
+
+/** Push enhanced keyboard reporting once; subsequent calls while active are no-ops. */
+export function enableKeyboardEnhance(output: TtyControlStream): boolean {
+  if (keyboardEnhanceActive) {
+    return false;
+  }
+  keyboardEnhanceActive = true;
+  writeTtyControlSequence(output, KEYBOARD_ENHANCE_ENABLE);
+  return true;
+}
+
+/** Pop enhanced keyboard reporting if and only if active (prevents double-popping the parent shell). */
+export function disableKeyboardEnhance(output: TtyControlStream): boolean {
+  if (!keyboardEnhanceActive) {
+    return false;
+  }
+  keyboardEnhanceActive = false;
+  writeTtyControlSequence(output, KEYBOARD_ENHANCE_DISABLE);
+  return true;
+}
+
+/**
+ * Claim the pending keyboard-enhance teardown for `entry.tsx`'s synchronous lifecycle restore.
+ * Returns `true` (and marks inactive) only when an active push has not already been popped by
+ * unmount or `$EDITOR` suspend, guaranteeing at most one `\x1b[<u` pop per push.
+ */
+export function consumeKeyboardEnhanceRestore(): boolean {
+  if (!keyboardEnhanceActive) {
+    return false;
+  }
+  keyboardEnhanceActive = false;
+  return true;
+}
+
+const KITTY_LOCK_MODIFIER_MASK = 64 | 128; // CapsLock | NumLock
+const KITTY_NEWLINE_MODIFIER_MASK = 1 | 2 | 32; // Shift | Alt | Meta
+const KITTY_ENTER_CSI = /^(?:\x1b)?\[(?:13|57414)(?::\d*)*;(\d+)(?::(\d+))?(?:;[\d:]*)?u$/;
+const XTERM_ENTER_CSI = /^(?:\x1b)?\[27;(\d+);13~$/;
+const LEGACY_ENTER_CSI = /^(?:\x1b)?\[13;(\d+)(?::(\d+))?~$/;
+/** Any Kitty CSI key-release report (`:3` event type), with or without the leading ESC Ink strips. */
+const KITTY_KEY_RELEASE_CSI = /^(?:\x1b)?\[\d+(?::\d*)*;\d+:3(?:;[\d:]*)?[A-Za-z~u]$/;
+
+function isNewlineModifier(modParam: number): boolean {
+  if (!Number.isInteger(modParam) || modParam < 1) {
+    return false;
+  }
+  const active = (modParam - 1) & ~KITTY_LOCK_MODIFIER_MASK;
+  return (active & KITTY_NEWLINE_MODIFIER_MASK) !== 0
+    && (active & ~KITTY_NEWLINE_MODIFIER_MASK) === 0;
+}
+
+function matchesComposerNewlineCsi(chunk: string): boolean {
+  const kitty = KITTY_ENTER_CSI.exec(chunk);
+  if (kitty !== null) {
+    const mod = Number(kitty[1]);
+    const eventType = kitty[2] !== undefined ? Number(kitty[2]) : 1;
+    return eventType !== 3 && isNewlineModifier(mod);
+  }
+  const xterm = XTERM_ENTER_CSI.exec(chunk);
+  if (xterm !== null) {
+    return isNewlineModifier(Number(xterm[1]));
+  }
+  const legacy = LEGACY_ENTER_CSI.exec(chunk);
+  if (legacy !== null) {
+    const mod = Number(legacy[1]);
+    const eventType = legacy[2] !== undefined ? Number(legacy[2]) : 1;
+    return eventType !== 3 && isNewlineModifier(mod);
+  }
+  return false;
+}
+
+/** True when `chunk` is a Kitty keyboard protocol key-release event (`:3` event type). */
+export function isKittyKeyReleaseSequence(chunk: string): boolean {
+  return chunk.length > 0 && KITTY_KEY_RELEASE_CSI.test(chunk);
+}
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { writeSync } from "node:fs";
+import { isatty } from "node:tty";

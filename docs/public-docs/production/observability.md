@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=0.0.1
+resource: service.name=order-desk, service.version=1.0.1
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -123,7 +123,7 @@ Where each setting lives:
 | `appendTracesPath` | `boolean` | No | `true` | Whether to append `/v1/traces` to `endpoint` when it does not already end with it. Pass false to post to `endpoint` exactly as given, which is what `resolveOtelEgressFromEnv` does for `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, as the OpenTelemetry specification requires. |
 | `headers` | `Readonly<Record<string, string>>` | No | — | Collector authentication headers supplied to the HTTP transport. Review span attributes separately for sensitive values. |
 | `serviceName` | `string` | No | `DEFAULT_OTEL_SERVICE_NAME ("omega")` | The `service.name` resource attribute on every export. |
-| `serviceVersion` | `string` | No | `"0.0.1"` | The `service.version` resource attribute, also used as the instrumentation scope version. |
+| `serviceVersion` | `string` | No | `this Omega release` | The `service.version` resource attribute, also used as the instrumentation scope version. |
 | `batchSize` | `number` | No | `128` | The most spans one POST carries. A trace with more spans is sent as several POSTs, each retried once on its own. |
 | `requestTimeoutMs` | `number` | No | `10000` | How long one POST attempt may take, in milliseconds, before it is aborted and counted as a failed post. Each POST is tried up to `OtelEgressOptions.retry`'s `maxAttempts` times (twice by default), so a collector that accepts the connection and never answers holds one POST for up to that many times this, plus any backoff. The POSTs of a trace larger than `OtelEgressOptions.batchSize` are sent one after another, so such a trace can hold `OtelEgressSink.flush` for up to that many POSTs times that. A value that is not a positive finite number falls back to the default. The Future AGI sink passes 5000. |
 | `flushIntervalMs` | `number` | No | `5000` | How long a trace may sit IDLE — no new events — before it is shipped without waiting for a terminal event. Not a wall-clock ticker over live traces. |
@@ -193,7 +193,7 @@ export async function main(collector = "http://localhost:4318") {
 
 #### `serviceName` and `serviceVersion`
 
-They label every export: the resource attributes `service.name` and `service.version`, and the version of the `@omega/core` instrumentation scope. They default to `omega` (`DEFAULT_OTEL_SERVICE_NAME`, the same default as `toOpenTelemetryGenAIExport` and `FutureAgiTraceExporter`) and `0.0.1`. Set both, so a collector that receives traces from several services can tell yours apart, and so a deploy shows up as a version change.
+They label every export: the resource attributes `service.name` and `service.version`, and the version of the `@omega/core` instrumentation scope. They default to `omega` (`DEFAULT_OTEL_SERVICE_NAME`, the same default as `toOpenTelemetryGenAIExport` and `FutureAgiTraceExporter`) and the installed Omega version. Set both, so a collector that receives traces from several services can tell yours apart, and so a deploy shows up as a version change.
 
 <!-- include: examples/docs/production/observability/options/otel-egress-options/service.ts#L11-L15 -->
 ```ts
@@ -205,7 +205,7 @@ export async function main(collector = "http://localhost:4318", labelled = true)
 ```
 
 <!-- annotations -->
-1. The collector receives `service.name=support-api` and `service.version=2.3.0`. Omitted, it receives `omega` and `0.0.1`.
+1. The collector receives `service.name=support-api` and `service.version=2.3.0`. Omitted, it receives `omega` and the installed Omega version.
 
 #### `sampleRatio`
 
@@ -527,7 +527,7 @@ From an Omega run's own trace, the extractors find memory reads only. The runtim
 
 <details><summary>Source</summary>
 
-The runtime's route event: `packages/core/src/runtime.ts:2501-2506`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-768`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
+The runtime's route event: `packages/core/src/runtime.ts:2501-2506`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-783`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
 
 </details>
 
@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2492`, `packages/core/src/types.ts:2675-2682`); the `model.requested` data (`packages/core/src/runtime.ts:5376-5400`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:7839-7854`, `packages/core/src/runtime.ts:8238-8247`); the hand-off message and its content (`packages/core/src/workflow.ts:3262-3286`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2492`, `packages/core/src/types.ts:2675-2682`); the `model.requested` data (`packages/core/src/runtime.ts:5379-5403`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:7843-7858`, `packages/core/src/runtime.ts:8242-8251`); the hand-off message and its content (`packages/core/src/workflow.ts:3262-3286`).
 
 </details>
 
@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1468-1476`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:1966-1970`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1546-1555`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2120-2124`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -755,7 +755,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 
 <details><summary>Source</summary>
 
-Request timing and refit (`packages/core/src/runtime.ts:5303-5319`, `packages/core/src/runtime.ts:5410-5430`, `packages/core/src/runtime.ts:5872-5876`), output detection (`packages/core/src/runtime.ts:9674-9703`, `packages/core/src/runtime.ts:9784-9795`) and measurement before callbacks (`packages/core/src/runtime.ts:9815-9844`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8593-8622`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
+Request timing and refit (`packages/core/src/runtime.ts:5306-5322`, `packages/core/src/runtime.ts:5413-5433`, `packages/core/src/runtime.ts:5875-5879`), output detection (`packages/core/src/runtime.ts:9678-9707`, `packages/core/src/runtime.ts:9788-9799`) and measurement before callbacks (`packages/core/src/runtime.ts:9819-9848`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8593-8622`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
 
 </details>
 
@@ -944,13 +944,13 @@ Future AGI has its own sink, on by default when `FI_API_KEY` and `FI_SECRET_KEY`
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `serviceName` | `string` | No | `DEFAULT_OTEL_SERVICE_NAME ("omega")` | The `service.name` resource attribute. The default is the same as `OtelEgressSink`'s. |
-| `serviceVersion` | `string` | No | `"0.0.1"` | The `service.version` resource attribute and the scope version. |
+| `serviceVersion` | `string` | No | `this Omega release` | The `service.version` resource attribute and the scope version. |
 | `semconvStability` | `"gen_ai_latest_experimental"` \| `"omega_compat"` | No | `"gen_ai_latest_experimental"` | The value of the `otel.semconv_stability.opt_in` resource attribute. It labels the export only; the span mapping is the same either way. |
 | `eventDataAllowlist` | `ReadonlySet<string>` \| `"all"` | No | `OTEL_SPAN_ATTRIBUTE_ALLOWLIST` | Which keys of each event's own `data` the export keeps: on point spans (spread into the attributes) and on span events (the root span's timeline and a tool span's started and finished events). The default is the OTLP sink's closed list, `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`: counts, ids and labels, never free text such as a memory query or a tool's arguments and result. Pass `"all"` to export every field as recorded. The mapped `gen_ai.*` and `omega.*` attributes are kept either way. |
 
 <!-- /fields -->
 
-`serviceName` and `serviceVersion` label the document: `service.name`, and `service.version` plus the scope version. Each defaults to `omega` (`DEFAULT_OTEL_SERVICE_NAME`; no environment variable is read) and `0.0.1`. `eventDataAllowlist` picks which keys of each event's `data` the document keeps (default `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`). `semconvStability` sets the `otel.semconv_stability.opt_in` resource attribute to `gen_ai_latest_experimental` (the default) or `omega_compat`. It only labels the document: the spans are the same either way.
+`serviceName` and `serviceVersion` label the document: `service.name`, and `service.version` plus the scope version. Each defaults to `omega` (`DEFAULT_OTEL_SERVICE_NAME`; no environment variable is read) and the installed Omega version. `eventDataAllowlist` picks which keys of each event's `data` the document keeps (default `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`). `semconvStability` sets the `otel.semconv_stability.opt_in` resource attribute to `gen_ai_latest_experimental` (the default) or `omega_compat`. It only labels the document: the spans are the same either way.
 
 <!-- include: examples/docs/production/observability/options/otel-export-options/preview.ts#L12-L31 -->
 ```ts
@@ -985,7 +985,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 0.0.1, omega_compat
+compat: omega 1.0.1, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?

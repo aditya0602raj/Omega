@@ -315,6 +315,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     kind: "openai-compatible",
     baseUrl: "https://api.githubcopilot.com",
     aliases: ["copilot", "github"]
+  },
+  opencode: {
+    label: "OpenCode",
+    defaultModel: "big-pickle",
+    apiKeyEnv: "OPENCODE_API_KEY",
+    modelEnv: "OMEGA_OPENCODE_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://opencode.ai/zen/v1"
   }
 };
 

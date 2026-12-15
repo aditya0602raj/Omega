@@ -224,10 +224,14 @@ async function run(args: readonly string[], prepare?: (cwd: string) => Promise<v
 const typedPath = (args: readonly string[]): string[] => args.slice(0, args.findIndex((arg) => arg.startsWith("-")) >>> 0);
 /** The canonical family's page as the alias prints it: the first line, and the fallback note, name the words typed. */
 function asTyped(page: string, canonical: readonly string[], typed: readonly string[]): string {
+  const banner = hostedBanner(page);
+  const body = page.slice(banner.length);
   const head = `omega ${canonical.join(" ")}\n`;
-  if (!page.startsWith(head)) return page;
-  return `omega ${typed.join(" ")}\n${page.slice(head.length)}`.replace(`documents "${canonical.join(" ")}"`, `documents "${typed.join(" ")}"`);
+  if (!body.startsWith(head)) return page;
+  return banner + `omega ${typed.join(" ")}\n${body.slice(head.length)}`.replace(`documents "${canonical.join(" ")}"`, `documents "${typed.join(" ")}"`);
 }
+/** The "(hosted)" lines a hosted family's help page begins with (hosted-help.ts, OME-2603): they name the canonical family. */
+const hostedBanner = (page: string): string => /^\(hosted\) [^\n]*\n[^\n]*\n\n/u.exec(page)?.[0] ?? "";
 const FOOTER = "Every public command: omega help --all";
 
 /** The checks every help request must pass: answered without error, nothing run, no file created or changed. */
@@ -244,7 +248,7 @@ describe("every family alias is one the help layer knows", () => {
     expect(familyAliases.get("prompts")).toEqual({ family: "prompt", isPublic: true });
     expect(familyAliases.get("delegated")).toEqual({ family: "delegated-work", isPublic: true });
     expect(familyAliases.has("learn")).toBe(false);
-    expect([...familyAliases].filter(([, entry]) => entry.isPublic)).toHaveLength(36);
+    expect([...familyAliases].filter(([, entry]) => entry.isPublic)).toHaveLength(37);
     expect([...familyAliases].filter(([, entry]) => !entry.isPublic)).toHaveLength(0);
   });
 
@@ -360,7 +364,7 @@ describe.each([
     for (const [result, label] of [[alias, "--help"], [short, "-h"], [after, "--help after the usage words"], [canonical, "canonical --help (control)"], [canonicalAfter, "canonical, after the usage words (control)"]] as const) {
       nothingRan(result, label);
     }
-    expect.soft(canonical.out.split("\n")[0], "canonical: the shared help page (control)").toBe(`omega ${form.family} ${form.subcommand}`);
+    expect.soft(canonical.out.slice(hostedBanner(canonical.out).length).split("\n")[0], "canonical: the shared help page (control)").toBe(`omega ${form.family} ${form.subcommand}`);
     expect.soft(canonical.out, "canonical: the shared help page (control)").toContain(FOOTER);
     expect.soft(alias.out, "--help: printed the canonical family's page").toBe(asTyped(canonical.out, [form.family, form.subcommand], [form.alias, form.subcommand]));
     expect.soft(short.out, "-h: printed the same page as --help").toBe(alias.out);

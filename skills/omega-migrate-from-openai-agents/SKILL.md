@@ -45,7 +45,7 @@ OpenAI Agents SDK names were checked on 2026-09-24 against <https://openai.githu
 
 <!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->
 ```ts
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const getWeather = tool({

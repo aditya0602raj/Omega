@@ -708,8 +708,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   );
   const apiKey = optionApiKey ?? env["OMEGA_TRAJECTDB_API_KEY"]?.trim() ?? env["TRAJECTDB_API_KEY"]?.trim();
   const envAutoDetect = env["OMEGA_TRAJECTDB_AUTODETECT"]?.trim().toLowerCase();
+  const envOffline = env["OMEGA_OFFLINE"]?.trim().toLowerCase();
+  const offlineDisabled = envOffline === "1" || envOffline === "true" || envOffline === "yes";
   const autoDetect = options.autoDetect
-    ?? (envAutoDetect === "0" || envAutoDetect === "false" || envAutoDetect === "off"
+    ?? (offlineDisabled || envAutoDetect === "0" || envAutoDetect === "false" || envAutoDetect === "off"
       ? false
       : (options.config !== undefined && Object.hasOwn(options.config, "autoDetect") && options.config.autoDetect === false
           ? false

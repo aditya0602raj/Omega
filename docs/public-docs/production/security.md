@@ -897,7 +897,7 @@ A tool's `execute` function runs in your process, outside any sandbox. So does c
 
 <details><summary>Source</summary>
 
-Local file-tool confinement, host-user privileges and otherwise unconfined reads (`packages/core/src/sandbox.ts:9-41`); macOS-only shell confinement and its unavailable-mechanism behavior (`packages/core/src/sandbox-shell-confinement.ts:62-73`). Local network policy defaults to `"full"` and resolves to seatbelt, a probed Linux network namespace or refusal (`packages/core/src/sandbox-network-confinement.ts:209-280`); the Linux probe requires `unshare` with user and network namespaces (`packages/core/src/sandbox-network-confinement.ts:139-195`), while filesystem Unix sockets stay reachable (`packages/core/src/sandbox-network-confinement.ts:19-24`). Commands refuse an unavailable plan before spawning and otherwise use the enforcement wrapper (`packages/core/src/sandbox.ts:851-858`, `packages/core/src/sandbox.ts:919-953`). Docker provides process containment (`packages/core/src/sandbox.ts:43-49`).
+Local file-tool confinement, host-user privileges and otherwise unconfined reads (`packages/core/src/sandbox.ts:9-41`); macOS-only shell confinement and its unavailable-mechanism behavior (`packages/core/src/sandbox-shell-confinement.ts:63-74`). Local network policy defaults to `"full"` and resolves to seatbelt, a probed Linux network namespace or refusal (`packages/core/src/sandbox-network-confinement.ts:209-282`); the Linux probe requires `unshare` with user and network namespaces (`packages/core/src/sandbox-network-confinement.ts:139-195`), while filesystem Unix sockets stay reachable (`packages/core/src/sandbox-network-confinement.ts:19-24`). Commands refuse an unavailable plan before spawning and otherwise use the enforcement wrapper (`packages/core/src/sandbox.ts:852-859`, `packages/core/src/sandbox.ts:920-968`). Docker provides process containment (`packages/core/src/sandbox.ts:43-49`).
 
 </details>
 
@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3156-3162`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9951-10002`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1469`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3486-3492`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9975-10026`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1481`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1034,7 +1034,7 @@ For runtime guardrail behavior and checks configured on `DefineAgentOptions` (`A
 
 ## Network and privacy
 
-The CLI sends no telemetry, analytics or crash reports. Beyond configured model vendors, MCP servers and collectors, `omega chat` automatically checks for updates and refreshes the model catalog. [What Omega contacts on its own](../get-started/installation.md#what-omega-contacts-on-its-own) explains both opt-outs. In chat, `/privacy` lists these destinations and the data kept on disk.
+The CLI sends anonymous usage data and scrubbed crash reports by default; `omega telemetry off`, `OMEGA_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off ([Telemetry and crash reporting](../chat/telemetry.md)). Beyond configured model vendors, MCP servers and collectors, `omega chat` automatically checks for updates and refreshes the model catalog. [What Omega contacts on its own](../get-started/installation.md#what-omega-contacts-on-its-own) explains both opt-outs. In chat, `/privacy` lists these destinations and the data kept on disk.
 
 Model calls send the conversation, tool schemas and tool results to the vendor you chose. Trace export sends only allowlisted attributes over OTLP. With `FI_API_KEY` and `FI_SECRET_KEY` set, and unless `OMEGA_TRACE_EXPORT_MODE=off` or `OMEGA_FI_TRACING` disables attachment, every run's trace also goes to Future AGI, with prompts and tool input and output after secret redaction. `OMEGA_FI_CAPTURE_CONTENT=false` keeps that content in the process ([Future AGI tracing](../integrations/observability/futureagi.md#content-and-redaction)).
 
@@ -1042,7 +1042,7 @@ The servers in this repository need a token beyond loopback and speak plain HTTP
 
 <details><summary>Source</summary>
 
-The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:31-46`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:123-168`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
+The automatic checks (`packages/cli/src/chat/privacy-surface.ts:32-54`); the telemetry statement (on by default, with its off controls) and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:130-175`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
 
 </details>
 
@@ -1162,7 +1162,7 @@ Every refusal reaches the model as a failed tool result, and the model may try a
 
 <details><summary>Source</summary>
 
-The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:277-293`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:193-317`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:321-358`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:125-136`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
+The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:277-293`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:193-317`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:486-523`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:125-136`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
 
 </details>
 

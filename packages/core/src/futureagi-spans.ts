@@ -25,7 +25,7 @@ import {
   type OtelEgressEncodedRequest,
   type OtlpTraceExportRequest
 } from "./otel-egress.js";
-import { OTLP_SPAN_KIND, OTLP_STATUS_CODE, type OtlpAnyValue, type OtlpKeyValue, type OtlpSpan } from "./otel-export.js";
+import { OTLP_SPAN_KIND, OTLP_STATUS_CODE, type OtlpAnyValue, type OtlpKeyValue, type OtlpSpan } from "./otel-export.js"; import { omegaVersion } from "./omega-version.js";
 import { GEN_AI_DOUBLE_ATTRIBUTES, genAiToken } from "./runtime-model-response-telemetry.js";
 import { genAiTextAttr } from "./otel-genai-spans.js";
 import { runCostAttributes } from "./otel-genai-cost.js";
@@ -85,7 +85,7 @@ export interface FutureAgiSpanOptions {
   /**
    * The `service.version` resource attribute and the scope version. A deployment's default is `r<n>`.
    *
-   * @default "0.0.1"
+   * @default this Omega release
    */
   readonly serviceVersion?: string;
   /** The deployment, stamped on every span as `omega.deployment.*` and `omega.run.source`. */
@@ -126,7 +126,7 @@ export function toFutureAgiTraceRequest(
     const entry = byProject.get(project) ?? { spans: [], sessions: [] };
     byProject.set(project, { spans: [...entry.spans, ...spans], sessions: [...entry.sessions, ...sessions.values()] });
   }
-  const scopeVersion = options.serviceVersion ?? "0.0.1";
+  const scopeVersion = options.serviceVersion ?? omegaVersion();
   const version = options.serviceVersion ?? deploymentServiceVersion(options.deployment) ?? scopeVersion;
   return {
     resourceSpans: [...byProject].map(([project, { spans, sessions }]) => {

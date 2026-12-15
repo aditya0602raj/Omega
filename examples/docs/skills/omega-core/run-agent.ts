@@ -1,6 +1,6 @@
 // The omega-core skill's first example: one agent, one tool, run once with runAgent.
 // skills/omega-core/SKILL.md includes lines of this file; its test runs it keyless.
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({

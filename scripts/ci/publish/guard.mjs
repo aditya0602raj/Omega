@@ -69,6 +69,9 @@ export function refusals({ version, registries, env, policy, tagCommit, notesLin
   const reasons = [];
   if (!SEMVER.test(version ?? "")) reasons.push(`version ${JSON.stringify(version)} is not x.y.z`);
   else if (Number(version.split(".")[0]) > MAX_MAJOR) reasons.push(`version ${version} is a new major, and Omega stays on ${MAX_MAJOR}.x: no ${version.split(".")[0]}.x release publishes while MAX_MAJOR in scripts/ci/publish/guard.mjs is ${MAX_MAJOR} (\`pnpm release:plan\` names the pending changesets and API changes that plan the major)`);
+  if (/^0\.0\.0(?:-|$)/.test(version ?? "") || /-(?:stage|staging|test|atest|dev)(?:[.-]|$)/i.test(version ?? "")) {
+    reasons.push(`version ${JSON.stringify(version)} is a staging/rehearsal version and may never be published to public registries; use publish_private_staging or local loopback staging instead`);
+  }
   if (!Object.hasOwn(REGISTRIES, registries)) reasons.push(`registries must be one of ${Object.keys(REGISTRIES).join(", ")}`);
   const event = env.GITHUB_EVENT_NAME;
   const tag = `v${version}`;

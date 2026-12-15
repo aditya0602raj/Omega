@@ -8,7 +8,7 @@
       "packages/cli/src/chat/backend-resolution.ts:162-169": [{ "text": "*/", "sha": "92b827c4a979" }],
       "packages/cli/src/chat/backend-resolution.ts:421-428": [{ "text": "? { ok: true, provider: resolution.provider, model: resolution.model }", "sha": "1903d233e91f" }],
       "packages/cli/src/chat/directory-trust.ts:114-125": [{ "text": "/** Absolute path of the trust decision store (honors OMEGA_HOME/OMEGA_PROFILE). */", "sha": "0d41eff49643" }],
-      "packages/cli/src/chat/privacy-surface.ts:131": [{ "text": "\"  Omega phones home nowhere: no telemetry, no analytics, no crash upload. Model calls go only to\",", "sha": "78fd0cebd4ab" }],
+      "packages/cli/src/chat/privacy-surface.ts:138": [{ "text": "\"  Omega phones home nowhere: no telemetry, no analytics, no crash upload. Model calls go only to\",", "sha": "78fd0cebd4ab" }],
       "packages/cli/src/chat/vertex-backend.ts:35": [{ "text": "export const VERTEX_DEFAULT_MODEL = VERTEX_ENDPOINT?.defaultModel ?? \"gemini-3.5-flash\";", "sha": "7fe6dc53fa89" }],
       "packages/cli/src/chat/vertex-backend.ts:84": [{ "text": "const project = env.GOOGLE_CLOUD_PROJECT?.trim() || parsed.projectId;", "sha": "2e8f00ec1749" }],
       "packages/cli/src/chat/vertex-backend.ts:93": [{ "text": "const location = env.GOOGLE_CLOUD_LOCATION?.trim() || \"global\";", "sha": "0b445e908457" }],

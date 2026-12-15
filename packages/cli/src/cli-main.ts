@@ -203,7 +203,9 @@ import {
 } from "./delegated-work-artifact-store.js";
 import { evalRegistryFromPath, recordEvalRunFromArgs, recordedEvalRunLines, withEvalRegistry, type RecordedEvalRun } from "./eval-registry-store.js";
 import {
+  collectDueWaitingRunExpiries,
   durableRunStoreFromPath,
+  workflowApprovalRecordsForRun,
   workflowRunStoreFromPath,
   withDurableRunStore,
   withWorkflowRunStore
@@ -492,8 +494,6 @@ import {
   workflowApprovalRequest,
   workflowRunApprovalRequests,
   workflowRunCheckpoint,
-  workflowRunExpiresAt,
-  workflowRunsPastExpiry,
   expireDueWorkflowRuns,
   continueWorkflowRunRecord,
   summarizeWorkflowRunLineage,
@@ -779,7 +779,7 @@ interface RemoteWorkerResult {
 }
 
 function localServerCommandUnavailable(command: string): void {
-  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not available in this release.\n`);
+  process.stderr.write(`${maskEchoedSpan(command)} is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.\n`);
   process.exitCode = 1;
 }
 
@@ -878,7 +878,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  // Profiles owns help for the entire family, including nested connection operations.
+  if (command === "telemetry") {
+    const { telemetryCommand } = await import("./telemetry/index.js");
+    process.exitCode = await telemetryCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env
+    });
+    return;
+  }
+
+  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
     return;
@@ -5143,7 +5153,7 @@ async function workflowApprove(args: string[]): Promise<number> {
     return 2;
   }
   const store = await workflowRunStoreFromPath(runStorePath);
-  const records = await store.list();
+  const records = await workflowApprovalRecordsForRun(store, id);
   const approvalId = valueAfter(args, "--approval") ?? inferApprovalId(records, id);
   if (!approvalId) {
     throw new Error(`Approval id required for ${workflowApprovalDisplayText(String(id))}. Use omega workflow approvals --run-store ${workflowApprovalDisplayText(String(runStorePath))}`);
@@ -5416,15 +5426,14 @@ async function workflowExpire(args: string[]): Promise<number> {
   const runStorePath = workflowRunStorePath(args);
   const store = await workflowRunStoreFromPath(runStorePath);
   const at = new Date();
-  const waiting = await store.list("waiting");
-  const due = new Map(workflowRunsPastExpiry(waiting, at).map((record) => [record.id, record]));
+  const dueExpiresAt = await collectDueWaitingRunExpiries(store, at);
   const text = (value: unknown) => workflowApprovalDisplayText(String(value));
   const lines: string[] = [];
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
   let skipped: readonly { readonly id: string; readonly reason: string }[] = [];
   if (hasFlag(args, "--dry-run")) {
-    lines.push(...[...due.values()].map((record) => `- ${text(record.id)} expired at ${text(workflowRunExpiresAt(record))}: due`));
-  } else if (due.size > 0) {
+    lines.push(...[...dueExpiresAt.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
+  } else if (dueExpiresAt.size > 0) {
     const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
     ({ resumed, skipped } = await expireDueWorkflowRuns(store, async (record, checkpoint) => {
@@ -5437,7 +5446,7 @@ async function workflowExpire(args: string[]): Promise<number> {
       });
     }, { at }));
     lines.push(
-      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.has(item.id) ? workflowRunExpiresAt(due.get(item.id)!) : "")}: resumed, ${text(item.status)}`),
+      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(dueExpiresAt.get(item.id) ?? "")}: resumed, ${text(item.status)}`),
       ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`)
     );
   }
@@ -5445,12 +5454,12 @@ async function workflowExpire(args: string[]): Promise<number> {
     writeWorkflowDisplayJson({
       path: workflowApprovalJsonField(runStorePath),
       dryRun: hasFlag(args, "--dry-run"),
-      due: [...due.keys()].map((id) => workflowApprovalJsonField(id)),
+      due: [...dueExpiresAt.keys()].map((id) => workflowApprovalJsonField(id)),
       resumed: resumed.map((item) => ({ id: workflowApprovalJsonField(item.id), status: item.status })),
       skipped: skipped.map((item) => ({ id: workflowApprovalJsonField(item.id), reason: workflowApprovalJsonField(item.reason) }))
     });
   } else {
-    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${due.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
+    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${dueExpiresAt.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
     writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
   }
   return skipped.length > 0 || resumed.some((item) => item.status === "failed" || item.status === "refused") ? 1 : 0;
@@ -5654,7 +5663,7 @@ function withoutPublicCliSupervisorCommand(plan: PersonalRecoveryPlan): Personal
             kind: action.kind,
             mode: "manual",
             reason:
-              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which is not available in this release; this public CLI cannot start " +
+              "Supervising the personal process (omega personal supervise) needs the hosted Future AGI product, which the open-source packages do not include; this public CLI cannot start " +
               "or restart it."
           }
         : action
@@ -10031,6 +10040,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
+  omega telemetry [status|on|off] [--json]
   omega setup
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
@@ -10070,7 +10080,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench sia-inspect <taskDir> [--task-id id] [--shared-dir path] [--out inspection.json] [--json]
   omega bench sia-import <runDir> [--task-inspection inspection.json] [--manifest manifest.json] [--primary-metric accuracy] [--out evidence.json] [--json]
   omega bench sia-gate evidence.json [--primary-metric accuracy] [--min-primary-metric n] [--require-improvement] [--out eval-result.json] [--json]
-  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
+  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--agent omega [--tau2-checkout path]] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
   omega bench tau-import <resultsDir|results.json|submission.json...> [--manifest manifest.json] [--dataset-version version] [--out evidence.json] [--json]
   omega bench tau-gate evidence.json [--min-pass-at-k 4:0.5] [--require-core-domains] [--require-dataset-pinned] [--out eval-result.json] [--json]
   omega bench submission-package --evidence evidence.json --manifest manifest.json --agent-url https://example.com/omega-terminal-agent --agent-name "Omega Terminal Agent" --agent-org "Future AGI" --model-name futureagi/omega-terminal [--out submission-package.json] [--materialize --destination-root ./leaderboard-submission --materialization-out materialization.json] [--json]
@@ -10267,7 +10277,7 @@ Commands:
   sia-inspect             Inspect a SIA task directory public/private boundary.
   sia-import              Import SIA run generations into Omega evidence.
   sia-gate                Convert SIA evidence into an EvalSuiteResult gate.
-  tau-plan                Print a tau-bench repeated-trial command plan.
+  tau-plan                Print a tau-bench repeated-trial command plan (tau2's baseline agent; --agent omega runs Omega).
   tau-import              Import tau-bench results/submission metrics into Omega evidence.
   tau-gate                Convert tau-bench evidence into an EvalSuiteResult gate.
   submission-package      Build a redacted benchmark proof package plan for review/submission.
@@ -10611,6 +10621,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
   const help = command === "profiles" ? profilesHelpRequested(args.slice(1))
     : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
   if (!help) {
+    return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
     } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
@@ -10653,6 +10664,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
       throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
     }
+    });
   }
   const { wrapHelpText } = await import("./help-public.js");
   const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import("./help-family-filter.js");
@@ -11755,6 +11767,108 @@ export async function embeddedMain(args?: string[]): Promise<void> {
   }
 }
 
+let telemetryProcessCrashHooksInstalled = false;
+
+function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
+  if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
+  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
+  return "cli";
+}
+
+function installTelemetryCrashHooks(
+  telemetryMod: typeof import("./telemetry/index.js"),
+  subcommand: string | undefined
+): void {
+  if (telemetryProcessCrashHooksInstalled) return;
+  telemetryProcessCrashHooksInstalled = true;
+  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
+  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
+  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
+  process.on("uncaughtExceptionMonitor", (error, origin) => {
+    try {
+      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
+      client.captureCrash("cli_crash", error, {
+        subcommand: safeSubcommand,
+        surface,
+        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
+      });
+      // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
+      // flusher when the process lives long enough; otherwise the next command's exit sends it.
+      void client.flushDetached();
+    } catch {
+      // Never interfere with Node crash reporting.
+    }
+  });
+}
+
+async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
+  const startedAt = Date.now();
+  const command = args[0];
+  const isJsonCli = args.includes("--json");
+  const telemetryMod = await import("./telemetry/index.js");
+  const telemetry = telemetryMod.getTelemetryClient({
+    env: process.env,
+    version: cliVersion(),
+    isTty: process.stdout.isTTY === true
+  });
+  if (
+    process.stderr.isTTY === true &&
+    !isJsonCli &&
+    command !== "--version" &&
+    command !== "-v" &&
+    command !== "version" &&
+    command !== "telemetry"
+  ) {
+    const notice = telemetryMod.maybeConsumeFirstRunTelemetryNotice(process.env);
+    if (notice !== undefined) {
+      process.stderr.write(`${notice}\n`);
+    }
+  }
+  if (telemetry.isEnabled()) {
+    installTelemetryCrashHooks(telemetryMod, command);
+  }
+  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
+  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  let threw = false;
+  try {
+    await fn();
+  } catch (error) {
+    threw = true;
+    if (telemetry.isEnabled()) {
+      telemetry.captureCrash("cli_crash", error, {
+        subcommand: safeSubcommand,
+        surface,
+        signal: "unhandledError"
+      });
+    }
+    throw error;
+  } finally {
+    if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
+      const durationMs = Date.now() - startedAt;
+      const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      telemetry.capture("cli_invoked", {
+        subcommand: safeSubcommand,
+        exit_code: exitCode,
+        duration_ms: durationMs,
+        duration_bucket: telemetryMod.bucketDurationMs(durationMs),
+        is_json: isJsonCli
+      });
+      if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
+        const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
+        const verb = allowedMemoryVerbs.has(args[1].toLowerCase()) ? args[1].toLowerCase() : "other";
+        telemetry.capture("cli_memory_action", { verb, success: exitCode === 0, exit_code: exitCode });
+      } else if (safeSubcommand === "deploy") {
+        const allowedDeployActions = new Set(["deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback"]);
+        const rawAction = args[1] && !args[1].startsWith("-") ? args[1].toLowerCase() : "deploy";
+        const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
+        telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
+      }
+      await telemetry.flushDetached();
+    }
+  }
+}
+
 async function readEvalInputFile(filePath: string, kind: "spec" | "suite"): Promise<string> {
   try {
     return await readFile(filePath, "utf8");
@@ -11774,4 +11888,18 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
   const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
   const truncated = cutForDisplay(masked, 240);
   return `  output: ${truncated}`;
+}
+
+/**
+ * `omega <family> ... --help` for a family that needs a Future AGI account or a hosted service (hosted-help.ts): its
+ * "(hosted)" lines come first, on every help page of it (OME-2603). A `--json` request is left alone. Defined last so
+ * the line numbers above, which the docs cite, are unchanged.
+ */
+async function writeHostedHelpBanner(command: string, args: readonly string[]): Promise<void> {
+  const own = args.includes("--") ? args.slice(1, args.indexOf("--")) : args.slice(1);
+  if (!requestsHelp(own) || own.includes("--json")) return;
+  const { hostedHelpBanner } = await import("./hosted-help.js");
+  const { canonicalHelpNames } = await import("./help-family-filter.js");
+  const banner = hostedHelpBanner(canonicalHelpNames(command).family);
+  if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }

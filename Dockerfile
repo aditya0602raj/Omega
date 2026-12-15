@@ -10,6 +10,11 @@ ARG NODE_OPTIONS=--max-old-space-size=6144
 # dist/ and its production dependencies, the workspace ones copied in as packed packages.
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
+# Telemetry build defines: the release workflow passes them; a local build leaves them empty (no-op).
+# Declared after the shared build step, so that step's cache layer stays the same across the images.
+ARG OMEGA_POSTHOG_KEY=""
+ARG OMEGA_POSTHOG_HOST=""
+RUN node scripts/release/stamp-telemetry-key.mjs
 # The runtime tree: production dependencies only, and of each package the CLI needs (the ones built
 # above) its manifest, dist/, links and shipped files; no source, tests, docs, examples or scripts.
 # A plain-ESM package with no build step (packages/hub: src/index.mjs, no dist/) ships its JavaScript,
@@ -50,5 +55,5 @@ ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
 # An absolute path, so `-w` can make a mounted directory the working directory.
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 CMD ["help"]

@@ -2,6 +2,8 @@ import { Box, Text, useInput } from "ink";
 import { useRef } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { keyBindingGlyph } from "../keybindings.js";
+import type { TuiKeymap, TuiKeymapAction } from "../keymap.js";
 
 /**
  * W2-13 — the `?`-on-an-empty-composer quick-help sheet. A bare `?` typed into an empty composer
@@ -19,6 +21,10 @@ export type QuickHelpMode = "idle" | "busy";
 export interface QuickHelpKeyRow {
   readonly keys: string;
   readonly label: string;
+  /** Set when `/keymap` can rebind this row's chord: the sheet then shows the ACTIVE chord. */
+  readonly rebind?: TuiKeymapAction;
+  /** The default glyph inside `keys` that a rebind replaces (`⌃R` in `↑ · ⌃R`); the whole `keys` when absent. */
+  readonly rebindGlyph?: string;
 }
 
 /** A slash command surfaced because the user under-uses it — carries its REAL registry summary. */
@@ -37,14 +43,15 @@ export interface QuickHelpSheet {
 }
 
 /**
- * IDLE keys. Every chord is the DEFAULT binding shown in the composer's own hint row — the same
- * convention that footer uses (chords are rebindable via /keymap; the sheet shows the defaults).
+ * IDLE keys, written with their DEFAULT chords. A row `/keymap` can rebind names its action, and
+ * {@link resolveQuickHelpKeys} swaps in the ACTIVE chord, so after `/keymap set palette ctrl+o` the
+ * sheet says ⌃O, as `/keys` does (OME-2202).
  */
 export const QUICK_HELP_IDLE_KEYS: readonly QuickHelpKeyRow[] = [
   { keys: "⏎", label: "send  ·  ⌥⏎ · ⇧⏎ for a newline" },
   { keys: "/", label: "commands  ·  @ to attach a file" },
-  { keys: "↑ · ⌃R", label: "recall or search your earlier messages" },
-  { keys: "⌃P", label: "command palette — fuzzy-search every command" },
+  { keys: "↑ · ⌃R", label: "recall or search your earlier messages", rebind: "history-search", rebindGlyph: "⌃R" },
+  { keys: "⌃P", label: "command palette — fuzzy-search every command", rebind: "palette" },
   { keys: "⌃T", label: "transcript pager — full tool output · /copy · /raw" },
   { keys: "Esc Esc", label: "bring your last message back to edit" },
   { keys: "⌃C", label: "quit" },
@@ -151,20 +158,40 @@ export function pickUnderusedCommands(
     .map((entry) => entry.command);
 }
 
-/** Fold state + history + the live command registry into the renderable sheet (pure). */
+/**
+ * Show each rebindable row with the chord the ACTIVE keymap gives its action (pure). With no keymap,
+ * or an action the keymap does not hold, the row keeps its default chord.
+ */
+export function resolveQuickHelpKeys(rows: readonly QuickHelpKeyRow[], keymap?: TuiKeymap): readonly QuickHelpKeyRow[] {
+  if (keymap === undefined) {
+    return rows;
+  }
+  return rows.map((row) => {
+    const binding = row.rebind !== undefined ? keymap.get(row.rebind) : undefined;
+    if (binding === undefined) {
+      return row;
+    }
+    const glyph = keyBindingGlyph(binding);
+    return { ...row, keys: row.rebindGlyph !== undefined ? row.keys.replace(row.rebindGlyph, glyph) : glyph };
+  });
+}
+
+/** Fold state + history + the live command registry + the active keymap into the renderable sheet (pure). */
 export function buildQuickHelp(input: {
   readonly mode: QuickHelpMode;
   readonly history: readonly string[];
   readonly commands: readonly QuickHelpCommand[];
   readonly highValueNames?: readonly string[];
   readonly commandLimit?: number;
+  /** The ACTIVE keymap (defaults plus `/keymap` overrides); absent shows the default chords. */
+  readonly keymap?: TuiKeymap;
 }): QuickHelpSheet {
-  const { mode, history, commands, highValueNames, commandLimit = 3 } = input;
+  const { mode, history, commands, highValueNames, commandLimit = 3, keymap } = input;
   const resolved = resolveQuickHelpCommands(commands, highValueNames ?? QUICK_HELP_HIGH_VALUE);
   const sheet: QuickHelpSheet = {
     mode,
     stateLabel: mode === "busy" ? "Omega is working" : "ready for your message",
-    keys: mode === "busy" ? QUICK_HELP_BUSY_KEYS : QUICK_HELP_IDLE_KEYS,
+    keys: resolveQuickHelpKeys(mode === "busy" ? QUICK_HELP_BUSY_KEYS : QUICK_HELP_IDLE_KEYS, keymap),
     commands: pickUnderusedCommands(history, resolved, commandLimit),
     ...(mode === "busy" ? { note: QUICK_HELP_BUSY_NOTE } : {}),
   };
@@ -181,6 +208,8 @@ export interface QuickHelpProps extends WithTheme {
   readonly columns?: number;
   /** Test seam: override the curated high-value catalog. */
   readonly highValueNames?: readonly string[];
+  /** The ACTIVE keymap, so a rebound chord shows as rebound (App passes its resolved keymap). */
+  readonly keymap?: TuiKeymap;
   /** Close the sheet (Esc, `?` again, Enter, Ctrl-C — or any key it does not own). */
   readonly onClose: () => void;
   /** Text typed while the sheet was up, handed to the (empty) composer as the sheet closes. */
@@ -235,12 +264,13 @@ export function quickHelpKeyAction(input: string, key: QuickHelpKey, openForMs: 
  * (Esc / `?` toggle / Enter) while mounted — App stands its global handler down for the duration,
  * exactly like every other overlay.
  */
-export function QuickHelp({ theme, mode, history, commands, columns, highValueNames, onClose, onType }: QuickHelpProps) {
+export function QuickHelp({ theme, mode, history, commands, columns, highValueNames, keymap, onClose, onType }: QuickHelpProps) {
   const sheet = buildQuickHelp({
     mode,
     history,
     commands,
     ...(highValueNames !== undefined ? { highValueNames } : {}),
+    ...(keymap !== undefined ? { keymap } : {}),
   });
   const openedAtRef = useRef(Date.now());
   useInput((input, key) => {

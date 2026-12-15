@@ -42,18 +42,29 @@ export interface ConnectOAuthProviderConfig {
    */
   readonly redirectUri?: string;
   /**
+   * Hostname placed in the dynamic loopback redirect URI (`http://<redirectHost>:<port>/callback`)
+   * when `redirectUri` is not pinned. Loopback binding still uses IPv4 `127.0.0.1`.
+   */
+  readonly redirectHost?: "localhost" | "127.0.0.1";
+  /**
    * Redirect URI used in headless manual code-paste mode when the provider supplies a hosted
    * code-display callback page.
    */
   readonly headlessRedirectUri?: string;
+  /** Additional query parameters appended to `authorizeUrl` only in headless code-paste mode. */
+  readonly headlessExtraAuthorizeParams?: Readonly<Record<string, string>>;
   /** How headless / SSH / CI / container sign-in completes without a local browser. */
   readonly headlessMode?: OAuthHeadlessMode;
   /** Preferred flow in interactive desktop sessions ("browser" vs "device-code"). */
   readonly defaultFlow?: "browser" | "device-code";
+  /** False for device-only providers that have no verified browser loopback PKCE endpoint (`--browser` refused). */
+  readonly supportsBrowserPkce?: boolean;
   /** Query parameter name for the redirect URI in `authorizeUrl` (default: `"redirect_uri"`). */
   readonly redirectParamName?: "redirect_uri" | "callback_url";
   /** Wire encoding for POST requests to `tokenUrl` (`"form"` or `"json"`; default: `"form"`). */
   readonly tokenContentType?: "form" | "json";
+  /** Additional static HTTP headers sent to device-authorization and token endpoints. */
+  readonly extraHeaders?: Readonly<Record<string, string>>;
   /**
    * Credential authMode persisted in `~/.omega/connect.json`:
    * - `"oauth"` (default): stores OAuth access/refresh tokens with automatic refresh.
@@ -80,12 +91,37 @@ export interface ConnectOAuthProviderConfig {
  * OAuth / subscription provider configs. Only vendors present in this table accept `--oauth`;
  * any other vendor is refused BEFORE the terms gate with a vendor-specific message pointing to
  * `omega login <vendor> --api-key`.
- *
- * There is NO Anthropic entry: Anthropic does not permit third-party apps to route requests
- * through Claude plan OAuth tokens. Use an Anthropic API key (`omega login anthropic --api-key`)
- * or run your unmodified local Claude Code binary (`omega code-worker chat --provider claude-code`).
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
+  anthropic: {
+    vendor: "anthropic",
+    label: "Claude Pro/Max (Anthropic)",
+    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
+    authorizeUrl: "https://claude.ai/oauth/authorize",
+    tokenUrl: "https://console.anthropic.com/v1/oauth/token",
+    redirectHost: "localhost",
+    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
+    headlessExtraAuthorizeParams: { code: "true" },
+    scopes: ["org:create_api_key", "user:profile", "user:inference"],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    tokenContentType: "json",
+    resultAuthMode: "oauth",
+    planLabel: "Claude Pro / Max (OAuth PKCE)",
+    termsNotice:
+      "Anthropic Claude Pro/Max OAuth signs in with your Claude subscription via OAuth 2.0 PKCE. " +
+      "Anthropic restricts consumer Free/Pro/Max OAuth tokens to first-party applications and may " +
+      "block third-party clients under its consumer terms. For metered API billing and commercial " +
+      "API terms, use `omega login claude` (`omega login anthropic --api-key`), or run your local " +
+      "Claude Code binary via `omega code-worker chat --provider claude-code`.",
+    confidence: "high",
+    bestEffort: true,
+    caveat:
+      "Claude Pro/Max OAuth uses your consumer subscription under Anthropic's plan limits and may " +
+      "be blocked for third-party clients; metered API keys (`omega login claude`) and local Claude " +
+      "Code (`omega login --reuse`) remain available."
+  },
   openai: {
     vendor: "openai",
     label: "ChatGPT (OpenAI)",
@@ -137,26 +173,99 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
   },
   xai: {
     vendor: "xai",
-    label: "xAI (SuperGrok / X Premium)",
-    clientId: "omega-xai-cli",
+    label: "xAI (Grok)",
+    clientId: "b1a00492-073a-47ea-816f-4c329264a828",
     clientIdEnv: "OMEGA_OAUTH_XAI_CLIENT_ID",
-    authorizeUrl: "https://accounts.x.ai/oauth/authorize",
-    tokenUrl: "https://accounts.x.ai/oauth/token",
-    deviceAuthorizationUrl: "https://accounts.x.ai/oauth/device/code",
-    verificationUri: "https://accounts.x.ai/device",
-    scopes: ["openid", "profile", "offline_access", "api:inference"],
+    authorizeUrl: "https://auth.x.ai/oauth2/authorize",
+    tokenUrl: "https://auth.x.ai/oauth2/token",
+    deviceAuthorizationUrl: "https://auth.x.ai/oauth2/device/code",
+    verificationUri: "https://accounts.x.ai/oauth2/device",
+    redirectUri: "http://127.0.0.1:56121/callback",
+    scopes: ["openid", "profile", "email", "offline_access", "grok-cli:access", "api:access"],
     headlessMode: "device-code",
     defaultFlow: "device-code",
+    tokenContentType: "form",
     resultAuthMode: "oauth",
-    planLabel: "SuperGrok / X Premium (Device OAuth)",
+    planLabel: "xAI Grok (Device OAuth)",
     termsNotice:
-      "xAI OAuth signs in with your SuperGrok or X Premium subscription via device-code OAuth with " +
-      "automatic token refresh. Usage is governed by xAI's consumer subscription terms and rate limits. " +
-      "Use `omega login xai --api-key` (option B) for metered xAI API billing.",
-    confidence: "medium",
+      "xAI OAuth signs in with your xAI / SuperGrok account via device-code OAuth with automatic " +
+      "token refresh and routes requests through xAI's CLI inference proxy. Usage is governed by " +
+      "xAI's consumer subscription terms and rate limits. Use `omega login xai --api-key` for " +
+      "metered xAI API billing.",
+    confidence: "high",
     bestEffort: true,
     caveat:
-      "SuperGrok / X Premium OAuth requires an eligible subscription; an xAI API key (`omega login xai --api-key`) remains available as option B."
+      "xAI OAuth routes through your xAI subscription limits; an xAI API key (`omega login xai --api-key`) remains available for metered API billing."
+  },
+  opencode: {
+    vendor: "opencode",
+    label: "OpenCode",
+    clientId: "opencode-cli",
+    clientIdEnv: "OMEGA_OAUTH_OPENCODE_CLIENT_ID",
+    authorizeUrl: "https://opencode.ai/console/login",
+    tokenUrl: "https://opencode.ai/console/auth/device/token",
+    deviceAuthorizationUrl: "https://opencode.ai/console/auth/device/code",
+    verificationUri: "https://opencode.ai/console/device",
+    scopes: [],
+    headlessMode: "device-code",
+    defaultFlow: "device-code",
+    supportsBrowserPkce: false,
+    tokenContentType: "json",
+    extraHeaders: { "User-Agent": "opencode/cli" },
+    resultAuthMode: "oauth",
+    planLabel: "OpenCode Console (Device OAuth)",
+    termsNotice:
+      "OpenCode OAuth signs in with your OpenCode Console account via device-code OAuth and routes " +
+      "inference through OpenCode's console endpoint under OpenCode's terms. You can also use an " +
+      "OpenCode Zen API key via `omega login opencode --api-key` or import a local OpenCode login " +
+      "with `omega login opencode --reuse`.",
+    confidence: "high"
+  },
+  huggingface: {
+    vendor: "huggingface",
+    label: "Hugging Face",
+    clientId: "26be6b09-91c5-47da-9861-d2d2bb7a7e36",
+    clientIdEnv: "OMEGA_OAUTH_HUGGINGFACE_CLIENT_ID",
+    authorizeUrl: "https://huggingface.co/oauth/authorize",
+    tokenUrl: "https://huggingface.co/oauth/token",
+    deviceAuthorizationUrl: "https://huggingface.co/oauth/device",
+    verificationUri: "https://hf.co/oauth/device",
+    scopes: ["openid", "profile", "inference-api"],
+    headlessMode: "device-code",
+    defaultFlow: "device-code",
+    tokenContentType: "form",
+    resultAuthMode: "oauth",
+    planLabel: "Hugging Face Inference (Device OAuth)",
+    termsNotice:
+      "Hugging Face OAuth signs in with your Hugging Face account via RFC 8628 device-code OAuth " +
+      "(scope `inference-api`) and routes requests through router.huggingface.co under Hugging Face's " +
+      "terms. You can also use a token via `omega login huggingface --api-key` or `HF_TOKEN`.",
+    confidence: "high"
+  },
+  moonshot: {
+    vendor: "moonshot",
+    label: "Moonshot (Kimi)",
+    clientId: "17e5f671-d194-4dfb-9706-5516cb48c098",
+    clientIdEnv: "OMEGA_OAUTH_MOONSHOT_CLIENT_ID",
+    authorizeUrl: "https://www.kimi.com/code/authorize_device",
+    tokenUrl: "https://auth.kimi.com/api/oauth/token",
+    deviceAuthorizationUrl: "https://auth.kimi.com/api/oauth/device_authorization",
+    verificationUri: "https://www.kimi.com/code/authorize_device",
+    scopes: [],
+    headlessMode: "device-code",
+    defaultFlow: "device-code",
+    supportsBrowserPkce: false,
+    tokenContentType: "form",
+    resultAuthMode: "oauth",
+    planLabel: "Kimi Code (Device OAuth)",
+    termsNotice:
+      "Moonshot Kimi OAuth signs in with your Kimi account via RFC 8628 device-code OAuth and " +
+      "routes requests through Kimi's coding endpoint under Moonshot's subscription terms. For " +
+      "metered API billing, use `omega login moonshot --api-key` (`MOONSHOT_API_KEY`).",
+    confidence: "high",
+    bestEffort: true,
+    caveat:
+      "Kimi OAuth routes to api.kimi.com/coding/v1 (default model `kimi-for-coding`); use `omega login moonshot --api-key` for api.moonshot.ai/v1."
   },
   google: {
     vendor: "google",
@@ -208,11 +317,15 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
+  "anthropic",
   "openai",
   "github-copilot",
   "xai",
-  "google",
-  "openrouter"
+  "opencode",
+  "huggingface",
+  "moonshot",
+  "openrouter",
+  "google"
 ];
 
 /**
@@ -285,4 +398,100 @@ export function resolveOAuthProviderConfig(
 /** Return the vendor-specific OAuth terms notice for `vendor`, or `undefined` if OAuth is unsupported. */
 export function oauthTermsNoticeForVendor(vendor: ConnectVendor): string | undefined {
   return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice;
+}
+
+/**
+ * Built-in client IDs that no provider has registered (Google today, because Gemini CLI's client
+ * requires an embedded client_secret). Sending one upstream fails as `invalid_client`, so OAuth
+ * sign-in for Google needs the user's own client ID from `--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`.
+ */
+const UNREGISTERED_PLACEHOLDER_CLIENT_IDS: ReadonlySet<string> = new Set(["omega-gemini-cli"]);
+
+/** True when `config` still holds a built-in placeholder client ID: neither `--client-id` nor `config.clientIdEnv` gave one. */
+export function isPlaceholderOAuthClientId(config: ConnectOAuthProviderConfig): boolean {
+  return UNREGISTERED_PLACEHOLDER_CLIENT_IDS.has(config.clientId.trim());
+}
+
+/** True when `vendor` has an OAuth provider whose resolved client ID (honoring `--client-id` and `clientIdEnv`) is not a placeholder. */
+export function hasUsableOAuthClient(
+  vendor: ConnectVendor,
+  options: { readonly env?: NodeJS.ProcessEnv; readonly clientId?: string } = {}
+): boolean {
+  const base = CONNECT_OAUTH_PROVIDERS[vendor];
+  if (base === undefined) return false;
+  try {
+    const resolved = resolveOAuthProviderConfig(vendor, options);
+    return resolved !== undefined && !isPlaceholderOAuthClientId(resolved);
+  } catch {
+    return !isPlaceholderOAuthClientId(base);
+  }
+}
+
+/** The refusal for a sign-in that would send a placeholder client ID upstream. */
+export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConfig, vendor: string): string {
+  const envHint = config.clientIdEnv !== undefined ? ` or set \`${config.clientIdEnv}\`` : "";
+  return (
+    `OAuth sign-in for ${vendor} needs your own registered public OAuth client ID (Omega has no registered public client for it yet). ` +
+    `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`
+  );
+}
+
+/** Required `anthropic-beta` token enabling OAuth Bearer requests on Anthropic's Messages API. */
+export const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
+
+/** OpenCode Console endpoint queried (best-effort) after device OAuth login to capture the user's org ID. */
+export const OPENCODE_CONSOLE_ORGS_URL = "https://opencode.ai/console/api/orgs";
+
+/** Provider-specific inference overrides required when authenticating with an OAuth token instead of an API key. */
+export interface OAuthInferenceRoute {
+  readonly baseUrl?: string;
+  readonly defaultHeaders?: Readonly<Record<string, string>>;
+  readonly defaultModel?: string;
+}
+
+/**
+ * Single source of truth for OAuth-only inference routing (base URL, required headers, and default
+ * model) shared by `connect/backend.ts` and `providers/resolve-selection.ts`.
+ */
+export function resolveOAuthInferenceRoute(
+  vendor: ConnectVendor,
+  env: NodeJS.ProcessEnv = process.env,
+  meta?: Readonly<Record<string, string>>
+): OAuthInferenceRoute | undefined {
+  if (vendor === "xai") {
+    const version = (Object.hasOwn(env, "OMEGA_XAI_CLIENT_VERSION") ? env["OMEGA_XAI_CLIENT_VERSION"]?.trim() : undefined) || "1.0.112";
+    return {
+      baseUrl: "https://cli-chat-proxy.grok.com/v1",
+      defaultHeaders: {
+        "x-grok-client-version": version,
+        "x-grok-client-identifier": "grok-shell",
+        "user-agent": `xai-grok-workspace/${version}`,
+        "x-xai-token-auth": "xai-grok-cli"
+      }
+    };
+  }
+  if (vendor === "opencode") {
+    const envOrg = Object.hasOwn(env, "OMEGA_OPENCODE_ORG_ID") ? env["OMEGA_OPENCODE_ORG_ID"]?.trim() : undefined;
+    const metaOrg = meta !== undefined && Object.hasOwn(meta, "opencodeOrgId") ? meta["opencodeOrgId"]?.trim() : undefined;
+    const orgId = envOrg || metaOrg;
+    return {
+      baseUrl: "https://opencode.ai/inference/openai/v1",
+      defaultHeaders: {
+        "user-agent": "opencode/cli",
+        ...(orgId ? { "x-opencode-org-id": orgId } : {})
+      }
+    };
+  }
+  if (vendor === "moonshot") {
+    return {
+      baseUrl: "https://api.kimi.com/coding/v1",
+      defaultModel: "kimi-for-coding",
+      defaultHeaders: {
+        "x-msh-platform": "kimi_cli",
+        "x-msh-version": "1.0.0",
+        "user-agent": "KimiCLI/1.0.0"
+      }
+    };
+  }
+  return undefined;
 }

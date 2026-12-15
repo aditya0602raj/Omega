@@ -1,4 +1,5 @@
 import {
+  describeMcpError,
   importMcpTools,
   isSensitiveSecretFieldName,
   isMcpCredentialAdmissionError,
@@ -13,6 +14,7 @@ import {
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, isValidMcpQueryAuth, isValidMcpNonSecretHeaders, isValidMcpRemoteTransport, readJsonFileSafely, userChatConfigPath, type ChatMcpServerConfig } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
+import { filterMcpServersByManagedPolicy, loadManagedSettings } from "./managed-settings.js";
 import {
   classifyMcpFailure,
   mcpFailureCatalogHintFor,
@@ -141,8 +143,9 @@ function reportMcpTransportError(serverName: string, error: unknown): void {
   if (sink === undefined) return;
   const message = error instanceof Error ? error.message : String(error);
   if (!isMcpTransportError(message)) return;
-  // JSON parser diagnostics can quote raw stdout; keep it out of supervisor status.
-  sink(serverName, MCP_STDIO_JSON_PARSE_ERROR.test(message) ? "Invalid MCP JSON-RPC message." : message);
+  // JSON parser diagnostics can quote raw stdout; keep it out of supervisor status. An HTTP transport error also
+  // names its server origin and allow-listed socket cause (OME-2443).
+  sink(serverName, MCP_STDIO_JSON_PARSE_ERROR.test(message) ? "Invalid MCP JSON-RPC message." : describeMcpError(error));
 }
 
 /** Live-disable a server's bridged executors (the `/mcp disable` unload path calls this). */
@@ -354,13 +357,33 @@ export async function loadChatMcpTools(
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
   const openedClients: McpClient[] = [];
   const env = io.env ?? process.env;
+  const managed = loadManagedSettings(env);
+  const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
+  const serverByName = new Map(servers.map((s) => [s.name, s]));
+  for (const blocked of managedFiltered.blocked) {
+    const orig = serverByName.get(blocked.name);
+    const transport = (orig !== undefined && ownField(orig, "url")) ? "http" as const : "stdio" as const;
+    const note = `  · ${blocked.name} blocked by managed settings — ${blocked.reason}`;
+    notes.push(note);
+    diagnostics.push({
+      name: blocked.name,
+      transport,
+      trusted: false,
+      status: "unavailable",
+      toolCount: 0,
+      toolNames: [],
+      note,
+      error: blocked.reason
+    });
+  }
+  const activeServers = managedFiltered.allowed;
   // Config reloads, injected factories and disabled servers can bypass client
   // creation. All inline values are already held; admit before any client or
   // callback can persist, without resolving a disabled server's placeholders.
-  for (const server of servers) registerMcpEnvironmentValues(server.env ?? {});
+  for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
   // Stored-secret NAMES (never values), read lazily on the first failure — classification only.
   let storedSecretNamesCache: ReadonlySet<string> | undefined;
-  for (const server of servers) {
+  for (const server of activeServers) {
     // W1-08 — a disabled server (`omega mcp disable` / `/mcp disable`) is skipped entirely at startup:
     // no spawn, no probe, no diagnostic-as-failure ("disabled ≠ failed"). Config kept; the note names
     // the exact re-enable command.
@@ -457,7 +480,9 @@ export async function loadChatMcpTools(
         throw error;
       }
       const raw = error instanceof Error ? error.message : String(error);
-      const detail = raw.slice(0, 120);
+      // Classify on the message; show the server origin and socket cause an HTTP transport error carries (OME-2443).
+      const shown = describeMcpError(error);
+      const detail = shown.slice(0, 120);
       // W3-03 — a failed spawn/probe is a supervisor strike (backoff on the way to the 3-strike breaker).
       options.supervisor?.observeFailure(server.name, detail);
       // W1-16 — classify the failure into the auth-state taxonomy so the note IS the fix; the raw
@@ -475,7 +500,8 @@ export async function loadChatMcpTools(
         env,
         mcpFailureCatalogHintFor(server.name),
         storedSecretNamesCache,
-        options.hintSurface ?? "interactive"
+        options.hintSurface ?? "interactive",
+        shown
       );
       notes.push(hint.note);
       diagnostics.push({

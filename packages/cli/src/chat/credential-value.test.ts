@@ -42,7 +42,14 @@ const MUST_KEEP: readonly [string, string][] = [
   ["longer protocol id", "omega-chat-agent-inventory/v0"],
   ["timestamp", "2026-09-02T03:13:24.661Z"],
   ["url", "https://example.com/docs/auth"],
-  ["command queue", "/setup status --json -> /setup next --json"]
+  ["command queue", "/setup status --json -> /setup next --json"],
+  // OME-2610 — code that names or reads a credential is not the credential.
+  ["credential env-var name", "OPENROUTER_API_KEY"],
+  ["token env-var name", "GITHUB_TOKEN"],
+  ["python env lookup inside a call", "len(os.environ["],
+  ["python env index", "os.environ["],
+  ["python getenv", "os.getenv("],
+  ["node env property", "process.env.OPENAI_API_KEY"]
 ];
 
 /** Values that must NOT survive under a credential key, including opaque words and sentences. */
@@ -60,7 +67,11 @@ const MUST_REDACT: readonly [string, string][] = [
   ["opaque word under a credential key", "opaque-value"],
   ["argv secret", "omega-argv-api-secret"],
   ["escaped json secret", "omega-escaped-client-secret"],
-  ["this module's own marker, so a later rule can normalise it", "[redacted-key]"]
+  ["this module's own marker, so a later rule can normalise it", "[redacted-key]"],
+  // OME-2610 — upper-snake values that do not end in a credential word, and bare calls, stay hidden.
+  ["opaque upper-snake value without a credential suffix", "HUNTER_TWO"],
+  ["opaque bare word call", "Pass(word1"],
+  ["opaque fallback secret after an env lookup", "process.env.T||Ab3dEf9hJk2LmN0pQr5StUv"]
 ];
 
 describe("isCredentialKeyName", () => {
