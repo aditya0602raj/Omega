@@ -210,7 +210,7 @@ export class OllamaChatProvider implements ModelProvider {
         const token = this.options.token !== undefined ? await this.options.token() : this.options.apiKey;
         const headers = mergeHeaders({ "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, this.options.defaultHeaders);
         const lookup = modelCall(this.fetchImpl, undefined, { ...(this.options.timeoutMs !== undefined ? { timeoutMs: this.options.timeoutMs } : {}) }, DEFAULT_MODEL_REQUEST_TIMEOUT_MS);
-        const res = await lookup.fetch(`${this.baseUrl().replace(/\/+$/, "")}/api/show`, {
+        const res = await lookup.fetch(`${trimEndChar(this.baseUrl(), 47)}/api/show`, {
           method: "POST", headers, body: JSON.stringify({ model: this.options.model }), ...(lookup.signal !== undefined ? { signal: lookup.signal } : {})
         });
         if (!res.ok) return undefined;
@@ -318,7 +318,7 @@ export class OllamaChatProvider implements ModelProvider {
       { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       this.options.defaultHeaders
     );
-    const response = await call.fetch(`${this.baseUrl().replace(/\/+$/, "")}/api/chat`, {
+    const response = await call.fetch(`${trimEndChar(this.baseUrl(), 47)}/api/chat`, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -449,3 +449,9 @@ function ollamaUsage(raw: JsonObject): ModelUsage | undefined {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
 import { ownField } from "./own-fields.js";
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
+}

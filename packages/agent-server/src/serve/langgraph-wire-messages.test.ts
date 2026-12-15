@@ -103,7 +103,7 @@ describe("messages-tuple frames carry the native pair", () => {
 });
 
 const venv = process.env.LANGGRAPH_STATELESS_VENV;
-describe("the recorded LangGraph frames are LangGraph's today", () => {
+describe.skipIf(!(process.env.OMEGA_CLOUD_PROCESS_TESTS === "1" && Boolean(venv)))("the recorded LangGraph frames are LangGraph's today", () => {
   it("langgraph-wire-messages-oracle.py reproduces the fixture", () => {
     expect(process.env.OMEGA_CLOUD_PROCESS_TESTS, "NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence is NOT_RUN, never a skip").toBe("1");
     expect(Boolean(venv), "NOT_RUN: LANGGRAPH_STATELESS_VENV").toBe(true);

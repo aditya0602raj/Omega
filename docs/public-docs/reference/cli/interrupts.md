@@ -27,6 +27,7 @@ Before sending `POST /studio/v1/interrupts/{interruptId}/resolve`, the command r
 
 ### Output with local content capture
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Resolved int-refund-1: approve with edits by you (local) (receipt rcpt-edit-1); run run-1 is succeeded
 Input      {"order":"A-1001","amount":80,"currency":"USD"} (as asked, before the edit)
@@ -41,6 +42,7 @@ With `--json`, the output carries the server response (`interrupt`, `receipt`, `
 
 On a Studio server running `omega dev --content-lane=off`, the resolve response and CLI echo replace each changed argument value with `Edited value withheld (content capture off)` while keeping untouched arguments as originally requested:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Resolved int-refund-1: approve with edits by you (local) (receipt rcpt-edit-1); run run-1 is succeeded
 Input      {"order":"A-1001","amount":80,"currency":"USD"} (as asked, before the edit)

@@ -135,7 +135,8 @@ describe("Studio receipt actors", () => {
     const route = interruptRoutes.find(candidate => candidate.operationId === "resolveInterrupt")!;
     await route.handle({ ...f.context, params: { interruptId: row.id }, url: new URL("http://localhost/studio/v1/interrupts/interrupt/resolve") });
     const actor = mode === "serve" ? "user:alice" : "local";
-    expect(append).toHaveBeenCalledWith(expect.objectContaining({ actor, action: "interrupt.resolve", interruptId: row.id }));
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ actor, action: "interrupt.resolve", interruptId: row.id }));
     const list = await f.receipts.list();
     expect(list.receipts).toHaveLength(1);
     expect(list.receipts[0]!.actor).toBe(actor);

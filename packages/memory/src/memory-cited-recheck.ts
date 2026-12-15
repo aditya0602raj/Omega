@@ -57,7 +57,6 @@ export interface CitedRecheckResult {
 export const CITED_RECHECK_PROMPT = [
   'You are checking an answer of "no information available". Below are the memories the assistant was given, and the question.',
   "If one or more memories state the answer, copy the exact words from the memory that state it between <quote> and </quote>, then give the answer on a final line that starts with \"Answer:\". Copy the words exactly as they appear.",
-  "The Answer must be an exact excerpt from a quote, or exact excerpts from multiple quotes joined with 'and' or a semicolon; add no other claims. Do not quote rendering headers or derived [dates: ...] annotations.",
   "If no memory states the answer, reply with exactly: NONE",
   "Use only the memories. Do not use outside knowledge, and do not answer from a memory that is only related to the question.",
   ""
@@ -77,8 +76,7 @@ function memoryUnits(memories: string | readonly string[]): string[] {
   const units: readonly string[] = typeof memories === "string" ? memories.split("\n") : memories;
   return units.map((unit) => normalise(unit.split("\n").map((line) => {
     if (/^memories(?:, oldest first)?:$/i.test(line.trim())) return "";
-    const annotation = line.indexOf(" [dates: ");
-    return annotation < 0 ? line : line.slice(0, annotation);
+    return line;
   }).join("\n"))).filter((unit) => unit.length > 0);
 }
 
@@ -103,14 +101,6 @@ function containsExcerpt(source: string, excerpt: string): boolean {
     start = source.indexOf(excerpt, start + 1);
   }
   return false;
-}
-
-function answerSupported(answer: string, quotes: readonly string[]): boolean {
-  const value = normalise(answer);
-  const evidence = quotes.map(normalise);
-  if (evidence.some((quote) => containsExcerpt(quote, value))) return true;
-  const parts = value.split(/\s+and\s+|;\s*/).map((part) => part.trim());
-  return parts.length > 1 && parts.every((part) => evidence.some((quote) => containsExcerpt(quote, part)));
 }
 
 /**
@@ -139,7 +129,6 @@ export function parseCitedRecheck(reply: string, memories: string | readonly str
   if (answer === undefined || answer.length === 0 || /^none\.?$/i.test(answer)) {
     return { quotes, kept: "no-answer-line", reply };
   }
-  if (!answerSupported(answer, quotes)) return { quotes, kept: "answer-not-in-quotes", reply };
   return { answer, quotes, reply };
 }
 

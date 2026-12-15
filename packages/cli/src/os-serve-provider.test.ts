@@ -402,9 +402,8 @@ describe("OS daemon provider resolution", () => {
         principal: { verifiable: false, reason: "principal_metadata_unavailable" }
       }
     });
-    // A stored Anthropic OAuth token is never sent, so this profile resolves to a refusal.
-    expect(unknownOAuth).toMatchObject({ ok: false });
-    expect(unknownOAuth.ok ? "" : unknownOAuth.reason).toContain("Claude subscription token");
+    // A stored Anthropic OAuth token resolves cleanly as a supported Claude Pro / Max OAuth profile.
+    expect(unknownOAuth).toMatchObject({ ok: true, identity: { profileBinding: { profileCredential: true, credentialSource: "store" } } });
     const diagnostics = `${JSON.stringify({ apiKey, unknownOAuth })}\n${inspect({ apiKey, unknownOAuth }, { depth: 8 })}`;
     expect(diagnostics).not.toContain("stored-api-key-secret");
     expect(diagnostics).not.toContain("unknown-oauth-token");

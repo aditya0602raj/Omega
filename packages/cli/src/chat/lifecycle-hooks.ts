@@ -11,6 +11,7 @@ import {
 import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { loadManagedSettings } from "./managed-settings.js";
 
 /** Protocol version for structured lifecycle hook audit records. */
 export const LIFECYCLE_HOOKS_PROTOCOL = "omega-lifecycle-hooks/v1";
@@ -72,7 +73,8 @@ export type LifecycleHookSkipReason =
   | "untrusted_workspace"
   | "not_configured"
   | "symlink_escape"
-  | "invalid_config";
+  | "invalid_config"
+  | "managed_policy_disabled";
 
 export interface ParsedLifecycleHook {
   readonly event: LifecycleHookEvent;
@@ -607,7 +609,61 @@ export function loadWorkspaceLifecycleHooks(input: {
     ? input.trusted === true
     : directoryTrustAllowsRelaxations({ workspaceRoot: canonicalRoot, env });
 
+  const managed = loadManagedSettings(env);
+  if (managed.settings.disableHooks === true) {
+    return {
+      ok: true,
+      trusted: isTrusted,
+      skipped: "managed_policy_disabled",
+      configPath,
+      totalHooks: 0
+    };
+  }
+  const managedParsed = managed.settings.hooks !== undefined
+    ? parseLifecycleHooksConfig(managed.settings.hooks)
+    : undefined;
+  if (managedParsed !== undefined && !managedParsed.ok) {
+    return {
+      ok: false,
+      trusted: isTrusted,
+      skipped: "invalid_config",
+      configPath: managed.sourcePath ?? configPath,
+      totalHooks: 0,
+      errors: managedParsed.errors
+    };
+  }
+  const managedMap = managedParsed?.ok ? managedParsed.hooksByEvent : undefined;
+  const managedTotal = managedParsed?.ok ? managedParsed.totalHooks : 0;
+
+  if (managed.settings.allowManagedHooksOnly === true) {
+    if (managedMap === undefined || managedTotal === 0) {
+      return {
+        ok: true,
+        trusted: isTrusted,
+        skipped: "not_configured",
+        configPath: managed.sourcePath ?? configPath,
+        totalHooks: 0
+      };
+    }
+    return {
+      ok: true,
+      trusted: isTrusted,
+      configPath: managed.sourcePath ?? configPath,
+      hooksByEvent: managedMap,
+      totalHooks: managedTotal
+    };
+  }
+
   if (!isTrusted) {
+    if (managedMap !== undefined && managedTotal > 0) {
+      return {
+        ok: true,
+        trusted: false,
+        configPath: managed.sourcePath ?? configPath,
+        hooksByEvent: managedMap,
+        totalHooks: managedTotal
+      };
+    }
     return {
       ok: false,
       trusted: false,
@@ -632,6 +688,15 @@ export function loadWorkspaceLifecycleHooks(input: {
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+      if (managedMap !== undefined && managedTotal > 0) {
+        return {
+          ok: true,
+          trusted: true,
+          configPath: managed.sourcePath ?? configPath,
+          hooksByEvent: managedMap,
+          totalHooks: managedTotal
+        };
+      }
       return {
         ok: true,
         trusted: true,
@@ -656,6 +721,15 @@ export function loadWorkspaceLifecycleHooks(input: {
     fileStat = lstatSync(configPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+      if (managedMap !== undefined && managedTotal > 0) {
+        return {
+          ok: true,
+          trusted: true,
+          configPath: managed.sourcePath ?? configPath,
+          hooksByEvent: managedMap,
+          totalHooks: managedTotal
+        };
+      }
       return {
         ok: true,
         trusted: true,
@@ -765,13 +839,16 @@ export function loadWorkspaceLifecycleHooks(input: {
   if (!parsed.ok && parsed.hooksByEvent !== undefined && (parsed.totalHooks ?? 0) > 0) {
     // Skip only the invalid entries: the valid hooks (including PreToolUse guards) still run,
     // and the errors travel with every audit record so the session can warn about them.
+    const mergedPartial = managedMap !== undefined && managedTotal > 0
+      ? mergeParsedHookMaps(managedMap, parsed.hooksByEvent)
+      : { hooksByEvent: parsed.hooksByEvent, totalHooks: parsed.totalHooks ?? 0 };
     return {
       ok: false,
       trusted: true,
       partial: true,
       configPath,
-      hooksByEvent: parsed.hooksByEvent,
-      totalHooks: parsed.totalHooks ?? 0,
+      hooksByEvent: mergedPartial.hooksByEvent,
+      totalHooks: mergedPartial.totalHooks,
       errors: parsed.errors
     };
   }
@@ -786,6 +863,16 @@ export function loadWorkspaceLifecycleHooks(input: {
     };
   }
 
+  if (managedMap !== undefined && managedTotal > 0) {
+    const merged = mergeParsedHookMaps(managedMap, parsed.hooksByEvent);
+    return {
+      ok: true,
+      trusted: true,
+      configPath,
+      hooksByEvent: merged.hooksByEvent,
+      totalHooks: merged.totalHooks
+    };
+  }
   return {
     ok: true,
     trusted: true,
@@ -1495,3 +1582,27 @@ export function createLifecycleHookConfigWarner(
     write(warning);
   };
 }
+
+
+function mergeParsedHookMaps(
+  first: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]> | undefined,
+  second: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]> | undefined
+): { readonly hooksByEvent: Map<LifecycleHookEvent, ParsedLifecycleHook[]>; readonly totalHooks: number } {
+  const merged = new Map<LifecycleHookEvent, ParsedLifecycleHook[]>();
+  let totalHooks = 0;
+  for (const event of LIFECYCLE_HOOK_EVENTS) {
+    const combined: ParsedLifecycleHook[] = [];
+    for (const src of [first, second]) {
+      const list = src?.get(event);
+      if (!list) continue;
+      for (const hook of list) {
+        if (combined.length >= MAX_HOOKS_PER_EVENT || totalHooks >= MAX_HOOKS_TOTAL) break;
+        combined.push(hook);
+        totalHooks += 1;
+      }
+    }
+    if (combined.length > 0) merged.set(event, combined);
+  }
+  return { hooksByEvent: merged, totalHooks };
+}
+

@@ -46,7 +46,7 @@ describe("CommandSubagentRunner", () => {
             "const chunks=[]; process.stdin.on('data', d => chunks.push(d)); process.stdin.on('end', () => process.stdout.write('seen:' + Buffer.concat(chunks).toString()));"
           ]
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         trace,
         parent: {
           traceId: "trace_subagent_test",
@@ -93,7 +93,7 @@ describe("CommandSubagentRunner", () => {
           command: process.execPath,
           args: ["-e", "setTimeout(() => {}, 1000);"]
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         timeoutMs: 50
       });
 
@@ -153,7 +153,7 @@ describe("CommandSubagentRunner", () => {
             tags: ["delegated"]
           }
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         trace,
         parent: {
           traceId: "trace_subagent_session",
@@ -200,7 +200,7 @@ describe("CommandSubagentRunner", () => {
           command: process.execPath,
           args: ["-e", "setTimeout(() => {}, 5000);"]
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         timeoutMs: 5_000
       });
 
@@ -236,7 +236,7 @@ describe("CommandSubagentRunner", () => {
           command: process.execPath,
           args: ["-e", "process.stdout.write('done');"]
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         trace,
         parent: {
           traceId: "trace_subagent_persist_failure",
@@ -288,7 +288,7 @@ describe("CommandSubagentRunner", () => {
           command: process.execPath,
           args: ["-e", "process.stdout.write('persisted');"]
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         timeoutMs: 5_000,
         metadata: { source: "file-store-test" }
       });
@@ -354,7 +354,7 @@ describe("CommandSubagentRunner", () => {
           command: process.execPath,
           args: ["-e", "process.stdout.write('abcdefghijklmnopqrstuvwxyz');"]
         }),
-        sandbox: new LocalSandbox(root),
+        sandbox: new LocalSandbox({ mode: "local", root, network: "full" }),
         parent: {
           traceId: "trace_subagent_replay",
           runId: "run_subagent_replay",
@@ -712,7 +712,7 @@ describe("subagent tools", () => {
           profileId: "node_tool",
           task: "delegate"
         },
-        toolContext(new LocalSandbox(root))
+        toolContext(new LocalSandbox({ mode: "local", root, network: "full" }))
       )) as JsonObject;
 
       expect(output.status).toBe("succeeded");
@@ -738,7 +738,7 @@ describe("subagent tools", () => {
         profiles: [profile],
         approval: { mode: "never" }
       });
-      const context = toolContext(new LocalSandbox(root));
+      const context = toolContext(new LocalSandbox({ mode: "local", root, network: "full" }));
       const started = (await startTool!.execute(
         {
           profileId: "node_session_tool",
@@ -786,7 +786,7 @@ describe("subagent tools", () => {
           command: process.execPath,
           args: ["-e", "process.stdout.write('unsafe');"]
         },
-        toolContext(new LocalSandbox(root))
+        toolContext(new LocalSandbox({ mode: "local", root, network: "full" }))
       )).rejects.toThrow("does not allow command or args overrides");
     } finally {
       await rm(root, { recursive: true, force: true });

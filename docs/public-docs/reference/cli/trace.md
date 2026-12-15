@@ -96,6 +96,7 @@ Then `omega trace list --json` returns trace IDs in `runs[].traceId` and run IDs
 
 An asked agent's run has its own trace. Run `omega trace get --run <asked_run_id> --tree` with the same server connection to inspect it. For example, the child trace and `omega runs get <asked_run_id>` print:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 asked by Trip Planner (workflow run <workflow_run_id>, ask call ask-3): "Which seat and trains does Rowan Vale take to and from Lisbon?"
 ```
@@ -132,6 +133,7 @@ Use the workflow run ID of the turn that made the collect call as `<collecting_r
 
 In this example the running collect and the answered collect print, respectively:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
   tool ask_agent_result collect-1 -> Travel Desk (ask-1)  waiting for answer
   tool ask_agent_result collect-1 -> Travel Desk (ask-1)  answered ask-1, 14.3 s after the ask
@@ -195,6 +197,7 @@ In the JSON, match `nodes[].call.callId` to the named collect call (here `collec
 
 For example, an ambiguous collection with the content lane off can have these fields on `nodes[].call` and no `result` field:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 {
   "callId": "collect-1",
@@ -273,6 +276,7 @@ If standalone Studio or `omega dev` finds the workflow run from an internal agen
 
 The CLI exits 1 and prints to standard error (with your run ID in place of `<runId>`):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 error: request_failed: Run <runId> was not found on this server (HTTP 404). If you copied an internal agent run ID from a trace file, use the enclosing workflow run ID instead. On the same server and token, omega runs list --json lists workflow run IDs in runs[].id. To list a workflow's recorded agent run IDs, run omega runs get <workflow-run-id> --json and check run.agentRuns.
 ```

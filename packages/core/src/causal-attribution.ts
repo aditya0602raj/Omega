@@ -684,7 +684,7 @@ function extractAggregateMemoryReads(event: TraceEvent): TraceMemoryRead[] {
 
   const pack = jsonObjectValue(d["contextPack"]);
   for (const entry of jsonObjectList(pack?.["entries"])) {
-    push(nonEmptyString(entry["memoryId"]), nonEmptyString(entry["scope"]), entryRetrievalScore(entry));
+    push(nonEmptyString(entry["memoryId"]), nonEmptyString(entry["scope"]), entryAttributionScore(entry));
   }
   for (const block of jsonObjectList(pack?.["blocks"])) {
     push(nonEmptyString(block["blockId"]), nonEmptyString(block["scope"]), undefined);
@@ -701,12 +701,21 @@ function extractAggregateMemoryReads(event: TraceEvent): TraceMemoryRead[] {
   return reads;
 }
 
-function entryRetrievalScore(entry: JsonObject): JsonValue | undefined {
-  const retrieval = jsonObjectValue(entry["retrieval"]);
-  const signals = jsonObjectValue(retrieval?.["signals"]);
-  const additive = signals?.["additiveScore"];
-  if (typeof additive === "number" && Number.isFinite(additive)) return additive;
-  return entry["score"];
+function ownJsonField(obj: JsonObject | undefined, key: string): JsonValue | undefined {
+  return obj !== undefined && Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+function entryAttributionScore(entry: JsonObject): JsonValue | undefined {
+  const retrieval = jsonObjectValue(ownJsonField(entry, "retrieval"));
+  const signals = jsonObjectValue(ownJsonField(retrieval, "signals"));
+  const hasFusion =
+    jsonObjectValue(ownJsonField(signals, "fusion")) !== undefined ||
+    jsonObjectValue(ownJsonField(retrieval, "fusion")) !== undefined;
+  const additive = ownJsonField(signals, "additiveScore");
+  if (hasFusion && typeof additive === "number" && Number.isFinite(additive)) {
+    return additive;
+  }
+  return ownJsonField(entry, "score");
 }
 
 function jsonObjectValue(value: JsonValue | undefined): JsonObject | undefined {

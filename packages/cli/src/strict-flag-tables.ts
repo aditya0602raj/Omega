@@ -55,3 +55,40 @@ export const MEMORY_LIST_FLAG_TABLE: StrictFlagTable = Object.freeze({
   ]),
   booleanFlags: Object.freeze(["--provenance", "--json"])
 });
+
+/** `omega memory put` strict flag table — unknown flags exit 2 instead of being ignored. */
+export const MEMORY_PUT_FLAG_TABLE: StrictFlagTable = Object.freeze({
+  command: "omega memory put",
+  valueFlags: Object.freeze([
+    "--store", "--user", "--project",
+    "--content", "--content-file", "--text",
+    "--scope", "--kind",
+    "--owner-id", "--user-id", "--org-id", "--workspace-id", "--agent-id", "--session-id",
+    "--tag", "--tags",
+    "--importance", "--metadata",
+    "--provenance-source", "--provenance-note",
+    "--supersedes", "--replaces"
+  ]),
+  booleanFlags: Object.freeze([
+    "--json", "--help", "-h",
+    "--no-write-gate", "--no-redact-pii", "--allow-duplicate"
+  ])
+});
+
+/** `omega memory search` strict flag table — unknown flags exit 2 instead of being ignored. */
+export const MEMORY_SEARCH_FLAG_TABLE: StrictFlagTable = Object.freeze({
+  command: "omega memory search",
+  valueFlags: Object.freeze([
+    "--store", "--user", "--project",
+    "--query", "-q",
+    "--scope", "--scopes",
+    "--kind", "--kinds",
+    "--owner-id", "--user-id", "--org-id", "--workspace-id", "--agent-id", "--session-id",
+    "--tag", "--tags",
+    "--limit", "--as-of", "--strategy", "--tenancy"
+  ]),
+  booleanFlags: Object.freeze([
+    "--json", "--help", "-h",
+    "--include-quarantined", "--provenance"
+  ])
+});

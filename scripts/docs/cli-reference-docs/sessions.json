@@ -1,0 +1,14 @@
+{
+  "flags": {
+    "--store": {
+      "summary": "The chat session store file.",
+      "default": ".omega/chat-sessions.json"
+    },
+    "--from": "The external CLI format to import (`claude-code` or `codex`)."
+  },
+  "subcommandArguments": {
+    "import": {
+      "path": "The transcript file or directory to import."
+    }
+  }
+}

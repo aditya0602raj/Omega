@@ -15,7 +15,6 @@ export {
 } from "./provider.js";
 
 export {
-  createPooledContainerSandboxProvider,
   isPooledClaimRefusal,
   type ContainerSandboxPoolConfig
 } from "./pooled-workspace-claim.js";
@@ -98,3 +97,5 @@ export {
 } from "./types.js";
 
 export type { ContainerWorkspaceAllocationCut } from "./types.js";
+
+export { createPooledContainerSandboxProvider } from "./provider.js";

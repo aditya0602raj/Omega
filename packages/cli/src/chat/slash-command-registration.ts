@@ -164,6 +164,10 @@ export interface ChatBuiltinSlashCommandRegistrationInput<Ctx> {
   readonly taskTree: ChatSlashCommand<Ctx>;
   readonly process: ChatSlashCommand<Ctx>;
   readonly feedback: ChatSlashCommand<Ctx>;
+  readonly share?: ChatSlashCommand<Ctx>;
+  readonly btw?: ChatSlashCommand<Ctx>;
+  readonly stash?: ChatSlashCommand<Ctx>;
+  readonly cd?: ChatSlashCommand<Ctx>;
   readonly privacy: ChatSlashCommand<Ctx>;
   readonly operatorControls: readonly ChatSlashCommand<Ctx>[];
   readonly sessionLifecycle: readonly ChatSlashCommand<Ctx>[];
@@ -301,6 +305,10 @@ export function createBuiltinSlashCommands<Ctx>(
     input.taskTree,
     input.process,
     input.feedback,
+    ...(input.share !== undefined ? [input.share] : []),
+    ...(input.btw !== undefined ? [input.btw] : []),
+    ...(input.stash !== undefined ? [input.stash] : []),
+    ...(input.cd !== undefined ? [input.cd] : []),
     input.privacy,
     ...input.operatorControls,
     ...input.sessionLifecycle,

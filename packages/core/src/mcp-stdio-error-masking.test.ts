@@ -144,7 +144,7 @@ async function rejection(client: McpStdioClient): Promise<string> {
 /** The tool message the model reads in a two-turn run whose one tool call `client` answers. */
 async function modelBoundToolMessage(client: McpStdioClient): Promise<string> {
   try {
-    const [tool] = await importMcpTools(client, { trustedServer: true });
+    const [tool] = await importMcpTools(client, { trustedServer: true, namePrefix: "" });
     expect(tool?.name).toBe("read_page");
     const provider = new TwoTurnProvider();
     const runtime = new OmegaRuntime({
@@ -283,7 +283,7 @@ describe("OME-1009 (b): the Python json and URLSearchParams spellings of a known
   });
 
   it("the URLSearchParams spelling with lower-case hex escapes is masked", () => {
-    const lower = FORM.replace("%7E", "%7e");
+    const lower = FORM.replaceAll("%7E", "%7e");
     expect(lower).not.toBe(FORM);
     const masked = maskKnownSecretSpellings(`a ${lower} b`, secretValueSpellings([SPACED]));
     expect(masked).toBe(`a ${MARKER} b`);

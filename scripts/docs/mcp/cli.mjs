@@ -4,7 +4,7 @@
  * CLI mode of `node scripts/docs/mcp/server.mjs <command>`: the same tools, printed to the
  * terminal, plus the commands that set the server up.
  *
- *   build [--base-url <url>] [--repo-public]   build (or rebuild) the site the server reads, stamped with HEAD
+ *   build [--base-url <url>] [--clean-urls] [--repo-public]  build (or rebuild) the site the server reads, stamped with HEAD
  *   status                                     where the site is, which commit it was built from, and whether it is current
  *   search <query...> [--limit n] [--tab t]    search_docs
  *   page <path> [--from n] [--lines n]         get_page
@@ -25,7 +25,7 @@ import { buildSite } from "./site.mjs";
 export const USAGE = `Omega docs MCP server.
 
   node scripts/docs/mcp/server.mjs [--site <dir>] [--auto-build]      serve MCP on stdio (what clients run)
-  node scripts/docs/mcp/server.mjs build [--base-url <url>] [--repo-public]
+  node scripts/docs/mcp/server.mjs build [--base-url <url>] [--clean-urls] [--repo-public]
   node scripts/docs/mcp/server.mjs status
   node scripts/docs/mcp/server.mjs search <query...> [--limit <n>] [--tab <tab>]
   node scripts/docs/mcp/server.mjs page <path> [--from <line>] [--lines <n>]
@@ -84,8 +84,9 @@ export async function runCommand(command, words, ctx, { write = (text) => proces
         return 0;
       case "build": {
         const baseUrl = take(words, "--base-url") ?? "";
+        const cleanUrls = words.includes("--clean-urls");
         const repoPublic = words.includes("--repo-public");
-        const stamp = await buildSite({ dir: ctx.siteDir, repoRoot: ctx.repoRoot, baseUrl, repoPublic, manifest: toolManifest, log: warn, ...buildOptions });
+        const stamp = await buildSite({ dir: ctx.siteDir, repoRoot: ctx.repoRoot, baseUrl, cleanUrls, repoPublic, manifest: toolManifest, log: warn, ...buildOptions });
         write(`docs site built at ${ctx.siteDir} (doc-version ${stamp["doc-version"]})\n`);
         return 0;
       }

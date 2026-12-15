@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/help/faq.md": {
       "packages/core/package.json:358": [{ "text": "\"license\": \"Apache-2.0\",", "sha": "7b99a6791b49" }],
-      "packages/core/src/models.ts:6807-6817": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7027-7055": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "fc14c6d4cd9a" }],
-      "packages/core/src/models.ts:9781-9836": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }]
+      "packages/core/src/models.ts:6807-6817": [{ "text": "}", "sha": "aa0493db3a3e" }],
+      "packages/core/src/models.ts:7027-7055": [{ "text": "* `DEFAULT_MODEL_TRANSPORT_RETRY_POLICY` (3 retries; 0.5 s doubling to 8 s; a vendor's `Retry-After` is", "sha": "2fb19e77104a" }],
+      "packages/core/src/models.ts:9781-9836": [{ "text": ".map((key) => `${JSON.stringify(key)}:${stableJsonString(value[key] as JsonValue)}`)", "sha": "ab22ea89228c" }]
     }
   }
 }

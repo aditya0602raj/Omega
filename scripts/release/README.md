@@ -21,7 +21,7 @@ The same file holds the two URLs anything published points at, both https on a z
 (`OWNED_ZONES` in `coordinates.mjs`: `futureagi.com`; `futureagi.dev` has no NS or SOA record, so it is
 never used):
 
-- `links.docs` (`https://docs.futureagi.com/`): every package's `homepage` and README link. The
+- `links.docs` (`https://docs.futureagi.com/`) and `links.homepage` (`https://docs.futureagi.com/docs/omega/overview`): docs origin prefix and published package `homepage` / README link. The
   in-tree repository is internal, so no published manifest or README names it; `repository` and `bugs`
   are written only once `links.repository` and `links.issues` name public ones.
 - `releaseServer.baseUrl` (empty today): the default of the release's `curl | sh` installer and of
@@ -352,3 +352,13 @@ The version-policy gate (`scripts/version-policy/check-api-changes.mjs`, run on 
 meets that: the curation and the release record land in one commit, and the record names the
 version-step commit. A curation committed on its own, without the record, makes that gate report
 each changeset it deletes.
+
+
+## Release rehearsal isolation (never publish staging artifacts publicly)
+
+- Release rehearsals MUST target either local loopback staging (`scripts/release/publish-local.mjs`) or the private Artifact Registry channel (`publish.yml` with `publish_private_staging=true`).
+- Never publish `0.0.0-stage`, `-staging`, or `-atest` artifacts to public npm (`registry.npmjs.org`) or public Docker Hub (`futureagi/*`).
+- `scripts/ci/publish/guard.mjs` fails closed on `0.0.0-*` and `*-stage` / `*-staging` / `*-atest` versions before any public publish job runs.
+- Operator cleanup if historical rehearsal artifacts exist on public registries:
+  - Deprecate `0.0.0-stage` across all 25 `@future-agi/omega*` packages with `npm deprecate "@future-agi/<pkg>@0.0.0-stage" "Staging build, use 1.0.1 or later"`.
+  - Remove or privatize any `*atest` test repositories on Docker Hub (`omega-cliatest`, `omega-serveratest`, `omega-studioatest`, `omega-sandboxatest`).

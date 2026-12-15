@@ -95,7 +95,7 @@ export function studioOpener(
   let written = false;
   const remove = () => { if (written) rmSync(file, { force: true }); };
   const write = () => {
-    mkdirSync(path.dirname(file), { recursive: true });
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     rmSync(file, { force: true });
     const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
     try { fchmodSync(fd, 0o600); writeSync(fd, forwardingPage(link)); } finally { closeSync(fd); }

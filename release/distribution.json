@@ -1,5 +1,5 @@
 {
-  "$comment": "The one place Omega's published package coordinates live. Read it through scripts/release/coordinates.mjs; every published name derives from `names`. The in-tree workspace names stay @omega/* (internal only: npm @omega/* is held by third parties). Nothing here publishes anything: staged manifests point publishConfig.registry at the loopback placeholder below, and scripts/release/publish-local.mjs publishes only where registryVerdict in scripts/release/coordinates.mjs allows (loopback or a configured private channel), binding npm's scope registry to that URL, so every public registry is refused. Public releases go out only through .github/workflows/publish.yml (npm trusted publishing, PyPI, GHCR, GitHub Release, VS Code) and docker-publish.yml (GHCR, on a v<version> tag); a rehearsal publishes to loopback or the private channel, never to public npm or Docker Hub (scripts/release/README.md, \"Public registries hold only releases\").",
+  "$comment": "The one place Omega's published package coordinates live. Read it through scripts/release/coordinates.mjs; every published name derives from `names`. The in-tree workspace names stay @omega/* (internal only: npm @omega/* is held by third parties). Nothing here publishes anything: staged manifests point publishConfig.registry at the loopback placeholder below, and scripts/release/publish-local.mjs publishes only where registryVerdict in scripts/release/coordinates.mjs allows (loopback or a configured private channel), binding npm's scope registry to that URL, so every public registry is refused. Signing and the public publish belong to the launch gate.",
   "schemaVersion": 1,
   "names": {
     "npm": "@future-agi/omega"
@@ -46,7 +46,14 @@
       "@omega/workflow-runtime-adapter",
       "@omega/workflow-local-provider",
       "@omega/workflow-graph-provider",
-      "@omega/studio-adapter-omega-agents"
+      "@omega/studio-adapter-omega-agents",
+      "@omega/langchain-adapter",
+      "@omega/computer-use-provider",
+      "@omega/hub",
+      "@omega/bridge-runtime-node",
+      "@omega/studio-adapter-bridge",
+      "@omega/studio",
+      "@omega/agent-server"
     ]
   },
   "thirdPartyHeld": {

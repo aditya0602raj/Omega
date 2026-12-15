@@ -785,10 +785,12 @@ export async function evaluateJudgeAsync(
   const providerMatchesActual =
     actualModel === provider.id ||
     (typeof providerModel === "string" && providerModel.trim() === actualModel);
+  const providerNamespace = provider.id.includes(":") ? provider.id.slice(0, provider.id.indexOf(":")) : undefined;
   const price =
     modelListPrice(actualModel) ??
     (!actualModel.includes(":")
-      ? ((provider.id.includes(":") ? modelListPrice(`${provider.id.slice(0, provider.id.indexOf(":"))}:${actualModel}`) : undefined) ?? modelListPrice(`openai:${actualModel}`) ??
+      ? ((providerNamespace !== undefined ? modelListPrice(`${providerNamespace}:${actualModel}`) : undefined) ??
+          modelListPrice(`openai:${actualModel}`) ??
           modelListPrice(`anthropic:${actualModel}`) ??
           modelListPrice(`google:${actualModel}`) ??
           modelListPrice(`deepseek:${actualModel}`) ??
@@ -993,7 +995,8 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
   let judgeOutputTokens = 0;
   let judgeTotalTokens = 0;
   let judgeCostUsd = 0;
-  let hasJudgeCost = false; let judgeUnpricedCalls = 0;
+  let hasJudgeCost = false;
+  let judgeUnpricedCalls = 0;
   for (const caseResult of result.caseResults) {
     for (const judge of caseResult.judgeResults) {
       if (judge.kind !== "model.judge" && judge.kind !== "model-judge") continue;
@@ -1013,7 +1016,9 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
         if (typeof cost === "number") {
           judgeCostUsd += cost;
           hasJudgeCost = true;
-        } else if (ownField(meta as Record<string, unknown>, "unpriced") === true || u !== undefined) { judgeUnpricedCalls += 1; }
+        } else if (ownField(meta as Record<string, unknown>, "unpriced") === true || u !== undefined) {
+          judgeUnpricedCalls += 1;
+        }
       }
     }
   }
@@ -1031,7 +1036,8 @@ export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
             inputTokens: judgeInputTokens,
             outputTokens: judgeOutputTokens,
             totalTokens: judgeTotalTokens,
-            ...(hasJudgeCost ? { estimatedCostUsd: Number(judgeCostUsd.toFixed(8)) } : {}), ...(judgeUnpricedCalls > 0 ? { unpricedCalls: judgeUnpricedCalls, partialPricing: true } : {})
+            ...(hasJudgeCost ? { estimatedCostUsd: Number(judgeCostUsd.toFixed(8)) } : {}),
+            ...(judgeUnpricedCalls > 0 ? { unpricedCalls: judgeUnpricedCalls, partialPricing: true } : {})
           }
         }
       : {}),

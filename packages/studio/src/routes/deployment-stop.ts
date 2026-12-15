@@ -53,6 +53,6 @@ function controlBody(body: Record<string, unknown>, operationId: string): Record
 function controlCall(context: StudioRouteContext): StudioControlCall {
   const identity = context.state.identity;
   if (identity?.mode !== "serve") return {};
-  const name = studioCaller(context)?.name, target = identity.deployment?.name;
-  return { ...(name === undefined ? {} : { name }), ...(target === undefined ? {} : { target }) };
+  const target = identity.deployment?.name;
+  return { ...(target === undefined ? {} : { target }) };
 }

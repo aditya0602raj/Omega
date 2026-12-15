@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:448`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5644-5657`).
+Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5647-5660`).
 
 </details>
 
@@ -92,7 +92,7 @@ import { isLive, liveOrScripted, toolOutputs } from "@omega/core/testing";
 // 2. The sandbox. File tools cannot leave `root`. Shell commands start with a minimal environment
 //    (inheritEnv: false), are graded by risk before they run (commandApproval: {} blocks anything
 //    above "moderate", such as rm -rf or curl | sh), and have their writes confined by the kernel
-//    where the host offers a mechanism (confineShell: "auto"; macOS seatbelt today).
+//    where the host offers a mechanism (confineShell: "auto"; macOS Seatbelt and Linux Landlock).
 export function createCodingSandbox(root) {
   return new LocalSandbox({
     mode: "local",
@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1559`. The environment: `packages/core/src/sandbox.ts:6636-6662`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:863`. Command grading: `packages/core/src/sandbox.ts:1631-1659`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:852`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:757-771`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:660`.
+Path resolution: `packages/core/src/sandbox.ts:1580`. The environment: `packages/core/src/sandbox.ts:6790-6816`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:870`. Command grading: `packages/core/src/sandbox.ts:1652-1680`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:859`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:764-778`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:661`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:610-614`. The denylist check: `packages/core/src/sandbox.ts:6453`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:611-615`. The denylist check: `packages/core/src/sandbox.ts:6607`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
 
 </details>
 

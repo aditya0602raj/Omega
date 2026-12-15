@@ -86,13 +86,15 @@ for (const wire of ["chat", "responses"] as const) {
         await invoke(provider, request(), stream);
         const body = wire === "chat"
           ? {
-              model: "test", messages: [{ role: "user", content: "Look up a record." }],
+              model: "test",
               tools: [{ type: "function", function: { name: "lookup", description: schema.description, parameters: schema.inputSchema } }],
+              messages: [{ role: "user", content: "Look up a record." }],
               ...(stream ? { stream: true, stream_options: { include_usage: true } } : {})
             }
           : {
-              model: "test", input: [{ role: "user", content: "Look up a record." }],
+              model: "test",
               tools: [{ type: "function", name: "lookup", description: schema.description, parameters: schema.inputSchema, strict: false }],
+              input: [{ role: "user", content: "Look up a record." }],
               ...(stream ? { stream: true } : {})
             };
         expect(bytes).toEqual([JSON.stringify(body)]);

@@ -422,7 +422,7 @@ The helper a tree grows fills one specialist role, named for the work its parent
 
 <details><summary>Source</summary>
 
-`admitSpecialist` (`packages/core/src/specialist-admission.ts:198-263`); the check without proof (`packages/core/src/specialist-admission.ts:184-189`); `retireSpecialist` (`packages/core/src/specialist-admission.ts:288-312`); a rollback is a `reject` decision that names the one it reverses (`packages/core/src/harness-os/promotion/engine.ts:205-224`).
+`admitSpecialist` (`packages/core/src/specialist-admission.ts:198-263`); the check without proof (`packages/core/src/specialist-admission.ts:184-189`); `retireSpecialist` (`packages/core/src/specialist-admission.ts:288-312`); a rollback is a `reject` decision that names the one it reverses (`packages/core/src/harness-os/promotion/engine.ts:218-237`).
 
 </details>
 
@@ -485,7 +485,7 @@ The notice is built from counts only, not from tool text, and the result's `meta
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9311-9314`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9315-9318`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 

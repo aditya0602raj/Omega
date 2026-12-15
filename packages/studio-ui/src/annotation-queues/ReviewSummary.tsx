@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { StudioRunFeedback } from "@omega/studio-protocol/client";
-import { useConnection } from "../connection/ConnectionProvider.js";
+import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { callerActorWords } from "../interrupts/decision-words.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
 import { ago, criterionTitle, judgementWords } from "./queue-scales.js";
@@ -12,8 +12,11 @@ import "./review-summary.css";
 
 export function ReviewSummary(props: { readonly runId: string | undefined }): ReactElement | null {
   const runId = props.runId;
-  const { connection, epoch, gate } = useConnection();
-  const ready = gate?.kind === "ready";
+  const ctx = useOptionalConnection();
+  const connection = ctx?.connection;
+  const epoch = ctx?.epoch;
+  const gate = ctx?.gate;
+  const ready = connection !== undefined && gate?.kind === "ready";
   const [loaded, setLoaded] = useState<{ runId: string; items: readonly StudioRunFeedback[] }>();
   const [saved, setSaved] = useState(0);
   useEffect(() => onReviewSaved(() => setSaved((n) => n + 1)), []);

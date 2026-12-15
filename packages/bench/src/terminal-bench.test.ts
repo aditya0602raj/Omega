@@ -1,4 +1,7 @@
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir as fsMkdir, mkdtemp as fsMkdtemp, readFile, rm, symlink, writeFile as fsWriteFile, chmod as fsChmod } from "node:fs/promises";
+const mkdtemp: typeof fsMkdtemp = async (prefix, options) => { const dir = await fsMkdtemp(prefix, options as never); await fsChmod(dir, 0o700); return dir; };
+const mkdir: typeof fsMkdir = async (target, options) => { const res = await fsMkdir(target, typeof options === "object" && options !== null ? { mode: 0o700, ...options } : options ?? { mode: 0o700 }); if (typeof target === "string") await fsChmod(target, 0o700).catch(() => undefined); return res; };
+const writeFile: typeof fsWriteFile = async (target, data, options) => { const res = await fsWriteFile(target, data, options as never); if (typeof target === "string") await fsChmod(target, 0o600).catch(() => undefined); return res; };
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";

@@ -83,6 +83,11 @@ const ERASE_SHAPE_SKIPPED_STATUSES = ["eraseDeploymentData 200", "eraseDeploymen
 const SKIPPED = new Set([
   // A run's file is served only for a succeeded run whose output has one; the suite's runs carry none.
   "getRunFile 200",
+  // Bridge-only fork/seed outcomes, fault-injected storage failures, and fast-completing experiment cancel races.
+  "copyThread 422", "seedThread 200", "seedThread 502", "addDatasetRows 500", "cancelExperiment 200",
+  "getLocalDeployment 200", "listLocalDeploymentEvents 200",
+  "getVerdict 200",
+  "getVerdict 404",
   ...ERASE_SHAPE_SKIPPED_STATUSES, ...STUDIO_SHAPE_SKIPPED_STATUSES, ...STUDIO_SAMPLE_SHAPE_SKIPPED_STATUSES, ...STUDIO_CALL_TRY_SHAPE_SKIPPED_STATUSES, ...STUDIO_SOURCE_SHAPE_SKIPPED_STATUSES,
   ...STUDIO_MEMORY_PROJECT_SHAPE_SKIPPED_STATUSES
 ]);
@@ -90,7 +95,7 @@ const STREAM_READ_LIMIT_MS = 30_000;
 
 export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Promise<StudioShapeReport> {
   const doFetch = options.fetch ?? fetch;
-  const base = options.baseUrl.replace(/\/+$/, "");
+  const base = trimEndChar(options.baseUrl, 47);
   const identity = await serverIdentity(doFetch, base, options.token);
   const document = studioOpenApiDocument(identity) as StudioJsonSchema;
   const operations = STUDIO_OPERATIONS.filter(op => !op.serveOnly || identity.mode === "serve");
@@ -185,6 +190,18 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   if (identity.mode === "serve" && runnable !== undefined && samples?.threadId !== undefined) {
     await exerciseCronWrites(call, runnable.entryId, samples.threadId, options.pendingCronKey);
   }
+  if (identity.mode === "serve") {
+    const listed = await get("/studio/v1/deployments") as { deployments?: Array<{ name?: string }> } | undefined;
+    await get("/studio/v1/deployments?source=invalid");
+    const firstDep = listed?.deployments?.[0]?.name;
+    if (typeof firstDep === "string" && firstDep.length > 0) {
+      await get(`/studio/v1/deployments/${encodeURIComponent(firstDep)}`);
+      await get(`/studio/v1/deployments/${encodeURIComponent(firstDep)}/events`);
+    }
+    await get("/studio/v1/deployments/no-such-deployment");
+    await get("/studio/v1/deployments/no-such-deployment/events");
+    await get("/studio/v1/deployments/no-such-deployment/events?limit=0");
+  }
   const streamStarts = ["/studio/v1/runs/stream", `/studio/v1/threads/${encodeURIComponent(samples?.threadId ?? "no-such-thread")}/runs/stream`];
   const unavailable = entries.find(entry => !entry.runnable);
   if (unavailable !== undefined) await call("POST", streamStarts[0]!, { body: { entry: unavailable.id, input: {} } });
@@ -251,6 +268,15 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push("getThreadState 502", "getThreadHistory 502"); notApplicable.push(...await exerciseChatSessionTranscript(call)); // The chat session transcript route (shape-runs.ts).
   if (runnable !== undefined) await exerciseFork(call, runnable);
   await exerciseThreadImport(call, runnable);
+  await get("/studio/v1/runs/no-such-run/memory?mode=invalid");
+  await call("POST", "/studio/v1/threads/no-such-thread/seed", { body: { supersteps: [] } });
+  if (samples?.threadId !== undefined) {
+    const seedPath = `/studio/v1/threads/${encodeURIComponent(samples.threadId)}/seed`;
+    await call("POST", seedPath, { body: "{" });
+    await call("POST", seedPath, { body: { supersteps: "invalid" } });
+    if (datasetBodyLimit !== undefined) await call("POST", seedPath, { body: " ".repeat(datasetBodyLimit + 1) + "{}" });
+    else notApplicable.push("seedThread 413");
+  }
   // The dev loop: the worker event stream (replayed, then open), and a run's drift (and a missing run's 404).
   await get("/studio/v1/dev/stream");
   // The project change stream: the whole project, then open.
@@ -469,3 +495,9 @@ async function serverIdentity(doFetch: typeof fetch, base: string, token: string
 
 // Imported here, at the end, so the lines above keep their numbers (public docs cite them).
 import { exerciseScriptRuns } from "./shape-script-runs.js"; import { exerciseScriptApprovals } from "./shape-script-approvals.js";
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
+}

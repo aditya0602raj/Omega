@@ -1,13 +1,9 @@
+import { statSync as fsStatSync } from "node:fs";
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  realpath,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir as fsMkdir, mkdtemp as fsMkdtemp, realpath, rename, rm, writeFile as fsWriteFile } from "node:fs/promises";
+const mkdtemp: typeof fsMkdtemp = async (prefix, options) => { const dir = await fsMkdtemp(prefix, options as never); await chmod(dir, 0o700); return dir; };
+const mkdir: typeof fsMkdir = async (target, options) => { const res = await fsMkdir(target, typeof options === "object" && options !== null ? { mode: 0o700, ...options } : options ?? { mode: 0o700 }); if (typeof target === "string") await chmod(target, 0o700).catch(() => undefined); return res; };
+const writeFile: typeof fsWriteFile = async (target, data, options) => { const res = await fsWriteFile(target, data, options as never); if (typeof target === "string") { try { const st = fsStatSync(target); await chmod(target, (st.mode & 0o777) & ~0o022); } catch {} } return res; };
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";

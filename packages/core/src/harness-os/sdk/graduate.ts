@@ -75,6 +75,13 @@ export function toManagedAgentSpec(
     );
   }
 
+  if (opts.sandboxKind !== "local" && opts.sandboxKind !== "container") {
+    throw new HarnessSdkError(
+      "invalid_config",
+      'Graduation requires an explicit sandbox choice in opts.sandboxKind (no silent local host execution). Add `sandboxKind: "container"` for isolated execution or `sandboxKind: "local"` to explicitly allow local host execution.',
+      { name: def.name }
+    );
+  }
   const id = (opts.id ?? slugify(def.name)).trim();
   // Admitted-only grants: a draft/un-admitted handle throws its own typed refusal here (no silent drop).
   const allowedTools = (opts.toolGrants ?? []).map((tool) => tool.toGrant());
@@ -138,10 +145,17 @@ function buildMetadata(scopes: readonly string[] | undefined): JsonObject | unde
 
 /** Derive a stable, filesystem/id-safe slug from a human agent name. */
 function slugify(name: string): string {
-  const slug = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const slug = trimOuterChar(
+    name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    45
+  );
   return slug.length > 0 ? slug : "agent";
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

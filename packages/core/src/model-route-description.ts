@@ -114,7 +114,7 @@ export function describeModelRoute(modelSpec: string, options: DescribeModelRout
   if (vendor === "ollama") {
     const host = env.OLLAMA_HOST?.trim();
     const base = host === undefined || host.length === 0 ? OLLAMA_DEFAULT_BASE_URL : ollamaHostUrl(host);
-    return { vendor, model, source: "omega", requestUrl: `${base.replace(/\/+$/, "")}/api/chat`, requiredEnv: [] };
+    return { vendor, model, source: "omega", requestUrl: `${trimEndChar(base, 47)}/api/chat`, requiredEnv: [] };
   }
   if (vendor === "vertex") return { vendor, model, source: "omega", requiredEnv: [] };
   if (vendor === "azure") return describeAzureRoute(modelSpec, model, env);
@@ -172,4 +172,10 @@ function describeModelsDevRoute(
 function factoryRefusal(modelSpec: string): never {
   createProviderFromModel(modelSpec, { env: {} });
   throw new Error(`Model spec '${modelSpec}' has no route that describeModelRoute can describe.`);
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

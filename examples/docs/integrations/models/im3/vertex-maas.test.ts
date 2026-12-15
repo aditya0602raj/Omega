@@ -35,7 +35,7 @@ test("one token serves both calls, usage adds up, and the reasoning goes back on
   const { result, requests } = await runScripted();
   assert.equal(result.content, ANSWER);
   assert.deepEqual(result.toolResults.map((call) => [call.name, call.ok]), [["get_weather", true]]);
-  assert.equal(requests.filter((request) => request.url.includes("oauth2.googleapis.com")).length, 1);
+  assert.equal(requests.filter((request) => new URL(request.url).hostname === "oauth2.googleapis.com").length, 1);
   assert.equal(requests[2]!.headers.authorization, "Bearer ya29.google-access-token");
   assert.equal(result.usage?.inputTokens, 212 + 268);
   assert.equal(result.usage?.outputTokens, 41 + 14);
@@ -80,7 +80,7 @@ test("no key file, or no project, stops the run before any request", async () =>
 
 test("the harness agent and Omega Agents take the same spec as their model, with no call made", async () => {
   const env = standInEnv();
-  assert.equal(createHarnessAgent({ model: "vertex-maas:zai-org/glm-5-maas", env }).modelId, "vertex-maas:zai-org/glm-5-maas");
+  assert.equal(createHarnessAgent({ model: "vertex-maas:zai-org/glm-5-maas", env, sandboxKind: "local" }).modelId, "vertex-maas:zai-org/glm-5-maas");
   const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), "omega-vertex-maas-agents-")));
   const handle = await createOmegaAgent({ model: "vertex-maas:zai-org/glm-5-maas", env, workspaceRoot });
   try {

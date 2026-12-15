@@ -175,13 +175,16 @@ const keyless = (vendor: ConnectVendor): string =>
 describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor> set up that vendor, or exit 2 naming the command that does", () => {
   it.each(CONNECT_VENDORS)("--provider %s in a terminal asks for that vendor's key straight away, never which vendor, and stores it (a local server needs none)", async (vendor) => {
     const local = LOCAL_SERVER_VENDORS.includes(vendor);
-    const ran = await setupInTerminal(["--provider", vendor], [local ? "" : STAND_IN_KEY]);
+    const ran = await setupInTerminal(["--provider", vendor], local ? [""] : [STAND_IN_KEY, ""]);
     // Enter probes a local server; an unavailable one must not claim successful setup.
     expect([ran.exit, ran.stderr, ran.network]).toEqual([local ? 1 : 0, "", []]);
-    expect(ran.questions).toHaveLength(1);
+    expect(ran.questions).toHaveLength(local ? 1 : 2);
     expect(ran.questions[0]).toBe(local
       ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
       : `Paste your ${vendor} API key (input hidden): `);
+    if (!local) {
+      expect(ran.questions[1]).toMatch(/^Model \[.+\] \(Enter to keep default\): $/);
+    }
     expect(ran.stdout).not.toContain("Configure which?");
     expect(ran.stdout).not.toContain("Ways to connect");
     expect(ran.stdout).not.toContain(STAND_IN_KEY);
@@ -243,8 +246,12 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
 
   it("--add or --force asks a terminal for the named vendor's key again, and with no terminal exits 2", async () => {
     expect((await omega(["login", "openai", "--api-key", "--key", STAND_IN_KEY])).exit).toBe(0);
-    const again = await setupInTerminal(["--provider", "openai", "--force"], [`${STAND_IN_KEY}-2`]);
-    expect([again.exit, again.questions, again.network]).toEqual([0, ["Paste your openai API key (input hidden): "], []]);
+    const again = await setupInTerminal(["--provider", "openai", "--force"], [`${STAND_IN_KEY}-2`, ""]);
+    expect(again.exit).toBe(0);
+    expect(again.network).toEqual([]);
+    expect(again.questions).toHaveLength(2);
+    expect(again.questions[0]).toBe("Paste your openai API key (input hidden): ");
+    expect(again.questions[1]).toMatch(/^Model \[.+\] \(Enter to keep default\): $/);
     for (const extra of ["--force", "--add"]) {
       // It says the vendor is ready, as setup does, then cannot ask for the new key.
       const ran = await omega(["setup", "--provider", "openai", extra]);

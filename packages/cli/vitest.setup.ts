@@ -9,6 +9,19 @@ vi.mock("./src/init-wording.js", async (importOriginal) => ({
   probePnpmVersion: () => "10.12.1"
 }));
 
+// Keep in-process unit tests that store synthetic API keys without mocking fetch offline and deterministic.
+// Tests that pass `io.fetch` (or set OMEGA_LIVE_KEY_VERIFY=1) exercise the real `verifyVendorApiKey`, and
+// built CLI processes (`packages/cli/dist/index.js`) always run the real check.
+vi.mock("./src/providers/live-key-check.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./src/providers/live-key-check.js")>();
+  return {
+    ...original,
+    verifyVendorApiKey: (vendor: Parameters<typeof original.verifyVendorApiKey>[0], key: string, options?: Parameters<typeof original.verifyVendorApiKey>[2]) =>
+      options?.fetch !== undefined || options?.env?.OMEGA_OFFLINE === "1" || options?.env?.OMEGA_LIVE_KEY_VERIFY === "1"
+        ? original.verifyVendorApiKey(vendor, key, options)
+        : Promise.resolve({ status: "verified" as const, httpStatus: 200, url: "https://verified.test" })
+  };
+});
 // OME-1579: an unconfined chat shell (no Linux mount namespace) makes every command ask. Pin a host whose namespace
 // holds so the suite does not depend on whether this machine allows user namespaces;
 // src/chat/approval-gate-unconfined-shell.test.ts covers the unconfined host against the real helper.

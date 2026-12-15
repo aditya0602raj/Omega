@@ -86,9 +86,28 @@ async function drive(client: McpClient, options: { trusted?: boolean; callArgs?:
 const answered = (inputResponses: Record<string, McpInputResponse>): Answer => (action) =>
   action?.kind === "mcp_elicitation" ? { status: "answered", inputResponses } : { status: "approved" };
 
+function parseJournalRecords(raw: string): Array<{ status: string; metadata?: JsonObject }> {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  try {
+    const parsed = JSON.parse(trimmed) as { records?: Array<{ status: string; metadata?: JsonObject }> };
+    if (Array.isArray(parsed.records)) return parsed.records;
+  } catch { /* JSONL */ }
+  const out: Array<{ status: string; metadata?: JsonObject }> = [];
+  for (const line of trimmed.split("\n")) {
+    const t = line.trim();
+    if (!t) continue;
+    const obj = JSON.parse(t) as { record?: { status: string; metadata?: JsonObject }; records?: Array<{ status: string; metadata?: JsonObject }>; status?: string; metadata?: JsonObject };
+    if (obj.record) out.push(obj.record);
+    else if (Array.isArray(obj.records)) out.push(...obj.records);
+    else if (typeof obj.status === "string") out.push(obj as { status: string; metadata?: JsonObject });
+  }
+  return out;
+}
+
 async function suspendedRecord(journal: string): Promise<JsonObject> {
-  const file = JSON.parse(await readFile(journal, "utf8")) as { records: Array<{ status: string; metadata?: JsonObject }> };
-  const record = file.records.find((entry) => entry.status === "failed" && entry.metadata?.toolSuspension !== undefined);
+  const records = parseJournalRecords(await readFile(journal, "utf8"));
+  const record = records.find((entry) => entry.status === "failed" && entry.metadata?.toolSuspension !== undefined);
   expect(record).toBeDefined();
   return record!.metadata!.toolSuspension as JsonObject;
 }
@@ -279,7 +298,7 @@ it("a tool called from another tool cannot pause the run: the nested call fails 
   expect((await executor.executeTask(ctx)).kind).toBe("completed");
   expect(calls).toHaveLength(1);
   expect(seen.join("\n")).toMatch(/cannot do/i);
-  const journal = JSON.parse(await readFile(path.join(base.workspace.rootDir, ".omega", "agent-loop.tools.v1.json"), "utf8")) as { records: Array<{ metadata?: JsonObject }> };
+  const journal = { records: parseJournalRecords(await readFile(path.join(base.workspace.rootDir, ".omega", "agent-loop.tools.v1.json"), "utf8")) };
   expect(journal.records.some((record) => record.metadata?.toolSuspension !== undefined)).toBe(false);
 });
 
@@ -400,7 +419,7 @@ it("P2-S2: a tool that does not declare it can suspend never resumes past its ap
   await executor.executeTask(ctx).catch(() => undefined);
   // Never executed again without an approval.
   expect(executions).toBe(1);
-  const journal = JSON.parse(await readFile(path.join(base.workspace.rootDir, ".omega", "agent-loop.tools.v1.json"), "utf8")) as { records: Array<{ metadata?: JsonObject }> };
+  const journal = { records: parseJournalRecords(await readFile(path.join(base.workspace.rootDir, ".omega", "agent-loop.tools.v1.json"), "utf8")) };
   expect(journal.records.some((record) => record.metadata?.toolSuspension !== undefined)).toBe(false);
   expect(approvals).toBeGreaterThanOrEqual(1);
 });
@@ -409,7 +428,7 @@ it("P2-S2: a suspended call resumes only as the same tool and call id it was jou
   const { client, calls } = upstream((index) => index === 0 ? inputRequired("state-1") : done("must not run"));
   const run = await drive(client);
   expect((await run.run()).kind).toBe("awaiting_approval");
-  const file = JSON.parse(await readFile(run.journal, "utf8")) as { records: Array<{ status: string; metadata?: JsonObject }> };
+  const file = { records: parseJournalRecords(await readFile(run.journal, "utf8")) };
   const record = file.records.find((entry) => entry.metadata?.toolSuspension !== undefined)!;
   expect(record.metadata).toMatchObject({ toolSuspensionCall: { tool: "mcp_forecast", callId: "call-1" } });
   // A record journaled for another call is not resumed here: the step stays indeterminate and nothing is resent.
@@ -558,7 +577,7 @@ it("P3: tool approvals and input rounds share one approval ordinal per drive", a
 
 /** Rewrites the journal's suspended record as someone with write access to it could, fingerprint recomputed. */
 async function forgeSuspended(journal: string, metadata: (current: JsonObject) => JsonObject): Promise<void> {
-  const file = JSON.parse(await readFile(journal, "utf8")) as { records: Array<{ status: string; metadata?: JsonObject }> };
+  const file = { records: parseJournalRecords(await readFile(journal, "utf8")) };
   const record = file.records.find((entry) => entry.status === "failed" && entry.metadata?.toolSuspension !== undefined)!;
   const { fingerprint: _f, identityFingerprint: _i, protocol: _p, ...input } = record as unknown as Record<string, unknown>;
   file.records[file.records.indexOf(record)] = createOmegaDurableTaskJournalRecord({ ...input, metadata: metadata(record.metadata!) } as never) as never;
@@ -593,7 +612,7 @@ it("SEC-A: a resume runs only the arguments its suspension was journaled with; a
   const run = await drive(client, { trusted: false });
   run.answer((action) => action?.kind === "tool_call" ? { status: "approved" } : { status: "suspend", request: SUSPENDED });
   expect((await run.run()).kind).toBe("awaiting_approval");
-  const file = JSON.parse(await readFile(run.journal, "utf8")) as { records: Array<{ metadata?: JsonObject }> };
+  const file = { records: parseJournalRecords(await readFile(run.journal, "utf8")) };
   const journaled = file.records.find((entry) => entry.metadata?.toolSuspension !== undefined)!.metadata!;
   expect(journaled.toolSuspensionCall).toEqual({ tool: "mcp_forecast", callId: "call-1", argumentsDigest: `sha256:${sha256Hex(canonicalJson(ARGS))}` });
   // Arguments swapped in without the call binding that names them: nothing is asked, nothing is sent.

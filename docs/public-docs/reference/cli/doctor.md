@@ -1,5 +1,5 @@
 # omega doctor
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega doctor`. The full option list is in [Full CLI help](../cli.md#omega-doctor).
 

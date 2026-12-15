@@ -26,6 +26,19 @@ export interface ChatReasoningEffortProviderOptions {
   readonly forwardLimits?: boolean;
 }
 
+function ownDataField(source: unknown, key: string): unknown {
+  if (typeof source !== "object" || source === null) return undefined;
+  const desc = Object.getOwnPropertyDescriptor(source, key);
+  return desc !== undefined && Object.hasOwn(desc, "value") ? desc.value : undefined;
+}
+
+function ownPositiveEffortCapabilities(inner: ModelProvider): { readonly capabilities: NonNullable<ModelProvider["capabilities"]> } | Record<string, never> {
+  const caps = ownDataField(inner, "capabilities");
+  const effort = ownDataField(caps, "reasoningEffort");
+  if (ownDataField(effort, "value") !== "yes") return {};
+  return { capabilities: caps as NonNullable<ModelProvider["capabilities"]> };
+}
+
 export function createChatReasoningEffortProvider(
   inner: ModelProvider,
   options: ChatReasoningEffortProviderOptions
@@ -47,7 +60,7 @@ export function createChatReasoningEffortProvider(
     ...(options.forwardLimits === true && inner.limits !== undefined ? { limits: inner.limits } : {}),
     get supports() { return inner.supports; },
     get toolResultMedia() { return inner.toolResultMedia; },
-    ...(options.overrideExplicitRequestEffort !== true && inner.capabilities !== undefined ? { capabilities: inner.capabilities } : {}),
+    ...(options.overrideExplicitRequestEffort !== true ? ownPositiveEffortCapabilities(inner) : {}),
     ...(inner.requestModel !== undefined ? { requestModel: inner.requestModel } : {}),
     ...(inner.billingSource !== undefined ? { billingSource: inner.billingSource } : {}),
     ...(inner.cacheWriteTtl !== undefined ? { cacheWriteTtl: inner.cacheWriteTtl } : {}),

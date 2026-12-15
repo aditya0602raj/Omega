@@ -1,5 +1,5 @@
 # omega serve
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega serve`.
 
@@ -22,6 +22,7 @@ The walk in `examples/journeys/agents/walk.sh` runs these steps, then deploys th
 
 Studio loads one `@omega/core`: the core of the omega that serves the project. A project whose `node_modules/@omega/core` is another core, such as a project `omega init` wrote in a clone and then installed with `pnpm install`, served by an installed omega, does not start. `omega serve` exits 1 and prints a refusal with a code, a cause naming the two cores by version, and the command that serves the project:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 omega serve: the server did not start, so nothing is being served (the reason is below).
 Studio refused this project's own Omega core (the @omega/core or @future-agi/omega-core in the project's node_modules). Studio loads that copy only when it can confirm it is the Omega core this omega serve or omega dev runs, or a published copy that passes Studio's checks, and it could not confirm either here (or could not check the project's node_modules safely). Serve the project with the omega that created it, or remove the project's node_modules copy of the core.
@@ -99,6 +100,7 @@ All three routes are operator-only under `omega serve` (the `x-omega-serve-opera
 
 `GET /studio/v1/memory/records` (`listProjectMemoryRecords`) lists records newest first. Each of `workspaceId`, `ownerId`, `sessionId` and `scope` narrows the list when given; `limit` is 1 to 500 (default 100). A bad query answers `400 invalid_request`. `kind` is `fact` (a remembered fact), `user_turn`, `assistant_reply` or `other`; `sessionId` is the session that wrote the record.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 GET /studio/v1/memory/records?ownerId=owner-a&limit=2
 authorization: Bearer <token>
@@ -118,6 +120,7 @@ A corrected fact keeps both records in the list. The older record carries `super
 
 The link is the newer record's `metadata.supersedes`. The chat's `remember` writes it when it is given `replaces`, the ids `recall` answers; `memory_remember` and `PATCH /studio/v1/runs/{runId}/memory/{recordId}` write it too. A link counts only between records of one tenant (same scope, owner, organization, workspace and agent), so a link to another tenant's record marks nothing.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 GET /studio/v1/memory/records?ownerId=dana
 authorization: Bearer <token>
@@ -135,6 +138,7 @@ authorization: Bearer <token>
 
 `GET /studio/v1/memory/blocks?workspaceId=<id>` (`listProjectMemoryBlocks`) lists the shared memory blocks. `length` is the content's length in characters, `limit` the block's cap when it has one, and `version` the block's version number (1 for a block written once).
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 GET /studio/v1/memory/blocks?workspaceId=ws-demo
 authorization: Bearer <token>
@@ -152,6 +156,7 @@ authorization: Bearer <token>
 
 The selected records go through one set erase (`verifiablyDeleteMemories`), so identical copies of a fact in two sessions verify together. The answer counts the erased and verified records and carries one receipt per record, in the `memoryDeletionReceiptToJson` shape: the erased text is not in it, only its keyed digest. A store that cannot be read or written answers `503 storage_unavailable`. When the store stops part way through the erase, that answer's `details` hold counts only (`selected`, `erased`, `kept`); erase again with the same selection to finish and receive the receipts of the records that were kept.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 POST /studio/v1/memory/erase
 authorization: Bearer <token>
@@ -160,6 +165,7 @@ content-type: application/json
 { "ownerId": "owner-a" }
 ```
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 200
 {

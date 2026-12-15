@@ -229,7 +229,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu-local.ts:393-395`, and `putExact` is `packages/memory/src/backends/memory-kuzu-local.ts:400-411`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu-local.ts:393-395`, and `putExact` is `packages/memory/src/backends/memory-kuzu-local.ts:400-411`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:279-288`).
 
 </details>
 
@@ -276,7 +276,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-kuzu-local.ts:393-395`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-kuzu-local.ts:393-395`.
 
 </details>
 
@@ -497,7 +497,7 @@ OMEGA_TEST_OPTDEP_MODULES=/tmp/kuzu-pkgs pnpm --filter ./packages/memory exec vi
 
 <details><summary>Source</summary>
 
-The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu-local.ts:341-347`, and every record load reads the records table at `packages/memory/src/backends/memory-kuzu-local.ts:530-535`. The result closing that keeps `kuzu` 0.11.3 from crashing is `packages/memory/src/backends/memory-kuzu-local.ts:110-121`, and `close` releases the database the store opened at `packages/memory/src/backends/memory-kuzu-local.ts:645-652`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:620-622` and `docs/memory/16-backends.md:638`. The `unloadable` diagnosis is described at `packages/memory/src/memory-optional-dependency.ts:58-62`.
+The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu-local.ts:341-347`, and every record load reads the records table at `packages/memory/src/backends/memory-kuzu-local.ts:530-535`. The result closing that keeps `kuzu` 0.11.3 from crashing is `packages/memory/src/backends/memory-kuzu-local.ts:110-121`, and `close` releases the database the store opened at `packages/memory/src/backends/memory-kuzu-local.ts:645-652`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:627-629` and `docs/memory/16-backends.md:645`. The `unloadable` diagnosis is described at `packages/memory/src/memory-optional-dependency.ts:58-62`.
 
 </details>
 

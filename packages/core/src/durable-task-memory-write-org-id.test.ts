@@ -369,14 +369,14 @@ describe("ATTACK C3 (concurrency): two store objects on one database file, or on
 
   it("SqliteMemoryStore: a write through another object between the step's last read and its restore is kept", async () => {
     const [store, other] = await sqliteObjects(2);
-    const restore = store!.restoreSnapshot.bind(store);
+    const origPut = store!.put.bind(store);
     let pending = true;
-    store!.restoreSnapshot = async (bundle, options) => {
+    store!.put = async (record, options) => {
       if (pending) {
         pending = false;
         await other!.put({ scope: "agent", agentId: "agent-a", orgId: "globex", kind: "semantic", content: GLOBEX, tags: [], importance: 0.5 });
       }
-      return await restore(bundle, options);
+      return await origPut(record, options);
     };
     const run = await runOn(store!, note(ACME, { orgId: "acme" }), TASK, { allowSourceSnapshotDrift: true });
     // At f32e02633 the step succeeded and its restore erased globex's record.
@@ -399,15 +399,15 @@ describe("ATTACK C3 (concurrency): two store objects on one database file, or on
       store.close();
     `;
     const globex = { scope: "agent", agentId: "agent-a", orgId: "globex", kind: "semantic", content: GLOBEX, tags: [], importance: 0.5 };
-    const restore = store!.restoreSnapshot.bind(store);
+    const origPut = store!.put.bind(store);
     let pending = true;
-    store!.restoreSnapshot = async (bundle, options) => {
+    store!.put = async (record, options) => {
       if (pending) {
         pending = false;
         // Rejects, with the child's stderr, when it exits non-zero.
         await promisify(execFile)(process.execPath, ["--no-warnings", "--input-type=module", "-e", script, file, JSON.stringify(globex)]);
       }
-      return await restore(bundle, options);
+      return await origPut(record, options);
     };
     const run = await runOn(store!, note(ACME, { orgId: "acme" }), TASK, { allowSourceSnapshotDrift: true });
     // At f32e02633 the step succeeded and its restore erased the other process's record.

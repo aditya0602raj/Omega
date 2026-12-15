@@ -67,7 +67,7 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
 export function persistUpdateCheckState(state: UpdateCheckState, env: NodeJS.ProcessEnv = process.env): boolean {
   try {
     const file = updateCheckCachePath(env);
-    mkdirSync(path.dirname(file), { recursive: true });
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const tmp = `${file}.tmp-${process.pid.toString(36)}`;
     writeFileSync(tmp, `${JSON.stringify(state)}\n`, { mode: 0o600 });
     try {

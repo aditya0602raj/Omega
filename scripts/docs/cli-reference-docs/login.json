@@ -7,11 +7,14 @@
     "--headless": "Alias for `--device`.",
     "--browser": "Force browser loopback PKCE S256 OAuth flow.",
     "--enterprise-url": "GitHub Enterprise Server URL or hostname for `github-copilot` (also read from `GH_HOST`).",
-    "--client-id": "Override the public OAuth client ID (also read from `OMEGA_OAUTH_<VENDOR>_CLIENT_ID`).",
     "--accept-subscription-terms": "Acknowledge the selected vendor's subscription/OAuth terms non-interactively (`--yes` alone does not accept vendor terms).",
     "--pair": "Pair a machine without a browser, such as an SSH session or CI, by approving it from another Omega install that shares this `OMEGA_HOME`.",
     "--reuse": "For Anthropic: check that the local Claude Code (`claude`) binary is installed and print its code-worker route. For OpenAI: import the local Codex login read-only.",
-    "--yes": "Confirm non-interactive replacement or removal prompts (does not accept vendor subscription terms)."
+    "--yes": "Confirm non-interactive replacement or removal prompts (does not accept vendor subscription terms).",
+    "--gateway-url": "Override the Future AGI AI Gateway base URL for API-key sign-in."
   },
-  "description": "`omega login` connects a model vendor or the Future AGI AI Gateway. Supports API keys across 34 vendors, OAuth / subscription sign-in for OpenAI ChatGPT, Anthropic Claude Pro/Max, GitHub Copilot (GitHub.com and Enterprise), xAI SuperGrok/X Premium, Google Gemini AI Ultra (pilot), and OpenRouter PKCE, plus the local Claude Code binary route (`--reuse`) and headless pairing (`--pair`). Credentials are stored mode `0600` in `~/.omega/connect.json` and never printed."
+  "description": "`omega login` connects a model vendor or the Future AGI AI Gateway. Supports API keys across 34 vendors, OAuth / subscription sign-in for OpenAI ChatGPT, Anthropic Claude Pro/Max, GitHub Copilot (GitHub.com and Enterprise), xAI SuperGrok/X Premium, Google Gemini AI Ultra (pilot), and OpenRouter PKCE, plus the local Claude Code binary route (`--reuse`) and headless pairing (`--pair`). Credentials are stored mode `0600` in `~/.omega/connect.json` and never printed.",
+  "arguments": {
+    "vendor": "Model vendor name (for example `openai`, `anthropic`, `google`, `openrouter`, `github-copilot`)."
+  }
 }

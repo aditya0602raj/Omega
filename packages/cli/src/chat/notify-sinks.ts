@@ -135,7 +135,7 @@ export function fileNotifySettingsStore(filePath = notifySettingsFilePath()): No
       try {
         const raw = readRaw();
         const next = applyNotifySettingsUpdate(raw, update);
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
         // Atomic + owner-only: write the whole document to a tmp file, then rename over the target —
         // a crash mid-write can never leave a half-written settings file behind.
         writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });

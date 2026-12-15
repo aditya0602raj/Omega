@@ -115,7 +115,7 @@ Retrieval is configured in two places:
 
 <details><summary>Source</summary>
 
-The default cut is `DEFAULT_MEMORY_SEARCH_LIMIT` (`packages/memory/src/stores/memory.ts:692`), applied once at the end of the pipeline (`packages/memory/src/stores/memory.ts:12375-12377`).
+The default cut is `DEFAULT_MEMORY_SEARCH_LIMIT` (`packages/memory/src/stores/memory.ts:694`), applied once at the end of the pipeline (`packages/memory/src/stores/memory.ts:12711-12713`).
 
 </details>
 
@@ -216,7 +216,7 @@ Only the embedding leg tells `undefined` from `null`. Omitted asks the process, 
 
 <details><summary>Source</summary>
 
-`resolveStoreEmbedder` (`packages/memory/src/memory-embedding-default.ts:126-134`), `resolveStoreLexicalRecall` (`packages/memory/src/memory-lexical-default.ts:149-157`) and `resolveMemoryGraphRecall` (`packages/memory/src/stores/memory.ts:402-409`).
+`resolveStoreEmbedder` (`packages/memory/src/memory-embedding-default.ts:126-134`), `resolveStoreLexicalRecall` (`packages/memory/src/memory-lexical-default.ts:149-157`) and `resolveMemoryGraphRecall` (`packages/memory/src/stores/memory.ts:404-411`).
 
 </details>
 
@@ -309,7 +309,7 @@ law: focused (auto)
 
 <details><summary>Source</summary>
 
-The signature is `packages/memory/src/stores/memory.ts:11655-11662`. The four splices run in the order of the second table, after scoring and before the limit (`packages/memory/src/stores/memory.ts:12217-12342`).
+The signature is `packages/memory/src/stores/memory.ts:11991-11998`. The four splices run in the order of the second table, after scoring and before the limit (`packages/memory/src/stores/memory.ts:12553-12678`).
 
 </details>
 
@@ -327,7 +327,7 @@ A store's `search` runs these stages in order; after admission, a stage may reor
 
 <details><summary>Source</summary>
 
-`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3467-3512`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:11765-12428`).
+`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3643-3692`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:12101-12764`).
 
 </details>
 
@@ -359,7 +359,7 @@ The base score has no upper bound while a leg tops out at its weight, so the emb
 
 <details><summary>Source</summary>
 
-`DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`) and `memoryEmbeddingComponent` (`packages/memory/src/embedding.ts:286-297`); the legs are applied in sequence before the floor (`packages/memory/src/stores/memory.ts:11974-11998`).
+`DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`) and `memoryEmbeddingComponent` (`packages/memory/src/embedding.ts:286-297`); the legs are applied in sequence before the floor (`packages/memory/src/stores/memory.ts:12310-12334`).
 
 </details>
 
@@ -369,7 +369,7 @@ Recency counts the whole 24-hour periods between the record's `updatedAt` and th
 
 <details><summary>Source</summary>
 
-`memoryRecencyScore` and `MEMORY_RECENCY_QUANTUM_MS` (`packages/memory/src/stores/memory.ts:14917-14992`); the query's instant (`packages/memory/src/stores/memory-store-guards.ts:87-95`).
+`memoryRecencyScore` and `MEMORY_RECENCY_QUANTUM_MS` (`packages/memory/src/stores/memory.ts:15253-15328`); the query's instant (`packages/memory/src/stores/memory-store-guards.ts:87-95`).
 
 </details>
 
@@ -438,7 +438,7 @@ The base law scores a record that matched nothing 0, without its importance and 
 
 <details><summary>Source</summary>
 
-`combineWithEmbeddingScore`, `combineWithGraphScore` and `combineWithLexicalScore` each add `memoryRecordDecayScore` only when the running score is 0 (`packages/memory/src/stores/memory.ts:12538-12724`).
+`combineWithEmbeddingScore`, `combineWithGraphScore` and `combineWithLexicalScore` each add `memoryRecordDecayScore` only when the running score is 0 (`packages/memory/src/stores/memory.ts:12874-13060`).
 
 </details>
 
@@ -640,7 +640,7 @@ embedder threw: embedder offline
 
 <details><summary>Source</summary>
 
-The core store resolves the BM25 leg and the selector only (`packages/core/src/sqlite.ts:265-277`, `packages/core/src/sqlite-memory-legs.ts`). A backend store resolves its legs and ends in `searchAdmittedMemory`, which runs the gist leg and answer-time selection as the in-memory and file stores do (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`, `packages/memory/src/stores/memory.ts:15165-15207`, `packages/memory/src/stores/memory.ts:3492-3510`).
+The core store resolves the BM25 leg and the selector only (`packages/core/src/sqlite.ts:304-316`, `packages/core/src/sqlite-memory-legs.ts`). A backend store resolves its legs and ends in `searchAdmittedMemory`, which runs the gist leg and answer-time selection as the in-memory and file stores do (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`, `packages/memory/src/stores/memory.ts:15501-15543`, `packages/memory/src/stores/memory.ts:3669-4628`).
 
 </details>
 

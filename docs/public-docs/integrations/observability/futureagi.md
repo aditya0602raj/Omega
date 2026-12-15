@@ -47,7 +47,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 
 <details><summary>Source</summary>
 
-The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2376`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
+The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2376`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:303-333`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:68-94`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:183-216`); the resource attributes (`packages/core/src/futureagi-spans.ts:117-150`).
 
 </details>
 
@@ -170,7 +170,7 @@ Each span keeps Omega's ids, counts and labels permitted by the [OTLP allowlist]
 
 <details><summary>Source</summary>
 
-The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3069-3079`, `packages/core/src/runtime.ts:5376-5400`, `packages/core/src/runtime.ts:5969-5986`, `packages/core/src/runtime.ts:7840-7853`, `packages/core/src/runtime.ts:8239-8246`, `packages/core/src/runtime.ts:9515-9530`).
+The span mapping (`packages/core/src/futureagi-spans.ts:228-342`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:212`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3069-3079`, `packages/core/src/runtime.ts:5379-5403`, `packages/core/src/runtime.ts:5973-5990`, `packages/core/src/runtime.ts:7844-7857`, `packages/core/src/runtime.ts:8243-8250`, `packages/core/src/runtime.ts:9519-9534`).
 
 </details>
 
@@ -379,7 +379,7 @@ With the keys also in the environment, the same run is traced twice: once by the
 
 <details><summary>Source</summary>
 
-The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `packages/core/src/otel-egress.ts:824-832`, `packages/core/src/futureagi-tracing.ts:242-244`); a delivered post adds to `exported`, a failed one to `post_failed` (`packages/core/src/otel-egress.ts:926-944`); the shared sink (`packages/core/src/futureagi-tracing.ts:303-318`); the stderr notice (`packages/core/src/futureagi-tracing.ts:406-415`); the project name (`packages/core/src/futureagi-spans.ts:99-106`); run id (`packages/core/src/futureagi-spans.ts:393`) and trace id attributes (`packages/core/src/otel-genai-spans.ts:176`); the wire trace id (`packages/core/src/otel-egress.ts:372-378`); the base URL override (`packages/core/src/futureagi-tracing.ts:78`, `packages/core/src/futureagi-tracing.ts:91-94`).
+The counters and their snapshot (`packages/core/src/otel-egress.ts:89-111`, `packages/core/src/otel-egress.ts:837-848`, `packages/core/src/futureagi-tracing.ts:242-244`); a delivered post adds to `exported`, a failed one to `post_failed` (`packages/core/src/otel-egress.ts:952-977`); the shared sink (`packages/core/src/futureagi-tracing.ts:303-318`); the stderr notice (`packages/core/src/futureagi-tracing.ts:406-415`); the project name (`packages/core/src/futureagi-spans.ts:100-107`); run id (`packages/core/src/futureagi-spans.ts:394`) and trace id attributes (`packages/core/src/otel-genai-spans.ts:176`); the wire trace id (`packages/core/src/otel-egress.ts:379-385`); the base URL override (`packages/core/src/futureagi-tracing.ts:78`, `packages/core/src/futureagi-tracing.ts:91-94`).
 
 </details>
 
@@ -393,7 +393,7 @@ The counters and their snapshot (`packages/core/src/otel-egress.ts:88-104`, `pac
 
 <details><summary>Source</summary>
 
-The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:505-549`); the exit flush (`packages/core/src/otel-egress.ts:488-491`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
+The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-delivery.ts:71-73`, `packages/core/src/otel-egress-delivery.ts:96-136`, `packages/core/src/futureagi-tracing.ts:146`, `packages/core/src/futureagi-tracing.ts:209`); `record` does not throw (`packages/core/src/otel-egress.ts:517-561`); the exit flush (`packages/core/src/otel-egress.ts:500-503`). The end-to-end tests run a 500-answering stand-in and a script that exits without flushing (`packages/core/src/futureagi-tracing-e2e.test.ts`).
 
 </details>
 

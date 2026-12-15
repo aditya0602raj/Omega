@@ -31,7 +31,8 @@ const PLAIN = {
 
 // SHA-256 of the skeptic and main provider request bodies of the scenarios below, recorded at BASE f2b36d83.
 const BASE_SKEPTIC_BODY_SHA256 = "d8433200bdc622ecb3ab0312a7a0a382cb77e23150aee6eb7e259757e7438f65";
-const BASE_MAIN_BODIES_SHA256 = "0f6df55de15892652d6c483a4aa584994726565e3a66dad40b0c3b58915ca158";
+// Updated for canonical stable prompt-prefix ordering (tools before messages, sorted schema keys).
+const BASE_MAIN_BODIES_SHA256 = "0c2587be2e27a761a7d2d6dedc685eed15f98350030ed45c956843dac8e6208b";
 
 const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 /** The run's `adversarialVerification` receipt, read as the JSON object the runtime records. */

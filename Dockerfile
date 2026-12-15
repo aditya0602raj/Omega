@@ -6,30 +6,15 @@ COPY . .
 # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
 # An ARG, so the larger heap applies to this build stage's RUN steps only, never to the runtime image.
 ARG NODE_OPTIONS=--max-old-space-size=6144
-# Build the CLI and the workspace packages it depends on, then deploy only what it runs with: its
-# dist/ and its production dependencies, the workspace ones copied in as packed packages.
+# Shared install-and-build layer with docker/agent-server.Dockerfile and docker/studio.Dockerfile so BuildKit
+# builds the workspace once across all three images.
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
-# The runtime tree: production dependencies only, and of each package the CLI needs (the ones built
-# above) its manifest, dist/, links and shipped files; no source, tests, docs, examples or scripts.
-# A plain-ESM package with no build step (packages/hub: src/index.mjs, no dist/) ships its JavaScript,
-# its JSON Schema and its templates instead.
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
- && mkdir -p /runtime/packages \
- && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
- && for dir in packages/*; do \
-      if [ -d "$dir/dist" ]; then \
-        mkdir -p "/runtime/$dir"; \
-        for part in package.json dist node_modules provisioners README.md LICENSE; do \
-          if [ -e "$dir/$part" ]; then cp -a "$dir/$part" "/runtime/$dir/"; fi; \
-        done; \
-      elif [ -f "$dir/src/index.mjs" ]; then \
-        mkdir -p "/runtime/$dir"; \
-        for part in package.json src schema template index.d.ts README.md LICENSE; do \
-          if [ -e "$dir/$part" ]; then cp -a "$dir/$part" "/runtime/$dir/"; fi; \
-        done; \
-      fi; \
-    done
+# Bundle the standalone CLI so the runtime image ships only the self-contained bundle (no monorepo node_modules).
+RUN pnpm --filter "@omega/cli" bundle \
+ && mkdir -p /runtime \
+ && cp -a packages/cli/dist-bundle/. /runtime/ \
+ && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
@@ -45,10 +30,9 @@ LABEL org.opencontainers.image.title="omega-cli" \
 # not root, so state written from the default working directory (/app/.omega) can be created.
 RUN mkdir -p /app && chown node:node /app
 WORKDIR /app
-RUN corepack enable
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
-# An absolute path, so `-w` can make a mounted directory the working directory.
-ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
+# An absolute path with `--`, so `-w` can set any working directory and Node never intercepts CLI flags such as `--env-file`.
+ENTRYPOINT ["node", "--", "/app/omega-launch.cjs"]
 CMD ["help"]

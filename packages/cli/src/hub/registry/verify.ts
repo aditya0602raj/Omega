@@ -129,7 +129,7 @@ function writeFiles(base: string, files: Map<string, Buffer>): void {
   for (const [rel, data] of files) {
     const target = path.join(base, rel);
     if (!target.startsWith(`${base}${path.sep}`)) throw new VerifyError(`the bundle names a file outside its folder: ${rel}`);
-    mkdirSync(path.dirname(target), { recursive: true });
+    mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
     writeFileSync(target, data);
   }
 }
@@ -166,7 +166,7 @@ export function unpackVerified(data: Buffer, meta: RegistryVersion, cache: strin
   }
   if (typeof manifest.id !== "string" || !regExpTest(ID, manifest.id)) throw new VerifyError("the bundle's manifest has no valid id");
   if (unpacked.source.size > 0 && !(typeof manifest.source === "string" && regExpTest(SOURCE, manifest.source))) throw new VerifyError("the bundle carries source/ files but its manifest names no plain source folder");
-  mkdirSync(cache, { recursive: true });
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
   const temp = mkdtempSync(path.join(cache, ".incoming-"));
   try {
     writeFiles(path.join(temp, "hub", manifest.id), unpacked.entry);
@@ -243,7 +243,7 @@ export function recordCache(cache: string, record: CacheRecord, alsoLatest: bool
   const refs = readIndex(cache);
   refs[keyOf(record.registry, `${record.ref}@${record.version}`)] = record;
   if (alsoLatest) refs[keyOf(record.registry, record.ref)] = record;
-  mkdirSync(cache, { recursive: true });
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
   const temp = `${indexPath(cache)}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ schema: "omega-hub-cache/v1", refs }, null, 2)}\n`);
   renameSync(temp, indexPath(cache));

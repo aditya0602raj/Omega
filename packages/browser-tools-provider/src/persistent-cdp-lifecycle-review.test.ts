@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromium, type Browser } from "playwright";
-import { createOmegaPlaywrightBrowserToolsProvider, resolveChromiumExecutablePath } from "./index.js";
+import { createOmegaPlaywrightBrowserToolsProvider, chromiumExecutableAvailable, resolveChromiumExecutablePath } from "./index.js";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.restoreAllMocks(); }, 30_000);
@@ -41,7 +41,7 @@ function assigned(endpoint: string) {
   cleanups.push(() => provider.close()); provider.bindSession("review-session"); return provider;
 }
 
-describe("persistent CDP lifecycle causals", () => {
+describe.runIf(chromiumExecutableAvailable())("persistent CDP lifecycle causals", () => {
   it("coalesces concurrent first attachment into exactly one CDP client", async () => {
     const f = await fixture(); const gate = deferred(); const entered = deferred();
     const connected: Browser[] = [];

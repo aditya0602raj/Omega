@@ -5,6 +5,7 @@ import {
   createHttpWebFetchPort,
   createWebFetchTool,
   runAgent,
+  type SearchFetch,
   type ToolResult,
   type WebFetchPort
 } from "@omega/core";
@@ -16,13 +17,14 @@ export const QUESTION =
 export interface Web {
   readonly env: Record<string, string | undefined>;
   readonly pages: WebFetchPort;
+  readonly searchFetch?: SearchFetch;
 }
 
 export const liveWeb = (): Web => ({ env: process.env, pages: createHttpWebFetchPort() }); // (1)
 
 export function researchTools(web: Web) {
   return [
-    createDefaultWebSearchTool({ env: web.env }), // (2) read-only, low risk: no approval or sandbox
+    createDefaultWebSearchTool({ env: web.env, ...(web.searchFetch ? { fetchImpl: web.searchFetch } : {}) }), // (2) read-only, low risk: no approval or sandbox
     createWebFetchTool(web.pages) // (3)
   ];
 }

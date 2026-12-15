@@ -1,3 +1,4 @@
+import { DESIGNER_TUI_THEMES } from "../tui/themes.js";
 import type { CapabilityInstructionInput } from "./types.js";
 
 /**
@@ -45,7 +46,7 @@ export function identityCapabilityInstructions(
 
     "# Omega CLI self-help",
     "When asked how to configure or update Omega itself, cite the real commands: switch themes with `/theme <name>` " +
-    "(run `/theme` to list all built-in themes), switch models or providers with `/model`, and update or roll back " +
+    `(${Object.keys(DESIGNER_TUI_THEMES).length} built-in themes: ${Object.keys(DESIGNER_TUI_THEMES).join(", ")}), switch models or providers with \`/model\`, and update or roll back ` +
     "the CLI with `omega update` and `omega update rollback`.",
 
     "# How you communicate",

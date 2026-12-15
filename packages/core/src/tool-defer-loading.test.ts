@@ -227,7 +227,7 @@ describe("the flag survives paths that copy tool schemas", () => {
     });
     expect(result.content).toBe("ok");
     expect(selected[0]).toEqual(["records_lookup", "records_archive", "records_purge"]);
-    expect(wireTools(bodies[0]).map((entry) => entry.name)).toEqual(["records_lookup", "records_archive", "tool_search_tool_bm25"]);
+    expect(wireTools(bodies[0]).map((entry) => entry.name)).toEqual(["records_archive", "records_lookup", "tool_search_tool_bm25"]);
     expect(wireTool(bodies[0], "records_archive")).toMatchObject({ defer_loading: true });
   });
 

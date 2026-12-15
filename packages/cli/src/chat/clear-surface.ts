@@ -16,12 +16,23 @@ import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const CLEAR_PROTOCOL = "omega-chat-clear/v0";
 
+export interface ClearSessionMemoryOutcome {
+  readonly deletedCount: number;
+  readonly verifiedCount: number;
+  readonly failedCount: number;
+  readonly recallExcludedSessionId?: string;
+  readonly recallExcludedAt?: string;
+  readonly partial: boolean;
+}
+
 export interface ClearSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly isTty: boolean;
-  /** Returns where the reset landed (OMEGA-QA-044) so the receipt can describe the real outcome. */
+  /** Returns where the reset landed so the receipt can describe the real outcome. */
   readonly resetChat: () => Promise<NewChatResetTarget | void>;
+  /** Deletes originating session-scope memories and stamps recallExcludedAt on the session record. */
+  readonly clearSessionMemory?: () => Promise<ClearSessionMemoryOutcome>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -44,8 +55,11 @@ export function createClearSlashCommand<Ctx>(input: ClearSlashCommandInput): Cha
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
       if (parsed.mode === "chat") {
+        const memoryOutcome = input.clearSessionMemory !== undefined
+          ? await input.clearSessionMemory()
+          : undefined;
         const reset = (await input.resetChat()) ?? undefined;
-        writeOut(input.io, formatClearChatReceipt(parsed.json, workflow, reset));
+        writeOut(input.io, formatClearChatReceipt(parsed.json, workflow, reset, memoryOutcome));
         return;
       }
       if (parsed.json) {
@@ -93,8 +107,12 @@ function parseClearArgs(
 function formatClearChatReceipt(
   json: boolean,
   workflow?: ChatWorkflowCockpitSummary,
-  reset?: NewChatResetTarget
+  reset?: NewChatResetTarget,
+  memoryOutcome?: ClearSessionMemoryOutcome
 ): string {
+  const partial = reset?.kind === "in-memory-only"
+    || memoryOutcome?.partial === true
+    || (memoryOutcome !== undefined && memoryOutcome.failedCount > 0);
   if (json) {
     return `${JSON.stringify({
       cleared: {
@@ -103,28 +121,45 @@ function formatClearChatReceipt(
         screen: false,
         historyCleared: true,
         memoryPreserved: true,
-        // A `fresh` reset kept the prior conversation as a resumable session — say so rather than
-        // claiming the transcript was discarded (OMEGA-QA-044).
         transcriptPreserved: reset?.kind === "fresh",
         transcriptReset: true,
         terminalEscapes: false,
         modelTurn: false,
         screenClearCommand: "/cls",
-        // OMEGA-QA-045 — machine-readable form of the same scope statement: this command does not
-        // delete the stored transcript, and here is the verb that does.
         storedTranscriptDeleted: false,
         deleteStoredTranscriptCommand: TRANSCRIPT_DELETE_COMMAND,
+        ...(memoryOutcome !== undefined ? {
+          sessionMemoryDeleted: memoryOutcome.deletedCount,
+          sessionMemoryVerified: memoryOutcome.verifiedCount,
+          sessionMemoryFailed: memoryOutcome.failedCount,
+          ...(memoryOutcome.recallExcludedSessionId !== undefined ? { recallExcludedSessionId: memoryOutcome.recallExcludedSessionId } : {}),
+          ...(memoryOutcome.recallExcludedAt !== undefined ? { recallExcludedAt: memoryOutcome.recallExcludedAt } : {})
+        } : {}),
+        ...(partial ? { partial: true } : {}),
         ...chatResetOutcomeJson(reset),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }
     })}\n`;
   }
+  const memoryLines: string[] = [];
+  if (memoryOutcome !== undefined) {
+    if (partial) {
+      memoryLines.push(
+        `  Session recall update was partial (${memoryOutcome.verifiedCount}/${memoryOutcome.deletedCount} session records removed; user and workspace facts kept).`
+      );
+    } else {
+      memoryLines.push(
+        `  Session recall cleared: removed ${memoryOutcome.verifiedCount} session-scope record(s) and excluded session ${memoryOutcome.recallExcludedSessionId ?? "current"} from automatic recall (user and workspace facts kept).`
+      );
+    }
+  } else if (partial) {
+    memoryLines.push("  In-memory context cleared (partial: durable session recall store was not updated).");
+  }
   return [
     "",
     ...formatChatResetOutcomeLines("Chat context cleared.", reset),
+    ...memoryLines,
     "  Use /cls to clear only the screen.",
-    // OMEGA-QA-045 — the privacy screen used to send people here to DELETE stored history. Say what
-    // this command's scope actually is, in the shared wording, so the two surfaces cannot drift.
     `  ${clearScopeNote()}`,
     ...(workflow !== undefined
       ? [

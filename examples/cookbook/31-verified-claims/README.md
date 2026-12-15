@@ -66,7 +66,7 @@ The auditor usually makes two model calls: one turn to record claims and one to 
 
 <details><summary>Source</summary>
 
-The answer-turn retry is at `packages/core/src/runtime.ts:6098-6110`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
+The answer-turn retry is at `packages/core/src/runtime.ts:6102-6114`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:75`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:91`).
 
 </details>
 
@@ -102,11 +102,11 @@ export const SCOPE = { id: "workspace:acme", scope: "workspace", workspaceId: "a
 // 1. A file-backed harness. `rootDir` holds the memory event log (memory/events.jsonl) and the promotion
 //    ledger (promotion/decisions.jsonl), where promotion decisions are recorded.
 export async function startHarness(rootDir) {
-  return defineHarness({ name: "config-auditor", rootDir }).start();
+  return defineHarness({ name: "config-auditor", rootDir, sandbox: "local" }).start();
 }
 ```
 
-With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`.
+With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`. `defineHarness` is imported directly from `@omega/core` (and is also re-exported by `@omega/sdk`).
 
 <details><summary>Source</summary>
 

@@ -30,7 +30,7 @@ export async function main() {
     if (event.kind === "model.spend_budget.reserved") { // (2)
       console.log(`reserved: output cap ${event.data.maxOutputTokens}`);
     } else if (event.kind === "model.spend_budget.settled") { // (3)
-      console.log(`settled:  charged $${Number(event.data.costUsd).toFixed(6)}`);
+      console.log(event.data.unpriced ? "settled:  unpriced" : `settled:  charged $${Number(event.data.costUsd).toFixed(6)}`);
     }
   }
   console.log(`usage: ${JSON.stringify(result.usage)}`); // (4)

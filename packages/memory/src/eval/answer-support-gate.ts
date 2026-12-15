@@ -309,14 +309,17 @@ const IMPERATIVE_LEAD_WORDS = new Set([
 const LEAD_WORDS = new Set([...DISCOURSE_LEAD_WORDS, ...IMPERATIVE_LEAD_WORDS]);
 
 function stripSentenceInitialLeadWords(text: string): string {
-  return text.replace(/(^|[.?!\n])([\s"'“‘([]*)([\p{L}\p{M}]+)/gu, (full, boundary: string, punct: string, word: string) =>
+  return text.replace(/(^|[.?!\n])([ \t\r\v\f"'\u201c\u2018([]*)([\p{L}\p{M}]+)/gu, (full, boundary: string, punct: string, word: string) =>
     LEAD_WORDS.has(word.toLowerCase()) ? `${boundary}${punct}` : full
   );
 }
 
 // Start of the text or of a sentence (after . ? ! or a line break), past spaces and opening marks.
 function opensSentence(text: string, index: number | undefined): boolean {
-  return /(?:^|[.?!\n])[\s"'“‘([]*$/u.test(text.slice(0, index ?? 0));
+  const prefix = text.slice(0, index ?? 0);
+  let i = prefix.length;
+  while (i > 0 && " \t\r\v\f\"'\u201c\u2018([".includes(prefix[i - 1]!)) i -= 1;
+  return i === 0 || ".?!\n".includes(prefix[i - 1]!);
 }
 
 // A lone capitalized word that opens a sentence is a weak content cue, not a required anchor, when

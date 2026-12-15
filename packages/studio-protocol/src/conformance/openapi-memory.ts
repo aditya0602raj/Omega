@@ -50,7 +50,8 @@ function storeOperations(): readonly StudioOperation[] {
     operationId: "searchRunStore", method: "get", path: "/studio/v1/runs/{runId}/memory/store/items", tag: "Runs",
     summary: "Read-only: search items of the run's LangGraph entry Store by namespace prefix and native JSON filter.",
     parameters: [run, dotted("namespace", "Dot-separated namespace prefix; omitted means every namespace."),
-      { name: "filter", in: "query", description: "Native Store filter: a JSON object, at most 64 KiB compact.", schema: { type: "string", minLength: 2 } }, ...page(20)],
+      { name: "filter", in: "query", description: "Native Store filter: a JSON object, at most 64 KiB compact.", schema: { type: "string", minLength: 2 } },
+      { name: "query", in: "query", description: "Optional semantic search query (at most 2048 UTF-8 bytes).", schema: { type: "string", maxLength: 2048 } }, ...page(20)],
     responses: responses("StudioRunStoreItems", "The items, in the child's order")
   }, {
     operationId: "getRunStoreItem", method: "get", path: "/studio/v1/runs/{runId}/memory/store/item", tag: "Runs",

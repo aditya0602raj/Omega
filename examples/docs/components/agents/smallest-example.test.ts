@@ -9,7 +9,7 @@ import { main as output } from "./smallest-example-output.ts";
 import { main } from "./smallest-example.ts";
 
 const ANSWER = "Order A-1042 has shipped and should arrive on 2 October.";
-const SCHEMA = '{"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}';
+const SCHEMA = '{"additionalProperties":false,"properties":{"orderId":{"type":"string"}},"required":["orderId"],"type":"object"}';
 
 test("the agent calls lookup_order, the tool runs, and the model answers from its result", async (t) => {
   const log = t.mock.method(console, "log", () => {});

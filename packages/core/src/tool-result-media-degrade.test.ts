@@ -105,7 +105,7 @@ beforeEach(async () => {
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 function runtimeFor(provider: ModelProvider): OmegaRuntime {
-  return new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: registry, sandboxFactory: () => sandbox, trace });
+  return new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: registry, sandboxFactory: () => sandbox, trace, modelRetry: false });
 }
 
 function degraded(): Array<Record<string, unknown>> {
@@ -398,7 +398,7 @@ describe("a media refusal after the context-overflow guard cut the run", () => {
       { contextTokens: { value: 40_000, source: "builtin" } }
     );
     const tools = new ToolRegistry().register(snap).register(write);
-    const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools, maxTurns: 30, trace });
+    const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools, maxTurns: 30, trace, preFinishCheck: false });
     const output = await runtime.run({
       id: "media-after-cut-agent", name: "Media after cut", instructions: "Do the task with your tools.", model: MODEL,
       modalities: ["text", "image"], tools: ["snap", "write"], sandbox: { mode: "none" }

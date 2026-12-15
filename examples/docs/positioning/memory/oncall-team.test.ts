@@ -51,12 +51,12 @@ test("on SQLite: one store for the team, a gated restart, memory that outlives t
   // Least privilege: triage (tools: []) is offered only the handoff; the fixer only its two tools; both can ask each other.
   assert.deepEqual(requests.map((r) => r.view.tools.join(",")), [
     "ask_agent,ask_agent_result,omega_handoff",
-    "restart_service,record_incident,ask_agent,ask_agent_result",
-    "restart_service,record_incident,ask_agent,ask_agent_result",
-    "restart_service,record_incident,ask_agent,ask_agent_result",
+    "ask_agent,ask_agent_result,record_incident,restart_service",
+    "ask_agent,ask_agent_result,record_incident,restart_service",
+    "ask_agent,ask_agent_result,record_incident,restart_service",
     "ask_agent,ask_agent_result,omega_handoff",
-    "restart_service,record_incident,ask_agent,ask_agent_result",
-    "restart_service,record_incident,ask_agent,ask_agent_result",
+    "ask_agent,ask_agent_result,record_incident,restart_service",
+    "ask_agent,ask_agent_result,record_incident,restart_service",
     "ask_agent,ask_agent_result,omega_handoff"
   ]);
   // Monday: both agents recall the tenant's runbook from the shared store.

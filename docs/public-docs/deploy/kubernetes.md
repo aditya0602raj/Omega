@@ -354,3 +354,8 @@ The values and their defaults: `examples/multinode/deploy/helm/omega-multinode-n
 - [Run the CLI in Docker](docker.md#the-multinode-image): the node's image.
 - [Lease plane options](multinode-options.md): the lease store, manager and router in your own code.
 <!-- /cards -->
+
+
+## Multi-replica A2A signing keys
+
+When running multiple replicas with the A2A endpoint enabled, mount a shared Ed25519 private key via a Kubernetes Secret (`OMEGA_A2A_SIGNING_KEY_PEM` or `OMEGA_A2A_SIGNING_KEY_FILE`) or `OMEGA_A2A_SIGNING_KEYRING` for zero-downtime key rotation, and mount a persistent volume for `OMEGA_A2A_PUSH_STORE_DIR` if push notification subscriptions must survive pod restarts.

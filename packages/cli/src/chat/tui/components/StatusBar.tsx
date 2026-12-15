@@ -1,6 +1,7 @@
 import { Box, Text, useStdout } from "ink";
 import { useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
+import { DESIGNER_TUI_THEMES } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
@@ -99,10 +100,14 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
     );
   }
   // A card that owns the keyboard shows its own keys here, in place of the model and context.
+  const designerTheme = Object.values(DESIGNER_TUI_THEMES).find((t) => t.text === theme.text && t.muted === theme.muted);
+  const isLightTheme = designerTheme?.appearance === "light";
+  const lightBg = isLightTheme ? designerTheme?.surface : undefined;
+  const footerTextColor = isLightTheme ? theme.text : theme.muted;
   if (keys !== undefined) {
     return (
       <Box width={statusWidth}>
-        <Text wrap="wrap" color={theme.muted}>{keys}</Text>
+        <Text wrap="wrap" color={footerTextColor} {...(lightBg !== undefined ? { backgroundColor: lightBg } : {})}>{keys}</Text>
       </Box>
     );
   }
@@ -122,7 +127,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   // a hard safety net only (it would cut the context% tail first, never the spinner/label/model).
   return (
     <Box width={statusWidth}>
-      <Text wrap="truncate-end">
+      <Text wrap="truncate-end" {...(lightBg !== undefined ? { backgroundColor: lightBg } : {})}>
       {/* CALM DEFAULT (2026-07-05): the always-on line is essential-only — status · model · context%.
           Everything else (effort, agents, branch, background, sandbox, token totals) moved to `/status`
           and `/overview`, which already carry the full truth. The ONE exception that stays always-on is

@@ -103,6 +103,31 @@ describe("omega hub add hub: from an installed CLI (no Omega checkout)", () => {
     expect(local.text()).toContain("omega hub add hub:<publisher>/<name>");
   });
 
+  it("allows --from github:... for list/search without a checkout and surfaces cause on unreachable registry", async () => {
+    const { io } = await setup();
+    const listGithub = captureIo({
+      ...io().io,
+      fetch: (async () => new Response("not found", { status: 404 })) as typeof fetch
+    });
+    // Reaches GitHub fetch directly instead of refusing with 'this form requires an Omega checkout'
+    expect(await hubCommand(["list", "--from", "github:future-agi/omega@v1.0.1"], listGithub.io)).toBe(1);
+    expect(listGithub.text()).not.toContain("this form requires an Omega checkout");
+    expect(listGithub.text()).toContain("future-agi/omega@v1.0.1 could not be downloaded");
+    expect(listGithub.text()).not.toContain("not public yet");
+
+    const unreachable = captureIo({
+      ...io().io,
+      fetch: (async () => {
+        const err = new TypeError("fetch failed") as TypeError & { cause?: Error };
+        err.cause = Object.assign(new Error("getaddrinfo ENOTFOUND api.futureagi.com"), { code: "ENOTFOUND" });
+        throw err;
+      }) as typeof fetch
+    });
+    expect(await hubCommand(["list"], unreachable.io)).toBe(1);
+    expect(unreachable.text()).toContain("ENOTFOUND");
+    expect(unreachable.text()).toContain("omega hub list --from github:future-agi/omega@main");
+  });
+
   it("keeps run publisher/name@version on the reference-repair path without a request", async () => {
     const { registry, io } = await setup();
     for (const sub of ["run"]) {

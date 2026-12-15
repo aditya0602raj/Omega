@@ -3299,7 +3299,7 @@ function appProofAlertSeverityRank(severity: AppProofBundleComparisonSeverity): 
 }
 
 function normalizeSuiteId(value: string, fallback: string): string {
-  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9_.:-]+/g, "-").replace(/^-+|-+$/g, "");
+  const normalized = trimOuterChar(value.trim().toLowerCase().replace(/[^a-z0-9_.:-]+/g, "-"), 45);
   return normalized || fallback.trim() || "eval-suite";
 }
 
@@ -3361,3 +3361,11 @@ function isMissingFileError(error: unknown): boolean {
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { ownField } from "./own-fields.js";
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
+}

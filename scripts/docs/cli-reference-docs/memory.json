@@ -59,7 +59,18 @@
     "dream rollback": "Roll back a completed memory-dreaming run by ID.",
     "dream run": "Execute a memory-dreaming consolidation pass now.",
     "dream schedule": "Configure or toggle the automatic memory-dreaming schedule.",
-    "dream status": "Show the current memory-dreaming state and next scheduled run."
+    "dream status": "Show the current memory-dreaming state and next scheduled run.",
+    "brief": "Generate a concise token-budgeted memory briefing for an agent or workspace.",
+    "doctor": "Diagnose memory store integrity, indexes, and configuration health.",
+    "evolve": "Analyze stored memories and propose or apply structural consolidations and updates.",
+    "ingest": "Ingest records from a file into the memory store.",
+    "mcp": "Start an MCP server exposing memory operations over stdio or HTTP.",
+    "multimodal": "Ingest, inspect, recall, and erase multimodal memory artifacts.",
+    "multimodal erase": "Erase a multimodal memory record and its associated asset references.",
+    "multimodal ingest": "Ingest an image, audio, or document artifact into multimodal memory.",
+    "multimodal inspect": "Inspect metadata and stored chunks for a multimodal memory record.",
+    "multimodal recall": "Search and recall multimodal memory records matching a query.",
+    "proxy": "Run a local memory-augmented LLM proxy forwarding requests to an upstream model endpoint."
   },
   "subcommandFlags": {
     "export": {
@@ -213,6 +224,24 @@
     },
     "block delete": {
       "--label": "Select the one block with this label to erase in place of `<blockId>`, narrowed by `--workspace-id` or `--scope` when given, and print its erasure receipt. Zero matches (`MEMORY_BLOCK_NOT_FOUND`) or multiple matches (`MEMORY_BLOCK_LABEL_AMBIGUOUS`) erase nothing and exit 1 with a refusal."
+    },
+    "brief": {
+      "--max-tokens": "Maximum token budget for the generated memory brief.",
+      "--out": "Write the generated memory brief to this file instead of standard output."
+    },
+    "doctor": {
+      "--fix": "Automatically repair safe integrity issues found by the health check."
+    },
+    "evolve": {
+      "--apply": "Apply proposed memory evolution changes instead of running a dry run."
+    },
+    "mcp": {
+      "--http": "Serve the memory MCP server over HTTP instead of stdio.",
+      "--port": "TCP port to bind when serving memory MCP over HTTP."
+    },
+    "proxy": {
+      "--port": "Local TCP port on which the memory proxy listens.",
+      "--upstream": "Upstream model API base URL to forward proxied requests to."
     }
   },
   "flags": {
@@ -292,5 +321,10 @@
     "path": "The shared memory folder.",
     "principal": "The user or agent the rights are for.",
     "dreamId": "The ID of the memory-dreaming run to roll back."
+  },
+  "subcommandArguments": {
+    "ingest": {
+      "file": "Path to the file to ingest into the memory store."
+    }
   }
 }

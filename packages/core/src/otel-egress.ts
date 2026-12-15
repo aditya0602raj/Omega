@@ -56,7 +56,7 @@ import { startOtelGenAiMetrics } from "./otel-genai-metrics.js";
 
 export type { OtelEgressEncodeContext, OtelEgressEncodedRequest, OtelEgressEncodedTrace, OtelEgressRetryPolicy };
 // Keep the custom encoder/retry JSON contract; only default OTLP requests carry binary bodies.
-type OtelTransportRequest = OtelEgressEncodedRequest & { readonly protobufBody?: Uint8Array<ArrayBuffer> };
+type OtelTransportRequest = OtelEgressEncodedRequest & { readonly protobufBody?: Uint8Array<ArrayBuffer>; readonly eventCount?: number; readonly traceCount?: number };
 
 /** The wire envelope a standard OTLP/HTTP collector accepts at `/v1/traces`. */
 export interface OtlpTraceExportRequest {
@@ -89,6 +89,10 @@ export interface OtelEgressStats {
   /** Events accepted into the queue. */ readonly recorded: number;
   /** SPANS the collector acknowledged: not the unit of `recorded`, so read loss from `exportedEvents` and `droppedEvents`. */
   readonly exported: number;
+  /** Whole traces acknowledged by the collector (2xx). */
+  readonly tracesExported: number;
+  /** Whole traces shed due to `queue_full` (tombstoned so zero orphan fragments are shipped). */
+  readonly tracesDropped: number;
   /** Drops by reason, in events except `post_failed`, which counts the spans of failed POSTs. Prefer `droppedEvents`. */
   readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
   /** Recorded events whose whole delivery the collector acknowledged (or that map to no span): the unit of `recorded`. */
@@ -383,7 +387,9 @@ export function toOtlpWireId(value: string, hexChars: 16 | 32): string {
  * @returns The URL ending in `/v1/traces`.
  */
 export function resolveTracesUrl(endpoint: string): string {
-  const trimmed = endpoint.replace(/\/+$/, "");
+  let end = endpoint.length;
+  while (end > 0 && endpoint.charCodeAt(end - 1) === 47) end -= 1;
+  const trimmed = endpoint.slice(0, end);
   return trimmed.endsWith("/v1/traces") ? trimmed : `${trimmed}/v1/traces`;
 }
 
@@ -464,6 +470,9 @@ export class OtelEgressSink implements TraceSink {
 
   private recorded = 0;
   private exported = 0;
+  private exportedEvents = 0;
+  private tracesExported = 0;
+  private tracesDropped = 0;
   private failedPosts = 0;
   private attributesDropped = 0;
   private readonly drops: Record<OtelEgressDropReason, number> = { queue_full: 0, post_failed: 0, sampled_out: 0, kind_excluded: 0, closed: 0 };
@@ -471,7 +480,6 @@ export class OtelEgressSink implements TraceSink {
   private readonly droppedEvents: Record<OtelEgressDropReason, number> = {
     queue_full: 0, post_failed: 0, sampled_out: 0, kind_excluded: 0, closed: 0
   };
-  private exportedEvents = 0;
   // Counted once per delivered batch in `deliver`.
 
   /**
@@ -667,6 +675,7 @@ export class OtelEgressSink implements TraceSink {
       const evicted = this.traces.get(oldest);
       this.traces.delete(oldest);
       this.rememberEvictedTrace(oldest);
+      this.tracesDropped += 1;
       const lost = evicted?.events ?? [];
       this.queuedCount -= lost.length;
       this.drop(lost, "queue_full");
@@ -825,8 +834,11 @@ export class OtelEgressSink implements TraceSink {
     return {
       recorded: this.recorded,
       exported: this.exported,
+      exportedEvents: this.exportedEvents,
+      tracesExported: this.tracesExported,
+      tracesDropped: this.tracesDropped,
       dropped: { ...this.drops },
-      exportedEvents: this.exportedEvents, droppedEvents: { ...this.droppedEvents },
+      droppedEvents: { ...this.droppedEvents },
       failedPosts: this.failedPosts, queued: this.queuedCount,
       attributesDropped: this.attributesDropped
     };
@@ -879,11 +891,16 @@ export class OtelEgressSink implements TraceSink {
     // immediately to return held starts before another event can take the trace's buffer.
     if (deferEncoding) await new Promise<void>((resolve) => setImmediate(resolve));
     let requests: readonly OtelEgressEncodedRequest[]; let sentEvents = batch.length; // Held events count when sent.
+    let heldSet: Set<TraceEvent> | undefined;
     try {
       const encoded = this.encodeTrace !== undefined ? this.encodeTrace(batch, { final }) : this.encodeOtlp(batch);
       const trace = Array.isArray(encoded) ? undefined : (encoded as OtelEgressEncodedTrace);
       requests = trace === undefined ? (encoded as readonly OtelEgressEncodedRequest[]) : trace.requests;
-      if (!final && trace?.hold !== undefined && trace.hold.length > 0) { sentEvents = Math.max(0, batch.length - trace.hold.length); this.rebuffer(trace.hold, firstSeenMs); }
+      if (!final && trace?.hold !== undefined && trace.hold.length > 0) {
+        heldSet = new Set(trace.hold);
+        sentEvents = Math.max(0, batch.length - trace.hold.length);
+        this.rebuffer(trace.hold, firstSeenMs);
+      }
     } catch {
       // An unencodable batch is a drop, not a crash, and not an infinite retry.
       this.drops.post_failed += batch.length; this.droppedEvents.post_failed += batch.length;
@@ -891,9 +908,17 @@ export class OtelEgressSink implements TraceSink {
     } finally {
       if (this.releaseDetail) for (const event of batch) releaseTraceEventDetail(event);
     }
+    const sentTraces = new Set(
+      (heldSet ? batch.filter((event) => !heldSet!.has(event)) : batch).map((event) => event.traceId)
+    ).size;
     let allDelivered = true; // A trace that only partly arrived is a loss: its events count once, as failed.
     for (const request of requests) if (request.spanCount > 0 && !(await this.post(request))) allDelivered = false;
-    if (allDelivered) this.exportedEvents += sentEvents; else this.droppedEvents.post_failed += sentEvents;
+    if (allDelivered) {
+      this.exportedEvents += sentEvents;
+      if (requests.some((request) => request.spanCount > 0)) this.tracesExported += sentTraces;
+    } else {
+      this.droppedEvents.post_failed += sentEvents;
+    }
   }
 
   /**
@@ -912,12 +937,22 @@ export class OtelEgressSink implements TraceSink {
         ...(span.events ?? []).filter((event) => event.name !== "gen_ai.evaluation.result"), ...evaluations.get(span.spanId)!
       ] } : {})
     }));
+    const batchEventCount = batch.length;
+    const batchTraceCount = new Set(batch.map((e) => e.traceId)).size;
     const requests: OtelTransportRequest[] = [];
-    for (let start = 0; start < filtered.length; start += this.batchSize) {
+    const totalChunks = Math.max(1, Math.ceil(filtered.length / this.batchSize));
+    let remainingEvents = batchEventCount;
+    let remainingTraces = batchTraceCount;
+    for (let start = 0, chunkIdx = 0; start < filtered.length; start += this.batchSize, chunkIdx += 1) {
       const chunk = filtered.slice(start, start + this.batchSize);
+      const isLast = chunkIdx === totalChunks - 1;
+      const eventCount = isLast ? remainingEvents : Math.min(remainingEvents, Math.round((batchEventCount * chunk.length) / Math.max(1, filtered.length)));
+      const traceCount = isLast ? remainingTraces : Math.min(remainingTraces, Math.round((batchTraceCount * chunk.length) / Math.max(1, filtered.length)));
+      remainingEvents -= eventCount;
+      remainingTraces -= traceCount;
       requests.push(this.protobuf
-        ? { body: "", protobufBody: encodeOtlpProtobuf(this.envelope(chunk)), spanCount: chunk.length }
-        : { body: JSON.stringify(this.envelope(chunk)), spanCount: chunk.length });
+        ? { body: "", protobufBody: encodeOtlpProtobuf(this.envelope(chunk)), spanCount: chunk.length, eventCount, traceCount }
+        : { body: JSON.stringify(this.envelope(chunk)), spanCount: chunk.length, eventCount, traceCount });
     }
     return requests;
   }
@@ -1069,7 +1104,7 @@ function resolveSampler(env: Readonly<Record<string, string | undefined>>): { sa
  * an unknown sampler does the same with one value-free warning. Parent-based forms follow the caller;
  * without a caller they use their named root sampler.
  * `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, then `OTEL_EXPORTER_OTLP_TIMEOUT` (milliseconds per POST, default
- * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 100000), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
+ * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 2048), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
  * 128), `OMEGA_OTEL_FLUSH_MS` (default 5000) and `OMEGA_OTEL_MAX_TRACE_AGE_MS` (default 300000). A value that does not parse, or is out of range, falls
  * back to its default. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` enables content only for
  * the exact value `true` (case-sensitive, no whitespace trimming); unset and all other values are off.
@@ -1108,6 +1143,7 @@ export function resolveOtelEgressFromEnv(
   if (protocol !== undefined && protocol !== "http/json" && protocol !== "http/protobuf") {
     console.warn(`Unsupported ${protocolVariable}; using the default JSON trace encoding.`);
   }
+  const resolvedRequestTimeoutMs = positiveInt(env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT, DEFAULT_REQUEST_TIMEOUT_MS);
   const sink = new OtelEgressSink({
     endpoint: endpoint || env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT!.trim(),
     protocol: protocol === "http/protobuf" ? "http/protobuf" : "http/json",
@@ -1118,13 +1154,16 @@ export function resolveOtelEgressFromEnv(
     captureMessageContent: env.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT === "true",
     maxQueue: positiveInt(env.OMEGA_OTEL_MAX_QUEUE, DEFAULT_MAX_QUEUE),
     batchSize: positiveInt(env.OMEGA_OTEL_BATCH_SIZE, DEFAULT_BATCH_SIZE),
-    requestTimeoutMs: positiveInt(
-      env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT ?? env.OTEL_EXPORTER_OTLP_TIMEOUT,
-      DEFAULT_REQUEST_TIMEOUT_MS
-    ),
+    requestTimeoutMs: resolvedRequestTimeoutMs,
     flushIntervalMs: positiveInt(env.OMEGA_OTEL_FLUSH_MS, DEFAULT_FLUSH_INTERVAL_MS),
     maxTraceAgeMs: digitsPositiveInt(env.OMEGA_OTEL_MAX_TRACE_AGE_MS, DEFAULT_MAX_TRACE_AGE_MS),
     sampleRatio: sampler.sampleRatio,
+    retry: {
+      maxAttempts: 5,
+      backoffMs: Math.min(500, resolvedRequestTimeoutMs),
+      maxBackoffMs: Math.min(10_000, Math.max(Math.min(500, resolvedRequestTimeoutMs) * 16, 10)),
+      retryOn: "transient"
+    },
     ...overrides,
     ...(!endpoint ? { sampleRatio: 0 } : {}) // A metrics-only destination must not receive traces.
   });

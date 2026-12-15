@@ -290,7 +290,7 @@ Fields: `encryption`, `migratePlaintext`, `sourceTimeEnvelope (from MemoryStoreE
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new FileMemoryStore().put(opts)`.
 
-Fields: `signal`, `lockTimeoutMs`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`.
+Fields: `signal`, `lockTimeoutMs`, `recordId (from MemoryStoreMutationOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`.
 
 ## FusionOptions
 
@@ -506,7 +506,7 @@ Fields: `now`, `actorId`, `reviewerId`, `evalEvidenceRefs`, `rehearsalEvidenceRe
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `applyFileMemoryConsolidationBatch(opts) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `snapshotLabel`, `signal (from FileMemoryStoreWriteOptions)`, `lockTimeoutMs (from FileMemoryStoreWriteOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`.
+Fields: `snapshotLabel`, `signal (from FileMemoryStoreWriteOptions)`, `lockTimeoutMs (from FileMemoryStoreWriteOptions)`, `recordId (from MemoryStoreMutationOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`.
 
 ## MemoryConsolidationCycleOptions
 
@@ -608,7 +608,7 @@ Fields: `now`, `tier`, `usage`, `config`.
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-tenant-gate.ts`; reached from `new InMemoryMemoryStore().delete(opts)`.
 
-Fields: `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
+Fields: `recordId (from MemoryStoreMutationOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
 
 ## MemoryDeletionReceiptRecheckInput
 
@@ -1016,7 +1016,7 @@ Fields: `sourceTimeEnvelope`, `recallCandidateLimit`, `embedder`, `embeddingWeig
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new InMemoryMemoryStore().put(opts)`.
 
-Fields: `actor`, `redactContent`, `deduplicate`.
+Fields: `recordId`, `actor`, `redactContent`, `deduplicate`.
 
 ## MemoryStoreWriteGateOptions
 
@@ -1040,7 +1040,7 @@ Fields: `ca`, `cert`, `key`, `passphrase`, `servername`, `rejectUnauthorized`, `
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/stores/memory-tombstones.ts`; reached from `new InMemoryMemoryStore().tombstone(options)`.
 
-Fields: `reason`, `now`, `onlyIf`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
+Fields: `reason`, `now`, `onlyIf`, `recordId (from MemoryStoreMutationOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
 
 ## MemoryTombstonePurgeOptions
 
@@ -1274,7 +1274,7 @@ Fields: `client`, `pinecone`, `namespacePrefix`, `vectorDimensions`, `retrievalM
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contracts.ts`; reached from `createPromotionDecision(input) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `metadata`.
+Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `verdict`, `metadata`.
 
 ## PromotionSubjectInput
 
@@ -1282,11 +1282,17 @@ Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contrac
 
 Fields: `kind`, `id`, `ref`, `processRef`, `artifactRefs`, `memoryScopeRefs`, `realtimeSessionRef`, `riskTier`, `blastRadius`, `metadata`.
 
+## PromotionVerdictInput
+
+Import from `@future-agi/omega-memory`; declared in `packages/memory/src/contracts.ts`; reached from `PromotionDecisionInput.verdict`.
+
+Fields: `verdictId`, `candidateRunId`, `baselineRunId`, `metric`, `candidateScore`, `baselineScore`, `bar`, `decision`, `reason`.
+
 ## PsqlBridgeOptions
 
 Import from `@future-agi/omega-memory`; declared in `packages/memory/src/backends/memory-pgvector-client.ts`; reached from `createPsqlBridge(options) (@future-agi/omega-memory API used on a docs page)`.
 
-Fields: `connectionString`, `command`, `commandArgs`, `timeoutMs`.
+Fields: `connectionString`, `command`, `commandArgs`, `timeoutMs`, `maxConnections`.
 
 ## QdrantFetchClientOptions
 

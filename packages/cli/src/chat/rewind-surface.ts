@@ -89,11 +89,9 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         return;
       }
 
-      const effectiveMode: RewindMode = parsed.mode !== undefined
-        ? parsed.mode
-        : parsed.dryRun && hasCheckpoints
-          ? "both"
-          : "conversation";
+      // Bare `/rewind [n]` (including bare `--dry-run`) defaults to conversation-only;
+      // pass `--files` or `--both` explicitly to preview or restore workspace files.
+      const effectiveMode: RewindMode = parsed.mode ?? "conversation";
 
       if (parsed.dryRun) {
         const history = input.getHistory();
@@ -141,7 +139,12 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
               command: `/rewind ${parsed.count} --files`,
               risk: "high",
               factor: "rewind_file_restore",
-              detail: preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+              detail: [
+                ...(preview.diff.userModifiedAfterAgentPaths && preview.diff.userModifiedAfterAgentPaths.length > 0
+                  ? [`Warning: modified after agent write: ${preview.diff.userModifiedAfterAgentPaths.join(", ")}`]
+                  : []),
+                preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+              ].join("\n")
             }).catch(() => false);
             if (!approved) {
               writeOut(input.io, "Rewind cancelled; workspace files were not changed.\n");
@@ -174,7 +177,12 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
             command: `/rewind ${parsed.count} --both`,
             risk: "high",
             factor: "rewind_file_restore",
-            detail: preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+            detail: [
+              ...(preview.diff.userModifiedAfterAgentPaths && preview.diff.userModifiedAfterAgentPaths.length > 0
+                ? [`Warning: modified after agent write: ${preview.diff.userModifiedAfterAgentPaths.join(", ")}`]
+                : []),
+              preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+            ].join("\n")
           }).catch(() => false);
           if (!approved) {
             writeOut(input.io, "Rewind cancelled; conversation and workspace files were not changed.\n");

@@ -78,9 +78,14 @@ interface RecordedRequest {
   readonly kind: string;
 }
 
+function isStandingGuidance(message: ModelRequest["messages"][number]): boolean {
+  return message.role === "system"
+    || (message.role === "developer" && typeof message.content === "string" && message.content.startsWith("# Loaded tools\n"));
+}
+
 function messageText(request: ModelRequest, system: boolean): string {
   return request.messages
-    .filter((message) => (message.role === "system") === system)
+    .filter((message) => isStandingGuidance(message) === system)
     .map((message) => typeof message.content === "string" ? message.content : JSON.stringify(message.content))
     .join("\n");
 }

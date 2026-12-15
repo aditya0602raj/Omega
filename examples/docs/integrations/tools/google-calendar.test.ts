@@ -34,7 +34,7 @@ test("the agent lists events with the read tools and answers", async (t) => {
     replyExchange(MODELS.openai, { text: "You have Planning at 10:00 UTC.", id: "02" }),
   ] }, () => main(googleFetch));
   assert.equal(result.content, "You have Planning at 10:00 UTC.");
-  assert.deepEqual(requests[0]!.view.tools, ["calendar_list_events", "calendar_current_time"]);
+  assert.deepEqual(requests[0]!.view.tools, ["calendar_current_time", "calendar_list_events"]);
   assert.deepEqual(JSON.parse(requests[1]!.view.toolResults[0]!.output), { events: [
     { id: "e1", summary: "Planning", start: { dateTime: "2026-11-20T10:00:00Z" }, end: { dateTime: "2026-11-20T11:00:00Z" } },
   ] });

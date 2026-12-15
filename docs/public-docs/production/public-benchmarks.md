@@ -3,12 +3,12 @@
 
 > **Experimental package surface:** `@omega/bench`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 
-`@omega/bench` runs Omega agents on public benchmarks and turns the results into evidence a gate can read. It covers Terminal-Bench tasks in a guarded sandbox with a phase-by-phase repair loop, results imported from tau-bench, SIA and the official Terminal-Bench runner, held-out question sets, and staged official campaigns. Read this after [Benchmarking](benchmarking.md), which covers `runBench`, floors, the suite catalog and how to report a number.
+`@omega/bench` runs Omega agents on public benchmarks to produce gate evidence. It covers sandboxed Terminal-Bench tasks with phase-by-phase repair loops, imports from tau-bench, SIA, and official Terminal-Bench, held-out question sets, and staged official campaigns. Read this after [Benchmarking](benchmarking.md) (`runBench`, floors, catalog, reporting).
 
 <!-- glance -->
 - **Import:** `import { loadTerminalBenchTask, runTerminalBenchRepairLoop, importTauBenchReferenceRunEvidence } from "@omega/bench"`
 - **Package:** `@future-agi/omega-bench` ([Installation](../get-started/installation.md)); the `omega bench` and `omega gaia` commands ship in `@future-agi/omega`
-- **Evidence:** tested in CI with no key: agent turns are served from recorded replies in the vendor's wire format, and the tasks' tests, the sandbox and the imports are real
+- **Evidence:** tested in CI without a key: turns replay vendor wire responses, while tests, sandbox, and imports run real
 - **Run it:** `node scripts/docs/run-snippets.mjs --only gaps/gap-evolve`
 - **Errors:** see [How it behaves under failure](#how-it-behaves-under-failure)
 <!-- /glance -->
@@ -667,7 +667,7 @@ Rows marked "Runs your agent" or "Grades" run an agent or judge its results. Ben
 
 <details><summary>Source</summary>
 
-`packages/bench/src/index.ts:1-67`, `packages/bench/package.json:15-19`, `packages/bench/src/official-harbor-runtime-capability.ts:105-164`.
+`packages/bench/src/index.ts:1-67`, `packages/bench/package.json:20-24`, `packages/bench/src/official-harbor-runtime-capability.ts:105-164`.
 
 </details>
 
@@ -946,7 +946,7 @@ Generation 3 ran but wrote no `results.json`, so it counts as executed, not eval
 
 <details><summary>Source</summary>
 
-The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:9855-9858`).
+The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:10284-10287`).
 
 </details>
 
@@ -1116,7 +1116,7 @@ Both receipts say `succeeded` because the runner exited 0. Grading is recorded a
 
 <details><summary>Source</summary>
 
-The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:9876`, `packages/cli/src/cli-main.ts:9878-9879`, `packages/cli/src/cli-main.ts:9897`, `packages/cli/src/cli-main.ts:9904`).
+The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:10149`, `packages/cli/src/cli-main.ts:10151-10152`, `packages/cli/src/cli-main.ts:10170`, `packages/cli/src/cli-main.ts:10177`).
 
 </details>
 
@@ -1167,7 +1167,7 @@ The example's test plans a real 1-trial stage from a manifest and a parity proof
 
 <details><summary>Source</summary>
 
-The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:9872-9874`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
+The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:10145-10147`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
 
 </details>
 
@@ -1216,7 +1216,7 @@ The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/s
 
 <details><summary>Source</summary>
 
-`packages/bench/package.json:1-5`, `release/distribution.json:32`, `scripts/release/coordinates.mjs:178-182`, `packages/core/src/sandbox.ts:34-41`, `packages/bench/src/official-results.ts:2689-2698`, `packages/bench/src/score-loop.ts:1361-1368`, `packages/cli/src/model-resolver.ts:68-107`, `packages/core/src/held-out-answer-verifier.ts:115-131`.
+`packages/bench/package.json:1-5`, `release/distribution.json:33`, `scripts/release/coordinates.mjs:187-191`, `packages/core/src/sandbox.ts:34-41`, `packages/bench/src/official-results.ts:2689-2698`, `packages/bench/src/score-loop.ts:1361-1368`, `packages/cli/src/model-resolver.ts:68-107`, `packages/core/src/held-out-answer-verifier.ts:115-131`.
 
 </details>
 

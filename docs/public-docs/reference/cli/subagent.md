@@ -1,5 +1,5 @@
 # omega subagent
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega subagent`.
 
@@ -13,6 +13,7 @@ The run prints one id, `Subagent session: subagent_session_…`, followed by the
 
 For a parent→child chain, the parent runs `omega subagent run` as its command:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```sh
 omega subagent run --command omega \
   --arg subagent --arg run --arg --max-depth --arg 1 --arg --command --arg echo --arg --task --arg inner \

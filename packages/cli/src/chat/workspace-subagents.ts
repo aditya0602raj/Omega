@@ -74,7 +74,14 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
       name: spec.name,
       instructions: spec.instructions,
       source: "workspace",
-      ...(spec.tools === undefined ? { scope: "read-only" as const } : { scope: "all" as const, toolNames: [...spec.tools] }),
+      ...(spec.tools === undefined
+        ? { scope: "read-only" as const }
+        : {
+            scope: spec.tools.every((t) => /^(?:file_read|read_file|list_files|glob|grep|search|find_files|recall|web_search|fetch_url|read)$/u.test(t))
+              ? ("read-only" as const)
+              : ("all" as const),
+            toolNames: [...spec.tools]
+          }),
       ...(spec.promptCaching === undefined ? {} : { promptCaching: spec.promptCaching })
     };
   } catch {

@@ -346,6 +346,10 @@
             },
             "reason": {
               "type": "string"
+            },
+            "verdictId": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },

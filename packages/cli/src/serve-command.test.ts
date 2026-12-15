@@ -491,4 +491,39 @@ describe("omega serve banner A2A card lines", () => {
     const lines = a2a({ origin: "https://agent.example", source: "option" }, ["a", "b", "c", "d", "e"]);
     expect(lines).toEqual(["  A2A     https://agent.example/a2a/a  (also /a2a/b, /a2a/c, +2 more; origin: --public-origin)"]);
   });
+
+  it("emits the relative A2A warning once on omega serve default start (no duplicate stderr block)", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-serve-a2a-once-"));
+    const tokenFile = path.join(root, "serve-token");
+    const storeFile = path.join(root, "serve.sqlite");
+    const stdoutLines: string[] = [];
+    const stderrChunks: string[] = [];
+    const origStderrWrite = process.stderr.write.bind(process.stderr);
+    const ac = new AbortController();
+    process.stderr.write = ((chunk: unknown, ...rest: unknown[]) => {
+      stderrChunks.push(String(chunk));
+      return (origStderrWrite as (...args: unknown[]) => boolean)(chunk, ...rest);
+    }) as typeof process.stderr.write;
+    try {
+      const code = await serveCommand(
+        ["--project", FIXTURE, "--host", "0.0.0.0", "--port", "0", "--store", storeFile, "--token-file", tokenFile, "--create-token-file", "--no-studio"],
+        {
+          print: (line) => {
+            stdoutLines.push(line);
+            if (line.startsWith("Check it:")) ac.abort();
+          },
+          printError: (line) => { stderrChunks.push(line); },
+          stop: ac.signal
+        }
+      );
+      expect(code).toBe(0);
+      const combined = `${stdoutLines.join("\n")}\n${stderrChunks.join("")}`;
+      const occurrences = combined.split("Request URL is missing an 'http://' or 'https://' protocol").length - 1;
+      expect(occurrences).toBe(1);
+      expect(stderrChunks.join("")).not.toContain("omega serve: A2A Agent Cards list relative interface URLs");
+    } finally {
+      process.stderr.write = origStderrWrite;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

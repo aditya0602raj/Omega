@@ -604,6 +604,9 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   _reconciliation: "a dreaming reconciliation summary envelope; sourceIds is checked only against already-listed in-scope record ids to keep cited records from pruning, never passed to an unchecked store lookup or mutation",
   subjectKey: "a topic/subject grouping label used by dreaming fact-contradiction detection; holds no tenant or record identity",
   subject: "a local detectedPairMeta map's human-readable contradiction topic in dreaming/engine.ts, not memory record metadata",
+  winnerId: "a local detectedPairMeta map's winning record id in dreaming/engine.ts (already scoped to workingRecords), not memory record metadata",
+  loserId: "a local detectedPairMeta map's superseded record id in dreaming/engine.ts (already scoped to workingRecords), not memory record metadata",
+  explicitSupersession: "a local detectedPairMeta map's boolean flag in dreaming/engine.ts, not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
   trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity"

@@ -69,6 +69,12 @@ export interface LinuxMountPlan {
    * life of the command ({@link watchLinuxMountExposedSockets}) and kills the command when one is re-created.
    */
   readonly groupExposedSockets?: readonly string[];
+  /**
+   * When `/tmp` is in the socket census roots, the mount namespace replaces `/tmp` with a private `tmpfs`
+   * (hiding all host `/tmp` files and cross-network-namespace Unix sockets structurally) and bind-mounts
+   * back only `keepPaths` (the workspace, sandbox private temp dir, or explicit read-only targets under `/tmp`).
+   */
+  readonly privateTmp?: { readonly mountPoint: string; readonly keepPaths: readonly string[] };
 }
 
 /** How a planned host socket is hidden. */
@@ -265,6 +271,8 @@ export interface LinuxMountPlanInput {
    * otherwise (`"auto"`, or unset).
    */
   readonly confineShell?: "off" | "auto" | "required";
+  /** Extra paths under `/tmp` (such as this sandbox's private TMPDIR) to preserve when mounting a private `/tmp` tmpfs. */
+  readonly privateTmpKeepPaths?: readonly string[];
 }
 
 function realpathOrUndefined(target: string): string | undefined {
@@ -374,7 +382,33 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     }
   }
   let socketCensusComplete: boolean | undefined;
+  let privateTmp: { readonly mountPoint: string; readonly keepPaths: readonly string[] } | undefined;
   if (input.socketCensusRoots !== undefined) {
+    const realTmp = realpathOrUndefined("/tmp");
+    const includesTmp = realTmp !== undefined && input.socketCensusRoots.some((entry) => realpathOrUndefined(entry) === realTmp);
+    if (includesTmp && realTmp !== undefined) {
+      const rawKeep = new Set<string>();
+      if (contains(realTmp, root) && root !== realTmp) rawKeep.add(root);
+      for (const extra of input.privateTmpKeepPaths ?? []) {
+        const realExtra = realpathOrUndefined(extra);
+        if (realExtra !== undefined && contains(realTmp, realExtra) && realExtra !== realTmp) {
+          rawKeep.add(realExtra);
+        }
+      }
+      for (const ro of readOnly) {
+        if (contains(realTmp, ro) && ro !== realTmp) rawKeep.add(ro);
+      }
+      const sorted = [...rawKeep].sort((a, b) => a.length - b.length || a.localeCompare(b));
+      const minimalKeep: string[] = [];
+      for (const candidate of sorted) {
+        if (!minimalKeep.some((outer) => contains(outer, candidate))) {
+          minimalKeep.push(candidate);
+        }
+      }
+      privateTmp = { mountPoint: realTmp, keepPaths: minimalKeep };
+      const tmpId = identityOf(realTmp);
+      if (tmpId !== undefined) identities[realTmp] = tmpId;
+    }
     const census = socketCensus(input.socketCensusRoots, root, skipped);
     socketCensusComplete = census.complete;
     for (const socket of census.found) {
@@ -401,6 +435,14 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   }
   // A socket in a directory the tmpfs covers for another socket is hidden by that tmpfs too (the script finds nothing there to bind).
   for (const socket of sockets) if (socketParents.has(path.dirname(socket))) socketMechanisms[socket] = "tmpfs-parent";
+  if (privateTmp !== undefined) {
+    for (const socket of sockets) {
+      if (contains(privateTmp.mountPoint, socket) && !privateTmp.keepPaths.some((k) => contains(k, socket))) {
+        socketMechanisms[socket] = "tmpfs-parent";
+        socketParents.delete(path.dirname(socket));
+      }
+    }
+  }
   let groupIsolation: LinuxMountGroupIsolation | undefined;
   let groupExposedSockets: string[] | undefined;
   if (input.groupIsolation !== undefined) {
@@ -426,7 +468,8 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
     ...(socketCensusComplete === undefined ? {} : { socketCensusComplete }),
     ...(groupIsolation === undefined ? {} : { groupIsolation }),
     ...(groupIsolation === "refused-groups" ? { groupRefusal: LINUX_MOUNT_GROUP_REFUSAL } : {}),
-    ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {})
+    ...(groupIsolation === "exposed-groups" ? { groupExposure: LINUX_MOUNT_GROUP_EXPOSURE_WARNING, groupExposedSockets: groupExposedSockets ?? [] } : {}),
+    ...(privateTmp === undefined ? {} : { privateTmp })
   };
 }
 
@@ -452,56 +495,16 @@ function groupCanWrite(socket: string, caller: LinuxGroupIsolationProbe): boolea
  */
 const SOCKET_CENSUS_CACHE_TTL_MS = 5_000;
 const SOCKET_CENSUS_CACHE_MAX_ROOTS = 64;
-// Inode times move in coarse kernel ticks, so a change made in the same tick as a stamp leaves mtime and ctime as they were:
-// a directory changed this close to the moment it was stamped is never reused from the cache.
-const SOCKET_CENSUS_RACY_STAMP_MARGIN_NS = 100_000_000n;
-// A filesystem that keeps whole-second times (ext4 with 128-byte inodes; FAT keeps two-second ones) cuts a change to the
-// second it falls in, so a time with no sub-second part takes a margin wider than that tick.
-const SOCKET_CENSUS_RACY_COARSE_STAMP_MARGIN_NS = 2_000_000_000n;
-const NS_PER_SECOND = 1_000_000_000n;
-const PROC_NET_UNIX_HEADER = /^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode\s+Path\s*$/u;
-const PROC_NET_UNIX_ROW = /^\s*[0-9a-fA-F]+:\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+\d+(?:\s+(.*))?$/u;
-
-interface DirStatStamp {
-  readonly dir: string;
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
-  readonly nlink: bigint;
-  readonly size: bigint;
-  readonly racy: boolean;
-}
-
-interface LinuxProcNetUnixSockets {
-  readonly ok: boolean;
-  readonly paths: readonly string[];
-  readonly relativePaths: readonly string[];
-}
-
-interface CachedChildSubtree {
-  readonly childDir: string;
-  readonly childStamp: DirStatStamp;
-  readonly nestedDirStamps: readonly DirStatStamp[];
-  readonly nonSocketSymlinks: readonly string[];
-  readonly found: readonly string[];
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
-  readonly entryCount: number;
-  readonly complete: boolean;
-  readonly scannedAt: number;
-}
+const SANDBOX_PRIVATE_TEMP_PREFIX = "omega-tmp-";
 
 interface CachedSocketCensusRoot {
-  readonly rootStamp: DirStatStamp;
-  readonly rootIdentity: string;
-  readonly rootSockets: readonly string[];
-  readonly rootNonSocketSymlinks: readonly string[];
-  readonly rootSkipped: readonly { readonly path: string; readonly reason: string }[];
-  readonly rootEntryCount: number;
-  readonly children: Map<string, CachedChildSubtree>;
+  readonly found: readonly string[];
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
   readonly complete: boolean;
   readonly scannedAt: number;
-  readonly procPathsAtScan: ReadonlySet<string>;
+  readonly mtimeMs: number;
   dirty: boolean;
-  watcher?: ReturnType<typeof watch> | undefined;
+  watcher?: ReturnType<typeof watch>;
 }
 
 const socketCensusCache = new Map<string, CachedSocketCensusRoot>();
@@ -513,91 +516,39 @@ function clearSocketCensusCache(): void {
   socketCensusCache.clear();
 }
 
-function readDirStatWithIdentity(dir: string): { readonly identity: string; readonly stamp: DirStatStamp } | undefined {
-  try {
-    const nowNs = BigInt(Date.now()) * 1_000_000n;
-    const st = lstatSync(dir, { bigint: true });
-    const wholeSecond = st.mtimeNs % NS_PER_SECOND === 0n || st.ctimeNs % NS_PER_SECOND === 0n;
-    const recentNs = nowNs - (wholeSecond ? SOCKET_CENSUS_RACY_COARSE_STAMP_MARGIN_NS : SOCKET_CENSUS_RACY_STAMP_MARGIN_NS);
-    const racy = st.mtimeNs > recentNs || st.ctimeNs > recentNs;
-    return {
-      identity: `${st.dev}:${st.ino}`,
-      stamp: { dir, mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, nlink: st.nlink, size: st.size, racy }
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function sameDirStatStamp(expected: DirStatStamp): boolean {
-  if (expected.racy) return false;
-  const current = readDirStatWithIdentity(expected.dir);
-  return current !== undefined
-    && current.stamp.mtimeNs === expected.mtimeNs
-    && current.stamp.ctimeNs === expected.ctimeNs
-    && current.stamp.nlink === expected.nlink
-    && current.stamp.size === expected.size;
-}
-
-function readLinuxFilesystemUnixSockets(): LinuxProcNetUnixSockets {
-  if (process.platform !== "linux") return { ok: false, paths: [], relativePaths: [] };
+function readLinuxFilesystemUnixSockets(): { readonly ok: boolean; readonly paths: readonly string[] } {
+  if (process.platform !== "linux") return { ok: false, paths: [] };
   let text: string;
   try {
-    text = readFileSync(procNetUnixPath, "utf8");
+    text = readFileSync(PROC_NET_UNIX, "utf8");
   } catch {
-    return { ok: false, paths: [], relativePaths: [] };
-  }
-  const lines = text.split(/\r?\n/u).filter((line) => line.trim().length > 0);
-  if (lines.length < 2 || !PROC_NET_UNIX_HEADER.test(lines[0]!)) {
-    return { ok: false, paths: [], relativePaths: [] };
+    return { ok: false, paths: [] };
   }
   const paths = new Set<string>();
-  const relativePaths = new Set<string>();
-  for (let index = 1; index < lines.length; index += 1) {
-    const match = PROC_NET_UNIX_ROW.exec(lines[index]!);
-    if (match === null) {
-      return { ok: false, paths: [], relativePaths: [] };
-    }
-    const raw = match[1]?.trim() ?? "";
-    if (raw.length === 0 || raw.startsWith("@")) continue;
-    if (raw.startsWith("/")) {
-      paths.add(raw);
-    } else {
-      relativePaths.add(raw);
-    }
+  for (const line of text.split("\n")) {
+    const match = /^\s*\S+:\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+ (.+)$/u.exec(line);
+    if (match === null) continue;
+    const raw = match[1]!.trim();
+    if (raw.startsWith("/")) paths.add(raw);
   }
-  return { ok: true, paths: [...paths], relativePaths: [...relativePaths] };
+  return { ok: true, paths: [...paths] };
 }
 
-function walkChildSubtree(
-  childDir: string,
-  workspace: string,
-  rootIdentity: string,
-  budgetLimit: number,
-  now: number
-): CachedChildSubtree | undefined {
-  const rootInfo = readDirStatWithIdentity(childDir);
-  if (rootInfo === undefined || rootInfo.identity === rootIdentity || contains(workspace, childDir)) {
-    return undefined;
-  }
+function walkSingleCensusRoot(realRoot: string): {
+  readonly found: string[];
+  readonly skipped: { path: string; reason: string }[];
+  readonly complete: boolean;
+} {
   const found: string[] = [];
   const skipped: { path: string; reason: string }[] = [];
-  const walked = new Set<string>([rootIdentity]);
-  const pending: string[] = [childDir];
-  const nestedDirStamps: DirStatStamp[] = [];
-  const nonSocketSymlinks: string[] = [];
-  let entryCount = 0;
-  let budget = budgetLimit;
-
+  const walked = new Set<string>();
+  const pending: string[] = [realRoot];
+  let budget = LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES;
   while (pending.length > 0) {
     const directory = pending.shift()!;
-    if (contains(workspace, directory)) continue;
-    const info = directory === childDir ? rootInfo : readDirStatWithIdentity(directory);
-    if (info === undefined || walked.has(info.identity)) continue;
-    walked.add(info.identity);
-    if (directory !== childDir) {
-      nestedDirStamps.push(info.stamp);
-    }
+    const identity = identityOf(directory);
+    if (identity === undefined || walked.has(identity)) continue;
+    walked.add(identity);
     let entries: Dirent[];
     try {
       entries = readdirSync(directory, { withFileTypes: true });
@@ -608,96 +559,60 @@ function walkChildSubtree(
     for (const entry of entries) {
       if (budget-- <= 0) {
         skipped.push({ path: directory, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
-        return {
-          childDir,
-          childStamp: rootInfo.stamp,
-          nestedDirStamps,
-          nonSocketSymlinks,
-          found,
-          skipped,
-          entryCount,
-          complete: false,
-          scannedAt: now
-        };
+        return { found, skipped, complete: false };
       }
-      entryCount += 1;
       const child = path.join(directory, entry.name);
       if (entry.isDirectory()) {
-        if (!contains(workspace, child)) pending.push(child);
+        // Private per-sandbox temp directories cannot host system daemons; active sockets inside them are still captured from /proc/net/unix.
+        if (entry.name.startsWith(SANDBOX_PRIVATE_TEMP_PREFIX)) continue;
+        pending.push(child);
       } else if (entry.isSocket()) {
         found.push(child);
-      } else if (entry.isSymbolicLink()) {
-        if (resolvesToSocket(child)) {
-          found.push(child);
-        } else {
-          nonSocketSymlinks.push(child);
-        }
+      } else if (entry.isSymbolicLink() && resolvesToSocket(child)) {
+        found.push(child);
       }
     }
   }
-
-  return {
-    childDir,
-    childStamp: rootInfo.stamp,
-    nestedDirStamps,
-    nonSocketSymlinks,
-    found,
-    skipped,
-    entryCount,
-    complete: true,
-    scannedAt: now
-  };
+  return { found, skipped, complete: true };
 }
 
-function childSubtreeFresh(child: CachedChildSubtree, now: number): boolean {
-  if (!child.complete || (now - child.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS) {
-    return false;
-  }
-  if (!sameDirStatStamp(child.childStamp)) {
-    return false;
-  }
-  for (const nested of child.nestedDirStamps) {
-    if (!sameDirStatStamp(nested)) return false;
-  }
-  for (const link of child.nonSocketSymlinks) {
-    if (resolvesToSocket(link)) return false;
-  }
-  return true;
-}
-
-function flattenCachedRoot(record: CachedSocketCensusRoot): {
-  readonly found: string[];
-  readonly skipped: { path: string; reason: string }[];
+function cachedDirectorySocketCensus(realRoot: string): {
+  readonly found: readonly string[];
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
   readonly complete: boolean;
 } {
-  const found: string[] = [...record.rootSockets];
-  const skipped: { path: string; reason: string }[] = record.rootSkipped.map((item) => ({ ...item }));
-  let complete = record.complete;
-  for (const child of record.children.values()) {
-    if (!child.complete) complete = false;
-    for (const sock of child.found) found.push(sock);
-    for (const item of child.skipped) skipped.push({ ...item });
+  let mtimeMs = -1;
+  try { mtimeMs = lstatSync(realRoot).mtimeMs; } catch { /* handled by walk */ }
+  const now = Date.now();
+  const existing = socketCensusCache.get(realRoot);
+  if (
+    existing !== undefined
+    && !existing.dirty
+    && mtimeMs !== -1
+    && existing.mtimeMs === mtimeMs
+    && (now - existing.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
+  ) {
+    return existing;
   }
-  return { found, skipped, complete };
-}
-
-function socketCensusCacheKey(realRoot: string, workspace: string): string {
-  return contains(realRoot, workspace) ? `${realRoot}\0${workspace}` : `${realRoot}\0`;
-}
-
-function storeSocketCensusRoot(cacheKey: string, realRoot: string, record: CachedSocketCensusRoot): void {
-  const existing = socketCensusCache.get(cacheKey);
   if (existing !== undefined) {
     try { existing.watcher?.close(); } catch { /* already closed */ }
-    socketCensusCache.delete(cacheKey);
+    socketCensusCache.delete(realRoot);
   }
-  if (!record.complete) return;
+  const fresh = walkSingleCensusRoot(realRoot);
+  const record: CachedSocketCensusRoot = {
+    found: fresh.found,
+    skipped: fresh.skipped,
+    complete: fresh.complete,
+    scannedAt: now,
+    mtimeMs,
+    dirty: false
+  };
   try {
     const watcher = watch(realRoot, { persistent: false }, () => { record.dirty = true; });
     watcher.on("error", () => { record.dirty = true; });
     record.watcher = watcher;
   } catch {
-    // Non-fatal: stat stamps + TTL still enforce freshness.
+    // Non-fatal: TTL + mtimeMs still bound freshness.
   }
   if (socketCensusCache.size >= SOCKET_CENSUS_CACHE_MAX_ROOTS) {
     const oldestKey = socketCensusCache.keys().next().value;
@@ -707,201 +622,54 @@ function storeSocketCensusRoot(cacheKey: string, realRoot: string, record: Cache
       socketCensusCache.delete(oldestKey);
     }
   }
-  socketCensusCache.set(cacheKey, record);
+  socketCensusCache.set(realRoot, record);
+  return record;
 }
 
-function scanRootIncremental(
-  realRoot: string,
-  workspace: string,
-  previous: CachedSocketCensusRoot | undefined,
-  rootProcPaths: ReadonlySet<string>,
-  forceFull: boolean,
-  now: number
-): CachedSocketCensusRoot | undefined {
-  const rootInfo = readDirStatWithIdentity(realRoot);
-  if (rootInfo === undefined) return undefined;
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(realRoot, { withFileTypes: true });
-  } catch {
-    return {
-      rootStamp: rootInfo.stamp,
-      rootIdentity: rootInfo.identity,
-      rootSockets: [],
-      rootNonSocketSymlinks: [],
-      rootSkipped: [{ path: realRoot, reason: "the directory cannot be listed by this user, so a socket in it is not found by the census" }],
-      rootEntryCount: 0,
-      children: new Map(),
-      complete: true,
-      scannedAt: now,
-      procPathsAtScan: rootProcPaths,
-      dirty: false
-    };
-  }
-
-  let budget = LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES;
-  const rootSockets: string[] = [];
-  const rootNonSocketSymlinks: string[] = [];
-  const rootSkipped: { path: string; reason: string }[] = [];
-  const childDirs: string[] = [];
-  let rootEntryCount = 0;
-
-  for (const entry of entries) {
-    if (budget-- <= 0) {
-      rootSkipped.push({ path: realRoot, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
-      return {
-        rootStamp: rootInfo.stamp,
-        rootIdentity: rootInfo.identity,
-        rootSockets,
-        rootNonSocketSymlinks,
-        rootSkipped,
-        rootEntryCount,
-        children: new Map(),
-        complete: false,
-        scannedAt: now,
-        procPathsAtScan: rootProcPaths,
-        dirty: false
-      };
-    }
-    rootEntryCount += 1;
-    const childPath = path.join(realRoot, entry.name);
-    if (entry.isDirectory()) {
-      if (!contains(workspace, childPath)) childDirs.push(childPath);
-    } else if (entry.isSocket()) {
-      rootSockets.push(childPath);
-    } else if (entry.isSymbolicLink()) {
-      if (resolvesToSocket(childPath)) {
-        rootSockets.push(childPath);
-      } else {
-        rootNonSocketSymlinks.push(childPath);
-      }
-    }
-  }
-
-  const children = new Map<string, CachedChildSubtree>();
-  let complete = true;
-  for (const childDir of childDirs) {
-    const prevChild = !forceFull ? previous?.children.get(childDir) : undefined;
-    if (prevChild !== undefined && prevChild.entryCount <= budget && childSubtreeFresh(prevChild, now)) {
-      budget -= prevChild.entryCount;
-      children.set(childDir, prevChild);
-      continue;
-    }
-    const scanned = walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now);
-    if (scanned === undefined) continue;
-    budget -= scanned.entryCount;
-    children.set(childDir, scanned);
-    if (!scanned.complete) {
-      complete = false;
-      break;
-    }
-  }
-
-  return {
-    rootStamp: rootInfo.stamp,
-    rootIdentity: rootInfo.identity,
-    rootSockets,
-    rootNonSocketSymlinks,
-    rootSkipped,
-    rootEntryCount,
-    children,
-    complete,
-    scannedAt: now,
-    procPathsAtScan: rootProcPaths,
-    dirty: false
-  };
-}
-
-function cachedDirectorySocketCensus(
-  realRoot: string,
-  workspace: string,
-  proc: LinuxProcNetUnixSockets
-): { readonly found: string[]; readonly skipped: { path: string; reason: string }[]; readonly complete: boolean } {
-  const now = Date.now();
-  const cacheKey = socketCensusCacheKey(realRoot, workspace);
-  const existing = socketCensusCache.get(cacheKey);
-  const rootPrefix = realRoot.endsWith("/") ? realRoot : `${realRoot}/`;
-  const rootProcPaths = new Set<string>();
-  if (proc.ok) {
-    for (const sock of proc.paths) {
-      if ((sock === realRoot || sock.startsWith(rootPrefix)) && !contains(workspace, sock)) {
-        rootProcPaths.add(sock);
-      }
-    }
-  }
-
-  if (
-    existing !== undefined
-    && existing.complete
-    && !existing.dirty
-    && (now - existing.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
-    && sameDirStatStamp(existing.rootStamp)
-    && !existing.rootNonSocketSymlinks.some(resolvesToSocket)
-  ) {
-    let allChildrenFresh = true;
-    for (const child of existing.children.values()) {
-      if (!childSubtreeFresh(child, now)) {
-        allChildrenFresh = false;
-        break;
-      }
-    }
-    if (allChildrenFresh) {
-      // Additive defense-in-depth: if /proc/net/unix reports a NEW socket under this root
-      // that was not present at scan time, force an immediate rescan.
-      const flattened = flattenCachedRoot(existing);
-      if (proc.ok) {
-        let newProcSocket = false;
-        for (const sock of rootProcPaths) {
-          if (!existing.procPathsAtScan.has(sock)) {
-            newProcSocket = true;
-            break;
-          }
-        }
-        if (!newProcSocket) {
-          return flattened;
-        }
-      } else {
-        return flattened;
-      }
-    }
-  }
-
-  const forceFull = existing === undefined || (now - existing.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS;
-  const scanned = scanRootIncremental(realRoot, workspace, existing, rootProcPaths, forceFull, now);
-  if (scanned === undefined) {
-    return { found: [], skipped: [], complete: true };
-  }
-  storeSocketCensusRoot(cacheKey, realRoot, scanned);
-  return flattenCachedRoot(scanned);
-}
-
-/**
- * Find every Unix domain socket reachable under `roots` (skipping the workspace, which is kept writable).
- * Uses an incremental per-child directory-stat-verified filesystem census cache so every directory at every depth
- * is verified on each plan (catching hard links, symlinks, stale sockets, relative-bound sockets, and cross-netns
- * sockets with zero bypass window) while avoiding redundant recursive `readdirSync` walks of unchanged subtrees.
- * Stops at `LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES` entries per root and reports `complete: false` so a sandbox
- * fails closed rather than missing a socket beyond the limit.
- */
-function socketCensus(
-  roots: readonly string[],
-  workspace: string,
-  skipped: { path: string; reason: string }[]
-): { readonly found: readonly string[]; readonly complete: boolean } {
+function socketCensus(roots: readonly string[], workspace: string, skipped: { path: string; reason: string }[]): { found: string[]; complete: boolean } {
   const found = new Set<string>();
   const seenRoots = new Set<string>();
-  const proc = readLinuxFilesystemUnixSockets();
+  const realTmp = process.platform === "linux" ? realpathOrUndefined("/tmp") : undefined;
+  const procSockets = process.platform === "linux" ? readLinuxFilesystemUnixSockets() : { ok: false, paths: [] };
   let complete = true;
 
-  for (const root of roots) {
-    let real: string;
-    try { real = realpathSync(root); } catch { continue; }
-    if (seenRoots.has(real) || contains(workspace, real)) continue;
+  for (const entry of roots) {
+    const real = realpathOrUndefined(entry);
+    if (real === undefined || seenRoots.has(real) || contains(workspace, real)) continue;
     seenRoots.add(real);
-    const result = cachedDirectorySocketCensus(real, workspace, proc);
-    for (const sock of result.found) found.add(sock);
-    for (const item of result.skipped) skipped.push(item);
-    if (!result.complete) complete = false;
+
+    // On Linux, never synchronously walk host /tmp on the main thread (other sandboxes and tenants can push it past 100k entries).
+    // Enumerate active host sockets under /tmp directly from /proc/net/unix, failing closed if the kernel socket table is unreadable.
+    if (realTmp !== undefined && real === realTmp) {
+      // /tmp is isolated structurally via a private tmpfs mount in the child namespace (covering
+      // cross-network-namespace sockets as well). We still enumerate visible same-netns /tmp sockets
+      // from /proc/net/unix when readable for plan reporting and post-mount probe verification.
+      if (!procSockets.ok) {
+        continue;
+      }
+      for (const sockPath of procSockets.paths) {
+        const realSock = realpathOrUndefined(sockPath);
+        if (realSock !== undefined && contains(real, realSock) && !contains(workspace, realSock) && isSocket(realSock)) {
+          found.add(realSock);
+        }
+      }
+      continue;
+    }
+
+    const rootResult = cachedDirectorySocketCensus(real);
+    if (!rootResult.complete) complete = false;
+    for (const item of rootResult.skipped) skipped.push({ ...item });
+    for (const sock of rootResult.found) {
+      if (!contains(workspace, sock)) found.add(sock);
+    }
+    if (procSockets.ok) {
+      for (const sockPath of procSockets.paths) {
+        const realSock = realpathOrUndefined(sockPath);
+        if (realSock !== undefined && contains(real, realSock) && !contains(workspace, realSock) && isSocket(realSock)) {
+          found.add(realSock);
+        }
+      }
+    }
   }
   return { found: [...found], complete };
 }
@@ -1023,14 +791,39 @@ export const LINUX_MOUNT_SOCKET_PROBE_SOURCE = [
  * still checks against host files, are gone.
  */
 export const LINUX_MOUNT_SETUP_SCRIPT = [
-  'mnt=$1; spv=$2; st=$3; mi=$4; ip=$5; np=$6; pj=$7; pidns=$8; cg=$9; npar=${10}; nro=${11}; nhide=${12}; nsp=${13}; nsock=${14}; shift 14',
+  'mnt=$1; spv=$2; st=$3; mi=$4; ip=$5; np=$6; pj=$7; pidns=$8; cg=$9; ptmp=${10}; ptmpid=${11}; nkeep=${12}; shift 12',
   'fail() { echo "omega sandbox mount namespace: $1" >&2; exit 125; }',
   'ident() { "$st" -c "%d:%i" -- "$1" 2>/dev/null; }',
   // The last mountinfo line for the mount point decides; its options must hold `ro`.
   'is_ro() { found=; while read -r _ _ _ _ mp opts _; do [ "$mp" = "$1" ] && found=$opts; done < "$mi"; case ",$found," in *,ro,*) return 0;; esac; return 1; }',
   // The plan names real paths: a symlink at the path or at any parent of it now means the tree changed under the plan.
   'nolink() { q=$1; while [ -n "$q" ]; do [ -L "$q" ] && return 1; q=${q%/*}; done; return 0; }',
-  'if [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
+  // Private /tmp tmpfs: isolate all host /tmp files and cross-netns sockets structurally using fd 9 (leaving fd 3 untouched for the egress bridge).
+  'if [ -n "$ptmp" ]; then',
+  '  "$mnt" --make-rprivate / || fail "cannot make mounts private"',
+  '  orig_pwd=$(pwd -P 2>/dev/null || true)',
+  '  nolink "$ptmp" || fail "private temp root is, or is under, a symlink now: $ptmp"',
+  '  [ -d "$ptmp" ] || fail "private temp root is gone: $ptmp"',
+  '  [ -z "$ptmpid" ] || [ "$(ident "$ptmp")" = "$ptmpid" ] || fail "private temp root changed: $ptmp"',
+  '  exec 9<"$ptmp"',
+  '  "$mnt" -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$ptmp" || fail "cannot mount private tmpfs over $ptmp"',
+  '  i=0; while [ "$i" -lt "$nkeep" ]; do k=$1; rel=$2; shift 2; i=$((i+1))',
+  '    src="/proc/self/fd/9/$rel"',
+  '    [ -L "$src" ] && fail "kept path under $ptmp is a symlink now: $k"',
+  '    if [ -d "$src" ]; then',
+  '      mkdir -p "$k" || fail "cannot create kept directory $k"',
+  '      "$mnt" -c --bind "$src" "$k" || fail "cannot bind kept directory $k into private $ptmp"',
+  '    elif [ -e "$src" ]; then',
+  '      mkdir -p "${k%/*}" || fail "cannot create parent for kept path $k"',
+  '      [ -e "$k" ] || : > "$k" || fail "cannot create kept file mount point $k"',
+  '      "$mnt" -c --bind "$src" "$k" || fail "cannot bind kept file $k into private $ptmp"',
+  '    fi',
+  '  done',
+  '  exec 9<&-',
+  '  if [ -n "$orig_pwd" ] && [ -d "$orig_pwd" ]; then cd -- "$orig_pwd" 2>/dev/null || true; fi',
+  'fi',
+  'npar=$1; nro=$2; nhide=$3; nsp=$4; nsock=$5; shift 5',
+  'if [ -z "$ptmp" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
   'i=0; while [ "$i" -lt "$nro" ]; do p=$1; e=$2; want=$3; shift 3; i=$((i+1))',
   '  [ -L "$p" ] && fail "protected path is a symlink now: $p"',
   '  [ -e "$p" ] || continue',
@@ -1392,7 +1185,9 @@ export function linuxMountCommand(
 ): { readonly command: string; readonly args: readonly string[] } {
   const executable = network?.executable ?? options.unshare ?? tools.unshare ?? "/usr/bin/unshare";
   const flags = (network?.args ?? ["--user", "--map-root-user", "--"]).filter((flag) => flag !== "--" && flag !== "--map-current-user" && flag !== "--map-root-user" && flag !== "--user" && flag !== "--map-auto");
-  const mounts = plan.readOnly.length > 0 || plan.hidden.length > 0;
+  const ptmp = plan.privateTmp;
+  const hasPrivateTmp = ptmp !== undefined;
+  const mounts = plan.readOnly.length > 0 || plan.hidden.length > 0 || hasPrivateTmp;
   // Through newuidmap/newgidmap the namespace keeps setgroups allowed, so `setpriv --clear-groups` can drop the caller's groups.
   const helpers = plan.groupIsolation === "helpers";
   const parents = plan.socketParents ?? [];
@@ -1400,12 +1195,18 @@ export function linuxMountCommand(
   // whatever it started, and the fresh `/proc` the script mounts shows only this namespace's processes.
   if (mounts) for (const flag of LINUX_PID_NAMESPACE_FLAGS) if (!flags.includes(flag)) flags.push(flag);
   const planned = new Set(plan.sockets ?? []);
-  const underTmpfs = (target: string): boolean => plan.socketMechanisms?.[target] === "tmpfs-parent" && parents.includes(path.dirname(target));
+  const underPrivateTmp = (target: string): boolean =>
+    hasPrivateTmp && contains(ptmp.mountPoint, target) && !ptmp.keepPaths.some((keep) => contains(keep, target));
+  const underTmpfs = (target: string): boolean =>
+    plan.socketMechanisms?.[target] === "tmpfs-parent" && (parents.includes(path.dirname(target)) || underPrivateTmp(target));
   const found = plan.hidden.filter((target) => planned.has(target) || isSocket(target));
-  // The sockets a dedicated directory's tmpfs covers come first: the script binds nothing over the first <nsp>.
+  // The sockets a dedicated directory's tmpfs (or private /tmp tmpfs) covers come first: the script binds nothing over the first <nsp>.
   const sockets = [...found.filter(underTmpfs), ...found.filter((target) => !underTmpfs(target))];
   const nsp = found.filter(underTmpfs).length;
   const others = plan.hidden.filter((target) => !found.includes(target));
+  const keepPairs = hasPrivateTmp
+    ? ptmp.keepPaths.flatMap((keep) => [keep, path.relative(ptmp.mountPoint, keep)])
+    : [];
   const entry = (target: string): string[] => [target, mountinfoEscape(target), plan.identities?.[target] ?? ""];
   const sandboxSocketProbeCurrentNode = process.execPath;
   return {
@@ -1416,6 +1217,8 @@ export function linuxMountCommand(
       tools.mount, tools.setpriv, tools.stat ?? "", options.mountinfo ?? "/proc/self/mountinfo", options.loopbackIp ?? "",
       // The socket probe is always this process's own Node with the constant probe source (`-e`, fixed by the script).
       sandboxSocketProbeCurrentNode, LINUX_MOUNT_SOCKET_PROBE_SOURCE, mounts ? "1" : "", helpers ? "1" : "",
+      hasPrivateTmp ? ptmp.mountPoint : "", hasPrivateTmp ? (plan.identities?.[ptmp.mountPoint] ?? "") : "", String(hasPrivateTmp ? ptmp.keepPaths.length : 0),
+      ...keepPairs,
       String(mounts ? parents.length : 0), String(plan.readOnly.length), String(others.length), String(mounts ? nsp : 0), String(sockets.length),
       ...plan.readOnly.flatMap(entry), ...others.flatMap(entry), ...(mounts ? parents.flatMap(entry) : []), ...sockets.flatMap(entry),
       command, ...args

@@ -94,7 +94,8 @@ export const RETRIEVAL_WEIGHT_FIELDS = [
   "importanceWeight",
   "recencyWeight",
   "exactPhraseWeight",
-  "minScore"
+  "minScore",
+  "decayWeight"
 ] as const;
 
 export type RetrievalWeightField = (typeof RETRIEVAL_WEIGHT_FIELDS)[number];
@@ -136,6 +137,29 @@ export interface ArmFlags {
   readonly rankFusion?: boolean | MemoryRankFusionMethod;
   readonly rankFusionTies?: MemoryRankFusionTies;
   readonly retrievalWeights?: Readonly<Partial<Record<RetrievalWeightField, number>>>;
+  readonly budgetFirstRecall?: boolean;
+  readonly preferenceAnswerContract?: boolean;
+  readonly derivedNotes?: boolean;
+  readonly jointAnswerSupport?: boolean;
+  readonly preferenceProfile?: boolean;
+  readonly sessionGroupedContext?: boolean;
+  readonly recordTimes?: boolean;
+  readonly aggregateExpansion?: boolean;
+  readonly predicatePairRecall?: boolean;
+  readonly eventRangeExecute?: boolean;
+  readonly keywordStem?: boolean;
+  readonly queryMorphology?: boolean;
+  readonly replyQueryGate?: boolean;
+  readonly sessionSummaries?: boolean;
+  readonly gistBlend?: boolean;
+  readonly factSourceFusion?: boolean;
+  readonly factAugmentedKey?: boolean;
+  readonly selectionNoPad?: boolean;
+  readonly supersessionDemotion?: boolean;
+  readonly echoDemotion?: boolean;
+  readonly supersessionOrder?: boolean;
+  readonly reasonOverMemories?: MemoryRetrievalPolicy["reasonOverMemories"];
+  readonly turnNeighbours?: MemoryRetrievalPolicy["turnNeighbours"];
   readonly kindBoosts?: Readonly<Partial<Record<MemoryKind, number>>>;
 }
 
@@ -366,6 +390,23 @@ function selectionRerankPoolFlag(argv: readonly string[]): number | undefined {
  * default one of them can switch off is a default the other can switch off. The reachability test
  * reads this function's field list against `MemoryRetrievalPolicy`.
  */
+
+function reasonOverMemoriesFlag(argv: readonly string[]): MemoryRetrievalPolicy["reasonOverMemories"] {
+  if (!hasFlag(argv, "reason-over-memories")) return undefined;
+  const raw = flagValue(argv, "reason-over-memories");
+  if (raw === "on") return true;
+  if (raw === "off") return false;
+  if (raw === "question-type") return "question-type";
+  throw new Error("--reason-over-memories requires one of: on, off, question-type.");
+}
+
+function turnNeighboursFlag(argv: readonly string[]): MemoryRetrievalPolicy["turnNeighbours"] {
+  const value = numberFlag(argv, "turn-neighbours", "off");
+  if (value === undefined) return undefined;
+  if (value === 1 || value === 2 || value === 3) return value;
+  throw new Error("--turn-neighbours requires 1, 2, or 3.");
+}
+
 export function armFlags(argv: readonly string[]): ArmFlags {
   const lexical = lexicalFlag(argv);
   const embedder = flagValue(argv, "embedder");
@@ -391,6 +432,29 @@ export function armFlags(argv: readonly string[]): ArmFlags {
   const contextKeys = onOffFlag(argv, "context-keys", false);
   const queryCenteredWindow = onOffFlag(argv, "query-centered-window", false);
   const recencyFromValidTime = onOffFlag(argv, "recency-from-valid-time", false);
+  const budgetFirstRecall = onOffFlag(argv, "budget-first-recall", false);
+  const preferenceAnswerContract = onOffFlag(argv, "preference-answer-contract", false);
+  const derivedNotes = onOffFlag(argv, "derived-notes", false);
+  const jointAnswerSupport = onOffFlag(argv, "joint-answer-support", false);
+  const preferenceProfile = onOffFlag(argv, "preference-profile", false);
+  const sessionGroupedContext = onOffFlag(argv, "session-grouped-context", false);
+  const recordTimes = onOffFlag(argv, "record-times", false);
+  const aggregateExpansion = onOffFlag(argv, "aggregate-expansion", false);
+  const predicatePairRecall = onOffFlag(argv, "predicate-pair-recall", false);
+  const eventRangeExecute = onOffFlag(argv, "event-range-execute", false);
+  const keywordStem = onOffFlag(argv, "keyword-stem", false);
+  const queryMorphology = onOffFlag(argv, "query-morphology", false);
+  const replyQueryGate = onOffFlag(argv, "reply-query-gate", false);
+  const sessionSummaries = onOffFlag(argv, "session-summaries", false);
+  const gistBlend = onOffFlag(argv, "gist-blend", false);
+  const factSourceFusion = onOffFlag(argv, "fact-source-fusion", false);
+  const factAugmentedKey = onOffFlag(argv, "fact-augmented-key", false);
+  const selectionNoPad = onOffFlag(argv, "selection-no-pad", false);
+  const supersessionDemotion = onOffFlag(argv, "supersession-demotion", false);
+  const echoDemotion = onOffFlag(argv, "echo-demotion", false);
+  const supersessionOrder = onOffFlag(argv, "supersession-order", false);
+  const reasonOverMemories = reasonOverMemoriesFlag(argv);
+  const turnNeighbours = turnNeighboursFlag(argv);
   const boundedQueryVariants = boundedQueryVariantsFlag(argv);
   const conversationFactValidity = conversationFactValidityFlag(argv);
   if ((selectionRerank === "deterministic-v1" || selectionRerank === "learned-v1") && answerTimeSelection === true) {
@@ -427,6 +491,29 @@ export function armFlags(argv: readonly string[]): ArmFlags {
     ...(contextKeys === undefined ? {} : { contextKeys }),
     ...(queryCenteredWindow === undefined ? {} : { queryCenteredWindow }),
     ...(recencyFromValidTime === undefined ? {} : { recencyFromValidTime }),
+    ...(budgetFirstRecall === undefined ? {} : { budgetFirstRecall }),
+    ...(preferenceAnswerContract === undefined ? {} : { preferenceAnswerContract }),
+    ...(derivedNotes === undefined ? {} : { derivedNotes }),
+    ...(jointAnswerSupport === undefined ? {} : { jointAnswerSupport }),
+    ...(preferenceProfile === undefined ? {} : { preferenceProfile }),
+    ...(sessionGroupedContext === undefined ? {} : { sessionGroupedContext }),
+    ...(recordTimes === undefined ? {} : { recordTimes }),
+    ...(aggregateExpansion === undefined ? {} : { aggregateExpansion }),
+    ...(predicatePairRecall === undefined ? {} : { predicatePairRecall }),
+    ...(eventRangeExecute === undefined ? {} : { eventRangeExecute }),
+    ...(keywordStem === undefined ? {} : { keywordStem }),
+    ...(queryMorphology === undefined ? {} : { queryMorphology }),
+    ...(replyQueryGate === undefined ? {} : { replyQueryGate }),
+    ...(sessionSummaries === undefined ? {} : { sessionSummaries }),
+    ...(gistBlend === undefined ? {} : { gistBlend }),
+    ...(factSourceFusion === undefined ? {} : { factSourceFusion }),
+    ...(factAugmentedKey === undefined ? {} : { factAugmentedKey }),
+    ...(selectionNoPad === undefined ? {} : { selectionNoPad }),
+    ...(supersessionDemotion === undefined ? {} : { supersessionDemotion }),
+    ...(echoDemotion === undefined ? {} : { echoDemotion }),
+    ...(supersessionOrder === undefined ? {} : { supersessionOrder }),
+    ...(reasonOverMemories === undefined ? {} : { reasonOverMemories }),
+    ...(turnNeighbours === undefined ? {} : { turnNeighbours }),
     ...(boundedQueryVariants === undefined ? {} : { boundedQueryVariants }),
     ...(conversationFactValidity === undefined ? {} : { conversationFactValidity }),
     ...(rankResolution === undefined ? {} : { rankResolution }),

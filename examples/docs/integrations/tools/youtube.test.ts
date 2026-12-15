@@ -9,7 +9,7 @@ import { approveTool, main } from "./youtube.ts";
 
 const TOKEN = "docs-example-token";
 const VIDEO = "abcdefghijk";
-const TOOLS = ["youtube_search", "youtube_get_videos", "youtube_get_channel", "youtube_list_playlist_items", "youtube_list_comment_threads", "youtube_list_captions", "youtube_reply_to_comment", "youtube_add_to_playlist", "youtube_delete_comment"];
+const TOOLS = ["youtube_add_to_playlist", "youtube_delete_comment", "youtube_get_channel", "youtube_get_videos", "youtube_list_captions", "youtube_list_comment_threads", "youtube_list_playlist_items", "youtube_reply_to_comment", "youtube_search"];
 
 interface Sent { method: string; url: string; authorization: string | undefined; body: unknown }
 

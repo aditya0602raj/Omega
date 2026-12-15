@@ -11,10 +11,10 @@ import { REPO, containerCommand, execForm, inCheckout, lastValue, main, readStag
 
 const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 
-test("the CLI image runs `node -- /app/packages/cli/dist/index.js help` from /app, in exec form", () => {
+test("the CLI image runs `node -- /app/omega-launch.cjs help` from /app, in exec form", () => {
   const { workdir, argv } = containerCommand();
   assert.equal(workdir, "/app");
-  assert.deepEqual(argv, ["node", "--", "/app/packages/cli/dist/index.js", "help"]);
+  assert.deepEqual(argv, ["node", "--", "/app/omega-launch.cjs", "help"]);
 });
 
 test("the entrypoint names its script by absolute path, so `-w` can pick another working directory", () => {
@@ -49,22 +49,14 @@ test("the build stage installs the locked dependencies and builds the CLI and wh
   assert.equal(runtime!.name, "runtime");
 });
 
-test("the build stage gathers a production-only runtime tree: manifests, dist and links, no source", () => {
+test("the build stage gathers a self-contained CLI bundle runtime tree with normalized permissions, no source", () => {
   const [build] = readStages(read("Dockerfile"));
   const runs = build!.instructions.filter((i) => i.keyword === "RUN").map((i) => i.value);
   const tree = runs.at(-1)!;
-  // Dev dependencies are dropped from the store-linked node_modules before anything is gathered.
-  assert.ok(tree.startsWith("pnpm install --frozen-lockfile --offline --prod"), tree);
-  assert.match(tree, /cp -a package\.json pnpm-workspace\.yaml node_modules \/runtime\//);
-  // Of each built package: its manifest, dist/, links and shipped files, nothing else.
-  const [built, plain] = tree.split(/\belif\b/);
-  assert.match(built!, /if \[ -d "\$dir\/dist" \]/);
-  assert.match(built!, /for part in package\.json dist node_modules provisioners README\.md LICENSE; do/);
-  // Only a package with no dist/ and a plain-ESM entry (@omega/hub) ships its JavaScript, schema and templates.
-  assert.match(plain!, /^ \[ -f "\$dir\/src\/index\.mjs" \]/);
-  assert.match(plain!, /for part in package\.json src schema template index\.d\.ts README\.md LICENSE; do/);
-  assert.doesNotMatch(built!, /\bsrc\b/, "a built package's src is not gathered");
-  for (const left of ["docs", "examples", "scripts", "test"]) {
+  assert.ok(tree.startsWith("pnpm --filter \"@omega/cli\" bundle"), tree);
+  assert.match(tree, /cp -a packages\/cli\/dist-bundle\/\. \/runtime\//);
+  assert.match(tree, /chmod -R a\+rX,go-w \/runtime/);
+  for (const left of ["src", "docs", "examples", "scripts", "test", "node_modules"]) {
     assert.doesNotMatch(tree, new RegExp(`\\b${left}\\b`), `${left} is not gathered`);
   }
 });
@@ -84,17 +76,21 @@ test("the runtime image is only that tree, owned by and run as the node user", (
 
 test("compose runs the server and Studio by default, puts the CLI, sandbox and computer-use images behind profiles, and tags the sandbox", () => {
   const compose = read("docker-compose.yml");
+  const buildOverride = read("docker-compose.build.yml");
   // Every provider and Future AGI Gateway credential reaches the containers through one shared block.
   for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "OMEGA_API_KEY", "OMEGA_GATEWAY_URL"]) {
     assert.match(compose, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}\\n`), name);
   }
-  assert.match(compose, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile/);
+  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.0\.1\}/);
+  assert.match(buildOverride, /omega-server:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/agent-server\.Dockerfile\n\s+image: omega-server:dev/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
-  assert.match(compose, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile/);
+  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.0\.1\}/);
+  assert.match(buildOverride, /omega-studio:\n\s+build:\n\s+context: \.\n\s+dockerfile: docker\/studio\.Dockerfile\n\s+image: omega-studio:dev/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
-  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+build: \.\n\s+image: [^\n]+\n\s+command: \["help"\]/);
+  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io\/future-agi\/omega-cli:\$\{OMEGA_VERSION:-1\.0\.1\}\n\s+command: \["help"\]/);
+  assert.match(buildOverride, /omega-cli:\n\s+build: \.\n\s+image: omega-cli:dev/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
-  assert.match(compose, /dockerfile: docker\/sandbox\.Dockerfile/);
+  assert.match(buildOverride, /dockerfile: docker\/sandbox\.Dockerfile/);
   assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.0\.1\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);
@@ -210,7 +206,7 @@ test("check that it works: the command the image runs prints the CLI's help", as
   const run = await main();
   assert.equal(run.status, 0);
   const printed = log.mock.calls.map((call) => String(call.arguments[0])).join("\n").split("\n");
-  assert.equal(printed[0], "$ node -- /app/packages/cli/dist/index.js help");
+  assert.equal(printed[0], "$ node -- /app/omega-launch.cjs help");
   assert.equal(printed[1], "omega — terminal-first agent framework");
   assert.ok(printed.includes("  omega run --spec <file> --input \"...\"  run an agent spec"));
 });

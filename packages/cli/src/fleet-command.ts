@@ -681,21 +681,25 @@ async function runRewindOrFork(verb: "rewind" | "fork", args: readonly string[],
   return 0;
 }
 
+const APPROVALS_REDIRECT_HINTS: Readonly<Record<string, string>> = {
+  approve: "omega fleet approve <approvalId>",
+  reject: "omega fleet reject <approvalId> --reason <text>",
+  deny: "omega fleet reject <approvalId> --reason <text>"
+};
+
+function approvalsRedirectMessage(verb: string | undefined): string | undefined {
+  if (verb === undefined || !Object.prototype.hasOwnProperty.call(APPROVALS_REDIRECT_HINTS, verb)) {
+    return undefined;
+  }
+  return `Usage error: \`omega fleet approvals ${verb} <id>\` is not a subcommand. Use \`${APPROVALS_REDIRECT_HINTS[verb]}\` instead.\n`;
+}
+
 async function runApprovals(args: readonly string[], io: FleetCommandIo): Promise<number> {
   const [action, ...tail] = args;
   if (action === "list") return runApprovalsList(tail, io);
-  if (action === "approve") {
-    writeErr(
-      io,
-      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
-    );
-    return 2;
-  }
-  if (action === "reject" || action === "deny") {
-    writeErr(
-      io,
-      `Usage error: \`omega fleet approvals ${action} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
-    );
+  const directRedirect = approvalsRedirectMessage(action);
+  if (directRedirect !== undefined) {
+    writeErr(io, directRedirect);
     return 2;
   }
   if (wantsHelp(args)) {
@@ -709,18 +713,9 @@ async function runApprovals(args: readonly string[], io: FleetCommandIo): Promis
     const rest = args.filter((_, i) => i !== idx);
     return runApprovalsList(rest, io);
   }
-  if (pos === "approve") {
-    writeErr(
-      io,
-      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
-    );
-    return 2;
-  }
-  if (pos === "reject" || pos === "deny") {
-    writeErr(
-      io,
-      `Usage error: \`omega fleet approvals ${pos} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
-    );
+  const posRedirect = approvalsRedirectMessage(pos);
+  if (posRedirect !== undefined) {
+    writeErr(io, posRedirect);
     return 2;
   }
   if (pos !== undefined) {

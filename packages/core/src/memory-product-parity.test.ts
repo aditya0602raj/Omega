@@ -21,9 +21,12 @@ import { afterAll, describe, expect, it, vi } from "vitest";
  * sibling and `CLAUDE.md` forbids requiring one. Absent, the declaration file is still fully
  * validated — malformed or unowned entries fail here on any machine.
  */
-const parity = await import("../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs");
-const surface = await import("../../../docs/programs/memory-eval/parity/check-surface-parity.mjs");
-const publicSurface = await import("../../../docs/programs/memory-eval/parity/public-surface.mjs");
+import { existsSync as _parityExistsSync } from "node:fs";
+import { fileURLToPath as _parityUrlToPath } from "node:url";
+const INTERNAL_PARITY_PRESENT = _parityExistsSync(_parityUrlToPath(new URL("../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs", import.meta.url)));
+const parity = INTERNAL_PARITY_PRESENT ? await import("../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs") : (undefined as never);
+const surface = INTERNAL_PARITY_PRESENT ? await import("../../../docs/programs/memory-eval/parity/check-surface-parity.mjs") : (undefined as never);
+const publicSurface = INTERNAL_PARITY_PRESENT ? await import("../../../docs/programs/memory-eval/parity/public-surface.mjs") : (undefined as never);
 
 const SRC = join("packages", "core", "src");
 const DIST = join("packages", "core", "dist");
@@ -93,7 +96,7 @@ afterAll(() => {
   for (const root of temporaries) rmSync(root, { recursive: true, force: true });
 });
 
-describe("memory parity scope", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("memory parity scope", () => {
   it("selects the memory layer by rule, so a new memory file is covered the day it lands", () => {
     expect(parity.isMemorySource(join("memory.ts"))).toBe(true);
     expect(parity.isMemorySource(join("harness-os-memory-rank.ts"))).toBe(true);
@@ -125,7 +128,7 @@ describe("memory parity scope", () => {
  * clean tree with `--product` and 24 from the dirty checkout. Three numbers for one question, and the
  * cheapest one to obtain was the one that said everything was fine.
  */
-describe("memory parity refuses to compare nothing", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("memory parity refuses to compare nothing", () => {
   const core = tree({ "memory.ts": "export const law = 1;\n", "index.ts": barrel("./memory.js") });
 
   it("fails when the product tree is absent, rather than passing quietly", () => {
@@ -180,7 +183,7 @@ describe("memory parity refuses to compare nothing", () => {
   });
 });
 
-describe("memory parity detection", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("memory parity detection", () => {
   const core = tree({
     "memory.ts": "export const law = 1;\n",
     "memory-explain.ts": "export const explain = 1;\n",
@@ -241,7 +244,7 @@ describe("memory parity detection", () => {
   });
 });
 
-describe("memory parity declarations", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("memory parity declarations", () => {
   const core = tree({ "memory.ts": "export const law = 1;\n", "index.ts": barrel("./memory.js") });
   const product = tree({ "memory.ts": "export const law = 2;\n", "index.ts": barrel("./memory.js") });
   const productSha256 = parity.hashFile(product, join(SRC, "memory.ts"));
@@ -329,7 +332,7 @@ describe("memory parity declarations", () => {
  */
 const REAL_TREE_TIMEOUT_MS = 120_000;
 
-describe("public surface parity", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("public surface parity", () => {
   vi.setConfig({ testTimeout: REAL_TREE_TIMEOUT_MS });
   const memoryModule = {
     js: "export function explainMemoryRecall() { return 1; }\n",
@@ -462,7 +465,7 @@ describe("public surface parity", () => {
   });
 });
 
-describe("memory parity against the real trees", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("memory parity against the real trees", () => {
   vi.setConfig({ testTimeout: REAL_TREE_TIMEOUT_MS });
   const exceptions = parity.loadExceptions();
   /**

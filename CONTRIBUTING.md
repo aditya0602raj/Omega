@@ -19,6 +19,7 @@ The last step installs API Extractor from its own lockfile. `pnpm install` does 
 
 Then turn on the repository's Git hooks, once per clone:
 
+<!-- verified-by: scripts/check-githooks.test.mjs -->
 ```bash
 git config core.hooksPath .githooks
 ```
@@ -46,6 +47,7 @@ CI prepares three things before `pnpm verify`. Do the same once on your machine,
 - **Chromium and its system libraries** (browser-tools-provider). Install the browser with its libraries: `pnpm --filter ./packages/browser-tools-provider exec playwright install --with-deps chromium`. On Linux `--with-deps` installs the system packages Chromium needs (it asks for `sudo`); without them the browser downloads but cannot start (`error while loading shared libraries: libnspr4.so`).
 - **The ASGI test venvs** (studio-adapter-bridge, agent-server). The ASGI tests run real uvicorn and Starlette from a hash-locked venv and fail, not skip, without one. Build them with Python 3.12 and its `venv` module (on Ubuntu, `sudo apt install python3-venv`), then export their paths in the shell that runs the tests:
 
+  <!-- verified-by: scripts/python-fixtures/setup-venvs.sh -->
   ```bash
   bash scripts/python-fixtures/setup-venvs.sh "$HOME/.cache/omega-python-fixtures" asgi asgi-nouvicorn
   export ASGI_TEST_VENV="$HOME/.cache/omega-python-fixtures/asgi"

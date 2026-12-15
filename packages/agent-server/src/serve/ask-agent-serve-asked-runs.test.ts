@@ -192,7 +192,7 @@ describe("serve ask_agent: the asked agent's run", () => {
     expect(results.map(({ status, code }) => [status, code])).toEqual([["done", undefined], ["refused", "ask_refused_by_target"], ["not_sent", "ask_run_limit"]]);
     for (const result of results.slice(1)) expect(result).not.toHaveProperty("runId");
     expect(s.events("run.started").filter(({ data }) => data.agentId !== "concierge").map(({ data }) => data.agentId)).toEqual(["archivist"]);
-    expect((await getRunTraceTree(s.client, run.id)).askedRuns).toHaveLength(1);
+    expect((await getRunTraceTree(s.client, run.id)).askedRuns.filter((link) => link.status !== "refused")).toHaveLength(1);
   });
 
   it("records late evidence without keeping an independent turn or allowing edits", async () => {

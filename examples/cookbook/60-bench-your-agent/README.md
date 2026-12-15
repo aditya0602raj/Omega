@@ -71,7 +71,7 @@ A live model may still answer wrongly, so in live mode the recipe prints the sco
 
 <details><summary>Source</summary>
 
-The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:6098-6157`).
+The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:6102-6161`).
 
 </details>
 
@@ -310,7 +310,7 @@ export async function benchAll({ root = tempDir("omega-cookbook-60-"), taskIds }
 
 <details><summary>Source</summary>
 
-The requirement probe (`packages/agent-harness/src/bench/runner.ts:58-63`); the CLI's exit code (`packages/agent-harness/src/cli.ts:285-302`); the default model (`packages/agent-harness/src/agent/provider.ts:37`); the wired benches (`packages/agent-harness/src/bench/registry.ts:29-70`) and the Terminal-Bench 2 task directory (`packages/agent-harness/src/bench/adapters/tb2/adapter.ts:67`).
+The requirement probe (`packages/agent-harness/src/bench/runner.ts:58-63`); the CLI's exit code (`packages/agent-harness/src/cli.ts:286-303`); the default model (`packages/agent-harness/src/agent/provider.ts:37`); the wired benches (`packages/agent-harness/src/bench/registry.ts:29-70`) and the Terminal-Bench 2 task directory (`packages/agent-harness/src/bench/adapters/tb2/adapter.ts:67`).
 
 </details>
 

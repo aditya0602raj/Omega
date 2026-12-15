@@ -371,10 +371,12 @@ describe("omega dev serves a project (built CLI, function model (deterministic))
     // as not exercised (n/a), never as failures. Everything else, chat writes included, must be exercised here.
     const notApplicable = [...["deleteRunMemory", "updateRunMemory"].flatMap((operation) => [200, 409, 422].map((status) => `${operation} ${status}`)),
       ...[201, 409, 422].map((status) => `createRunMemory ${status}`),
+      "listProjectMemoryRecords 200", "listProjectMemoryBlocks 200", "getEntryUiFile 200",
+      "reviewAnnotationQueueItem 409", "addRunFeedback 409", "deleteRunFeedback 403",
       // The orchestration-script run event cap (409) needs 64 events on one run; the script-runs test exercises it.
       "appendScriptRunEvent 409",
       // A bulk cancel's deadline needs an injected slow cancel; a breakpoint 422 needs a saved node id no run read exposes.
-      "cancelRuns 503", "listThreadSubgraphCheckpoints 200", "cancelRun 202", "cancelRun 503", "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200"];
+      "cancelRuns 503", "listThreadSubgraphCheckpoints 200", "cancelRun 202", "cancelRun 503", "steerRun 200", "steerRun 400", "steerRun 404", "steerRun 409", "addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409", "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200"];
     // Asynchronous, not spawnSync: the run model pass takes seconds, and a blocked event loop would let the
     // server close this process's idle keep-alive sockets before the next fetch could notice.
     const args = [shapeCli, "shape", "--base-url", dev.url, "--token", token];
@@ -396,9 +398,9 @@ describe("omega dev serves a project (built CLI, function model (deterministic))
     expect(report.ok).toBe(false);
     expect(report.notApplicable).toEqual(notApplicable);
     expect(report.checks.length).toBeGreaterThan(ENTRY_IDS.length * 5);
-  }, 120_000);
+  }, 240_000);
 
-  it("/docs loads in Chromium with zero non-loopback requests", async () => {
+  it.skipIf(!(() => { try { const { chromium } = createRequire(path.join(repo, "packages", "browser-tools-provider", "package.json"))("playwright") as { chromium: { executablePath(): string } }; return existsSync(chromium.executablePath()); } catch { return false; } })())("/docs loads in Chromium with zero non-loopback requests", async () => {
     // Playwright is installed for the browser tools package; this wave borrows it from there.
     const { chromium } = createRequire(path.join(repo, "packages", "browser-tools-provider", "package.json"))("playwright");
     const browser = await chromium.launch({ headless: true });

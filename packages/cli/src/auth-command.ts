@@ -17,10 +17,13 @@ import { getProviderCredential, normalizeProviderId, removeProviderCredential } 
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
+  isPlaceholderOAuthClientId,
   normalizeEnterpriseHost,
   resolveOAuthProviderConfig
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
+import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
+import { getTelemetryClient } from "./telemetry/index.js";
 import {
   OAuthError,
   resolveOAuthFlowVariant,
@@ -237,7 +240,20 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
       return await authLogout(io, store, env, rest);
     }
     if (sub === "login") {
-      return await authLogin(io, store, env, rest);
+      const code = await authLogin(io, store, env, rest);
+      const vendor = vendorFromArgs(rest);
+      const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+        ? "oauth-device"
+        : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
+          ? "oauth-browser"
+          : "api-key";
+      getTelemetryClient({ env }).capture("tui_login_completed", {
+        ...(vendor !== undefined ? { provider: vendor } : {}),
+        auth_method: method,
+        success: code === 0,
+        surface: "cli"
+      });
+      return code;
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
@@ -255,7 +271,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--provider", "--vendor", "--org"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -659,6 +675,26 @@ async function authLogin(
     writeOut(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "login", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    writeErr(io, `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`);
+    return 2;
+  }
+  const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+    ? "oauth-device"
+    : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
+      ? "oauth-browser"
+      : "api-key";
+  const attemptOrg = valueAfter(rest, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: attemptMethod,
+    provider: vendor,
+    ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+  });
+  if (!managedLoginCheck.allowed) {
+    writeErr(io, `Login blocked by managed settings: ${managedLoginCheck.reason}\n`);
+    return 2;
+  }
   const prompt = io.prompt ?? readLine;
 
   // --- Claude Code local binary route (`--anthropic --reuse`): reads no credentials, stores nothing. ---
@@ -725,6 +761,13 @@ async function storeApiKey(
     return 1;
   }
 
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  if (verification.status === "rejected") {
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    return 1;
+  }
+
   const credential: ConnectCredential = {
     vendor,
     authMode: "apiKey",
@@ -744,7 +787,6 @@ async function storeApiKey(
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
-  // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
   const defaultUpdated = persistDefaultUserChatBackend(
     store.dir,
@@ -752,7 +794,14 @@ async function storeApiKey(
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
     { onlyIfUnset: !setDefault }
   );
-  writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+  if (verification.status === "offline") {
+    writeOut(io, `Note: could not verify ${vendor} API key (offline: ${verification.reason}); key saved unverified. Run \`omega doctor --online\` once online.\n`);
+  } else {
+    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+    if (verification.status === "verified") {
+      writeOut(io, `API key verified with ${vendor}.\n`);
+    }
+  }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
@@ -1109,4 +1158,5 @@ function claudeTokenContext(io: AuthCommandIo): Pick<ClaudeRouteContext, "out" |
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
-import { isPlaceholderOAuthClientId, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { placeholderOAuthClientIdRefusal } from "./connect/providers.js";

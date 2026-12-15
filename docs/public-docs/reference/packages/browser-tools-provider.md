@@ -105,7 +105,7 @@ npm install @future-agi/omega-browser-tools-provider@1.0.1
 | `buildBrowserLinksResult` | function | — | `packages/browser-tools-provider/src/site-links.ts` |
 | `canonicalBrowserAllowedOrigins` | function | Canonicalize a browser boundary without silently broadening a path/query/credential-bearing URL into an origin. | `packages/browser-tools-provider/src/index.ts` |
 | `canonicalBrowserDeniedOrigins` | function | Canonicalize `deniedOrigins`: exact credential-free HTTP(S) origins and `*.host` subdomain patterns. | `packages/browser-tools-provider/src/index.ts` |
-| `chromiumExecutableAvailable` | function | Capability probe: true iff Playwright's bundled Chromium or a supported installed system browser is present. | `packages/browser-tools-provider/src/index.ts` |
+| `chromiumExecutableAvailable` | function | Capability probe: true iff Playwright and a launchable Chromium binary are available. | `packages/browser-tools-provider/src/index.ts` |
 | `chromiumPipeArgv` | function | Map stdin/stdout to Chromium's CDP fds 3/4; all caller values remain literal argv entries. | `packages/browser-tools-provider/src/cdp-pipe-bridge.ts` |
 | `collectBrowserDomQuery` | function | Runs in the page realm. Keep every runtime dependency nested in this function so Playwright can serialize it. | `packages/browser-tools-provider/src/dom-query.ts` |
 | `collectBrowserRecordFields` | function | Runs in the page realm; keep every runtime dependency nested so Playwright can serialize it. | `packages/browser-tools-provider/src/record-read.ts` |
@@ -139,7 +139,7 @@ npm install @future-agi/omega-browser-tools-provider@1.0.1
 | `registerOmegaBrowserTools` | function | Registers the tools from `createOmegaBrowserTools` in a tool registry (a new one by default) and returns it. | `packages/browser-tools-provider/src/index.ts` |
 | `repetitionOriginKey` | function | The repetition key for walls: the origin alone. | `packages/browser-tools-provider/src/navigation-repetition.ts` |
 | `repetitionUrlKey` | function | The repetition key for opens. The fragment is dropped (it selects a position, not content); the query string is KEPT — for search-result and API URLs the query is what selects the content, so `?q=a` and `?q=b` are different fetches while `?q=a` opened twice is the same one. | `packages/browser-tools-provider/src/navigation-repetition.ts` |
-| `resolveChromiumExecutablePath` | function | Resolve one executable that Playwright can actually launch. | `packages/browser-tools-provider/src/index.ts` |
+| `resolveChromiumExecutablePath` | function | Resolve one executable that Playwright can actually launch (bundled, Playwright cache, or system). | `packages/browser-tools-provider/src/index.ts` |
 | `sanitizeCredentialSafeHtml` | function | Runs in the page: returns the page HTML with hidden elements, scripts, styles and form values removed, and each URL attribute passed through `projectUrl` so credential-bearing parts are dropped. | `packages/browser-tools-provider/src/index.ts` |
 | `semanticFingerprint` | function | — | `packages/browser-tools-provider/src/semantic-progress.ts` |
 | `startCdpPipeBridge` | function | Relay one loopback WebSocket to sandbox CDP, capping each message at 64 MiB. | `packages/browser-tools-provider/src/cdp-pipe-bridge.ts` |

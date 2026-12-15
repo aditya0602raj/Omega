@@ -50,12 +50,16 @@ const items: readonly StudioStoreItem[] = [
 ];
 function connect(overrides: Partial<{
   memory: StudioRunMemory; namespaces: () => Promise<StudioRunStoreNamespaces>; search: () => Promise<StudioRunStoreItems>; item: () => Promise<StudioRunStoreItem>;
+  put: (runId: string, body: { namespace: readonly string[]; key: string; value: Record<string, unknown> }) => Promise<unknown>;
+  remove: (runId: string, namespace: readonly string[], key: string) => Promise<unknown>;
 }> = {}) {
   const api = {
     getRunMemory: vi.fn(async () => overrides.memory ?? STORE_MEMORY),
     listRunStoreNamespaces: vi.fn(overrides.namespaces ?? (async (): Promise<StudioRunStoreNamespaces> => ({ available: true, namespaces: [["users", "u1"], ["users", "u2"]] }))),
     searchRunStore: vi.fn(overrides.search ?? (async (): Promise<StudioRunStoreItems> => ({ available: true, items }))),
     getRunStoreItem: vi.fn(overrides.item ?? (async (): Promise<StudioRunStoreItem> => ({ available: true, item: items[0]! }))),
+    putRunStoreItem: vi.fn(overrides.put ?? (async (_runId, body) => ({ available: true, item: { namespace: body.namespace, key: body.key, value: body.value } }))),
+    deleteRunStoreItem: vi.fn(overrides.remove ?? (async () => ({ available: true, deleted: true }))),
     createRunMemory: vi.fn(), updateRunMemory: vi.fn(), deleteRunMemory: vi.fn()
   };
   connectionState.connection.call.mockImplementation((callback: (client: typeof api) => unknown) => callback(api));
@@ -69,16 +73,48 @@ async function open() {
 }
 
 describe("LangGraph Store in the Memory drawer", () => {
-  it("lists the Store's namespaces for a LangGraph bridge run, read-only", async () => {
+  it("lists the Store's namespaces for a LangGraph bridge run, with write controls when writable and read-only when gated", async () => {
     const api = connect();
     const host = await open();
     expect(api.listRunStoreNamespaces).toHaveBeenCalledExactlyOnceWith("run-one");
     const page = html(host);
-    for (const text of ["LangGraph Store", "Read-only", "users.u1", "users.u2", "Namespace prefix", "Filter (JSON)", "Limit"]) expect(page).toContain(text);
+    for (const text of ["LangGraph Store", "users.u1", "users.u2", "Namespace prefix", "Filter (JSON)", "Query", "Limit", "Add item"]) expect(page).toContain(text);
     expect(page).not.toContain("This entry does not expose its memory store here.");
-    const labels = buttons(host).map((item) => String(item.props.children));
-    for (const label of ["Add memory", "Edit", "Delete", "Save"]) expect(labels).not.toContain(label);
     expect(buttons(host).every((item) => item.props.disabled !== true)).toBe(true);
+
+    connectionState.gate.kind = "connecting";
+    const readOnlyHost = await open();
+    const readOnlyPage = html(readOnlyHost);
+    expect(readOnlyPage).toContain("Read-only");
+    const readOnlyLabels = buttons(readOnlyHost).map((item) => String(item.props.children));
+    for (const label of ["Add item", "Edit item", "Delete item", "Save item"]) expect(readOnlyLabels).not.toContain(label);
+  });
+
+  it("supports semantic query search, creating/editing items, and deleting an item", async () => {
+    const api = connect();
+    const host = await open();
+    change(host, "Namespace prefix", "users.u1");
+    change(host, "Query", "prefers dark mode");
+    click(host, "Search"); await host.settle();
+    expect(api.searchRunStore).toHaveBeenCalledExactlyOnceWith("run-one", { namespacePrefix: ["users", "u1"], query: "prefers dark mode", limit: 20 });
+
+    click(host, "Add item");
+    change(host, "Item namespace", "users.u3");
+    change(host, "Item key", "profile");
+    change(host, "Item value (JSON)", '{"role":"admin"}');
+    click(host, "Save item"); await host.settle();
+    expect(api.putRunStoreItem).toHaveBeenCalledExactlyOnceWith("run-one", { namespace: ["users", "u3"], key: "profile", value: { role: "admin" } });
+    expect(html(host)).toContain("Saved item.");
+
+    click(host, "View item"); await host.settle();
+    click(host, "Edit item");
+    change(host, "Item value (JSON)", '{"theme":"light"}');
+    click(host, "Save item"); await host.settle();
+    expect(api.putRunStoreItem).toHaveBeenLastCalledWith("run-one", { namespace: ["users", "u1"], key: "prefs", value: { theme: "light" } });
+
+    click(host, "Delete item"); await host.settle();
+    expect(api.deleteRunStoreItem).toHaveBeenCalledExactlyOnceWith("run-one", ["users", "u1"], "prefs");
+    expect(html(host)).toContain("Deleted item.");
   });
 
   it("searches by namespace prefix, JSON filter and limit, and shows the items", async () => {

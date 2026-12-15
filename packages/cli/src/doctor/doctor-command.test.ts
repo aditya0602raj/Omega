@@ -109,12 +109,21 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     rmSync(home, { recursive: true, force: true });
   });
 
-  const run = async (args: string[], extra: Record<string, string> = {}): Promise<{ code: number; out: string }> => {
+  const enforcedSandbox = {
+    sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true },
+    sandboxShellMountNamespace: () => ({ enforced: true, readOnlyPaths: [], hiddenPaths: [], skipped: [] })
+  };
+  const run = async (
+    args: string[],
+    extra: Record<string, string> = {},
+    sandboxIo: Pick<Parameters<typeof runDoctorCommand>[1] & object, "sandboxNetworkHost" | "sandboxShellMountNamespace"> = enforcedSandbox
+  ): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, {
       ...CONFINING_HOST,
       env: { OMEGA_HOME: home, PATH: "", ...extra } as NodeJS.ProcessEnv,
       workspace,
+      ...sandboxIo,
       stdout: { write(value: string) { out += value; return true; } }
     });
     return { code, out };
@@ -239,5 +248,98 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     });
     const syntheticCandidate = ["Abcd", "1234", "EFGH", "567890"].join("");
     expect(secretMask.push(`candidate: ${syntheticCandidate}`) + secretMask.flush()).toBe("candidate: [redacted]");
+  });
+
+  it("warns with cause and fixes when the host sandbox cannot be enforced instead of reporting all good", async () => {
+    const restrictedSandbox = {
+      sandboxNetworkHost: {
+        platform: "linux" as const,
+        hasExecutable: () => false,
+        probe: () => ({
+          ok: false as const,
+          reason: "an unprivileged network namespace could not be created; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces",
+          restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }
+        })
+      },
+      sandboxShellMountNamespace: () => ({ enforced: false, reason: "no user namespaces", readOnlyPaths: [], hiddenPaths: [], skipped: [] })
+    };
+    const { code, out } = await run([], { OPENAI_API_KEY: "doctor-fixture-only" }, restrictedSandbox);
+    expect(code).toBe(0);
+    expect(out).not.toContain("✓ all good");
+    expect(out).toContain("▲ shell sandbox ·");
+    expect(out).toContain("no mount namespace");
+    expect(out).toContain("credential stores stay readable");
+    expect(out).toContain("omega doctor sandbox");
+    expect(out.split("\n").slice(-3)).toEqual(["", "  ▲ 1 warning: shell sandbox.", ""]);
+  });
+
+  it("reports no host-sandbox warning once the host enforces local sandboxes", async () => {
+    const { code, out } = await run([], { OPENAI_API_KEY: "doctor-fixture-only" }, enforcedSandbox);
+    expect(code).toBe(0);
+    expect(out).not.toContain("▲ shell sandbox");
+    expect(out.split("\n").slice(-3)).toEqual(["", "  ✓ local checks passed (API key unverified — run `omega doctor --online` to verify)", ""]);
+  });
+});
+
+describe("omega doctor --online verifies API keys and plain doctor never says 'all good' for unverified keys", () => {
+  let workspace: string;
+  let home: string;
+  beforeEach(() => {
+    workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-online-ws-"));
+    home = mkdtempSync(path.join(tmpdir(), "omega-doctor-online-home-"));
+  });
+  afterEach(() => {
+    rmSync(workspace, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const runWith = async (args: string[], extraEnv: Record<string, string>, mockFetch?: typeof fetch) => {
+    let out = "";
+    const code = await runDoctorCommand(args, {
+      env: { OMEGA_HOME: home, PATH: "", ...extraEnv } as NodeJS.ProcessEnv,
+      workspace,
+      sandboxNetworkHost: { platform: "darwin", hasExecutable: () => true },
+      sandboxShellMountNamespace: () => ({ enforced: true, mechanism: "seatbelt", readOnlyPaths: [], hiddenPaths: [], skipped: [] }),
+      ...(mockFetch !== undefined ? { fetch: mockFetch } : {}),
+      stdout: { write(value: string) { out += value; return true; } }
+    });
+    return { code, out };
+  };
+
+  it("plain omega doctor with an unverified key never prints '✓ all good'", async () => {
+    const { code, out } = await runWith([], { OPENROUTER_API_KEY: "sk-or-unverified-0000" });
+    expect(code).toBe(0);
+    expect(out).not.toContain("✓ all good");
+    expect(out).toContain("unverified");
+    expect(out).toContain("omega doctor --online");
+    expect(out).toContain("omega provider check openrouter/");
+  });
+
+  it("omega doctor --online fails (exit 1) when the vendor rejects the key with 401 and never echoes the key", async () => {
+    const fakeKey = "bad-key-00000000";
+    const mockFetch = (async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://openrouter.ai/api/v1/key");
+      return new Response(JSON.stringify({ error: { message: `User not found for ${fakeKey}` } }), { status: 401 });
+    }) as typeof fetch;
+    const { code, out } = await runWith(["--online"], { OPENROUTER_API_KEY: fakeKey }, mockFetch);
+    expect(code).toBe(1);
+    expect(out).toContain("key rejected: openrouter (HTTP 401");
+    expect(out).not.toContain(fakeKey);
+    expect(out).toContain("✗ problems found");
+  });
+
+  it("omega doctor --online prints verified and '✓ all good' when the vendor returns 200", async () => {
+    const mockFetch = (async () => new Response(JSON.stringify({ data: { label: "ok" } }), { status: 200 })) as typeof fetch;
+    const { code, out } = await runWith(["--online"], { OPENROUTER_API_KEY: "good-key-00000000" }, mockFetch);
+    expect(code).toBe(0);
+    expect(out).toContain("verified: openrouter");
+    expect(out).toContain("✓ all good");
+  });
+
+  it("omega doctor --online warns 'could not verify (offline)' when OMEGA_OFFLINE=1", async () => {
+    const { code, out } = await runWith(["--online"], { OPENROUTER_API_KEY: "sk-or-v1-offline-1234", OMEGA_OFFLINE: "1" });
+    expect(code).toBe(0);
+    expect(out).toContain("could not verify (offline)");
+    expect(out).not.toContain("✓ all good");
   });
 });

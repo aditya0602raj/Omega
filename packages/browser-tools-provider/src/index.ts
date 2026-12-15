@@ -12,9 +12,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { withBackgroundNetworkingOff } from "./chromium-background-networking.js";
 import { hostCalls, modelToolCalls, runtimeCalls } from "./denial-callers.js";
 import { createHmac, randomBytes, type Hmac } from "node:crypto";
-import { existsSync as fsExistsSync } from "node:fs";
+import { existsSync as fsExistsSync, readdirSync as fsReaddirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import {
   OMEGA_TOOL_EXECUTION_ORDER_METADATA_KEY,
@@ -6277,8 +6277,8 @@ interface ChromiumExecutableResolutionOptions {
 
 function playwrightChromiumExecutablePath(): string | undefined {
   try {
-    const pw = cachedPlaywrightModule ?? (createRequire(import.meta.url)("playwright") as PlaywrightModule);
-    cachedPlaywrightModule = pw;
+    const pw = tryLoadPlaywrightSync();
+    if (pw === undefined) return undefined;
     const executable = pw.chromium.executablePath();
     return typeof executable === "string" && executable.length > 0 ? executable : undefined;
   } catch {
@@ -6308,7 +6308,7 @@ function systemChromiumExecutableCandidates(
     ];
   }
   if (platform === "win32") {
-    const roots = [env["PROGRAMFILES"], env["PROGRAMFILES(X86)"], env["LOCALAPPDATA"]]
+    const roots = [ownEnvString(env, "PROGRAMFILES"), ownEnvString(env, "PROGRAMFILES(X86)"), ownEnvString(env, "LOCALAPPDATA")]
       .filter((root): root is string => typeof root === "string" && root.length > 0);
     return roots.flatMap((root) => [
       `${root}\\Google\\Chrome\\Application\\chrome.exe`,
@@ -6320,32 +6320,32 @@ function systemChromiumExecutableCandidates(
 }
 
 /**
- * Resolve one executable that Playwright can actually launch.
- *
- * Playwright's package path is preferred because it is version-matched. Hosts that deliberately
- * install only a system browser still have a real capability, so use a standard Chrome/Chromium/
- * Edge executable rather than advertising a tool that is guaranteed to fail on first use.
+ * Resolve one executable that Playwright can actually launch (bundled, Playwright cache, or system).
  */
-export function resolveChromiumExecutablePath(
-  options: ChromiumExecutableResolutionOptions = {},
-): string | undefined {
-  const exists = options.exists ?? fsExistsSync;
-  const bundled = options.bundledPath ?? playwrightChromiumExecutablePath();
-  if (bundled !== undefined && exists(bundled)) return bundled;
-  const candidates = systemChromiumExecutableCandidates(
-    options.platform ?? process.platform,
-    options.env ?? process.env,
-  );
-  return candidates.find((candidate) => exists(candidate));
+export function resolveChromiumExecutablePath(options: ChromiumExecutableResolutionOptions = {}): string | undefined {
+  return resolveChromiumExecutablePathImpl(options);
 }
 
-/**
- * Capability probe: true iff Playwright's bundled Chromium or a supported installed system browser
- * is present. The workspace browser loader uses this for truthful capability discovery. Never throws.
- */
+/** Capability probe: true iff Playwright and a launchable Chromium binary are available. Never throws. */
 export function chromiumExecutableAvailable(): boolean {
-  return resolveChromiumExecutablePath() !== undefined;
+  return tryLoadPlaywrightSync() !== undefined && resolveChromiumExecutablePath() !== undefined;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** The narrow context face {@link injectPersistedStorageState} drives (a Playwright `BrowserContext` satisfies it). */
 export interface StorageStateInjectable {
@@ -6455,9 +6455,18 @@ function normalizeStorageOrigin(value: unknown): StorageStateOrigin | undefined 
 }
 
 /** Used only on the disposable seeding page; a populated warm origin must not inherit obsolete entries. */
+function safeJsJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 function buildLocalStorageInitScript(origin: StorageStateOrigin): string {
-  const entriesJson = JSON.stringify(origin.localStorage);
-  const originJson = JSON.stringify(origin.origin);
+  const entriesJson = safeJsJson(origin.localStorage);
+  const originJson = safeJsJson(origin.origin);
   return `(() => { try { if (window.location && window.location.origin === ${originJson} && window.localStorage.length === 0) { for (const kv of ${entriesJson}) { try { window.localStorage.setItem(kv.name, kv.value); } catch (e) {} } } } catch (e) {} })();`;
 }
 
@@ -9402,8 +9411,12 @@ export function sanitizeCredentialSafeHtml(html: string, projectUrl: CredentialS
    * token rode through. A candidate whose descriptor is not a descriptor is dropped. This is the
    * grammar the splitter already cites; it is not a list of names.
    */
-  const isUrlCandidateDescriptor = (descriptor: string): boolean =>
-    descriptor === "" || /^(?:\d+w|\d*\.?\d+x|\d+h)(?:\s+(?:\d+w|\d*\.?\d+x|\d+h))*$/u.test(descriptor);
+  const isSingleUrlDescriptor = (token: string): boolean =>
+    /^(?:\d+[wh]|(?:\d+(?:\.\d+)?|\.\d+)x)$/u.test(token);
+  const isUrlCandidateDescriptor = (descriptor: string): boolean => {
+    const trimmed = descriptor.trim();
+    return trimmed === "" || trimmed.split(/\s+/u).every(isSingleUrlDescriptor);
+  };
   /**
    * Split a `srcset`/`imagesrcset` value the way the HTML candidate parser does: skip whitespace and
    * commas, take the run of non-whitespace as the URL, and treat a comma as a separator only where it
@@ -9546,13 +9559,27 @@ function unquoteSnapshotPropertyValue(value: string): string | undefined {
  */
 export function credentialSafeAccessibilitySnapshot(value: string, baseUrl?: string): string {
   return value.split("\n").flatMap((rawLine) => {
-    const urlProperty = /^(\s*-\s*\/url:)\s*(.*)$/u.exec(rawLine);
-    if (urlProperty !== null) {
-      const href = unquoteSnapshotPropertyValue(urlProperty[2] ?? "");
+    const urlMarker = rawLine.indexOf("/url:");
+    if (urlMarker > 0 && /^\s*-\s*$/u.test(rawLine.slice(0, urlMarker))) {
+      const prefix = rawLine.slice(0, urlMarker + 5);
+      const href = unquoteSnapshotPropertyValue(rawLine.slice(urlMarker + 5).trim());
       const safe = href === undefined ? undefined : credentialSafeUrlOriginAndPath(href, baseUrl);
-      return safe === undefined ? [] : [`${urlProperty[1]} ${safe}`];
+      return safe === undefined ? [] : [`${prefix} ${safe}`];
     }
-    const valueAttribute = rawLine.search(/\s+\[value=/iu);
+    const lowerLine = rawLine.toLowerCase();
+    let valueAttribute = -1;
+    let searchFrom = 0;
+    for (;;) {
+      const idx = lowerLine.indexOf("[value=", searchFrom);
+      if (idx < 0) break;
+      if (idx > 0 && /\s/u.test(rawLine.charAt(idx - 1))) {
+        let trimStart = idx - 1;
+        while (trimStart > 0 && /\s/u.test(rawLine.charAt(trimStart - 1))) trimStart -= 1;
+        valueAttribute = trimStart;
+        break;
+      }
+      searchFrom = idx + 7;
+    }
     const line = valueAttribute >= 0 ? rawLine.slice(0, valueAttribute) : rawLine;
     if (!/^\s*-\s*(?:textbox|searchbox|combobox|spinbutton)\b/iu.test(line)) return [line];
     const lastAttribute = line.lastIndexOf("]");
@@ -10735,3 +10762,159 @@ async function requirePageContentApproval(provider: OmegaPlaywrightBrowserToolsP
   await askConsequential(provider, page, tool, { reason: `page text flagged as instructions to the agent (${classes.join(", ")})`, kinds: ["page-content"] }, state.confirm);
   for (const { entry, ids } of asked) for (const id of ids) { entry.approved.add(id); entry.pending.delete(id); }
 }
+
+const PLAYWRIGHT_PACKAGE_PROBE_SYMBOL = Symbol.for("omega.browser.playwrightPackageAvailable");
+
+function tryLoadPlaywrightSync(): PlaywrightModule | undefined {
+  if (cachedPlaywrightModule !== undefined) return cachedPlaywrightModule;
+  try {
+    const pw = createRequire(import.meta.url)("playwright") as PlaywrightModule;
+    cachedPlaywrightModule = pw;
+    return pw;
+  } catch {
+    return undefined;
+  }
+}
+
+function ownEnvString(
+  env: Readonly<Record<string, string | undefined>>,
+  key: string,
+): string | undefined {
+  if (!Object.hasOwn(env, key)) return undefined;
+  const value = env[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function parsePlaywrightRevision(entryName: string, prefix: string): number | undefined {
+  if (!entryName.startsWith(prefix)) return undefined;
+  const suffix = entryName.slice(prefix.length);
+  if (suffix.length === 0) return undefined;
+  for (let i = 0; i < suffix.length; i += 1) {
+    const code = suffix.charCodeAt(i);
+    if (code < 48 || code > 57) return undefined;
+  }
+  const revision = Number(suffix);
+  return Number.isSafeInteger(revision) ? revision : undefined;
+}
+
+function playwrightCacheRoots(
+  platform: string,
+  env: Readonly<Record<string, string | undefined>>,
+): readonly string[] {
+  const roots: string[] = [];
+  const custom = ownEnvString(env, "PLAYWRIGHT_BROWSERS_PATH");
+  if (custom !== undefined && custom !== "0") {
+    roots.push(custom);
+  }
+  const home = ownEnvString(env, "HOME") ?? ownEnvString(env, "USERPROFILE") ?? homedir();
+  if (platform === "darwin" && home.length > 0) {
+    roots.push(joinPath(home, "Library", "Caches", "ms-playwright"));
+  } else if (platform === "linux") {
+    const xdgCache = ownEnvString(env, "XDG_CACHE_HOME");
+    if (xdgCache !== undefined) {
+      roots.push(joinPath(xdgCache, "ms-playwright"));
+    } else if (home.length > 0) {
+      roots.push(joinPath(home, ".cache", "ms-playwright"));
+    }
+  } else if (platform === "win32") {
+    const localAppData = ownEnvString(env, "LOCALAPPDATA");
+    if (localAppData !== undefined) {
+      roots.push(joinPath(localAppData, "ms-playwright"));
+    } else if (home.length > 0) {
+      roots.push(joinPath(home, "AppData", "Local", "ms-playwright"));
+    }
+  }
+  return [...new Set(roots)];
+}
+
+function playwrightCacheChromiumCandidates(
+  platform: string,
+  env: Readonly<Record<string, string | undefined>>,
+): readonly string[] {
+  const fullSubpaths = platform === "darwin"
+    ? [
+        ["chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"],
+        ["chrome-mac-x64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"],
+        ["chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"],
+      ]
+    : platform === "win32"
+      ? [
+          ["chrome-win64", "chrome.exe"],
+          ["chrome-win", "chrome.exe"],
+        ]
+      : [
+          ["chrome-linux64", "chrome"],
+          ["chrome-linux", "chrome"],
+        ];
+  const shellSubpaths = platform === "darwin"
+    ? [
+        ["chrome-headless-shell-mac-arm64", "chrome-headless-shell"],
+        ["chrome-headless-shell-mac-x64", "chrome-headless-shell"],
+        ["chrome-mac", "headless_shell"],
+      ]
+    : platform === "win32"
+      ? [
+          ["chrome-headless-shell-win64", "chrome-headless-shell.exe"],
+          ["chrome-win", "headless_shell.exe"],
+        ]
+      : [
+          ["chrome-headless-shell-linux64", "chrome-headless-shell"],
+          ["chrome-linux", "headless_shell"],
+        ];
+  const candidates: string[] = [];
+  for (const root of playwrightCacheRoots(platform, env)) {
+    let names: string[];
+    try {
+      names = fsReaddirSync(root);
+    } catch {
+      continue;
+    }
+    const fullDirs: { readonly name: string; readonly revision: number }[] = [];
+    const shellDirs: { readonly name: string; readonly revision: number }[] = [];
+    for (const name of names) {
+      const fullRev = parsePlaywrightRevision(name, "chromium-");
+      if (fullRev !== undefined) {
+        fullDirs.push({ name, revision: fullRev });
+        continue;
+      }
+      const shellRev = parsePlaywrightRevision(name, "chromium_headless_shell-");
+      if (shellRev !== undefined) {
+        shellDirs.push({ name, revision: shellRev });
+      }
+    }
+    fullDirs.sort((a, b) => b.revision - a.revision);
+    shellDirs.sort((a, b) => b.revision - a.revision);
+    for (const entry of fullDirs) {
+      for (const parts of fullSubpaths) {
+        candidates.push(joinPath(root, entry.name, ...parts));
+      }
+    }
+    for (const entry of shellDirs) {
+      for (const parts of shellSubpaths) {
+        candidates.push(joinPath(root, entry.name, ...parts));
+      }
+    }
+  }
+  return candidates;
+}
+
+
+function resolveChromiumExecutablePathImpl(options: ChromiumExecutableResolutionOptions = {}): string | undefined {
+  const exists = options.exists ?? fsExistsSync;
+  const bundled = options.bundledPath ?? playwrightChromiumExecutablePath();
+  if (bundled !== undefined && exists(bundled)) return bundled;
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  if (options.exists === undefined) {
+    const cached = playwrightCacheChromiumCandidates(platform, env).find((candidate) => exists(candidate));
+    if (cached !== undefined) return cached;
+  }
+  return systemChromiumExecutableCandidates(platform, env).find((candidate) => exists(candidate));
+}
+Object.defineProperty(chromiumExecutableAvailable, PLAYWRIGHT_PACKAGE_PROBE_SYMBOL, {
+  value: (): boolean => tryLoadPlaywrightSync() !== undefined,
+  configurable: false,
+  enumerable: false,
+  writable: false,
+});
+

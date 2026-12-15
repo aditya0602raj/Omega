@@ -61,7 +61,7 @@ export const STUDIO_FORK_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
   }),
   StudioThreadCopyRequest: object({ name: text, checkpointId: { ...text, maxLength: 200, pattern: "^[\\x20-\\x7e]+$" } }, ["name", "checkpointId"]),
   // `values` is optional in the shape: the parser (fork.ts) accepts it absent only with `asNode` named and no `checkpointNs`.
-  StudioThreadStateUpdate: object({ values: { type: "object" }, asNode: text, checkpointId: text, checkpointNs: { ...text, maxLength: 1024 }, reason: str,
+  StudioThreadStateUpdate: object({ values: {}, asNode: text, checkpointId: text, checkpointNs: { ...text, maxLength: 1024 }, reason: str,
     acknowledgeDrift: bool, allowGraphChange: bool, allowUnfingerprintedCheckpoint: bool },
     ["values", "asNode", "checkpointId", "checkpointNs", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint"]),
   StudioThreadSeedUpdate: { type: "object", properties: { values: { type: "object" }, command: { type: "object" }, asNode: text }, required: ["asNode"],

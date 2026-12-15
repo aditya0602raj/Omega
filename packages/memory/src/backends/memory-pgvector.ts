@@ -18,7 +18,7 @@ import { resolveStoreLexicalRecall } from "../memory-lexical-default.js";
 import { resolveStoreSelector } from "../memory-selection-default.js";
 import type { MemorySelector } from "../memory-selection.js";
 import { resolveMemoryVectorSearchOptions, type MemoryVectorSearchRequest, type MemoryVectorSearchResponse, type MemoryVectorSource } from "../memory-vector-capability.js";
-import { createPsqlBridge, type PgVectorQueryClient, type PsqlBridgeOptions } from "./memory-pgvector-client.js";
+import { createPsqlBridge, isSessionPerQueryClient, type PgVectorQueryClient, type PsqlBridgeOptions } from "./memory-pgvector-client.js";
 import { pgVectorAdmissionFilter, pgVectorAdmissionPredicate, readPgVectorCandidates, writePgVectorTerms } from "./memory-pgvector-candidates.js";
 import {
   pgVectorSupportsIterativeScan,
@@ -279,7 +279,7 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
       // The scan settings a filtered HNSW read may use depend on the server's pgvector (memory-pgvector-scan.ts).
       this.scan = {
         iterative: pgVectorSupportsIterativeScan(await readPgVectorExtensionVersion(this.client)),
-        ...this.annScan, sessionPerQuery: this.options.client === undefined // the store's own psql bridge: a new session per query
+        ...this.annScan, sessionPerQuery: isSessionPerQueryClient(this.client) // true only for per-statement psql subprocess bridge
       };
     }
   }
@@ -345,6 +345,71 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
       record
     );
     return record;
+  }
+
+  async [Symbol.for("omega.memory.findLive")](query: {
+    readonly scope?: MemoryScope;
+    readonly sessionId?: string;
+    readonly content?: string;
+    readonly hasSessionDigest?: boolean;
+    readonly ids?: readonly string[];
+    readonly identity?: MemoryListOptions["identity"];
+    readonly allTenants?: boolean;
+    readonly limit?: number;
+  }): Promise<MemoryRecord[]> {
+    const scope = Object.hasOwn(query, "scope") ? query.scope : undefined;
+    const sessionId = Object.hasOwn(query, "sessionId") ? query.sessionId : undefined;
+    const allTenants = Object.hasOwn(query, "allTenants") ? query.allTenants : undefined;
+    const load = async (): Promise<MemoryRecord[]> => {
+      if (query.ids !== undefined && query.ids.length === 0) return [];
+      const idObj = query.identity !== undefined && allTenants !== true ? query.identity : undefined;
+      const idOwner = idObj !== undefined && Object.hasOwn(idObj, "ownerId") && typeof idObj.ownerId === "string" && idObj.ownerId.length > 0 ? idObj.ownerId : null;
+      const idWorkspace = idObj !== undefined && Object.hasOwn(idObj, "workspaceId") && typeof idObj.workspaceId === "string" && idObj.workspaceId.length > 0 ? idObj.workspaceId : null;
+      const idAgent = idObj !== undefined && Object.hasOwn(idObj, "agentId") && typeof idObj.agentId === "string" && idObj.agentId.length > 0 ? idObj.agentId : null;
+      const idSession = idObj !== undefined && Object.hasOwn(idObj, "sessionId") && typeof idObj.sessionId === "string" && idObj.sessionId.length > 0 ? idObj.sessionId : null;
+      const idOrg = idObj !== undefined && Object.hasOwn(idObj, "orgId") && typeof idObj.orgId === "string" && idObj.orgId.length > 0 ? idObj.orgId : null;
+      const filterByIdentity = idObj !== undefined && scope === undefined && sessionId === undefined && query.hasSessionDigest !== true;
+      const payload = {
+        scope: scope ?? null,
+        sessionId: sessionId ?? null,
+        content: query.content ?? null,
+        hasSessionDigest: query.hasSessionDigest === true,
+        ids: query.ids ?? null,
+        filterByIdentity,
+        idOwner,
+        idWorkspace,
+        idAgent,
+        idSession,
+        idOrg
+      };
+      return rowsToRecords(await this.client.query(
+        `SELECT coalesce(json_agg(record ORDER BY seq), '[]'::json) AS out
+         FROM (
+           SELECT record, seq FROM ${this.recordsTable}
+           WHERE (((:payload)::json)->>'scope' IS NULL OR scope = ((:payload)::json)->>'scope')
+             AND (((:payload)::json)->>'sessionId' IS NULL OR record->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->>'sessionId' = ((:payload)::json)->>'sessionId')
+             AND (((:payload)::json)->>'content' IS NULL OR record->>'content' = ((:payload)::json)->>'content')
+             AND (NOT COALESCE((((:payload)::json)->>'hasSessionDigest')::boolean, false) OR record->'metadata'->'sessionDigest' IS NOT NULL)
+             AND (json_typeof(((:payload)::json)->'ids') = 'null' OR id IN (SELECT json_array_elements_text(((:payload)::json)->'ids')))
+             AND (NOT COALESCE((((:payload)::json)->>'filterByIdentity')::boolean, false) OR (
+               scope = 'global'
+               OR (((:payload)::json)->>'idOwner' IS NOT NULL AND record->>'ownerId' = ((:payload)::json)->>'idOwner')
+               OR (((:payload)::json)->>'idWorkspace' IS NOT NULL AND record->>'workspaceId' = ((:payload)::json)->>'idWorkspace')
+               OR (((:payload)::json)->>'idAgent' IS NOT NULL AND record->>'agentId' = ((:payload)::json)->>'idAgent')
+               OR (((:payload)::json)->>'idSession' IS NOT NULL AND record->>'sessionId' = ((:payload)::json)->>'idSession')
+             ))
+             AND (((:payload)::json)->>'idOrg' IS NULL OR scope = 'global' OR record->>'orgId' = ((:payload)::json)->>'idOrg')
+           ORDER BY seq
+         ) sub;`,
+        payload
+      ));
+    };
+    const opts: MemoryListOptions = {
+      ...(query.identity !== undefined ? { identity: query.identity } : {}),
+      ...(allTenants !== undefined ? { allTenants } : {})
+    };
+    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
+    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
   }
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {

@@ -74,7 +74,7 @@ A node stopped with `SIGTERM` or `SIGINT` releases every lease, prints `OMEGA_NO
 
 <details><summary>Source</summary>
 
-The environment the node reads is `examples/multinode/node.mjs:95-183`; the router's is `examples/multinode/router.mjs:40-79`. The router's first hop and its single follow are `packages/core/src/harness-os/tenant-lease/router.ts:102-114` and `packages/core/src/harness-os/tenant-lease/router.ts:191-259`. The shutdown releases every lease before it exits (`examples/multinode/node.mjs:472-508`).
+The environment the node reads is `examples/multinode/node.mjs:104-192`; the router's is `examples/multinode/router.mjs:40-79`. The router's first hop and its single follow are `packages/core/src/harness-os/tenant-lease/router.ts:102-114` and `packages/core/src/harness-os/tenant-lease/router.ts:191-259`. The shutdown releases every lease before it exits (`examples/multinode/node.mjs:481-517`).
 
 </details>
 
@@ -236,7 +236,7 @@ Every node answer the router relays carries `X-Omega-Routed-To` (the node that a
 
 <details><summary>Source</summary>
 
-The node's variables and their checks: `examples/multinode/node.mjs:95-183`, `examples/multinode/node.mjs:597-619`. The renew check: `packages/core/src/harness-os/tenant-lease/manager.ts:102-112`. The claims ledger: `examples/multinode/node.mjs:405-464`. The routes: `examples/multinode/node.mjs:230-278`, `examples/multinode/node.mjs:338-377`, `examples/multinode/node.mjs:379-398`. The router: `examples/multinode/router.mjs:40-84`, `packages/core/src/harness-os/tenant-lease/router.ts:134-163`, `packages/core/src/harness-os/tenant-lease/router.ts:261-276`, `packages/core/src/harness-os/tenant-lease/router.ts:284-289`; its two headers: `packages/core/src/harness-os/tenant-lease/router-upstream.ts:156-157`; the answers the router writes itself: `packages/core/src/harness-os/tenant-lease/router-upstream.ts:168-175`.
+The node's variables and their checks: `examples/multinode/node.mjs:104-192`, `examples/multinode/node.mjs:606-628`. The renew check: `packages/core/src/harness-os/tenant-lease/manager.ts:102-112`. The claims ledger: `examples/multinode/node.mjs:414-473`. The routes: `examples/multinode/node.mjs:239-287`, `examples/multinode/node.mjs:347-386`, `examples/multinode/node.mjs:388-407`. The router: `examples/multinode/router.mjs:40-84`, `packages/core/src/harness-os/tenant-lease/router.ts:134-163`, `packages/core/src/harness-os/tenant-lease/router.ts:261-276`, `packages/core/src/harness-os/tenant-lease/router.ts:284-289`; its two headers: `packages/core/src/harness-os/tenant-lease/router-upstream.ts:156-157`; the answers the router writes itself: `packages/core/src/harness-os/tenant-lease/router-upstream.ts:168-175`.
 
 </details>
 
@@ -322,7 +322,7 @@ A `healthUrl` that does not parse, or that is not `http:` or `https:`, grades `f
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/deployments.ts:51-66`. `checkAgentDeploymentTarget` picks the URL, grades a missing one `planned` and a bad one `failed`, sets the timeout, sends the request, reads the body only for `expectedBodyContains`, and keeps 500 characters of it (`packages/core/src/deployments.ts:341-449`). A 2xx is required whatever `expectedStatus` says, and the body strings are trimmed (`packages/core/src/deployments.ts:1877-1897`); the result's `id` is `packages/core/src/deployments.ts:1866-1868`. The node's `/healthz` answer is `examples/multinode/node.mjs:234-250`. The test runs the example against a node started as a process, and also checks the targets that are never requested, `expectedStatus` lists, 3xx and 5xx answers, blank body strings and `timeoutMs: 0`.
+The options are `packages/core/src/deployments.ts:51-66`. `checkAgentDeploymentTarget` picks the URL, grades a missing one `planned` and a bad one `failed`, sets the timeout, sends the request, reads the body only for `expectedBodyContains`, and keeps 500 characters of it (`packages/core/src/deployments.ts:341-449`). A 2xx is required whatever `expectedStatus` says, and the body strings are trimmed (`packages/core/src/deployments.ts:1877-1897`); the result's `id` is `packages/core/src/deployments.ts:1866-1868`. The node's `/healthz` answer is `examples/multinode/node.mjs:243-259`. The test runs the example against a node started as a process, and also checks the targets that are never requested, `expectedStatus` lists, 3xx and 5xx answers, blank body strings and `timeoutMs: 0`.
 
 </details>
 
@@ -338,7 +338,7 @@ The options are `packages/core/src/deployments.ts:51-66`. `checkAgentDeploymentT
 
 <details><summary>Source</summary>
 
-Cookbook 73's test drives the crash, the fenced restart, the resume and the graceful stop against real processes (`examples/cookbook/73-multinode-tenant-lease/index.test.mjs`). The resumed-claim path is `examples/multinode/node.mjs:288-337`. The reference node's `psql` client throws a plain `Error` (`examples/multinode/pg-client.mjs:109-115`), which the work route rethrows (`examples/multinode/node.mjs:344-347`) to the `500` handler (`examples/multinode/node.mjs:222-228`); an unmapped `TenantLeaseError` answers `503` (`examples/multinode/node.mjs:375`).
+Cookbook 73's test drives the crash, the fenced restart, the resume and the graceful stop against real processes (`examples/cookbook/73-multinode-tenant-lease/index.test.mjs`). The resumed-claim path is `examples/multinode/node.mjs:297-346`. The reference node's `psql` client throws a plain `Error` (`examples/multinode/pg-client.mjs:109-115`), which the work route rethrows (`examples/multinode/node.mjs:353-356`) to the `500` handler (`examples/multinode/node.mjs:231-237`); an unmapped `TenantLeaseError` answers `503` (`examples/multinode/node.mjs:384`).
 
 </details>
 

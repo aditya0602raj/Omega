@@ -1,0 +1,8 @@
+{
+  "flags": {
+    "--echo-test": {
+      "summary": "Run the ACP stdio server with an in-process echo backend for local smoke testing.",
+      "env": "OMEGA_ACP_ECHO_TEST"
+    }
+  }
+}

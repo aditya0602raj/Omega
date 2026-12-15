@@ -64,13 +64,14 @@ pnpm docs:snippets --only tutorials/research-assistant
 
 Start with one researcher. It gets two tools: `web_search` finds candidate pages, and `web_fetch` reads a page as text. A search result is a title and a snippet; the answer should rest on what the page itself says.
 
-<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L3-L46 -->
+<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L3-L48 -->
 ```ts
 import {
   createDefaultWebSearchTool,
   createHttpWebFetchPort,
   createWebFetchTool,
   runAgent,
+  type SearchFetch,
   type ToolResult,
   type WebFetchPort
 } from "@omega/core";
@@ -82,13 +83,14 @@ export const QUESTION =
 export interface Web {
   readonly env: Record<string, string | undefined>;
   readonly pages: WebFetchPort;
+  readonly searchFetch?: SearchFetch;
 }
 
 export const liveWeb = (): Web => ({ env: process.env, pages: createHttpWebFetchPort() }); // (1)
 
 export function researchTools(web: Web) {
   return [
-    createDefaultWebSearchTool({ env: web.env }), // (2) read-only, low risk: no approval or sandbox
+    createDefaultWebSearchTool({ env: web.env, ...(web.searchFetch ? { fetchImpl: web.searchFetch } : {}) }), // (2) read-only, low risk: no approval or sandbox
     createWebFetchTool(web.pages) // (3)
   ];
 }
@@ -122,7 +124,7 @@ export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
 
 <details><summary>describeCall</summary>
 
-<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L48-L58 -->
+<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L50-L60 -->
 ```ts
 /** One line per tool call: what was searched for, or which page was read. */
 export function describeCall(call: ToolResult): string {
@@ -154,7 +156,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8341-8358`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2410`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8345-8362`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2410`).
 
 </details>
 
@@ -260,7 +262,7 @@ Each researcher is its own agent run, with its part in its instructions and the 
 
 <details><summary>Source</summary>
 
-`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2387-2389`, `packages/core/src/framework.ts:2075-2090`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3609-3640`).
+`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2392-2394`, `packages/core/src/framework.ts:2080-2095`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3609-3640`).
 
 </details>
 
@@ -548,7 +550,7 @@ The example bounds the run at 300,000 ms with `maxWallClockMs`; unset, a society
 
 <details><summary>Source</summary>
 
-With no `emergenceProvider`, a candidate's bid for a role comes from your `workerProvider` (one call per role), or without one from the content words its name and capabilities share with the role (`packages/core/src/society-runtime.ts:2922`, `packages/core/src/society-default-bidder.ts:64-77`). A member's system prompt names its subtask, and its input is the objective, the subtask contract and the artifacts of the subtasks it depends on (`packages/core/src/society-runtime.ts:4096-4176`). Role names map to subtask roles through aliases, such as `reviewer` to `review` and `writer` to `implement` (`packages/core/src/tb-task-decomposition.ts:69-92`). `maxPeerRounds` defaults to 0 (`packages/core/src/society-runtime.ts:2933`); a peer review round is two more `runAgent` calls, the peer's reply (`packages/core/src/society-runtime.ts:4029-4061`) and the owner's revision (`packages/core/src/society-runtime.ts:4388-4393`). `maxWallClockMs` defaults to 60,000 (`packages/core/src/society-runtime.ts:528-535`). Results are joined with `---`, highest confidence first (`packages/core/src/society-runtime.ts:473-479`), and a subtask's confidence is 1 divided by its attempts, or a tenth of that when it is degraded (`packages/core/src/society-runtime.ts:6637-6652`). Each member's reply goes into the trace as an `agent.message.sent` event with intent `response`, the reply as its content and the subtask id in its metadata (`packages/core/src/society-runtime.ts:4615-4637`); the result carries that trace (`packages/core/src/society-runtime.ts:2432-2433`). A model call that throws gives a `worker-error:` artifact (`packages/core/src/society-runtime.ts:4426-4434`), which fails the subtask (`packages/core/src/society-runtime.ts:1013-1023`), and a subtask whose dependency did not finish fails without running (`packages/core/src/society-runtime.ts:6220-6229`).
+With no `emergenceProvider`, a candidate's bid for a role comes from your `workerProvider` (one call per role), or without one from the content words its name and capabilities share with the role (`packages/core/src/society-runtime.ts:2923`, `packages/core/src/society-default-bidder.ts:64-77`). A member's system prompt names its subtask, and its input is the objective, the subtask contract and the artifacts of the subtasks it depends on (`packages/core/src/society-runtime.ts:4097-4177`). Role names map to subtask roles through aliases, such as `reviewer` to `review` and `writer` to `implement` (`packages/core/src/tb-task-decomposition.ts:69-92`). `maxPeerRounds` defaults to 0 (`packages/core/src/society-runtime.ts:2934`); a peer review round is two more `runAgent` calls, the peer's reply (`packages/core/src/society-runtime.ts:4030-4062`) and the owner's revision (`packages/core/src/society-runtime.ts:4389-4394`). `maxWallClockMs` defaults to 60,000 (`packages/core/src/society-runtime.ts:528-535`). Results are joined with `---`, highest confidence first (`packages/core/src/society-runtime.ts:473-479`), and a subtask's confidence is 1 divided by its attempts, or a tenth of that when it is degraded (`packages/core/src/society-runtime.ts:6639-6654`). Each member's reply goes into the trace as an `agent.message.sent` event with intent `response`, the reply as its content and the subtask id in its metadata (`packages/core/src/society-runtime.ts:4616-4638`); the result carries that trace (`packages/core/src/society-runtime.ts:2432-2433`). A model call that throws gives a `worker-error:` artifact (`packages/core/src/society-runtime.ts:4427-4435`), which fails the subtask (`packages/core/src/society-runtime.ts:1013-1023`), and a subtask whose dependency did not finish fails without running (`packages/core/src/society-runtime.ts:6222-6231`).
 
 </details>
 
@@ -604,7 +606,7 @@ The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re
 
 <details><summary>Source</summary>
 
-The search provider is chosen in `packages/core/src/web-search-providers.ts:728-742`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:769-779`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:60-65`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:585-589`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:2990-2994`).
+The search provider is chosen in `packages/core/src/web-search-providers.ts:728-742`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:769-779`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:60-65`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:585-589`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:2991-2995`).
 
 </details>
 

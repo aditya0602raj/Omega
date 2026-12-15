@@ -477,13 +477,22 @@ export interface ChatMcpServerInventory {
   readonly name: string;
   readonly transport: "stdio" | "http";
   readonly trusted: boolean;
-  readonly status: "configured" | "unavailable";
+  readonly enabled: boolean;
+  readonly status: "configured" | "unavailable" | "disabled";
+  readonly pluginId?: string;
   readonly tools: readonly string[];
   readonly outage?: ChatMcpToolOutage;
   readonly diagnostic?: {
     readonly status: ChatMcpBridgeDiagnostic["status"];
     readonly toolCount: number;
     readonly toolNames: readonly string[];
+    readonly error?: string;
+  };
+  readonly cachedDiagnostic?: {
+    readonly status: ChatMcpBridgeDiagnostic["status"];
+    readonly toolCount: number;
+    readonly toolNames: readonly string[];
+    readonly cached: true;
     readonly error?: string;
   };
   readonly config: {
@@ -934,27 +943,43 @@ export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, "json"> & {
   const withheld = new Set([...outages.values()].flatMap(({ withheldTools }) => withheldTools));
   const toolNames = [...input.mcpToolNames].filter((name) => !withheld.has(name)).sort();
   const servers = input.mcpServers.map((server): ChatMcpServerInventory => {
-    const outage = outages.get(server.name);
+    const enabled = server.enabled !== false;
+    const outage = enabled ? outages.get(server.name) : undefined;
     const diagnostic = input.mcpDiagnostics?.find((entry) => entry.name === server.name);
-    const status = diagnostic !== undefined
-      ? diagnostic.status === "unavailable" ? "unavailable" as const : "configured" as const
-      : input.mcpNotes.some((note) => note.includes(`MCP server '${server.name}' unavailable`)) ? "unavailable" as const : "configured" as const;
+    const status = !enabled
+      ? "disabled" as const
+      : diagnostic !== undefined
+        ? diagnostic.status === "unavailable" ? "unavailable" as const : "configured" as const
+        : input.mcpNotes.some((note) => note.includes(`MCP server '${server.name}' unavailable`)) ? "unavailable" as const : "configured" as const;
     const envKeys = Object.keys(server.env ?? {}).sort();
     const headerNames = Object.keys(server.headers ?? {}).sort();
     const trusted = server.trusted === true;
-    const serverTools = diagnostic !== undefined
-      ? diagnostic.toolNames.filter((name) => !outage?.withheldTools.includes(name)).sort()
-      // REVIEW-23 — live tool names carry core's NORMALIZED prefix (server "café" → `caf__*`),
-      // so the fallback match must normalize too or exotic server names count zero tools.
-      : toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
+    const serverTools = !enabled
+      ? []
+      : diagnostic !== undefined
+        ? diagnostic.toolNames.filter((name) => !outage?.withheldTools.includes(name)).sort()
+        // REVIEW-23 — live tool names carry core's NORMALIZED prefix (server "café" → `caf__*`),
+        // so the fallback match must normalize too or exotic server names count zero tools.
+        : toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
     return {
       name: server.name,
       transport: server.url !== undefined ? "http" : "stdio",
       trusted,
+      enabled,
       status,
+      ...(server.pluginId !== undefined ? { pluginId: server.pluginId } : {}),
       tools: serverTools,
       ...(outage === undefined ? {} : { outage }),
-      ...(diagnostic !== undefined ? {
+      ...(!enabled && diagnostic !== undefined ? {
+        cachedDiagnostic: {
+          status: diagnostic.status,
+          toolCount: diagnostic.toolCount,
+          toolNames: diagnostic.toolNames,
+          cached: true as const,
+          ...(diagnostic.error !== undefined ? { error: diagnostic.error } : {})
+        }
+      } : {}),
+      ...(enabled && diagnostic !== undefined ? {
         diagnostic: {
           status: diagnostic.status,
           toolCount: diagnostic.toolCount,
@@ -1135,6 +1160,7 @@ export interface ChatHealthSnapshotInput {
   readonly preactionDeny: boolean;
   readonly lastRunId: string | undefined;
   readonly lastTraceEvents: number;
+  readonly shellReadinessFailure?: ChatShellReadinessFailure;
   readonly realtime?: {
     readonly serverUrl?: string;
     readonly serverSource: "explicit" | "personal-process" | "attachment" | "none";
@@ -1203,6 +1229,12 @@ export interface ChatHealthSnapshot {
     readonly approvalGate: true;
     readonly preactionDeny: boolean;
   };
+  readonly shell?: {
+    readonly available: boolean;
+    readonly reason: string;
+    readonly recordedAt: string;
+    readonly hint: string;
+  };
   readonly backgroundTasks: {
     readonly running: number;
     readonly done: number;
@@ -1220,6 +1252,12 @@ export interface ChatHealthSnapshot {
     readonly notificationReceiptStatus?: string;
     readonly liveProbeCommand: string;
   };
+}
+
+export interface ChatShellReadinessFailure {
+  readonly reason: string;
+  readonly recordedAt: string;
+  readonly hint: string;
 }
 
 export function buildChatHealthSnapshot(input: ChatHealthSnapshotInput): ChatHealthSnapshot {
@@ -1240,6 +1278,9 @@ export function buildChatHealthSnapshot(input: ChatHealthSnapshotInput): ChatHea
   }
   if (backgroundTasks.stale > 0) {
     issues.push(`${backgroundTasks.stale} stale background task(s)`);
+  }
+  if (input.shellReadinessFailure !== undefined) {
+    issues.push(`shell degraded: ${input.shellReadinessFailure.reason}`);
   }
   const status = input.tools.length === 0
     ? "blocked"
@@ -1303,6 +1344,16 @@ export function buildChatHealthSnapshot(input: ChatHealthSnapshotInput): ChatHea
       approvalGate: true,
       preactionDeny: input.preactionDeny
     },
+    ...(input.shellReadinessFailure !== undefined
+      ? {
+          shell: {
+            available: false,
+            reason: input.shellReadinessFailure.reason,
+            recordedAt: input.shellReadinessFailure.recordedAt,
+            hint: input.shellReadinessFailure.hint
+          }
+        }
+      : {}),
     backgroundTasks,
     realtime: {
       serverSource: input.realtime?.serverSource ?? "none",
@@ -1347,6 +1398,12 @@ export function formatHealthStatus(health: ChatHealthSnapshot, json: boolean): s
     `    background      : ${health.backgroundTasks.running} running · ${health.backgroundTasks.done} done · ${health.backgroundTasks.failed} failed · ${health.backgroundTasks.stale} stale · ${health.backgroundTasks.cancelled} cancelled`,
     `    realtime        : ${realtime}`,
     `    permissions     : sandbox+approval on · preaction-deny ${health.permissions.preactionDeny ? "on" : "off"}`,
+    ...(health.shell !== undefined && !health.shell.available
+      ? [
+          `    shell           : degraded · ${health.shell.reason}`,
+          `    shell recovery  : ${health.shell.hint}`
+        ]
+      : []),
     "    issues:",
     issues,
     "    next            : /doctor --json · /debug --json · /why --json · /realtime --json",
@@ -3844,13 +3901,17 @@ export interface ChatAgentsStatusInput {
 }
 
 export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
-  const agents = input.manualSubagents.map((agent) => ({
-    id: agent.id,
-    name: agent.name,
-    scope: agent.scope,
-    route: `/delegate ${agent.id} <task>`,
-    backgroundRoute: `/background ${agent.id} <task>`
-  }));
+  const agents = input.manualSubagents.map((agent) => {
+    const toolNames = (agent as { readonly toolNames?: readonly string[] }).toolNames;
+    return {
+      id: agent.id,
+      name: agent.name,
+      scope: agent.scope,
+      ...(toolNames !== undefined ? { tools: [...toolNames] } : {}),
+      route: `/delegate ${agent.id} <task>`,
+      backgroundRoute: `/background ${agent.id} <task>`
+    };
+  });
   const background = backgroundTaskCounts(input.backgroundTasks);
   if (input.json) {
     return `${JSON.stringify({
@@ -3866,7 +3927,12 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     })}\n`;
   }
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => {
+      const toolLabel = "tools" in agent && Array.isArray(agent.tools) && agent.tools.length > 0
+        ? `tools: ${agent.tools.join(", ")}`
+        : agent.scope;
+      return `    ${agent.id.padEnd(10)} ${toolLabel.padEnd(9)} ${agent.name} · ${agent.route}`;
+    })
     .join("\n");
   return [
     "",
@@ -3899,6 +3965,7 @@ export interface ChatDoctorStatusInput {
   readonly sessionStore: string;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly preactionDeny: boolean;
+  readonly shellReadinessFailure?: ChatShellReadinessFailure;
   readonly health?: ChatHealthSnapshot;
 }
 
@@ -3913,6 +3980,13 @@ export function formatDoctorStatus(input: ChatDoctorStatusInput): string {
     { name: "memory", ok: true, detail: input.memoryStore },
     { name: "sessions", ok: true, detail: input.sessionStore },
     { name: "permissions", ok: true, detail: input.preactionDeny ? "sandbox + approval + preaction-deny" : "sandbox + approval gate" },
+    ...(input.shellReadinessFailure !== undefined
+      ? [{
+          name: "shell",
+          ok: false,
+          detail: `degraded: ${input.shellReadinessFailure.reason} — ${input.shellReadinessFailure.hint}`
+        }]
+      : []),
     { name: "background", ok: true, detail: `${input.backgroundTasks.length} task(s) tracked` }
   ];
   const ok = checks.every((check) => check.ok) && input.health?.status !== "blocked";

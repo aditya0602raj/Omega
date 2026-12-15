@@ -33,7 +33,7 @@
 import { ownField, regExpTest } from "../../own-fields.js";
 import type { SandboxPooledClaimOptions } from "../managed-sandbox/adopt.js";
 import type { SandboxWorkspace, SandboxWorkspaceAllocationEntry } from "../sandbox/types.js";
-import { ContainerSandboxProvider } from "./provider.js";
+import type { ContainerSandboxProvider } from "./provider.js";
 import { ContainerSandboxError, type ContainerSandboxProviderConfig, type ContainerWorkspaceAllocationCut } from "./types.js";
 import { ContainerWorkspaceAllocations } from "./workspace-allocation.js";
 import { bindContainerWorkspaceClaimant, inspectContainerWorkspaceOwnership, type ContainerWorkspaceClaimant, type ContainerWorkspaceRegistryRecord, type VerifiedContainerWorkspaceDeletionCapability } from "./workspace-fs.js";
@@ -79,17 +79,12 @@ export function hasContainerSandboxPool(provider: ContainerSandboxProvider): boo
  * A container provider that can hand pool workspaces to tenants (`claimPooledWorkspace`). Every other behaviour is
  * exactly {@link ContainerSandboxProvider}'s; a provider made by `createContainerSandboxProvider` refuses every claim.
  */
-export function createPooledContainerSandboxProvider(
-  config: ContainerSandboxProviderConfig,
-  pool: ContainerSandboxPoolConfig
-): ContainerSandboxProvider {
+export function registerContainerSandboxPool(provider: ContainerSandboxProvider, pool: ContainerSandboxPoolConfig): void {
   const scope = ownField(pool, "pooledWorkspaceScope");
   if (!safe(scope) || !scope.startsWith(POOL_SCOPE_PREFIX) || scope.length === POOL_SCOPE_PREFIX.length) {
     throw new ContainerSandboxError("invalid_config", `pooledWorkspaceScope must be a scope string that starts with "${POOL_SCOPE_PREFIX}" followed by a name.`);
   }
-  const provider = new ContainerSandboxProvider(config);
-  pooledScopes.set(provider, scope);
-  return provider;
+    pooledScopes.set(provider, scope);
 }
 
 export async function claimPooledContainerWorkspace(

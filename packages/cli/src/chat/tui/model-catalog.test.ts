@@ -131,10 +131,10 @@ describe("modelRowsForVendor (cost column from the operator's meter — W3-10)",
   it("now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors)", () => {
     // o3 has no vendor list price in Omega's cited list; models.dev prices it ($2/$8 per M), so the
     // picker can still quote it at the operator's volume, marked provisional.
-    const rows = modelRowsForVendor("openai", "o3", volume);
-    const o3 = rows.find((r) => r.id === "o3");
-    expect(o3?.cost?.label).toMatch(/^≈ \$\d/);
-    expect(o3?.cost?.provisional).toBe(true);
+    const rows = modelRowsForVendor("openai", "gpt-4-turbo", volume);
+    const turbo = rows.find((r) => r.id === "gpt-4-turbo");
+    expect(turbo?.cost?.label).toMatch(/^≈ \$\d/);
+    expect(turbo?.cost?.provisional).toBe(true);
     // gpt-4o has one: OpenAI's own page wins over the catalog, and is not provisional.
     expect(modelRowsForVendor("openai", "gpt-4o", volume).find((r) => r.id === "gpt-4o")?.cost?.provisional).toBe(false);
   });

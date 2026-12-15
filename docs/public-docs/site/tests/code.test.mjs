@@ -126,7 +126,7 @@ test("REAL REPO: every rendered code block's text is a fence of its page", async
     const bodies = new Set([...fencesOf(page.markdown).map(([, body]) => body), ...directiveBodies(page.markdown)]);
     const { html } = renderMarkdown(page.markdown, {
       linkResolver: (href) => href,
-      sourceResolver: (kind, target) => `${REPO}/blob/dev/${target.split("#")[0]}${target.includes("#") ? `#${target.split("#")[1]}` : ""}`
+      sourceResolver: (kind, target) => `${REPO}/blob/main/${target.split("#")[0]}${target.includes("#") ? `#${target.split("#")[1]}` : ""}`
     });
     for (const [language, text] of renderedBlocks(html)) {
       blocks += 1;

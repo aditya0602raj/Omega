@@ -455,7 +455,6 @@
       },
       "visible-citations/visible-citation": {
         "packages/core/src/vertex-embedder.ts:362-392": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:139": 1,
         "packages/memory/src/event-log/vector-store.ts:269-291": 1,
         "packages/memory/src/memory-file-lock.ts:12": 1,
         "packages/memory/src/memory-file-lock.ts:14-21": 1,
@@ -621,7 +620,6 @@
       },
       "visible-citations/visible-citation": {
         "packages/memory/src/backends/memory-falkordb.ts:197-222": 1,
-        "packages/memory/src/backends/memory-pgvector-client.ts:149": 1,
         "packages/memory/src/backends/memory-sqlite-vector.ts:42-52": 1,
         "packages/memory/src/memory-optional-dependency.ts:69": 1
       }
@@ -805,7 +803,6 @@
     },
     "docs/public-docs/get-started/installation.md": {
       "untested-code/untested-command": {
-        "text: ./install.sh                      # install": 1,
         "text: git clone https://github.com/future-agi/omega.git": 1
       }
     },
@@ -1229,12 +1226,6 @@
     "docs/public-docs/reference/cli.md": {
       "page-meta/meta-missing": {
         "meta-missing": 1
-      }
-    },
-    "docs/public-docs/reference/cli/speech-provider.md": {
-      "untested-code/untested-command": {
-        "sh: omega speech-provider check --speech-provider audio-compatible --speech-base-url http://127.0.0.1:8000/v1 --json": 1,
-        "text: omega speech-provider check --speech-provider audio-compatible --speech-base-url <url> [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]": 1
       }
     },
     "docs/public-docs/reference/env.md": {

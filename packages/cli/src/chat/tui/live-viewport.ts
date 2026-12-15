@@ -177,7 +177,15 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
         continue;
       }
       const langRows = lang.length > 0 ? textRowCount(lang, innerCodeWidth) : 0;
-      blocks.push({ start, end: i, rows: 2 + langRows + Math.max(1, bodyEnd - bodyStart), fence: { bodyStart, bodyEnd, closed, langRows } });
+      const bodyLines = lines.slice(bodyStart, bodyEnd);
+      const isDiff = lang === "diff" || lang === "patch";
+      const isDiagram = bodyLines.some((l) => BOX_DRAWING_RE.test(l));
+      const bodyRows = bodyLines.length === 0
+        ? 1
+        : isDiff || isDiagram
+          ? bodyLines.length
+          : bodyLines.reduce((sum, l) => sum + textRowCount(l.length > 0 ? l : " ", innerCodeWidth), 0);
+      blocks.push({ start, end: i, rows: 2 + langRows + bodyRows, fence: { bodyStart, bodyEnd, closed, langRows } });
       continue;
     }
     if (BOX_DRAWING_RE.test(line)) {

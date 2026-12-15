@@ -11,15 +11,15 @@ Consolidation tidies a store through a plan that a person reviews. `consolidatio
 ```console
 $ omega memory put --content "Standup moved to 10:00." --importance 0.4 \
     --workspace-id acme --kind working
-memory mem_1 stored (workspace/working) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace/working, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme --kind procedural
-memory mem_2 stored (workspace/procedural) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace/procedural, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme --kind procedural --allow-duplicate
-memory mem_3 stored (workspace/procedural) source=user gate=admitted at=<time>
+memory mem_3 stored (workspace/procedural, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory snapshot export --out backups/before.json
 snapshot bundle memb_1 exported to backups/before.json
@@ -150,7 +150,7 @@ The interval defaults to 60000 ms and must be an integer from 1000 through 21474
 
 <details><summary>Source</summary>
 
-`rest-cycle` binds the apply step to the `--store` file and applies `--approved-by` in `packages/cli/src/memory-command.ts:1443-1455`; the store adapter and the reviewer law are `packages/cli/src/memory-rest-cycle-apply.ts:24-60`, and the check of the plan against the store is `packages/cli/src/memory-rest-cycle-apply.ts:62-102`. The shared rule is `packages/memory/src/stores/memory.ts:16050-16088`, and the file batch checks it before snapshot/mutation staging in `packages/memory/src/stores/memory.ts:16288-16293`. The apply step blocks a plan that is not `ready`, `packages/memory/src/memory-consolidation-apply.ts:329-359`. The foreground watch loop, read-only bundle construction, interval checks and signal cleanup are in `packages/cli/src/memory-command.ts:1309-1376`.
+`rest-cycle` binds the apply step to the `--store` file and applies `--approved-by` in `packages/cli/src/memory-command.ts:1484-1496`; the store adapter and the reviewer law are `packages/cli/src/memory-rest-cycle-apply.ts:24-60`, and the check of the plan against the store is `packages/cli/src/memory-rest-cycle-apply.ts:62-102`. The shared rule is `packages/memory/src/stores/memory.ts:16387-16425`, and the file batch checks it before snapshot/mutation staging in `packages/memory/src/stores/memory.ts:16625-16630`. The apply step blocks a plan that is not `ready`, `packages/memory/src/memory-consolidation-apply.ts:329-359`. The foreground watch loop, read-only bundle construction, interval checks and signal cleanup are in `packages/cli/src/memory-command.ts:1350-1417`.
 
 </details>
 

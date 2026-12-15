@@ -1,5 +1,7 @@
 {
-  "include": ["_server"],
+  "include": [
+    "_server"
+  ],
   "subcommands": {
     "from-spec": "Save the instructions of an agent spec as a prompt version.",
     "version": "Save a new version of a prompt template.",
@@ -27,7 +29,17 @@
       "summary": "The request timeout in seconds, a whole number from 1 to 3600, defaulting to 30.",
       "default": 30
     },
-    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store."
+    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store.",
+    "--author-id": "Author identifier recorded on the saved prompt version.",
+    "--full": "Include full prompt templates and metadata in listed results.",
+    "--id": "Specific prompt version ID to inspect or render.",
+    "--label": "Optional human-readable label for the saved prompt version.",
+    "--metadata": "JSON object of arbitrary metadata to attach to the prompt version.",
+    "--model": "Target model identifier associated with the prompt version.",
+    "--previous-version-id": "Parent prompt version ID when creating a successor version.",
+    "--role": "Message role for the prompt template (`system`, `user`, or `assistant`).",
+    "--tags": "Comma-separated tags to assign to or filter prompt versions by.",
+    "--template-file": "Path to a file containing the prompt template text."
   },
   "arguments": {
     "versionId|latest": "The version id, or `latest`."

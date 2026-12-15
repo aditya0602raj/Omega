@@ -7,9 +7,9 @@ The captures below come from `omega serve` on loopback, with a bearer token read
 
 <details><summary>Source</summary>
 
-- Route table: `packages/studio/src/routes/runs.ts:471` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:490` (`POST /studio/v1/runs/{runId}/cancel`).
-- Request parser: `packages/studio-protocol/src/thread.ts:501-549`; run request type: `packages/studio-protocol/src/thread.ts:375-437`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:513-518` and `packages/studio-protocol/src/stream-modes.ts:149`.
-- Run record type: `packages/studio-protocol/src/thread.ts:304-334`.
+- Route table: `packages/studio/src/routes/runs.ts:491` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:514` (`POST /studio/v1/runs/{runId}/cancel`).
+- Request parser: `packages/studio-protocol/src/thread.ts:504-552`; run request type: `packages/studio-protocol/src/thread.ts:378-440`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:516-521` and `packages/studio-protocol/src/stream-modes.ts:149`.
+- Run record type: `packages/studio-protocol/src/thread.ts:305-337`.
 
 </details>
 
@@ -81,7 +81,7 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 - Wait or not: `packages/studio/src/threads/run-start.ts:53-65` (`Prefer` is matched case-insensitively as one comma-separated token).
 - 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:548-559`.
 - Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
-- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:304-334`.
+- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:305-337`.
 
 </details>
 
@@ -127,10 +127,10 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 
 <details><summary>Source</summary>
 
-- Invalid JSON: `packages/studio/src/http/body.ts:79`.
-- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:508` and `packages/studio-protocol/src/thread.ts:513-518`; `packages/studio-protocol/src/run.ts:233`.
-- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:482-486`.
-- 403 origin: `packages/agent-server/src/serve/front-server.ts:463-465`.
+- Invalid JSON: `packages/studio/src/http/body.ts:95`.
+- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:511` and `packages/studio-protocol/src/thread.ts:516-521`; `packages/studio-protocol/src/run.ts:233`.
+- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:498-502`.
+- 403 origin: `packages/agent-server/src/serve/front-server.ts:479-481`.
 - `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:596-607`; no default entry: `packages/studio/src/threads/run-start.ts:225`.
 - `project_not_found`: `packages/studio/src/threads/run-start.ts:225`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:522-533`.
 
@@ -225,7 +225,7 @@ Cancelling a run that is already `cancelled` answers 200 with its record again a
 
 <details><summary>Source</summary>
 
-- Handler, query parsing, body drained, `wait=false` 202: `packages/studio/src/routes/runs.ts:241-271`.
+- Handler, query parsing, body drained, `wait=false` 202: `packages/studio/src/routes/runs.ts:243-273`.
 - `action` and `wait` parsing and defaults: `packages/studio-protocol/src/stream-modes.ts:265-289`.
 - Abort and wait for the step: `packages/studio/src/runs/cancel.ts:103-136`; the 30 second deadline and 503: `packages/studio/src/runs/cancel.ts:89` and `packages/studio/src/runs/cancel.ts:183-189`.
 - A run already `cancelled` returns without error: `packages/studio/src/runs/cancel.ts:143`; an ended run is 409: `packages/studio/src/runs/cancel.ts:148`; the end-before-cancel 409: `packages/studio/src/runs/cancel.ts:232`.
@@ -362,7 +362,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 <details><summary>Source</summary>
 
 - Route and document: `packages/studio/src/routes/docs.ts:9-12`.
-- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:462-467`.
+- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:478-483`.
 
 </details>
 
@@ -374,7 +374,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 | --- | --- | --- | --- |
 | `getRunFile` | `curl -sOJ -H "authorization: Bearer $TOKEN" http://127.0.0.1:18080/studio/v1/runs/$RUN_ID/files/0` | 200: the file's bytes with `content-disposition: attachment`, `x-content-type-options: nosniff` and `cache-control: no-store`; markup is sent as `application/octet-stream` | 404 `not_found` (`{"error":{"code":"not_found","message":"Not found"}}`: unknown run, a run not `succeeded`, a bad, missing or unknown index, a link entry), 404 `run_file_not_served` (`details.index`, `details.reason`: `too_many`, `too_large`, `total_too_large`, `damaged`), 401, 403 (a caller refused the run gets what `GET /studio/v1/runs/{runId}` gives it), 503 `storage_unavailable` (the masks of a shared run store could not be loaded) |
 
-If a call fails, check the run view first: its `status` must be `succeeded` and the index must be in `files`. The route is authorized as `runs:read`, like `GET /studio/v1/runs/{runId}`. Code: `packages/studio-protocol/src/conformance/openapi-runs.ts:275-284`.
+If a call fails, check the run view first: its `status` must be `succeeded` and the index must be in `files`. The route is authorized as `runs:read`, like `GET /studio/v1/runs/{runId}`. Code: `packages/studio-protocol/src/conformance/openapi-runs.ts:285-294`.
 
 ## Orchestration script runs
 

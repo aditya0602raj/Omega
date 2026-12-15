@@ -388,7 +388,7 @@ describe("ruling 92 — the forge's tools in a REDUCED directory", () => {
       expect(fullAccess).not.toContain("ask before they run");
     }
     // The page quotes each surface's own line exactly (docs/public-docs/chat/sandbox-and-safety.md, Directory trust).
-    const page = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../docs/public-docs/chat/sandbox-and-safety.md"), "utf8");
+    const page = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../docs/public-docs/chat/sandbox-and-safety-trust.md"), "utf8");
     const quoted = (line: string) => line.trimEnd().replace(resolveDirectoryKey(workspace), "*directory*");
     for (const printed of [
       line({}),

@@ -118,14 +118,14 @@ A cron view omits its input, webhook and context values, and the token itself. T
 <details><summary>Source</summary>
 
 - `packages/studio-protocol/src/crons.ts:416-599`: Create fields, new-thread validation, run-parser delegation, partial updates and public view fields.
-- `packages/studio-protocol/src/thread.ts:501-549`: Run-request parsing validates shape, policy and webhook fields.
+- `packages/studio-protocol/src/thread.ts:504-552`: Run-request parsing validates shape, policy and webhook fields.
 - `packages/agent-server/src/serve/crons.ts:325`, `packages/agent-server/src/serve/crons.ts:333-338`, `packages/agent-server/src/serve/crons.ts:800-811`: Create operations and route authorization. `packages/agent-server/src/serve/crons.ts:383-460`: New-thread checks, entry selection and the stored-cron 201 response.
 - `packages/agent-server/src/serve/crons.ts:323-354`: Create, list, read, update, run-now and delete routes and their required permissions.
 - `packages/agent-server/src/serve/crons.ts:531-597`: List and read responses.
 - `packages/agent-server/src/serve/crons.ts:710-746`: Delete response.
-- `packages/studio/src/runs/crons.ts:147-210`: Durable cron insertion, oldest-first listing and partial updates with pause/resume scheduling.
-- `packages/studio/src/runs/crons.ts:279-307`: A dispatched run ID is recorded separately from a skipped firing.
-- `packages/studio/src/runs/crons.ts:431-444`: Views omit the stored request and expose newThread only when true.
+- `packages/studio/src/runs/crons.ts:148-211`: Durable cron insertion, oldest-first listing and partial updates with pause/resume scheduling.
+- `packages/studio/src/runs/crons.ts:280-308`: A dispatched run ID is recorded separately from a skipped firing.
+- `packages/studio/src/runs/crons.ts:432-445`: Views omit the stored request and expose newThread only when true.
 - `packages/studio-protocol/src/crons.ts:403-407`: The creator fingerprint is sha256 plus the first 12 digest characters.
 
 </details>
@@ -141,7 +141,7 @@ A cron whose enabled time is null was created paused and has not been resumed si
 - `packages/studio-protocol/src/crons.ts:535-570`: `parseStudioCronUpdate` accepts only its sixteen update fields and validates their types, schedule and time zone.
 - `packages/studio/src/runs/crons-shared.ts:87-140`: Updates replace input and metadata, validate the complete request as a create, and recompute the schedule in one transaction.
 - `packages/agent-server/src/serve/crons.ts:628-646`: PATCH checks create permissions and webhook availability when any run-request field changes, then returns the updated cron.
-- `packages/studio/src/runs/crons.ts:431-444`: The view omits input and shows no next run while paused.
+- `packages/studio/src/runs/crons.ts:432-445`: The view omits input and shows no next run while paused.
 </details>
 
 <a id="run-a-cron-now"></a>
@@ -196,7 +196,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - Replicas that share a store judge each other's liveness by clocks. A replica writes its heartbeat with its own clock and another replica compares it with its own, and SQLite's time is the reading process's own clock too, so no single clock decides. A replica counts as running while its heartbeat is less than 30 seconds old on the reading replica's clock; at 30 seconds or more it counts as gone. The window holds while the replicas' clocks agree to within it. A replica whose clock is ahead by 30 seconds or more can settle a claim of a replica that is still running, as skipped `not_started` (and that replica's run, if it starts, is recorded as `late_start`). A replica whose clock is behind settles the claim of a replica that stopped later by the skew: at 30 seconds plus the skew after the stop, so 70 seconds for a clock 40 seconds behind, not at the 10 minute sweep. Keep the clocks of replicas that share a store synchronized (for example with NTP).
 - `packages/agent-server/src/serve/crons.ts:804-811`: A route authorization decision that hides a cron returns exactly the unknown-cron refusal.
 - `packages/agent-server/src/serve/crons.ts:869-871`: Unknown-cron responses use the same status, sentence and cron ID details.
-- `packages/agent-server/src/serve/auth/thread-resources.ts:51-65`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
+- `packages/agent-server/src/serve/auth/thread-resources.ts:52-66`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
 
 </details>
 
@@ -221,9 +221,9 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - `packages/agent-server/src/serve/crons.ts:411-425`, `packages/agent-server/src/serve/crons.ts:924-939`: A create stores the named preset's incarnation in the run request; Studio refuses a preset created again under the same id with `preset_replaced`.
 - `packages/studio/src/routes/threads.ts:66-80`: Thread creation replays a valid idempotency key rather than creating a second thread.
 - `packages/studio/src/threads/run-start.ts:187-307`: Run-key replay, preset/multitask application, queued acceptance and run-start recording.
-- `packages/studio/src/runs/crons.ts:136-139`: The firing idempotency key includes cron ID and scheduled time.
-- `packages/studio/src/runs/crons.ts:223-307`: Transactional claims, missed firings and settlement before any scheduler retry could occur.
-- `packages/studio/src/runs/crons.ts:599-671`: The scheduler claims once, skips late firings and settles failed dispatch without retry.
+- `packages/studio/src/runs/crons.ts:137-140`: The firing idempotency key includes cron ID and scheduled time.
+- `packages/studio/src/runs/crons.ts:224-308`: Transactional claims, missed firings and settlement before any scheduler retry could occur.
+- `packages/studio/src/runs/crons.ts:601-673`: The scheduler claims once, skips late firings and settles failed dispatch without retry.
 - `packages/agent-server/src/serve/crons.ts:140-149`: Check mode leaves routes available but does not start the scheduler.
 
 </details>
@@ -332,7 +332,7 @@ The API refuses with one sentence each and stores nothing:
 <details><summary>Source</summary>
 
 - `packages/studio/src/runs/crons.ts:40-43`: One-minute lateness allowance and ten-minute unsettled-claim threshold.
-- `packages/studio/src/runs/crons.ts:309-362`: Claimed firings are recovered from run idempotency records or marked skipped after their keys expire.
+- `packages/studio/src/runs/crons.ts:310-363`: Claimed firings are recovered from run idempotency records or marked skipped after their keys expire.
 - `packages/studio/src/threads/idempotency.ts:12-12`: Idempotency keys have a 24-hour lifetime.
 - `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.queueFor`): Run notices default to the API trigger and a null cron ID.
 - `packages/agent-server/src/serve/crons.ts:223-263`: Thread creation precedes run dispatch, so a refused run can leave an empty thread.

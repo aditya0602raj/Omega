@@ -49,7 +49,7 @@ async function listReceipts(context: StudioRouteContext): Promise<void> {
         (key === "threadId" || key === "fromThreadId" ? threadScopeCovers(state.devStore.threads.get(id)?.metadata, scope) : runInThreadScope(state, id, scope)));
     });
   });
-  const receipts = state.calls.contentLane !== "off" ? result.receipts : await Promise.all(result.receipts.map(async (receipt) => {
+  const receipts = state.calls?.contentLane !== "off" ? result.receipts : await Promise.all(result.receipts.map(async (receipt) => {
     const target = receipt.runId !== null ? { runId: receipt.runId, ...(receipt.threadId === null ? {} : { threadId: receipt.threadId }) }
       : receipt.threadId !== null ? { threadId: receipt.threadId } : undefined;
     const notes = target === undefined ? undefined : await reviewerNotesForThread(state, target);

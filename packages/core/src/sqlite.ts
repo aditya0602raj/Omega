@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { withoutDurableRunSignal } from "./runs-file-input.js";
 import path from "node:path";
@@ -201,6 +202,8 @@ import {
   type WorkflowRunListQuery,
   workflowRunRecord,
   type WorkflowRunCreate,
+  applyCheckpointAppendToRecord,
+  type WorkflowRunCheckpointAppend,
   type WorkflowRunExpiryCandidate,
   type WorkflowRunMetadataIndexKey,
   type WorkflowRunRecord,
@@ -236,6 +239,32 @@ interface SqliteModule {
   readonly DatabaseSync: new (databasePath: string, options?: { timeout?: number; defensive?: boolean }) => SqliteDatabase;
 }
 
+const sqliteWriteBurstState = new WeakMap<object, { tail: Promise<void>; sliceStart: number }>();
+
+async function runSqliteWriteCooperatively<T>(store: object, fn: () => T): Promise<T> {
+  let state = sqliteWriteBurstState.get(store);
+  if (state === undefined) {
+    state = { tail: Promise.resolve(), sliceStart: 0 };
+    sqliteWriteBurstState.set(store, state);
+  }
+  const prev = state.tail;
+  let release!: () => void;
+  state.tail = new Promise<void>((resolve) => { release = resolve; });
+  await prev;
+  try {
+    const now = performance.now();
+    if (state.sliceStart === 0) {
+      state.sliceStart = now;
+    } else if (now - state.sliceStart >= 15) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      state.sliceStart = performance.now();
+    }
+    return fn();
+  } finally {
+    release();
+  }
+}
+
 export class SqliteMemoryStore implements MemoryConnector {
   /** `restoreSnapshot` compares `expectedStateFingerprint` inside its `BEGIN IMMEDIATE` transaction; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;
@@ -253,14 +282,22 @@ export class SqliteMemoryStore implements MemoryConnector {
     opts?: MemoryStoreMutationOptions
   ): Promise<MemoryRecord> {
     let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.legs); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
-    this.transaction(() => {
-      if (this.legs.ingestSeq === true) saved = withIngestSeq(saved, claimSqliteIngestSeq(this.ingestSeqState, Number(asRow(this.db.prepare("PRAGMA data_version").get()).data_version ?? 0), () => this.listRecordsSync())); this.insertMemoryRecord(saved); // OME-1341: the opt-in ingest sequence, read and stamped inside the write transaction
-      this.recordOperation("record.put", {
-        ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
-        memoryId: saved.id, loggedOrg: ownField(saved, "orgId"),
-        after: memoryRecordToJson(saved)
+    await runSqliteWriteCooperatively(this, () => {
+      this.transaction(() => {
+        if (this.legs.ingestSeq === true) saved = withIngestSeq(saved, claimSqliteIngestSeq(this.ingestSeqState, Number(asRow(this.db.prepare("PRAGMA data_version").get()).data_version ?? 0), () => this.listRecordsSync())); this.insertMemoryRecord(saved); // OME-1341: the opt-in ingest sequence, read and stamped inside the write transaction
+        this.recordOperation("record.put", {
+          ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
+          memoryId: saved.id, loggedOrg: ownField(saved, "orgId"),
+          after: memoryRecordToJson(saved)
+        });
       });
     });
+    const listeners = (this as unknown as Record<symbol, Set<(rec: MemoryRecord) => void> | undefined>)[Symbol.for("omega.memory.writeListeners")];
+    if (listeners !== undefined && listeners.size > 0) {
+      for (const listener of listeners) {
+        try { listener(saved); } catch { /* listener errors never fail a store write */ }
+      }
+    }
     return saved;
   }
 
@@ -278,11 +315,243 @@ export class SqliteMemoryStore implements MemoryConnector {
     return searchSqliteMemory(load(), query, this.legs, selection, async () => load());
   }
 
+  async [Symbol.for("omega.memory.applyDreamRollback")](patch: {
+    readonly deleteIds: readonly string[];
+    readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
+    readonly restorePurged: readonly MemoryRecord[];
+  }): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+  const stableStringify = (value: unknown): string => {
+    if (value === null) return "null";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : stableStringify(v))).join(",") + "]";
+    if (typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      const parts: string[] = [];
+      for (const k of Object.keys(obj).sort()) {
+        const desc = Object.getOwnPropertyDescriptor(obj, k);
+        if (desc === undefined || !Object.hasOwn(desc, "value") || desc.value === undefined) continue;
+        parts.push(JSON.stringify(k) + ":" + stableStringify(desc.value));
+      }
+      return "{" + parts.join(",") + "}";
+    }
+    return "null";
+  };
+    const skipped: string[] = [];
+    this.transaction(() => {
+      for (const id of patch.deleteIds) {
+        this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(id);
+      }
+      for (const item of patch.restoreUpdated) {
+        const curr = this.memoryRecord(item.id);
+        const erased = this.db.prepare("SELECT 1 FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(item.id) !== undefined;
+        if (curr === undefined || erased || (item.afterSha256 !== undefined && createHash("sha256").update(stableStringify(curr)).digest("hex") !== item.afterSha256)) {
+          skipped.push(item.id);
+          continue;
+        }
+        this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(item.id);
+        this.insertMemoryRecord(item.before);
+      }
+      for (const rec of patch.restorePurged) {
+        if (this.memoryRecord(rec.id) !== undefined) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(rec.id);
+        this.insertMemoryRecord(rec);
+      }
+    });
+    return { skippedRecordIds: skipped };
+  }
+
+  async [Symbol.for("omega.memory.findLive")](query: {
+    readonly scope?: MemoryScope;
+    readonly sessionId?: string;
+    readonly content?: string;
+    readonly hasSessionDigest?: boolean;
+    readonly ids?: readonly string[];
+    readonly identity?: MemoryListOptions["identity"];
+    readonly allTenants?: boolean;
+    readonly limit?: number;
+  }): Promise<MemoryRecord[]> {
+    const scope = ownField(query, "scope");
+    const sessionId = ownField(query, "sessionId");
+    const allTenants = ownField(query, "allTenants");
+    const load = (): MemoryRecord[] => {
+      if (query.ids !== undefined) {
+        if (query.ids.length === 0) return [];
+        const rows: Record<string, unknown>[] = [];
+        for (let i = 0; i < query.ids.length; i += 400) {
+          const chunk = query.ids.slice(i, i + 400);
+          const placeholders = chunk.map(() => "?").join(", ");
+          const sql = scope === undefined
+            ? `SELECT * FROM omega_memory WHERE id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`
+            : `SELECT * FROM omega_memory WHERE scope = ? AND id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`;
+          const params = scope === undefined ? chunk : [scope, ...chunk];
+          rows.push(...(this.db.prepare(sql).all(...params) as Record<string, unknown>[]));
+        }
+        return rows.map(memoryFromRow).filter(memoryRowReadable);
+      }
+      const clauses: string[] = [];
+      const params: unknown[] = [];
+      if (scope !== undefined) {
+        clauses.push("scope = ?");
+        params.push(scope);
+      }
+      if (sessionId !== undefined) {
+        // Use UNION ALL so SQLite uses both omega_memory_scope_session_idx and omega_memory_meta_session_idx
+        // instead of falling back to a full scope scan on OR.
+        const extraClauses: string[] = [];
+        const extraParams: unknown[] = [];
+        if (scope !== undefined) {
+          extraClauses.push("scope = ?");
+          extraParams.push(scope);
+        }
+        if (query.content !== undefined) {
+          extraClauses.push("content = ?");
+          extraParams.push(query.content);
+        }
+        if (query.hasSessionDigest === true) {
+          extraClauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
+        }
+        if (query.identity !== undefined && allTenants !== true) {
+          const orgId = ownField(query.identity, "orgId");
+          if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+            extraClauses.push("(org_id = ? OR scope = 'global')");
+            extraParams.push(orgId);
+          }
+        }
+        const extraSql = extraClauses.length > 0 ? ` AND ${extraClauses.join(" AND ")}` : "";
+        const sql =
+          `SELECT * FROM omega_memory WHERE session_id = ?${extraSql} ` +
+          `UNION ALL ` +
+          `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND (session_id IS NULL OR session_id != ?)${extraSql}`;
+        const unionParams = [sessionId, ...extraParams, sessionId, sessionId, ...extraParams];
+        return (this.db.prepare(sql).all(...unionParams) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable);
+      }
+      if (query.content !== undefined) {
+        clauses.push("content = ?");
+        params.push(query.content);
+      }
+      if (query.hasSessionDigest === true) {
+        clauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
+      }
+      if (query.identity !== undefined && allTenants !== true) {
+        const idObj = query.identity;
+        const orgId = ownField(idObj, "orgId");
+        const ownerId = ownField(idObj, "ownerId");
+        const workspaceId = ownField(idObj, "workspaceId");
+        const agentId = ownField(idObj, "agentId");
+        const idSessionId = ownField(idObj, "sessionId");
+        if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+          clauses.push("(org_id = ? OR scope = 'global')");
+          params.push(orgId);
+        }
+        if (query.hasSessionDigest === true) {
+          if (typeof ownerId === "string" && ownerId.length > 0) {
+            clauses.push("(owner_id = ? OR owner_id IS NULL)");
+            params.push(ownerId);
+          }
+        } else if (scope === undefined) {
+          // Bounded indexed UNION ALL over every identity dimension visible to this caller:
+          // avoids a full-table scan in applyMemoryWriteGate while returning every record
+          // that filterMemoryRecordsForScopeIdentity could admit.
+          const extraSql = clauses.length > 0 ? ` AND ${clauses.join(" AND ")}` : "";
+          const branches: string[] = [];
+          const unionParams: unknown[] = [];
+          branches.push(`SELECT * FROM omega_memory WHERE scope = 'global'${extraSql}`);
+          unionParams.push(...params);
+          if (typeof ownerId === "string" && ownerId.length > 0) {
+            branches.push(`SELECT * FROM omega_memory WHERE owner_id = ?${extraSql}`);
+            unionParams.push(ownerId, ...params);
+          }
+          if (typeof workspaceId === "string" && workspaceId.length > 0) {
+            branches.push(`SELECT * FROM omega_memory WHERE workspace_id = ?${extraSql}`);
+            unionParams.push(workspaceId, ...params);
+          }
+          if (typeof agentId === "string" && agentId.length > 0) {
+            branches.push(`SELECT * FROM omega_memory WHERE agent_id = ?${extraSql}`);
+            unionParams.push(agentId, ...params);
+          }
+          if (typeof idSessionId === "string" && idSessionId.length > 0) {
+            branches.push(`SELECT * FROM omega_memory WHERE session_id = ?${extraSql}`);
+            unionParams.push(idSessionId, ...params);
+          }
+          const rawRows = this.db.prepare(branches.join(" UNION ALL ")).all(...unionParams) as Record<string, unknown>[];
+          const seenIds = new Set<string>();
+          const deduped: MemoryRecord[] = [];
+          for (const row of rawRows) {
+            const rec = memoryFromRow(row);
+            if (!memoryRowReadable(rec) || seenIds.has(rec.id)) continue;
+            seenIds.add(rec.id);
+            deduped.push(rec);
+          }
+          deduped.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          return deduped;
+        }
+      }
+      const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+      const sql = `SELECT * FROM omega_memory${where} ORDER BY created_at ASC, rowid ASC`;
+      return (this.db.prepare(sql).all(...params) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable);
+    };
+    const opts: MemoryListOptions = {
+      ...(query.identity !== undefined ? { identity: query.identity } : {}),
+      ...(allTenants !== undefined ? { allTenants } : {})
+    };
+    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
+    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
+  }
+
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
-    const rows = () => // read only after the options: a multi-tenant store refuses a call with no identity first
-      scope === undefined
+    const rows = () => {
+      // Push down narrow indexed predicates when identity is supplied and allTenants is not requested.
+      const given = options !== null && typeof options === "object";
+      const allTenants = given ? ownField(options, "allTenants") : undefined;
+      const identity = given ? ownField(options, "identity") : undefined;
+      if (allTenants !== true && identity !== null && typeof identity === "object") {
+        const clauses: string[] = [];
+        const params: unknown[] = [];
+        if (scope !== undefined) {
+          clauses.push("scope = ?");
+          params.push(scope);
+        }
+        const orgId = ownField(identity, "orgId");
+        if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+          clauses.push("(org_id = ? OR scope = 'global')");
+          params.push(orgId);
+        }
+        if (scope === "session") {
+          const sid = ownField(identity, "sessionId");
+          if (typeof sid === "string" && sid.length > 0) {
+            clauses.push("(session_id = ? OR session_id IS NULL)");
+            params.push(sid);
+          }
+        } else if (scope === "user") {
+          const oid = ownField(identity, "ownerId");
+          if (typeof oid === "string" && oid.length > 0) {
+            clauses.push("(owner_id = ? OR owner_id IS NULL)");
+            params.push(oid);
+          }
+        } else if (scope === "workspace") {
+          const wid = ownField(identity, "workspaceId");
+          if (typeof wid === "string" && wid.length > 0) {
+            clauses.push("(workspace_id = ? OR workspace_id IS NULL)");
+            params.push(wid);
+          }
+        } else if (scope === "agent") {
+          const aid = ownField(identity, "agentId");
+          if (typeof aid === "string" && aid.length > 0) {
+            clauses.push("(agent_id = ? OR agent_id IS NULL)");
+            params.push(aid);
+          }
+        }
+        if (clauses.length > 0) {
+          return this.db.prepare(`SELECT * FROM omega_memory WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`).all(...params);
+        }
+      }
+      return scope === undefined
         ? this.db.prepare("SELECT * FROM omega_memory ORDER BY created_at ASC, rowid ASC").all()
         : this.db.prepare("SELECT * FROM omega_memory WHERE scope = ? ORDER BY created_at ASC, rowid ASC").all(scope);
+    };
     return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope); // S4c round 3: a row that is not a record is reported
   }
 
@@ -309,6 +578,14 @@ export class SqliteMemoryStore implements MemoryConnector {
     if (outcome === "absent") return redact ? this.tombstoneAbsentId(id, call, opts) : false; // an erase of an id with no live record still lists the id
     if (outcome === "refused") return false;
     this.truncateWal();
+    if (redact) {
+      const listeners = (this as unknown as Record<symbol, Set<(erasedId: string) => void | Promise<void>> | undefined>)[Symbol.for("omega.memory.erasureListeners")];
+      if (listeners !== undefined && listeners.size > 0) {
+        for (const listener of listeners) {
+          try { await listener(id); } catch { /* ignore */ }
+        }
+      }
+    }
     return true;
   }
 
@@ -1747,9 +2024,83 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return record;
   }
 
+  private hydrateRecord(record: WorkflowRunRecord): WorkflowRunRecord {
+    const cpRows = this.db.prepare(
+      "SELECT payload_json FROM omega_workflow_run_checkpoints WHERE run_id = ? ORDER BY seq ASC"
+    ).all(record.id) as Array<{ payload_json?: unknown }>;
+    if (cpRows.length === 0) return record;
+    let acc: WorkflowRunRecord = record;
+    for (const cpRow of cpRows) {
+      if (typeof cpRow.payload_json !== "string") continue;
+      const entry = JSON.parse(cpRow.payload_json) as Omit<WorkflowRunCheckpointAppend, "workflow" | "input">;
+      acc = applyCheckpointAppendToRecord(acc, {
+        ...entry,
+        workflow: acc.workflow,
+        input: acc.input
+      });
+    }
+    return acc;
+  }
+
   async get(id: string): Promise<WorkflowRunRecord | undefined> {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    return row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    return row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    return this.transaction(() => {
+      const createdAt = entry.createdAt ?? new Date().toISOString();
+      const existingRow = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      if (existingRow === undefined || existingRow === null || entry.isFirst) {
+        const headerRecord = workflowRunRecord({
+          workflow: entry.workflow,
+          input: entry.input,
+          run: {
+            id: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            output: null,
+            steps: [],
+            checkpoints: [],
+            ...(entry.state !== undefined ? { state: entry.state } : {})
+          },
+          createdAt,
+          ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {})
+        });
+        this.saveRecord(headerRecord, false);
+      }
+      const seqRow = this.db.prepare(
+        "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM omega_workflow_run_checkpoints WHERE run_id = ?"
+      ).get(entry.runId) as { max_seq?: number } | undefined;
+      const nextSeq = (typeof seqRow?.max_seq === "number" ? seqRow.max_seq : 0) + 1;
+      const cpPayload = {
+        runId: entry.runId,
+        workflowId: entry.workflowId,
+        traceId: entry.traceId,
+        status: entry.status,
+        startedAt: entry.startedAt,
+        endedAt: entry.endedAt,
+        supersteps: entry.supersteps,
+        createdAt,
+        ...(entry.state !== undefined ? { state: entry.state } : {}),
+        ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+        ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+        checkpoint: entry.checkpoint
+      };
+      this.db.prepare(
+        "INSERT OR REPLACE INTO omega_workflow_run_checkpoints (run_id, seq, checkpoint_id, payload_json) VALUES (?, ?, ?, ?)"
+      ).run(entry.runId, nextSeq, entry.checkpoint.id, JSON.stringify(cpPayload));
+      this.db.prepare(
+        "UPDATE omega_workflow_runs SET status = ?, updated_at = ?, ended_at = ?, supersteps = ?, checkpoint_count = checkpoint_count + 1 WHERE id = ?"
+      ).run(entry.status, entry.endedAt, entry.endedAt, entry.supersteps, entry.runId);
+      const base = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      const baseRec = workflowRunRecordFromRow(base);
+      return this.hydrateRecord(baseRec);
+    });
   }
 
   async listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]> {
@@ -1784,7 +2135,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined
   ): WorkflowRunRecord | undefined {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    const current = row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    const current = row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
     const input = build(current);
     if (input === undefined) return undefined;
     const { run: { id: recordId } } = input;
@@ -1800,7 +2151,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = status === undefined
       ? this.db.prepare("SELECT payload_json FROM omega_workflow_runs ORDER BY created_at ASC, rowid ASC").all()
       : this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async findByMetadata(
@@ -1817,7 +2168,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = this.db.prepare(
       `SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.${key}') = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
     ).all(value, limit);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async listWaitingExpiryCandidates(options?: {
@@ -1843,14 +2194,18 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const query = workflowThreadQuery(threadId, options);
     // An upsert keeps its rowid, so among runs created in the same millisecond the later first save comes first.
     return this.db.prepare(`SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?
-      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(query.threadId, query.limit).map(workflowRunRecordFromRow);
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(query.threadId, query.limit).map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async deleteByThread(threadId: string): Promise<WorkflowThreadDeletion> {
     const checked = checkedWorkflowThreadId(threadId);
     return this.transaction(() => {
       const rows = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").all(checked);
-      const checkpoints = rows.map(workflowRunRecordFromRow).reduce((sum, record) => sum + record.run.checkpoints.length, 0);
+      const hydrated = rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
+      const checkpoints = hydrated.reduce((sum, record) => sum + record.run.checkpoints.length, 0);
+      for (const record of hydrated) {
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
+      }
       this.db.prepare("DELETE FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").run(checked);
       return { runs: rows.length, checkpoints };
     });
@@ -1862,9 +2217,10 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return this.transaction(() => {
       let removed = 0;
       const rows = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").all(checked);
-      for (const record of rows.map(workflowRunRecordFromRow)) {
+      for (const record of rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)))) {
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
         this.db.prepare("UPDATE omega_workflow_runs SET payload_json = ?, checkpoint_count = ? WHERE id = ?")
           .run(JSON.stringify(workflowRunRecordToJson(pruned)), pruned.run.checkpoints.length, record.id);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
@@ -1877,9 +2233,12 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     this.db.close();
   }
 
-  private saveRecord(record: WorkflowRunRecord): void {
+  private saveRecord(record: WorkflowRunRecord, preserveDeltaCheckpoints = false): void {
     const payload = workflowRunRecordToJson(record);
     this.transaction(() => {
+      if (!preserveDeltaCheckpoints) {
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
+      }
       this.db
         .prepare(`
           INSERT INTO omega_workflow_runs (
@@ -2335,6 +2694,7 @@ async function openDatabase(
     db.exec("PRAGMA secure_delete = ON;");
     if (databasePath !== ":memory:") {
       db.exec("PRAGMA journal_mode = WAL;");
+      db.exec("PRAGMA synchronous = NORMAL;");
     }
     setupSchema?.(db);
   });
@@ -2380,6 +2740,9 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_session_idx ON omega_memory(session_id);
     CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
     CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind);
+    CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id);
+    CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
+    CREATE INDEX IF NOT EXISTS omega_memory_session_digest_idx ON omega_memory(owner_id, scope) WHERE json_extract(metadata_json, '$.sessionDigest') IS NOT NULL;
     CREATE TABLE IF NOT EXISTS omega_memory_blocks (
       id TEXT PRIMARY KEY,
       label TEXT NOT NULL,
@@ -2665,6 +3028,16 @@ function setupWorkflowRunSchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_status_idx ON omega_workflow_runs(status);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_created_idx ON omega_workflow_runs(created_at);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_updated_idx ON omega_workflow_runs(updated_at);
+    CREATE INDEX IF NOT EXISTS omega_workflow_runs_resumed_cp_idx ON omega_workflow_runs(json_extract(payload_json, '$.metadata.resumedFromCheckpointId'));
+    CREATE INDEX IF NOT EXISTS omega_workflow_runs_invocation_idx ON omega_workflow_runs(json_extract(payload_json, '$.metadata.adapterInvocationId'));
+    CREATE INDEX IF NOT EXISTS omega_workflow_runs_conversation_idx ON omega_workflow_runs(json_extract(payload_json, '$.metadata.conversationId'));
+    CREATE TABLE IF NOT EXISTS omega_workflow_run_checkpoints (
+      run_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      checkpoint_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (run_id, seq)
+    ) STRICT;
   `);
 }
 

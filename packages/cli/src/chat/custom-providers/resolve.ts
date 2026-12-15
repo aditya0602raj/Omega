@@ -6,6 +6,7 @@ import {
   resolveOpenAIApiMode,
   type ModelProvider,
 } from "@omega/core";
+import { environmentVariableNameForMessage } from "../../environment-variable-name.js";
 import { loadCustomProviders } from "./load.js";
 import type { CustomProviderDef } from "./types.js";
 
@@ -43,7 +44,7 @@ export async function resolveCustomProviderBackend(
   }
   const key = env[definition.apiKeyEnv]?.trim();
   if (!key) {
-    return { ok: false, reason: `${definition.label} is not configured; set ${definition.apiKeyEnv}.` };
+    return { ok: false, reason: `${definition.label} is not configured; set ${environmentVariableNameForMessage(definition.apiKeyEnv)}.` };
   }
   const model = options.model ?? definition.defaultModel;
   const apiMode = resolveOpenAIApiMode(env);

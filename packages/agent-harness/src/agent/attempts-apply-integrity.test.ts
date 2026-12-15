@@ -119,7 +119,7 @@ describe("runAttempts with a kept copy holding a directory that is readable but 
     const { threw, result } = await outcomeOf(runAttempts(factory, task(dir), optionsFor(mode, temp, [])));
     expect({ threw, selectedIndex: result?.attempts.selectedIndex, srcMode: lstatSync(join(dir, "src")).mode & 0o777,
       workdir: treeOf(dir), scratchLeft: readdirSync(temp) })
-      .toEqual({ threw: undefined, selectedIndex: 1, srcMode: 0o755 & ~process.umask(), workdir: ["draft:copy 1", "src/", "src/a.ts:a", "src/b.ts:b"], scratchLeft: [] });
+      .toEqual({ threw: undefined, selectedIndex: 1, srcMode: 0o777 & ~process.umask(), workdir: ["draft:copy 1", "src/", "src/a.ts:a", "src/b.ts:b"], scratchLeft: [] });
   }, 30_000);
 });
 

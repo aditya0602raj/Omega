@@ -13,7 +13,10 @@ if sys.version_info < (3, 11):
 import re
 import tomllib
 from urllib.parse import urlsplit
-from pip._vendor.packaging.requirements import Requirement, InvalidRequirement
+try:
+    from pip._vendor.packaging.requirements import Requirement, InvalidRequirement
+except ModuleNotFoundError:
+    from packaging.requirements import Requirement, InvalidRequirement
 FIX = "Add requirements.txt or move dependencies to [project]."
 try:
     with open("pyproject.toml", "rb") as source:

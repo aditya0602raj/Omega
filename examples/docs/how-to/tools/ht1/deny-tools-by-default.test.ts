@@ -45,7 +45,7 @@ test("check that it works: the unlisted tool is refused, never runs, and the mod
   const refused = result.toolResults[2]!;
   assert.equal(refused.ok, false);
   assert.equal(refused.metadata?.preActionDenied, true);
-  assert.deepEqual(requests[0]!.view.tools, ["search_docs", "open_ticket", "delete_account"], "the model is still offered it");
+  assert.deepEqual(requests[0]!.view.tools, ["delete_account", "open_ticket", "search_docs"], "the model is still offered it");
 });
 
 test("if something goes wrong: an authorizer that throws rejects the run, and the tool does not run", async (t) => {

@@ -195,7 +195,7 @@ function workflowRunInstant(value: string): readonly [number, string] {
   if (!match) throw new RangeError("Invalid workflow run timestamp");
   const whole = match[1]!.toUpperCase(), local = Date.parse(`${whole}Z`);
   if (!Number.isFinite(local) || new Date(local).toISOString().slice(0, 19) !== whole) throw new RangeError("Invalid workflow run timestamp");
-  return [Date.parse(whole + match[3]!.toUpperCase()), (match[2] ?? "").replace(/0+$/, "")];
+  return [Date.parse(whole + match[3]!.toUpperCase()), trimEndChar(match[2] ?? "", 48)];
 }
 function compareRunInstants(a: readonly [number, string], b: readonly [number, string]): number {
   return a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
@@ -401,8 +401,8 @@ function metadataIndexString(record: WorkflowRunRecord, key: WorkflowRunMetadata
   const val = ownField(record.metadata, key);
   return typeof val === "string" && val.length > 0 ? val : undefined;
 }
-
-function applyCheckpointAppendToRecord(
+/** Apply an incremental checkpoint delta append onto an existing workflow run record. */
+export function applyCheckpointAppendToRecord(
   existing: WorkflowRunRecord | undefined,
   entry: WorkflowRunCheckpointAppend
 ): WorkflowRunRecord {
@@ -1256,4 +1256,10 @@ export function workflowRunStoreToolJournal(store: WorkflowRunStore | undefined,
   }
   const databasePath = store === undefined ? undefined : (store as unknown as Record<symbol, unknown>)[SQLITE_WORKFLOW_RUN_STORE_PATH];
   return typeof databasePath === "string" ? sqliteWorkflowToolJournal(databasePath, runId) : undefined;
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

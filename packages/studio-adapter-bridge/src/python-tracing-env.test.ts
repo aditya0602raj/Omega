@@ -27,6 +27,8 @@ describe("Pydantic OTLP environment boundary", () => {
     const helper = await readFile(new URL("_tracing.py", source), "utf8").catch(() => "");
     expect(helper, "packaged lazy tracing helper exists").toContain("PydanticAIInstrumentor");
     expect(await readFile(new URL("_tracing.py", dist), "utf8")).toBe(helper);
-    expect(await readFile(new URL("requirements-tracing.txt", dist), "utf8")).toBe("traceai-pydantic-ai==0.2.0\n");
+    const reqText = await readFile(new URL("requirements-tracing.txt", dist), "utf8");
+    expect(reqText).toBe(await readFile(new URL("requirements-tracing.txt", source), "utf8"));
+    expect(reqText).toContain("traceai-pydantic-ai==0.2.0");
   });
 });

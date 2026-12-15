@@ -41,7 +41,7 @@ test("step 1: the researcher searches twice at once, reads both pages, and cites
   ]);
   assert.equal(result.content, ANSWER_1);
   assert.equal(requests.length, 3, "search, read, answer");
-  assert.deepEqual(requests[0]!.view.tools, ["web_search", "web_fetch"]);
+  assert.deepEqual(requests[0]!.view.tools, ["web_fetch", "web_search"]);
   assert.ok(requests[0]!.view.messages.some((m) => m.role === "user" && m.text === QUESTION));
 
   // toolConcurrency: 4 lets the two read-only searches of one turn run together.
@@ -79,7 +79,7 @@ test("step 2: two researchers run in one superstep, each on its own part, and th
   for (const part of Object.values(PARTS)) {
     const own = requests.filter((r) => r.view.system.includes(part));
     assert.equal(own.length, 3);
-    assert.deepEqual(own[0]!.view.tools, ["web_search", "web_fetch"]);
+    assert.deepEqual(own[0]!.view.tools, ["web_fetch", "web_search"]);
     assert.deepEqual(own[0]!.view.messages, [{ role: "user", text: QUESTION }]);
   }
   // Both researchers' first calls went out before either researcher's second call.
@@ -267,4 +267,38 @@ test("step 4: reviewClaims makes one model call per member with maxPeerRounds: 0
   assert.equal(result.mergedArtifact, `${REVIEW}\n---\n${BRIEF}`);
   assert.equal(replyOf(result, "review"), REVIEW);
   assert.equal(replyOf(result, "brief"), BRIEF);
+});
+
+test("step 4 reports search failure and sets non-zero exit when DuckDuckGo returns HTTP 202", async (t) => {
+  const { withReplay } = await import("@omega/core/testing");
+  const { replyExchange } = await import("../../_shared/wire-builders.ts");
+  const { MODELS } = await import("../../_shared/models.ts");
+  const logs: string[] = [];
+  const errs: string[] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
+  t.mock.method(console, "error", (...args: unknown[]) => errs.push(args.map(String).join(" ")));
+  const prevExit = process.exitCode;
+  process.exitCode = undefined;
+  try {
+    const exchanges = [
+      replyExchange(MODELS.openai, { toolCalls: [{ id: "c1", name: "web_search", arguments: { query: "sqlite wal writers" } }] }),
+      replyExchange(MODELS.openai, { toolCalls: [{ id: "c2", name: "web_search", arguments: { query: "sqlite busy timeout" } }] }),
+      replyExchange(MODELS.openai, { text: "Search failed; no claims recorded." }),
+      replyExchange(MODELS.openai, { text: "Search failed; no claims recorded." })
+    ];
+    const ddg202 = async () => new Response("", { status: 202 });
+    const web = {
+      env: {},
+      pages: { async fetchPage() { throw new Error("unexpected fetch"); } },
+      searchFetch: ddg202
+    };
+    const { result } = await withReplay({ exchanges }, () => step4(MODELS.openai, web));
+    assert.equal(result.verified.length, 0);
+    assert.equal(result.searchFailed, true);
+    assert.equal(process.exitCode, 1);
+    assert.ok(errs.some((line) => /202/.test(line) && /BRAVE_API_KEY/.test(line)), `expected 202 + BRAVE_API_KEY error, got: ${errs.join(" | ")}`);
+    assert.ok(logs.some((line) => /brief: none, because web search returned no results/.test(line)), logs.join(" | "));
+  } finally {
+    process.exitCode = prevExit;
+  }
 });

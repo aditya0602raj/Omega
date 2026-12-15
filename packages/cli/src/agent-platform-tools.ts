@@ -138,7 +138,13 @@ export async function discoverPlatformAgentTools(options: PlatformAgentToolsOpti
     try {
       const mod = await import("@omega/browser-tools-provider");
       if (!mod.chromiumExecutableAvailable()) {
-        notes.push("browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)");
+        const pwProbe = Reflect.get(mod.chromiumExecutableAvailable as object, Symbol.for("omega.browser.playwrightPackageAvailable"));
+        const hasPlaywrightPackage = typeof pwProbe === "function" ? Boolean((pwProbe as () => unknown)()) : true;
+        notes.push(
+          hasPlaywrightPackage
+            ? "browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)"
+            : "browser: unavailable (the 'playwright' npm package is not installed next to Omega; install it with `npm install playwright` and run `npx playwright install chromium`)"
+        );
       } else {
         const headless = options.browserHeadless !== false;
         // Uploads are on: a host's own resolver is kept; otherwise this session's attachment store answers.

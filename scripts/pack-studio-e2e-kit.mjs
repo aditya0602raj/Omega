@@ -22,7 +22,10 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { REPO_ROOT, loadDistribution, publishedNpmName } from "./release/coordinates.mjs";
 import { mapExampleImports } from "./release/lib/install-fixtures.mjs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { isolatedNpmEnv, npmCommand, runChecked } from "./release/lib/npm.mjs";
+const execFileAsync = promisify(execFile);
 
 export const KIT_PROTOCOL = "omega-studio-e2e-kit/1";
 const FIXTURE_LIBRARIES = ["@omega/core", "@omega/memory", "@omega/studio-protocol"];
@@ -73,7 +76,7 @@ export async function packStudioE2eKit({ releaseDir, out, sourceRoot = REPO_ROOT
       const { file } = await verifiedTarball(releaseDir, release, published);
       const target = path.join(fixture, "node_modules", ...published.split("/"));
       await mkdir(target, { recursive: true });
-      await runChecked("tar", ["-xzf", file, "-C", target, "--strip-components=1"]);
+      await execFileAsync("tar", ["-xzf", file, "-C", target, "--strip-components=1"]);
       dependencies[published] = version;
     }
     await writeFile(
@@ -126,7 +129,7 @@ export async function checkKit(kitDir, log = () => {}) {
       const artifact = manifest.artifacts.find((candidate) => candidate.role === role);
       const dir = path.join(work, role);
       await mkdir(dir, { recursive: true });
-      await runChecked("tar", ["-xzf", path.join(kitDir, artifact.file), "-C", dir]);
+      await execFileAsync("tar", ["-xzf", path.join(kitDir, artifact.file), "-C", dir]);
       return path.join(dir, "package");
     };
     const cli = await unpack("cli");

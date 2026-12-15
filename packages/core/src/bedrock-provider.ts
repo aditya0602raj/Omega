@@ -306,9 +306,8 @@ export class BedrockConverseProvider implements ModelProvider {
 
   private async send(operation: "converse" | "converse-stream", body: JsonObject, call: ModelCall): Promise<Response> {
     const region = await this.region();
-    const base = ((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
-      ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`)
-      .replace(/\/+$/, "");
+    const base = trimEndChar((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
+      ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`, 47);
     const url = `${base}/model/${encodeURIComponent(this.options.model)}/${operation}`;
     const payload = JSON.stringify(body);
     const headers: Record<string, string> = {
@@ -544,4 +543,10 @@ function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {
     }
   }
   return skipped;
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

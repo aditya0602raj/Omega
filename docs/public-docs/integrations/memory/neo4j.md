@@ -104,7 +104,7 @@ The first record matches the question's words. The second shares no word with th
 
 <details><summary>Source</summary>
 
-The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-neo4j.docker.test.ts:27-40`. The recorded run is `docs/memory/16-backends.md:553`.
+The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-neo4j.docker.test.ts:27-40`. The recorded run is `docs/memory/16-backends.md:560`.
 
 </details>
 
@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:279-288`).
 
 </details>
 
@@ -267,7 +267,7 @@ The other graph stores export their clients for the same use: `createBoltQueryCl
 
 <details><summary>Source</summary>
 
-`createNeo4jQueryClient` sends the statement and its parameters as one Query API request at `packages/memory/src/backends/memory-neo4j.ts:133-168`. The other clients are `packages/memory/src/backends/memory-memgraph-client.ts:179`, `packages/memory/src/backends/memory-redis-client.ts:250`, `packages/memory/src/backends/memory-kuzu.ts:121`, `packages/memory/src/backends/memory-neptune.ts:109` and `packages/memory/src/backends/memory-neptune-analytics.ts:130`, and `@omega/memory` exports them through `packages/memory/src/backends/index.ts:28-86`, Memgraph's client through `packages/memory/src/backends/memory-memgraph.ts:402`.
+`createNeo4jQueryClient` sends the statement and its parameters as one Query API request at `packages/memory/src/backends/memory-neo4j.ts:133-168`. The other clients are `packages/memory/src/backends/memory-memgraph-client.ts:179`, `packages/memory/src/backends/memory-redis-client.ts:250`, `packages/memory/src/backends/memory-kuzu.ts:121`, `packages/memory/src/backends/memory-neptune.ts:109` and `packages/memory/src/backends/memory-neptune-analytics.ts:130`, and `@omega/memory` exports them through `packages/memory/src/backends/index.ts:28-86`, Memgraph's client through `packages/memory/src/backends/memory-memgraph.ts:451`.
 
 </details>
 
@@ -308,7 +308,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-neo4j.ts:279-281`, `packages/memory/src/backends/memory-neo4j.ts:326-344`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-neo4j.ts:279-281`, `packages/memory/src/backends/memory-neo4j.ts:326-344`.
 
 </details>
 

@@ -1,5 +1,6 @@
 // The smallest durable run: submit an agent run to a store, then let a worker claim it and run it.
 // submit calls no model; the worker does, in whatever process drains the store.
+import { pathToFileURL } from "node:url";
 import {
   DurableRunController,
   DurableRunWorker,
@@ -35,7 +36,14 @@ export async function main(storePath = ".omega/runs.json") {
   return { queued, result };
 }
 
-if (process.argv[1] === import.meta.filename) {
-  const { result } = await main();
-  if (result.runs.some((run) => run.status === "failed")) process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .then(({ result }) => {
+      if (result.runs.some((run) => run.status === "failed")) process.exitCode = 1;
+    })
+    .catch((error) => {
+      const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      console.error(root instanceof Error ? `${root.name}: ${root.message}` : String(root));
+      process.exitCode = 1;
+    });
 }

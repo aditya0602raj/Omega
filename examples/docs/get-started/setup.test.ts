@@ -135,7 +135,7 @@ test("omega doctor exits 0 in an empty home, warns only that no model is connect
   assert.equal(report.ok, true);
   // The host sandbox row depends on the machine (it appears where this host cannot confine chat's shell, as on stock
   // Ubuntu 24.04); packages/cli/src/doctor/host-sandbox.test.ts pins it on simulated hosts.
-  assert.deepEqual(report.checks.filter((check) => check.status !== "ok" && check.id !== "host-sandbox").map((check) => check.id), ["credentials"]);
+  assert.deepEqual(report.checks.filter((check) => check.status !== "ok" && check.id !== "host-sandbox" && check.id !== "sandbox").map((check) => check.id), ["credentials"]);
   assert.deepEqual(readdirSync(home), [], "omega doctor only reads");
 });
 

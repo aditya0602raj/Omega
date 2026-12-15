@@ -58,6 +58,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "invalid_request: the control version is not the one given, or other runtimes kept writing; details.refusal is RUNCTL_VERSION_STALE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
           }
         }
       },

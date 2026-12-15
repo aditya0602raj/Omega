@@ -277,3 +277,22 @@ export async function forceReleaseWorkflowRunClaim(store: WorkflowRunStore, id: 
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/**
+ * Periodically renews a claimed workflow run lease while a live caller is still working on it.
+ * Returns a stop callback that clears the timer.
+ */
+export function startWorkflowRunClaimHeartbeat(
+  store: WorkflowRunStore,
+  id: string,
+  claimId: string,
+  leaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
+): () => void {
+  const effectiveLeaseMs = resolveClaimLeaseMs(leaseMs);
+  const renewEveryMs = Math.max(20, Math.floor(effectiveLeaseMs / 3));
+  const timer = setInterval(() => {
+    void renewWorkflowRunClaim(store, id, claimId, { leaseMs: effectiveLeaseMs }).catch(() => false);
+  }, renewEveryMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}

@@ -39,14 +39,32 @@ export class ModelStreamInterruptedError extends Error {
   readonly api: string;
   /** The terminal signal that never arrived, such as `message_stop`. */
   readonly expected: string;
+  /** How many stream events/chunks arrived before the interruption, when known. */
+  readonly eventsReceived?: number;
+  /** How many payload bytes arrived before the interruption, when known. */
+  readonly bytesReceived?: number;
+  /** True when the stream ended due to an underlying socket/transport disconnect (e.g. terminated/UND_ERR_SOCKET/ECONNRESET). */
+  readonly transportCut?: boolean;
 
   /** `message` replaces the default one, which names the provider, the wire and the missing signal. */
-  constructor(providerId: string, api: string, expected: string, message?: string) {
-    super(message ?? `Model provider ${providerId} stream ended before ${expected} (${api}): the answer is incomplete.`);
+  constructor(
+    providerId: string,
+    api: string,
+    expected: string,
+    message?: string,
+    details?: { readonly cause?: unknown; readonly eventsReceived?: number; readonly bytesReceived?: number; readonly transportCut?: boolean }
+  ) {
+    super(
+      message ?? `Model provider ${providerId} stream ended before ${expected} (${api}): the answer is incomplete.`,
+      details?.cause !== undefined ? { cause: details.cause } : undefined
+    );
     this.name = "ModelStreamInterruptedError";
     this.providerId = providerId;
     this.api = api;
     this.expected = expected;
+    if (details?.eventsReceived !== undefined) this.eventsReceived = details.eventsReceived;
+    if (details?.bytesReceived !== undefined) this.bytesReceived = details.bytesReceived;
+    if (details?.transportCut !== undefined) this.transportCut = details.transportCut;
   }
 }
 

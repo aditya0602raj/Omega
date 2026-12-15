@@ -204,7 +204,7 @@ export class CohereChatProvider implements ModelProvider {
       },
       this.options.defaultHeaders
     );
-    const response = await call.fetch(`${this.baseUrl().replace(/\/+$/, "")}/v2/chat`, {
+    const response = await call.fetch(`${trimEndChar(this.baseUrl(), 47)}/v2/chat`, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -335,3 +335,9 @@ function textOf(message: Message): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { refuseProviderFileReference } from "./provider-file-reference.js";
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
+}

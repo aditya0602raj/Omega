@@ -68,6 +68,7 @@ export class OpsSession {
         PATH: `${this.bin}${path.delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
         HOME: this.dir,
         OMEGA_NO_UPDATE_CHECK: "1",
+        OMEGA_TELEMETRY: "0",
         NO_COLOR: "1",
         NODE_NO_WARNINGS: "1",
         TERM: "dumb"

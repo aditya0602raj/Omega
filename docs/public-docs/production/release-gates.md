@@ -275,7 +275,7 @@ Only required gates decide the status: `blocked` when one failed, `review_requir
 
 <details><summary>Source</summary>
 
-The CLI's release stores call `createAgentReleaseRecord`: `packages/core/src/releases.ts:2420-2423`, `packages/core/src/sqlite.ts:1119-1121`. The policy and its field descriptions: `packages/core/src/releases.ts:183-500`. The built-in policies: `packages/core/src/releases.ts:2178-2373`. `resolveAgentReleasePolicy` and its defaults: `packages/core/src/releases.ts:3044-3118`. The gates, in order: `packages/core/src/releases.ts:5553-5593`. The core and benchmark gates: `packages/core/src/releases.ts:5595-5842`. The provider, orchestration, delegated-work, lease-learning, framework and conformance gates: `packages/core/src/releases.ts:5844-6372`. Deployment, simulation and optimization: `packages/core/src/releases.ts:6374-6499`. The single-flag, communication and A2A gates: `packages/core/src/releases.ts:6501-7171`. Approval: `packages/core/src/releases.ts:7173-7184`. The status rule: `packages/core/src/releases.ts:7193-7205`. The gates checked again at promotion: `packages/core/src/releases.ts:3032-3042`.
+The CLI's release stores call `createAgentReleaseRecord`: `packages/core/src/releases.ts:2420-2423`, `packages/core/src/sqlite.ts:1398-1400`. The policy and its field descriptions: `packages/core/src/releases.ts:183-500`. The built-in policies: `packages/core/src/releases.ts:2178-2373`. `resolveAgentReleasePolicy` and its defaults: `packages/core/src/releases.ts:3044-3118`. The gates, in order: `packages/core/src/releases.ts:5553-5593`. The core and benchmark gates: `packages/core/src/releases.ts:5595-5842`. The provider, orchestration, delegated-work, lease-learning, framework and conformance gates: `packages/core/src/releases.ts:5844-6372`. Deployment, simulation and optimization: `packages/core/src/releases.ts:6374-6499`. The single-flag, communication and A2A gates: `packages/core/src/releases.ts:6501-7171`. Approval: `packages/core/src/releases.ts:7173-7184`. The status rule: `packages/core/src/releases.ts:7193-7205`. The gates checked again at promotion: `packages/core/src/releases.ts:3032-3042`.
 
 </details>
 
@@ -645,7 +645,7 @@ triage: passed true, stoppedEarly false; ran 1 eval, 0 workflow, 0 simulation
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:805-817`, `packages/core/src/framework.ts:2498-2572`.
+`packages/core/src/framework.ts:808-820`, `packages/core/src/framework.ts:2503-2577`.
 
 </details>
 
@@ -705,7 +705,7 @@ export async function main(file = "proof.json") {
 
 <details><summary>Source</summary>
 
-`app.prove`: `packages/core/src/framework.ts:2498-2573`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3645-3681`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
+`app.prove`: `packages/core/src/framework.ts:2503-2578`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3672-3708`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
 
 </details>
 
@@ -720,6 +720,7 @@ export async function main(file = "proof.json") {
 | `decidedBy` | `string` | No | — | Who made the decision. When absent, `"omega-promotion-policy"`. |
 | `reason` | `string` | No | — | Overrides the auto-generated reason string. |
 | `obligations` | `PromotionObligations` | No | — | The rollback and monitoring obligations recorded on the decision and in the ledger. When absent, the policy's `obligations`, if any. |
+| `verdict` | `{ verdictId, candidateRunId, baselineRunId, metric, … }` | No | — | Optional candidate-vs-baseline comparison metrics attached as an additive verdict on the minted decision. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON recorded on the decision, next to the policy report under `promotionPolicy`. |
 | `subject` | [`PromotionSubjectInput`](#promotionsubjectinput) | Yes | — | What is being promoted: its kind, id and references. |
 | `producer` | `PromotionActorIdentity` | No | — | Declared producer / author. Falls back to `subject.processRef` when omitted. |
@@ -882,7 +883,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/promotion/types.ts:190-226`, `packages/core/src/harness-os/promotion/engine.ts:63-111`, `packages/core/src/harness-os/promotion/engine.ts:155-174`, `packages/core/src/harness-os/promotion/engine.ts:265-332`, `packages/core/src/harness-os/promotion/internal.ts:37-105`, `packages/core/src/harness-os/promotion/internal.ts:128-144`.
+`packages/core/src/harness-os/promotion/types.ts:190-237`, `packages/core/src/harness-os/promotion/engine.ts:63-111`, `packages/core/src/harness-os/promotion/engine.ts:155-187`, `packages/core/src/harness-os/promotion/engine.ts:278-345`, `packages/core/src/harness-os/promotion/internal.ts:37-105`, `packages/core/src/harness-os/promotion/internal.ts:128-144`.
 
 </details>
 
@@ -1041,7 +1042,7 @@ export function main() {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/contracts.ts:882-957`; the throw on an unknown risk tier or scope at `packages/memory/src/contracts.ts:1071-1094`; the risk floor at `packages/core/src/harness-os/promotion/rules.ts:27-97`; the contract kind match at `packages/core/src/harness-os/promotion/rules.ts:223-237`; the producer and hygiene fallbacks at `packages/core/src/harness-os/promotion/internal.ts:76-105`.
+`packages/memory/src/contracts.ts:882-957`; the throw on an unknown risk tier or scope at `packages/memory/src/contracts.ts:1129-1152`; the risk floor at `packages/core/src/harness-os/promotion/rules.ts:27-97`; the contract kind match at `packages/core/src/harness-os/promotion/rules.ts:223-237`; the producer and hygiene fallbacks at `packages/core/src/harness-os/promotion/internal.ts:76-105`.
 
 </details>
 
@@ -1270,7 +1271,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:1682-1806`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
+`contractSpec`: `packages/cli/src/cli-main.ts:1708-1904`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
 
 </details>
 
@@ -1447,7 +1448,7 @@ A gate that does not return a `promote` backed by passing receipts makes the cal
 
 <details><summary>Source</summary>
 
-The CLI's promotion, `releasePromote`, and its refusal: `packages/cli/src/release-command.ts:1434-1457`, `packages/cli/src/release-command.ts:1488-1534`. The alert dry run: `packages/cli/src/release-command.ts:1387-1391`. `createPromotedAgentReleaseRecord` and the promotion gate: `packages/core/src/releases.ts:2644-2776`. `createRolledBackAgentReleaseRecord`: `packages/core/src/releases.ts:2778-2813`. `assertAgentReleaseReady`: `packages/core/src/releases.ts:2998-3042`. A gate's decision must carry passing receipts: `packages/memory/src/contracts.ts:1044-1054`.
+The CLI's promotion, `releasePromote`, and its refusal: `packages/cli/src/release-command.ts:1434-1457`, `packages/cli/src/release-command.ts:1488-1534`. The alert dry run: `packages/cli/src/release-command.ts:1387-1391`. `createPromotedAgentReleaseRecord` and the promotion gate: `packages/core/src/releases.ts:2644-2776`. `createRolledBackAgentReleaseRecord`: `packages/core/src/releases.ts:2778-2813`. `assertAgentReleaseReady`: `packages/core/src/releases.ts:2998-3042`. A gate's decision must carry passing receipts: `packages/memory/src/contracts.ts:1102-1112`.
 
 </details>
 
@@ -1667,7 +1668,7 @@ Nothing re-runs what produced the evidence, and the digest is not a signature: a
 
 <details><summary>Source</summary>
 
-The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3529-3535`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
+The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3940-3946`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
 
 </details>
 
@@ -1683,7 +1684,7 @@ The digest, how it is added and how it is checked: `packages/core/src/evidence-i
 
 <details><summary>Source</summary>
 
-`packages/core/src/releases.ts:3044-3118`, `packages/core/src/releases.ts:2685-2776`, `packages/core/src/harness-os/promotion/engine.ts:294-332`, `packages/core/src/harness-os/reality/harness.ts:68-81`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:69-74`.
+`packages/core/src/releases.ts:3044-3118`, `packages/core/src/releases.ts:2685-2776`, `packages/core/src/harness-os/promotion/engine.ts:307-345`, `packages/core/src/harness-os/reality/harness.ts:68-81`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:69-74`.
 
 </details>
 

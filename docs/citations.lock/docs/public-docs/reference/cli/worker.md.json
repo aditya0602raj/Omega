@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/worker.md": {
-      "packages/cli/src/cli-main.ts:1483-1497": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:5746-5757": [{ "text": "if (activate) {", "sha": "bc4eb08b7b92" }],
-      "packages/cli/src/cli-main.ts:5774-5789": [{ "text": "function printPersonalServicePlan(", "sha": "4c8c5799eade" }],
-      "packages/cli/src/cli-main.ts:5821-5850": [{ "text": "applied.push(action.id);", "sha": "c45a23e0090e" }],
-      "packages/cli/src/cli-main.ts:5858-5866": [{ "text": "? \"Applied: nothing applied (no automatic action in this plan could run)\"", "sha": "649b08dc87d8" }],
-      "packages/cli/src/cli-main.ts:5879-5907": [{ "text": "try {", "sha": "bb8854f012ca" }],
-      "packages/cli/src/cli-main.ts:8507-8581": [{ "text": "? evalErroredResultLine(input.result)", "sha": "82ddd0ee23b7" }],
-      "packages/cli/src/cli-main.ts:8673-8683": [{ "text": "worker: summarizeWorkerResult(input.result),", "sha": "e2ecde8e5986" }],
+      "packages/cli/src/cli-main.ts:1486-1500": [{ "text": "}", "sha": "d90292e4ce93" }],
+      "packages/cli/src/cli-main.ts:5867-5878": [{ "text": "}", "sha": "111382c94386" }],
+      "packages/cli/src/cli-main.ts:5895-5910": [{ "text": "if (json) {", "sha": "b470bdb00e76" }],
+      "packages/cli/src/cli-main.ts:5942-5971": [{ "text": "if (options.json) {", "sha": "dd6142828107" }],
+      "packages/cli/src/cli-main.ts:5979-5987": [{ "text": "const response = await fetch(new URL(\"/health\", serverUrl), { signal: controller.signal });", "sha": "06f3dbe41def" }],
+      "packages/cli/src/cli-main.ts:6000-6028": [{ "text": "const provider = createProvider(args);", "sha": "1f193e4466a0" }],
+      "packages/cli/src/cli-main.ts:8780-8854": [{ "text": "readonly freshness?: TerminalBenchWorkspaceFreshness;", "sha": "a83f22a5d9c4" }],
+      "packages/cli/src/cli-main.ts:8946-8956": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "faa9dc1de86d" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
       "packages/cli/src/worker-exit-code.ts:45-73": [{ "text": "export function workerExitVerdict(input: {", "sha": "90f4f91b3d57" }],
       "packages/core/src/runs.ts:1228-1250": [{ "text": "return claimed;", "sha": "87b644a74cf2" }]

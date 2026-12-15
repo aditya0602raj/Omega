@@ -116,7 +116,7 @@ describe("MCP-BEARER-BINDING-R1B", () => {
     Object.defineProperty(process, "platform", { ...platformDescriptor, value: "win32" });
   }
 
-  function oauthServer(): OAuthServer {
+  function mcpBearerFixtureServer(): OAuthServer {
     return {
       name: "r1b-oauth", url: `${base}/mcp`,
       oauth: { authorizeUrl: `${base}/authorize`, tokenUrl: `${base}/token`, clientId: "fixture-client", scopes: [] }
@@ -161,7 +161,7 @@ describe("MCP-BEARER-BINDING-R1B", () => {
   });
 
   it("W3", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     const binding = createMcpTokenBinding(server.url, server.oauth.authorizeUrl, server.oauth.tokenUrl, server.oauth.clientId);
     expect(binding !== undefined, "W3: fixture binding is complete").toBe(true);
     setMcpToken({
@@ -181,7 +181,7 @@ describe("MCP-BEARER-BINDING-R1B", () => {
   });
 
   it("L1", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     // Deliberately bypass setMcpToken: it assigns a generation even to an unbound record.
     // This is the real pre-change on-disk shape, not a mocked record or corrupt JSON.
     await writeFile(mcpTokenStorePath(env), JSON.stringify({

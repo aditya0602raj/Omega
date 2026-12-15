@@ -107,7 +107,7 @@ export class StudioDecisions {
           { interruptId, runId: row.runId });
       }
       // A step that names approvers takes a decision only from one of them (approvals/approvers.ts): refused before the claim.
-      const record = row.kind === "approval" ? await state.devStore.runs.get(row.runId) : undefined;
+      const record = row.kind === "approval" ? await state.devStore.runs?.get(row.runId) : undefined;
       const workflow = record?.workflow ?? await workflowOfRun(state, row.runId);
       checkStepApprovers(state, row, workflow, actor, user);
       checkDecision(row, request, workflow, record);
@@ -234,7 +234,7 @@ export class StudioDecisions {
     batchExecution?: Taken, dispatch?: StudioDispatchDecision, route?: StudioRouteContext, goto?: StudioNativeGoto, remoteTool = false
   ): Promise<StudioDecisionOutcome> {
     const release = this.interrupts.hold(row.runId);
-    const releaseReview = row.kind === "tool" && state.calls.contentLane === "off" ? this.interrupts.holdToolReview(row, request) : undefined;
+    const releaseReview = row.kind === "tool" && state.calls?.contentLane === "off" ? this.interrupts.holdToolReview(row, request) : undefined;
     let taken = batchExecution !== undefined;
     try {
       const execution: Taken = batchExecution ?? (row.kind === "tool" ? this.deliverTool(state, row, request, remoteTool, actor) : await this.apply(state, row, request, route, goto));
@@ -434,7 +434,7 @@ async function answerAfterInterrupt(
 
 /** The graph the run runs (its index row's, or its stored record's): which pauses are a bridged LangGraph run's own. */
 export async function workflowOfRun(state: StudioServerState, runId: string): Promise<AgentWorkflow | undefined> {
-  return (await state.devStore.runStore.index.get(runId))?.workflow ?? (await state.devStore.runs.get(runId))?.workflow;
+  return (await state.devStore.runStore?.index?.get(runId))?.workflow ?? (await state.devStore.runs?.get(runId))?.workflow;
 }
 
 /** The 409 a decision gets once another one won: it names the winning receipt. */

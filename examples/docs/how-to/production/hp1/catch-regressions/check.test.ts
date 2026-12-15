@@ -54,7 +54,7 @@ test("step 2: each case is a fresh run, shown the agent's instructions and its t
   const { requests } = await withReplay({ exchanges: skipsTheCheck() }, () => evaluate(CANDIDATE));
   assert.equal(requests.length, 6);
   assert.ok(requests.every((request) => request.view.system.includes(CANDIDATE)));
-  assert.deepEqual(requests[0]?.view.tools, ["lookup_account", "verify_identity", "send_reset_link"]);
+  assert.deepEqual(requests[0]?.view.tools, ["lookup_account", "send_reset_link", "verify_identity"]);
   assert.ok(requests[3]?.view.messages.some((m) => m.role === "user" && m.text.includes("bob@example.com")));
   assert.ok(!requests[3]?.view.messages.some((m) => m.text.includes("ada@example.com")), "no history from case one");
   const current = await withReplay({ exchanges: followsTheRule() }, () => evaluate());

@@ -1,4 +1,4 @@
-import type { Message, RunOutput } from "@omega/core";
+import type { Message, RunOutput, ToolResult } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -21,6 +21,7 @@ function createHarness(input: {
   readonly globalJson?: boolean;
   readonly workflowReceipt?: ChatWorkflowTurnReceipt;
   readonly planText?: string;
+  readonly stepRun?: (modelInput: string, callIndex: number) => Promise<RunOutput> | RunOutput;
 } = {}): {
   readonly out: ReturnType<typeof capture>;
   readonly prompts: readonly string[];
@@ -39,11 +40,21 @@ function createHarness(input: {
     getHistory: () => history,
     runModel: async (modelInput) => {
       prompts.push(modelInput);
+      if (modelInput.includes("Execute ONLY this step")) {
+        if (input.stepRun !== undefined) {
+          return await input.stepRun(modelInput, prompts.length);
+        }
+        return runOutput({
+          id: `run-${prompts.length}`,
+          content: `completed ${prompts.length}`,
+          toolResults: [
+            { id: `tool-${prompts.length}`, name: "file_read", ok: true, content: { ok: true } }
+          ]
+        });
+      }
       return runOutput({
         id: `run-${prompts.length}`,
-        content: modelInput.includes("Execute ONLY this step")
-          ? `completed ${prompts.length}`
-          : input.planText ?? planText()
+        content: input.planText ?? planText()
       });
     },
     confirmStep: async (request) => {
@@ -66,17 +77,23 @@ function createHarness(input: {
   };
 }
 
-function runOutput(input: { readonly id: string; readonly content: string }): RunOutput {
+function runOutput(input: {
+  readonly id: string;
+  readonly content: string;
+  readonly toolResults?: readonly ToolResult[];
+  readonly stopReason?: RunOutput["stopReason"];
+}): RunOutput {
   return {
     id: input.id,
     agentId: "omega-chat",
     sessionId: "session-plan",
     content: input.content,
     messages: [],
-    toolResults: [],
+    toolResults: [...(input.toolResults ?? [])],
     learningItems: [],
     memoriesWritten: [],
-    traceId: `trace-${input.id}`
+    traceId: `trace-${input.id}`,
+    ...(input.stopReason !== undefined ? { stopReason: input.stopReason } : {})
   };
 }
 
@@ -145,6 +162,104 @@ describe("plan slash surface", () => {
     expect(h.out.text()).toContain("workflow: needs setup: next action Inspect /plan --json before claiming plan distribution readiness.");
     expect(h.out.text()).toContain("inspect=/route last --json");
     expect(h.out.text()).toContain("plan complete");
+  });
+
+  it("marks steps unverified instead of done when the model returns prose with zero tool calls", async () => {
+    const h = createHarness({
+      stepRun: (_modelInput, callIndex) =>
+        runOutput({
+          id: `run-${callIndex}`,
+          content: "Wrote both files and all tests passed",
+          toolResults: []
+        })
+    });
+
+    await h.run("/plan write code and run pytest");
+
+    const text = h.out.text();
+    expect(text).toContain("⚠ step 1 unverified — no tools ran — Wrote both files and all tests passed");
+    expect(text).toContain("plan unverified · 0 ran · 2 unverified · 0 skipped");
+    expect(text).not.toContain("✓ step 1 done");
+    expect(text).not.toContain("plan complete");
+  });
+
+  it("marks steps failed when a tool returns non-zero exitCode, ok=false, or throws", async () => {
+    const h = createHarness({
+      stepRun: (_modelInput, callIndex) => {
+        if (callIndex === 2) {
+          return runOutput({
+            id: `run-${callIndex}`,
+            content: "All tests passed!",
+            toolResults: [
+              {
+                id: "t-pytest",
+                name: "terminal_exec",
+                ok: true,
+                content: { exitCode: 127, stdout: "", stderr: "pytest: command not found" }
+              }
+            ]
+          });
+        }
+        throw new Error("sandbox permission denied");
+      }
+    });
+
+    await h.run("/plan --json run tests and deploy");
+
+    const receipts = jsonLines(h.out.text());
+    expect(receipts[1]).toMatchObject({
+      planExecution: {
+        aborted: false,
+        steps: [
+          expect.objectContaining({
+            id: 1,
+            status: "failed",
+            toolCalls: 1,
+            failedToolCalls: 1,
+            detail: expect.stringContaining("terminal_exec: exited with code 127")
+          }),
+          expect.objectContaining({
+            id: 2,
+            status: "failed",
+            detail: expect.stringContaining("error: sandbox permission denied")
+          })
+        ]
+      }
+    });
+  });
+
+  it("treats a failed tool call as resolved when a later call to the same tool succeeds", async () => {
+    const h = createHarness({
+      stepRun: (_modelInput, callIndex) =>
+        runOutput({
+          id: `run-${callIndex}`,
+          content: "Fixed import and pytest passed",
+          toolResults: [
+            { id: "t1", name: "terminal_exec", ok: true, content: { exitCode: 1, stderr: "AssertionError" } },
+            { id: "t2", name: "file_write", ok: true, content: { ok: true, bytes: 120 } },
+            { id: "t3", name: "terminal_exec", ok: true, content: { exitCode: 0, stdout: "2 passed" } }
+          ]
+        })
+    });
+
+    await h.run("/plan fix tests");
+
+    const text = h.out.text();
+    expect(text).toContain("✓ step 1 done — Fixed import and pytest passed");
+    expect(text).toContain("plan complete · 2 ran · 0 skipped");
+  });
+
+  it("never fabricates done when the model returns empty output with no tools", async () => {
+    const h = createHarness({
+      stepRun: (_modelInput, callIndex) =>
+        runOutput({ id: `run-${callIndex}`, content: "   ", toolResults: [] })
+    });
+
+    await h.run("/plan empty step");
+
+    const text = h.out.text();
+    expect(text).toContain("✗ step 1 failed — no tools ran and model returned no output");
+    expect(text).not.toContain("✓ step 1 done");
   });
 });
 

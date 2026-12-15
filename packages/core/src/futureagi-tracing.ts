@@ -89,7 +89,7 @@ export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgi
  * @param baseUrl - A base URL such as `https://api.futureagi.com`. Blank or absent means the default.
  */
 export function futureAgiTracesUrl(baseUrl?: string): string {
-  const trimmed = (baseUrl?.trim() || FUTURE_AGI_DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const trimmed = trimEndChar(baseUrl?.trim() || FUTURE_AGI_DEFAULT_BASE_URL, 47);
   return trimmed.endsWith(FUTURE_AGI_TRACES_PATH) ? trimmed : `${trimmed}${FUTURE_AGI_TRACES_PATH}`;
 }
 
@@ -419,7 +419,9 @@ import nodeFs from "node:fs";
 // Startup admission for automatic telemetry only. Explicit caller-owned sinks are not rewritten.
 // The process policy wins even when a caller supplies a separate credential environment.
 function traceExportOff(env: Readonly<Record<string, string | undefined>>): boolean {
-  const mode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE") ?? ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const procMode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE");
+  const envMode = ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const mode = (procMode !== undefined && procMode !== "") ? procMode : (envMode !== undefined && envMode !== "") ? envMode : undefined;
   if (mode === undefined) return false;
   if (mode !== "off") traceExportPolicyRefusal("OMEGA_TRACE_EXPORT_MODE");
   for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {
@@ -611,3 +613,9 @@ function compareNanos(a: string, b: string): number {
 }
 
 import type { OtlpSpan, OtlpSpanEvent } from "./otel-export.js";
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
+}

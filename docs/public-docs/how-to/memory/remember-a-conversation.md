@@ -25,7 +25,7 @@ Give a chat assistant memory of what the user said earlier in the same conversat
 <!-- steps -->
 ### Give the agent a memory policy
 
-The policy lives on the agent. Before each run, the runtime searches the store's `session` scope and puts up to `topK` records in the system prompt. After each run, `writeUserMessages` and `writeAssistantMessages` store the user's turn and the final answer. `workingMemory: false` offers the model no tool, so each turn is one call.
+The policy lives on the agent. Before each run, the runtime searches the store's `session` scope and puts up to `topK` records in the system prompt. After each run, `writeUserMessages` and `writeAssistantMessages` store the user's turn and the final answer.
 
 <!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L12-L31 -->
 ```js
@@ -59,6 +59,7 @@ Pass the same store, and the conversation's `sessionId`, to every turn. Each tur
 
 <!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L55-L63 -->
 ```js
+
 // 3. One turn. Each call opens a new FileMemoryStore over the same file, the way a restarted process
 //    would, so anything turn 2 recalls made the round trip through the file.
 export async function runTurn({ storePath, model, sessionId, userId = "traveller-1", input, agent = tripAssistant(model) }) {
@@ -67,7 +68,6 @@ export async function runTurn({ storePath, model, sessionId, userId = "traveller
     memory: new FileMemoryStore(storePath),
     run: { ...(sessionId !== undefined ? { sessionId } : {}), userId }
   });
-}
 ```
 
 ### Hold the conversation
@@ -76,6 +76,7 @@ Two turns in session `trip-1`, with the scripted model that the recipe's `create
 
 <!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L65-L80 -->
 ```js
+
 if (isMain(import.meta.url)) {
   const storePath = join(tempDir("omega-cookbook-23-"), "memory.json");
   const model = createModel();
@@ -91,13 +92,12 @@ if (isMain(import.meta.url)) {
   }
   const onDisk = await new FileMemoryStore(storePath).list();
   console.log(`memory file: ${onDisk.length} records, all in session trip-1: ${onDisk.every((record) => record.sessionId === "trip-1")}`);
-}
 ```
 <!-- /steps -->
 
 <details><summary>Source</summary>
 
-Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:241-253`, `packages/core/src/contexts.ts:320-325`). The two automatic writes are `packages/core/src/runtime.ts:9290-9339`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2955-2959`).
+Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:337-349`, `packages/core/src/contexts.ts:469-474`). The two automatic writes are `packages/core/src/runtime.ts:9294-9343`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2960-2964`).
 
 </details>
 
@@ -165,7 +165,7 @@ export async function clearConversation(store: MemoryStore, sessionId: string) {
 
 <details><summary>Source</summary>
 
-A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:213-216`, `packages/core/src/contexts.ts:320-321`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4059-4063`, `packages/memory/src/stores/memory.ts:4406-4412`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:4900-4911`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:13059-13069`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2362`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2964-2970`).
+A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`). `topK` is the search limit and the entry cap, and `contextBudget` the token budget (`packages/core/src/contexts.ts:309-312`, `packages/core/src/contexts.ts:469-470`). `FileMemoryStore` logs a put with the new record and a delete with the deleted one (`packages/memory/src/stores/memory.ts:4315-4319`, `packages/memory/src/stores/memory.ts:4742-4748`), and writes that log to the same file as the records (`packages/memory/src/stores/memory.ts:5236-5247`). A `session` record matches only a query with the same `sessionId` and the same owner (`packages/memory/src/stores/memory.ts:13395-13405`). An app built with no `memory` gets a new `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2362`), and `runAgent` builds a new app on every call (`packages/core/src/framework.ts:2969-2975`).
 
 </details>
 
@@ -181,7 +181,7 @@ A run without a `sessionId` gets a new one (`packages/core/src/runtime.ts:2751`)
 
 <details><summary>Source</summary>
 
-A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:13012-13023`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:13059-13069`).
+A record that names an owner is withheld from a query that names a different one, whatever the record's scope (`packages/memory/src/stores/memory.ts:13348-13359`). A `session` record also needs the query's owner to equal its own, both absent counting as equal (`packages/memory/src/stores/memory.ts:13395-13405`).
 
 </details>
 

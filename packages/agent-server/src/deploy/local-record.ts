@@ -404,7 +404,7 @@ export function revisionOf(container: string): { revision: number; member: numbe
 
 /** A deployment name from a project name: lowercase, dashes for anything else, starting with a letter. */
 export function deploymentNameFrom(projectName: string): string {
-  const cleaned = projectName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^[^a-z]+/, "");
+  const cleaned = trimOuterChar(projectName.toLowerCase().replace(/[^a-z0-9]+/g, "-"), 45).replace(/^[^a-z]+/, "");
   return (cleaned === "" ? "omega-project" : cleaned).slice(0, 40).replace(/-+$/, "");
 }
 
@@ -1279,3 +1279,11 @@ function parseRecordJson(text: string, file: string): LocalDeploymentRecord {
 
 // JSON.parse's reason as the parser's kind of error and its line and column only, never any text of the file it read.
 import { jsonParseReason as jsonReason } from "@omega/studio";
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
+}

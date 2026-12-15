@@ -293,7 +293,7 @@ interface DeclarationPin { readonly file: string; readonly name: string; readonl
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 const DECLARATION_PINS: readonly DeclarationPin[] = [
   { file: ENGINE, name: "ORCHESTRATION_ENGINE_FACTORY_SOURCE", sha256: "9e0e09e03ccdfff3c97dc37245b66a6dfa95e7a0916a46615a2d04554a9f3c67", blank: false },
-  { file: FORGED, name: "PRELUDE", sha256: "804d8112329ebf23552f0f081a9526e1b2195abf2c99d980f2a8c6c9000cb01e", blank: true },
+  { file: FORGED, name: "PRELUDE", sha256: "649fd0125f5eb583e241fb5ce541db7ebde200573677a58310bdd26ac6f2b5cf", blank: true },
   { file: FORGED, name: "CALL", sha256: "d81936221f012ee46694dab1173302060cf8efa2602bb15321634ac8fb85260e", blank: true },
   { file: FORGED, name: "POLL", sha256: "f0fdb73c7ce90ec8c1bf2b2f75078141b20ef3db28c557a01bf27c26406092e0", blank: true },
   { file: FORGED, name: "FORGED_CONTEXT_OPTIONS", text: 'export const FORGED_CONTEXT_OPTIONS = Object.freeze({\n  name: "omega forged tool",\n  codeGeneration: Object.freeze({ strings: false, wasm: false }),\n  microtaskMode: "afterEvaluate"\n} as const);', blank: true },
@@ -605,7 +605,7 @@ function executionSiteCounts(files: Map<string, string>): Record<string, Partial
       const key = `vm.${name}` as const;
       const ctor = name === "Script" || name === "SourceTextModule";
       const tail = ctor ? "\\b" : "\\b\\s*\\(";
-      for (const alias of aliases) add(key, code.match(new RegExp(`${ctor ? "new\\s+" : ""}(?<![\\w.$])${alias.replace(/\$/g, "\\$")}\\.${name}${tail}`, "g"))?.length ?? 0);
+      for (const alias of aliases) add(key, code.match(new RegExp(`${ctor ? "new\\s+" : ""}(?<![\\w.$])${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.${name}${tail}`, "g"))?.length ?? 0);
       add(key, code.match(new RegExp(`${ctor ? "new\\s*\\(?\\s*" : ""}${VM_LOAD}\\)?\\.${name}${tail}`, "g"))?.length ?? 0);
       for (const [local, exported] of named) {
         if (exported !== name) continue;
@@ -836,7 +836,7 @@ describe("every path that attaches or restores a forged, synced or composed tool
       expect(census({ [FORGED]: run })[FORGED]!["vm.Script"]).toBe(2);
       const bound = edit(text, 'try {\n    new Script(wrapBody(code, symbol), { filename: "omega-forged-tool.js" });', 'try {\n    const s = new Script(wrapBody(code, symbol), { filename: "omega-forged-tool.js" }); s.runInContext(x);');
       expect(census({ [FORGED]: bound })[FORGED]).not.toHaveProperty(KEY_PARSES);
-      const host = edit(text, "if (body.runInContext(context) !== \"bound\") return null;", "if (body.runInThisContext() !== \"bound\") return null;");
+      const host = edit(text, "if (body.runInContext(context, { timeout: FORGED_EXEC_TIMEOUT_MS }) !== \"bound\") return null;", "if (body.runInThisContext() !== \"bound\") return null;");
       expect(census({ [FORGED]: host })[FORGED]).not.toHaveProperty(KEY_COMPILE);
       const other = edit(text, "createContext(vmConstants.DONT_CONTEXTIFY, FORGED_CONTEXT_OPTIONS)", "createContext(vmConstants.DONT_CONTEXTIFY, { codeGeneration: { strings: true } })");
       expect(census({ [FORGED]: other })[FORGED]).not.toHaveProperty(KEY_COMPILE);

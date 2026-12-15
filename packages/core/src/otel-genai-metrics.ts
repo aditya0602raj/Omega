@@ -39,7 +39,7 @@ function toolType(data: unknown): string | undefined {
 /** Internal emitter owned by one memoized core egress. Retains only bounded identifiers and counts. */
 export function startOtelGenAiMetrics(env: Readonly<Record<string, string | undefined>>, headers: Readonly<Record<string, string>>) {
   if (!env.OTEL_METRICS_EXPORTER?.split(",").some(name => name.trim() === "otlp") || env.OTEL_SDK_DISABLED?.trim().toLowerCase() === "true") return undefined;
-  const base = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim().replace(/\/+$/, "");
+  const base = env.OTEL_EXPORTER_OTLP_ENDPOINT ? trimEndChar(env.OTEL_EXPORTER_OTLP_ENDPOINT.trim(), 47) : undefined;
   const endpoint = env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT?.trim() || (base ? (base.endsWith("/v1/metrics") ? base : `${base}/v1/metrics`) : undefined);
   if (!endpoint) return undefined;
   const protocolVariable = env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL !== undefined ? "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL" : "OTEL_EXPORTER_OTLP_PROTOCOL";
@@ -276,4 +276,10 @@ export function startOtelGenAiMetrics(env: Readonly<Record<string, string | unde
     }
     return closing ??= flush(false, true);
   } };
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

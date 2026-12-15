@@ -150,7 +150,7 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
         checkApprovalKey(record, approvals, requestedKey, approved, object(value) && Object.hasOwn(value, "arguments") && object(value.arguments) ? value.arguments : undefined);
       }
       if (gate === undefined) invalid("Approval id does not identify one current review; select the listed approval");
-      key = gate.approvalId;
+      key = requestedKey.startsWith("approval:v1:") ? gate.id : gate.approvalId;
       const listsCalls = approvalListsCalls(gate.input);
       if (object(value) && Object.hasOwn(value, "calls")) {
         const callIds = listedCallIds(gate.input);

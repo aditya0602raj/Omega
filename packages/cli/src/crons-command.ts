@@ -9,7 +9,10 @@ const CONNECTION = "[--server <url> --token-file <path>]";
 export const CRONS_COMMAND_USAGE = [
   `omega crons list [--json] ${CONNECTION}`,
   `omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] ${CONNECTION}`,
-  `omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] ${CONNECTION}`
+  `omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] ${CONNECTION}`,
+  "omega crons pause <cron-id> --server <url> --token-file <path> [--json]",
+  "omega crons resume <cron-id> --server <url> --token-file <path> [--json]",
+  "omega crons delete <cron-id> --server <url> --token-file <path> --yes [--json]"
 ];
 const FIELDS = ["id", "schedule", "timezone", "entry", "threadId", "newThread", "onRunCompleted", "paused", "nextRunAt",
   "lastRunAt", "lastRunId", "lastSkippedAt", "createdAt", "updatedAt", "createdBy"];
@@ -75,6 +78,55 @@ const command: StudioReadCommand = {
   }
 };
 
-export function cronsCommand(args: readonly string[], io: StudioReadIo = {}): Promise<number> {
+function translateServerFlagToUrl(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "--server") {
+      out.push("--url");
+    } else if (arg.startsWith("--server=")) {
+      out.push(arg.replace(/^--server=/u, "--url="));
+    } else {
+      out.push(arg);
+    }
+  }
+  return out;
+}
+
+function hasFlagOrEquals(args: readonly string[], flag: string): boolean {
+  return args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
+}
+
+export async function cronsCommand(args: readonly string[], io: StudioReadIo = {}): Promise<number> {
+  const action = args[0];
+  if (action === "pause" || action === "resume" || action === "delete") {
+    const print = io.stdout ?? ((chunk: string) => void process.stdout.write(chunk));
+    const printError = io.stderr ?? ((chunk: string) => void process.stderr.write(chunk));
+    const hasTarget = hasFlagOrEquals(args, "--server") || hasFlagOrEquals(args, "--url") || hasFlagOrEquals(args, "--control-plane");
+    if (!hasTarget) {
+      printError(`error: invalid_request: omega crons ${action} needs --server <url> --token-file <path> (or use omega deploy cron ${action}).\n`);
+      return 2;
+    }
+    if (!hasFlagOrEquals(args, "--token-file") && !hasFlagOrEquals(args, "--control-plane")) {
+      printError(`error: invalid_request: omega crons ${action} needs --token-file <path>.\n`);
+      return 2;
+    }
+    if (action === "delete" && !args.includes("--yes")) {
+      printError("error: invalid_request: omega crons delete removes the cron; add --yes to confirm.\n");
+      return 2;
+    }
+    const delegated = translateServerFlagToUrl(args);
+    try {
+      const { deployCronCommand } = await import("./deploy-cron.js");
+      return await deployCronCommand(delegated, {
+        print: (line: string) => print(`${line}\n`),
+        printError: (line: string) => printError(`${line}\n`),
+        env: process.env
+      });
+    } catch (error) {
+      printError(`error: invalid_request: ${error instanceof Error ? error.message : String(error)}\n`);
+      return 2;
+    }
+  }
   return studioReadCommand(command, args, io);
 }

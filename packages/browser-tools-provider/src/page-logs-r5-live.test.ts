@@ -5,7 +5,7 @@ import type { ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live-fixture.js";
-import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions, type OmegaPlaywrightBrowserToolsProvider } from "./index.js";
+import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions, type OmegaPlaywrightBrowserToolsProvider , chromiumExecutableAvailable } from "./index.js";
 
 /**
  * Round 5 of the page logs in real Chromium: how a logged object's text comes back, the console text that names a
@@ -63,7 +63,7 @@ function rig(options: Partial<OmegaBrowserToolsProviderOptions> & { readonly app
 type Row = Record<string, unknown>;
 const rows = (result: Record<string, unknown>, key: "messages" | "requests"): Row[] => result[key] as Row[];
 
-describe("logged objects and the redactor (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("logged objects and the redactor (real Chromium)", () => {
   it("console.log({passphrase: 'two made-up words'}) keeps no word of the value", async () => {
     const browser = rig();
     try {
@@ -78,7 +78,7 @@ describe("logged objects and the redactor (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("console text that names a refused URL (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("console text that names a refused URL (real Chromium)", () => {
   it("keeps the record, drops the path and fragment, and the network log lists the request refused", async () => {
     const browser = rig({ denyRequestUrl: (url) => url.includes("/blocked/") });
     try {
@@ -100,7 +100,7 @@ describe("console text that names a refused URL (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("the incomplete-scan id (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("the incomplete-scan id (real Chromium)", () => {
   it("an approval of one incomplete result does not cover another with the same skipped length and position but different text", async () => {
     const browser = rig({ approvePage: true });
     try {

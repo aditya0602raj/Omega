@@ -498,13 +498,13 @@ export function replaceEventLogFileSync(target: string, data: string, doFsync: b
   let pinnedDirFd: number;
   try { pinnedDirFd = openSync(pin.entryPathSync("."), eventLogConstants.O_RDONLY | eventLogConstants.O_DIRECTORY); } catch (error) { removeTemp(); throw valueFreeReplaceError(error); } // the pinned directory itself (checked against the pin)
   try {
+    const inPinned = (entry: string): string => `${procFdDirectory(pinnedDirFd) ?? directory}/${entry}`;
     const replaced = holdReplacedStoreFile(target);
     try {
       beforeCommit?.();
       try { refuseNonFileEntry(pin.entryPathSync(name)); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: value-free; the path names the pinned directory here (checked against the pin), and the name holds a regular file or nothing
-      // Both names by path: the temp exists only in the pinned directory, so a directory swapped in at the path before the call has no temp (ENOENT,
-      // nothing renamed). The residual window is a swap between the kernel's two parent lookups inside this one rename call.
-      try { eventLogRenameSync(path.join(directory, tempName), path.join(directory, name)); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: no path
+      // Rename both source and destination through the pinned directory descriptor on Linux so concurrent directory exchanges cannot land in a swapped directory.
+      try { eventLogRenameSync(inPinned(tempName), inPinned(name)); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: no path
     } catch (error) {
       settleReplacedStoreFile(target, replaced, false);
       removeTemp();
@@ -513,7 +513,6 @@ export function replaceEventLogFileSync(target: string, data: string, doFsync: b
     settleReplacedStoreFile(target, replaced, true);
     releaseStoreTemp(tempName);
     // Where the rename landed, read relative to the pinned directory: `name` there must be the file just written.
-    const inPinned = (entry: string): string => `${procFdDirectory(pinnedDirFd) ?? directory}/${entry}`;
     let landed = false;
     try { const stats = eventLogLstatSync(inPinned(name)); landed = stats.dev === identity.dev && stats.ino === identity.ino; } catch { landed = false; }
     if (!landed) fail("MEV_CORRUPT_PERSISTENCE", "The memory event log directory moved during a replace; the replace did not land in the log's own directory and was not confirmed. Reopen the log and check it.");

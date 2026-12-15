@@ -117,7 +117,7 @@ export function saveAutoCompactOptIn(on: boolean, filePath = autoCompactOptInFil
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   try {
     const next = { ...readRawPreferences(filePath), autoCompact: on };
-    mkdirSync(path.dirname(filePath), { recursive: true });
+    mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
     renameSync(tmp, filePath);
     return true;

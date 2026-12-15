@@ -126,7 +126,7 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   listRuns: { resource: "runs", action: "search" }, listScriptRuns: { resource: "runs", action: "read" },
   getRunStats: { resource: "runs", action: "search" },
   getRunAnalytics: { resource: "runs", action: "search" },
-  getRun: { resource: "runs", action: "read" }, getScriptRun: { resource: "runs", action: "read" }, listScriptRunEvents: { resource: "runs", action: "read" },
+  getRun: { resource: "runs", action: "read" }, getVerdict: { resource: "runs", action: "read" }, getScriptRun: { resource: "runs", action: "read" }, listScriptRunEvents: { resource: "runs", action: "read" },
   deleteRun: { resource: "runs", action: "delete" },
   evaluateRun: { resource: "runs", action: "update" },
   listRunEvaluations: { resource: "runs", action: "read" },
@@ -299,6 +299,7 @@ export type ServeResourceContext =
   | { readonly kind: "run"; readonly state: "linked"; readonly runId: string; readonly threadId: string; readonly metadata: Readonly<Record<string, unknown>> }
   | { readonly kind: "run"; readonly state: "missing" | "unbound"; readonly runId: string }
   | { readonly kind: "run"; readonly state: "orphan"; readonly runId: string; readonly threadId: string }
+  | { readonly kind: "store"; readonly namespace: readonly string[]; readonly key?: string }
   | { readonly kind: "unsupported" };
 
 /** What a handler is asked: the operation and how the caller proved who it is. */
@@ -472,6 +473,7 @@ const FILTER_NOT_FOUND = { allow: false, status: 404, reason: "Not found" } as c
  */
 export function applyServeFilter(context: ServeResourceContext | undefined, decision: ServeAuthDecision, keepFilter = false): ServeAuthDecision {
   if (!decision.allow || !serveHasFilter(decision) || context === undefined || context.kind === "unsupported") return decision;
+  if (context.kind === "store") return { allow: false, status: 403, reason: "Resource authorization unavailable." };
   const filter = boundedRecord(decision.filter);
   if (filter === null) return { allow: false, status: 403, reason: "Resource authorization unavailable." };
   if (context.state === "found" || context.state === "linked") {

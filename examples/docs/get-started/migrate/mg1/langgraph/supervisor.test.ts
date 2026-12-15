@@ -29,7 +29,7 @@ test("the supervisor is offered omega_handoff and the ask tools; an expert its t
   assert.deepEqual(lead.map((tool) => tool.name), ["ask_agent", "ask_agent_result", "omega_handoff"]);
   assert.deepEqual(lead.find((tool) => tool.name === "omega_handoff")!.parameters.properties.agent!.enum, ["research_expert", "math_expert"]);
   const research = requests[1]!.body.tools as Offered;
-  assert.deepEqual(research.map((tool) => tool.name), ["web_search", "ask_agent", "ask_agent_result", "omega_handoff"]);
+  assert.deepEqual(research.map((tool) => tool.name), ["ask_agent", "ask_agent_result", "omega_handoff", "web_search"]);
   assert.deepEqual(research.find((tool) => tool.name === "omega_handoff")!.parameters.properties.agent!.enum, ["supervisor"]);
   assert.ok(requests[3]!.view.messages.some((message) => message.text.includes(HEADCOUNTS)), "the supervisor reads the findings");
 });

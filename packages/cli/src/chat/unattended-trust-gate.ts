@@ -7,7 +7,7 @@
  * "ask" has exactly one honest meaning there: refuse.
  *
  * WHAT IS REFUSED, and what is not. Only a read that stays local is approved: the tool declares
- * `readOnly: true`, from a source whose hints count (lead ruling 152, `approval-tool-source.ts`: never an MCP or
+ * `readOnly: true`, from a source whose hints count (unattended trust policy, `approval-tool-source.ts`: never an MCP or
  * no-provenance tool's own claim), and does not reach the network ({@link toolReachesNetwork}). Local reads keep
  * working — the same half of the posture reduced trust leaves alone on the terminal. A read that
  * reaches the network asks first (audit F-L02-01, build fix 3): a model that has read a workspace file

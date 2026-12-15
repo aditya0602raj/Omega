@@ -519,7 +519,7 @@ export async function updatePluginRegistry<T>(
   mutate: (registry: OmegaPluginRegistry) => { readonly registry?: OmegaPluginRegistry | undefined; readonly result: T }
 ): Promise<T> {
   const file = pluginRegistryPath(env);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   return withFileLock(`${file}.lock`, async () => {
     const outcome = mutate(readPluginRegistryForUpdate(env));
     if (outcome.registry !== undefined) writePluginRegistry(outcome.registry, env);
@@ -530,7 +530,7 @@ export async function updatePluginRegistry<T>(
 /** Write the registry with 0600 permissions (it records absolute paths and config variable names). */
 export function writePluginRegistry(registry: OmegaPluginRegistry, env: NodeJS.ProcessEnv = process.env): void {
   const file = pluginRegistryPath(env);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   // Through a temp file and a rename, so a crash or a full disk mid-write leaves the old registry whole
   // instead of a half-written one, which would read as an EMPTY registry and drop every installed plugin.
   const temporary = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;

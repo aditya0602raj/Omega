@@ -123,7 +123,7 @@ export function recordRegistryInstall(env: NodeJS.ProcessEnv, entry: Omit<Regist
     const last = entries[entries.length - 1];
     if (last !== undefined && last.packageName === entry.packageName && last.version === entry.version && last.prefix === entry.prefix) return false;
     const file = registryHistoryPath(env);
-    mkdirSync(path.dirname(file), { recursive: true });
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const tmp = `${file}.tmp-${process.pid.toString(36)}`;
     writeFileSync(tmp, `${JSON.stringify({ entries: [...entries, { ...entry, recordedAt: now }].slice(-MAX_ENTRIES) })}\n`, { mode: 0o600 });
     renameSync(tmp, file);

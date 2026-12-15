@@ -140,11 +140,16 @@ export class ChatPlanParseError extends Error {
  * there is no fence, fall back to the outermost `{ … }` span. Returns the raw JSON text or `undefined`.
  */
 function extractPlanJson(text: string): string | undefined {
-  const fence = text.match(/```(?:json)?\s*\n?([\s\S]*?)```/i);
-  if (fence && fence[1] !== undefined) {
-    const inner = fence[1].trim();
-    if (inner.length > 0) {
-      return inner;
+  const open = text.indexOf("```");
+  if (open !== -1) {
+    let contentStart = open + 3;
+    if (text.slice(contentStart, contentStart + 4).toLowerCase() === "json") contentStart += 4;
+    const close = text.indexOf("```", contentStart);
+    if (close !== -1) {
+      const inner = text.slice(contentStart, close).trim();
+      if (inner.length > 0) {
+        return inner;
+      }
     }
   }
   // No usable fence: try the outermost object span (tolerant of surrounding prose).
@@ -300,18 +305,34 @@ export interface ChatPlanStepConfirm extends K1DisplayCarrier {
 /** What the operator decided for one gated step. */
 export type ChatPlanStepDecision = "approved" | "skipped" | "denied" | "aborted";
 
+/** Structured result returned by `runStep` when a step runner reports verification evidence. */
+export interface ChatPlanStepOutcome {
+  readonly status: "ran" | "failed" | "unverified";
+  readonly detail: string;
+  readonly toolCalls?: number;
+  readonly failedToolCalls?: number;
+}
+
 /** The per-step outcome recorded in the execution receipt. */
 export interface ChatPlanStepResult {
   readonly id: number;
   readonly title: string;
-  /** `ran` = executed; `skipped` = operator skipped it; `denied` = operator denied the step or an action inside it; `aborted` = the abort happened AT this step. */
-  readonly status: "ran" | "skipped" | "denied" | "aborted";
-  /** When the step ran (or was denied), the one-line result text from `runStep` (or an error/denial note). */
+  /**
+   * `ran` = executed with verified action; `failed` = threw or a tool/action failed;
+   * `unverified` = model replied without running any tool; `denied` = operator denied the step or an action inside it;
+   * `skipped` = operator skipped it; `aborted` = the abort happened AT this step.
+   */
+  readonly status: "ran" | "failed" | "unverified" | "denied" | "skipped" | "aborted";
+  /** When the step ran, failed, was unverified, or was denied, the one-line result or error/denial detail. */
   readonly detail?: string;
+  /** Count of tool calls executed during this step, when reported by the step runner. */
+  readonly toolCalls?: number;
+  /** Count of failing tool calls observed during this step, when reported by the step runner. */
+  readonly failedToolCalls?: number;
 }
 
-/** Return value of `ChatPlanExecutorIo.runStep`: either a plain summary string or a structured status + detail. */
-export type ChatPlanStepRunOutput = string | { readonly status: "ran" | "denied"; readonly detail: string };
+/** Return value of `ChatPlanExecutorIo.runStep`: either a plain summary string or a structured outcome/status + detail. */
+export type ChatPlanStepRunOutput = string | ChatPlanStepOutcome | { readonly status: "ran" | "denied"; readonly detail: string };
 
 /** The full, honest receipt of a plan execution: per-step results + whether the plan was aborted. */
 export interface ChatPlanExecution {
@@ -329,7 +350,7 @@ export interface ChatPlanExecutorIo {
    * GATED step is treated as skipped (never silently run); a non-gated step runs without asking.
    */
   readonly confirm?: (request: ChatPlanStepConfirm) => Promise<ChatPlanStepDecision>;
-  /** Run one approved step. Returns a one-line result or structured status; a throw is captured as the step's error detail. */
+  /** Run one approved step. Returns a one-line result or structured outcome/status; a throw is recorded as `failed`. */
   readonly runStep: (step: ChatPlanStep) => Promise<ChatPlanStepRunOutput>;
   /** Emit a human-readable progress line (the executor narrates each step). Optional. */
   readonly writeLine?: (line: string) => void;
@@ -425,47 +446,82 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
     }
     // approved (or non-gated): run it.
     io.writeLine?.(`  ▸ step ${step.id}/${plan.steps.length}: ${step.title}…`);
-    let detail: string;
-    let stepStatus: "ran" | "denied" = "ran";
+    let outcome: ChatPlanStepOutcome | { readonly status: "denied"; readonly detail: string; readonly toolCalls?: number; readonly failedToolCalls?: number };
     try {
-      const outcome = await io.runStep(step);
-      if (typeof outcome === "string") {
-        detail = outcome;
-      } else {
-        detail = outcome.detail;
-        stepStatus = outcome.status;
-      }
+      const raw = await io.runStep(step);
+      outcome = typeof raw === "string" ? { status: "ran", detail: raw } : raw;
     } catch (error) {
-      detail = `error: ${cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 200)}`;
+      outcome = {
+        status: "failed",
+        detail: `error: ${cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 200)}`
+      };
     }
-    if (stepStatus === "denied") {
+    if (outcome.status === "denied") {
       const remaining = plan.steps.length - step.id;
       const tail = remaining > 0 ? ` (${remaining} later step(s) not run)` : "";
-      io.writeLine?.(`  ✗ step ${step.id} denied — ${detail}${tail}`);
-      results.push({ id: step.id, title: step.title, status: "denied", detail });
+      io.writeLine?.(`  ✗ step ${step.id} denied — ${outcome.detail}${tail}`);
+      results.push({
+        id: step.id,
+        title: step.title,
+        status: "denied",
+        detail: outcome.detail,
+        ...(outcome.toolCalls !== undefined ? { toolCalls: outcome.toolCalls } : {}),
+        ...(outcome.failedToolCalls !== undefined ? { failedToolCalls: outcome.failedToolCalls } : {})
+      });
       aborted = true;
       break;
     }
-    io.writeLine?.(`  ✓ step ${step.id} done — ${detail}`);
-    results.push({ id: step.id, title: step.title, status: "ran", detail });
+    const stepMark = outcome.status === "ran" ? "✓" : outcome.status === "failed" ? "✗" : "⚠";
+    const stepVerb = outcome.status === "ran" ? "done" : outcome.status;
+    io.writeLine?.(`  ${stepMark} step ${step.id} ${stepVerb} — ${outcome.detail}`);
+    results.push({
+      id: step.id,
+      title: step.title,
+      status: outcome.status,
+      detail: outcome.detail,
+      ...(outcome.toolCalls !== undefined ? { toolCalls: outcome.toolCalls } : {}),
+      ...(outcome.failedToolCalls !== undefined ? { failedToolCalls: outcome.failedToolCalls } : {})
+    });
   }
   return { goal: plan.goal, steps: results, aborted };
 }
 
-/** Render a compact end-of-plan receipt: ran/skipped/denied/aborted counts + per-step status. Pure. */
+/** Render a compact end-of-plan receipt: ran/failed/unverified/denied/skipped/aborted counts + per-step status. Pure. */
 export function renderChatPlanReceipt(execution: ChatPlanExecution): string {
   const ran = execution.steps.filter((s) => s.status === "ran").length;
+  const failed = execution.steps.filter((s) => s.status === "failed").length;
+  const unverified = execution.steps.filter((s) => s.status === "unverified").length;
   const skipped = execution.steps.filter((s) => s.status === "skipped").length;
   const denied = execution.steps.filter((s) => s.status === "denied").length;
+  const heading = execution.aborted
+    ? "aborted"
+    : failed > 0
+      ? "failed"
+      : unverified > 0
+        ? "unverified"
+        : "complete";
+  const counts = [`${ran} ran`];
+  if (failed > 0) counts.push(`${failed} failed`);
+  if (unverified > 0) counts.push(`${unverified} unverified`);
+  counts.push(`${skipped} skipped`);
+  if (denied > 0) counts.push(`${denied} denied`);
   const lines: string[] = [];
   lines.push("");
   lines.push(
-    `  plan ${execution.aborted ? "aborted" : "complete"} · ${ran} ran · ${skipped} skipped` +
-      `${denied > 0 ? ` · ${denied} denied` : ""}` +
+    `  plan ${heading} · ${counts.join(" · ")}` +
       `${execution.aborted ? " · stopped early" : ""}`
   );
   for (const step of execution.steps) {
-    const mark = step.status === "ran" ? "✓" : step.status === "skipped" ? "–" : step.status === "denied" ? "✗" : "⊘";
+    const mark =
+      step.status === "ran"
+        ? "✓"
+        : step.status === "failed" || step.status === "denied"
+          ? "✗"
+          : step.status === "unverified"
+            ? "⚠"
+            : step.status === "skipped"
+              ? "–"
+              : "⊘";
     const detail = step.detail !== undefined ? ` — ${step.detail}` : "";
     lines.push(`  ${mark} ${step.id}. ${step.title}${detail}`);
   }

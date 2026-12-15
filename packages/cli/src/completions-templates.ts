@@ -116,6 +116,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "doctor", summary: "diagnose your environment", flags: [
       { name: "--fix", summary: "apply safe fixes" },
+      { name: "--online", summary: "verify configured provider API keys online" },
       { name: "--server", summary: "check a Studio server instead of this machine" },
       { name: "--token-file", summary: "file holding the server's bearer token" },
       { name: "--timeout", summary: "seconds for the reachability check, then for the route probes" },
@@ -286,7 +287,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     { name: "orchestrate", summary: "orchestrate multi-agent missions", aliases: ["orchestration"] },
     { name: "audit", summary: "read the authorization audit log" },
     { name: "living-agents", summary: "long-lived agents" },
-    { name: "experiment", summary: "run experiments", subcommands: [
+    { name: "experiment", summary: "run experiments", aliases: ["experiments"], subcommands: [
       { name: "run", summary: "score variants from JSON files" },
       { name: "list", summary: "experiments on the Studio server" },
       { name: "get", summary: "one experiment and its results" },
@@ -325,9 +326,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "search", summary: "assistants that match a name or metadata, sorted and paged" },
       { name: "count", summary: "how many assistants match" }
     ] },
-    { name: "team", summary: "an entry's team of agents on a Studio server", subcommands: [
+    { name: "team", summary: "agent-team rooms and entry teams on a Studio server", subcommands: [
       { name: "add", summary: "put an agent the entry carries on its team" },
-      { name: "list", summary: "the agents an entry carries and whether each is on its team" }
+      { name: "list", summary: "the agents an entry carries and whether each is on its team" },
+      { name: "stop-reply", summary: "stop one agent reply while it is still answering" }
     ] },
     { name: "prices", summary: "Studio model prices", subcommands: [
       { name: "list", summary: "model prices Studio uses, built in and yours" },
@@ -349,9 +351,14 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "get", summary: "one approval: what it asks, its risk, the decisions it takes and who may decide" },
       { name: "decide", summary: "approve, deny, edit, respond, answer or continue one approval" }
     ] },
-    { name: "team", summary: "agent-team rooms on your Omega server", subcommands: [
-      { name: "stop-reply", summary: "stop one agent's reply while it is still answering" }
-    ] },
+    { name: "logout", summary: "sign out of your Future AGI account" },
+    { name: "whoami", summary: "show your Future AGI account identity" },
+    { name: "credits", summary: "show managed Future AGI credits" },
+    { name: "subscribe", summary: "view or open subscription plans" },
+    { name: "theme", summary: "list, set, or reset the CLI theme" },
+    { name: "migrate", summary: "detect, apply, or roll back config migrations" },
+    { name: "fleet", summary: "manage workspace and control-plane agent fleets" },
+    { name: "evolve", summary: "evolve agent prompts and workflows" },
     { name: "profiles", summary: "local named profiles and connection metadata", subcommands: [
       { name: "list", summary: "profiles and the active marker" },
       { name: "show", summary: "one profile" },

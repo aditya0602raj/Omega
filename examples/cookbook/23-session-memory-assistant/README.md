@@ -102,7 +102,7 @@ Before the run, the runtime searches the store with the user's input as the quer
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4092-4165`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9286-9339`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13051-13061`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7561-7563`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4244-4328`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9290-9343`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13395-13405`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7609-7611`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
 
 </details>
 
@@ -128,9 +128,9 @@ export function createModel() {
     scripted: {
       id: "scripted-trip-assistant",
       turns: ["Noted: your Lisbon flight leaves at 07:40 from gate B12.", answerFromMemory]
-    }
+    },
+    maxCalls: 4
   });
-}
 ```
 
 Recalled memory reaches the model inside the system message: the runtime joins the agent's instructions with the rendered context pack, one line per record. On turn 2 the block reads:
@@ -168,7 +168,7 @@ The user's question stays the only user message, which is why the scripted turn 
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10313-10319`. The rendered block: `packages/memory/src/stores/memory.ts:5522-5547`.
+The system message: `packages/core/src/runtime.ts:10340-10346`. The rendered block: `packages/memory/src/stores/memory.ts:5866-5891`.
 
 </details>
 
@@ -176,6 +176,7 @@ The system message: `packages/core/src/runtime.ts:10313-10319`. The rendered blo
 
 <!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L55-L63 -->
 ```js
+
 // 3. One turn. Each call opens a new FileMemoryStore over the same file, the way a restarted process
 //    would, so anything turn 2 recalls made the round trip through the file.
 export async function runTurn({ storePath, model, sessionId, userId = "traveller-1", input, agent = tripAssistant(model) }) {
@@ -184,7 +185,6 @@ export async function runTurn({ storePath, model, sessionId, userId = "traveller
     memory: new FileMemoryStore(storePath),
     run: { ...(sessionId !== undefined ? { sessionId } : {}), userId }
   });
-}
 ```
 
 `runAgent` accepts every `createOmega` option, including `memory`, and forwards `run` to `app.run`. The two turns share no objects: each opens its own `FileMemoryStore` on the same path, so the recall on turn 2 proves that the records went through the file. To use another backend, change only the `memory:` line.
@@ -195,7 +195,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8472-8480`, `packages/core/src/framework.ts:2951-2970`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2751`.
+`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8520-8528`, `packages/core/src/framework.ts:2956-2975`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2751`.
 
 </details>
 
@@ -210,7 +210,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-The presets write the same session records: `packages/core/src/framework.ts:7573-7584`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:325-336`.
+The presets write the same session records: `packages/core/src/framework.ts:7621-7632`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:327-338`.
 
 </details>
 

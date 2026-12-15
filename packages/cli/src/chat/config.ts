@@ -4,7 +4,7 @@ import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@om
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION, applyConfigMigrations } from "./config-migrations.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
@@ -34,6 +34,8 @@ export interface ChatMcpServerConfig {
   readonly enabled?: boolean;
   /** W2-07 — per-tool allowlist: when present, ONLY these raw server-reported tool names bridge. */
   readonly enabledTools?: readonly string[];
+  /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
+  readonly pluginId?: string;
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];
   /** Omega MCP v3.1 — false keeps this server's tools eagerly loaded even when smart deferLoading triggers (>12 MCP tools). */
@@ -404,7 +406,7 @@ export function persistDefaultUserChatBackend(
     if (!sameBackend || !hasModel) {
       target.model = defaultModel;
     }
-    writeChatConfigFileAtomically(file, raw);
+    if (!Object.hasOwn(target, CONFIG_VERSION_KEY)) target[CONFIG_VERSION_KEY] = CURRENT_CONFIG_VERSION; writeChatConfigFileAtomically(file, raw);
     return true;
   } catch {
     return false;

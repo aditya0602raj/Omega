@@ -1742,3 +1742,34 @@ function persistedTranscriptMessage(
     ...(author !== undefined ? { author } : {})
   };
 }
+
+export const CHAT_SESSION_RECALL_EXCLUDED_AT_KEY = "recallExcludedAt";
+
+export function isSessionRecallExcluded(record: DurableRunRecord): boolean {
+  const meta = record.metadata;
+  if (meta === undefined || meta === null || typeof meta !== "object") return false;
+  const val = Object.hasOwn(meta, CHAT_SESSION_RECALL_EXCLUDED_AT_KEY)
+    ? (meta as Record<string, unknown>)[CHAT_SESSION_RECALL_EXCLUDED_AT_KEY]
+    : undefined;
+  return typeof val === "string" && val.trim().length > 0;
+}
+
+export async function markSessionRecallExcluded(
+  store: DurableRunStore,
+  recordId: string,
+  now: () => Date = () => new Date()
+): Promise<{ readonly stamped: boolean; readonly recallExcludedAt?: string }> {
+  try {
+    const record = await store.get(recordId);
+    if (record === undefined) return { stamped: false };
+    const recallExcludedAt = now().toISOString();
+    await store.update(recordId, {
+      metadata: {
+        [CHAT_SESSION_RECALL_EXCLUDED_AT_KEY]: recallExcludedAt
+      }
+    });
+    return { stamped: true, recallExcludedAt };
+  } catch {
+    return { stamped: false };
+  }
+}

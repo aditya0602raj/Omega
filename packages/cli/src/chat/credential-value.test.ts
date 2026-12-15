@@ -112,6 +112,13 @@ describe("isNotSecretValue — provably harmless shapes", () => {
     expect(isNotSecretValue(value)).toBe(true);
   });
 
+  it("preserves ordinary code expressions referencing api_key env names or lookups", () => {
+    expect(isNotSecretValue("OPENROUTER_API_KEY")).toBe(true);
+    expect(isNotSecretValue("len(os.environ[")).toBe(true);
+    expect(isNotSecretValue("process.env.OPENAI_API_KEY")).toBe(true);
+    expect(isNotSecretValue("self.api_key")).toBe(true);
+  });
+
   it.each(MUST_REDACT)("does not vouch for %s", (_label, value) => {
     expect(isNotSecretValue(value)).toBe(false);
   });

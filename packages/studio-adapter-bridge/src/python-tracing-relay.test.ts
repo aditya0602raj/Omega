@@ -145,7 +145,8 @@ function decode(python: string, received: readonly Received[]): Span[] {
   return JSON.parse(result.stdout) as Span[];
 }
 
-describe("Future AGI keys activate Pydantic AI auto-instrumentation through the bridge relay", () => {
+const TRACE_PYDANTIC_VENV_AVAILABLE = (Boolean(process.env.TRACE_PYDANTIC_VENV) && Boolean(process.env.TRACE_PYDANTIC_NOTRACE_VENV)) || process.env.OMEGA_REQUIRE_TRACE_VENV_TESTS === "1";
+describe.runIf(TRACE_PYDANTIC_VENV_AVAILABLE)("Future AGI keys activate Pydantic AI auto-instrumentation through the bridge relay", () => {
   it("exports real native spans under the incoming parent with parent-added platform auth and no FI_* in the child", async () => {
     const environment = venv("TRACE_PYDANTIC_VENV");
     const peer = await collector();

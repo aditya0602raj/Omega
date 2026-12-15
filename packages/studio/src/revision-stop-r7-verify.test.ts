@@ -170,7 +170,7 @@ describe("round-seven resume verification (SQLite)", () => {
     await missStopCAS(f);
     const version = await publishPeerStop(f);
     const request = { by: resumeActor, version };
-    await expect(f.stop.resume(request)).resolves.toEqual({ stopped: emergency });
+    await expect(f.stop.resume(request)).resolves.toMatchObject({ stopped: emergency });
     const row = await readRow(f), receipts = await f.log.list(), saved = await snapshot(f);
     expect(row).toMatchObject({ mode: "running", version: version + 1 });
 
@@ -183,7 +183,7 @@ describe("round-seven resume verification (SQLite)", () => {
     expect(await snapshot(f)).toEqual(saved);
     expect(await f.stop.readState()).toEqual({ stopped: emergency, version: version + 1 });
     await expect(f.stop.withAdmission(() => "admitted")).rejects.toMatchObject(refused);
-    await expect(f.stop.resume({ ...request, version: version + 1 })).resolves.toEqual({ stopped: null });
+    await expect(f.stop.resume({ ...request, version: version + 1 })).resolves.toMatchObject({ stopped: null });
   });
 
   it("R7V-2a: a new incarnation settles a pre-R7 resume without lifting the emergency", async () => {

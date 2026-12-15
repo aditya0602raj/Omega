@@ -81,7 +81,7 @@ async function listInterrupts(context: StudioRouteContext): Promise<void> {
     pending: all.filter((item) => item.status === "pending").length,
     lastEventId
   };
-  const projected = state.calls.contentLane !== "off" ? list.interrupts
+  const projected = state.calls?.contentLane !== "off" ? list.interrupts
     : await Promise.all(list.interrupts.map((interrupt) => readInterruptView(state, interrupt)));
   reply.json(200, { ...list, interrupts: projected });
 }
@@ -124,7 +124,7 @@ export async function interruptOf(context: StudioRouteContext, id: string): Prom
 async function getInterrupt(context: StudioRouteContext): Promise<void> {
   const interrupt = await interruptOf(context, interruptIdOf(context));
   if (interrupt === undefined) throw new StudioProtocolError("interrupt_not_found", `No interrupt has the id ${JSON.stringify(interruptIdOf(context))}`, 404);
-  context.reply.json(200, context.state.calls.contentLane !== "off" ? interrupt : await readInterruptView(context.state, interrupt));
+  context.reply.json(200, context.state.calls?.contentLane !== "off" ? interrupt : await readInterruptView(context.state, interrupt));
 }
 
 async function resolveInterrupt(context: StudioRouteContext, batch = false, route?: StudioDecisionRoute): Promise<void> {
@@ -174,7 +174,7 @@ async function resolveInterrupt(context: StudioRouteContext, batch = false, rout
         return { status, sent: routed.sent, stored: routed.stored };
       }
       const projected = raw as unknown as JsonValue;
-      const masked = state.calls.contentLane !== "off" || scoped ? projected : await redactResolveReplay(state, projected);
+      const masked = state.calls?.contentLane !== "off" || scoped ? projected : await redactResolveReplay(state, projected);
       return { status, sent: masked, stored: masked };
     };
     const answer = await withReviewerNotesRead(state, readAnswer).catch((error: unknown) => {
@@ -282,7 +282,7 @@ export function streamInterruptsAs(context: StudioRouteContext, alias?: StudioIn
   // Read and register atomically on SQLite. An alias or the capture-off lane serializes its async batches after registration.
   let queue: Promise<void> = Promise.resolve();
   const send = (items: readonly Seen[], tail: readonly StudioSseFrame[] = []) => {
-    if (alias === undefined && state.calls.contentLane !== "off") {
+    if (alias === undefined && state.calls?.contentLane !== "off") {
       writer.events([...items.map(({ seq, event }) => interruptFrame(seq, event)), ...tail]);
       return;
     }
@@ -357,7 +357,7 @@ async function streamSharedInterrupts(context: StudioRouteContext, shared: Postg
           interrupt: state.controls.interrupts.view(stored.row, () => ({ threadId: link?.threadId ?? null, entryId: link?.entryId ?? null }))
         };
         if (await visible(event)) {
-          const projected = alias === undefined && state.calls.contentLane === "off"
+          const projected = alias === undefined && state.calls?.contentLane === "off"
             ? { ...event, interrupt: await readInterruptView(state, event.interrupt) }
             : event;
           out.push(await frame(stored.seq, projected));
@@ -412,7 +412,7 @@ async function sharedInterruptList(
     // A selected row from another mask scope still refuses the list (runs/run-masks.ts).
     await state.masks?.checkRun(row.runId, state.reads.registry.active.has(row.runId));
     const view = state.controls.interrupts.view(row, () => ({ threadId: link?.threadId ?? null, entryId: link?.entryId ?? null }));
-    interrupts.push(state.calls.contentLane !== "off" ? view : await readInterruptView(state, view));
+    interrupts.push(state.calls?.contentLane !== "off" ? view : await readInterruptView(state, view));
   }
   return { interrupts, pending };
 }
@@ -468,7 +468,7 @@ async function reserveDecision(context: StudioRouteContext, body: JsonValue, rou
   const begun = state.controls.keys.begin(key, idempotencyFingerprint("POST", url.pathname, body));
   if (begun.kind !== "replay") return begun.reservation;
   // The cached answer may have been written on the local lane, before this server opened the store.
-  const answer = route === undefined && state.calls.contentLane === "off"
+  const answer = route === undefined && state.calls?.contentLane === "off"
     ? await withReviewerNotesRead(state, () => redactResolveReplay(state, begun.body))
     : begun.body;
   reply.json(begun.status, answer, { "idempotent-replayed": "true", ...(begun.receiptId === null ? {} : { [STUDIO_RECEIPT_HEADER]: begun.receiptId }) });

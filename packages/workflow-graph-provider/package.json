@@ -8,7 +8,8 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -21,5 +22,15 @@
     "@omega/workflow-local-provider": "workspace:*",
     "@omega/workflow-runtime-adapter": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "workflows",
+    "graph-workflows",
+    "state-graph",
+    "typescript"
+  ]
 }

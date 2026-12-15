@@ -152,6 +152,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly fusion?: ClthFusionTelemetry;
   readonly memoryWarning?: string;
   readonly sessionWarning?: string;
+  /** Set when remote TrajectDB turn span ingest failed after retries. */
+  readonly trajectDbWarning?: string;
 }
 
 export function buildTurnFailureRecovery(input: {
@@ -320,7 +322,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(memoriesMasked !== undefined && memoriesMasked.length > 0 ? { memoriesMasked } : {}),
       ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
       ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
-      ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
+      ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {}),
+      ...(input.trajectDbWarning !== undefined ? { trajectDbWarning: input.trajectDbWarning } : {})
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);
     return;

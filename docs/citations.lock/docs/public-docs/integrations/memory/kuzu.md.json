@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/kuzu.md": {
-      "docs/memory/16-backends.md:620-622": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
+      "docs/memory/16-backends.md:627-629": [{ "text": "import { KuzuMemoryStore } from \"@omega/core\";", "sha": "56673f6060e5" }],
       "docs/memory/16-backends.md:64": [{ "text": "| 19 | **Kuzu** | `kuzu` | Graph (remote) | DAEMON-PROVEN | `kuzudb/api-server:0.11.2` in Docker, 2026-10-13 | `packages/memory/src/backends/memory-kuzu.ts` | Yes: per-search selector, live re-read |", "sha": "fcd5406bab3d" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:167": [{ "text": "it.skip(`skipped honestly: nothing kuzu-shaped answered ${KUZU_URL} — start one with: docker run -d -p 58100:8000 kuzudb/api-server:0.11.2`, () => {", "sha": "c03cb441e3a8" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:21": [{ "text": "*   docker run -d --name omega-mk-kuzu -p 58100:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2", "sha": "da8ad90b89c4" }],
@@ -28,8 +28,8 @@
       "packages/memory/src/backends/memory-kuzu.ts:500-502": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-kuzu.ts:55-61": [{ "text": "* ## Three properties of THIS server, each measured against it before being asserted", "sha": "bc9bcbd94bf6" }],
       "packages/memory/src/backends/memory-kuzu.ts:57-65": [{ "text": "*  - **An empty LIST parameter WEDGES the server, permanently.** `{\"ids\": []}` bound to a", "sha": "753af22dd3ec" }],
-      "packages/memory/src/stores/memory.ts:284-293": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:286-295": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:313-319": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
       "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
     }

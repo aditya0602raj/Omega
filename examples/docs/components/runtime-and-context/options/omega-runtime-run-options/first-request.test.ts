@@ -19,7 +19,7 @@ test("the first request is forced to call a tool; the strict run is offered only
   ];
   const { requests } = await withReplay({ exchanges }, main);
   assert.deepEqual(requests.slice(0, 3).map((r) => r.body.tool_choice ?? "auto"), ["required", "auto", "auto"]);
-  assert.deepEqual(requests[0]!.view.tools, ["lookup", "forge_tool"]);
+  assert.deepEqual(requests[0]!.view.tools, ["forge_tool", "lookup"]);
   assert.deepEqual(requests[2]!.view.tools, ["lookup"]);
 });
 

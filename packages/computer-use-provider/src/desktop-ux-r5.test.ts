@@ -83,9 +83,9 @@ describe("desktop UX round 5 item 4: the container-provider refusal leads with t
 });
 
 describe("desktop UX round 5 item 5: docs", () => {
-  const docs = read("docs/public-docs/integrations/tools/computer-use.md");
-  const start = docs.indexOf("### A desktop over the machine-exec provider");
-  const section = docs.slice(start, docs.indexOf("\n### ", start + 10));
+  const docs = read("docs/public-docs/integrations/tools/computer-use-options.md");
+  const start = docs.indexOf("## A desktop over the machine-exec provider");
+  const section = docs.slice(start, docs.indexOf("\n## ", start + 10));
 
   it("shows catching the typed errors and reading the reason alone", () => {
     expect(section).toContain("ComputerDesktopError");
@@ -103,8 +103,9 @@ describe("desktop UX round 5 item 5: docs", () => {
   it("describes the first frame and the terminal as they look, and the refusal as it reads", () => {
     expect(section).toMatch(/first screenshot shows .*wallpaper/iu);
     expect(section).toMatch(/dark terminal/iu);
-    expect(docs).not.toMatch(/its message points to `DockerDesktop`/u);
-    expect(docs).toMatch(/message starts with `Use createMachineDesktop`/u);
+    const mainDocs = read("docs/public-docs/integrations/tools/computer-use.md");
+    expect(mainDocs).not.toMatch(/its message points to `DockerDesktop`/u);
+    expect(mainDocs).toMatch(/message starts with `Use createMachineDesktop`/u);
   });
 
   it("uses none of the banned words in the section", () => {

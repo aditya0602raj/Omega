@@ -149,4 +149,16 @@ describe("omega init --template langgraph-python", () => {
     expect(files).not.toContain("graph.py");
     expect(files).not.toContain("langgraph.json");
   }));
+
+  it("includes both uv and a stdlib python3 -m venv fallback in README and next commands", async () => tmp(async (dir) => {
+    const target = path.join(dir, "starter");
+    const result = await run([target, "--template", "langgraph-python", "--json"]);
+    expect(result.code).toBe(0);
+    const receipt = JSON.parse(result.out) as { commands: string[] };
+    expect(receipt.commands.some((c) => c.includes("uv venv"))).toBe(true);
+    expect(receipt.commands.some((c) => c.includes("python3 -m venv .venv") && c.includes(".venv/bin/pip install -r requirements.txt"))).toBe(true);
+    const readme = await readFile(path.join(target, "README.md"), "utf8");
+    expect(readme).toContain("uv venv --python 3.12 && uv pip install -r requirements.txt");
+    expect(readme).toContain("python3 -m venv .venv && .venv/bin/pip install -r requirements.txt");
+  }));
 });

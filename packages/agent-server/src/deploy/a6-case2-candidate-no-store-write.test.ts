@@ -48,10 +48,15 @@ async function fingerprint(storePath: string) {
     wal: await file(`${storePath}-wal`)
   };
 }
-function leaseSequence(storePath: string, identity: unknown): number {
+function idleWriterStamps(storePath: string): Map<string, number> {
   const db = new DatabaseSync(storePath, { readOnly: true });
   try {
-    return Number((db.prepare("SELECT sequence FROM studio_runtime_leases WHERE identity = ?").get(JSON.stringify(identity)) as { sequence: number }).sequence);
+    const leases = db.prepare("SELECT identity, sequence FROM studio_runtime_leases WHERE phase = 'active'").all() as Array<{ identity: string; sequence: number }>;
+    const procs = db.prepare("SELECT process, seen_at FROM studio_cron_processes").all() as Array<{ process: string; seen_at: number }>;
+    const out = new Map<string, number>();
+    for (const row of leases) out.set(`lease:${row.identity}`, Number(row.sequence));
+    for (const row of procs) out.set(`cron:${row.process}`, Number(row.seen_at));
+    return out;
   } finally { db.close(); }
 }
 function readAdmission(storePath: string) {
@@ -94,13 +99,23 @@ it("a prepared candidate leaves the live bootstrap's store bytes untouched until
   const bootstrapIdentity = JSON.parse(String(populated.admission!.identity)) as { revision: number };
   expect(bootstrapIdentity.revision).toBe(1);
 
-  // 2. The bootstrap's only idle writer is its lease renewal (every 10s for the default 30s lease, revision-runtime.ts).
-  // Align to a renewal that has just happened so the windows below cannot straddle the next one.
-  const renewed = leaseSequence(storePath, bootstrapIdentity);
+  // 2. The bootstrap's only idle writers are its lease renewals (revision lease + serving replica lease, every 10s for the default 30s lease).
+  // Align past all active lease renewals in the current cycle so the windows below cannot straddle the next one.
+  const initialWriters = idleWriterStamps(storePath);
+  expect(initialWriters.has(`lease:${JSON.stringify(bootstrapIdentity)}`)).toBe(true);
   const deadline = Date.now() + 15_000;
-  while (leaseSequence(storePath, bootstrapIdentity) === renewed && Date.now() < deadline) await pause(50);
-  expect(leaseSequence(storePath, bootstrapIdentity)).toBeGreaterThan(renewed);
-  const aligned = Date.now();
+  let firstRenewed: number | undefined;
+  let currentWriters = initialWriters;
+  while (Date.now() < deadline) {
+    currentWriters = idleWriterStamps(storePath);
+    if (firstRenewed === undefined && [...initialWriters.entries()].some(([id, stamp]) => (currentWriters.get(id) ?? stamp) > stamp)) {
+      firstRenewed = Date.now();
+    }
+    if ([...initialWriters.entries()].every(([id, stamp]) => (currentWriters.get(id) ?? stamp) > stamp)) break;
+    await pause(50);
+  }
+  for (const [id, stamp] of initialWriters) expect(currentWriters.get(id) ?? 0).toBeGreaterThan(stamp);
+  const aligned = firstRenewed ?? Date.now();
   // Quiet window: the live bootstrap alone does not change the durable bytes over a comparable interval.
   await pause(300);
   const before = await fingerprint(storePath);

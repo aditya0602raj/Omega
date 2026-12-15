@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/reference/events.md": {
       "packages/core/src/default-trace-sink.ts:229-258": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "1e8e5ccd1051" }],
-      "packages/core/src/framework.ts:651": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/core/src/framework.ts:760": [{ "text": "*/", "sha": "ed9623369ff0" }],
-      "packages/core/src/otel-egress.ts:1071-1079": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "629af3007d47" }],
+      "packages/core/src/framework.ts:654": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/framework.ts:763": [{ "text": "*/", "sha": "ed9623369ff0" }],
+      "packages/core/src/otel-egress.ts:1128-1136": [{ "text": "* Recipe 57 (`examples/cookbook/57-otlp-trace-export`) runs this against a local collector.", "sha": "4526a89ea1b5" }],
       "packages/core/src/runtime.ts:2373-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }],
       "packages/core/src/types.ts:2675-2682": [{ "text": "| \"context.escalated\"", "sha": "89132df87e3b" }],
       "packages/core/src/types.ts:2684-2686": [{ "text": "readonly traceId: string;", "sha": "4644cb38ef39" }],

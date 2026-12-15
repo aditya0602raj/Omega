@@ -5,114 +5,144 @@
   "type": "module",
   "description": "The Omega memory system as a standalone package: store layer (MemoryStore, InMemory/File stores, connectors), governed event log, write guards, recall/read path, ranking laws, retrieval strategies, temporal envelope, ingest/extract pipelines, ontology, graph recall, management plane, managed-memory service, external-backend drivers, and the backend conformance kit.",
   "keywords": [
-    "agent",
-    "agents",
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "agent-memory",
     "memory",
-    "harness",
+    "agent-harness",
     "governed",
-    "recall"
+    "recall",
+    "knowledge-graph",
+    "typescript"
   ],
   "license": "Apache-2.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./event-log": {
       "types": "./dist/event-log/index.d.ts",
-      "import": "./dist/event-log/index.js"
+      "import": "./dist/event-log/index.js",
+      "default": "./dist/event-log/index.js"
     },
     "./eval": {
       "types": "./dist/eval/index.d.ts",
-      "import": "./dist/eval/index.js"
+      "import": "./dist/eval/index.js",
+      "default": "./dist/eval/index.js"
     },
     "./extract": {
       "types": "./dist/extract/index.d.ts",
-      "import": "./dist/extract/index.js"
+      "import": "./dist/extract/index.js",
+      "default": "./dist/extract/index.js"
     },
     "./graph": {
       "types": "./dist/graph/index.d.ts",
-      "import": "./dist/graph/index.js"
+      "import": "./dist/graph/index.js",
+      "default": "./dist/graph/index.js"
     },
     "./guards": {
       "types": "./dist/guards/index.d.ts",
-      "import": "./dist/guards/index.js"
+      "import": "./dist/guards/index.js",
+      "default": "./dist/guards/index.js"
     },
     "./ingest": {
       "types": "./dist/ingest/index.d.ts",
-      "import": "./dist/ingest/index.js"
+      "import": "./dist/ingest/index.js",
+      "default": "./dist/ingest/index.js"
     },
     "./lexical": {
       "types": "./dist/lexical/index.d.ts",
-      "import": "./dist/lexical/index.js"
+      "import": "./dist/lexical/index.js",
+      "default": "./dist/lexical/index.js"
     },
     "./mgmt": {
       "types": "./dist/mgmt/index.d.ts",
-      "import": "./dist/mgmt/index.js"
+      "import": "./dist/mgmt/index.js",
+      "default": "./dist/mgmt/index.js"
     },
     "./ontology": {
       "types": "./dist/ontology/index.d.ts",
-      "import": "./dist/ontology/index.js"
+      "import": "./dist/ontology/index.js",
+      "default": "./dist/ontology/index.js"
     },
     "./rank": {
       "types": "./dist/rank/index.d.ts",
-      "import": "./dist/rank/index.js"
+      "import": "./dist/rank/index.js",
+      "default": "./dist/rank/index.js"
     },
     "./read": {
       "types": "./dist/read/index.d.ts",
-      "import": "./dist/read/index.js"
+      "import": "./dist/read/index.js",
+      "default": "./dist/read/index.js"
     },
     "./service": {
       "types": "./dist/service/index.d.ts",
-      "import": "./dist/service/index.js"
+      "import": "./dist/service/index.js",
+      "default": "./dist/service/index.js"
     },
     "./strategy": {
       "types": "./dist/strategy/index.d.ts",
-      "import": "./dist/strategy/index.js"
+      "import": "./dist/strategy/index.js",
+      "default": "./dist/strategy/index.js"
     },
     "./temporal": {
       "types": "./dist/temporal/index.d.ts",
-      "import": "./dist/temporal/index.js"
+      "import": "./dist/temporal/index.js",
+      "default": "./dist/temporal/index.js"
     },
     "./types": {
       "types": "./dist/types.d.ts",
-      "import": "./dist/types.js"
+      "import": "./dist/types.js",
+      "default": "./dist/types.js"
     },
     "./stores": {
       "types": "./dist/stores/memory.d.ts",
-      "import": "./dist/stores/memory.js"
+      "import": "./dist/stores/memory.js",
+      "default": "./dist/stores/memory.js"
     },
     "./machinery": {
       "types": "./dist/machinery.d.ts",
-      "import": "./dist/machinery.js"
+      "import": "./dist/machinery.js",
+      "default": "./dist/machinery.js"
     },
     "./backends": {
       "types": "./dist/backends/index.d.ts",
-      "import": "./dist/backends/index.js"
+      "import": "./dist/backends/index.js",
+      "default": "./dist/backends/index.js"
     },
     "./quarantine": {
       "types": "./dist/memory-quarantine.d.ts",
-      "import": "./dist/memory-quarantine.js"
+      "import": "./dist/memory-quarantine.js",
+      "default": "./dist/memory-quarantine.js"
     },
     "./conformance": {
       "types": "./dist/memory-store-conformance.d.ts",
-      "import": "./dist/memory-store-conformance.js"
+      "import": "./dist/memory-store-conformance.js",
+      "default": "./dist/memory-store-conformance.js"
     },
     "./barmem": {
       "types": "./dist/barmem/index.d.ts",
-      "import": "./dist/barmem/index.js"
+      "import": "./dist/barmem/index.js",
+      "default": "./dist/barmem/index.js"
     },
     "./dreaming": {
       "types": "./dist/dreaming/index.d.ts",
-      "import": "./dist/dreaming/index.js"
+      "import": "./dist/dreaming/index.js",
+      "default": "./dist/dreaming/index.js"
     },
     "./multimodal": {
       "types": "./dist/multimodal/index.d.ts",
-      "import": "./dist/multimodal/index.js"
+      "import": "./dist/multimodal/index.js",
+      "default": "./dist/multimodal/index.js"
     },
     "./living": {
       "types": "./dist/living-exports.d.ts",
-      "import": "./dist/living-exports.js"
+      "import": "./dist/living-exports.js",
+      "default": "./dist/living-exports.js"
     }
   },
   "files": [

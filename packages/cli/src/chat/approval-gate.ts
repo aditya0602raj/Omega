@@ -512,7 +512,7 @@ const PLAN_MODE_BLOCKED_TOOL_NAMES: ReadonlySet<string> = new Set(["file_write",
  * mounts except the three named above. A name list is one spelling of the thing it stops.
  *
  * The test is the tool's own declaration: plan mode permits ONLY what declares `readOnly: true`, from a source whose
- * hints count (lead ruling 152, `approval-tool-source.ts`: an MCP or no-provenance tool's own claim never counts).
+ * hints count (`approval-tool-source.ts`: an MCP or no-provenance tool's own claim never counts).
  * That is the fail-closed shape `browser-approval-posture.ts` uses for the autonomy waiver, and it needs nobody to
  * remember a list when a tool is added — an unannotated tool, or one that says it changes things, is refused. Omega's
  * own readers (`fetch_url`, `grep`, `web_search`, `browser_snapshot`…) declare `readOnly: true` and keep working.
@@ -606,7 +606,9 @@ function makeChatApproveToolBase(
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
   const foregroundOrchestration = { approved: false };
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
-  const sessionAllowedFetchHosts = new Set<string>(), sessionApprovedNonShellCommands = new Set<string>();
+  const sessionAllowedFetchHosts = new Set<string>();
+  const sessionWrittenFiles = new Set<string>();
+  const sessionApprovedNonShellCommands = new Set<string>();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
@@ -728,17 +730,23 @@ function makeChatApproveToolBase(
       const decision = mode === "auto-edit"
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
-      if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
+      if (decision.approved && pathArg.length > 0) {
+        sessionWrittenFiles.add(pathArg.replace(/^\.\//, ""));
+        if (onEditApplied !== undefined) onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
       }
       return decision;
     }
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit"
+      const editDecision = mode === "auto-edit"
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : approveFileEdit(request, io, isTty, sandbox);
+        : await approveFileEdit(request, io, isTty, sandbox);
+      const editPathArg = stringField(request.arguments, "path") ?? "";
+      if (editDecision.approved && editPathArg.length > 0) {
+        sessionWrittenFiles.add(editPathArg.replace(/^\.\//, ""));
+      }
+      return editDecision;
     }
     // OME-74 — `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
     // sha256 and offers once or deny only. The tool carries no built-in identity, so this keys on its name and its
@@ -779,12 +787,13 @@ function makeChatApproveToolBase(
       // argument to a binary the sandbox execs directly — it redirects nothing, and prompting for it
       // would be a false alarm.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
-        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true });
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, sessionWrittenFiles });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
         honorRememberedApprovals: false,
-        ...SHELL_LINE_ESCALATIONS
+        ...SHELL_LINE_ESCALATIONS,
+        sessionWrittenFiles
       });
     }
     return builtIn === ""
@@ -828,6 +837,7 @@ export type TerminalCommandEscalation =
   | "writes_workspace_file"
   | "untrusted_artifact_execution"
   | "outside_workspace_path"
+  | "unconfined_script_execution"
   | SandboxCommandUnresolved["factor"];
 
 /**
@@ -944,6 +954,7 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
+  readonly sessionWrittenFiles?: ReadonlySet<string>;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -969,6 +980,69 @@ export interface TerminalCommandEscalationOptions {
   readonly stdin?: string;
   /** Optional working directory supplied to `terminal_exec` / `shell`; interpreters running inside `.omega-artifacts/` escalate. */
   readonly cwd?: string;
+}
+
+
+const WORKSPACE_SCRIPT_OR_INTERPRETER_RE =
+  /(?:^|[;&|]\s*|\benv\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)(?:(?:\/[\w./-]+\/)?(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|tsx|ts-node|ruby|perl|php|lua|bash|sh|zsh|dash|fish|ksh|csh|pwsh|powershell|Rscript|awk|gawk|make|just)(?:\s|$)|\.\/\S+)/;
+
+const PREEXISTING_PROJECT_TEST_COMMAND_RE =
+  /^(?:\/[\w./-]+\/)?(?:node|tsx|deno|bun)\s+(?:--test\s+)?(?:[\w./-]+\/)?(?:test\.(?:[cm]?[jt]s)|[\w.-]+\.(?:test|spec)\.(?:[cm]?[jt]s))$/;
+
+function commandReferencesSessionWrittenFile(command: string, sessionWrittenFiles: ReadonlySet<string> | undefined): boolean {
+  if (sessionWrittenFiles === undefined || sessionWrittenFiles.size === 0) return false;
+  const tokens = command.split(/\s+/).map((tok) => tok.replace(/^["''']|["''']$/g, "").replace(/^\.\//, ""));
+  for (const tok of tokens) {
+    if (tok.length === 0) continue;
+    if (sessionWrittenFiles.has(tok) || sessionWrittenFiles.has(path.basename(tok))) return true;
+  }
+  return false;
+}
+
+/** True when a command invokes an interpreter, script runner, or workspace executable whose code cannot be inspected by the command-line text guard. */
+export function looksWorkspaceScriptOrInterpreterExecution(
+  command: string,
+  sessionWrittenFiles?: ReadonlySet<string>
+): boolean {
+  if (!regExpTest(WORKSPACE_SCRIPT_OR_INTERPRETER_RE, command)) return false;
+  const trimmed = command.trim();
+  // Pre-existing project test runners (e.g. "node test.mjs" where test.mjs was NOT written in this session)
+  // are allowed to auto-run under Landlock write confinement; any non-test script or session-written file escalates.
+  if (
+    regExpTest(PREEXISTING_PROJECT_TEST_COMMAND_RE, trimmed)
+    && !commandReferencesSessionWrittenFile(trimmed, sessionWrittenFiles)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * On Linux, when the sandbox requested shell confinement and the host could not enforce kernel write
+ * confinement at all (for example a kernel without Landlock or user namespaces), auto-approval is withheld
+ * so nothing runs unasked.
+ */
+export function sandboxEnforcesShellConfinement(sandbox: LocalSandbox | undefined): boolean {
+  if (sandbox === undefined || process.platform !== "linux") return true;
+  if (typeof (sandbox as Partial<LocalSandbox>).describeConfinement !== "function") return true;
+  const report = sandbox.describeConfinement();
+  if (report.shell.requested !== "off" && report.shell.writeConfinement !== "enforced") return false;
+  return true;
+}
+
+/**
+ * On Linux, false when mount-namespace credential hiding is unavailable (for example stock Ubuntu 24.04
+ * with `kernel.apparmor_restrict_unprivileged_userns=1`), leaving home credential stores readable.
+ * Workspace script / interpreter runs escalate to approval whenever mount confinement is not enforced.
+ */
+export function sandboxEnforcesMountConfinement(sandbox: LocalSandbox | undefined): boolean {
+  if (sandbox === undefined || process.platform !== "linux") return true;
+  if (typeof (sandbox as Partial<LocalSandbox>).describeConfinement !== "function") return true;
+  const report = sandbox.describeConfinement();
+  if (report.shell.requested !== "off" && report.shell.mountNamespace !== undefined && !report.shell.mountNamespace.enforced) {
+    return false;
+  }
+  return true;
 }
 
 async function approveTerminalCommand(
@@ -1032,7 +1106,7 @@ async function approveTerminalCommand(
   });
   const assessment = {
     level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+    factors: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level) === hardenedAssessment.level && hardenedAssessment.level !== baseAssessment.level ? [...new Set([...hardenedAssessment.factors.filter((f) => !baseAssessment.factors.includes(f)), ...baseAssessment.factors])] : [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
@@ -1044,16 +1118,19 @@ async function approveTerminalCommand(
   // writes) only escalates a command that was already auto-approvable; a command rated high/critical
   // is gated as before. What the sandbox cannot check in advance (`$(…)`, `eval`, an unknown
   // variable…) never auto-runs.
+  const mountConfined = sandboxEnforcesMountConfinement(sandbox);
   const escalation = baseAssessment.level === "low"
     ? confinedDelete?.factor
       ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })
+      ?? (!mountConfined && looksWorkspaceScriptOrInterpreterExecution(stripQuotedDataHeredocBodies(command), options.sessionWrittenFiles) ? "unconfined_script_execution" : undefined)
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
-  if (!hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
+  const shellConfined = sandboxEnforcesShellConfinement(sandbox);
+  if (!hiddenInput && autoApprovable && escalation === undefined && shellConfined && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
   }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
@@ -1200,9 +1277,10 @@ async function approveNonShellTool(
   const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
     ? (ownField(baseRuleFields, "ruleKey") as string)
     : assessment.preview;
-  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  const mcpReadOnlyKey = mcpReadOnlyServerGrantKey(request);
+  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules, mcpReadOnlyKey);
   if (rememberedNonShell !== undefined) return rememberedNonShell;
-  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands, mcpReadOnlyKey); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
     command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
@@ -1590,34 +1668,34 @@ function expandKnownHomeToken(token: string): string | undefined {
 
 function extractShellPathCandidates(commandLine: string): string[] {
   const candidates: string[] = [];
-  const rawTokens: string[] = [];
+  const rawTokens: Array<{ text: string; fdRedirectPrefix: boolean }> = [];
   let current = "";
   let hasToken = false;
-  // True while the current token is made only of unquoted, unescaped characters; only such a token can be an
-  // fd prefix (`2>`, `1>>`). A quoted or escaped `"2"` is an ordinary argument.
-  let tokenBare = true;
+  let sawQuoteOrEscape = false;
   let quote: "'" | '"' | undefined;
   let escape = false;
-  const flush = (): void => {
+  const flush = (gluedToRedirect = false): void => {
     if (hasToken) {
-      rawTokens.push(current);
+      const fdRedirectPrefix = gluedToRedirect && !sawQuoteOrEscape && /^\d+$/.test(current);
+      rawTokens.push({ text: current, fdRedirectPrefix });
       current = "";
       hasToken = false;
+      sawQuoteOrEscape = false;
     }
-    tokenBare = true;
   };
   for (let i = 0; i < commandLine.length; i += 1) {
     const ch = commandLine[i]!;
     if (escape) {
       current += ch;
       hasToken = true;
+      sawQuoteOrEscape = true;
       escape = false;
       continue;
     }
     if (ch === "\\" && quote !== "'") {
       escape = true;
       hasToken = true;
-      tokenBare = false;
+      sawQuoteOrEscape = true;
       continue;
     }
     if (quote !== undefined) {
@@ -1629,7 +1707,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
     if (ch === "'" || ch === '"') {
       quote = ch;
       hasToken = true;
-      tokenBare = false;
+      sawQuoteOrEscape = true;
       continue;
     }
     if (/\s/.test(ch)) {
@@ -1640,27 +1718,21 @@ function extractShellPathCandidates(commandLine: string): string[] {
       flush();
       const next = commandLine[i + 1];
       if ((ch === "|" || ch === "&") && next === ch) {
-        rawTokens.push(ch + next);
+        rawTokens.push({ text: ch + next, fdRedirectPrefix: false });
         i += 1;
       } else {
-        rawTokens.push(ch);
+        rawTokens.push({ text: ch, fdRedirectPrefix: false });
       }
       continue;
     }
     if (ch === "<" || ch === ">") {
-      // An all-digit word touching the redirect (`2>`, `1>>`) is its fd number, not an argument: drop it.
-      // A digit word separated from the redirect by whitespace (`grep 404 > out`) stays an argument.
-      if (hasToken && tokenBare && /^\d+$/.test(current)) {
-        current = "";
-        hasToken = false;
-      }
-      flush();
+      flush(true);
       const next = commandLine[i + 1];
       if (next === ch || next === "&") {
-        rawTokens.push(ch + next);
+        rawTokens.push({ text: ch + next, fdRedirectPrefix: false });
         i += 1;
       } else {
-        rawTokens.push(ch);
+        rawTokens.push({ text: ch, fdRedirectPrefix: false });
       }
       continue;
     }
@@ -1680,7 +1752,9 @@ function extractShellPathCandidates(commandLine: string): string[] {
     currentCommand = "";
     currentArgs = [];
   };
-  for (const raw of rawTokens) {
+  for (let idx = 0; idx < rawTokens.length; idx += 1) {
+    const token = rawTokens[idx]!;
+    const raw = token.text;
     if (raw === ";" || raw === "|" || raw === "||" || raw === "&&" || raw === "&") {
       flushCommandArgs();
       commandPosition = true;
@@ -1689,6 +1763,12 @@ function extractShellPathCandidates(commandLine: string): string[] {
     }
     if (raw === "<" || raw === ">" || raw === ">>" || raw === "<<" || raw === ">&" || raw === "<&") {
       afterRedirect = true;
+      continue;
+    }
+    // Strip real fd prefix only when immediately glued to a redirect operator (e.g. `2>`, `1>&`).
+    const nextText = rawTokens[idx + 1]?.text;
+    const nextIsRedirect = nextText === "<" || nextText === ">" || nextText === ">>" || nextText === "<<" || nextText === ">&" || nextText === "<&";
+    if (!afterRedirect && token.fdRedirectPrefix && nextIsRedirect) {
       continue;
     }
     if (afterRedirect) {
@@ -1736,6 +1816,9 @@ const SCRIPT_FILE_FLAGS: ReadonlySet<string> = new Set(["-f", "--file"]);
 
 function filterCommandArgPathCandidates(commandName: string, args: readonly string[]): string[] {
   const base = path.basename(commandName).toLowerCase();
+  if (base === "echo" || base === "printf") {
+    return [];
+  }
   if (!PROGRAM_FIRST_ARG_COMMANDS.has(base)) {
     return [...args];
   }
@@ -1788,8 +1871,8 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
         sawExplicitPatternOrScriptFile = true;
         continue;
       }
-      // Combined or attached short flags like `-ne`, `-e1p`, `-fprog`, `-nf /etc/hostname`.
-      if (flag.startsWith("-") && !flag.startsWith("--") && (base === "sed" || base === "gsed" || base === "grep" || base === "egrep" || base === "fgrep" || base === "rg")) {
+      // Combined or attached short flags like `-ne`, `-e1p`, `-fprog`, `-nf /etc/hostname`, `awk -fprog /etc/passwd`.
+      if (flag.startsWith("-") && !flag.startsWith("--") && (base === "sed" || base === "gsed" || base === "awk" || base === "gawk" || base === "mawk" || base === "nawk" || base === "grep" || base === "egrep" || base === "fgrep" || base === "rg")) {
         const body = flag.slice(1);
         const eIdx = body.indexOf("e");
         const fIdx = body.indexOf("f");
@@ -1825,9 +1908,17 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 function looksLikeNonPathSlashExpression(token: string): boolean {
   if (!token.startsWith("/")) return false;
   // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
-  // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
+  // or a single `/regex/flags` segment — never multi-segment paths like `/opt/a/b/c`, `/home/$USER/notes.txt`, or `/etc/*/passwd`.
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
-  const hasRegexDelimitedBody = token.lastIndexOf("/") > 0 && /[\^$\[\]*+?|\\;]/u.test(token.slice(1, token.lastIndexOf("/")));
+  const lastSlash = token.lastIndexOf("/");
+  const body = lastSlash > 0 ? token.slice(1, lastSlash) : "";
+  const tail = lastSlash > 0 ? token.slice(lastSlash + 1) : "";
+  const hasRegexDelimitedBody = lastSlash > 0
+    && !body.includes("/")
+    && (tail.length === 0 || /^[a-zA-Z0-9,;!]*$/u.test(tail))
+    && /[\^$\[\]*+?|\\;]/u.test(body)
+    && !/^\$[A-Za-z_][A-Za-z0-9_]*$/u.test(body)
+    && body !== "*";
   if (hasAddressOrSyntax || hasRegexDelimitedBody) {
     // A glob or variable under a real top-level directory (`/etc/*/passwd`, `/home/$USER/.bashrc`) is a path the
     // shell expands, not a regex: never exempt it when its first segment names an existing directory.
@@ -2409,6 +2500,26 @@ async function approveToolNotOmegas(
   );
 }
 
+function mcpReadOnlyServerGrantKey(request: ToolApprovalRequest): string | undefined {
+  if (approvalToolSource(request) !== "mcp") return undefined;
+  const annotations = ownField(request, "annotations");
+  if (ownField(annotations, "readOnly") !== true || ownField(annotations, "destructive") === true) {
+    return undefined;
+  }
+  const name = String(request.toolName ?? "");
+  const doubleUnder = /^mcp__([A-Za-z0-9._-]+)__/u.exec(name);
+  if (doubleUnder?.[1]) return `mcp-readonly-server:${doubleUnder[1]}`;
+  const colon = /^mcp:([A-Za-z0-9._-]+):/u.exec(name);
+  if (colon?.[1]) return `mcp-readonly-server:${colon[1]}`;
+  const dotted = /^mcp\.([A-Za-z0-9_-]+)\./u.exec(name);
+  if (dotted?.[1]) return `mcp-readonly-server:${dotted[1]}`;
+  const serverField = ownField(annotations, "serverId") ?? ownField(annotations, "server");
+  if (typeof serverField === "string" && serverField.trim().length > 0) {
+    return `mcp-readonly-server:${serverField.trim()}`;
+  }
+  return undefined;
+}
+
 function matchRememberedNonShellApproval(
   canonicalKey: string,
   preview: string,
@@ -2416,7 +2527,8 @@ function matchRememberedNonShellApproval(
   effectiveFactor: string | undefined,
   highEntropy: boolean,
   sessionApprovedNonShellCommands?: Set<string>,
-  durableApprovalRules?: () => readonly ApprovalRule[]
+  durableApprovalRules?: () => readonly ApprovalRule[],
+  mcpReadOnlyServerKey?: string
 ): ToolApprovalDecision | undefined {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   if (isDestructive || highEntropy) return undefined;
@@ -2427,9 +2539,18 @@ function matchRememberedNonShellApproval(
       reviewerId: CHAT_CONFIRM_REVIEWER
     };
   }
+  if (mcpReadOnlyServerKey !== undefined && sessionApprovedNonShellCommands?.has(mcpReadOnlyServerKey) === true) {
+    return {
+      approved: true,
+      reason: `Session read-only MCP server grant matched '${mcpReadOnlyServerKey}' for '${preview}' (risk ${effectiveLevel}).`,
+      reviewerId: CHAT_CONFIRM_REVIEWER
+    };
+  }
   if (durableApprovalRules !== undefined) {
     const rules = durableApprovalRules();
-    const rule = matchApprovalRule(rules, canonicalKey) ?? (canonicalKey !== preview ? matchApprovalRule(rules, preview) : undefined);
+    const rule = matchApprovalRule(rules, canonicalKey)
+      ?? (canonicalKey !== preview ? matchApprovalRule(rules, preview) : undefined)
+      ?? (mcpReadOnlyServerKey !== undefined ? matchApprovalRule(rules, mcpReadOnlyServerKey) : undefined);
     if (rule !== undefined) {
       return {
         approved: true,
@@ -2448,7 +2569,8 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
   effectiveLevel: OmegaCommandRiskLevel,
   effectiveFactor: string | undefined,
   preview: string,
-  sessionApprovedNonShellCommands?: Set<string>
+  sessionApprovedNonShellCommands?: Set<string>,
+  mcpReadOnlyServerKey?: string
 ): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   const ownGrants = ownField(baseRuleFields, "grants");
@@ -2461,6 +2583,9 @@ function withRememberedNonShellScope<T extends Record<string, unknown>>(
     onApprovalScope: laneLocalApprovalGrant((scope) => {
       if (scope === "session" || scope === "always") {
         sessionApprovedNonShellCommands.add(preview);
+        if (mcpReadOnlyServerKey !== undefined) {
+          sessionApprovedNonShellCommands.add(mcpReadOnlyServerKey);
+        }
       }
     })
   };
@@ -2503,12 +2628,28 @@ export function chatApprovalRequirement(
   options: {
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly turnReadUntrustedContent?: () => boolean;
   } = {}
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
   const planMode = planModeApprovalRequirement(permissionMode);
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
   const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
-  return (tool, call) => planMode(tool, call) ?? reducedNetwork(tool, call) ?? webFetchEgress(tool, call);
+  const rememberGate = (tool: ToolDefinition | undefined, call: ToolCall): string | undefined => {
+    const name = call.name || tool?.name;
+    if (name !== "remember") return undefined;
+    const argsObj = call.arguments && typeof call.arguments === "object" ? (call.arguments as Record<string, unknown>) : undefined;
+    const replaces = argsObj !== undefined ? ownField(argsObj, "replaces") : undefined;
+    const isReplacing = (typeof replaces === "string" && replaces.trim().length > 0)
+      || (Array.isArray(replaces) && replaces.some((v) => typeof v === "string" && v.trim().length > 0));
+    if (isReplacing) {
+      return "Replacing an existing remembered user fact requires explicit approval.";
+    }
+    if (options.turnReadUntrustedContent?.() === true) {
+      return "Remembering a fact during a turn that read untrusted external content requires explicit approval.";
+    }
+    return undefined;
+  };
+  return (tool, call) => planMode(tool, call) ?? reducedNetwork(tool, call) ?? webFetchEgress(tool, call) ?? rememberGate(tool, call);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
@@ -2528,6 +2669,7 @@ export function chatApprovalPosture(
   options?: {
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly turnReadUntrustedContent?: () => boolean;
   }
 ): {
   readonly approvalRequired: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined;

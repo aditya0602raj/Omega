@@ -181,7 +181,7 @@ To keep a worker polling for new runs, add `idleTimeoutMs: Number.POSITIVE_INFIN
 
 <details><summary>Source</summary>
 
-The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:770-778`. A claim writes the lease: `packages/core/src/runs.ts:1201-1216`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1239-1259`, `packages/core/src/runs.ts:1323-1389`. Leases released when a run ends: `packages/core/src/runs.ts:1261-1321`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1498-1509`.
+The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:770-778`. A claim writes the lease: `packages/core/src/runs.ts:1201-1216`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1239-1259`, `packages/core/src/runs.ts:1323-1389`. Leases released when a run ends: `packages/core/src/runs.ts:1261-1321`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1777-1788`.
 
 </details>
 
@@ -223,7 +223,7 @@ The built-in run stores live on one file system. For several machines, implement
 
 <details><summary>Source</summary>
 
-The CLI worker builds its controller with no lease store: `packages/cli/src/cli-main.ts:5775-5779`. `--watch` and `--idle-timeout-ms`: `packages/cli/src/cli-main.ts:5780-5782`, `packages/cli/src/cli-main.ts:5832-5838`, `packages/core/src/runs.ts:1591-1600`. The store interfaces: `packages/core/src/runs.ts:102-130`.
+The CLI worker builds its controller with no lease store: `packages/cli/src/cli-main.ts:5895-5899`. `--watch` and `--idle-timeout-ms`: `packages/cli/src/cli-main.ts:5900-5902`, `packages/cli/src/cli-main.ts:5952-5958`, `packages/core/src/runs.ts:1591-1600`. The store interfaces: `packages/core/src/runs.ts:102-130`.
 
 </details>
 
@@ -239,7 +239,7 @@ The CLI worker builds its controller with no lease store: `packages/cli/src/cli-
 
 <details><summary>Source</summary>
 
-Each stale run is checked in turn, and one held by a live lease is skipped: `packages/core/src/runs.ts:1327-1340`, `packages/core/src/runs.ts:1379-1389`. The lease is renewed while the run works: `packages/core/src/runs-supervision.ts:134-150`. Runs are listed oldest first: `packages/core/src/sqlite.ts:1454-1459`. Recovery runs the agent again after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
+Each stale run is checked in turn, and one held by a live lease is skipped: `packages/core/src/runs.ts:1327-1340`, `packages/core/src/runs.ts:1379-1389`. The lease is renewed while the run works: `packages/core/src/runs-supervision.ts:134-150`. Runs are listed oldest first: `packages/core/src/sqlite.ts:1733-1738`. Recovery runs the agent again after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
 
 </details>
 

@@ -51,14 +51,24 @@ function noEntriesFolder(handle: Pick<AgentServerHandle, "project">): boolean {
 }
 
 /** The Ready block's lines for a server that answers. The token itself is not in them, only where it is. */
-export function serveReadyLines(handle: Pick<AgentServerHandle, "host" | "port" | "url" | "project" | "studioPage">, token: Pick<ServeToken, "source" | "file">): string[] {
+export function serveReadyLines(
+  handle: Pick<AgentServerHandle, "host" | "port" | "url" | "project" | "studioPage">,
+  token: Pick<ServeToken, "source" | "file">,
+  options: { readonly tokenPrintedInBanner?: boolean } = {}
+): string[] {
   const base = reachableUrl(handle);
   const where = token.source !== "env" && token.file !== undefined ? token.file : "OMEGA_SERVE_TOKEN";
   const empty = noEntriesFolder(handle);
+  const tokenPrinted = Object.hasOwn(options, "tokenPrintedInBanner") && options.tokenPrintedInBanner === true;
+  const tokenNote = where === "OMEGA_SERVE_TOKEN"
+    ? "the variable's name; the token itself is not printed"
+    : tokenPrinted
+      ? "the file's path; also embedded in the signed-in Studio link above"
+      : "the file's path; the token itself is not printed";
   return [
     `Ready: omega serve answers on ${base}`,
     `  Studio  ${handle.studioPage ? `${base}/` : "off"}`,
-    `  Token   ${where}  (${where === "OMEGA_SERVE_TOKEN" ? "the variable's name" : "the file's path"}; the token itself is not printed)`,
+    `  Token   ${where}  (${tokenNote})`,
     `  Agents  ${empty ? READY_NO_AGENTS : agentsShown(handle)}`,
     ...(empty ? [] : [`  Try     curl -fsS ${base}/health`])
   ];
@@ -96,14 +106,15 @@ function healthStatus(base: string): Promise<{ readonly code: number; readonly s
  */
 export async function printServeReadyBlock(
   handle: Pick<AgentServerHandle, "host" | "port" | "url" | "project" | "studioPage">, token: Pick<ServeToken, "source" | "file">,
-  print: (line: string) => void, stop: AbortSignal
+  print: (line: string) => void, stop: AbortSignal,
+  options: { readonly tokenPrintedInBanner?: boolean } = {}
 ): Promise<void> {
   const base = reachableUrl(handle);
   const deadline = Date.now() + READY_WAIT_MS;
   while (!stop.aborted && Date.now() < deadline) {
     const health = await healthStatus(base);
     if (health.code === 200 || (health.code === 503 && health.status === "unavailable" && health.worker === "ready" && noEntriesFolder(handle))) {
-      if (!stop.aborted) for (const line of serveReadyLines(handle, token)) print(line);
+      if (!stop.aborted) for (const line of serveReadyLines(handle, token, options)) print(line);
       return;
     }
     await pause(READY_POLL_MS, stop);

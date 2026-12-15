@@ -147,9 +147,9 @@ for (const stream of [false, true]) {
       const { provider, bodies } = responses(hosted);
       await invoke(provider, request(searchTools), stream);
       expect(wireTools(bodies[0])).toEqual([
+        wireFunction("records_archive", { defer_loading: true }),
         wireFunction("records_lookup"),
         wireFunction("records_search", { defer_loading: true }),
-        wireFunction("records_archive", { defer_loading: true }),
         SEARCH_TOOL
       ]);
     });
@@ -165,9 +165,9 @@ for (const stream of [false, true]) {
       const forced = { type: "tool", name: "records.archive" } as unknown as NonNullable<ModelRequest["toolChoice"]>;
       await invoke(provider, { ...request(searchTools), toolChoice: forced }, stream);
       expect(wireTools(bodies[0])).toEqual([
+        wireFunction("records_archive"),
         wireFunction("records_lookup"),
         wireFunction("records_search", { defer_loading: true }),
-        wireFunction("records_archive"),
         SEARCH_TOOL
       ]);
       expect(bodies[0]?.tool_choice).toEqual({ type: "function", name: "records_archive" });
@@ -177,7 +177,7 @@ for (const stream of [false, true]) {
       const { provider, bodies } = responses(hosted);
       const forced = { type: "tool", name: "records.archive" } as unknown as NonNullable<ModelRequest["toolChoice"]>;
       await invoke(provider, { ...request([tool("records.lookup"), tool("records.archive", true)]), toolChoice: forced }, stream);
-      expect(wireTools(bodies[0])).toEqual([wireFunction("records_lookup"), wireFunction("records_archive")]);
+      expect(wireTools(bodies[0])).toEqual([wireFunction("records_archive"), wireFunction("records_lookup")]);
     });
 
     it("sends deferred tools as plain tools when toolSearch is unset (control)", async () => {
@@ -321,9 +321,9 @@ describe("OpenAI Responses tool search response and replay", () => {
     const edit = (message: Message): Message => ({ ...message, toolCalls: message.toolCalls!.map((call) => ({ ...call, arguments: { id: "8" } })) });
     const { second } = await replay(false, SEARCH_TURN, { edit });
     expect(wireTools(second.bodies[0])).toEqual([
+      wireFunction("records_archive"),
       wireFunction("records_lookup"),
       wireFunction("records_search", { defer_loading: true }),
-      wireFunction("records_archive"),
       SEARCH_TOOL
     ]);
   });
@@ -331,9 +331,9 @@ describe("OpenAI Responses tool search response and replay", () => {
   it("keeps defer_loading on a found tool while its search turn is replayed", async () => {
     const { second } = await replay(false);
     expect(wireTools(second.bodies[0])).toEqual([
+      wireFunction("records_archive", { defer_loading: true }),
       wireFunction("records_lookup"),
       wireFunction("records_search", { defer_loading: true }),
-      wireFunction("records_archive", { defer_loading: true }),
       SEARCH_TOOL
     ]);
   });
@@ -341,7 +341,7 @@ describe("OpenAI Responses tool search response and replay", () => {
   it("keeps the search tool and the turn when the only tool still deferred is the one its search found", async () => {
     const { second, sent } = await replay(false, SEARCH_TURN, { nextTools: [tool("records.lookup"), tool("records.archive", true)] });
     expect(sent.slice(1, 5)).toEqual(SEARCH_TURN);
-    expect(wireTools(second.bodies[0])).toEqual([wireFunction("records_lookup"), wireFunction("records_archive", { defer_loading: true }), SEARCH_TOOL]);
+    expect(wireTools(second.bodies[0])).toEqual([wireFunction("records_archive", { defer_loading: true }), wireFunction("records_lookup"), SEARCH_TOOL]);
   });
 
   it("rebuilds a store: false search turn whose reasoning item has no encrypted_content, so no fc_ id goes back", async () => {
@@ -379,9 +379,9 @@ describe("OpenAI Responses tool search response and replay", () => {
     expect(JSON.stringify(sent)).not.toContain("fc_");
     // The rebuilt call still has its tool: the found tool goes without defer_loading, and the request keeps searching.
     expect(wireTools(second.bodies[0])).toEqual([
+      { ...wireFunction("records_archive"), parameters: changed.inputSchema },
       wireFunction("records_lookup"),
       wireFunction("records_search", { defer_loading: true }),
-      { ...wireFunction("records_archive"), parameters: changed.inputSchema },
       SEARCH_TOOL
     ]);
   });
@@ -392,9 +392,9 @@ describe("OpenAI Responses tool search response and replay", () => {
     expect(sent).toEqual(rebuilt);
     expect(JSON.stringify(sent)).not.toContain("tool_search");
     expect(wireTools(second.bodies[0])).toEqual([
+      { ...wireFunction("records_archive"), description: changed.description },
       wireFunction("records_lookup"),
       wireFunction("records_search", { defer_loading: true }),
-      { ...wireFunction("records_archive"), description: changed.description },
       SEARCH_TOOL
     ]);
   });
@@ -406,10 +406,10 @@ describe("OpenAI Responses tool search response and replay", () => {
     expect(sent).toEqual(rebuilt);
     expect(JSON.stringify(sent)).not.toContain("tool_search");
     expect(wireTools(second.bodies[0])).toEqual([
-      wireFunction("records_lookup"),
-      { ...wireFunction("records_search"), parameters: changed.inputSchema },
       wireFunction("records_archive"),
+      wireFunction("records_lookup"),
       wireFunction("records_purge", { defer_loading: true }),
+      { ...wireFunction("records_search"), parameters: changed.inputSchema },
       SEARCH_TOOL
     ]);
   });

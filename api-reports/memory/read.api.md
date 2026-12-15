@@ -819,6 +819,8 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
     readonly proofReceiptRefs?: readonly string[];
     // (undocumented)
     readonly rollbackRef?: string;
+    // (undocumented)
+    readonly verdict?: PromotionVerdict;
 }
 
 // @public
@@ -835,6 +837,7 @@ interface PromotionDecisionInput {
     readonly reason: string;
     readonly rollbackRef?: string;
     readonly subject: PromotionSubjectInput;
+    readonly verdict?: PromotionVerdictInput;
 }
 
 // @public
@@ -868,6 +871,53 @@ interface PromotionSubjectInput {
 
 // @public
 type PromotionSubjectKind = "memory" | "tool" | "skill" | "organ" | "agent" | "code" | "release" | "model_route" | "benchmark_evidence" | "realtime_session" | "artifact" | "sandbox_run" | "society" | "custom";
+
+// @public
+interface PromotionVerdict {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId: string;
+}
+
+// @public
+type PromotionVerdictDecision = "promoted" | "rejected";
+
+// @public
+interface PromotionVerdictInput {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId?: string;
+}
 
 // @public
 interface RealtimeSessionRef extends Required<Pick<RealtimeSessionRefInput, "protocol" | "id">> {

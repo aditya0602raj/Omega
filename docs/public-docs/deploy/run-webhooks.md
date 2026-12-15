@@ -133,8 +133,8 @@ The run request names fields in camelCase, and the notice in snake_case: `webhoo
 
 <details><summary>Source</summary>
 
-- `packages/studio-protocol/src/thread.ts:430-436`: The run request exposes camelCase webhook and webhookContext fields.
-- `packages/studio-protocol/src/thread.ts:436-469`: Run-request parsing invokes webhook validation.
+- `packages/studio-protocol/src/thread.ts:433-439`: The run request exposes camelCase webhook and webhookContext fields.
+- `packages/studio-protocol/src/thread.ts:439-472`: Run-request parsing invokes webhook validation.
 - `packages/studio-protocol/src/webhook.ts:11-88`: Destination/context limits, endpoint IDs, HTTPS URL validation and field-specific refusals.
 - `packages/studio-protocol/src/run-notice.ts:129-165`: Serialization preserves webhook/context values under the notice contract.
 - `packages/studio/src/threads/run-start.ts:548-559`: Background acceptance returns 202 and the current run view, not a callback-delivery result.

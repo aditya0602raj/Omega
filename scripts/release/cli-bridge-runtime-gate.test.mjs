@@ -6,9 +6,7 @@ import test from "node:test";
 import { loadDistribution } from "./coordinates.mjs";
 import { stageCli } from "./stage-npm.mjs";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
-
-async function makeFakeRepo(includeNodeRuntime) {
+async function makeFakeRepo({ includeNodeRuntime = true, includeOrjsonCompat = true } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "omega-cli-bridge-gate-"));
   const cliDir = path.join(dir, "packages/cli");
   const bundleDir = path.join(cliDir, "dist-bundle");
@@ -20,6 +18,9 @@ async function makeFakeRepo(includeNodeRuntime) {
   await writeFile(path.join(bundleDir, "omega-launch.cjs"), "#!/usr/bin/env node\nrequire(\"./omega.mjs\");\n", "utf8");
   await writeFile(path.join(bundleDir, "THIRD-PARTY-NOTICES"), "Third-Party Notices\n".repeat(10), "utf8");
   await writeFile(path.join(bundleDir, "python-bridge/omega_bridge/bootstrap.py"), "# bootstrap\n", "utf8");
+  if (includeOrjsonCompat) {
+    await writeFile(path.join(bundleDir, "python-bridge/omega_bridge/_orjson_compat.py"), "# orjson compat\n", "utf8");
+  }
   await writeFile(path.join(bundleDir, "python-bridge/omega_bridge/adapters/langgraph.py"), "# langgraph\n", "utf8");
   const files = ["omega.mjs", "omega-launch.cjs", "THIRD-PARTY-NOTICES", "python-bridge"];
   if (includeNodeRuntime) {
@@ -43,13 +44,21 @@ async function makeFakeRepo(includeNodeRuntime) {
 
 test("stageCli rejects a CLI bundle that omits node_runtime/", async () => {
   const dist = loadDistribution();
-  const fakeRepo = await makeFakeRepo(false);
+  const fakeRepo = await makeFakeRepo({ includeNodeRuntime: false });
   const outDir = path.join(fakeRepo, "out");
   try {
-    await assert.rejects(
-      () => stageCli(dist, { repoRoot: fakeRepo, version: "1.0.2", outDir }),
-      /node_runtime/
-    );
+    await assert.rejects(() => stageCli(dist, { repoRoot: fakeRepo, version: "1.0.2", outDir }), /node_runtime/);
+  } finally {
+    await rm(fakeRepo, { recursive: true, force: true });
+  }
+});
+
+test("stageCli rejects a CLI bundle that omits _orjson_compat.py", async () => {
+  const dist = loadDistribution();
+  const fakeRepo = await makeFakeRepo({ includeOrjsonCompat: false });
+  const outDir = path.join(fakeRepo, "out");
+  try {
+    await assert.rejects(() => stageCli(dist, { repoRoot: fakeRepo, version: "1.0.2", outDir }), /_orjson_compat\.py/);
   } finally {
     await rm(fakeRepo, { recursive: true, force: true });
   }
@@ -57,11 +66,11 @@ test("stageCli rejects a CLI bundle that omits node_runtime/", async () => {
 
 test("stageCli accepts a CLI bundle that ships both node_runtime/ and python-bridge/", async () => {
   const dist = loadDistribution();
-  const fakeRepo = await makeFakeRepo(true);
+  const fakeRepo = await makeFakeRepo();
   const outDir = path.join(fakeRepo, "out");
   try {
-    const staged = await stageCli(dist, { repoRoot: fakeRepo, version: "1.0.2", outDir });
-    assert.equal(staged.workspace, "@omega/cli");
+    const result = await stageCli(dist, { repoRoot: fakeRepo, version: "1.0.2", outDir });
+    assert.equal(result.published, "@future-agi/omega");
   } finally {
     await rm(fakeRepo, { recursive: true, force: true });
   }

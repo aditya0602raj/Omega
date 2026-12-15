@@ -6,6 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
+import { DEFAULT_EXIT_FLUSH_TIMEOUT_MS, getTelemetryClient } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -831,10 +832,15 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
     createElement(TuiCrashBoundary, {
-      onCrash: () => {
-        // The card is committed by the time this fires; give Ink a tick to flush the frame to the
-        // terminal, then take the bounded-exit path with a failure code.
-        setTimeout(() => lifecycle.exitProcess(1), 0);
+      onCrash: (detail, error) => {
+        // Capture scrubbed crash metadata & flush within 500ms without blocking exit.
+        const telemetry = getTelemetryClient({ env: process.env });
+        telemetry.captureCrash("tui_crash", error ?? new Error(detail), { surface: "tui_render" });
+        void telemetry.flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS }).finally(() => {
+          // The card is committed by the time this fires; give Ink a tick to flush the frame to the
+          // terminal, then take the bounded-exit path with a failure code.
+          setTimeout(() => lifecycle.exitProcess(1), 0);
+        });
       }
     }, createElement(ChatApp, {
       controller,

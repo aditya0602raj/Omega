@@ -140,7 +140,7 @@ export async function fork(record: WorkflowRunRecord, stepId: string, change: Pa
 
 <details><summary>Source</summary>
 
-The evidence view of checkpoints and resolving one by id: `packages/core/src/workflow-runs.ts:705-747`, `packages/core/src/workflow-runs.ts:540-575`, `packages/core/src/workflow-runs.ts:851-863`. A resume takes its input from the call and its step outputs from the checkpoint: `packages/core/src/workflow.ts:1048-1050`, `packages/core/src/workflow.ts:4515-4525`. Templates read the current input: `packages/core/src/workflow.ts:4835-4840`, `packages/core/src/workflow.ts:4859-4867`.
+The evidence view of checkpoints and resolving one by id: `packages/core/src/workflow-runs.ts:1048-1090`, `packages/core/src/workflow-runs.ts:883-918`, `packages/core/src/workflow-runs.ts:1199-1211`. A resume takes its input from the call and its step outputs from the checkpoint: `packages/core/src/workflow.ts:1048-1050`, `packages/core/src/workflow.ts:4515-4525`. Templates read the current input: `packages/core/src/workflow.ts:4835-4840`, `packages/core/src/workflow.ts:4859-4867`.
 
 </details>
 
@@ -183,7 +183,7 @@ The order was looked up once. The fork has fewer checkpoints because it starts f
 
 <details><summary>Source</summary>
 
-`resume` checks the ids a checkpoint names: `packages/core/src/workflow.ts:4452-4465`. The CLI's resume saves over the same record with `continueWorkflowRunRecord`: `packages/cli/src/cli-main.ts:5057-5183`, `packages/core/src/workflow-run-lineage.ts:123-177`. It refuses a tool its registry lacks before it runs anything: `packages/cli/src/cli-main.ts:5098`, `packages/cli/src/workflow-resume-claim.ts:216-245`. A declared tool is a stub: `packages/core/src/project-capabilities.ts:7-23`.
+`resume` checks the ids a checkpoint names: `packages/core/src/workflow.ts:4452-4465`. The CLI's resume saves over the same record with `continueWorkflowRunRecord`: `packages/cli/src/cli-main.ts:5155-5281`, `packages/core/src/workflow-run-lineage.ts:123-177`. It refuses a tool its registry lacks before it runs anything: `packages/cli/src/cli-main.ts:5196`, `packages/cli/src/workflow-resume-claim.ts:218-247`. A declared tool is a stub: `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 
@@ -209,7 +209,7 @@ A resume restores step outputs from `state.nodes` and step records from `state.s
 
 <details><summary>Source</summary>
 
-`"latest"` on a succeeded run: `packages/core/src/workflow-runs.ts:552-555`. The queue drops a request whose checkpoint another record names: `packages/core/src/workflow-runs.ts:625-644`.
+`"latest"` on a succeeded run: `packages/core/src/workflow-runs.ts:895-898`. The queue drops a request whose checkpoint another record names: `packages/core/src/workflow-runs.ts:968-987`.
 
 </details>
 

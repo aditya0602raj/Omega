@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 import {
   claimTerminalBenchOfficialHarborRuntimeCapability,
   createTerminalBenchOfficialHarborRuntimeCapability,
@@ -56,6 +56,10 @@ import {
   codeWorkerChatTextResponse,
   createCodeWorkerChatRunReceipt
 } from "./code-worker-chat-run-receipt.js";
+
+let __savedUmask: number | undefined;
+beforeAll(() => { if (process.platform !== "win32") __savedUmask = process.umask(0o022); });
+afterAll(() => { if (__savedUmask !== undefined) process.umask(__savedUmask); });
 
 const { observedExecutionAcceptances } = vi.hoisted(() => ({
   observedExecutionAcceptances: new WeakMap<object, unknown>()

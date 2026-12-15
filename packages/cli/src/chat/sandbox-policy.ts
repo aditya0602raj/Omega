@@ -170,9 +170,9 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
     antiLeak,
-    confineShell: containerFullAccess ? "off" : (options.confineShell ?? resolveChatShellConfinement()),
-    ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}),
-    kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths()
+    confineShell: containerFullAccess ? "off" : resolveEffectiveChatShellConfinement(options),
+    ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
+    kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
   };
 }
 
@@ -351,3 +351,61 @@ export function isIsolatedLinuxContainer(
 ): boolean {
   return platform === "linux" && (hasMarker("/.dockerenv") || hasMarker("/run/.containerenv"));
 }
+
+import type { SandboxNetworkPolicy } from "@omega/core";
+import { loadManagedSettings, normalizeSandboxNetworkPolicy } from "./managed-settings.js";
+
+export const CHAT_SANDBOX_NETWORK_ENV_VAR = "OMEGA_SANDBOX_NETWORK";
+export const CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR = "OMEGA_SANDBOX_EGRESS_ALLOWLIST";
+
+export interface ChatSandboxPolicyOptions {
+  readonly network?: SandboxNetworkPolicy;
+  readonly egressAllowlist?: readonly string[];
+  readonly env?: NodeJS.ProcessEnv;
+}
+
+export function resolveChatSandboxNetworkPolicy(
+  env: Record<string, string | undefined> = process.env,
+  requested?: SandboxNetworkPolicy
+): SandboxNetworkPolicy | undefined {
+  const managedSandbox = loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox;
+  const managed = managedSandbox !== undefined ? ownField(managedSandbox, "network") : undefined;
+  if (managed !== undefined) return managed;
+  if (requested !== undefined) return requested;
+  return normalizeSandboxNetworkPolicy(env[CHAT_SANDBOX_NETWORK_ENV_VAR]);
+}
+
+export function resolveChatSandboxEgressAllowlist(
+  env: Record<string, string | undefined> = process.env,
+  requested?: readonly string[]
+): readonly string[] | undefined {
+  const managed = loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox?.egressAllowlist;
+  if (managed !== undefined && managed.length > 0) return managed;
+  if (requested !== undefined && requested.length > 0) return requested;
+  const raw = env[CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR]?.trim();
+  if (!raw) return undefined;
+  const parsed = raw.split(/[,\s]+/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  return parsed.length > 0 ? parsed : undefined;
+}
+
+function resolveEffectiveChatShellConfinement(options: ChatSandboxPolicyOptions): SandboxShellConfinementMode {
+  const env = options.env ?? process.env;
+  const managed = loadManagedSettings(env).settings.sandbox?.confineShell;
+  if (managed === "required") return "required";
+  if (managed !== undefined) return managed;
+  return options.confineShell ?? resolveChatShellConfinement(env);
+}
+
+function resolveEffectiveChatNetworkFields(
+  options: ChatSandboxPolicyOptions
+): Partial<Pick<LocalSandboxPolicy, "network" | "egressAllowlist">> {
+  const env = options.env ?? process.env;
+  const network = resolveChatSandboxNetworkPolicy(env, ownField(options, "network"));
+  const egressAllowlist = resolveChatSandboxEgressAllowlist(env, options.egressAllowlist);
+  return {
+    ...(network !== undefined ? { network } : {}),
+    ...(egressAllowlist !== undefined ? { egressAllowlist } : {})
+  };
+}
+
+import { ownField } from "../own-fields.js";

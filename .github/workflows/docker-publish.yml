@@ -40,30 +40,42 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify Compose image tags match package.json version
+      # Verify default docker-compose.yml release image tags match package.json and never overwrite release tags on local builds.
+      - name: Verify docker-compose.yml release image versions and build override separation
         run: |
           set -euo pipefail
           node --test scripts/check-docker-compose-versions.test.mjs
           node scripts/check-docker-compose-versions.mjs
-          VERSION=$(node -p 'require("./package.json").version')
-          for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use; do
-            image=$(docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
-            case "$image" in
-              *:"$VERSION") ;;
-              *) echo "::error::$service resolved to $image, expected tag :$VERSION"; exit 1 ;;
-            esac
-          done
 
-      # The README's Docker quickstart, as written: copy .env.example, build with compose, `up --wait`.
-      # One service at a time: the CLI, server and Studio Dockerfiles share their install-and-build
-      # instruction, so BuildKit builds the workspace once and the next two reuse that layer.
-      - name: Build all six images with compose (linux/amd64, loaded locally, nothing pushed)
+      # Build all six local `:dev` images using docker-compose.build.yml override, one service at a time
+      # so BuildKit builds the workspace once and reuses that layer.
+      - name: Build all six images with compose (linux/amd64, loaded locally as :dev, nothing pushed)
         run: |
           set -euo pipefail
           cp .env.example .env
           for service in omega-cli omega-server omega-studio omega-sandbox omega-computer-use omega-browser-takeover; do
             docker compose -f docker-compose.yml -f docker-compose.build.yml --profile cli --profile sandbox --profile computer-use build "$service"
           done
+
+      - name: CLI, server and Studio images stay within their size budgets
+        run: |
+          set -euo pipefail
+          check_budget() {
+            local service="$1" max_mb="$2"
+            local image size max_bytes size_mb
+            image=$(docker compose -f docker-compose.yml -f docker-compose.build.yml --profile cli config --images "$service")
+            size=$(docker image inspect "$image" --format '{{ .Size }}')
+            max_bytes=$((max_mb * 1024 * 1024))
+            size_mb=$(( (size + 1048575) / 1048576 ))
+            echo "$service ($image): ${size_mb} MiB (budget ${max_mb} MiB)"
+            if [ "$size" -gt "$max_bytes" ]; then
+              echo "::error::$image is ${size_mb} MiB, exceeding the ${max_mb} MiB budget"
+              exit 1
+            fi
+          }
+          check_budget omega-cli 350
+          check_budget omega-server 550
+          check_budget omega-studio 550
 
       - name: Every image carries its OCI title and runs as a non-root user
         run: |

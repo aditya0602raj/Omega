@@ -1,3 +1,5 @@
+import { statSync as fsStatSyncTrusted } from "node:fs";
+import osTrusted from "node:os";
 // The child URI of a deployment whose Postgres certificate comes from a private CA: provisioning with `caPath` writes the CA's
 // certificates beside the child URI file (`postgres-ca.crt`, 0644) and names that file in the child URI's `sslrootcert`, so a tenant's
 // libpq verifies the server with `sslmode=verify-full`. `childCaPath` names the path the child sees instead. The live cases run a real
@@ -44,8 +46,26 @@ beforeAll(() => { delete process.env.NODE_OPTIONS; process.execArgv = []; });
 afterAll(() => { if (savedNodeOptions === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = savedNodeOptions; process.execArgv = savedExecArgv; });
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
+
+function hasTrustedAncestors(dir: string): boolean {
+  try {
+    const uid = process.geteuid?.() ?? -1;
+    for (let current = path.resolve(dir); ; current = path.dirname(current)) {
+      const info = fsStatSyncTrusted(current);
+      if (!info.isDirectory() || (info.uid !== 0 && info.uid !== uid) || (info.mode & 0o022) !== 0) return false;
+      if (path.dirname(current) === current) return true;
+    }
+  } catch { return false; }
+}
+function trustedScratchParent(preferred: string): string {
+  for (const candidate of [preferred, osTrusted.homedir(), process.env.XDG_RUNTIME_DIR]) {
+    if (typeof candidate === "string" && candidate.length > 0 && hasTrustedAncestors(candidate)) return candidate;
+  }
+  return preferred;
+}
+
 function scratch(): string {
-  const root = mkdtempSync(path.join(PACKAGE, ".omega-pg-child-ca-"));
+  const root = mkdtempSync(path.join(trustedScratchParent(PACKAGE), ".omega-pg-child-ca-"));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
@@ -146,7 +166,7 @@ async function libpq(uri: string, statement = "SELECT current_user AS who"): Pro
     "except Exception as error:",
     "    print(json.dumps({'ok': False, 'error': str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__}))"
   ].join("\n");
-  const home = mkdtempSync(path.join(PACKAGE, ".omega-pg-child-ca-home-"));
+  const home = mkdtempSync(path.join(trustedScratchParent(PACKAGE), ".omega-pg-child-ca-home-"));
   try {
     const child = spawn(PYTHON, ["-I", "-c", script, statement], { env: { PATH: process.env.PATH ?? "", HOME: home }, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "", stderr = "";

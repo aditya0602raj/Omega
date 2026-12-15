@@ -31,6 +31,8 @@
 #   --base-url <url>      release base URL (default: the one the release build stamped, if any)
 #   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
 #   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
+#   --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
+#   --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
 #   -h | --help           show this help
 set -eu
 
@@ -73,6 +75,8 @@ Flags:
   --base-url <url>      release base URL (default: the one the release build stamped, if any)
   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
+  --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
+  --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
   -h | --help           show this help
 EOF
   exit 0
@@ -130,9 +134,13 @@ GITHUB_BASE_URL="${OMEGA_GITHUB_BASE_URL:-${DEFAULT_GITHUB_BASE_URL}}"
 BIN_DIR="${OMEGA_BIN_DIR:-${HOME}/.local/bin}"
 INSTALL_DIR="${OMEGA_INSTALL_DIR:-${HOME}/.local/share/omega}"
 PIN_VERSION=""
+ACTION="install"
+PURGE_USER_DATA="false"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    uninstall|--uninstall) ACTION="uninstall"; shift 1 ;;
+    --purge)       PURGE_USER_DATA="true"; shift 1 ;;
     --github)      INSTALL_SOURCE="github"; shift 1 ;;
     --source)      [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"; INSTALL_SOURCE="$2"; shift 2 ;;
     --github-repo) [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"; GITHUB_REPO="$2"; shift 2 ;;
@@ -145,6 +153,68 @@ while [ "$#" -gt 0 ]; do
     *)             die "unknown argument: $1 (try --help)" ;;
   esac
 done
+
+if [ "${ACTION}" = "uninstall" ]; then
+  if [ -d "$(dirname "${INSTALL_DIR}")" ]; then
+    PARENT="$(cd -P "$(dirname "${INSTALL_DIR}")" && pwd)" || die "could not resolve $(dirname "${INSTALL_DIR}")"
+    INSTALL_DIR="${PARENT}/$(basename "${INSTALL_DIR}")"
+  fi
+  if [ -d "${BIN_DIR}" ]; then
+    BIN_DIR="$(cd -P "${BIN_DIR}" && pwd)" || die "could not resolve ${BIN_DIR}"
+  fi
+  LINK="${BIN_DIR}/omega"
+  TARGET="${INSTALL_DIR}/node_modules/.bin/omega"
+  LINK_OWNER="${BIN_DIR}/.omega-install-link-owner"
+  REMOVED_ANY="false"
+
+  if [ -e "${INSTALL_DIR}" ] || [ -L "${INSTALL_DIR}" ]; then
+    RECEIPT="${INSTALL_DIR}/.omega-install-owner"
+    if [ -L "${INSTALL_DIR}" ] || [ ! -d "${INSTALL_DIR}" ]; then
+      die "refusing to uninstall ${INSTALL_DIR}: it is not a directory omega installed (nothing was changed)"
+    elif [ -f "${RECEIPT}" ] && [ ! -L "${RECEIPT}" ] &&
+      [ "$(sed -n '1p' "${RECEIPT}")" = "omega-cli-install-owner-v1" ] &&
+      [ "$(sed -n '3p' "${RECEIPT}")" = "install=${INSTALL_DIR}" ]; then
+      :
+    elif [ -f "${INSTALL_DIR}/omega-launch.cjs" ] && [ -f "${INSTALL_DIR}/package.json" ] &&
+      grep -Eq '"name": *"@(omega/cli|future-agi/omega)"' "${INSTALL_DIR}/package.json"; then
+      :
+    else
+      die "refusing to uninstall ${INSTALL_DIR}: it is not an omega install (no install receipt; nothing was changed)"
+    fi
+  fi
+
+  if [ -e "${LINK}" ] || [ -L "${LINK}" ]; then
+    if [ ! -L "${LINK}" ]; then
+      die "refusing to uninstall ${LINK}: it is not a link omega made (nothing was changed)"
+    fi
+    case "$(readlink "${LINK}")" in
+      "${TARGET}"|"${INSTALL_DIR}/omega-launch.cjs") ;;
+      *) die "refusing to uninstall ${LINK}: it points at $(readlink "${LINK}"), not at omega's install in ${INSTALL_DIR} (nothing was changed)" ;;
+    esac
+    rm -f "${LINK}" || die "could not remove ${LINK}"
+    REMOVED_ANY="true"
+  fi
+  if [ -e "${LINK_OWNER}" ] || [ -L "${LINK_OWNER}" ]; then
+    rm -f "${LINK_OWNER}" || die "could not remove ${LINK_OWNER}"
+  fi
+  if [ -d "${INSTALL_DIR}" ]; then
+    rm -rf "${INSTALL_DIR}" || die "could not remove ${INSTALL_DIR}"
+    REMOVED_ANY="true"
+  fi
+  if [ "${PURGE_USER_DATA}" = "true" ]; then
+    USER_DATA_DIR="${OMEGA_HOME:-${HOME}/.omega}"
+    if [ -e "${USER_DATA_DIR}" ] || [ -L "${USER_DATA_DIR}" ]; then
+      rm -rf "${USER_DATA_DIR}" || die "could not purge ${USER_DATA_DIR}"
+      ok "purged Omega user data: ${USER_DATA_DIR}"
+    fi
+  fi
+  if [ "${REMOVED_ANY}" = "true" ]; then
+    ok "uninstalled omega from ${INSTALL_DIR}"
+  else
+    ok "omega is already uninstalled"
+  fi
+  exit 0
+fi
 
 # Strip trailing slashes so URL/path joins never double up.
 BASE_URL="$(printf '%s' "${BASE_URL}" | sed 's:/*$::')"
@@ -408,7 +478,7 @@ if [ -e "${INSTALL_DIR}" ] || [ -L "${INSTALL_DIR}" ]; then
     [ "$(sed -n '3p' "${RECEIPT}")" = "install=${INSTALL_DIR}" ]; then
     :
   elif [ -f "${INSTALL_DIR}/omega-launch.cjs" ] && [ -f "${INSTALL_DIR}/package.json" ] &&
-    grep -q '"name": *"@omega/cli"' "${INSTALL_DIR}/package.json"; then
+    grep -Eq '"name": *"@(omega/cli|future-agi/omega)"' "${INSTALL_DIR}/package.json"; then
     :
   else
     die "refusing to replace ${INSTALL_DIR}: it is not an omega install (no install receipt; nothing was changed). Pass --install-dir to choose another directory."

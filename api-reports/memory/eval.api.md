@@ -2303,6 +2303,7 @@ interface MemoryStore {
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 

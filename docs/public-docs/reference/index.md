@@ -1,7 +1,7 @@
 # Packages
 <!-- page: type=landing status=stub -->
 
-Omega Core has <!-- n: packages -->28<!-- /n --> packages under `packages/`: purposes, imports and further reading below.
+Omega Core has <!-- n: packages -->28<!-- /n --> packages under `packages/`: purposes, imports and further reading below. For a one-screen command and SDK summary, see the [Cheatsheet](cheatsheet.md).
 
 ## Before you import anything
 

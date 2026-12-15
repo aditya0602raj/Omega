@@ -204,7 +204,7 @@ export interface RunRecordV1 {
   readonly tokens?: RunRecordTokens;
   readonly cost?: RunRecordCost;
   readonly memory?: { readonly writes: number; readonly erases: number };
-  readonly evidence?: { readonly state: "verified" | "unverified" | "abstained" | "not_checked"; readonly reason?: string };
+  readonly evidence?: { readonly state: "verified" | "unverified" | "abstained" | "not_checked"; readonly reason?: string; readonly verdictId?: string };
   /** On a refused run, and on a failed or stopped one whose cause was a refusal. */
   readonly refusal?: RefusalEnvelope;
   readonly control?: RunRecordControl;
@@ -575,7 +575,20 @@ export function deriveRunRecord(run: RunRecordRun, events: readonly RunRecordEve
     ...(meter.reported === 0 ? {} : { tokens: { input: meter.input, output: meter.output, total: meter.total, ...(meter.unknown === 0 ? {} : { usageUnknownCalls: meter.unknown }) } }),
     ...(cost === undefined ? {} : { cost }),
     ...(facts.memory === undefined ? {} : { memory: facts.memory }),
-    ...(facts.evidence === undefined ? {} : { evidence: facts.evidence }),
+    ...(() => {
+      const metaVerdictId = str(own(run.metadata, "verdictId")) ?? str(own(own(run.metadata, "evidence"), "verdictId"));
+      if (facts.evidence === undefined) {
+        return metaVerdictId === undefined ? {} : { evidence: { state: "not_checked" as const, verdictId: metaVerdictId } };
+      }
+      const verdictId = str(own(facts.evidence, "verdictId")) ?? metaVerdictId;
+      return {
+        evidence: {
+          state: facts.evidence.state,
+          ...(facts.evidence.reason === undefined ? {} : { reason: facts.evidence.reason }),
+          ...(verdictId === undefined ? {} : { verdictId })
+        }
+      };
+    })(),
     ...(refusal === undefined ? {} : { refusal }),
     ...(control === undefined ? {} : { control }),
     ...(approvals === undefined ? {} : { approvals })
@@ -630,7 +643,7 @@ export const RUN_RECORD_COMPONENT_SCHEMAS: Readonly<Record<string, StudioJsonSch
       tokens: strictSchema({ input: countSchema, output: countSchema, cacheRead: countSchema, cacheWrite: countSchema, total: countSchema, usageUnknownCalls: countSchema }, ["cacheRead", "cacheWrite", "usageUnknownCalls"]),
       cost: strictSchema({ scope: { const: "run" }, basis: { enum: ["live_meter", "billed"] }, amount: amountSchema, currency: { const: "USD" }, pricedAt: textSchema }, ["pricedAt"]),
       memory: strictSchema({ writes: countSchema, erases: countSchema }),
-      evidence: strictSchema({ state: { enum: ["verified", "unverified", "abstained", "not_checked"] }, reason: { type: "string" } }, ["reason"]),
+      evidence: strictSchema({ state: { enum: ["verified", "unverified", "abstained", "not_checked"] }, reason: { type: "string" }, verdictId: textSchema }, ["reason", "verdictId"]),
       refusal: refSchema("RefusalEnvelope"),
       control: strictSchema({ action: { enum: ["stop", "pause", "resume", "cancel"] }, actor: actorSchema, reason: textSchema, at: textSchema }, ["reason"]),
       approvals: strictSchema({ waiting: countSchema, lastDecision: strictSchema({ decision: { enum: ["approved", "denied"] }, actor: actorSchema, at: textSchema }) }, ["lastDecision"])

@@ -16,7 +16,7 @@ test("the allowed page opens, the off-list site is refused, and the answer comes
   const { result, requests, site } = await noKey();
 
   assert.equal(result.content, ANSWER);
-  assert.deepEqual(requests[0]!.view.tools, ["browser_open", "browser_click", "browser_type", "browser_snapshot"]);
+  assert.deepEqual(requests[0]!.view.tools, ["browser_click", "browser_open", "browser_snapshot", "browser_type"]);
   assert.deepEqual(result.toolResults.map((r) => [r.name, r.ok]), [["browser_open", true], ["browser_open", false]]);
   assert.match(requests[2]!.view.toolResults.at(-1)!.output, /^\{"approval":"rejected"/, "the approval gate refused it; the tool never ran");
   assert.deepEqual(site.requests.filter((path) => path === "/"), ["/"], "only the allowed page was fetched");
@@ -40,7 +40,7 @@ test("main runs against a site started by the caller", async (t) => {
 test("the model sees four tools, a text-and-structure view of the page, and the refusal", async (t) => {
   t.mock.method(console, "log", () => {});
   const { lines } = await modelView();
-  assert.equal(lines[0], "tools offered: browser_open, browser_click, browser_type, browser_snapshot");
+  assert.equal(lines[0], "tools offered: browser_click, browser_open, browser_snapshot, browser_type");
   assert.ok(lines.includes('  interactiveControls: link "All orders", button "Track package"'));
   assert.match(lines.at(-1)!, /"approval":"rejected"/);
 });

@@ -220,7 +220,7 @@ describe("the omega code-worker reference page", () => {
     expect(scenarioSource).not.toMatch(/recorded-fixture|recorded, not generated|whose model is not recorded/);
   });
 
-  it("claims only what the Terminal-Bench receipt records, for a bridge that runs chat", () => {
+  it.skipIf(!existsSync(path.join(REPO_ROOT, TB_RECEIPT)))("claims only what the Terminal-Bench receipt records, for a bridge that runs chat", () => {
     const receipt = JSON.parse(readFileSync(path.join(REPO_ROOT, TB_RECEIPT), "utf8")) as TerminalBenchReceipt;
     expect(page).toContain(`\`${TB_RECEIPT}\``);
     // Each statement on the page, next to the receipt field it rests on.

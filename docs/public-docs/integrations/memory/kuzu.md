@@ -218,7 +218,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu.ts:308-310`, and `putExact` is `packages/memory/src/backends/memory-kuzu.ts:314-323`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu.ts:308-310`, and `putExact` is `packages/memory/src/backends/memory-kuzu.ts:314-323`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:286-295`).
 
 </details>
 
@@ -261,7 +261,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-kuzu.ts:308-310`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-kuzu.ts:308-310`.
 
 </details>
 
@@ -471,7 +471,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-kuzu.docker.
 
 <details><summary>Source</summary>
 
-The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu.ts:219-221`, and every record load reads one of them at `packages/memory/src/backends/memory-kuzu.ts:278-288`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:620-622`.
+The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu.ts:219-221`, and every record load reads one of them at `packages/memory/src/backends/memory-kuzu.ts:278-288`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:627-629`.
 
 </details>
 

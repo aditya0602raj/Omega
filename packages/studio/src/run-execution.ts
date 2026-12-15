@@ -519,8 +519,8 @@ async function executeFork(
   const pause = breakpoints === undefined ? {} : { breakpoints: { ...breakpoints } };
   // Core's resume() skips `before` breakpoint checks on the initial resumed frontier (because Continue must advance past
   // a pause at that frontier). A fork/replay starts a new run at `from.checkpoint`, so if a `before` breakpoint targets
-  // any node in `from.checkpoint.nextNodeIds`, pause before that frontier runs (OME-1561).
-  const beforeFrontier = !from.pauseAtStart && !isBridgeWorkflow(ctx.fixture.workflow)
+  // any node in `from.checkpoint.nextNodeIds`, pause before that frontier runs (including bridge workflows).
+  const beforeFrontier = !from.pauseAtStart
     && Array.isArray(breakpoints?.before)
     && from.checkpoint.nextNodeIds.some((nodeId) => breakpoints.before!.includes(nodeId));
   const resumePoint: StudioResumePoint = beforeFrontier ? { ...from, pauseAtStart: true } : from;

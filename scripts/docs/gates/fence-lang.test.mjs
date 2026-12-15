@@ -53,3 +53,18 @@ test("fence-lang: an output-of marker counts as verification, and a get-started 
   });
   assert.deepEqual(found(check(root, ["--only", "fence-lang"]), "fence-lang"), [["docs/public-docs/get-started/installation.md", "shell-unverified", "sh: git clone x"]]);
 });
+
+test("fence-lang: README.md accepts an included .py snippet but refuses an un-included python fence", (t) => {
+  const root = tree(t, {
+    "examples/docs/readme/sample.py": "print('ok')\n",
+    "README.md": [
+      "# Omega",
+      "",
+      "<!-- include: examples/docs/readme/sample.py -->",
+      fence("python", ["print('ok')"]),
+      "",
+      fence("python", ["print('raw')"])
+    ].join("\n") + "\n"
+  });
+  assert.deepEqual(found(check(root, ["--only", "fence-lang"]), "fence-lang"), [["README.md", "python-fence", "python"]]);
+});

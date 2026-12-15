@@ -114,16 +114,18 @@ const attempt = async (run: () => unknown): Promise<"ok" | "refused"> => {
  */
 function publishProblems(dir: string, target: string, expectDirectoryFlush = true): string[] {
   const problems: string[] = [];
-  const publishes = calls.log.filter((call) => call.fn === "publish" && call.to === target);
-  if (publishes.length === 0) return [`no rename or link onto ${path.basename(target)} was observed`];
+  const targetBase = path.basename(target);
+  const isPinnedPath = (p: string | undefined, base: string): boolean => p !== undefined && /^\/proc\/self\/fd\/\d+\//.test(p) && path.basename(p) === base;
+  const publishes = calls.log.filter((call) => call.fn === "publish" && (call.to === target || isPinnedPath(call.to, targetBase)));
+  if (publishes.length === 0) return [`no rename or link onto ${targetBase} was observed`];
   for (const publish of publishes) {
     const temp = path.basename(publish.path);
-    const opens = calls.log.filter((call) => call.fn === "open" && call.path === publish.path);
+    const opens = calls.log.filter((call) => call.fn === "open" && (call.path === publish.path || isPinnedPath(call.path, temp)));
     const flagged = opens.some((open) => typeof open.flags === "number" && (open.flags & constants.O_CREAT) !== 0 && (open.flags & constants.O_EXCL) !== 0 && (open.flags & constants.O_NOFOLLOW) !== 0);
     if (!flagged) problems.push(`temp ${temp} was opened with flags ${JSON.stringify(opens.map((open) => open.flags))}, not numeric O_CREAT|O_EXCL|O_NOFOLLOW`);
-    const suffix = temp.startsWith(path.basename(target)) ? temp.slice(path.basename(target).length) : temp;
+    const suffix = temp.startsWith(targetBase) ? temp.slice(targetBase.length) : temp;
     if (!/[0-9a-f]{8,}/.test(suffix)) problems.push(`temp name suffix "${suffix}" carries no random hex run`);
-    if (path.dirname(publish.path) !== dir) problems.push(`temp ${temp} is not inside the store dir`);
+    if (path.dirname(publish.path) !== dir && !isPinnedPath(publish.path, temp)) problems.push(`temp ${temp} is not inside the store dir`);
     if (expectDirectoryFlush) {
       const at = calls.log.indexOf(publish);
       const flushed = calls.log.slice(at + 1).some((call) => call.fn === "open" && call.path === dir);

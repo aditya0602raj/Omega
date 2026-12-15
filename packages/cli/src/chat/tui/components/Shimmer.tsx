@@ -42,8 +42,7 @@ export function Shimmer({ theme, frameMs = 90, motion = DEFAULT_MOTION_LEVEL, la
   // (starts showing after 1s so first-frame snapshots stay deterministic, pauses when motion is off for M10K-002).
   useEffect(() => {
     if (motion === "off" || label === undefined || label.length === 0) return;
-    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(id);
+    return subscribeMotion({ level: motion, baseMs: 1000, onTick: () => setElapsedSec((s) => s + 1) });
   }, [motion, label]);
   // A 3-cell gradient trails the sweep head (brightest at the head, fading behind it); the rest is a dim base.
   // Shade glyphs (░▒▓) + accent color BOTH encode the brightness, so the glow reads even on 16-color terminals.

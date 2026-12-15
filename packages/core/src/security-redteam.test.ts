@@ -232,7 +232,7 @@ describe("Wave 9 Security Red-Team — Surface A: Prompt Masking, Shell Allowlis
     const sandbox = new LocalSandbox({
       mode: "local",
       root,
-      network: "none",
+      network: "full",
       commandAllowlist: ["echo"]
     });
     const attacks: Array<{ command: string; args?: string[]; env?: Record<string, string> }> = [

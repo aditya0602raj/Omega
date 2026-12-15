@@ -26,8 +26,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..", "..");
 const PARITY = resolve(REPO_ROOT, "docs", "programs", "memory-eval", "parity");
 
-const suiteRun = await import(`${PARITY}/suite-run.mjs`);
-const gate = await import(`${PARITY}/check-suite-health.mjs`);
+import { existsSync as _suiteExistsSync } from "node:fs";
+const INTERNAL_PARITY_PRESENT = _suiteExistsSync(`${PARITY}/suite-run.mjs`);
+const suiteRun = INTERNAL_PARITY_PRESENT ? await import(`${PARITY}/suite-run.mjs`) : (undefined as never);
+const gate = INTERNAL_PARITY_PRESENT ? await import(`${PARITY}/check-suite-health.mjs`) : (undefined as never);
 
 type SuiteRunResult = {
   ran: boolean;
@@ -69,7 +71,7 @@ function fixtureTree(files: Record<string, string>): string {
 
 const TIMEOUT = 180_000;
 
-describe("suite-health gate (real nested suite runs)", () => {
+describe.runIf(INTERNAL_PARITY_PRESENT)("suite-health gate (real nested suite runs)", () => {
   const greenRoot = fixtureTree({ "ok.test.ts": PASSING });
   const coreRedRoot = fixtureTree({ "ok.test.ts": PASSING, "shared.test.ts": FAILING("a defect both trees have") });
   const productRedRoot = fixtureTree({

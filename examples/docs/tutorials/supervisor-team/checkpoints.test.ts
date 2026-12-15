@@ -54,7 +54,7 @@ test("checkpoint 1: the lead routes each question to one specialist, which answe
   assert.deepEqual(lead.map((tool) => tool.name), ["ask_agent", "ask_agent_result", "omega_handoff"], "the lead has no tools of its own, besides asking the other agents");
   assert.deepEqual(lead.find((tool) => tool.name === "omega_handoff")!.parameters.properties.agent!.enum, ["pricing", "shipping"]);
   assert.equal(requests[1]!.view.system, pricingAgent(MODEL).spec.instructions, "pricing runs with its own prompt");
-  assert.deepEqual(requests[1]!.view.tools, ["unit_price", "ask_agent", "ask_agent_result"]);
+  assert.deepEqual(requests[1]!.view.tools, ["ask_agent", "ask_agent_result", "unit_price"]);
   assert.equal(requests[4]!.view.system, shippingAgent(MODEL).spec.instructions);
   const [price, days] = result as RunOutput[];
   assert.deepEqual(price!.metadata?.handoffChain, ["lead", "pricing"]);
@@ -267,7 +267,7 @@ test("checkpoint 6: the lead visits each specialist, each route brings the answe
   assert.equal(requests.length, STEP6.length);
   assert.deepEqual((result as RunOutput).metadata?.handoffChain, ["lead", "pricing", "lead", "shipping", "lead"]);
   const pricing = offered(requests[1]!);
-  assert.deepEqual(pricing.map((tool) => tool.name), ["unit_price", "ask_agent", "ask_agent_result"], "the specialist names no way back; the lead's route returns");
+  assert.deepEqual(pricing.map((tool) => tool.name), ["ask_agent", "ask_agent_result", "unit_price"], "the specialist names no way back; the lead's route returns");
   assert.equal(supervisorTeam(MODEL)[0]!.spec.instructions, requests[3]!.view.system, "the lead runs again with its own prompt");
 });
 

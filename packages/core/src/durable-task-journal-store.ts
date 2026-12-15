@@ -236,6 +236,14 @@ function parseFastJournalRecord(item: unknown): OmegaDurableTaskJournalRecord | 
  * Append-only JSONL journal store with an in-memory index and incremental tail sync.
  * Transparently reads and migrates legacy v1 JSON (`{ version: 1, records: [...] }`) files on first write.
  */
+/** Optional auto-pruning and compaction thresholds for {@link FileOmegaDurableTaskJournalStore}. */
+export interface FileOmegaDurableTaskJournalStoreOptions {
+  /** Maximum number of terminal (`succeeded`/`failed`/`compensated`) records kept before auto-pruning oldest entries. */
+  readonly maxTerminalRecords?: number;
+  /** Number of overwritten/superseded append lines before compacting the JSONL file. */
+  readonly autoCompactDeadLines?: number;
+}
+
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
   private readonly records = new Map<string, OmegaDurableTaskJournalRecord>();
   private loaded = false;
@@ -244,10 +252,20 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   private lastIno: number | undefined;
   private lastSize = 0;
   private hasTornTail = false;
+  private deadLinesSinceCompact = 0;
+  private readonly maxTerminalRecords: number | undefined;
+  private readonly autoCompactDeadLines: number | undefined;
   private inProcessQueue: Promise<void> = Promise.resolve();
 
   /** @param filePath the journal file; its directory is created on the first save. */
-  constructor(private readonly filePath: string) {}
+  constructor(private readonly filePath: string, options: FileOmegaDurableTaskJournalStoreOptions = {}) {
+    this.maxTerminalRecords = typeof options.maxTerminalRecords === "number" && Number.isFinite(options.maxTerminalRecords) && options.maxTerminalRecords > 0
+      ? Math.floor(options.maxTerminalRecords)
+      : undefined;
+    this.autoCompactDeadLines = typeof options.autoCompactDeadLines === "number" && Number.isFinite(options.autoCompactDeadLines) && options.autoCompactDeadLines > 0
+      ? Math.floor(options.autoCompactDeadLines)
+      : undefined;
+  }
 
   private runExclusive<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.inProcessQueue;
@@ -267,7 +285,27 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
       const current = this.records.get(record.idempotencyKey);
       const next = mergeOmegaDurableTaskJournalRecord(current, record);
       this.records.set(next.idempotencyKey, next);
-      if (this.legacyFormat || this.hasTornTail) {
+      if (current !== undefined) this.deadLinesSinceCompact += 1;
+      let needsCompact = this.legacyFormat || this.hasTornTail;
+      if (this.maxTerminalRecords !== undefined && (next.status === "succeeded" || next.status === "failed" || next.status === "compensated")) {
+        const terminalKeys: string[] = [];
+        for (const [k, rec] of this.records.entries()) {
+          if (rec.status === "succeeded" || rec.status === "failed" || rec.status === "compensated") terminalKeys.push(k);
+        }
+        if (terminalKeys.length > this.maxTerminalRecords) {
+          const toDrop = terminalKeys.length - this.maxTerminalRecords;
+          for (let i = 0; i < toDrop; i += 1) {
+            this.records.delete(terminalKeys[i]!);
+            this.deadLinesSinceCompact += 1;
+          }
+          needsCompact = true;
+        }
+      }
+      if (this.autoCompactDeadLines !== undefined && this.deadLinesSinceCompact >= this.autoCompactDeadLines) {
+        needsCompact = true;
+      }
+      if (needsCompact) {
+        this.deadLinesSinceCompact = 0;
         await this.compactUnlocked();
       } else {
         await this.appendUnlocked(next);

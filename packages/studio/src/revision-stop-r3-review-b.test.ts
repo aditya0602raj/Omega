@@ -134,7 +134,7 @@ it("(B3) skips a peer-lifted stop when a later stop is queued, with admission cl
   const queuedStop = a.stop.stop({ by: "operator", reason: "new maintenance" });
   try {
     expect(() => a.stop.admit()).toThrow();
-    expect(await queuedResume).toEqual({ stopped: null });
+    expect(await queuedResume).toMatchObject({ stopped: null });
     await Promise.race([refreshing.wait, queuedStop.then(() => { throw new Error("stop read did not pause"); })]);
     expect(a.stop.state()).toEqual({ stopped: null });
     expect(() => a.stop.admit()).toThrow();

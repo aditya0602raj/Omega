@@ -25,7 +25,7 @@ export const RECORDED = [
   replyExchange(
     MODEL,
     { id: "02", toolCalls: [{ id: "call_02", name: "history_fun_fact", arguments: {} }] },
-    { tools: ["history_fun_fact", "ask_agent", "ask_agent_result"], userIncludes: ["Handoff context: A history question about Rome."] }
+    { tools: ["ask_agent", "ask_agent_result", "history_fun_fact"], userIncludes: ["Handoff context: A history question about Rome."] }
   ),
   replyExchange(
     MODEL,

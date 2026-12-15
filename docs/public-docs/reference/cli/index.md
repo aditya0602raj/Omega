@@ -1,4 +1,84 @@
-# CLI reference
-<!-- page: type=reference status=stub -->
+# CLI command reference
+<!-- page: type=reference status=ready applies-to=cli -->
 
-Every `omega` command family, the global flags, and shell completions.
+Command-by-command reference for the `omega` CLI. Run `omega --help` for the curated command summary, `omega help --all` for the complete command listing, or `omega <command> --help` for flags on any individual command.
+
+## Command families
+
+- [`omega a2a`](a2a.md)
+- [`omega account`](account.md)
+- [`omega agent-mailbox`](agent-mailbox.md)
+- [`omega attribute`](attribute.md)
+- [`omega audit`](audit.md)
+- [`omega auth`](auth.md)
+- [`omega bench`](bench.md)
+- [`omega blueprint`](blueprint.md)
+- [`omega capability-packs`](capability-packs.md)
+- [`omega chat`](chat.md)
+- [`omega code-worker`](code-worker.md)
+- [`omega completions`](completions.md)
+- [`omega context`](context.md)
+- [`omega contract`](contract.md)
+- [`omega datasets`](datasets.md)
+- [`omega delegated-work`](delegated-work.md)
+- [`omega deploy`](deploy.md)
+- [`omega deployment`](deployment.md)
+- [`omega dev`](dev.md)
+- [`omega doctor`](doctor.md)
+- [`omega durable-task`](durable-task.md)
+- [`omega eval`](eval.md)
+- [`omega evaluators`](evaluators.md)
+- [`omega experiment`](experiment.md)
+- [`omega first-run`](first-run.md)
+- [`omega framework`](framework.md)
+- [`omega gaia`](gaia.md)
+- [`omega gateway`](gateway.md)
+- [`omega init`](init.md)
+- [`omega interrupts`](interrupts.md)
+- [`omega learn`](learn.md)
+- [`omega learning`](learning.md)
+- [`omega living-agents`](living-agents.md)
+- [`omega login`](login.md)
+- [`omega mcp`](mcp.md)
+- [`omega memory`](memory.md)
+- [`omega model`](model.md)
+- [`omega optimize`](optimize.md)
+- [`omega orchestrate`](orchestrate.md)
+- [`omega os`](os.md)
+- [`omega permissions`](permissions.md)
+- [`omega personal`](personal.md)
+- [`omega plugins`](plugins.md)
+- [`omega portable`](portable.md)
+- [`omega prompt`](prompt.md)
+- [`omega proof`](proof.md)
+- [`omega prototype`](prototype.md)
+- [`omega provider`](provider.md)
+- [`omega realtime`](realtime.md)
+- [`omega release`](release.md)
+- [`omega run`](run.md)
+- [`omega runs`](runs.md)
+- [`omega runtime-adapter`](runtime-adapter.md)
+- [`omega runtime-session`](runtime-session.md)
+- [`omega schema`](schema.md)
+- [`omega serve`](serve.md)
+- [`omega setup`](setup.md)
+- [`omega simulate`](simulate.md)
+- [`omega skill`](skill.md)
+- [`omega society`](society.md)
+- [`omega speech-provider`](speech-provider.md)
+- [`omega subagent`](subagent.md)
+- [`omega team`](team.md)
+- [`omega trace`](trace.md)
+- [`omega update`](update.md)
+- [`omega validate`](validate.md)
+- [`omega web`](web.md)
+- [`omega worker-runtime`](worker-runtime.md)
+- [`omega worker`](worker.md)
+- [`omega workers`](workers.md)
+- [`omega workflow`](workflow.md)
+
+## Related
+
+- [Full CLI reference](../cli.md): complete usage and flags across every command family.
+- [Exit codes](../exit-codes.md): exit status contract for scripts and CI pipelines.
+- [Environment variables](../env.md): environment configuration honored by the CLI.

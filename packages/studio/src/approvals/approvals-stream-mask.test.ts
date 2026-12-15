@@ -6,7 +6,7 @@ import type { IncomingMessage } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { StudioProtocolError } from "@omega/studio-protocol";
 import { interruptRoutes } from "../interrupts/routes.js";
-import type { StudioInterruptRow } from "../interrupts/interrupt-store.js";
+import { publicInterrupt, type StudioInterruptRow } from "../interrupts/interrupt-store.js";
 import type { StoredInterruptEvent } from "../runs/postgres-interrupts.js";
 import type { StudioRouteContext } from "../routes/route.js";
 import { StudioOpenStreams } from "../stream/sse-writer.js";
@@ -50,7 +50,7 @@ function setup(rows: StoredInterruptEvent[]) {
       },
       controls: {
         watch: () => () => undefined, decisions: { actorDisplayOf: () => undefined },
-        interrupts: { external: { eventsAfter: async (after: number) => rows.filter((item) => item.seq > after) } }
+        interrupts: { view: (r: StudioInterruptRow, link: () => { threadId: string | null; entryId: string | null }) => publicInterrupt(r, link), external: { eventsAfter: async (after: number) => rows.filter((item) => item.seq > after) } }
       },
       masks: {
         checkRun: async (runId: string) => {

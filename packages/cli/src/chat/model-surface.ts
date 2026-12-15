@@ -1,4 +1,5 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import type { AutoModelSelectionResult } from "./auto-model-selector.js";
 import {
   chatRequestedModel,
   formatChatModelLabel,
@@ -11,6 +12,7 @@ import {
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
+import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -121,6 +123,11 @@ export interface ModelSlashCommandInput {
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  readonly autoModel?: {
+    readonly get: () => boolean;
+    readonly set: (enabled: boolean) => void;
+    readonly getLastChoice?: () => AutoModelSelectionResult | undefined;
+  };
 }
 
 export function createModelSlashCommands<Ctx>(
@@ -153,10 +160,41 @@ export function createModelSlashCommands<Ctx>(
           ));
           return;
         }
+        const autoMatch = /^auto(?:\s+(on|off|status))?$/i.exec(parsed.target.trim());
+        if (autoMatch) {
+          const action = (autoMatch[1]?.toLowerCase() ?? "status") as "on" | "off" | "status";
+          if (action === "on") input.autoModel?.set(true);
+          if (action === "off") input.autoModel?.set(false);
+          const enabled = input.autoModel?.get() ?? false;
+          const lastChoice = input.autoModel?.getLastChoice?.();
+          const useJson = input.json || parsed.json;
+          if (useJson) {
+            writeOut(input.io, `${JSON.stringify({
+              autoModel: {
+                enabled,
+                action,
+                ...(lastChoice !== undefined ? { lastChoice } : {})
+              }
+            })}\n`);
+          } else {
+            const detail = lastChoice !== undefined ? ` · last: ${lastChoice.receiptLine}` : "";
+            writeOut(input.io, `\n  Auto model routing: ${enabled ? "on" : "off"}${detail}\n`);
+          }
+          return;
+        }
         if (!input.isSwitchable()) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
             requestedModel: parsed.target,
             reason: "This chat process was not started with a Connect backend."
+          }), input.json || parsed.json, "model"));
+          return;
+        }
+        const managed = loadManagedSettings(input.io.env ?? process.env);
+        const managedModelCheck = checkManagedModelPolicy(managed.settings, parsed.target);
+        if (!managedModelCheck.allowed) {
+          writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
+            requestedModel: parsed.target,
+            reason: managedModelCheck.reason
           }), input.json || parsed.json, "model"));
           return;
         }
@@ -400,6 +438,13 @@ function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true;
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const targets = args.filter((arg) => arg !== "--json");
+  if (targets.length === 2 && targets[0]?.toLowerCase() === "auto" && /^(?:on|off|status)$/i.test(targets[1] ?? "")) {
+    return {
+      ok: true,
+      target: `${targets[0]} ${targets[1]}`,
+      json
+    };
+  }
   if (targets.length > 1) {
     return {
       ok: false,

@@ -80,7 +80,11 @@ const ENTRY_OPERATIONS: readonly StudioOperation[] = [
   {
     operationId: "stopDeployment", method: "post", path: "/studio/v1/deployment/stop", tag: "Server", parameters: [],
     summary: "Stop new deployment work.", requestBody: "StudioDeploymentStopInput",
-    responses: { 200: { description: "Deployment stop state and the stop's run-control record (applied, or noop when already stopped in that mode).", body: "StudioDeploymentControlled" }, 400: { description: "Invalid stop input.", body: "StudioErrorBody" }, 401: unauthorized, 403: forbidden }
+    responses: {
+      200: { description: "Deployment stop state and the stop's run-control record (applied, or noop when already stopped in that mode).", body: "StudioDeploymentControlled" },
+      400: { description: "Invalid stop input.", body: "StudioErrorBody" }, 401: unauthorized, 403: forbidden,
+      409: { description: "invalid_request: the control version is not the one given, or other runtimes kept writing; details.refusal is RUNCTL_VERSION_STALE.", body: "StudioErrorBody" }
+    }
   },
   {
     operationId: "resumeDeployment", method: "post", path: "/studio/v1/deployment/resume", tag: "Server", parameters: [],

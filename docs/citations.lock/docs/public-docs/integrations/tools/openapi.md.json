@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/openapi.md": {
-      "packages/core/src/framework.ts:3409-3411": [{ "text": "}", "sha": "285577568ac3" }],
+      "packages/core/src/framework.ts:3436-3438": [{ "text": "}", "sha": "285577568ac3" }],
       "packages/core/src/openapi.ts:1022-1039": [{ "text": "function credentialWithPrefix(", "sha": "4a2975ed49ee" }],
       "packages/core/src/openapi.ts:1041-1064": [{ "text": "function parameterInfo(context: OpenApiImportContext, value: JsonValue): ParameterInfo[] {", "sha": "0e243644e9a5" }],
       "packages/core/src/openapi.ts:1047-1051": [{ "text": "const location = stringValue(parameter.in);", "sha": "b058a926679b" }],
@@ -21,8 +21,8 @@
       "packages/core/src/openapi.ts:1880-1887": [{ "text": "function assertKnownLocationKeys(location: string, input: JsonObject, parameters: readonly ParameterInfo[]): void {", "sha": "9f47753d9ffb" }],
       "packages/core/src/openapi.ts:1889-1908": [{ "text": "function assertAllowedModelHeaderName(name: string): void {", "sha": "d991cdd2ec99" }],
       "packages/core/src/openapi.ts:1924-1957": [{ "text": "function isBinaryContentType(contentType: string): boolean {", "sha": "18b9498f1518" }],
-      "packages/core/src/openapi.ts:1967-1993": [{ "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "12292ba5268c" }, { "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "12292ba5268c" }],
-      "packages/core/src/openapi.ts:1998-2001": [{ "text": "function normalizeToolName(value: string): string {", "sha": "1223e25f600b" }],
+      "packages/core/src/openapi.ts:1967-1993": [{ "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "494e06550dae" }, { "text": "function firstServerUrl(document: JsonObject, overrides: Readonly<Record<string, string>>): string | undefined {", "sha": "494e06550dae" }],
+      "packages/core/src/openapi.ts:1998-2001": [{ "text": "function normalizeToolName(value: string): string {", "sha": "9b77592402de" }],
       "packages/core/src/openapi.ts:2003-2013": [{ "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }, { "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }],
       "packages/core/src/openapi.ts:2015-2063": [{ "text": "function paginationPolicyForOperation(", "sha": "b480a88d54eb" }, { "text": "function paginationPolicyForOperation(", "sha": "b480a88d54eb" }],
       "packages/core/src/openapi.ts:2065-2089": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],

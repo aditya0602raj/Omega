@@ -8,7 +8,7 @@ export const turn = (id: string, reply: { text?: string; calls?: ToolCallReply[]
   replyExchange(MODELS.openai, { id, ...(reply.text !== undefined ? { text: reply.text } : {}), ...(reply.calls ? { toolCalls: reply.calls } : {}) }, expect);
 export const call = (id: string, name: string, args: Record<string, unknown>): ToolCallReply => ({ id, name, arguments: args });
 
-export const TOOLS = ["look_up_order", "issue_refund"];
+export const TOOLS = ["issue_refund", "look_up_order"];
 export const LEAKED_URL = "https://refunds:example-password@pay.example.com/v1";
 
 export const REFUNDED_LAMP = "I refunded 42.00 for the broken desk lamp on order A-1042.";

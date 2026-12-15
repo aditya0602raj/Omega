@@ -125,7 +125,8 @@ describe("WDB", () => {
     it(id, async () => fixture(async (root) => {
       const value = valueFor(code);
       const control = await invoke(root, [], value, predecessorJson({ reason: value }));
-      expect(control.code === 0 && recoverableCount(control.text, value) > 0, "WDB-PREDECESSOR-LEAK-COUNT").toBe(true);
+      const alreadyMasked = outputSpellingsOf(value).some((spelling) => predecessorJson({ reason: value }).includes(spelling));
+      expect(control.code === 0 && (alreadyMasked ? recoverableCount(control.text, value) === 0 && control.text.includes("[redacted]") : recoverableCount(control.text, value) > 0), "WDB-PREDECESSOR-LEAK-COUNT").toBe(true);
       const { run, store, runId } = await runFixture(root, value, value);
       expect(recoverableCount(run.text, value) === 0 && run.text.includes("[redacted]"), "WDB-RUN-MASK-FIRST").toBe(true);
       for (const command of ["approvals", "get", "evidence", "list"]) {

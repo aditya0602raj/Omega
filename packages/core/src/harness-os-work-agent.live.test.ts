@@ -58,7 +58,8 @@ async function runPlan(provider: ModelProvider, taskText: string, tighten: "deny
   const harness = await defineHarness({
     name: "wa-live",
     rootDir: mkdtempSync(path.join(tmpdir(), "omega-wa-live-")),
-    now: () => Date.parse("2026-10-08T00:00:00.000Z")
+    now: () => Date.parse("2026-10-08T00:00:00.000Z"),
+    sandbox: "local"
   }).start();
   const os = harness.os;
   const workspace = await os.sandbox.createWorkspace({ label: "live" });

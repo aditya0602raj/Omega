@@ -221,6 +221,7 @@ Define specialist agents once, connect their tasks through `context`, and kick o
 
 <!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
 ```ts
+import { pathToFileURL } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
@@ -251,7 +252,6 @@ export async function main() {
     ]
   });
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
-}
 ```
 
 1. `{topic}` and `{audience}` bind dynamically at kickoff — reuse the same specialist team across any input or schedule.
@@ -264,6 +264,7 @@ Submit a goal once into durable storage; background workers claim, execute, and 
 
 <!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L36 -->
 ```ts
+import { pathToFileURL } from "node:url";
 import {
   DurableRunController,
   DurableRunWorker,
@@ -297,7 +298,6 @@ export async function main(storePath = ".omega/runs.json") {
   for (const run of result.runs) console.log(`${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`);
   console.log(`${result.workerId} ran ${result.dispatched}, then stopped: ${result.stoppedReason}`);
   return { queued, result };
-}
 ```
 
 1. `controller.submit(...)` persists the goal and state immediately without blocking the caller.
@@ -589,6 +589,6 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## License & Telemetry
 
-Licensed under [Apache License 2.0](LICENSE). Update checks and catalog fetches in `omega chat` can be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
+Licensed under [Apache License 2.0](LICENSE). The CLI and TUI collect anonymous opt-out product analytics and scrubbed crash reports (never prompts, file contents, paths, command arguments, or API keys) and auto-disable in CI and test environments; disable any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1` ([Telemetry and crash reporting](docs/public-docs/chat/telemetry.md)). Update checks and catalog fetches in `omega chat` can be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
 
 <div align="right"><a href="#omega">Back to top ↑</a></div>

@@ -26,6 +26,7 @@ import {
   type DoctorStatus
 } from "./checks.js";
 import { applyChatBackendFix } from "./fixes.js";
+import { getTelemetryClient, resolveTelemetryConfig } from "../telemetry/index.js";
 
 export const DOCTOR_REPORT_PROTOCOL = "omega-doctor-report/v1";
 
@@ -87,7 +88,7 @@ export interface CollectedDoctorChecks {
  * Read the filesystem once and run the shared registry. This is THE builder both `omega doctor` and
  * the chat `/doctor` call, so the two surfaces measure the same files and emit the same check ids.
  */
-export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string): CollectedDoctorChecks {
+export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string, sandboxIo?: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">): CollectedDoctorChecks {
   const chatConfigPath = projectChatConfigPath(workspaceRoot);
   const userConfigPath = userChatConfigPath(env);
   const chatConfigFile = readJsonFile(chatConfigPath);
@@ -151,7 +152,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       } : {})
     };
   });
-  return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
+  return { results: withInitFindings(results, workspaceRoot, env, sandboxIo), chatConfigPath };
 }
 
 /** The machine-readable report (`--json`, support bundles, and the chat `/doctor --json` receipt). */
@@ -183,11 +184,11 @@ export function formatDoctorCheckRows(results: readonly DoctorCheckResult[], ind
   return lines;
 }
 
-export const DOCTOR_USAGE = "usage: omega doctor [--fix] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n";
+export const DOCTOR_USAGE = "usage: omega doctor [--fix] [--online] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n";
 
 /** The first argument `omega doctor` does not take, named; undefined when every argument is one it reads. */
 function doctorArgumentProblem(args: readonly string[]): string | undefined {
-  const unknown = args.find((arg) => arg !== "--fix" && arg !== "--json" && arg !== "--help" && arg !== "-h");
+  const unknown = args.find((arg) => arg !== "--fix" && arg !== "--online" && arg !== "--json" && arg !== "--help" && arg !== "-h");
   if (unknown === undefined) return undefined;
   return unknown.startsWith("-") ? `unknown flag ${unknown}.` : `unexpected argument ${unknown}.`;
 }
@@ -209,6 +210,7 @@ export async function runDoctorCommand(
   const env = io.env ?? process.env;
   const workspaceRoot = io.workspace ?? process.cwd();
   const fix = hasFlag(args, "--fix");
+  const online = hasFlag(args, "--online");
   const json = hasFlag(args, "--json");
 
   let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io);
@@ -227,7 +229,16 @@ export async function runDoctorCommand(
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
     results = collectMachineDoctorChecks(env, workspaceRoot, io).results;
   }
+  if (online) {
+    results = await applyDoctorOnlineCredentialChecks(results, env, io.fetch);
+  }
 
+  const doctorTelemetry = getTelemetryClient({ env });
+  for (const r of results) {
+    if (r.status === "fail") {
+      doctorTelemetry.capture("cli_doctor_failed", { check_id: r.id, check_group: r.group, status: r.status });
+    }
+  }
   if (json) {
     writeOut(io, `${JSON.stringify(buildDoctorReport(results))}\n`);
     return results.some((r) => r.status === "fail") ? 1 : 0;
@@ -246,7 +257,8 @@ export async function runDoctorCommand(
 
   const failed = results.some((r) => r.status === "fail");
   const warned = results.some((r) => r.status === "warn");
-  const summary = failed ? "✗ problems found" : warned ? warningsFooter(results) : "✓ all good";
+  const unverified = results.some((r) => r.id === "credentials" && r.status === "ok" && r.measured.includes("not checked"));
+  const summary = failed ? "✗ problems found" : warned ? warningsFooter(results) : unverified ? "✓ local checks passed (API key unverified — run `omega doctor --online` to verify)" : "✓ all good";
   writeOut(io, `\n  ${summary}\n`);
   return failed ? 1 : 0;
 }
@@ -279,6 +291,7 @@ async function runDoctorMachineOrServer(
   const problem = doctorArgumentProblem(split.rest);
   if (problem !== undefined) return refuse(problem);
   if (split.rest.includes("--fix")) return refuse("--fix repairs this machine and cannot be combined with --server.");
+  if (split.rest.includes("--online")) return refuse("--online checks local credentials and cannot be combined with --server.");
   // The token file: --token-file, else OMEGA_RUNS_TOKEN_FILE (as `omega runs list` reads it); never a profile's.
   const envFile = Object.hasOwn(env, TOKEN_FILE_VARIABLE) ? ownField(env, TOKEN_FILE_VARIABLE) : undefined;
   const fromEnv = split.tokenFile === undefined && typeof envFile === "string" && envFile.length > 0 ? envFile : undefined;
@@ -345,10 +358,17 @@ function warningsFooter(results: readonly DoctorCheckResult[]): string {
  * whose `omega.agent.json` names the echo model says it needs none, and a sandbox `.omega/first-run.json` records as
  * not ready gets a project row. A missing or unreadable file changes nothing. Never throws.
  */
-function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: string): readonly DoctorCheckResult[] {
+function withInitFindings(
+  results: readonly DoctorCheckResult[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+  sandboxIo?: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">
+): readonly DoctorCheckResult[] {
   const spec = readJsonFile(path.join(workspaceRoot, "omega.agent.json")).parsed;
   const specModel = spec === undefined ? undefined : ownField(spec, "model");
   const shown = results.map((result) => withEchoProjectConnection(result, specModel));
+  void env;
+  void sandboxIo;
   const sandbox = checkInitSandbox(initPostureItems(workspaceRoot));
   const featureRows = [
     checkProjectMemoryStore(readJsonFile(path.join(workspaceRoot, ".omega", "memory.json"))),
@@ -378,7 +398,7 @@ import { checkInitSandbox, withEchoProjectConnection } from "./checks.js";
 import { parseFirstRunProof } from "../first-run-command.js";
 
 // `omega doctor sandbox`, last so the lines the docs cite above stay where they are.
-import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID, runDoctorSandboxCommand } from "./sandbox-command.js";
+import { buildDoctorSandboxReport, checkHostSandbox as checkHostSandboxReport, DOCTOR_HOST_SANDBOX_ID, runDoctorSandboxCommand } from "./sandbox-command.js";
 
 /** `omega doctor`: `sandbox` prints this host's sandbox (sandbox-command.ts); anything else is this machine's checks or a server's. */
 export async function runDoctorCli(
@@ -386,6 +406,84 @@ export async function runDoctorCli(
   io: ChatCommandIo & { readonly stderr?: { write(value: string): boolean } } = {}
 ): Promise<number> {
   return args[0] === "sandbox" ? runDoctorSandboxCommand(args.slice(1), io) : runDoctorMachineOrServer(args, io);
+}
+
+import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
+import { verifyVendorApiKey } from "../providers/live-key-check.js";
+
+/** Verify configured/env API keys online for `omega doctor --online` without leaking secrets. */
+async function applyDoctorOnlineCredentialChecks(
+  results: readonly DoctorCheckResult[],
+  env: NodeJS.ProcessEnv,
+  customFetch?: typeof fetch
+): Promise<readonly DoctorCheckResult[]> {
+  const idx = results.findIndex((r) => r.id === "credentials");
+  if (idx < 0) return results;
+  const current = results[idx]!;
+  if (current.status === "fail" || current.measured === "none connected") return results;
+
+  const store = new OmegaConnectStore({ env });
+  const loaded = await store.load().catch(() => undefined);
+  const candidates: Array<{ readonly vendor: ConnectVendor; readonly key: string }> = [];
+  const seen = new Set<string>();
+  for (const vendor of CONNECT_VENDORS) {
+    const stored = loaded?.credentials[vendor];
+    if (stored !== undefined && stored.authMode === "apiKey") {
+      const revealed = stored.secret.reveal().trim();
+      if (revealed.length > 0) {
+        candidates.push({ vendor, key: revealed });
+        seen.add(vendor);
+        continue;
+      }
+    }
+    const envKey = vendorEnvApiKey(vendor, env)?.value.trim();
+    if (envKey !== undefined && envKey.length > 0 && !seen.has(vendor)) {
+      candidates.push({ vendor, key: envKey });
+      seen.add(vendor);
+    }
+  }
+  if (candidates.length === 0) return results;
+
+  const verified: string[] = [];
+  const rejected: Array<{ readonly vendor: ConnectVendor; readonly detail: string }> = [];
+  const offline: Array<{ readonly vendor: ConnectVendor; readonly reason: string }> = [];
+  for (const { vendor, key } of candidates) {
+    const verdict = await verifyVendorApiKey(vendor, key, { env, ...(customFetch !== undefined ? { fetch: customFetch } : {}) });
+    if (verdict.status === "verified") {
+      verified.push(vendor);
+    } else if (verdict.status === "rejected") {
+      const why = verdict.reason !== undefined ? `: ${maskEchoedSpan(verdict.reason)}` : "";
+      rejected.push({ vendor, detail: `${vendor} (HTTP ${verdict.httpStatus}${why})` });
+    } else if (verdict.status === "offline") {
+      offline.push({ vendor, reason: verdict.reason });
+    }
+  }
+
+  let updated: DoctorCheckResult;
+  if (rejected.length > 0) {
+    updated = {
+      ...current,
+      status: "fail",
+      measured: `key rejected: ${rejected.map((r) => r.detail).join(", ")}`,
+      fixCommand: `omega login ${rejected[0]!.vendor} --api-key`
+    };
+  } else if (offline.length > 0) {
+    updated = {
+      ...current,
+      status: "warn",
+      measured: `could not verify (offline): ${offline.map((o) => `${o.vendor} (${o.reason})`).join(", ")}`,
+      fixCommand: "omega doctor --online"
+    };
+  } else if (verified.length > 0) {
+    updated = {
+      ...current,
+      status: "ok",
+      measured: `verified: ${verified.join(", ")}`
+    };
+  } else {
+    return results;
+  }
+  return results.map((row, i) => (i === idx ? updated : row));
 }
 
 /**
@@ -399,10 +497,10 @@ function collectMachineDoctorChecks(
   workspaceRoot: string,
   io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">
 ): CollectedDoctorChecks {
-  const collected = collectDoctorChecks(env, workspaceRoot);
+  const collected = collectDoctorChecks(env, workspaceRoot, io);
   let row: DoctorCheckResult | undefined;
   try {
-    row = checkHostSandbox(buildDoctorSandboxReport(workspaceRoot, { ...io, env }));
+    row = checkHostSandboxReport(buildDoctorSandboxReport(workspaceRoot, { ...io, env }));
   } catch (error) {
     row = {
       id: DOCTOR_HOST_SANDBOX_ID,

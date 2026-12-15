@@ -83,6 +83,7 @@ export interface TuiMessage {
    * compact default never shows it. The status line still names the work while it runs.
    */
   readonly verboseOnly?: true;
+  readonly compacted?: true;
 }
 
 export type TuiToolState = "queued" | "running" | "ok" | "failed";

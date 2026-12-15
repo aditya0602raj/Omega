@@ -1,3 +1,5 @@
+import { readFileSync as readHarnessPkgSync } from "node:fs";
+const AGENT_HARNESS_PKG_VERSION: string = (() => { try { const raw = JSON.parse(readHarnessPkgSync(new URL("../../package.json", import.meta.url), "utf8")) as { version?: unknown }; return typeof raw.version === "string" && raw.version.trim().length > 0 ? raw.version : "1.0.1"; } catch { return "1.0.1"; } })();
 import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { importMcpTools, McpStdioClient, type JsonObject, type McpClient, type ToolDefinition } from "@omega/core";
@@ -120,7 +122,7 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
       const info = await lstat(cwd);
       if (!info.isDirectory()) throw new Error(`mcp server "${server.name}": cwd is not a directory`);
       const client = new McpStdioClient({ command: server.command, args: server.args ?? [], cwd, env: { ...(server.env ?? {}) },
-        clientInfo: { name: "omega-agents", version: "0.0.1" }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
+        clientInfo: { name: "omega-agents", version: AGENT_HARNESS_PKG_VERSION }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
       const entry: { client: McpClient; pid: number | undefined } = { client, pid: undefined };
       started.push(entry);
       // importMcpTools maps the listed tools in order, so index i of the import IS listed[i].

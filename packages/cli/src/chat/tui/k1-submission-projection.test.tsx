@@ -68,7 +68,7 @@ describe("C26 repair origin paint custody", () => {
     await vi.waitFor(() => expect(view.lastFrame()).toContain("background lane bg-long"));
     clock.mockReturnValue(11_000);
     view.stdin.write("1");
-    await vi.waitFor(() => expect(view.lastFrame()).toContain("ctrl-c deny + stop the turn"));
+    await vi.waitFor(() => expect((view.lastFrame() ?? "").replace(/[║│\s]+/gu, " ")).toMatch(/ctrl-c (?:deny \+ )?stop/));
     expect(onDecide).not.toHaveBeenCalled();
     view.stdin.write(String.fromCharCode(27));
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("deny"));

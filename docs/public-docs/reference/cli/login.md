@@ -42,10 +42,11 @@ Stores an API key for any supported cloud vendor (34 vendors including `anthropi
 
 ### Subscription and OAuth sign-in (`omega login <vendor> --oauth`)
 
-Runs an OAuth 2.0 flow through `CONNECT_OAUTH_PROVIDERS` for the five supported OAuth vendors:
+Runs an OAuth 2.0 flow through `CONNECT_OAUTH_PROVIDERS` for the six supported OAuth vendors:
 
 | Vendor | Plan / program | Default desktop flow | Headless / SSH / CI flow | Stored credential |
 | --- | --- | --- | --- | --- |
+| `anthropic` | Claude Pro / Max (Anthropic) | Browser loopback PKCE S256 (`claude.ai/oauth/authorize`) | Manual PKCE `code#state` paste (`console.anthropic.com/v1/oauth/token`) | `oauth` token + auto-refresh |
 | `openai` | Sign in with ChatGPT (Plus / Pro) | Browser loopback PKCE S256 (`localhost:1455/auth/callback`) | Device-code OAuth (RFC 8628) | `oauth` token + auto-refresh |
 | `github-copilot` | GitHub Copilot (GitHub.com & GHE) | Device OAuth (`github.com/login/device`) | Device OAuth (`github.com/login/device`) | `oauth` token + auto-refresh |
 | `xai` | SuperGrok / X Premium | Device-code OAuth (`accounts.x.ai`) | Device-code OAuth (`accounts.x.ai`) | `oauth` token + auto-refresh |
@@ -54,6 +55,7 @@ Runs an OAuth 2.0 flow through `CONNECT_OAUTH_PROVIDERS` for the five supported 
 
 Before starting OAuth, Omega validates that `<vendor>` is supported. For any vendor without OAuth support (for example `omega login groq --oauth`), Omega refuses immediately with exit code `2` and prints:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 OAuth sign-in isn't available for groq; use `omega login groq --api-key`.
 ```
@@ -62,7 +64,7 @@ No other vendor's terms notice is ever shown.
 
 ### Anthropic Console (`omega login claude`)
 
-With no method flag, `omega login claude` (or `omega login anthropic`) opens `https://platform.claude.com/settings/keys` in your browser and stores the metered API key you paste. Anthropic subscription OAuth is not supported; use a metered API key or local Claude Code (`omega login --reuse`).
+With no method flag, `omega login claude` (or `omega login anthropic`) opens `https://platform.claude.com/settings/keys` in your browser and stores the metered API key you paste. To sign in with a Claude Pro or Max subscription via OAuth PKCE, run `omega login anthropic --oauth` (or `omega login claude --oauth`). You can also use a metered API key or local Claude Code (`omega login --reuse`).
 
 ### Claude Code binary route (`omega login --reuse`)
 
@@ -102,7 +104,7 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 | --- | --- | --- |
 | `--api-key` | optional (`<key>` for Gateway) | Store a vendor API key in `~/.omega/connect.json`, or sign in to Future AGI AI Gateway when combined with a gateway key and `--gateway-url`. |
 | `--key <value>` | string | Provide the vendor API key inline for non-interactive scripts instead of using the masked prompt. |
-| `--oauth` | none | Run OAuth / subscription sign-in for a supported vendor (`openai`, `github-copilot`, `xai`, `google`, `openrouter`). Exits `2` for unsupported vendors (including `anthropic`). |
+| `--oauth` | none | Run OAuth / subscription sign-in for a supported vendor (`anthropic`, `openai`, `github-copilot`, `xai`, `google`, `openrouter`). Exits `2` for unsupported vendors. |
 | `--device`, `--headless` | none | Force the headless OAuth variant (RFC 8628 device-code flow or manual PKCE code-paste) even on a desktop machine. Auto-selected over SSH, in CI, and in containers. |
 | `--browser` | none | Force the browser loopback PKCE S256 flow. |
 | `--enterprise-url <url>` | URL or host | GitHub Enterprise Server host for `github-copilot` (for example `https://github.acme.example`). Also read from `GH_HOST`. |
@@ -112,6 +114,9 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 | `--reuse` | none | For `anthropic` (default): inspect the local Claude Code (`claude`) binary route. For `openai`: import a local Codex login read-only (terms-gated). |
 | `--pair` | none | Run headless pairing across installs sharing `$OMEGA_HOME`. |
 | `--gateway-url <url>` | URL | Future AGI AI Gateway base URL when logging in with a gateway key. |
+| `--pkce` | none | Alias for `--oauth` (OAuth 2.0 PKCE). |
+| `--account <label>` | string | Optional human-readable account label stored alongside the provider credential. |
+| `--scopes <list>` | string | Override the default OAuth scopes requested during `--oauth` / `--device` login. |
 | `-h`, `--help` | none | Print usage help and exit `0`. |
 
 ## Headless, SSH, CI, and container behavior

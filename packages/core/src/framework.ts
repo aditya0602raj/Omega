@@ -1,3 +1,4 @@
+import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
 import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
@@ -1497,7 +1498,7 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
-  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  /** Transport retry options (defaults to 6 retries with full jitter for 429/408/409/5xx). Pass `false` to opt out. */
   readonly retry?: boolean | ModelRetryOptions;
 }
 
@@ -2977,6 +2978,9 @@ export async function runAgent(
   const providers = built !== undefined ? [built] : appOptions.providers;
   const app = createOmega({
     ...appOptions,
+    ...(ownField(appOptions, "trace") === undefined
+      ? { trace: ownField(appOptions, "autoTracing") === false ? { record() {} } : resolveEgressOnlyTraceSink() }
+      : {}),
     ...(providers !== undefined ? { providers } : {}),
     agents: [resolved],
     defaultAgent: resolved.spec.id
@@ -3423,7 +3427,7 @@ function toolInputJsonSchema(schema: OmegaStandardSchemaV1): JsonObject {
     if (!(error instanceof TypeError)) throw error;
     // The helper's text suggests structuredOutput; a tool's fix is `inputSchema`.
     const vendor = schema["~standard"].vendor;
-    const detail = inputError ?? /^Cannot derive a JSON Schema from this .*? schema \(.*?: (.*)\): the model needs one/s.exec(error.message)?.[1];
+    const detail = inputError ?? extractStandardSchemaDetail(error.message);
     throw new TypeError(
       `Cannot derive a JSON Schema from this ${vendor} schema` + (detail !== undefined ? ` (${vendor}: ${detail})` : "") +
       ": the model needs one to see the tool's arguments. Pass it yourself as inputSchema" +
@@ -4335,7 +4339,8 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
+  if (retry === false || isRetryingModelProvider(provider)) return provider;
+  if (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? "")) return provider;
   return createRetryingModelProvider(
     provider,
     withRefusedRetry({
@@ -6726,7 +6731,7 @@ function normalizeBundleBasePath(value: string | undefined): string {
   if (value === undefined || value.trim() === "" || value === ".") {
     return "";
   }
-  return value.replace(/^\/+|\/+$/g, "");
+  return trimOuterChar(value, 47);
 }
 
 function joinBundlePath(basePath: string, pathSegments: readonly string[]): string {
@@ -7737,7 +7742,7 @@ function sumNumbers(values: readonly number[]): number {
 }
 
 function slugId(value: string): string {
-  const slug = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const slug = trimOuterChar(value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-"), 45);
   return slug || "agent";
 }
 
@@ -9301,3 +9306,22 @@ function resumeHandoffOnce(store: ThreadStore | undefined, id: string, idempoten
 }
 // The claim token of a cross-process handoff resume (OME-2371). Imported last so the cited lines above stay put.
 import { randomUUID } from "node:crypto";
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
+}
+function extractStandardSchemaDetail(message: string): string | undefined {
+  const prefix = "Cannot derive a JSON Schema from this ";
+  const suffix = "): the model needs one";
+  if (!message.startsWith(prefix)) return undefined;
+  const endIdx = message.lastIndexOf(suffix);
+  const schemaOpen = message.indexOf(" schema (", prefix.length);
+  if (schemaOpen < 0 || endIdx <= schemaOpen) return undefined;
+  const colonIdx = message.indexOf(": ", schemaOpen + 9);
+  if (colonIdx < 0 || colonIdx + 2 > endIdx) return undefined;
+  return message.slice(colonIdx + 2, endIdx);
+}

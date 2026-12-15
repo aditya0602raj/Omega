@@ -13,6 +13,7 @@ export default defineConfig({
     // children (plain node processes, outside the pool) and nothing calls process.exit, so this is the
     // runner's transport, not a product behaviour;
     // the pool is pinned here so `pnpm verify` reports test results rather than the runner's own exit.
-    pool: "threads"
+    pool: "threads",
+    maxWorkers: 8
   }
 });

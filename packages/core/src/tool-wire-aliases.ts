@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { orderedPromptTools } from "./prompt-cache.js";
 import { carryProviderRequestMask, composeProviderText, deriveProviderTextMessage } from "./provider-secret-mask.js";
 import { toolWithdrawalNotice } from "./tool-availability.js";
 import type { JsonObject, Message, ModelProvider, ModelRequest } from "./types.js";
@@ -175,7 +176,7 @@ export function toolWireNameMaps(
   const run = scope.getStore();
   const prior = run?.prior(route, rules) ?? emptyMap();
   const next: AliasMap = { forward: new Map(prior.forward), reverse: new Map(prior.reverse), replay: new Set(prior.replay) };
-  for (const { name } of tools ?? []) assignAlias(next, name, rules);
+  for (const { name } of orderedPromptTools(tools)) assignAlias(next, name, rules);
   const configured = configure === undefined ? next : configure(next, prior.forward);
   if (run !== undefined && commit) {
     if (configure !== undefined) for (const { name } of tools ?? []) {

@@ -39,7 +39,7 @@ function checkoutStore(): string {
 function env(): NodeJS.ProcessEnv {
   return {
     PATH: [path.join(prefix, "bin"), NODE_BIN, "/usr/local/bin", "/usr/bin", "/bin"].join(path.delimiter), HOME: home,
-    npm_config_update_notifier: "false", npm_config_manage_package_manager_versions: "false", NO_COLOR: "1", OMEGA_NO_UPDATE_CHECK: "1"
+    npm_config_update_notifier: "false", npm_config_manage_package_manager_versions: "false", NO_COLOR: "1", OMEGA_NO_UPDATE_CHECK: "1", OMEGA_OFFLINE: "1"
   };
 }
 

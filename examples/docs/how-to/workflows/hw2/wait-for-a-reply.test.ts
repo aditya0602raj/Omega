@@ -105,7 +105,7 @@ test("two deliveries at the same moment: the claim lets one resume and refuses t
   );
   assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
   const refused = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected")!;
-  assert.equal((refused.reason as Error).message, `Workflow run ${started.runId} is already being resumed by another caller.`);
+  assert.equal((refused.reason as Error).message, `Workflow run ${started.runId} is already being resumed by another caller (wait for its lease to expire, or release it with --release-claim / forceReleaseWorkflowRunClaim).`);
   assert.equal(requests.length, 1, "the resolver ran once");
   const record = (await new FileWorkflowRunStore(storePath).get(started.runId))!;
   assert.equal(record.status, "succeeded");

@@ -93,6 +93,23 @@ function nextId(prefix: string): string {
  */
 export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
 
+/** Number of recent messages kept with full payloads in TuiAppState; older entries are compacted in-place so Ink <Static> length stays monotonic. */
+export const MAX_TUI_MESSAGES = 200;
+
+function compactOldTuiMessages(messages: readonly TuiMessage[]): readonly TuiMessage[] {
+  if (messages.length <= MAX_TUI_MESSAGES) return messages;
+  const cutoff = messages.length - MAX_TUI_MESSAGES;
+  let changed = false;
+  const out = messages.map((msg, idx) => {
+    if (idx < cutoff && (msg.text.length > 0 || msg.tool !== undefined || msg.compacted !== true)) {
+      changed = true;
+      return { id: msg.id, role: msg.role, text: "", compacted: true as const };
+    }
+    return msg;
+  });
+  return changed ? out : messages;
+}
+
 function capSettledToolText(text: string): string {
   if (text.length <= MAX_SETTLED_TOOL_CARD_CHARS) return text;
   return `${text.slice(0, MAX_SETTLED_TOOL_CARD_CHARS)}\n…(${text.length - MAX_SETTLED_TOOL_CARD_CHARS} chars truncated)`;
@@ -169,6 +186,13 @@ function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolR
 }
 
 export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState {
+  const next = applyTuiEventInner(state, event);
+  if (next.messages.length <= MAX_TUI_MESSAGES) return next;
+  const compacted = compactOldTuiMessages(next.messages);
+  return compacted === next.messages ? next : { ...next, messages: compacted };
+}
+
+function applyTuiEventInner(state: TuiAppState, event: TuiEvent): TuiAppState {
   switch (event.type) {
     case "message": {
       const flushed = flushToolRun(state);

@@ -52,7 +52,7 @@ test("challenge 2: triage can hand off to shipping, which tracks the order", asy
   const log = quiet(t) as { mock: { calls: { arguments: unknown[] }[] } };
   const exchanges = [
     replyExchange(MODELS.openai, { id: "s1", toolCalls: [{ id: "h", name: "omega_handoff", arguments: { agent: "shipping", reason: "Delivery question." } }] }, { tools: ["ask_agent", "ask_agent_result", "omega_handoff"] }),
-    replyExchange(MODELS.openai, { id: "s2", toolCalls: [{ id: "t", name: "track_order", arguments: { orderId: "A-1043" } }] }, { tools: ["track_order", "ask_agent", "ask_agent_result"] }),
+    replyExchange(MODELS.openai, { id: "s2", toolCalls: [{ id: "t", name: "track_order", arguments: { orderId: "A-1043" } }] }, { tools: ["ask_agent", "ask_agent_result", "track_order"] }),
     replyExchange(MODELS.openai, { id: "s3", text: "Order A-1043 was delivered." }, { toolResultIncludes: ['"status":"delivered"'] })
   ];
   const { requests } = await withReplay({ exchanges }, () => addShipping());

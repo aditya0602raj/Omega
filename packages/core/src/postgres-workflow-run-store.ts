@@ -1,5 +1,7 @@
+import { applyCheckpointAppendToRecord, type WorkflowRunCheckpointAppend } from "./workflow-runs.js";
 import { compressWorkflowCheckpoints } from "./workflow-checkpoint-delta.js";
 import { createHash } from "node:crypto";
+import { nowIso } from "./id.js";
 import { assertSerializableWorkflowReducers } from "./workflow-validation.js";
 import { checkedWorkflowThreadId, workflowThreadQuery } from "./workflow-thread-index.js";
 import type { AgentWorkflowRunStatus } from "./workflow.js";
@@ -47,6 +49,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   private readonly table: string;
   private readonly schemaName: string;
   private readonly tableName: string;
+  private readonly checkpointsTable: string;
   private readonly index: string;
   private readonly threadIndex: string;
   private readonly resumedCheckpointIndex: string;
@@ -82,6 +85,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       throw new RangeError("Invalid PostgreSQL schema or table name");
     }
     this.table = `"${schema}"."${table}"`;
+    this.checkpointsTable = `"${schema}"."${table}_checkpoints"`;
     // Keep index identifiers bounded without truncating away a long table name's distinguishing suffix.
     const suffix = `${table.slice(0, 20)}_${createHash("sha256").update(table).digest("hex").slice(0, 16)}`;
     this.index = `"${suffix}_status_created_idx"`;
@@ -93,6 +97,8 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   private queries(operation: Operation, client = this.options.client): PostgresQueryable {
     return { query: (text, values) => database(operation, () => client.query(text, values)) };
   }
+  private checkpointsReady: Promise<void> | undefined;
+  private graphIndexesReady: Promise<void> | undefined;
   private initialize(): Promise<void> {
     if (this.options.createTable === false) return Promise.resolve();
     if (!this.ready) {
@@ -100,12 +106,33 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         const client = this.queries("initialize");
         await client.query(`CREATE TABLE IF NOT EXISTS ${this.table} (id text PRIMARY KEY, status text NOT NULL, created_at text NOT NULL, record jsonb NOT NULL)`);
         await client.query(`CREATE INDEX IF NOT EXISTS ${this.index} ON ${this.table} (status, created_at)`);
-        await client.query(`CREATE INDEX IF NOT EXISTS ${this.resumedCheckpointIndex} ON ${this.table} ((record->'metadata'->>'resumedFromCheckpointId')) WHERE record->'metadata'->>'resumedFromCheckpointId' IS NOT NULL`);
-        await client.query(`CREATE INDEX IF NOT EXISTS ${this.invocationIndex} ON ${this.table} ((record->'metadata'->>'adapterInvocationId')) WHERE record->'metadata'->>'adapterInvocationId' IS NOT NULL`);
-        await client.query(`CREATE INDEX IF NOT EXISTS ${this.conversationIndex} ON ${this.table} ((record->'metadata'->>'conversationId')) WHERE record->'metadata'->>'conversationId' IS NOT NULL`);
       })().catch((error: unknown) => { this.ready = undefined; throw error; });
     }
     return this.ready;
+  }
+  private initializeCheckpoints(): Promise<void> {
+    if (this.options.createTable === false) return Promise.resolve();
+    if (!this.checkpointsReady) {
+      this.checkpointsReady = (async () => {
+        await this.initialize();
+        const client = this.queries("initialize");
+        await client.query(`CREATE TABLE IF NOT EXISTS ${this.checkpointsTable} (run_id text NOT NULL, seq integer NOT NULL, checkpoint_id text NOT NULL, payload jsonb NOT NULL, PRIMARY KEY (run_id, seq))`);
+      })().catch((error: unknown) => { this.checkpointsReady = undefined; throw error; });
+    }
+    return this.checkpointsReady;
+  }
+  private initializeGraphIndexes(): Promise<void> {
+    if (this.options.createTable === false) return Promise.resolve();
+    if (!this.graphIndexesReady) {
+      this.graphIndexesReady = (async () => {
+        await this.initialize();
+        const client = this.queries("initialize");
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.resumedCheckpointIndex} ON ${this.table} ((record->'metadata'->>'resumedFromCheckpointId')) WHERE record->'metadata'->>'resumedFromCheckpointId' IS NOT NULL`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.invocationIndex} ON ${this.table} ((record->'metadata'->>'adapterInvocationId')) WHERE record->'metadata'->>'adapterInvocationId' IS NOT NULL`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.conversationIndex} ON ${this.table} ((record->'metadata'->>'conversationId')) WHERE record->'metadata'->>'conversationId' IS NOT NULL`);
+      })().catch((error: unknown) => { this.graphIndexesReady = undefined; throw error; });
+    }
+    return this.graphIndexesReady;
   }
   /** Adds what the thread methods read on top of initialize(): the `seq` column and the thread index. */
   private initializeThread(): Promise<void> {
@@ -178,23 +205,110 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     const { rows } = await client.query(`SELECT id FROM ${this.table} WHERE ${THREAD_MATCH} ORDER BY id`, [threadId]);
     for (const { id } of rows) if (typeof id === "string") await this.lockRun(client, id);
   }
+  private async hydrateRecord(client: PostgresQueryable, rawRecord: unknown): Promise<WorkflowRunRecord | undefined> {
+    if (!isWorkflowRunRecord(rawRecord)) return undefined;
+    const hasDeltaMarker = typeof rawRecord === "object" && rawRecord !== null && Object.hasOwn(rawRecord, "__omegaDeltaCheckpoints") && (rawRecord as unknown as Record<string, unknown>).__omegaDeltaCheckpoints === true;
+    const record = normalizeWorkflowRunRecord(rawRecord);
+    if (!hasDeltaMarker) return record;
+    const { rows } = await client.query(
+      `SELECT payload FROM ${this.checkpointsTable} WHERE run_id = $1 ORDER BY seq ASC`,
+      [record.id]
+    );
+    if (rows.length === 0) return record;
+    let acc: WorkflowRunRecord = record;
+    for (const row of rows) {
+      const payload = row.payload as Omit<WorkflowRunCheckpointAppend, "workflow" | "input"> | undefined;
+      if (payload === undefined || payload === null) continue;
+      acc = applyCheckpointAppendToRecord(acc, {
+        ...payload,
+        workflow: acc.workflow,
+        input: acc.input
+      });
+    }
+    return acc;
+  }
   private async read(client: PostgresQueryable, id: string): Promise<WorkflowRunRecord | undefined> {
     const { rows } = await client.query(`SELECT record FROM ${this.table} WHERE id = $1`, [id]);
-    const record = rows[0]?.record;
-    return isWorkflowRunRecord(record) ? normalizeWorkflowRunRecord(record) : undefined;
+    return this.hydrateRecord(client, rows[0]?.record);
   }
   private async write(client: PostgresQueryable, input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
     const record = workflowRunRecord(input);
     assertSerializableWorkflowReducers(record.workflow);
-    const storedRecord: WorkflowRunRecord = {
-      ...record,
-      run: { ...record.run, checkpoints: compressWorkflowCheckpoints(record.run.checkpoints) }
-    };
+    if (this.checkpointsReady !== undefined) {
+      await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
+    }
     await client.query(
       `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
-      [record.id, record.status, record.createdAt, JSON.stringify(storedRecord)]
+      [record.id, record.status, record.createdAt, JSON.stringify(record)]
     );
     return record;
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    assertSerializableWorkflowReducers(entry.workflow);
+    await this.initializeCheckpoints();
+    return this.transaction("save", entry.runId, async (client) => {
+      const createdAt = entry.createdAt ?? nowIso();
+      if (entry.isFirst) {
+        const headerRecord = workflowRunRecord({
+          workflow: entry.workflow,
+          input: entry.input,
+          run: {
+            id: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            output: null,
+            steps: [],
+            checkpoints: [],
+            ...(entry.state !== undefined ? { state: entry.state } : {})
+          },
+          createdAt,
+          ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {})
+        });
+        await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [entry.runId]);
+        await client.query(
+          `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
+          [headerRecord.id, headerRecord.status, headerRecord.createdAt, JSON.stringify({ ...headerRecord, __omegaDeltaCheckpoints: true })]
+        );
+      } else {
+        await client.query(
+          `UPDATE ${this.table} SET status = $2 WHERE id = $1`,
+          [entry.runId, entry.status]
+        );
+      }
+      const { rows: seqRows } = await client.query(
+        `SELECT COALESCE(MAX(seq), 0) AS max_seq FROM ${this.checkpointsTable} WHERE run_id = $1`,
+        [entry.runId]
+      );
+      const nextSeq = Number(seqRows[0]?.max_seq ?? 0) + 1;
+      const cpPayload = {
+        runId: entry.runId,
+        workflowId: entry.workflowId,
+        traceId: entry.traceId,
+        status: entry.status,
+        startedAt: entry.startedAt,
+        endedAt: entry.endedAt,
+        supersteps: entry.supersteps,
+        createdAt,
+        ...(entry.state !== undefined ? { state: entry.state } : {}),
+        ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+        ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+        checkpoint: entry.checkpoint
+      };
+      await client.query(
+        `INSERT INTO ${this.checkpointsTable} (run_id, seq, checkpoint_id, payload) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (run_id, seq) DO UPDATE SET checkpoint_id = EXCLUDED.checkpoint_id, payload = EXCLUDED.payload`,
+        [entry.runId, nextSeq, entry.checkpoint.id, JSON.stringify(cpPayload)]
+      );
+      const hydrated = await this.read(client, entry.runId);
+      if (hydrated === undefined) {
+        return applyCheckpointAppendToRecord(undefined, { ...entry, createdAt });
+      }
+      return hydrated;
+    });
   }
 
   async save(input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
@@ -210,7 +324,12 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         `SELECT record FROM ${this.table}${status === undefined ? "" : " WHERE status = $1"} ORDER BY created_at, id`,
         status === undefined ? [] : [status]
       );
-      return rows.map((row) => row.record).filter(isWorkflowRunRecord).map(normalizeWorkflowRunRecord);
+      const out: WorkflowRunRecord[] = [];
+      for (const row of rows) {
+        const rec = await this.hydrateRecord(client, row.record);
+        if (rec !== undefined) out.push(rec);
+      }
+      return out;
     });
   }
 
@@ -225,12 +344,18 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
       ? options.limit
       : 100;
+    await this.initializeGraphIndexes();
     return this.execute("list", async (client) => {
       const { rows } = await client.query(
         `SELECT record FROM ${this.table} WHERE record->'metadata'->>'${key}' = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
         [value, limit]
       );
-      return rows.map((row) => row.record).filter(isWorkflowRunRecord).map(normalizeWorkflowRunRecord);
+      const out: WorkflowRunRecord[] = [];
+      for (const row of rows) {
+        const rec = await this.hydrateRecord(client, row.record);
+        if (rec !== undefined) out.push(rec);
+      }
+      return out;
     });
   }
 
@@ -266,7 +391,12 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         `SELECT record FROM ${this.table} WHERE ${THREAD_MATCH} ORDER BY created_at COLLATE "C" DESC, seq DESC LIMIT $2`,
         [query.threadId, query.limit]
       );
-      return rows.map((row) => row.record).filter(isWorkflowRunRecord).map(normalizeWorkflowRunRecord);
+      const out: WorkflowRunRecord[] = [];
+      for (const row of rows) {
+        const rec = await this.hydrateRecord(client, row.record);
+        if (rec !== undefined) out.push(rec);
+      }
+      return out;
     }, true);
   }
   /** Removes every run of the thread in one transaction (no 100-run cap) and counts the runs and checkpoints removed. */
@@ -275,7 +405,16 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     return this.inTransaction("deleteByThread", true, async (client) => {
       await this.lockThread(client, checked);
       const { rows } = await client.query(`DELETE FROM ${this.table} WHERE ${THREAD_MATCH} RETURNING record`, [checked]);
-      const records = rows.map((row) => row.record).filter(isWorkflowRunRecord).map(normalizeWorkflowRunRecord);
+      const records: WorkflowRunRecord[] = [];
+      for (const row of rows) {
+        const rec = await this.hydrateRecord(client, row.record);
+        if (rec !== undefined) {
+          records.push(rec);
+          if (this.checkpointsReady !== undefined) {
+            await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [rec.id]);
+          }
+        }
+      }
       return { runs: rows.length, checkpoints: records.reduce((sum, record) => sum + record.run.checkpoints.length, 0) };
     });
   }
@@ -289,9 +428,13 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       let removed = 0;
       for (const row of rows) {
         if (!isWorkflowRunRecord(row.record)) continue;
-        const record = normalizeWorkflowRunRecord(row.record);
+        const record = await this.hydrateRecord(client, row.record);
+        if (record === undefined) continue;
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
+        if (this.checkpointsReady !== undefined) {
+          await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
+        }
         await client.query(`UPDATE ${this.table} SET record = $2::jsonb WHERE id = $1`, [record.id, JSON.stringify(pruned)]);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
       }

@@ -11,7 +11,7 @@ export const RECORDED: readonly ReplayExchange[] = [
   replyExchange(
     MODELS.openai,
     { id: "01", toolCalls: [{ id: "call_1", name: "account_report", arguments: {} }] },
-    { tools: ["lookup_order", "account_report"], system: SYSTEM }
+    { tools: ["account_report", "lookup_order"], system: SYSTEM }
   ),
   replyExchange(
     MODELS.openai,

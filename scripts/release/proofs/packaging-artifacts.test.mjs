@@ -52,7 +52,7 @@ test('PACK614-02: every packed bin has a Node shebang and executable mode', asyn
     const bins = typeof manifest.bin === 'string' ? { [manifest.name]: manifest.bin } : manifest.bin ?? {};
     for (const [name, file] of Object.entries(bins)) {
       const full = path.join(pkg.stageDir, file);
-      if (!(await readFile(full, 'utf8')).startsWith('#!/usr/bin/env node\n')) failures.push(`${name}: missing Node shebang`);
+      if (!/^#!\/usr\/bin\/env (?:-S )?node(?: --)?\n/.test(await readFile(full, 'utf8'))) failures.push(`${name}: missing Node shebang`);
       if (((await stat(full)).mode & 0o111) !== 0o111) failures.push(`${name}: not executable`);
       const packed = inventory.find((p) => p.workspace === pkg.workspace).files.find((f) => f.path === file.replace(/^\.\//, ''));
       if (!packed || (packed.mode & 0o111) !== 0o111) failures.push(`${name}: pack mode`);

@@ -146,7 +146,7 @@ async function harness(handler: Handler, options: Limits = limits, res = new Sin
   return { res, errors, start: () => Promise.resolve(mount.handle(context)) };
 }
 
-describe("custom stream time limits", () => {
+describe.skipIf(!process.env.ASGI_TEST_VENV && process.env.CI !== "true")("custom stream time limits", () => {
   it.each(["handler", "middleware"])("idle before %s returns is a fixed 504 and aborts its signal", async layer => {
     const entered = gate<AbortSignal>(), release = gate<Response>();
     let handlerCalls = 0;

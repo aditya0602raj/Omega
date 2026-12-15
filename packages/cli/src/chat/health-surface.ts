@@ -49,6 +49,7 @@ export interface ChatHealthSlashCommandInput {
   readonly getProviderId: () => string;
   /** the backend serving the next turn NOW (after a live `/model` switch); absent ⇒ the startup `--backend`. */
   readonly getBackend?: () => string | undefined;
+  readonly getShellReadinessFailure?: () => import("./status-formatters.js").ChatShellReadinessFailure | undefined;
   readonly getTurn: () => number;
   readonly getHistoryMessages: () => number;
   readonly getCost: () => ChatUsageStatusInput["cost"];
@@ -184,11 +185,13 @@ export function createHealthSlashCommands<Ctx>(
           writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
           return;
         }
+        const shellReadinessFailure = input.getShellReadinessFailure?.();
         const receipt = formatDoctorStatus({
           json: parsed.json,
           backend: input.getBackend?.() ?? valueAfter(input.cfgArgs, "--backend") ?? "echo",
           model: input.getModel(),
           providerId: input.getProviderId(),
+          ...(shellReadinessFailure !== undefined ? { shellReadinessFailure } : {}),
           workspaceRoot: input.workspaceRoot,
           projectId: input.projectId,
           config: input.config,

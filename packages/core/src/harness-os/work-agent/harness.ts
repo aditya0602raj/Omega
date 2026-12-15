@@ -65,6 +65,7 @@ export function defineWorkAgent(config: WorkAgentConfig): WorkAgentDefinition {
 
   const harness: HarnessDefinition = defineHarness({
     name: config.name,
+    sandbox: config.sandbox ?? "local",
     ...(config.rootDir !== undefined ? { rootDir: config.rootDir } : {}),
     ...(config.budgetDefaults !== undefined ? { budgetDefaults: config.budgetDefaults } : {}),
     ...(config.now !== undefined ? { now: config.now } : {}),

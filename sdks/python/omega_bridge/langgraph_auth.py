@@ -296,7 +296,13 @@ def value_for(request, resource, stamping):
     if request.get("stampCheck") is True:
         value["omega_stamp_check"] = True
     if resource == "store":
-        value.setdefault("namespace", ())
+        ns = context.get("namespace") if isinstance(context, dict) else None
+        if isinstance(ns, list) and all(isinstance(part, str) for part in ns):
+            value["namespace"] = tuple(ns)
+        else:
+            value.setdefault("namespace", ())
+        if isinstance(context, dict) and isinstance(context.get("key"), str):
+            value["key"] = context["key"]
     return value
 
 
@@ -334,8 +340,13 @@ def _decide(auth, request, user, resource, action, stamping):
         raise ValueError("a handler returns None, a bool or a filter dict")
     found = _filter(result) if isinstance(result, dict) else {}
     if resource == "store":
-        # The store's namespace and key are not known here, so an allow cannot be checked (fail-closed).
-        raise ValueError("omega serve cannot show store handlers the namespace; only a refusal applies")
+        ctx = request.get("resourceContext")
+        ns = ctx.get("namespace") if isinstance(ctx, dict) else None
+        if not (isinstance(ns, list) and all(isinstance(part, str) for part in ns)):
+            raise ValueError("omega serve cannot show store handlers the namespace; only a refusal applies")
+        if found or value != before:
+            raise ValueError("omega serve cannot apply metadata filters or mutations on store handlers")
+        return "allow", {}, {}
     if value != before:
         changed = {key for key in set(value) | set(before) if value.get(key) != before.get(key)}
         metadata = value.get("metadata")

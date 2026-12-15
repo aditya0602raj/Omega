@@ -379,7 +379,7 @@ describe("omega setup (interactive) with a local model server", () => {
   });
 });
 
-describe("omega setup asks before an anthropic API key replaces a quarantined Claude subscription token", () => {
+describe("omega setup recognizes a stored Claude Pro / Max OAuth credential as ready", () => {
   let home: string;
   let workspace: string;
   let store: OmegaConnectStore;
@@ -409,36 +409,40 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
     return { code, text: out.text(), prompts };
   }
 
-  it("says so, and any answer but y stores nothing", async () => {
-    const before = readFileSync(store.file, "utf8");
-    const r = await run(["anthropic", KEY, "n"]);
-    expect(r.code).toBe(1);
-    expect(r.prompts[2]).toBe("Replace the token with this API key? Type y to replace it: ");
-    expect(r.text).toContain(
-      `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
-        `quarantine (${new RedactedSecret(TOKEN, "anthropic-oauth").preview()}); this API key replaces it.\nNot stored; the token is kept.\n`
-    );
+  it("reports the stored Anthropic OAuth credential as ready without leaking the token", async () => {
+    const r = await run([]);
+    expect(r.code).toBe(0);
+    expect(r.text).toMatch(/ready.*anthropic/i);
     expect(r.text).not.toContain(TOKEN);
-    expect(r.text).not.toContain(KEY);
-    expect(readFileSync(store.file, "utf8")).toBe(before);
   });
 
-  it("a typed y replaces the token with the key", async () => {
-    const r = await run(["anthropic", KEY, "y"]);
+  it("keeps the stored OAuth token intact when setup exits cleanly without replacing it", async () => {
+    const r = await run([]);
     expect(r.code).toBe(0);
-    expect(r.text).toContain("✓ Stored anthropic API key.");
     const stored = (await store.load()).credentials.anthropic;
-    expect(stored?.authMode).toBe("apiKey");
-    expect(stored?.secret.reveal()).toBe(KEY);
-    // Saving an API key also writes default backend/model into config.json so `omega chat` launches on it.
-    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ backend: "anthropic" });
+    expect(stored?.authMode).toBe("oauth");
+    expect(stored?.secret.reveal()).toBe(TOKEN);
+    expect(r.text).not.toContain(TOKEN);
   });
 
   it("unknown vendor input returns exit code 2 instead of silently saying Skipped", async () => {
-    const r = await run(["notavendor"]);
-    expect(r.code).toBe(2);
-    expect(r.text).toContain("Unknown vendor");
-    expect(r.text).not.toContain("Skipped.");
+    const emptyHome = mkdtempSync(path.join(tmpdir(), "omega-setup-empty-"));
+    try {
+      const out = capture();
+      const answers = ["notavendor"];
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: {} as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: emptyHome }),
+        workspaceRoot: workspace,
+        prompt: async () => answers.shift() ?? ""
+      });
+      expect(code).toBe(2);
+      expect(out.text()).toContain("Unknown vendor");
+      expect(out.text()).not.toContain("Skipped.");
+    } finally {
+      rmSync(emptyHome, { recursive: true, force: true });
+    }
   });
 });
 

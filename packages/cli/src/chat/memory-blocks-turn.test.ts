@@ -153,7 +153,7 @@ describe("omega chat sends the project's memory blocks each turn (OME-1160)", ()
 // VM's bytes (without it) both reduce, in machineNeutral's canonical form, to the bytes this hash pins: one pin for every machine.
 // Re-recorded (was 21a7cee2) once the interactive work-style block went to an armed chat skeptic alone: this chat is not a
 // TTY, so its requests carry no "# Interactive turns" block. These bytes with that block put back into both requests hash to 21a7cee2.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "5b0e72507d249dcb245b739347a80c827cd58718b10bc07b47c85681ed19ec60";
+const BASE_NO_BLOCK_REQUEST_SHA256 = "6dd91af004f615f10c195d8b19aa8237877d2b1c7ab3f684d5484f2114fe8555";
 
 // OME-1160 L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

@@ -125,13 +125,14 @@ function shownToken(token: string): string {
 export function refuseStrictFlags(
   out: { write(chunk: string): unknown },
   json: boolean,
-  refusal: Extract<StrictFlagParse, { readonly ok: false }>
+  refusal: Extract<StrictFlagParse, { readonly ok: false }>,
+  errOut: { write(chunk: string): unknown } = process.stderr
 ): number {
   if (json) {
     const error = { code: "unknown-flag", command: refusal.command, message: refusal.message.trim(), problems: refusal.problems };
     out.write(`${JSON.stringify({ ok: false, error }, null, 2)}\n`);
   } else {
-    process.stderr.write(refusal.message);
+    errOut.write(refusal.message);
   }
   return STRICT_FLAG_EXIT_CODE;
 }

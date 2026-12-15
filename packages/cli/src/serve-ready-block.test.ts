@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { serveCommand } from "./serve-command.js";
-import { printServeReadyBlock } from "./serve-ready.js";
+import { printServeReadyBlock, serveReadyLines } from "./serve-ready.js";
 
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
 const dirs: string[] = [];
@@ -113,5 +113,17 @@ describe("omega serve: the Ready block", () => {
     stop.abort();
     await printing;
     expect(lines).toEqual([]);
+  });
+});
+
+describe("serveReadyLines token note consistency", () => {
+  it("notes that the token was embedded in the Studio link when tokenPrintedInBanner is true", () => {
+    const lines = serveReadyLines(
+      { host: "127.0.0.1", port: 8080, url: "http://127.0.0.1:8080", project: { name: "p", root: "/p", source: "manifest", entries: [], secretValues: [] }, studioPage: true },
+      { source: "file", file: "/tmp/serve.token" },
+      { tokenPrintedInBanner: true }
+    );
+    expect(lines.some((line) => line.includes("embedded in the signed-in Studio link above"))).toBe(true);
+    expect(lines.some((line) => line.includes("the token itself is not printed"))).toBe(false);
   });
 });

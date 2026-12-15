@@ -1417,13 +1417,13 @@ The [robots example above](#being-a-good-citizen-respectrobots-and-useragent) pr
 
 <!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L22 -->
 ```ts
-export async function main(site: string) {
+export async function main(site: string, allowPrivateNetwork = false) {
   const fetchPage = httpCrawlFetch({
     userAgent: "acme-indexer/1.0", // (1)
     headers: { authorization: "Bearer <token>" }, // (2)
     maxBytes: 40, // (3)
     timeoutMs: 100, // (4)
-    allowPrivateNetwork: true
+    allowPrivateNetwork
   });
   const echoed = await fetchPage(`${site}echo`);
   const long = await fetchPage(`${site}long`);
@@ -1445,7 +1445,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:481-545`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:521-595`.
 
 </details>
 

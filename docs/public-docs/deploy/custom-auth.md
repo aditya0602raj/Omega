@@ -5,7 +5,7 @@ Pass `authenticate` (identity) and `auth` (authorization) to `startAgentServer`.
 
 <details><summary>Source</summary>
 
-Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:121-140`; `packages/agent-server/src/serve/agent-server.ts:260-265`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:276-326`; `packages/agent-server/src/serve/auth/actions.ts:522-529`.
+Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:121-140`; `packages/agent-server/src/serve/agent-server.ts:260-265`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:276-327`; `packages/agent-server/src/serve/auth/actions.ts:524-531`.
 
 </details>
 
@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:76-94`; hook admission: `packages/agent-server/src/serve/front-server.ts:479-486`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:76-94`; hook admission: `packages/agent-server/src/serve/front-server.ts:495-502`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:589-599`; `packages/agent-server/src/serve/auth/actions.ts:651-659`.
 
 </details>
 
@@ -39,7 +39,7 @@ Hook exceptions, rejected promises and malformed identities produce generic `401
 
 <details><summary>Source</summary>
 
-Hook contract: `packages/agent-server/src/serve/auth/actions.ts:276-291`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:479-486`; `packages/agent-server/src/serve/front-server.ts:1404-1442`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
+Hook contract: `packages/agent-server/src/serve/auth/actions.ts:276-291`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:495-502`; `packages/agent-server/src/serve/front-server.ts:1420-1458`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
 
 </details>
 
@@ -76,7 +76,7 @@ Exercise a protected operation with an accepted user, a rejected identity and an
 
 <details><summary>Source</summary>
 
-Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:165-172`; `packages/agent-server/src/serve/front-server.ts:181-184`; `packages/agent-server/src/serve/front-server.ts:953-958`. Admission order: `packages/agent-server/src/serve/front-server.ts:436-487`; `packages/agent-server/src/serve/front-server.ts:528-529`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
+Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:170-177`; `packages/agent-server/src/serve/front-server.ts:186-191`; `packages/agent-server/src/serve/front-server.ts:969-974`. Admission order: `packages/agent-server/src/serve/front-server.ts:452-503`; `packages/agent-server/src/serve/front-server.ts:544-545`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
 
 </details>
 

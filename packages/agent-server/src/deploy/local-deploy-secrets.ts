@@ -44,18 +44,32 @@ export function localDeploySecretsPath(options: LocalDeploySecretsOptions): stri
   return location(options).file;
 }
 
+function refusedDirectory(directory: string, reason: string): LocalDeploySecretsRefused {
+  const error = new LocalDeploySecretsRefused(directory, reason);
+  error.message = `The Omega local deploy directory ${directory} is refused (${reason}).`;
+  return error;
+}
+
 function checkDirectories(where: Location, create: boolean): boolean {
   for (const directory of [where.home, where.directory]) {
     try {
       if (create) mkdirSync(directory, { recursive: true, mode: 0o700 });
       const stat = lstatSync(directory);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) throw new LocalDeploySecretsRefused(where.file, `${directory} is not a directory or is a symbolic link`);
-      checkDirectory(directory, where.file, (reason) => new LocalDeploySecretsRefused(where.file, reason.replace(`chmod 700 ${directory}`, `chmod 700 ${quote(directory)}`)),
-        create ? "tighten" : directory === where.home ? "allow-readable" : "require");
+      if (!stat.isDirectory() || stat.isSymbolicLink()) throw refusedDirectory(directory, "it is not a directory or is a symbolic link");
+      checkDirectory(
+        directory,
+        directory,
+        (reason) => refusedDirectory(
+          directory,
+          (reason.startsWith("its directory ") ? `it ${reason.slice("its directory ".length)}` : reason.replace("its directory", "it"))
+            .replace(`chmod 700 ${directory}`, `chmod 700 ${quote(directory)}`)
+        ),
+        create ? "tighten" : directory === where.home ? "allow-readable" : "require"
+      );
     } catch (error) {
       if (error instanceof LocalDeploySecretsRefused) throw error;
       if (!create && missing(error)) return false;
-      throw new LocalDeploySecretsRefused(where.file, `cannot access ${directory}`);
+      throw refusedDirectory(directory, "it cannot be accessed");
     }
   }
   return true;

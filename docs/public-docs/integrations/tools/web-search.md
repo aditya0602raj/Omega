@@ -149,20 +149,20 @@ description:
   walls to automated browsers, while this backend is built for programmatic access.
 parameters:
   {
-    "type": "object",
     "properties": {
-      "query": {
-        "type": "string",
-        "description": "What to search for. Be specific; include exact error text, API names, versions."
-      },
       "count": {
-        "type": "number",
-        "description": "Max results (1-20, default 5)."
+        "description": "Max results (1-20, default 5).",
+        "type": "number"
+      },
+      "query": {
+        "description": "What to search for. Be specific; include exact error text, API names, versions.",
+        "type": "string"
       }
     },
     "required": [
       "query"
-    ]
+    ],
+    "type": "object"
   }
 tool result sent back:
   {

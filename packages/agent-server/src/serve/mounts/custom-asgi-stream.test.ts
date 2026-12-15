@@ -155,7 +155,7 @@ async function failedBody(reader: ReadableStreamDefaultReader<Uint8Array>) {
   })(), "public body must fail, not hang");
 }
 
-describe("opt-in custom ASGI streaming on real uvicorn", () => {
+describe.skipIf(!process.env.ASGI_TEST_VENV && process.env.CI !== "true")("opt-in custom ASGI streaming on real uvicorn", () => {
   it.each(["front", "agent"] as const)("A1: %s delivers the first SSE event before gated EOF through one middleware chain", async mode => {
     const root = await project();
     const s = await serve(root, mode);

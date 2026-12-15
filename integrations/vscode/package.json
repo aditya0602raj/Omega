@@ -115,6 +115,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "package:vsix": "npx --yes @vscode/vsce package --no-dependencies --out omega-vscode.vsix"
   }
 }

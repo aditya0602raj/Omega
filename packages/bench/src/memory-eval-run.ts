@@ -184,6 +184,28 @@ export interface RunOptions {
   readonly contextKeys?: boolean;
   readonly queryCenteredWindow?: boolean;
   readonly recencyFromValidTime?: boolean;
+  readonly budgetFirstRecall?: boolean;
+  readonly preferenceAnswerContract?: boolean;
+  readonly derivedNotes?: boolean;
+  readonly jointAnswerSupport?: boolean;
+  readonly preferenceProfile?: boolean;
+  readonly sessionGroupedContext?: boolean;
+  readonly recordTimes?: boolean;
+  readonly aggregateExpansion?: boolean;
+  readonly predicatePairRecall?: boolean;
+  readonly eventRangeExecute?: boolean;
+  readonly keywordStem?: boolean;
+  readonly queryMorphology?: boolean;
+  readonly replyQueryGate?: boolean;
+  readonly sessionSummaries?: boolean;
+  readonly gistBlend?: boolean;
+  readonly factSourceFusion?: boolean;
+  readonly factAugmentedKey?: boolean;
+  readonly supersessionDemotion?: boolean;
+  readonly echoDemotion?: boolean;
+  readonly supersessionOrder?: boolean;
+  readonly reasonOverMemories?: MemoryRetrievalPolicy["reasonOverMemories"];
+  readonly turnNeighbours?: MemoryRetrievalPolicy["turnNeighbours"];
   /** Explicit bounded candidate union arm; omitted keeps existing labels and the product default. */
   readonly boundedQueryVariants?: MemoryRetrievalPolicy["boundedQueryVariants"];
   /** Explicit conversation-fact validity arm (`--conversation-fact-validity`); omitted keeps the product default (auto) and existing labels. */
@@ -385,7 +407,7 @@ export function evalRetrievalPolicy(options: RunOptions): MemoryRetrievalPolicy 
     ...(options.gistCutoff === undefined ? {} : { gistCutoff: options.gistCutoff }),
     ...(options.gistMargin === undefined ? {} : { gistMargin: options.gistMargin }),
     ...(options.answerTimeSelection === undefined ? {} : { answerTimeSelection: options.answerTimeSelection }),
-    ...(ownDataBoolean(options, "selectionNoPad") === true ? { selectionNoPad: true } : {}),
+    ...(ownDataBoolean(options, "selectionNoPad") === undefined ? {} : { selectionNoPad: ownDataBoolean(options, "selectionNoPad")! }),
     ...(options.selectionPool === undefined ? {} : { selectionPool: options.selectionPool }),
     ...(options.selectionRerank === undefined ? {} : { selectionRerank: options.selectionRerank }),
     ...(options.selectionRerankPool === undefined ? {} : { selectionRerankPool: options.selectionRerankPool }),
@@ -395,6 +417,28 @@ export function evalRetrievalPolicy(options: RunOptions): MemoryRetrievalPolicy 
     ...(options.contextKeys === undefined ? {} : { contextKeys: options.contextKeys }),
     ...(options.queryCenteredWindow === undefined ? {} : { queryCenteredWindow: options.queryCenteredWindow }),
     ...(options.recencyFromValidTime === undefined ? {} : { recencyFromValidTime: options.recencyFromValidTime }),
+    ...(options.budgetFirstRecall === undefined ? {} : { budgetFirstRecall: options.budgetFirstRecall }),
+    ...(options.preferenceAnswerContract === undefined ? {} : { preferenceAnswerContract: options.preferenceAnswerContract }),
+    ...(options.derivedNotes === undefined ? {} : { derivedNotes: options.derivedNotes }),
+    ...(options.jointAnswerSupport === undefined ? {} : { jointAnswerSupport: options.jointAnswerSupport }),
+    ...(options.preferenceProfile === undefined ? {} : { preferenceProfile: options.preferenceProfile }),
+    ...(options.sessionGroupedContext === undefined ? {} : { sessionGroupedContext: options.sessionGroupedContext }),
+    ...(options.recordTimes === undefined ? {} : { recordTimes: options.recordTimes }),
+    ...(options.aggregateExpansion === undefined ? {} : { aggregateExpansion: options.aggregateExpansion }),
+    ...(options.predicatePairRecall === undefined ? {} : { predicatePairRecall: options.predicatePairRecall }),
+    ...(options.eventRangeExecute === undefined ? {} : { eventRangeExecute: options.eventRangeExecute }),
+    ...(options.keywordStem === undefined ? {} : { keywordStem: options.keywordStem }),
+    ...(options.queryMorphology === undefined ? {} : { queryMorphology: options.queryMorphology }),
+    ...(options.replyQueryGate === undefined ? {} : { replyQueryGate: options.replyQueryGate }),
+    ...(options.sessionSummaries === undefined ? {} : { sessionSummaries: options.sessionSummaries }),
+    ...(options.gistBlend === undefined ? {} : { gistBlend: options.gistBlend }),
+    ...(options.factSourceFusion === undefined ? {} : { factSourceFusion: options.factSourceFusion }),
+    ...(options.factAugmentedKey === undefined ? {} : { factAugmentedKey: options.factAugmentedKey }),
+    ...(options.supersessionDemotion === undefined ? {} : { supersessionDemotion: options.supersessionDemotion }),
+    ...(options.echoDemotion === undefined ? {} : { echoDemotion: options.echoDemotion }),
+    ...(options.supersessionOrder === undefined ? {} : { supersessionOrder: options.supersessionOrder }),
+    ...(options.reasonOverMemories === undefined ? {} : { reasonOverMemories: options.reasonOverMemories }),
+    ...(options.turnNeighbours === undefined ? {} : { turnNeighbours: options.turnNeighbours }),
     ...(options.boundedQueryVariants === undefined ? {} : { boundedQueryVariants: options.boundedQueryVariants }),
     ...(options.conversationFactValidity === undefined ? {} : { conversationFactValidity: options.conversationFactValidity }),
     ...(options.rankResolution === undefined ? {} : { rankResolution: options.rankResolution }),

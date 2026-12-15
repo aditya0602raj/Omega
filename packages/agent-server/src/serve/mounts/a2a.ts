@@ -1,3 +1,4 @@
+import { listPersistedPushScopeFiles } from "./a2a-push.js";
 import { setPresetDecision } from "../preset-decision.js";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
@@ -12,10 +13,10 @@ import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../ask-principal.js";
 import { ranWithPreset, resolvePresetTarget } from "./assistant-target.js";
 import { taskHistory } from "./a2a-history.js";
 import { a2aRunMetadata, taskMetadata } from "./a2a-task-metadata.js";
-import { handlePushConfig, MemoryPushConfigStore, PushConfigError, pushConfigMethods, type PushConfigInput } from "./a2a-push.js";
+import { FilePushConfigStore, handlePushConfig, MemoryPushConfigStore, PushConfigError, pushConfigMethods, type PushConfigInput, type PushConfigStore } from "./a2a-push.js";
 import { createPushDispatcher } from "./a2a-push-delivery.js";
 import { a2aErrorInfo, ERROR_INFO_TYPE, OMEGA_ERROR_DOMAIN, restRequest, restResponse, restStreamFrame } from "./a2a-rest.js";
-import { cardSigningKey, extendedCard, requestedExtensions, signCard } from "./a2a-card.js";
+import { cardSigningKey, extendedCard, requestedExtensions, signCard, warnIfEphemeralCardSigningKey } from "./a2a-card.js";
 import { pushJwks } from "./a2a-push-signing.js";
 import { createTaskStream } from "./a2a-task-stream.js";
 
@@ -308,6 +309,141 @@ export const a2aMount: ServeMount = {
 };
 
 // Unlike push configs, stream observations are shared across independently authorized readers of the same task.
+interface StreamChangeFeed {
+  subscribe(taskId: string, onChange: () => void): () => void;
+  notifyTask(taskId: string): void;
+  setPushStreamActive(active: boolean): void;
+  isConnected(): boolean;
+  close(): void;
+}
+const streamChangeFeeds = new WeakMap<object, StreamChangeFeed>();
+function getStreamChangeFeed(lifetime: object, upstream: ServeMountContext["upstream"], server?: Server): StreamChangeFeed {
+  let feed = streamChangeFeeds.get(lifetime);
+  if (feed) return feed;
+  const listeners = new Map<string, Set<() => void>>();
+  let openStream: ReturnType<StudioClient["openStream"]> | undefined;
+  let streamAbort: AbortController | undefined;
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
+  let activePushStreams = 0;
+  let connected = false;
+  let sawFirstSnapshot = false;
+  let closed = false;
+  let unsupported = false;
+  const { host, port, token } = upstream;
+  const client = new StudioClient({
+    baseUrl: `http://${host.includes(":") ? `[${host}]` : host}:${port}`,
+    token,
+    fetch: (url, init) => fetch(url, { ...init, redirect: "error" })
+  });
+  const clearOpenTimer = () => {
+    if (openTimer !== undefined) {
+      clearTimeout(openTimer);
+      openTimer = undefined;
+    }
+  };
+  const closeOpen = () => {
+    clearOpenTimer();
+    streamAbort?.abort();
+    streamAbort = undefined;
+    openStream?.close();
+    openStream = undefined;
+    connected = false;
+    sawFirstSnapshot = false;
+  };
+  const notifyTask = (taskId: string) => {
+    const set = listeners.get(taskId);
+    if (!set) return;
+    for (const cb of [...set]) cb();
+  };
+  const startOpen = () => {
+    if (closed || unsupported || activePushStreams > 0 || openStream || listeners.size === 0) return;
+    const ac = new AbortController();
+    streamAbort = ac;
+    sawFirstSnapshot = false;
+    const current = client.openStream("/studio/v1/changes/stream", {
+      signal: ac.signal,
+      onFrame: (frame) => {
+        if (ac.signal.aborted) return;
+        const change = parseStudioChangeFrame(frame);
+        if (!change) return;
+        connected = true;
+        if (change.kind === "studio.snapshot") {
+          if (!sawFirstSnapshot) {
+            sawFirstSnapshot = true;
+            return;
+          }
+        }
+        for (const notice of change.runs) notifyTask(notice.id);
+        if (change.kind === "studio.changes") {
+          for (const id of change.removedRunIds) notifyTask(id);
+        }
+      }
+    }, false);
+    openStream = current;
+    void current.done.catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("404") || msg.includes("405") || msg.includes("501") || msg.includes("fetch failed")) {
+        unsupported = true;
+      }
+    }).then(() => {
+      if (openStream === current) {
+        openStream = undefined;
+        streamAbort = undefined;
+        connected = false;
+      }
+    });
+  };
+  const ensureOpen = () => {
+    if (closed || unsupported || activePushStreams > 0 || openStream || openTimer !== undefined || listeners.size === 0) return;
+    openTimer = setTimeout(() => {
+      openTimer = undefined;
+      startOpen();
+    }, 20);
+    openTimer.unref?.();
+  };
+  const close = () => {
+    closed = true;
+    closeOpen();
+    listeners.clear();
+  };
+  feed = {
+    subscribe(taskId: string, onChange: () => void): () => void {
+      if (closed) return () => {};
+      let set = listeners.get(taskId);
+      if (!set) { set = new Set(); listeners.set(taskId, set); }
+      set.add(onChange);
+      ensureOpen();
+      return () => {
+        const existing = listeners.get(taskId);
+        if (existing) {
+          existing.delete(onChange);
+          if (existing.size === 0) listeners.delete(taskId);
+        }
+        if (listeners.size === 0) {
+          closeOpen();
+        }
+      };
+    },
+    notifyTask,
+    setPushStreamActive(active: boolean) {
+      if (active) {
+        activePushStreams += 1;
+        closeOpen();
+      } else {
+        activePushStreams = Math.max(0, activePushStreams - 1);
+        ensureOpen();
+      }
+    },
+    isConnected() {
+      return connected || activePushStreams > 0;
+    },
+    close
+  };
+  streamChangeFeeds.set(lifetime, feed);
+  server?.once("close", () => close());
+  return feed;
+}
+
 const taskStreams = new WeakMap<object, Map<string, ReturnType<typeof createTaskStream>>>();
 const inputRequired = (run: StudioRunView) => Object.hasOwn(run, "status") && ["waiting", "paused"].includes(run.status);
 function taskStream(c: ServeMountContext, owner: Owner, initial: StudioRunView) {
@@ -320,6 +456,7 @@ function taskStream(c: ServeMountContext, owner: Owner, initial: StudioRunView) 
     const owned = streams;
     server?.once("close", () => { for (const stream of owned.values()) stream.close(); owned.clear(); });
   }
+  const feed = getStreamChangeFeed(lifetime, c.upstream, server);
   const taskId = initial.id, key = JSON.stringify(owner.presetId === undefined ? [owner.entryId, taskId] : [owner.entryId, owner.presetId, taskId]);
   let stream = streams.get(key);
   if (!stream) {
@@ -334,7 +471,8 @@ function taskStream(c: ServeMountContext, owner: Owner, initial: StudioRunView) 
     }, (previous, next) => ({ v1: streamUpdates(previous, next, true), legacy: streamUpdates(previous, next, false),
       contextId: (Object.hasOwn(next, "threadId") ? next.threadId : undefined) ?? next.id,
       final: terminal(next), interrupted: inputRequired(next) }),
-    () => { if (streams!.get(key) === stream) streams!.delete(key); });
+    () => { if (streams!.get(key) === stream) streams!.delete(key); },
+    { subscribeChanges: (notify) => feed.subscribe(taskId, notify), isChangeFeedConnected: () => feed.isConnected() });
     streams.set(key, stream);
   }
   return stream;
@@ -366,10 +504,54 @@ function pushScope(c: ServeMountContext, entryId: string, tenant: unknown = "") 
   const key = digest([(Object.hasOwn(c, "principal") ? c.principal : undefined) ?? null, tenant, entryId]);
   let scope = scopes.get(key);
   if (!scope) {
-    scope = createPushScope(c, entryId, () => { if (scopes!.get(key) === scope) scopes!.delete(key); });
+    scope = createPushScope(c, entryId, key, () => { if (scopes!.get(key) === scope) scopes!.delete(key); }, typeof tenant === "string" ? tenant : undefined);
     scopes.set(key, scope);
   }
   return scope;
+}
+
+/**
+ * Eagerly restores persisted A2A push scopes from `OMEGA_A2A_PUSH_STORE_DIR` at server startup
+ * so active tasks finish delivering push notifications across restarts without waiting for any client request.
+ */
+export function restorePersistedA2aPushScopes(options: {
+  readonly lifetime: object;
+  readonly upstream: ServeMountContext["upstream"];
+  readonly authorize?: ServeMountContext["authorize"];
+  readonly storeDir?: string;
+  readonly server?: Server;
+}): number {
+  const dir = (options.storeDir ?? process.env.OMEGA_A2A_PUSH_STORE_DIR)?.trim();
+  if (!dir) return 0;
+  const entries = listPersistedPushScopeFiles(dir);
+  if (entries.length === 0) return 0;
+  let scopes = pushScopes.get(options.lifetime);
+  if (!scopes) {
+    scopes = new Map();
+    pushScopes.set(options.lifetime, scopes);
+    const owned = scopes;
+    options.server?.once("close", () => { for (const scope of owned.values()) scope.close(); owned.clear(); });
+  }
+  const syntheticCtx = {
+    req: { socket: options.server ? { server: options.server } : {} },
+    upstream: options.upstream,
+    authorize: (Object.hasOwn(options, "authorize") ? options.authorize : undefined) ?? (async () => undefined)
+  } as unknown as ServeMountContext;
+  let restored = 0;
+  for (const { filePath, meta } of entries) {
+    if (scopes.has(meta.scopeKey)) continue;
+    const scope = createPushScope(
+      syntheticCtx,
+      meta.entryId,
+      meta.scopeKey,
+      () => { if (scopes!.get(meta.scopeKey) === scope) scopes!.delete(meta.scopeKey); },
+      Object.hasOwn(meta, "tenant") ? meta.tenant : undefined,
+      filePath
+    );
+    scopes.set(meta.scopeKey, scope);
+    restored += 1;
+  }
+  return restored;
 }
 const authRequiredState = { v1: "TASK_STATE_AUTH_REQUIRED", legacy: "auth-required" } as const;
 const rejectedState = { v1: "TASK_STATE_REJECTED", legacy: "rejected" } as const;
@@ -476,8 +658,18 @@ function noticeOrder(notice: StudioChangeRun, delivered: { readonly run: StudioR
   // first delivery is still owed (`initial`, a send-time config on a finished run) has delivered nothing yet.
   return notice.status === fresh.status && (delivered.initial || notice.status !== delivered.run.status) ? "newer" : "stale";
 }
-function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => void) {
-  const store = new MemoryPushConfigStore(), closed = new AbortController();
+function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string, onEmpty: () => void, tenant?: string, storeFilePath?: string) {
+  const storeDir = process.env.OMEGA_A2A_PUSH_STORE_DIR?.trim();
+  const resolvedStoreFile = storeFilePath ?? (storeDir
+    ? `${storeDir}/scope-${createHash("sha256").update(scopeKey).digest("hex").slice(0, 24)}.json`
+    : undefined);
+  const store: PushConfigStore = resolvedStoreFile
+    ? new FilePushConfigStore(
+        resolvedStoreFile,
+        { scopeKey, entryId, ...(tenant !== undefined ? { tenant } : {}) }
+      )
+    : new MemoryPushConfigStore();
+  const closed = new AbortController();
   // Configs outlive terminal watchers; delivery needs only their context binding, never the full run snapshot.
   const contexts = new Map<string, string>();
   let requests = 0;
@@ -516,7 +708,7 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
     }
   });
   const stopIdle = () => {
-    if (![...watched.values()].some((row) => row.active)) { stream?.close(); stream = undefined; }
+    if (![...watched.values()].some((row) => row.active)) { stream?.close(); stream = undefined; setPushFeed(false); }
   };
   const stopWatching = (taskId: string, expected?: Watched) => {
     const row = watched.get(taskId);
@@ -535,15 +727,44 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
     stopWatching(taskId);
     return false;
   } });
+  const terminalTasks = new Map<string, number>();
+  const MAX_RETAINED_TERMINAL_TASKS = 64;
+  const TERMINAL_RETENTION_TTL_MS = 60_000;
+  const pruneTerminalTask = (taskId: string) => {
+    if (watched.has(taskId)) return;
+    dispatcher.prune(taskId);
+    if (process.env.OMEGA_A2A_PUSH_RETAIN_TERMINAL === "1") return;
+    const now = Date.now();
+    terminalTasks.delete(taskId);
+    terminalTasks.set(taskId, now);
+    for (const [oldId, finishedAt] of [...terminalTasks.entries()]) {
+      if (terminalTasks.size <= MAX_RETAINED_TERMINAL_TASKS && now - finishedAt <= TERMINAL_RETENTION_TTL_MS) break;
+      terminalTasks.delete(oldId);
+      if (!watched.has(oldId)) {
+        store.pruneTask?.(oldId);
+        contexts.delete(oldId);
+      }
+    }
+    if (requests === 0 && contexts.size === 0) close();
+  };
   const notify = (row: Watched, next: StudioRunView, initial = false) => {
     // notify captures JSON synchronously, so the dispatcher preserves this order through retries.
+    const deliveries: Promise<unknown>[] = [];
     for (const frame of streamUpdates(initial ? undefined : row.run, next, true)) {
-      void dispatcher.notify(next.id, frame).catch(() => { /* Fixed internal failure; never expose credentials/errors. */ });
+      deliveries.push(dispatcher.notify(next.id, frame).catch(() => { /* Fixed internal failure; never expose credentials/errors. */ }));
     }
-    if (terminal(next)) stopWatching(next.id, row);
-    else row.run = next;
+    store.setTaskState?.(next.id, { checkpoint: row.checkpoint });
+    if (terminal(next)) {
+      stopWatching(next.id, row);
+      void Promise.allSettled(deliveries).then(() => { pruneTerminalTask(next.id); });
+    } else {
+      row.run = next;
+    }
   };
   const changed = (notice: StudioChangeRun) => {
+    const serverRef = (c.req.socket as (typeof c.req.socket & { server?: Server }) | undefined)?.server;
+    const streamLifetime = serverRef ?? (Object.hasOwn(c, "mcpContinuation") ? c.mcpContinuation : undefined) ?? c.upstream;
+    streamChangeFeeds.get(streamLifetime)?.notifyTask(notice.id);
     const row = watched.get(notice.id);
     if (!row?.active) return;
     row.tail = row.tail.then(async () => {
@@ -580,8 +801,21 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
       row.initial = false;
     }).catch(() => { stopWatching(taskId, row); });
   };
+  const pushServer = (c.req.socket as (typeof c.req.socket & { server?: Server }) | undefined)?.server;
+  const pushLifetime = pushServer ?? (Object.hasOwn(c, "mcpContinuation") ? c.mcpContinuation : undefined) ?? c.upstream;
+  let pushNotifiedFeed = false;
+  const setPushFeed = (active: boolean) => {
+    if (active === pushNotifiedFeed) return;
+    pushNotifiedFeed = active;
+    if (active) {
+      getStreamChangeFeed(pushLifetime, c.upstream, pushServer).setPushStreamActive(true);
+    } else {
+      streamChangeFeeds.get(pushLifetime)?.setPushStreamActive(false);
+    }
+  };
   const start = () => {
     if (stream || closed.signal.aborted || ![...watched.values()].some((row) => row.active)) return;
+    setPushFeed(true);
     // The project change feed observes waiting/continued/background runs without any A2A subscriber.
     const current = client.openStream("/studio/v1/changes/stream", { signal: closed.signal, onFrame: (frame) => {
       const change = parseStudioChangeFrame(frame);
@@ -598,22 +832,47 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
     stream = current;
     void current.done.catch(() => { /* No transport exceptions, config values or raw Studio frames escape. */ }).then(() => {
       if (stream === current) {
-        stream = undefined; for (const row of watched.values()) row.active = false; watched.clear();
+        stream = undefined; setPushFeed(false); for (const row of watched.values()) row.active = false; watched.clear();
       }
     });
   };
   const close = () => {
-    closed.abort(); stream?.close(); stream = undefined;
+    closed.abort(); stream?.close(); stream = undefined; setPushFeed(false);
     for (const row of watched.values()) row.active = false;
     watched.clear(); contexts.clear(); onEmpty();
   };
+  // Rebuild watchers for any tasks restored from a durable PushConfigStore across restarts.
+  for (const persistedTaskId of store.allTaskIds?.() ?? []) {
+    const savedState = store.getTaskState?.(persistedTaskId);
+    if (savedState?.contextId) contexts.set(persistedTaskId, savedState.contextId);
+    const placeholderRun = { id: persistedTaskId, entryId, status: "running", ...(savedState?.contextId ? { threadId: savedState.contextId } : {}) } as StudioRunView;
+    const restoredRow: Watched = {
+      run: placeholderRun,
+      checkpoint: savedState?.checkpoint ?? null,
+      active: true,
+      initial: savedState?.checkpoint === undefined,
+      tail: Promise.resolve()
+    };
+    watched.set(persistedTaskId, restoredRow);
+    reconcileAbsent(persistedTaskId);
+  }
+  if (watched.size > 0) start();
+
   return {
     store,
     get watcherCount() { return watched.size; },
+    get configTaskCount() { return store.taskCount?.() ?? 0; },
+    get contextCount() { return contexts.size; },
+    get generationCount() { return dispatcher.generationCount(); },
     watch(run: StudioRunView, sendTime = false) {
       if (closed.signal.aborted) return;
+      warnIfEphemeralCardSigningKey("push notifications enabled");
       const known = contexts.has(run.id);
-      if (!known) contexts.set(run.id, run.threadId ?? run.id);
+      if (!known) {
+        const ctxId = run.threadId ?? run.id;
+        contexts.set(run.id, ctxId);
+        store.setTaskState?.(run.id, { contextId: ctxId, checkpoint: lastCheckpointOf(run) });
+      }
       let row = watched.get(run.id);
       // A retained config binding also remembers prior observation: do not replay a finished task on re-registration.
       if (!row && (!terminal(run) || (sendTime && !known))) {
@@ -624,7 +883,7 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
       start();
     },
     remove(taskId: string) {
-      if (store.list(taskId).length === 0) { stopWatching(taskId); contexts.delete(taskId); }
+      if (store.list(taskId).length === 0) { stopWatching(taskId); contexts.delete(taskId); dispatcher.prune(taskId); }
       if (requests === 0 && contexts.size === 0) close();
     },
     retain() { requests++; },
@@ -694,20 +953,22 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
   c.res.on("close", disconnected);
   try {
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(60_000)]);
-    // Hooks may never settle: bound both fetch authorization and the independent stream check.
+    // Hooks may never settle: bound each upstream fetch and authorization check with its own 60 s window
+    // rather than tying long-lived SSE streams to a single 60 s request-start deadline.
     const bounded = async <T>(work: () => Promise<T>): Promise<T> => {
-      signal.throwIfAborted();
+      const opSignal = AbortSignal.any([abort.signal, AbortSignal.timeout(60_000)]);
+      opSignal.throwIfAborted();
       let onAbort!: () => void;
       try {
         const value = await new Promise<T>((resolve, reject) => {
-          onAbort = () => reject(signal.reason);
-          signal.addEventListener("abort", onAbort, { once: true });
+          onAbort = () => reject(opSignal.reason);
+          opSignal.addEventListener("abort", onAbort, { once: true });
           // Both callbacks stay attached so a late rejection is always observed.
           work().then(resolve, reject);
         });
-        signal.throwIfAborted();
+        opSignal.throwIfAborted();
         return value;
-      } finally { signal.removeEventListener("abort", onAbort); }
+      } finally { opSignal.removeEventListener("abort", onAbort); }
     };
     const route = /^\/a2a\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:(\/\.well-known\/agent-card\.json)|(\/v1(?:\/.*)?))?$/.exec(c.pathname);
     // A POST to the endpoint itself is a JSON-RPC call from here on, so a failure even in the scope check below answers
@@ -1290,22 +1551,30 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
       const refused = await authorize("GET", `/studio/v1/runs/${encodeURIComponent(run.id)}/stream`);
       if (refused !== undefined) throw new A2aFault(refused, -32000, "Operation not permitted");
       signal.throwIfAborted();
-      streamSignal = signal;
-      writeFrame = async (value, status = 200) => {
-        signal.throwIfAborted();
+      // Stream lifetime defaults to 60s (configurable via OMEGA_A2A_MAX_STREAM_MS; 0 disables the deadline).
+      const rawMaxStreamMs = process.env.OMEGA_A2A_MAX_STREAM_MS;
+      const parsedMaxStreamMs = rawMaxStreamMs !== undefined && rawMaxStreamMs.trim() !== "" ? Number(rawMaxStreamMs) : undefined;
+      const maxStreamMs = parsedMaxStreamMs !== undefined && Number.isFinite(parsedMaxStreamMs) && parsedMaxStreamMs >= 0 ? parsedMaxStreamMs : 60_000;
+      const maxStreamTimer = undefined as ReturnType<typeof setTimeout> | undefined;
+      const streamDeadline = maxStreamMs > 0 ? AbortSignal.timeout(maxStreamMs) : undefined;
+      const activeStreamSignal = streamDeadline !== undefined ? AbortSignal.any([abort.signal, streamDeadline]) : abort.signal;
+      streamSignal = activeStreamSignal;
+      const writeFrameWithSignal = async (value: unknown, status: number, writeSignal: AbortSignal) => {
+        writeSignal.throwIfAborted();
         const hostError = object(value) && object(value.error) ? restHostError(status, value.error) : undefined;
         const frame = restPath === undefined ? `data: ${JSON.stringify(value)}\n\n`
           : hostError ? `data: ${JSON.stringify(hostError)}\n\n` : restStreamFrame(value);
         if (frame === undefined) throw new A2aFault(502, -32006, "Invalid agent response");
-        if (!c.res.write(frame)) await once(c.res, "drain", { signal });
+        if (!c.res.write(frame)) await once(c.res, "drain", { signal: AbortSignal.any([writeSignal, AbortSignal.timeout(60_000)]) });
       };
+      writeFrame = (value, status = 200) => writeFrameWithSignal(value, status, activeStreamSignal);
       const emit = (result: unknown) => writeFrame!({ jsonrpc: "2.0", id, result });
       // §11.7 closes HTTP+JSON at interrupted states; JSON-RPC retains its nonterminal wait semantics.
       const finished = (view: StudioRunView) => terminal(view) || (restPath !== undefined && inputRequired(view));
       const subscription = finished(run) ? undefined : taskStream(c, await ownerOf(run), run).subscribe(async () => {
         const refused = await authorize("GET", `/studio/v1/runs/${encodeURIComponent(run.id)}`);
         if (refused !== undefined) throw new A2aFault(refused, -32000, "Operation not permitted");
-      }, signal, () => { c.res.destroy(); });
+      }, activeStreamSignal, () => { c.res.destroy(); });
       try {
         // Registration and capture are synchronous: a late subscriber's Task precedes every event after this cut.
         const snapshot = subscription?.snapshot ?? run;
@@ -1322,8 +1591,15 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
             if (batch.final || (restPath !== undefined && batch.interrupted)) break;
           }
         }
+        if (parsedMaxStreamMs !== undefined && streamDeadline?.aborted === true && !abort.signal.aborted && !c.res.destroyed) {
+          const timeoutBody = { jsonrpc: "2.0", id, error: { code: -32000, message: "Stream maximum duration reached; resubscribe to continue" } };
+          await writeFrameWithSignal(timeoutBody, 200, abort.signal);
+        }
         c.res.end();
-      } finally { subscription?.close(); }
+      } finally {
+        if (maxStreamTimer !== undefined) clearTimeout(maxStreamTimer);
+        subscription?.close();
+      }
       return;
     }
     const result = task(run, v1, historyLength);

@@ -101,7 +101,7 @@ In the local full-screen TUI, `/learn` and `/correct` submit text as a model mes
 
 <details><summary>Source</summary>
 
-The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:534-544`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
+The commands, aliases and usage lines are the chat's own registry, printed by `/commands --all --json` ([Slash commands](slash-commands.md)). `--continue` resolves before the surface starts, `packages/cli/src/chat-command.ts:541-571`. The pressure thresholds are in `packages/cli/src/chat/auto-compaction.ts`.
 
 </details>
 
@@ -121,7 +121,7 @@ If you started chat with `--session-store <path>`, the records are beside that f
 
 <details><summary>Source</summary>
 
-The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:626-627`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:376-386` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:199-203`.
+The store layout, atomic 0600 writes, quarantine and lock: `packages/cli/src/chat/session-store-v2.ts:1-15`. The self-ignoring `.omega/.gitignore` is written at `packages/cli/src/chat-command.ts:683-684`. Every record and index write is masked by shape and by selected credential values of at least 8 characters from the environment and connect store, at `packages/cli/src/chat/session-store-v2.ts:376-386` and `packages/cli/src/connect/known-secret-values.ts:14-32`. `/delete confirm` empties the stored transcript at `packages/cli/src/chat/session-lifecycle-surface.ts:199-203`.
 
 </details>
 
@@ -139,7 +139,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:575-594`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2209-2217` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1680-1695`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:19-23`, `packages/cli/src/chat/tui/input-history-store.ts:36-39` and `packages/cli/src/chat/tui/input-history-store.ts:111-148`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:167-172` and `packages/cli/src/connect/store.ts:193-197`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:578-597`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2212-2220` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1682-1697`.
 
 </details>
 
@@ -173,7 +173,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:44-61`, `packages/cli/src/chat-command.ts:2543-2544`, `packages/cli/src/chat/tui/context-ledger.ts:143-144`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:44-61`, `packages/cli/src/chat-command.ts:2745-2746`, `packages/cli/src/chat/tui/context-ledger.ts:143-144`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
@@ -190,7 +190,7 @@ For project instructions, adding files to context and what the model sees after 
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:534-544`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1531-1618`.
+Title matching: `packages/cli/src/chat-command.ts:541-571`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1659-1746`.
 
 </details>
 

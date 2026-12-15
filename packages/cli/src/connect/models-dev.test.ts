@@ -130,4 +130,17 @@ describe("loadModelsDevCatalog (4-tier)", () => {
     // bundled anthropic ids are real captured ids (non-empty)
     expect(folded.anthropic?.models.length).toBeGreaterThan(0);
   });
+
+  it("writes models-dev.json with mode 0600 and repairs pre-existing 0664 files on next write", async () => {
+    if (process.platform === "win32") return;
+    const dir = mkdtempSync(path.join(tmpdir(), "modelsdev-mode-"));
+    const cachePath = path.join(dir, "models-dev.json");
+    await loadModelsDevCatalog({ fetch: fakeFetch(FAKE_API), now: () => 1000, cacheDir: dir, force: true });
+    expect(statSync(cachePath).mode & 0o777).toBe(0o600);
+
+    chmodSync(cachePath, 0o664);
+    expect(statSync(cachePath).mode & 0o777).toBe(0o664);
+    await loadModelsDevCatalog({ fetch: fakeFetch(FAKE_API), now: () => 2000, cacheDir: dir, force: true });
+    expect(statSync(cachePath).mode & 0o777).toBe(0o600);
+  });
 });

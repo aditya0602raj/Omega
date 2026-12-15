@@ -27,8 +27,9 @@ All the examples run with no key. The ones that call `openai:gpt-4o-mini` replay
 
 The smallest crew has a researcher and a writer. The research output reaches the writer through `context`, and `{topic}` and `{audience}` come from the kickoff inputs:
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L44 -->
 ```ts
+import { pathToFileURL } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
@@ -59,6 +60,16 @@ export async function main() {
     ]
   });
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .then((result) => console.log(JSON.stringify(result, null, 2)))
+    .catch((error) => {
+      const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      console.error(root instanceof Error ? `${root.name}: ${root.message}` : String(root));
+      process.exitCode = 1;
+    });
 }
 ```
 

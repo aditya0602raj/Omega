@@ -34,7 +34,7 @@ function fakeNotion() {
 const search = replyExchange(
   MODELS.openai,
   { id: "01", toolCalls: [{ id: "call_1", name: "notion_search", arguments: { query: "Launch plan", filter: "page" } }] },
-  { tools: ["notion_search", "notion_get_page", "notion_query_database", "notion_create_page", "notion_append_blocks", "notion_update_page"] }
+  { tools: ["notion_append_blocks", "notion_create_page", "notion_get_page", "notion_query_database", "notion_search", "notion_update_page"] }
 );
 
 interface Call { id: string; name: string; arguments: Record<string, unknown> }

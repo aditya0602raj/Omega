@@ -422,7 +422,7 @@ describe.runIf(LINUX)("the dedicated-parent test seam is unreachable from env, C
     const policy = { mode: "local", root: await scratch("omega-sockgrp-root-"), confineShell: "auto", dedicatedSocketParents: [dir], setLinuxMountDedicatedSocketParentsForTests: [dir], linuxMountDedicatedSocketParents: [dir] } as unknown as LocalSandboxPolicy;
     const sandbox = new LocalSandbox(policy);
     sandboxes.push(sandbox);
-    expect(reportOf(sandbox).socketMechanisms).toEqual(expect.arrayContaining([{ path: socketPath, mechanism: "bind" }]));
+    expect(reportOf(sandbox).socketMechanisms).toEqual(expect.arrayContaining([{ path: socketPath, mechanism: "tmpfs-parent" }]));
   });
 
   it("no CLI source and no production module other than the mount module names the seam (CLI)", async () => {
@@ -545,7 +545,7 @@ describe.skipIf(!liveMount)("live: re-created host sockets and supplementary gro
     const socketPath = path.join(dir, "app.sock");
     const server = await listen(socketPath);
     const { sandbox, root } = await liveSandbox();
-    expect(reportOf(sandbox).socketMechanisms).toEqual(expect.arrayContaining([{ path: socketPath, mechanism: "bind" }]));
+    expect(reportOf(sandbox).socketMechanisms).toEqual(expect.arrayContaining([{ path: socketPath, mechanism: "tmpfs-parent" }]));
     const outcome = await recreateDuring(sandbox, root, socketPath, server);
     expect(outcome.split("|")[0]).toMatch(/^BLOCKED /u);
     // The second connect is the stated limit (a bind is dropped when the host unlinks its mount point): recorded, not asserted.

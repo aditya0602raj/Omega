@@ -886,6 +886,7 @@ interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
@@ -894,6 +895,7 @@ interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 
@@ -1323,6 +1325,24 @@ export interface LivingReconciliationOptions {
 }
 
 // @public
+export interface LivingReconciliationPlannedWrite {
+    // (undocumented)
+    readonly action: "added" | "superseded" | "demoted" | "reweighted" | "pruned" | "flagged" | "updated" | "archived";
+    // (undocumented)
+    readonly contentPreview?: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly scope: string;
+    // (undocumented)
+    readonly source: "dream" | "playbook_distill" | "playbook_lifecycle";
+    // (undocumented)
+    readonly summary: string;
+}
+
+// @public
 export interface LivingReconciliationReport {
     // (undocumented)
     readonly archivedPlaybookIds: readonly string[];
@@ -1336,6 +1356,8 @@ export interface LivingReconciliationReport {
     readonly dreamReceipt: DreamReceipt;
     // (undocumented)
     readonly dryRun: boolean;
+    // (undocumented)
+    readonly plannedWrites: readonly LivingReconciliationPlannedWrite[];
     // (undocumented)
     readonly profile: LivingProfile;
     // (undocumented)
@@ -2162,6 +2184,7 @@ interface MemoryStore {
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 
@@ -2567,6 +2590,8 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
     readonly proofReceiptRefs?: readonly string[];
     // (undocumented)
     readonly rollbackRef?: string;
+    // (undocumented)
+    readonly verdict?: PromotionVerdict;
 }
 
 // @public
@@ -2583,6 +2608,7 @@ interface PromotionDecisionInput {
     readonly reason: string;
     readonly rollbackRef?: string;
     readonly subject: PromotionSubjectInput;
+    readonly verdict?: PromotionVerdictInput;
 }
 
 // @public
@@ -2616,6 +2642,53 @@ interface PromotionSubjectInput {
 
 // @public
 type PromotionSubjectKind = "memory" | "tool" | "skill" | "organ" | "agent" | "code" | "release" | "model_route" | "benchmark_evidence" | "realtime_session" | "artifact" | "sandbox_run" | "society" | "custom";
+
+// @public
+interface PromotionVerdict {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId: string;
+}
+
+// @public
+type PromotionVerdictDecision = "promoted" | "rejected";
+
+// @public
+interface PromotionVerdictInput {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId?: string;
+}
 
 // @public
 interface QuarantinedLine {

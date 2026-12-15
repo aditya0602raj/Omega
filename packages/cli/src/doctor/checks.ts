@@ -129,7 +129,7 @@ function describeAgo(ms: number): string {
 // ── model (derived from VENDOR_PROFILES, never restated) ───────────────────────────────────────
 
 /** The vendors whose keys `omega provider check --live` checks with the vendor. */
-const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai"];
+const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai", "openrouter"];
 
 /**
  * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,
@@ -607,4 +607,67 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
     }
   }
   return issues;
+}
+
+/** The id of the core check reporting whether this host enforces local sandboxes and chat shell isolation. */
+export const DOCTOR_HOST_SANDBOX_ID = "sandbox";
+
+export interface DoctorHostSandboxInput {
+  readonly enforceable: boolean;
+  readonly mechanism?: string;
+  readonly reason?: string;
+  readonly shortReason?: string;
+  readonly restriction?: { readonly sysctl: string; readonly value: string; readonly allow: string };
+  readonly fixOptions?: readonly string[];
+  readonly fix?: string;
+  readonly chatShellMountNamespace?: { readonly enforced: boolean; readonly reason?: string } | null;
+}
+
+/**
+ * Host sandbox enforcement check for `omega doctor` and chat `/doctor`.
+ * Warns when this host cannot enforce local `network: "none"` sandboxes or Linux chat shell mount-namespace
+ * isolation (leaving home-folder credential stores readable), naming the cause and fixes.
+ */
+export function checkHostSandbox(input: DoctorHostSandboxInput): DoctorCheckResult {
+  const mount = input.chatShellMountNamespace ?? null;
+  const mountRestricted = mount !== null && !mount.enforced;
+  if (input.enforceable && !mountRestricted) {
+    return {
+      id: DOCTOR_HOST_SANDBOX_ID,
+      group: "core",
+      label: "sandbox",
+      status: "ok",
+      measured: `enforced on this host (${input.mechanism ?? "native"})`,
+      expected: "local sandbox enforced on this host"
+    };
+  }
+  const causeParts: string[] = [];
+  if (input.restriction !== undefined) {
+    causeParts.push(`${input.restriction.sysctl}=${input.restriction.value} restricts unprivileged user namespaces`);
+  } else if (input.shortReason !== undefined && input.shortReason.length > 0) {
+    causeParts.push(input.shortReason);
+  } else if (input.reason !== undefined && input.reason.length > 0) {
+    causeParts.push(input.reason);
+  } else if (mountRestricted && mount.reason !== undefined && mount.reason.length > 0) {
+    causeParts.push(mount.reason);
+  }
+  const cause = causeParts.length > 0 ? ` (${causeParts.join("; ")})` : "";
+  const impact = mountRestricted
+    ? "; chat's shell tool runs without filesystem isolation (home credential stores stay readable)"
+    : "";
+  const fixes = (input.fixOptions ?? []).filter((opt) => opt.length > 0);
+  const fixSummary = fixes.length > 0
+    ? `${fixes.slice(0, 2).join(" or ")} — details: omega doctor sandbox`
+    : input.fix !== undefined && input.fix.length > 0
+      ? `${input.fix} — details: omega doctor sandbox`
+      : "run `omega doctor sandbox` for fixes";
+  return {
+    id: DOCTOR_HOST_SANDBOX_ID,
+    group: "core",
+    label: "sandbox",
+    status: "warn",
+    measured: `not enforceable on this host${cause}${impact}`,
+    expected: `local sandbox enforced on this host — ${fixSummary}`,
+    fixHint: fixSummary
+  };
 }

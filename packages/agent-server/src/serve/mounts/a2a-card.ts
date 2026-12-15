@@ -1,4 +1,5 @@
-import { createHash, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
+import { readFileSync } from "node:fs";
 type SigningKey = { privateKey: KeyObject; kid: string };
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -52,15 +53,153 @@ export function extendedCard(base: Record<string, unknown>, extra: { skills?: un
   }
   return card;
 }
-let processKey: Readonly<SigningKey> | undefined;
-export function cardSigningKey(): Readonly<SigningKey> {
-  if (!processKey) {
-    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const digest = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex");
-    processKey = Object.freeze({ privateKey, kid: `omega-${digest.slice(0, 16)}` });
-  }
-  return processKey;
+type LoadedKeyRing = {
+  readonly active: Readonly<SigningKey>;
+  readonly jwks: readonly Record<string, unknown>[];
+  readonly ephemeral: boolean;
+  readonly fingerprint: string;
+};
+
+let processFallbackKey: Readonly<SigningKey> | undefined;
+let cachedRing: LoadedKeyRing | undefined;
+let warnedEphemeralKey = false;
+
+function derivedKid(publicKey: KeyObject): string {
+  const digest = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex");
+  return `omega-${digest.slice(0, 16)}`;
 }
+
+function normalizePem(raw: string): string {
+  return raw.includes("-----BEGIN") ? raw.replace(/\\n/g, "\n").trim() : Buffer.from(raw.trim(), "base64").toString("utf8").trim();
+}
+
+function splitPemBlocks(raw: string): string[] {
+  const normalized = raw.replace(/\\n/g, "\n");
+  const matches = normalized.match(/-----BEGIN [A-Z0-9 ]+-----[\s\S]+?-----END [A-Z0-9 ]+-----/g);
+  return matches ? matches.map((m) => m.trim()) : [];
+}
+
+function publicJwkFromKeyObject(key: KeyObject, kid?: string): Record<string, unknown> {
+  const pub = key.type === "private" ? createPublicKey(key) : key;
+  if (pub.asymmetricKeyType !== "ed25519") fail();
+  return { ...pub.export({ format: "jwk" }), kid: kid || derivedKid(pub), alg: "EdDSA", use: "sig" };
+}
+
+function parseConfiguredRing(env: NodeJS.ProcessEnv): LoadedKeyRing {
+  const keyringRaw = env.OMEGA_A2A_SIGNING_KEYRING?.trim();
+  const pemRaw = env.OMEGA_A2A_SIGNING_KEY_PEM?.trim() || env.OMEGA_A2A_SIGNING_PRIVATE_KEY_PEM?.trim();
+  const keyFile = env.OMEGA_A2A_SIGNING_KEY_FILE?.trim();
+  const explicitKid = env.OMEGA_A2A_SIGNING_KEY_ID?.trim();
+  const prevJwksRaw = env.OMEGA_A2A_SIGNING_PREVIOUS_JWKS?.trim();
+  const prevPemsRaw = env.OMEGA_A2A_SIGNING_PREVIOUS_KEYS_PEM?.trim();
+  const fingerprint = JSON.stringify([keyringRaw ?? "", pemRaw ?? "", keyFile ?? "", explicitKid ?? "", prevJwksRaw ?? "", prevPemsRaw ?? ""]);
+  if (cachedRing !== undefined && cachedRing.fingerprint === fingerprint && env === process.env) {
+    return cachedRing;
+  }
+
+  let active: Readonly<SigningKey> | undefined;
+  const extraJwks: Record<string, unknown>[] = [];
+
+  if (keyringRaw) {
+    const parsed: unknown = JSON.parse(keyringRaw);
+    if (!object(parsed) || !Array.isArray(parsed.keys)) return fail();
+    const activeKid = typeof parsed.activeKid === "string" && parsed.activeKid.trim() ? parsed.activeKid.trim() : undefined;
+    const privateEntries: SigningKey[] = [];
+    for (const item of parsed.keys) {
+      if (!object(item)) fail();
+      const itemKid = typeof item.kid === "string" && item.kid.trim() ? item.kid.trim() : undefined;
+      if (typeof item.privateKeyPem === "string" && item.privateKeyPem.trim()) {
+        const privateKey = createPrivateKey(normalizePem(item.privateKeyPem));
+        if (privateKey.asymmetricKeyType !== "ed25519") fail();
+        const pub = createPublicKey(privateKey);
+        const kid = itemKid ?? derivedKid(pub);
+        privateEntries.push(Object.freeze({ privateKey, kid }));
+        extraJwks.push(publicJwkFromKeyObject(pub, kid));
+      } else if (typeof item.publicKeyPem === "string" && item.publicKeyPem.trim()) {
+        const pub = createPublicKey(normalizePem(item.publicKeyPem));
+        extraJwks.push(publicJwkFromKeyObject(pub, itemKid));
+      } else if (object(item.jwk)) {
+        extraJwks.push({ ...item.jwk, ...(itemKid ? { kid: itemKid } : {}), alg: "EdDSA", use: "sig" });
+      }
+    }
+    active = activeKid ? privateEntries.find((k) => k.kid === activeKid) : privateEntries[0];
+    if (!active) fail();
+  } else {
+    const pemSource = pemRaw || (keyFile ? readFileSync(keyFile, "utf8").trim() : undefined);
+    if (pemSource) {
+      const privateKey = createPrivateKey(normalizePem(pemSource));
+      if (privateKey.asymmetricKeyType !== "ed25519") fail();
+      const pub = createPublicKey(privateKey);
+      const kid = explicitKid || derivedKid(pub);
+      active = Object.freeze({ privateKey, kid });
+    }
+  }
+
+  if (prevJwksRaw) {
+    const parsed: unknown = JSON.parse(prevJwksRaw);
+    const list = Array.isArray(parsed) ? parsed : object(parsed) && Array.isArray(parsed.keys) ? parsed.keys : fail();
+    for (const entry of list) {
+      if (object(entry)) extraJwks.push(entry);
+    }
+  }
+  if (prevPemsRaw) {
+    for (const block of splitPemBlocks(prevPemsRaw)) {
+      const keyObj = block.includes("PRIVATE KEY") ? createPrivateKey(block) : createPublicKey(block);
+      extraJwks.push(publicJwkFromKeyObject(keyObj));
+    }
+  }
+
+  const ephemeral = active === undefined;
+  if (!active) {
+    if (!processFallbackKey) {
+      const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+      processFallbackKey = Object.freeze({ privateKey, kid: derivedKid(publicKey) });
+    }
+    active = processFallbackKey;
+  }
+
+  const byKid = new Map<string, Record<string, unknown>>();
+  const activeJwk = publicJwk(active) as Record<string, unknown>;
+  byKid.set(String(activeJwk.kid), activeJwk);
+  for (const entry of extraJwks) {
+    const kid = typeof entry.kid === "string" && entry.kid ? entry.kid : undefined;
+    if (kid && !byKid.has(kid)) byKid.set(kid, entry);
+  }
+  const ring: LoadedKeyRing = { active, jwks: [...byKid.values()], ephemeral, fingerprint };
+  if (env === process.env) cachedRing = ring;
+  return ring;
+}
+
+export function cardSigningKey(env: NodeJS.ProcessEnv = process.env): Readonly<SigningKey> {
+  return parseConfiguredRing(env).active;
+}
+
+export function cardSigningPublicJwks(env: NodeJS.ProcessEnv = process.env): Record<string, unknown>[] {
+  return parseConfiguredRing(env).jwks.map((entry) => ({ ...entry }));
+}
+
+export function isUsingEphemeralCardSigningKey(env: NodeJS.ProcessEnv = process.env): boolean {
+  return parseConfiguredRing(env).ephemeral;
+}
+
+export function warnIfEphemeralCardSigningKey(reason: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (!isUsingEphemeralCardSigningKey(env)) return false;
+  if (warnedEphemeralKey) return true;
+  warnedEphemeralKey = true;
+  process.emitWarning(
+    `A2A endpoint is using an ephemeral per-process Ed25519 signing key (${reason}). ` +
+    "Configure OMEGA_A2A_SIGNING_KEY_PEM, OMEGA_A2A_SIGNING_KEY_FILE, or OMEGA_A2A_SIGNING_KEYRING for multi-replica deployments and restart durability.",
+    { code: "OMEGA_A2A_EPHEMERAL_SIGNING_KEY" }
+  );
+  return true;
+}
+
+export function resetCardSigningKeyForTests(): void {
+  processFallbackKey = undefined;
+  cachedRing = undefined;
+  warnedEphemeralKey = false;
+}
+
 export function publicJwk(key: SigningKey) {
   return { ...createPublicKey(key.privateKey).export({ format: "jwk" }), kid: key.kid, alg: "EdDSA", use: "sig" };
 }

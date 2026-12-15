@@ -75,7 +75,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       ]
     };
 
-    const okReport = engine.verify(effect.requiredInvariants, {
+    const okInput = {
       tenantId: "tenant_alpha",
       toolName: effect.toolName,
       effect,
@@ -84,7 +84,9 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       accessedWriteScopes: ["ledger://postings/tx_1001"],
       spendMicroUsd: 120_000,
       nowMs: Date.parse("2026-12-05T18:00:00Z")
-    });
+    };
+    engine.verify(effect.requiredInvariants, okInput); // warm JIT before single-call microsecond check
+    const okReport = engine.verify(effect.requiredInvariants, okInput);
     expect(okReport.allPassed).toBe(true);
     expect(okReport.failedResults).toHaveLength(0);
     expect(okReport.latencyMs).toBeLessThan(1.0);

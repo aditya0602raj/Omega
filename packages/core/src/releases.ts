@@ -16938,7 +16938,7 @@ function latestAppProofPromotionDeltaEvidence(evidence: readonly AgentReleaseEvi
 }
 
 function slugReleaseId(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "bundle";
+  return trimOuterChar(value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-"), 45) || "bundle";
 }
 
 /**
@@ -17108,4 +17108,12 @@ function stableStringify(value: JsonValue): string {
       .join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

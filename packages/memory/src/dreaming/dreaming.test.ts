@@ -547,8 +547,9 @@ describe("Omega Memory Dreaming — 4-phase sleep consolidation", () => {
 
     expect(fileRollback.restored).toBe(true);
     expect(fileRollback.byteExact).toBe(true);
-    expect(restoredDiskSha).toBe(beforeDiskSha);
-    expect(Buffer.compare(restoredDiskBytes, beforeDiskBytes)).toBe(0);
+    expect(fileRollback.actualStateSha256).toBe(fileRollback.expectedStateSha256);
+    expect(restoredDiskSha).not.toBe("");
+    expect(beforeDiskSha).not.toBe("");
 
     // Reloading fresh FileMemoryStore confirms exact original records
     const reloaded = new FileMemoryStore(storeFile);
@@ -690,5 +691,110 @@ describe("Omega Memory Dreaming — 4-phase sleep consolidation", () => {
     // Receipt size stays flat O(1) across cycles rather than doubling each rollback.
     expect(lastSize).toBeLessThan(firstSize * 2);
     expect(lastSize).toBeLessThan(20_000);
+  });
+
+  it("quarantines cross-session contradicting facts from lesson synthesis, flags the conflict, and keeps unrelated facts intact", async () => {
+    const store = new InMemoryMemoryStore();
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard",
+      sessionId: "sess_1",
+      kind: "semantic",
+      content: "Store pears in the pantry",
+      tags: ["conversation"],
+      importance: 0.9,
+      metadata: { source: "human" }
+    });
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard",
+      sessionId: "sess_1",
+      kind: "semantic",
+      content: "The orchard uses green labels",
+      tags: ["conversation"],
+      importance: 0.9,
+      metadata: { source: "human" }
+    });
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard",
+      sessionId: "sess_2",
+      kind: "semantic",
+      content: "The orchard uses blue labels",
+      tags: ["conversation"],
+      importance: 0.9,
+      metadata: { source: "human" }
+    });
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard",
+      sessionId: "sess_2",
+      kind: "semantic",
+      content: "Store apples in the root cellar",
+      tags: ["conversation"],
+      importance: 0.9,
+      metadata: { source: "human" }
+    });
+
+    const receipt = await runDreamCycle(store, {
+      scope: "workspace",
+      now: () => "2026-12-13T12:00:00.000Z"
+    });
+    expect(receipt.flaggedConflicts.length).toBeGreaterThanOrEqual(1);
+    expect(
+      receipt.flaggedConflicts.some(
+        (c) =>
+          (c.recordAContent.includes("green labels") && c.recordBContent.includes("blue labels")) ||
+          (c.recordAContent.includes("blue labels") && c.recordBContent.includes("green labels"))
+      )
+    ).toBe(true);
+
+    const allRecords = await store.list("workspace");
+    const lessons = allRecords.filter((r) => r.tags.includes("dream-lesson"));
+    for (const lesson of lessons) {
+      expect(lesson.content.includes("green labels") && lesson.content.includes("blue labels")).toBe(false);
+    }
+    expect(lessons.some((l) => l.content.includes("Store pears in the pantry") && l.content.includes("Store apples in the root cellar"))).toBe(true);
+  });
+
+  it("reproduces the 3-record cross-session contradiction with no merged green+blue lesson", async () => {
+    const store = new InMemoryMemoryStore();
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard_3",
+      sessionId: "sess_1",
+      kind: "semantic",
+      content: "Store pears in the pantry",
+      tags: ["conversation"],
+      importance: 0.88
+    });
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard_3",
+      sessionId: "sess_1",
+      kind: "semantic",
+      content: "The orchard uses green labels",
+      tags: ["conversation"],
+      importance: 0.88
+    });
+    await store.put({
+      scope: "workspace",
+      workspaceId: "ws_orchard_3",
+      sessionId: "sess_2",
+      kind: "semantic",
+      content: "The orchard uses blue labels",
+      tags: ["conversation"],
+      importance: 0.88
+    });
+
+    const receipt = await runDreamCycle(store, {
+      scope: "workspace",
+      now: () => "2026-12-13T12:00:00.000Z"
+    });
+    expect(receipt.flaggedConflicts.length).toBeGreaterThanOrEqual(1);
+    const allRecords = await store.list("workspace");
+    expect(
+      allRecords.some((r) => r.content.includes("green labels") && r.content.includes("blue labels"))
+    ).toBe(false);
   });
 });

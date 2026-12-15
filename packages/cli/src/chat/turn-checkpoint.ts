@@ -68,6 +68,15 @@ export interface CompletedTurnCheckpointResult {
   readonly sessionWarning?: string;
 }
 
+const EXPLICIT_MEMORY_CORRECTION_RE = /^(?:correction(?:\s+for\s+your\s+memory)?\s*:|update(?:\s+for\s+your\s+memory)?\s*:|actually[,:\s]|scratch\s+that\b|i\s+moved\b|my\s+[^.!?]+?\s+(?:was\s+moved|has\s+moved|changed\s+to|has\s+changed\s+to|is\s+now|was\s+updated\s+to)\b)/i;
+
+/** Returns true when the user prompt explicitly corrects or updates a previously stored fact. */
+export function isExplicitMemoryCorrection(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return false;
+  return EXPLICIT_MEMORY_CORRECTION_RE.test(trimmed);
+}
+
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
   input.history.push(
     withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
@@ -90,14 +99,15 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 
   if (
-    input.correction !== undefined
-    || input.userId !== undefined
-    || (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
+    input.correction !== undefined ||
+    input.userId !== undefined ||
+    (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
   ) {
     return { memoryRecorded: false, memorySkipped: true, ...sessionFields };
   }
 
   try {
+    const explicitCorrection = isExplicitMemoryCorrection(input.userInputForMemory);
     const entry: Parameters<MemoryStore["put"]>[0] = {
       // Project memory is intentionally session-independent: later sessions in the same workspace
       // should recall the fact, while other workspaces remain isolated by workspaceId matching.
@@ -107,32 +117,35 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
       // Keep the existing text/known-value pass, then sweep JSON-spelled private-key bodies from the
       // original input. Decode only the serializer's outer string so ordinary prose/JSON stays unchanged.
       content: JSON.parse(stringifyRedacted(input.userInputForMemory, await knownSecretValues())) as string,
-      tags: ["conversation", "project"],
-      importance: 0.4,
+      tags: explicitCorrection ? ["user-fact", "conversation", "project", "correction"] : ["conversation", "project"],
+      importance: explicitCorrection ? 0.92 : 0.4,
       metadata: {
         runId: input.runId,
         sessionId: input.sessionId,
         projectId: input.projectId,
-        [CHECKPOINT_SOURCE_METADATA_KEY]: CHECKPOINT_SOURCE_METADATA_VALUE
+        [CHECKPOINT_SOURCE_METADATA_KEY]: CHECKPOINT_SOURCE_METADATA_VALUE,
+        ...(explicitCorrection ? { correction: true, updatedAt: new Date().toISOString() } : {})
       }
     };
     assertHeldSecretAdmission();
     let record: MemoryRecord | undefined;
     let lastError: unknown;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
       try {
         record = await input.memory.put(entry);
         break;
       } catch (err) {
         lastError = err;
         const code = err && typeof err === "object" ? Object.getOwnPropertyDescriptor(err, "code")?.value : undefined;
-        if (code !== "MEMORY_LOCK_TIMEOUT" || attempt >= 3) throw err;
+        if (code !== "MEMORY_LOCK_TIMEOUT" || attempt >= 5) throw err;
         const backoffMs = Math.floor((100 * (attempt + 1)) * (0.5 + Math.random()));
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
       }
     }
     if (record === undefined) throw lastError ?? new Error("project memory write failed");
-    await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
+    if (!explicitCorrection) {
+      await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
+    }
     return { memoryRecorded: true, memorySkipped: false, record, ...sessionFields };
   } catch (error) {
     const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;

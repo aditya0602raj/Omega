@@ -244,7 +244,7 @@ describe("agent mailbox", () => {
           from: mainAgent,
           to: worker,
           intent: "request",
-          content: "Must survive a store upgrade",
+          content: "Must survive upgrade to append-only JSONL journal",
           timestamp: "2026-05-01T10:01:00.000Z"
         },
         createdAt: "2026-05-01T10:01:00.000Z"
@@ -268,11 +268,11 @@ describe("agent mailbox", () => {
         status: "queued",
         message: expect.objectContaining({
           id: "legacy-msg-1",
-          content: "Must survive a store upgrade"
+          content: "Must survive upgrade to append-only JSONL journal"
         })
       });
 
-      // Mutate the legacy delivery and append a new delivery
+      // Mutate legacy delivery and append a new delivery via the JSONL journal
       await store.claimNextDelivery(
         { sessionId: legacySession.id, toId: worker.id },
         worker,
@@ -298,14 +298,14 @@ describe("agent mailbox", () => {
         createdAt: "2026-05-01T10:03:00.000Z"
       });
 
-      // A fresh store instance must see both the upgraded legacy record and the new record
+      // A fresh store instance must see both the upgraded legacy record and new journaled record
       const reloaded = new FileAgentMailboxStore(storePath);
       const deliveries = await reloaded.listDeliveries({ sessionId: legacySession.id });
       expect(deliveries.map((d) => [d.id, d.status, d.sequence])).toEqual([
         ["legacy-delivery-1", "acknowledged", 1],
         ["post-upgrade-delivery-2", "queued", 2]
       ]);
-      expect(deliveries[0].message.content).toBe("Must survive a store upgrade");
+      expect(deliveries[0].message.content).toBe("Must survive upgrade to append-only JSONL journal");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

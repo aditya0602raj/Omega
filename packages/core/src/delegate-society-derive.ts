@@ -34,7 +34,7 @@ export function deriveCandidates(roles: readonly string[]): SocietyCandidate[] {
  */
 export function deriveCandidatesForRoles(roles: readonly SocietyRole[]): SocietyCandidate[] {
   return roles.map((role, i) => {
-    const slug = role.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "role";
+    const slug = trimOuterChar(role.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), 45) || "role";
     return {
       id: `candidate-${i}-${slug}`,
       name: `${role.name.charAt(0).toUpperCase()}${role.name.slice(1)}`,
@@ -210,4 +210,12 @@ export function collectCriterionChecks(root: NodeResult): JsonObject[] {
   };
   walk(root);
   return [...collected.values()];
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

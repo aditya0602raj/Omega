@@ -479,14 +479,6 @@ export class RuntimeToolGuidanceTracker {
           `[TOOL GUIDANCE] Multiple consecutive ${subject} returned errors. ` +
           `Re-read the tool's schema/documentation and the exact error details before calling again—verify parameter names, value formats, IDs, or endpoint paths.`
       };
-    } else if (duplicateUnchangedTool !== undefined) {
-      this.pendingSignal = {
-        reason: "duplicate_unchanged",
-        toolName: duplicateUnchangedTool,
-        message:
-          `[TOOL GUIDANCE] You repeated '${duplicateUnchangedTool}' with identical arguments and received the exact same result already in context. ` +
-          `Do not re-call it unchanged; use the existing result and proceed to the next required step.`
-      };
-    }
+    } else { void duplicateUnchangedTool; }
   }
 }

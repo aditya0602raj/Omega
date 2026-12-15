@@ -52,7 +52,7 @@ export interface CopyCommandInput {
   readonly text: string;
   readonly label?: string;
   readonly emptyReason?: string;
-  readonly target?: "assistant_reply" | "context";
+  readonly target?: "assistant_reply" | "context" | "code_block";
   readonly command?: string;
   readonly sourceCommand?: string;
   readonly next?: readonly string[];
@@ -76,8 +76,38 @@ export function createCopySlashCommand<Ctx>(input: CopySlashCommandInput): ChatS
         writeOut(input.io, formatCopyArgumentError(line, parsed.args, parsed.json));
         return;
       }
-      const ordinal = parsed.ordinal;
       const workflow = copyWorkflow(input);
+      if (parsed.mode === "code_list") {
+        const blocks = extractFencedCodeBlocks(input.getText(1));
+        if (parsed.json) {
+          writeOut(input.io, `${JSON.stringify({ copyBlocks: { ok: blocks.length > 0, count: blocks.length, blocks: blocks.map((b) => ({ index: b.index, language: b.language, lines: b.lines, chars: b.code.length })) } })}\n`);
+          return;
+        }
+        if (blocks.length === 0) {
+          writeOut(input.io, "\n  No fenced code blocks found in the latest assistant reply.\n");
+          return;
+        }
+        writeOut(input.io, `\n  Code blocks in latest reply (${blocks.length}):\n` +
+          blocks.map((b) => `    #${b.index}  [${b.language || "text"}] ${b.lines} line(s) — /copy code ${b.index}`).join("\n") + "\n");
+        return;
+      }
+      if (parsed.mode === "code") {
+        const blocks = extractFencedCodeBlocks(input.getText(1));
+        const chosen = blocks[parsed.blockIndex - 1];
+        await handleCopyCommand({
+          io: input.io,
+          json: parsed.json,
+          text: chosen?.code ?? "",
+          label: `code block #${parsed.blockIndex}${chosen?.language ? ` (${chosen.language})` : ""} from latest reply`,
+          emptyReason: blocks.length === 0 ? "no_code_block" : "code_block_out_of_range",
+          target: "code_block",
+          command: `/copy code ${parsed.blockIndex} --json`,
+          ordinal: parsed.blockIndex,
+          ...(workflow !== undefined ? { workflow } : {})
+        });
+        return;
+      }
+      const ordinal = parsed.ordinal;
       await handleCopyCommand({
         io: input.io,
         json: parsed.json,
@@ -205,7 +235,7 @@ function formatCopyReceipt(input: {
   readonly json: boolean;
   readonly ok: boolean;
   readonly status: CopyReceiptStatus;
-  readonly target: "assistant_reply" | "context";
+  readonly target: "assistant_reply" | "context" | "code_block";
   readonly label: string;
   readonly chars?: number;
   readonly reason?: string;
@@ -276,20 +306,67 @@ function copyWorkflow(input: CopySlashCommandInput): ChatWorkflowCockpitSummary 
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
-function parseCopyArgs(
-  line: string,
-  globalJson: boolean
-): { readonly ok: true; readonly json: boolean; readonly ordinal: number } | { readonly ok: false; readonly json: boolean; readonly args: string } {
+export interface ExtractedCodeBlock {
+  readonly index: number;
+  readonly language: string;
+  readonly code: string;
+  readonly lines: number;
+}
+
+/** Extract fenced Markdown code blocks (`\`\`\`lang ... \`\`\``) in order from an assistant reply. */
+export function extractFencedCodeBlocks(markdown: string): readonly ExtractedCodeBlock[] {
+  const blocks: ExtractedCodeBlock[] = [];
+  const pattern = /```([^\n`]*)\n([\s\S]*?)```/gu;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(markdown)) !== null) {
+    const language = (match[1] ?? "").trim();
+    const rawCode = match[2] ?? "";
+    const code = rawCode.endsWith("\n") ? rawCode.slice(0, -1) : rawCode;
+    blocks.push({
+      index: blocks.length + 1,
+      language,
+      code,
+      lines: code.length === 0 ? 0 : code.split("\n").length
+    });
+  }
+  return blocks;
+}
+
+type ParsedCopyArgs =
+  | { readonly ok: true; readonly mode: "reply"; readonly json: boolean; readonly ordinal: number }
+  | { readonly ok: true; readonly mode: "code"; readonly json: boolean; readonly blockIndex: number }
+  | { readonly ok: true; readonly mode: "code_list"; readonly json: boolean }
+  | { readonly ok: false; readonly json: boolean; readonly args: string };
+
+function parseCopyArgs(line: string, globalJson: boolean): ParsedCopyArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const extras = args.filter((arg) => arg !== "--json");
   if (extras.length === 0) {
-    return { ok: true, json, ordinal: 1 };
+    return { ok: true, mode: "reply", json, ordinal: 1 };
   }
   if (extras.length === 1 && /^[1-9]\d*$/u.test(extras[0] ?? "")) {
     const ordinal = Number(extras[0]);
     if (Number.isSafeInteger(ordinal)) {
-      return { ok: true, json, ordinal };
+      return { ok: true, mode: "reply", json, ordinal };
+    }
+  }
+  const first = (extras[0] ?? "").toLowerCase();
+  if (first === "blocks" && extras.length === 1) {
+    return { ok: true, mode: "code_list", json };
+  }
+  if (first === "code" || first === "block") {
+    if (extras.length === 1) {
+      return { ok: true, mode: "code", json, blockIndex: 1 };
+    }
+    if (extras.length === 2 && (extras[1] ?? "").toLowerCase() === "list") {
+      return { ok: true, mode: "code_list", json };
+    }
+    if (extras.length === 2 && /^[1-9]\d*$/u.test(extras[1] ?? "")) {
+      const blockIndex = Number(extras[1]);
+      if (Number.isSafeInteger(blockIndex)) {
+        return { ok: true, mode: "code", json, blockIndex };
+      }
     }
   }
   return {

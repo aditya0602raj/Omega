@@ -17,7 +17,7 @@ test("challenge 1: both tools are offered, and the address comes from branch_add
       replyExchange(MODELS.openai, {
         id: "1",
         toolCalls: [{ id: "call_1", name: "branch_address", arguments: { branch: "soma" } }]
-      }, { tools: ["branch_hours", "branch_address"], userIncludes: ["Where is the Soma branch?"] }),
+      }, { tools: ["branch_address", "branch_hours"], userIncludes: ["Where is the Soma branch?"] }),
       replyExchange(MODELS.openai, { id: "2", text: answer }, { toolResultIncludes: ["90 Folsom Street"] })
     ]
   }, () => secondTool());

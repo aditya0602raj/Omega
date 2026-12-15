@@ -462,7 +462,8 @@ describe("relay opt-out and immediate revocation", () => {
   });
 });
 
-describe("real Python OTLP SDK through startBridgeProcess", () => {
+const TRACE_RELAY_PYTHON_AVAILABLE = Boolean(process.env.TRACE_RELAY_PYTHON) || process.env.OMEGA_REQUIRE_TRACE_VENV_TESTS === "1";
+describe.runIf(TRACE_RELAY_PYTHON_AVAILABLE)("real Python OTLP SDK through startBridgeProcess", () => {
   it.each(["success", "failure", "hang"])("real SDK emits valid protobuf and agent finishes with collector %s", async (mode) => {
     await starter();
     const python = process.env.TRACE_RELAY_PYTHON;

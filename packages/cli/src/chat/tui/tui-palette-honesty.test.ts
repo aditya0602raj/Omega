@@ -119,8 +119,11 @@ describe("HF-P0 palette honesty", () => {
     await retiredOnly("/image", /→ attach an image/i, /images cannot be attached here; \/add <path> shares a file/);
   });
 
-  it("HF-P0-06 /cd is not offered, and changes no folder", async () => {
-    await retiredOnly("/cd", /change the working folder/i, /a chat's folder is fixed: start omega chat --workspace <path>/);
+  it("HF-P0-06 /cd is offered with an honest summary and routes to the backend session directory handler", () => {
+    const summary = paletteSummary("/cd");
+    expect(summary).toContain("working directory");
+    expect(formatRetiredChatCommandLine("/cd")).toBeUndefined();
+    expect(resolveTuiSlash("/cd /tmp")).toEqual({ kind: "passthrough", text: "/cd /tmp" });
   });
 
   it("HF-P0-07 /voice is not offered, and starts no dictation", async () => {

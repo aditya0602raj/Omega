@@ -374,7 +374,7 @@ const NATIVE_PROVIDERS: readonly ProviderDescriptor[] = [
     id: "anthropic",
     label: "Anthropic (Claude)",
     aliases: ["claude"],
-    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY")],
+    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY"), { id: "oauth", label: "Claude Pro / Max (OAuth)", requiresTosAcknowledgment: true }],
     defaultEndpointId: "api",
     catalogProviderId: "anthropic"
   },
@@ -395,7 +395,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     label: "Anthropic API",
     transport: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
-    authMethods: ["api-key"],
+    authMethods: ["api-key", "oauth"],
     defaultModel: "claude-sonnet-4-6",
     modelEnv: "OMEGA_ANTHROPIC_MODEL"
   },

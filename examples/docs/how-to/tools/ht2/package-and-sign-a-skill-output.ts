@@ -22,7 +22,7 @@ export const RECORDED = [
         arguments: { orderId: "A-17" }
       }))
     },
-    { tools: ["lookup_order", "track_shipment", "cancel_order"] }
+    { tools: ["cancel_order", "lookup_order", "track_shipment"] }
   ),
   replyExchange(
     MODEL,

@@ -148,7 +148,7 @@ export const CLOUD_METADATA_HOSTNAMES: ReadonlySet<string> = new Set([
 export function normalizeEgressHost(host: string): string {
   const trimmed = host.trim();
   const unbracketed = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
-  return unbracketed.replace(/\.+$/u, "").toLowerCase();
+  return trimEndChar(unbracketed, 46).toLowerCase();
 }
 
 /** True when `host` (normalized or raw) is a known cloud instance metadata hostname. */
@@ -436,4 +436,10 @@ export async function chooseEgressAddress(
     return { refused: `${host} mixes public and local addresses (${localHits.join(", ")}), refused against DNS rebinding` };
   }
   return { address: routable };
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

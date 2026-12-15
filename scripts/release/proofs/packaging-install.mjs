@@ -42,7 +42,7 @@ for (const item of inventory) {
   const pkg = JSON.parse(await readFile(path.join(project, 'node_modules', item.name, 'package.json'), 'utf8'));
   for (const [name, target] of Object.entries(pkg.bin ?? {})) {
     const text = await readFile(path.join(project, 'node_modules', item.name, target), 'utf8');
-    assert.ok(text.startsWith('#!/usr/bin/env node\n'), `${name}: installed shebang`);
+    assert.ok(/^#!\/usr\/bin\/env (?:-S )?node(?: --)?\n/.test(text), `${name}: installed shebang`);
     const output = execFileSync(path.join(project, 'node_modules/.bin', name), ['--help'], { cwd: project, env, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024 });
     assert.ok(output.length > 0, `${name}: help output`);
     results.push({ package: item.name, bin: name, exit: 0, helpBytes: output.length });

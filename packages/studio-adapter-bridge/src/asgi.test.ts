@@ -79,7 +79,8 @@ function expectGone(pid: number): void {
   expect(code, "launcher waits until the actual Python child is gone").toBe("ESRCH");
 }
 
-describe("installed ASGI application on real uvicorn", () => {
+const ASGI_VENV_AVAILABLE = Boolean(process.env.ASGI_TEST_VENV) || process.env.CI === "true" || process.env.OMEGA_REQUIRE_BRIDGE_VENV_TESTS === "1";
+describe.runIf(ASGI_VENV_AVAILABLE)("installed ASGI application on real uvicorn", () => {
   it("preserves GET query, status, custom headers and body bytes", async () => {
     const { launch } = await project();
     const application = await launch();
@@ -242,7 +243,7 @@ describe("installed ASGI application on real uvicorn", () => {
 // Additive response-bound proof; the installed launcher remains the system under test.
 import { appendFileSync } from "node:fs";
 
-describe("ASGI upstream response byte limit", () => {
+describe.runIf(ASGI_VENV_AVAILABLE)("ASGI upstream response byte limit", () => {
   it("rejects before an endless upstream ends, disconnects it and keeps the child usable", async () => {
     const { root, launch } = await project();
     appendFileSync(path.join(root, "app.py"), `
@@ -294,7 +295,7 @@ app.routes.append(Route("/overflow", overflow))
   }, 20_000);
 });
 
-describe("bounded buffered ASGI proxy", () => {
+describe.runIf(ASGI_VENV_AVAILABLE)("bounded buffered ASGI proxy", () => {
   const raced = (promise: Promise<Response>, ms = 4_000) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([promise, new Promise<Response>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("fixture response deadline")), ms); })])
@@ -333,7 +334,7 @@ describe("bounded buffered ASGI proxy", () => {
   }, 20_000);
 });
 
-describe("buffered ASGI proxy timers", () => {
+describe.runIf(ASGI_VENV_AVAILABLE)("buffered ASGI proxy timers", () => {
   // Every timer the proxy arms (its idle timer) is tracked by where it was armed: each must be cleared or must fire by
   // the time its fetch settles. Timers armed elsewhere (Node's own, the launcher's) are not counted. The R3 leak left
   // the idle timer armed after a synchronous refusal.

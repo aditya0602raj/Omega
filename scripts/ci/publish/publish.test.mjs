@@ -12,7 +12,7 @@ import { planRelease } from "../../version-policy/release-plan.mjs";
 import { changeset, commit, demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { jobsOf, parseWorkflow } from "../workflow-policy/load.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { MAX_MAJOR, plannedVersionOf, pushRelease, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
+import { MAX_MAJOR, commitCheckProblems, plannedVersionOf, pushRelease, readmeVersionProblems, refusals, releasePlanAt, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -539,6 +539,37 @@ test("the publish plan refuses every JSON legacy manifest coordinate and returns
       assert.ok(!Object.hasOwn(result, "plan"), "legacy manifest coordinates never yield a publishable plan");
     });
   }
+});
+
+test("the guard refuses releasing from a commit with failing or missing required CI checks", () => {
+  const policy = {
+    ...WITH_REPO,
+    requiredChecks: { "ci.yml": ["verify", "docs-examples"], "security.yml": ["gitleaks"] }
+  };
+  const allGreen = [
+    { name: "verify", status: "completed", conclusion: "success" },
+    { name: "docs-examples", status: "completed", conclusion: "success" },
+    { name: "gitleaks", status: "completed", conclusion: "success" }
+  ];
+  assert.deepEqual(commitCheckProblems(allGreen, policy), []);
+  const oneRed = [
+    { name: "verify", status: "completed", conclusion: "success" },
+    { name: "docs-examples", status: "completed", conclusion: "failure" },
+    { name: "gitleaks", status: "completed", conclusion: "success" }
+  ];
+  const redProblems = commitCheckProblems(oneRed, policy);
+  assert.ok(redProblems.some((p) => /commit CI is red.*docs-examples \(failure\)/.test(p)));
+  assert.ok(redProblems.some((p) => /required CI checks have not succeeded.*docs-examples/.test(p)));
+});
+
+test("the guard refuses releasing when README.md still advertises an older version", () => {
+  const staleReadme = "docker pull ghcr.io/future-agi/omega-server:1.0.0\n> **Live GA `v1.0.0` channels:**\n";
+  const problems = readmeVersionProblems(staleReadme, "1.0.2");
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /Live GA v1\.0\.0.*v1\.0\.2/);
+  assert.match(problems[1], /omega-server:1\.0\.0.*1\.0\.2/);
+  const syncedReadme = "docker pull ghcr.io/future-agi/omega-server:1.0.2\n> **Live GA `v1.0.2` channels:**\n";
+  assert.deepEqual(readmeVersionProblems(syncedReadme, "1.0.2"), []);
 });
 
 test("the guard refuses staging and rehearsal versions, and still passes x.y.z and x.y.z-rc.N", () => {

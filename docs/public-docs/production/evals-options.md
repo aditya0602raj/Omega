@@ -26,7 +26,7 @@ The `get` methods take a record id, such as the `wfevalsuite_…` id `saveWorkfl
 
 <details><summary>Source</summary>
 
-The registry interface and the in-memory and file registries: `packages/core/src/eval-registry.ts:655-1038`. The SQLite registry: `packages/core/src/sqlite.ts:1232-1243`. Id normalization: `packages/core/src/eval-registry.ts:3301-3304`.
+The registry interface and the in-memory and file registries: `packages/core/src/eval-registry.ts:655-1038`. The SQLite registry: `packages/core/src/sqlite.ts:1511-1522`. Id normalization: `packages/core/src/eval-registry.ts:3301-3304`.
 
 </details>
 
@@ -118,7 +118,7 @@ From the CLI, `omega workflow eval --save-suite` saves the suite it ran, with `-
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:130-152`. Building a version: `packages/core/src/eval-registry.ts:2044-2078`. The CLI flags: `packages/cli/src/cli-main.ts:2039-2066`.
+The input: `packages/core/src/eval-registry.ts:130-152`. Building a version: `packages/core/src/eval-registry.ts:2044-2078`. The CLI flags: `packages/cli/src/cli-main.ts:2137-2164`.
 
 </details>
 
@@ -244,7 +244,7 @@ Nothing checks that `result` came from `suite`, `workflow` and `agents`, so reco
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:197-212`. Building the record: `packages/core/src/eval-registry.ts:2080-2123`. Agent references: `packages/core/src/eval-registry.ts:3340-3352`. The CLI: `packages/cli/src/cli-main.ts:2067-2094`.
+The input: `packages/core/src/eval-registry.ts:197-212`. Building the record: `packages/core/src/eval-registry.ts:2080-2123`. Agent references: `packages/core/src/eval-registry.ts:3340-3352`. The CLI: `packages/cli/src/cli-main.ts:2165-2192`.
 
 </details>
 
@@ -351,7 +351,7 @@ A scenario's persona, session and judges are part of its content, so changing an
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3555-3599`. The validation: `packages/core/src/simulation.ts:415-438`.
+The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3582-3626`. The validation: `packages/core/src/simulation.ts:415-438`.
 
 </details>
 

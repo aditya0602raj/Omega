@@ -124,7 +124,7 @@ A Python LangGraph project can serve its own HTTP routes beside the graph API. S
 - Execution eligibility and the file check: `packages/studio/src/project/foreign-sources.ts:184-187`; `packages/studio/src/project/foreign-sources.ts:233-241`.
 - The graph bridge validates without importing: `sdks/python/omega_bridge/registry.py:850-858`.
 - Module-file guard and routes table: `sdks/python/omega_bridge/_asgi_launch.py:20-48`.
-- Built-in paths, route matching and collisions: `packages/agent-server/src/serve/mounts/custom.ts:20`; `packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:14-86`; the `/deployment` control aliases: `packages/agent-server/src/serve/front-server.ts:336-341`.
+- Built-in paths, route matching and collisions: `packages/agent-server/src/serve/mounts/custom.ts:20`; `packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:14-86`; the `/deployment` control aliases: `packages/agent-server/src/serve/front-server.ts:349-354`.
 - Caller credentials removed before the app: `packages/agent-server/src/serve/mounts/custom.ts:331`.
 - Root mount, inline `env` and `GET /studio/v1/info`: `packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:20-32`; `packages/agent-server/src/serve/mounts/custom.ts:219-220`; `packages/agent-server/src/serve/mounts/custom.ts:282-287`.
 - Tests: `packages/studio/src/project/langgraph-http-app.test.ts`; `sdks/python/omega_bridge/test_langgraph_http_app.py`; `packages/agent-server/src/serve/mounts/custom-langgraph-app.test.ts`.
@@ -268,7 +268,7 @@ A returned dict is a metadata filter. Each value is a string or `{"$eq": "<strin
 > - `value` carries only `thread_id`, `run_id` and an empty `metadata` on thread creates, plus the marker `omega_stamp_check` on a stamp check (below), not the request body. A `create` handler cannot check the metadata a caller sends; stamped keys still override it.
 > - A run that names a graph under an assistants filter asks `threads` `create` once per request, with `value["omega_stamp_check"] = True`, to compute the caller's stamp. Nothing is created. Handlers with side effects, such as quota counters or audit logs, should skip marked asks. Only the server sets the key, and a handler that removes it answers the 500 above. Assistant search and count make no such ask.
 > - A filter omega serve cannot apply answers 500, "Project authorization is unavailable.", not an unfiltered allow. This covers `$contains`, a non-string value, and a filter on an operation that has no thread or stamp to apply it to, such as a newThread cron. A filter on an existing run without a thread answers 404. Any other change to `value`, such as a store namespace rewrite, answers the same 500.
-> - Store handlers do not see the namespace or key, so only their refusals apply: a store handler that allows answers 500.
+> - Store handlers receive the parsed `namespace` tuple (and `key` when present) in `value`, so allowing handlers succeed while namespace rewrites or metadata filters on Store operations still fail closed with 500.
 > - A handler that raises anything other than `HTTPException`, or runs longer than 5 seconds, answers the same 500. Handlers run one at a time, and a worker that exits is not restarted: after it exits, each protected request answers 401 unless the server has restarted.
 > - The handlers are trusted deployment code. They run with the server's permissions and see every header as sent.
 
@@ -280,7 +280,7 @@ A returned dict is a metadata filter. Each value is a string or `{"$eq": "<strin
 - The bridge child accepts `auth` and ignores it: `sdks/python/omega_bridge/registry.py:808-810`.
 - Startup and environment filtering, the manifest conflict and the worker command: `packages/agent-server/src/serve/agent-server.ts:248-252`, `packages/agent-server/src/serve/agent-server.ts:672-678`; `packages/agent-server/src/serve/auth/project-auth.ts:42-66`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:13-22`; `packages/agent-server/src/serve/auth/langgraph-auth.ts:55-77`.
 - Authentication parameters and users: `sdks/python/omega_bridge/langgraph_auth.py:148-191`; `sdks/python/omega_bridge/langgraph_auth.py:193-246`.
-- Resources, handler order, answers and filters: `sdks/python/omega_bridge/langgraph_auth.py:39-66`; `sdks/python/omega_bridge/langgraph_auth.py:248-427`.
+- Resources, handler order, answers and filters: `sdks/python/omega_bridge/langgraph_auth.py:39-66`; `sdks/python/omega_bridge/langgraph_auth.py:248-438`.
 - Applying filters: `packages/agent-server/src/serve/auth/langgraph-auth.ts:24-53`.
 - Assertions: `packages/agent-server/src/serve/auth/langgraph-auth.test.ts`, including real `omega serve` rows (`LGAUTH-S01` to `LGAUTH-S05`); `packages/studio/src/project/langgraph-auth-config.test.ts`.
 

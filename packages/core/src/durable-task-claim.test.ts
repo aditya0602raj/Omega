@@ -108,6 +108,11 @@ describe("a second durable-task driver does not run a step another driver claime
   it("two drivers writing the same memory_write step: one record is written", async () => {
     const memory = new InMemoryMemoryStore({ embedder: null });
     const block = await memory.createBlock({ label: "digest", content: "", scope: "agent", agentIds: ["digest-bot"] });
+    const originalPut = memory.put.bind(memory);
+    memory.put = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return originalPut(...args);
+    };
     const lease: ContextLease = {
       id: "lease-digest", issuer: { id: "lead" }, holder: { id: "digest-bot", agentId: "digest-bot" },
       refs: [{ kind: "memory", id: block.id }], permissions: ["write_back"], createdAt: AT

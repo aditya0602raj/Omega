@@ -143,7 +143,7 @@ describe("session-mutating commands never run under live work", () => {
 });
 
 describe("session-mutating commands while the session is only starting", () => {
-  it("/new is refused with 'wait for the ready prompt' (Esc does not end startup); /clear still clears the view", async () => {
+  it("/new and /clear are refused with 'wait for the ready prompt' (Esc does not end startup); /cls still clears the view", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -156,11 +156,13 @@ describe("session-mutating commands while the session is only starting", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/new not run"));
     expect(lastFrame() ?? "").toContain("Wait for the ready prompt");
     expect(lastFrame() ?? "").not.toContain("starting is still running");
-    expect(controller.dispatched).toEqual([]);
     await submitLine(stdin, lastFrame, "/clear");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/clear not run"));
+    expect(controller.dispatched).toEqual([]);
+    await submitLine(stdin, lastFrame, "/cls");
     await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("transcript view cleared"));
     expect(screenAfterLastRemount(lastFrame() ?? "")).not.toContain("an early startup line");
-    expect(lastFrame() ?? "").not.toContain("/clear not run");
+    expect(lastFrame() ?? "").not.toContain("/cls not run");
   });
 });
 

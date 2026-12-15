@@ -32,9 +32,26 @@ export function isEnvironmentVariableName(value: string): boolean {
 /** Shown in an error message in place of an argument that is not shaped like a variable name. */
 export const NOT_A_VARIABLE_NAME = "(the value given failed the variable-name checks, so it is not shown)";
 
+const ENV_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+
+/** Copy a validated `[A-Za-z_][A-Za-z0-9_]*` name from the fixed ASCII table (no secret/tainted bytes pass through). */
+export function copyValidatedEnvironmentVariableName(name: string): string | undefined {
+  if (!isEnvironmentVariableName(name)) return undefined;
+  let out = "";
+  for (let i = 0; i < name.length; i += 1) {
+    const code = name.charCodeAt(i);
+    if (code >= 65 && code <= 90) out += ENV_NAME_CHARS[code - 65]!;
+    else if (code >= 97 && code <= 122) out += ENV_NAME_CHARS[26 + (code - 97)]!;
+    else if (code >= 48 && code <= 57) out += ENV_NAME_CHARS[52 + (code - 48)]!;
+    else if (code === 95) out += ENV_NAME_CHARS[62]!;
+    else return undefined;
+  }
+  return out;
+}
+
 /** `name` for an error message: itself when it is shaped like a variable name, otherwise {@link NOT_A_VARIABLE_NAME}. */
 export function environmentVariableNameForMessage(name: string): string {
-  return isEnvironmentVariableName(name) ? name : NOT_A_VARIABLE_NAME;
+  return copyValidatedEnvironmentVariableName(name) ?? NOT_A_VARIABLE_NAME;
 }
 
 /** Whether `text` holds a known secret shape (a key, a token, credentials in a URL, `name=value` after a secret name). */

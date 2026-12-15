@@ -484,7 +484,7 @@ const MEMORY_ORGAN_PURPOSE: RewordedView = {
  * (50) and every other field stay as pinned.
  */
 const PALETTE_INVENTORY_OME74: RewordedView = {
-  now: ['"inventory":{"total":154,"visible":50}'],
+  now: ['"inventory":{"total":157,"visible":50}'],
   gone: ['"inventory":{"total":150,', '"inventory":{"total":152,', '"inventory":{"total":153,']
 };
 
@@ -586,16 +586,16 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "line fresh /workflow": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
   "line fresh /workflow context-diff": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
   "line fresh /recipe": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
-  "line fresh /workflows help": "65f8fe3e16a5a6f03c80bb8eaaafc91226df66ac10907f6d9900536300c31855 1196",
+  "line fresh /workflows help": "bd89bde7a308543ce9cb829e209da930e3fca5ea65de84983a77ce1235d32c09 1202",
   "line fresh /workflows": "24ba4704969fb264c00d8654f918fd7f729e1fe08aa49e6ac20512a1a24118f3 190",
   "line fresh /verify": "ea129d23057a02053d608707cadcf73d5962bd540fcab26cb73f297498a99037 262",
-  "line fresh /verify target": "5c8f825abb795788f4f73e773d8beaf9587e8b2c8be2e542d1a096ccd844071c 261",
+  "line fresh /verify target": "cea80b4fa6418a4ddbc128e6ff039f192ed9e0231e23ca5524751dc05c5998aa 370",
   "line fresh /verify m1 release": "8649abb5770bcff1ed1dbd5c4497005c0406862a1fe8ef3679b064a521ffdc94 283",
   "line fresh /workflow m1": "452dbc2ac496605415f18f6a3451cddadfdd8067ad4a81bb8d55bf0462f6c801 11564",
   "line fresh /acceptance": "452dbc2ac496605415f18f6a3451cddadfdd8067ad4a81bb8d55bf0462f6c801 11564",
   "line fresh /first-task": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
   "line edited /diff": "520bb6d00663373a141756a77be77a06d508c135873732ad175064bb6963f7ea 566",
-  "line fresh /setup wizard": "c6136c46588cb468726859ab198f81f14d6bc851f2cce92e3e809fa00ca260a6 5569",
+  "line fresh /setup wizard": "45e366ce4ec9ef58aeb6f3124fb8c5990d02843e61314c458fd185401845534e 5584",
   "tui fresh /help release": "2818c53b91d5885c5fc9112872188be662c55365b702d4422a6526b009c5109a 4976",
   "tui fresh /now --debug": "34d11aa56e091ab64b541b65954c6934712ab89461e58efd36efc2ae80b654d8 4848",
   "tui fresh /mcp list": "caa8c790f902158d7e41dc71b16cfaafa7df4a1041a2fed381bca45723d9db75 355",
@@ -607,7 +607,7 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "tui fresh /handoff next": "035a6b6a325ace724941c01efac95304583cd65b2ba4a9bef2fd8c8dbdc4c750 1695",
   "tui fresh /recap": "526bdfb6f089b31c3f2b1ebdcce151dd1b058a92e8b153c7de75484826a90525 858",
   "tui fresh /workflow context-diff": "1195de685fca2e8a1fd9c63bd24233e42bcaf5b5da4a44fad4d2bf6f886a61a7 3197",
-  "tui fresh /workflows help": "55b04036d5bfc5f503de40fed22555c8612b29eeb7d12dbb71df5d91b151ee2c 1194",
+  "tui fresh /workflows help": "f8c4c3c2dacb9f8ac0de54099e5921d6c71bec17d330870222ced2a5e441707c 1200",
   "tui fresh /workflows": "eb794c27154cb44bb0c49de0fadf33124582c0f97ad1760378a3b14c8ddb4da4 188",
   "tui fresh /verify": "b2081b9909b4e0887d283f924e6a7e93c352d4863b4d8814304f60e1f03bc97a 260",
   "tui fresh /workflow m1": "16fbfe1f17ad5f3bd0066fca3c6cbf0e7ab23d51fa072cb71afb5a99912cd3e7 11562",
@@ -868,9 +868,9 @@ const PINNED_GUIDE_JSON = "97ac0662feef373acec68f44b4a20f032e3613acc76e052d5faa2
  * names were re-pinned after their wording changed.
  */
 const PINNED_JSON_RECORDS: Readonly<Record<string, string>> = {
-  "fresh /help release --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
-  "fresh /help --release --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
-  "fresh /help runbook --json": "c0a2a08c9928f5588f89438d72fbe4ef72ba95f9a43fee11f3e14b8a05c6445a 18242",
+  "fresh /help release --json": "ddfb22d8cd65dc1422118bb6433b82bc1a92c6d36930087968f0e49f6a7b2fb2 18242",
+  "fresh /help --release --json": "ddfb22d8cd65dc1422118bb6433b82bc1a92c6d36930087968f0e49f6a7b2fb2 18242",
+  "fresh /help runbook --json": "ddfb22d8cd65dc1422118bb6433b82bc1a92c6d36930087968f0e49f6a7b2fb2 18242",
   "fresh /now --debug --json": "088042238e3b76fb3f0b1a4f7ef666cbd4378f3bcc0b0a81c9cfb06f073cb1ad 33099",
   "ready /now --debug --json": "606a8bf8cd5c656d7ea2aa8b6cd8a54827e01af6303d0f3c5faa2f98e31c92bb 33118",
   "fresh /today --debug --json": "7e645906c4ab7af8b3c40fcf4d1e7bd8ae5499fed24206af4dcb4d9b8f4c3436 33103",

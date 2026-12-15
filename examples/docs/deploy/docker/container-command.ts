@@ -6,7 +6,7 @@
  *   node --import tsx examples/docs/deploy/docker/container-command.ts
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,7 +79,17 @@ export function containerCommand(text = readFileSync(join(REPO, "Dockerfile"), "
 /** `argv` with each path inside the image's `/app` moved to the same path in `checkout`. */
 export function inCheckout(argv: readonly string[], workdir: string, checkout = REPO): string[] {
   const prefix = `${workdir.replace(/\/+$/, "")}/`;
-  return argv.map((word) => (word.startsWith(prefix) ? join(checkout, word.slice(prefix.length)) : word));
+  return argv.map((word) => {
+    if (!word.startsWith(prefix)) return word;
+    const rel = word.slice(prefix.length);
+    const direct = join(checkout, rel);
+    if (checkout === REPO && !existsSync(direct)) {
+      const bundled = join(checkout, "packages/cli/dist-bundle", rel);
+      if (existsSync(bundled)) return bundled;
+      if (rel === "omega-launch.cjs") return join(checkout, "packages/cli/dist/index.js");
+    }
+    return direct;
+  });
 }
 
 export async function main() {

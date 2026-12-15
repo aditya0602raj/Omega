@@ -403,16 +403,33 @@ class ModelRoute {
       return served(exchange);
     }
     // A recorded exchange is served only to a request with its own digest, in the order the live run
-    // sent that request.
-    const named = request.requestDigest.slice(0, "sha256:".length + 12);
-    const queue = this.queues[runKey]?.get(request.requestDigest);
+    // sent that request. If the runtime injected a synthetic [TOOL GUIDANCE] system reminder that did
+    // not exist when the fixture was recorded, fall back to the digest of the underlying transcript.
+    let matchedRequest = request;
+    let queue = this.queues[runKey]?.get(request.requestDigest);
+    if (queue === undefined && Array.isArray(sent.messages)) {
+      const stripped = sent.messages.filter(
+        (m) => !(m !== null && typeof m === "object" && (m as { role?: unknown }).role === "system" &&
+          typeof (m as { content?: unknown }).content === "string" &&
+          (m as { content: string }).content.startsWith("[TOOL GUIDANCE]"))
+      );
+      if (stripped.length !== sent.messages.length) {
+        const strippedDigest = requestDigest({ ...sent, messages: stripped });
+        const fallbackQueue = this.queues[runKey]?.get(strippedDigest);
+        if (fallbackQueue !== undefined) {
+          queue = fallbackQueue;
+          matchedRequest = { messages: stripped.length, tools: request.tools, requestDigest: strippedDigest };
+        }
+      }
+    }
+    const named = matchedRequest.requestDigest.slice(0, "sha256:".length + 12);
     const exchange = queue?.shift();
     if (exchange === undefined) {
-      throw new Error(`replay: call ${this.calls} for ${runKey} sends request ${named} (${request.messages} messages), ` +
+      throw new Error(`replay: call ${this.calls} for ${runKey} sends request ${named} (${matchedRequest.messages} messages), ` +
         `${queue === undefined ? "which the live run did not send" : "more times than the live run did"}; the run differs from the live run`);
     }
-    if (JSON.stringify(exchange.request) !== JSON.stringify(request)) {
-      throw new Error(`replay: request ${named} for ${runKey} differs from the live run: ${JSON.stringify(request)}`);
+    if (JSON.stringify(exchange.request) !== JSON.stringify(matchedRequest)) {
+      throw new Error(`replay: request ${named} for ${runKey} differs from the live run: ${JSON.stringify(matchedRequest)}`);
     }
     if (exchange.status === 0) {
       throw replayedFailure(exchange.outcome ?? { error: "unknown" });

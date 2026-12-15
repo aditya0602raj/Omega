@@ -30,10 +30,13 @@ import {
   type ModelRequest
 } from "@omega/core";
 
+/** Supported Agent Client Protocol (ACP) protocol revision. */
 export const ACP_PROTOCOL_VERSION = 1;
+/** Maximum byte length accepted for a single JSON-RPC stdio frame. */
 export const ACP_MAX_FRAME_BYTES = 4 * 1024 * 1024; // 4 MiB hard cap
 const ACP_MAX_HEADER_BYTES = 8 * 1024;
 
+/** Standard JSON-RPC 2.0 and ACP server error codes. */
 export const ACP_ERROR_CODES = {
   PARSE_ERROR: -32700,
   INVALID_REQUEST: -32600,
@@ -46,8 +49,10 @@ export const ACP_ERROR_CODES = {
   REQUEST_CANCELLED: -32003
 } as const;
 
+/** Identifier attached to a JSON-RPC 2.0 request or response. */
 export type JsonRpcId = string | number;
 
+/** Incoming JSON-RPC 2.0 request or notification payload. */
 export interface JsonRpcRequest {
   readonly jsonrpc: "2.0";
   readonly id?: JsonRpcId;
@@ -55,12 +60,14 @@ export interface JsonRpcRequest {
   readonly params?: Record<string, unknown>;
 }
 
+/** Structured JSON-RPC 2.0 error payload. */
 export interface JsonRpcErrorObject {
   readonly code: number;
   readonly message: string;
   readonly data?: unknown;
 }
 
+/** Outgoing JSON-RPC 2.0 response payload. */
 export interface JsonRpcResponse {
   readonly jsonrpc: "2.0";
   readonly id: JsonRpcId | null;
@@ -68,10 +75,13 @@ export interface JsonRpcResponse {
   readonly error?: JsonRpcErrorObject;
 }
 
+/** Permission mode active for an ACP editor session. */
 export type AcpSessionMode = "default" | "auto-edit" | "plan" | "read-only";
 
+/** Reason why an ACP prompt turn stopped. */
 export type AcpStopReason = "end_turn" | "max_tokens" | "refusal" | "cancelled" | "error";
 
+/** Content block accepted in an ACP prompt turn. */
 export type AcpPromptBlock =
   | { readonly type: "text"; readonly text: string }
   | {
@@ -81,6 +91,7 @@ export type AcpPromptBlock =
   | { readonly type: "resource_link"; readonly uri: string; readonly name?: string; readonly mimeType?: string }
   | { readonly type: "image"; readonly data: string; readonly mimeType: string };
 
+/** Inline diff content emitted for an ACP tool call. */
 export interface AcpDiffContent {
   readonly type: "diff";
   readonly path: string;
@@ -88,18 +99,22 @@ export interface AcpDiffContent {
   readonly newText: string;
 }
 
+/** Plain text content emitted for an ACP tool call. */
 export interface AcpTextContent {
   readonly type: "content";
   readonly content: { readonly type: "text"; readonly text: string };
 }
 
+/** Content payload attached to an ACP tool call update. */
 export type AcpToolCallContent = AcpDiffContent | AcpTextContent;
 
+/** Workspace file location referenced by an ACP tool call. */
 export interface AcpToolLocation {
   readonly path: string;
   readonly line?: number;
 }
 
+/** Streaming session update emitted from the ACP server to the editor client. */
 export type AcpSessionUpdate =
   | {
       readonly sessionUpdate: "agent_message_chunk";
@@ -140,12 +155,14 @@ export type AcpSessionUpdate =
       readonly currentModeId: AcpSessionMode;
     };
 
+/** Selectable user decision presented in an ACP permission request. */
 export interface AcpPermissionOption {
   readonly optionId: string;
   readonly name: string;
   readonly kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
 }
 
+/** Permission request sent from the ACP server to the editor client. */
 export interface AcpPermissionRequest {
   readonly toolCallId: string;
   readonly title: string;
@@ -154,10 +171,12 @@ export interface AcpPermissionRequest {
   readonly options?: readonly AcpPermissionOption[];
 }
 
+/** Decision returned by the editor client for an ACP permission request. */
 export type AcpPermissionOutcome =
   | { readonly outcome: "selected"; readonly optionId: string }
   | { readonly outcome: "cancelled" };
 
+/** In-memory state record for an active ACP session. */
 export interface AcpSessionRecord {
   readonly sessionId: string;
   readonly cwd: string;
@@ -171,6 +190,7 @@ export interface AcpSessionRecord {
   readonly createdAt: string;
 }
 
+/** Execution context provided to an ACP agent backend for a single turn. */
 export interface AcpPromptContext {
   readonly session: AcpSessionRecord;
   readonly prompt: readonly AcpPromptBlock[];
@@ -179,6 +199,7 @@ export interface AcpPromptContext {
   requestPermission(request: AcpPermissionRequest): Promise<AcpPermissionOutcome>;
 }
 
+/** Completion summary returned by an ACP agent backend. */
 export interface AcpPromptResult {
   readonly stopReason: AcpStopReason;
   readonly usage?: {
@@ -187,10 +208,12 @@ export interface AcpPromptResult {
   };
 }
 
+/** Backend interface driving prompt execution for an ACP server. */
 export interface AcpAgentBackend {
   runPrompt(ctx: AcpPromptContext): Promise<AcpPromptResult>;
 }
 
+/** Configuration options for constructing an {@link AcpServer}. */
 export interface AcpServerOptions {
   readonly input: Readable;
   readonly output: Writable;
@@ -217,6 +240,7 @@ const DEFAULT_PERMISSION_OPTIONS: readonly AcpPermissionOption[] = [
 
 const VALID_MODES: ReadonlySet<string> = new Set(["default", "auto-edit", "plan", "read-only"]);
 
+/** Concatenate readable prompt text from an array of ACP prompt blocks. */
 export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
   const parts: string[] = [];
   for (const block of blocks) {
@@ -234,6 +258,7 @@ export function extractPromptText(blocks: readonly AcpPromptBlock[]): string {
   return parts.join("\n\n").trim();
 }
 
+/** Configuration options for the Omega-backed ACP agent backend. */
 export interface OmegaAcpBackendOptions {
   readonly provider?: ModelProvider;
   readonly model?: string;
@@ -280,7 +305,10 @@ function pickNonEmpty(...values: Array<string | undefined>): string | undefined 
 }
 
 function normalizeBaseUrl(raw: string): string {
-  return raw.trim().replace(/\/+$/u, "");
+  const trimmed = raw.trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47) end -= 1;
+  return trimmed.slice(0, end);
 }
 
 /**
@@ -299,6 +327,8 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     return pickNonEmpty(entry.apiKey, entry.accessToken, entry.token);
   };
 
+  const explicitBackendRaw = pickNonEmpty(env["OMEGA_ACP_BACKEND"], env["OMEGA_BACKEND"])?.toLowerCase();
+  const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
   // 1. Custom OpenAI-compatible gateway / proxy via OMEGA_MODEL_BASE_URL
@@ -321,6 +351,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   if (
     openAiBaseUrl &&
     openAiKey &&
+    (explicitBackend === undefined || explicitBackend === "openai") &&
     (!explicitModel || explicitModel.startsWith("openai:") || !explicitModel.includes(":"))
   ) {
     const modelName = explicitModel?.startsWith("openai:")
@@ -337,8 +368,27 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
 
   // 3. Explicit vendor:model or inferred vendor from env / connect.json
   const providerCandidates: Array<{ readonly spec: string; readonly apiKey?: string }> = [];
-  if (explicitModel) {
-    const spec = explicitModel.includes(":") ? explicitModel : `openai:${explicitModel}`;
+  const defaultModelForBackend = (backend: string): string => {
+    switch (backend) {
+      case "anthropic":
+      case "claude":
+        return "claude-sonnet-4-6";
+      case "gemini":
+        return "gemini-2.5-flash";
+      case "openrouter":
+        return "anthropic/claude-sonnet-4";
+      case "groq":
+        return "llama-3.3-70b-versatile";
+      case "openai":
+      default:
+        return "gpt-4o-mini";
+    }
+  };
+  if (explicitModel || (explicitBackend !== undefined && explicitBackend !== "gateway")) {
+    const vendorPrefix = explicitBackend !== undefined && explicitBackend !== "gateway" ? explicitBackend : "openai";
+    const spec = explicitModel
+      ? (explicitModel.includes(":") ? explicitModel : `${vendorPrefix}:${explicitModel}`)
+      : `${vendorPrefix}:${defaultModelForBackend(vendorPrefix)}`;
     const vendor = spec.slice(0, spec.indexOf(":")).toLowerCase();
     const keyFromStore = storedKey(vendor);
     providerCandidates.push({

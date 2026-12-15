@@ -36,7 +36,8 @@ export function createCafeServer(modelFor: () => CafeModel = createModel): Serve
     try {
       return send(200, "application/json", JSON.stringify(await ask(live ?? modelFor(), message)));
     } catch (error) {
-      return send(502, "application/json", JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      const msg = error instanceof Error ? (error.message.split("\n")[0] ?? "upstream request failed") : "upstream request failed";
+      return send(502, "application/json", JSON.stringify({ error: msg }));
     }
   });
 }

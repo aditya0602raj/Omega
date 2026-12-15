@@ -8,6 +8,7 @@
  * and the resumable id is always named.
  */
 
+import { ownField } from "../own-fields.js";
 import type { NewChatResetTarget } from "./new-chat-reset-target.js";
 
 export type { NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -61,7 +62,8 @@ export function chatResetOutcomeJson(
   if (reset.kind === "reused") {
     return { reset: { mode: "reused", sessionId: reset.sessionId, preservedTranscript: false } };
   }
-  return { reset: { mode: "in-memory-only", reason: reset.reason, durable: false } };
+  const sessionId = ownField(reset, "sessionId");
+  return { reset: { mode: "in-memory-only", ...(sessionId !== undefined ? { sessionId } : {}), reason: reset.reason, durable: false } };
 }
 
 function formatTurns(turns: number): string {

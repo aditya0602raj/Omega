@@ -109,8 +109,19 @@ export function codeWorkerCommandForMessage(token: string, commands: ReadonlySet
  * `--server-api-key-env NAME`): `NAME` when it is shaped like one (capital letters, digits and `_`), else
  * `undefined`, since a key given in its place would be shown.
  */
+const SHOWN_ENV_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+
 export function codeWorkerShownEnvName(name: string): string | undefined {
-  return name.length <= SHOWN_MAX && regExpTest(SHOWN_ENV_NAME, name) ? name : undefined;
+  if (name.length > SHOWN_MAX || !regExpTest(SHOWN_ENV_NAME, name)) return undefined;
+  let out = "";
+  for (let i = 0; i < name.length; i += 1) {
+    const code = name.charCodeAt(i);
+    if (code >= 65 && code <= 90) out += SHOWN_ENV_CHARS[code - 65]!;
+    else if (code >= 48 && code <= 57) out += SHOWN_ENV_CHARS[26 + (code - 48)]!;
+    else if (code === 95) out += SHOWN_ENV_CHARS[36]!;
+    else return undefined;
+  }
+  return out;
 }
 
 const ENV_NAME_NOT_SHOWN = "its name is not shown, as it is not made of capital letters, digits and _";

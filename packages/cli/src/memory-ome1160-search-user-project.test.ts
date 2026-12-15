@@ -86,7 +86,7 @@ describe("OME-1160 frozen 2: omega memory search and list take --user and --proj
     expect(human.stderr).toBe(`${field} is given 2 different values. Nothing was read.\nNext: Give each selector once, such as --user <id> --project <id>.\n`);
     const json = await run([command, "--store", file, ...flags, "--json"]);
     expect(json.code).toBe(2);
-    expect(JSON.parse(json.stdout)).toEqual({ refusal: { kind: "input", code: "MEMORY_SELECTOR_CONFLICT", cause: `${field} is given 2 different values. Nothing was read.`, next: "Give each selector once, such as --user <id> --project <id>.", docs: "docs/public-docs/memory/cli-options.md", retryable: false } });
+    expect(JSON.parse(json.stdout)).toEqual({ refusal: { kind: "input", code: "MEMORY_SELECTOR_CONFLICT", cause: `${field} is given 2 different values. Nothing was read.`, next: "Give each selector once, such as --user <id> --project <id>.", docs: "https://docs.futureagi.com/docs/omega/memory/cli-options", retryable: false } });
   });
 
   it("the same value given twice under two names is read once", { timeout: 60_000 }, async () => {

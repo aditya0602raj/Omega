@@ -23,6 +23,7 @@ import { REVISION_STRIP_HEADERS, REVISION_TICKET_HEADER } from "@omega/studio";
 import { decideServeRequest, SERVE_ALLOW_ALL, SERVE_PROJECT_COUNT_OPERATIONS, serveActionOf, serveSecondActionOf, serveSecondScopeOf, serveRunAnalyticsReadRefusal, serveHasRunAnalyticsHandler, serveHasHandlers, serveLoopbackPriceAllowance, serveHasPriceHandler, serveWithPriceWriteAllowance, serveThreadScopeOf, serveProjectScopeOf, serveNameRunProjects, serveThreadRunOperation, servePresetReadable, serveThreadStampOf, serveStampsNewThread, SERVE_ENTRY_FILTER_REASON, serveStampSatisfiesFilter, SERVE_UNSTAMPED_SCOPE_REASON, type ServeAuthDecision, type ServeAuthenticate, type ServeAuthHandlers, type ServePrincipal, type ServeUserPrincipal } from "./auth/actions.js";
 import type { ServeHealthBody } from "./health.js";
 import { SERVE_MOUNTS, serveMountFor, type ServeMount, type ServeMountContext } from "./mounts/index.js";
+import { restorePersistedA2aPushScopes } from "./mounts/a2a.js";
 import type { ServeOriginPolicy } from "./origin-policy.js";
 import { serveGroupOf } from "./disabled-groups.js";
 import { PRESET_DECISION_OPERATIONS } from "./preset-decision.js";
@@ -183,7 +184,9 @@ const RUN_STARTING_OPERATIONS: ReadonlySet<string> = new Set([
 const MISSING_THREAD_WRITES: ReadonlySet<string> = new Set(["createThreadRun", "createThreadRunStream", "updateThreadState", "seedThread"]);
 
 export function startsRun(method: string, pathname: string): boolean {
-  const operation = findOperation(method.toLowerCase(), pathname.replace(/\/+$/, "") || "/");
+  let end = pathname.length;
+  while (end > 0 && pathname.charCodeAt(end - 1) === 47) end -= 1;
+  const operation = findOperation(method.toLowerCase(), pathname.slice(0, end) || "/");
   return operation !== undefined && RUN_STARTING_OPERATIONS.has(operation.operationId);
 }
 
@@ -309,7 +312,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
-        else sendError(res, 500, "server_error", error instanceof Error ? error.message : String(error));
+        else sendError(res, 500, "server_error", "Internal server error.");
       }
       else res.destroy();
     });
@@ -331,6 +334,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   options = { ...options, publicOriginHostGated: advertised !== undefined && (source === "loopback-bound" || (source === "deploy" && advertised.startsWith("http:"))) };
   const metricsExport = startRuntimeMetricsExport(runtimeMetrics, options.env);
   server.once("close", () => metricsExport?.stop());
+  restorePersistedA2aPushScopes({ lifetime: server, upstream: options.upstream, server, ...(options.env?.OMEGA_A2A_PUSH_STORE_DIR ? { storeDir: options.env.OMEGA_A2A_PUSH_STORE_DIR } : {}) });
   return {
     server, host: options.host, port: address.port, publicOrigin: advertised, publicOriginSource: source,
     overloadSnapshot: () => overloadGate.snapshot(),
@@ -433,9 +437,12 @@ async function handle(
       const refused = await authRefusal(authOf(options, req), authConfigured(options), verb, path, principal);
       return refused === undefined ? undefined : refused.status ?? 403;
     },
-    authorizeAction: async ({ operationId, resource, action }) => {
+    authorizeAction: async ({ operationId, resource, action, resourceContext }) => {
       if (principal === undefined) return 403;
-      const decision = await decideServeRequest(authOf(options, req), { operationId, resource, action, method, pathname, principal });
+      const decision = await decideServeRequest(authOf(options, req), {
+        operationId, resource, action, method, pathname, principal,
+        ...(resourceContext !== undefined ? { resourceContext } : {})
+      });
       return decision.allow === true ? undefined : decision.status ?? 403;
     },
     decisionFilter: async ({ operationId, resource, action, method, pathname }) => {

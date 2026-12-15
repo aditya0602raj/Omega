@@ -42,8 +42,8 @@ import {
 
 const ACME = { scope: "org", orgId: "acme" } as const;
 
-export async function syncWebsite(store: MemoryStore, seed: string) {
-  const puller = crawlPuller({ seeds: [seed], fetch: httpCrawlFetch({ allowPrivateNetwork: true }) }); // (1)
+export async function syncWebsite(store: MemoryStore, seed: string, fetch = httpCrawlFetch()) {
+  const puller = crawlPuller({ seeds: [seed], fetch }); // (1)
   const receipt = await ingestMemoryFeed(puller, {
     feedId: "acme-site", binding: ACME, actor: "nightly-crawler" // (2)
   }, { store });

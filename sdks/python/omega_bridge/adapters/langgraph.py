@@ -4711,3 +4711,67 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
 
 
 replay = _per_run_factory(replay)
+
+
+def _collect_sensitive_strings(value, out, depth=0):
+    if depth > 4 or value is None:
+        return
+    if isinstance(value, str):
+        if len(value) >= 4:
+            out.append(value)
+    elif isinstance(value, dict):
+        for v in value.values():
+            _collect_sensitive_strings(v, out, depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _collect_sensitive_strings(item, out, depth + 1)
+
+
+def _is_model_call_exception(error):
+    """True when the exception originated inside a chat/LLM model invocation (keep public frame neutral)."""
+    import traceback
+    tb = getattr(error, "__traceback__", None)
+    if tb is None:
+        return False
+    for frame in traceback.extract_tb(tb):
+        fn = (frame.filename or "").replace("\\", "/").lower()
+        name = (frame.name or "").lower()
+        if "/langchain_core/language_models/" in fn or "/language_models/" in fn:
+            return True
+        if name in ("_generate", "_agenerate", "_stream", "_astream") and "model" in fn:
+            return True
+    return False
+
+
+def _format_langgraph_error(error, thread_state=None):
+    """Format exception class + secret-masked message for both stderr and error frame."""
+    name = type(error).__name__
+    raw = str(error).strip()
+    if not raw:
+        return name
+    masked = raw
+    try:
+        from ..bootstrap import _sanitize_error_text
+        masked = _sanitize_error_text(masked)
+    except Exception:
+        masked = " ".join(masked.splitlines()).strip()
+    if isinstance(thread_state, dict):
+        sensitive = []
+        for field in ("context", "configurable"):
+            if field in thread_state:
+                _collect_sensitive_strings(thread_state[field], sensitive)
+        for token in sorted(set(sensitive), key=len, reverse=True):
+            if token in masked:
+                masked = masked.replace(token, "[REDACTED]")
+    for env_key, env_val in os.environ.items():
+        if not env_val or len(env_val) < 4:
+            continue
+        upper = env_key.upper()
+        is_secret_name = any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH"))
+        is_deploy_secret = env_key in os.environ.get("OMEGA_DEPLOY_SECRET_NAMES", "").split(",")
+        if env_val in masked and (is_secret_name or is_deploy_secret):
+            masked = masked.replace(env_val, "[REDACTED]")
+    detail = f"{name}: {masked}" if masked else name
+    if len(detail) > 240:
+        detail = detail[:237] + "..."
+    return detail

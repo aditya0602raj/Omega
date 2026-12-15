@@ -79,7 +79,7 @@ describe("CLI/TUI auth, default preservation, and provider unification", () => {
   it("preserves global default on secondary login and setup, switches with --default, and repairs on logout", async () => {
     const home = makeTempDir("omega-defaults-");
     const workspace = makeTempDir("omega-ws-");
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_OFFLINE: "1" };
     delete env["GOOGLE_API_KEY"];
     delete env["GEMINI_API_KEY"];
     delete env["OPENROUTER_API_KEY"];

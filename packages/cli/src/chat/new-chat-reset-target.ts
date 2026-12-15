@@ -57,7 +57,7 @@ export type NewChatResetTarget =
       readonly recordId: string;
       readonly preserved: PreservedChatSession;
     }
-  | { readonly kind: "in-memory-only"; readonly reason: string };
+  | { readonly kind: "in-memory-only"; readonly reason: string; readonly sessionId?: string };
 
 export interface NewChatResetTargetInput {
   readonly store: DurableRunStore;
@@ -98,8 +98,10 @@ export async function resolveNewChatResetTarget(
   };
   const created = await createFreshChatSession(input);
   if (created === undefined) {
+    const rotatedSessionId = freshChatSessionId(input.startup.sessionId, input.now?.() ?? new Date());
     return {
       kind: "in-memory-only",
+      sessionId: rotatedSessionId,
       reason: live === undefined ? "session_record_unavailable" : "session_create_failed"
     };
   }

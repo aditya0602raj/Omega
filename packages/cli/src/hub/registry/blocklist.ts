@@ -149,7 +149,7 @@ function writeCached(env: NodeJS.ProcessEnv, registry: string, item: CachedList)
   }
   registries[registry] = item;
   const file = blocklistPath(env);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ schema: CACHE_SCHEMA, registries }, null, 2)}\n`);
   renameSync(temp, file);

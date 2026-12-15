@@ -162,7 +162,7 @@ export interface OmegaProofReceiptStatusSummary {
  */
 export const omegaProofReceiptSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: `${OMEGA_PUBLISHED_DOCS_URL}schemas/proof-receipt.schema.json`,
+  $id: new URL("/schemas/proof-receipt.schema.json", OMEGA_PUBLISHED_DOCS_URL).href,
   title: "Omega Proof Receipt",
   description:
     "Portable proof receipt contract for visual, command, release, and agent-review evidence that automation can validate before promotion.",

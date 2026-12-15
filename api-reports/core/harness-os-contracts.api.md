@@ -52,6 +52,9 @@ import { PromotionObligations } from '@omega/memory';
 import { PromotionSubject } from '@omega/memory';
 import { PromotionSubjectInput } from '@omega/memory';
 import { PromotionSubjectKind } from '@omega/memory';
+import { PromotionVerdict } from '@omega/memory';
+import { PromotionVerdictDecision } from '@omega/memory';
+import { PromotionVerdictInput } from '@omega/memory';
 import { RealtimeSessionRef } from '@omega/memory';
 import { RealtimeSessionRefInput } from '@omega/memory';
 import { RealtimeSessionStatusRef } from '@omega/memory';
@@ -199,6 +202,12 @@ export { PromotionSubject }
 export { PromotionSubjectInput }
 
 export { PromotionSubjectKind }
+
+export { PromotionVerdict }
+
+export { PromotionVerdictDecision }
+
+export { PromotionVerdictInput }
 
 // @public (undocumented)
 export interface RealityHarness {

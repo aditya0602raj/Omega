@@ -1,3 +1,5 @@
+import { DockerSandbox } from "@omega/core";
+import { vi } from "vitest";
 import { describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
 import { societyCommand } from "./society-command.js";
@@ -139,4 +141,45 @@ describe("OME-1582: omega society run --route tree verification reporting", () =
     expect(io.err()).toContain("--sandbox must be auto, local or docker");
     expect(calls).toBe(0);
   });
+
+  it("executes both a JS block and a Python block with --sandbox docker and no --docker-image and reports execution passed", async () => {
+    const routed: Array<{ image: string | undefined; command: string }> = [];
+    const runSpy = vi.spyOn(DockerSandbox.prototype, "run").mockImplementation(async function (this: DockerSandbox, cmd) {
+      const policy = (this as unknown as { policy?: { image?: string } }).policy;
+      routed.push({ image: policy?.image, command: cmd.command });
+      return { exitCode: 0, stdout: "4\n", stderr: "", timedOut: false, timeoutMs: 30_000 };
+    });
+    try {
+      const jsIo = capture();
+      const jsCode = await societyCommand(
+        ["run", "--route", "tree", "--goal", "Reply with a passing JS block", "--model", "fixture:tree-verifier", "--max-agents", "1", "--sandbox", "docker", "--json"],
+        { stdout: jsIo.stdout, stderr: jsIo.stderr, env: {}, resolveModel: resolverFor(fixedBlockProvider("```javascript\nconsole.log(2 + 2);\n```")) }
+      );
+      expect(jsCode).toBe(0);
+      const jsReport = JSON.parse(jsIo.out()) as SocietyRunReport;
+      expect(jsReport.verified).toBe(true);
+      expect(jsReport.verification?.status).toBe("passed");
+      expect(jsReport.verification?.executed).toBe(true);
+      expect(jsReport.verification?.language).toBe("node");
+      expect(jsReport.verification?.reason).toMatch(/execution passed/i);
+
+      const pyIo = capture();
+      const pyCode = await societyCommand(
+        ["run", "--route", "tree", "--goal", "Reply with a passing Python block", "--model", "fixture:tree-verifier", "--max-agents", "1", "--sandbox", "docker", "--json"],
+        { stdout: pyIo.stdout, stderr: pyIo.stderr, env: {}, resolveModel: resolverFor(fixedBlockProvider("```python\nprint(2 + 2)\n```")) }
+      );
+      expect(pyCode).toBe(0);
+      const pyReport = JSON.parse(pyIo.out()) as SocietyRunReport;
+      expect(pyReport.verified).toBe(true);
+      expect(pyReport.verification?.status).toBe("passed");
+      expect(pyReport.verification?.executed).toBe(true);
+      expect(pyReport.verification?.language).toBe("python");
+      expect(pyReport.verification?.reason).toMatch(/execution passed/i);
+
+      expect(routed.some((r) => r.command === "node" && r.image === "node:22-slim")).toBe(true);
+      expect(routed.some((r) => r.command === "python3" && r.image === "python:3.12-slim")).toBe(true);
+    } finally {
+      runSpy.mockRestore();
+    }
+  }, 30_000);
 });

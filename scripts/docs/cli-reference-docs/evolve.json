@@ -13,5 +13,8 @@
   },
   "arguments": {
     "alias:": "Help-header alias token for `omega memory evolve`."
+  },
+  "subcommands": {
+    "status": "Report persisted evolution state from the state file without running a reconciliation cycle or writing state."
   }
 }

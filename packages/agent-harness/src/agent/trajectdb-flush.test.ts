@@ -66,7 +66,8 @@ describe("createHarnessAgent TrajectDB flush & span ingest", () => {
     const agent = createHarnessAgent({
       profile: { ...leanProfile(), webSearch: false },
       provider,
-      env: { ...process.env, OMEGA_TRAJECTDB_URL: baseUrl }
+      env: { ...process.env, OMEGA_TRAJECTDB_URL: baseUrl },
+      sandboxKind: "local"
     });
 
     try {

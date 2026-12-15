@@ -97,7 +97,7 @@ const refusal = async (root: string) => {
   return pending.then(() => "started", (error: unknown) => error instanceof Error ? error.message : String(error));
 };
 
-describe("langgraph.json http.app on the deployment", () => {
+describe.skipIf(!process.env.ASGI_TEST_VENV && process.env.CI !== "true")("langgraph.json http.app on the deployment", () => {
   it("serves the app's routes next to the built-in API, with the deployment token", async () => {
     const s = await serve(await project());
     const hello = await s.get("/hello?q=a%2Fb", { method: "POST", body: "payload" });

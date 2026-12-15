@@ -116,11 +116,14 @@ export function replayedReasoningChars(message: Message): number {
     const meta = isJsonObject(call.providerMetadata) ? call.providerMetadata[CHAT_COMPLETIONS_REPLAY_METADATA_KEY] : undefined;
     if (!isJsonObject(meta)) continue;
     let maxChars = 0;
-    if (typeof meta.reasoningContent === "string") maxChars = Math.max(maxChars, meta.reasoningContent.length);
-    if (typeof meta.reasoning === "string") maxChars = Math.max(maxChars, meta.reasoning.length);
-    if (Array.isArray(meta.reasoningDetails) && meta.reasoningDetails.length > 0) {
+    const reasoningContent = meta.reasoningContent;
+    if (typeof reasoningContent === "string") maxChars = Math.max(maxChars, reasoningContent.length);
+    const reasoning = meta.reasoning;
+    if (typeof reasoning === "string") maxChars = Math.max(maxChars, reasoning.length);
+    const reasoningDetails = meta.reasoningDetails;
+    if (Array.isArray(reasoningDetails) && reasoningDetails.length > 0) {
       let detailChars = 0;
-      for (const entry of meta.reasoningDetails) detailChars += reasoningDetailChars(entry);
+      for (let i = 0; i < reasoningDetails.length; i += 1) detailChars += reasoningDetailChars(reasoningDetails[i]!);
       maxChars = Math.max(maxChars, detailChars);
     }
     if (maxChars > 0) return maxChars;
@@ -163,14 +166,39 @@ function isJsonObject(value: JsonValue | undefined): value is JsonObject {
  * userinfo, query or fragment, so two spellings of one endpoint match and no credential reaches a stored
  * transcript. An unparsable URL falls back to its trimmed text with the userinfo and query cut out by pattern.
  */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return value.slice(0, end);
+}
+
 export function normalizedRequestOrigin(baseUrl: string, model: string): string {
   let origin: string;
   try {
     const url = new URL(baseUrl);
-    const path = url.pathname.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
+    const path = trimTrailingSlashes(url.pathname.replace(/\/{2,}/g, "/"));
     origin = `${url.protocol}//${url.host}${path}`;
   } catch {
-    origin = baseUrl.trim().replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, "$1").replace(/[?#].*$/, "").replace(/\/{2,}/g, (run, at: number) => (at > 0 && baseUrl.slice(Math.max(0, at - 1), at) === ":" ? run : "/")).replace(/\/+$/, "");
+    let fallback = baseUrl.trim();
+    const qIdx = fallback.indexOf("?");
+    const hIdx = fallback.indexOf("#");
+    const cutIdx = qIdx >= 0 && hIdx >= 0 ? Math.min(qIdx, hIdx) : Math.max(qIdx, hIdx);
+    if (cutIdx >= 0) fallback = fallback.slice(0, cutIdx);
+    const schemeIdx = fallback.indexOf("://");
+    if (schemeIdx > 0 && /^[a-z][a-z0-9+.-]*$/i.test(fallback.slice(0, schemeIdx))) {
+      const authStart = schemeIdx + 3;
+      const slashIdx = fallback.indexOf("/", authStart);
+      const authEnd = slashIdx >= 0 ? slashIdx : fallback.length;
+      const atIdx = fallback.lastIndexOf("@", authEnd - 1);
+      if (atIdx >= authStart) {
+        fallback = fallback.slice(0, authStart) + fallback.slice(atIdx + 1);
+      }
+      const postSchemeStart = schemeIdx + 3;
+      const collapsed = fallback.slice(0, postSchemeStart) + fallback.slice(postSchemeStart).replace(/\/{2,}/g, "/");
+      origin = trimTrailingSlashes(collapsed);
+    } else {
+      origin = trimTrailingSlashes(fallback.replace(/\/{2,}/g, "/"));
+    }
   }
   return `${origin}|${model}`;
 }

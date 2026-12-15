@@ -591,7 +591,7 @@ function stableFingerprint(value: JsonValue): string {
 }
 
 function sanitizeId(value: string): string {
-  return value.trim().replace(/[^a-zA-Z0-9_.:-]+/g, "_").replace(/^_+|_+$/g, "") || "session";
+  return trimOuterChar(value.trim().replace(/[^a-zA-Z0-9_.:-]+/g, "_"), 95) || "session";
 }
 
 function cleanObject(value: unknown): JsonObject {
@@ -648,4 +648,12 @@ function jsonContainsString(value: JsonValue | undefined, needle: string): boole
 
 function isJsonObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

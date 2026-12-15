@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkLocalDeploySecrets, clearLocalDeploySecrets, localDeploySecretsPath, readLocalDeploySecrets, writeLocalDeploySecrets } from "./local-deploy-secrets.js";
+import { checkLocalDeploySecrets, clearLocalDeploySecrets, localDeploySecretsPath, LocalDeploySecretsRefused, readLocalDeploySecrets, writeLocalDeploySecrets } from "./local-deploy-secrets.js";
 
 let base: string, projectRoot: string, home: string;
 const scope = () => ({ projectRoot, prefix: "private", name: "demo" });
@@ -94,7 +94,14 @@ describe("local deployment secret store", () => {
     expect(readLocalDeploySecrets(scope())).toEqual({ SAMPLE_VALUE: "ok" });
 
     chmodSync(omegaHome, 0o777);
-    expect(() => checkLocalDeploySecrets(scope())).toThrow(/writable by other users.*chmod 700/);
+    let caught: unknown;
+    try { checkLocalDeploySecrets(scope()); } catch (err) { caught = err; }
+    expect(caught).toBeInstanceOf(LocalDeploySecretsRefused);
+    const msg = (caught as Error).message;
+    expect(msg).toMatch(/writable by other users.*chmod 700/);
+    expect(msg).toContain(omegaHome);
+    expect(msg).not.toContain(".json");
+    expect(msg).toContain(`chmod 700 '${omegaHome}'`);
     chmodSync(omegaHome, 0o700);
   });
 });

@@ -67,6 +67,6 @@ describe("OME-1350 guard: updateWording off", () => {
     expect(off).not.toContain(LATEST);
     expect(other).toBe(off);
     expect(inherited).toBe(off);
-    expect(createHash("sha256").update(off).digest("hex")).toBe("2ba00935288df58992d875b8925e1847b59e3852cfafa8f3e43c35f14a6ae488");
+    expect(createHash("sha256").update(off).digest("hex")).toBe("74984cd4ccf81a11be0222e2a9afcdac81eb08043546a7b68b62d1827e43df45");
   });
 });

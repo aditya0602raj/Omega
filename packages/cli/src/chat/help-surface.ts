@@ -227,6 +227,15 @@ export function createHelpSlashCommand<Ctx>(
         !cheatsheet &&
         !release &&
         !all;
+      if (categoryRaw === undefined && turnEffectRaw === undefined && queryParts.length === 1 && (queryText.toLowerCase() === "image" || queryText.toLowerCase() === "/image")) {
+        const guidance = "Attach an image inline with `@<path>` in your prompt (for example `@diagram.png explain this`) or paste from your clipboard with Ctrl+V. `/image` is retired — use `@<path>` or Ctrl+V directly.";
+        if (helpJson) {
+          writeOut(input.io, `${JSON.stringify({ ok: true, topic: "image", guidance })}\n`);
+        } else {
+          writeOut(input.io, `${guidance}\n`);
+        }
+        return;
+      }
       if (release || queryAsRelease) {
         // The release-engineering runbook — kept intact for operators, one level away from bare /help.
         // OT-FIX-TUI-1-c: its commands are maintainer commands, so without OMEGA_MAINTAINER=1 the human view says how

@@ -37,6 +37,7 @@ const PROJECT_INIT_NEXT = [
 export interface ProjectInitSandbox {
   listFiles(path: string): Promise<string[]>;
   readFile(path: string): Promise<string>;
+  writeFile?(path: string, content: string): Promise<void>;
 }
 
 export interface ProjectInitSlashCommandInput {
@@ -49,6 +50,8 @@ export interface ProjectInitSlashCommandInput {
   /** The session's live directory-trust gate; absent means instruction excerpts are withheld. */
   readonly getTrustAllowsFileInstructions?: () => boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  readonly writeAgentsMd?: boolean;
+  readonly forceAgentsMd?: boolean;
 }
 
 export interface ChatProjectInitReceipt {
@@ -69,6 +72,13 @@ export interface ChatProjectInitReceipt {
     readonly directories: number;
     readonly files: number;
     readonly signals: number;
+  };
+  readonly agentsMd?: {
+    readonly path: "AGENTS.md";
+    readonly status: "preview" | "written" | "skipped-existing" | "unavailable";
+    readonly chars?: number;
+    readonly preview?: string;
+    readonly reason?: string;
   };
   readonly writes: {
     readonly memory: {
@@ -138,7 +148,9 @@ export function createProjectInitSlashCommand<Ctx>(
       }
       await handleProjectInitCommand({
         ...input,
-        json: parsed.json
+        json: parsed.json,
+        writeAgentsMd: parsed.write,
+        forceAgentsMd: parsed.force
       });
     }
   };
@@ -226,16 +238,44 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
     (signals.length > 0 ? ` Signals \u2014 ${signals.join(" | ")}` : "");
 
   const memoryWrite = await writeProjectInitMemory(input, summary);
-  const receipt = buildProjectInitReceipt({
-    input,
-    entries,
-    directories: dirs.length,
-    files: files.length,
-    signals: signals.length,
-    instructionFiles,
-    trustAllowsFileInstructions,
-    memoryWrite
-  });
+  const draft = generateAgentsMdDraft({ projectId: input.projectId, dirs, files, signals });
+  let agentsMdExists = false;
+  try {
+    await input.sandbox.readFile("AGENTS.md");
+    agentsMdExists = true;
+  } catch {
+    agentsMdExists = false;
+  }
+  let agentsMd: ChatProjectInitReceipt["agentsMd"];
+  if (input.writeAgentsMd === true) {
+    if (agentsMdExists && input.forceAgentsMd !== true) {
+      agentsMd = {
+        path: "AGENTS.md",
+        status: "skipped-existing",
+        reason: "AGENTS.md already exists; pass --force to overwrite without losing local instructions."
+      };
+    } else if (input.sandbox.writeFile === undefined) {
+      agentsMd = {
+        path: "AGENTS.md",
+        status: "unavailable",
+        reason: "This workspace sandbox is read-only; write AGENTS.md manually from the preview."
+      };
+    } else {
+      await input.sandbox.writeFile("AGENTS.md", draft);
+      agentsMd = { path: "AGENTS.md", status: "written", chars: draft.length, preview: draft.slice(0, 240) };
+    }
+  } else {
+    agentsMd = agentsMdExists
+      ? { path: "AGENTS.md", status: "skipped-existing", reason: "AGENTS.md already exists; pass /init --write --force to replace it." }
+      : { path: "AGENTS.md", status: "preview", chars: draft.length, preview: draft.slice(0, 240) };
+  }
+  const receipt: ChatProjectInitReceipt = {
+    ...buildProjectInitReceipt({
+      input, entries, directories: dirs.length, files: files.length, signals: signals.length,
+      instructionFiles, trustAllowsFileInstructions, memoryWrite
+    }),
+    agentsMd
+  };
 
   if (input.json) {
     writeOut(
@@ -267,6 +307,13 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
       `${signals.length > 0 ? `, ${signals.length} signal(s)` : ""} scanned.\n` +
       "  Project scan complete; inspect stored records with /memory.\n" +
       `  Instructions: ${instructionOutcome}.\n` +
+      (agentsMd?.status === "written"
+        ? `  AGENTS.md: written (${agentsMd.chars ?? 0} chars).\n`
+        : agentsMd?.status === "preview"
+          ? `  AGENTS.md draft ready (${agentsMd.chars ?? 0} chars) — run /init --write to save.\n`
+          : agentsMd?.status === "skipped-existing" && input.writeAgentsMd === true
+            ? `  AGENTS.md: skipped (${agentsMd.reason})\n`
+            : "") +
       `${receipt.workflow !== undefined ? `  Workflow: ${formatWorkflowCockpitSummary(receipt.workflow)}\n` : ""}` +
       "  Next: /instructions --json -> /onboarding --json -> /setup next --json\n"
   );
@@ -419,18 +466,46 @@ function buildProjectInitReceipt(input: {
 function parseJsonOnlyProjectInitArgs(
   line: string,
   globalJson: boolean
-): { readonly ok: true; readonly json: boolean } | { readonly ok: false; readonly json: boolean; readonly args: string } {
+): { readonly ok: true; readonly json: boolean; readonly write: boolean; readonly force: boolean } | { readonly ok: false; readonly json: boolean; readonly args: string } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
-  const extras = args.filter((arg) => arg !== "--json");
+  const write = args.includes("--write");
+  const force = args.includes("--force");
+  const extras = args.filter((arg) => arg !== "--json" && arg !== "--write" && arg !== "--force");
   if (extras.length === 0) {
-    return { ok: true, json };
+    return { ok: true, json, write, force };
   }
   return {
     ok: false,
     json,
     args: args.join(" ")
   };
+}
+
+/** Generate a shareable AGENTS.md draft from the /init project scan. */
+export function generateAgentsMdDraft(input: {
+  readonly projectId: string;
+  readonly dirs: readonly string[];
+  readonly files: readonly string[];
+  readonly signals: readonly string[];
+}): string {
+  return [
+    `# Project Instructions (${input.projectId})`,
+    "",
+    "Shared guidance for coding agents working in this repository.",
+    "",
+    "## Repository layout",
+    `- Top-level directories: ${input.dirs.slice(0, 20).join(", ") || "(none)"}`,
+    `- Top-level files: ${input.files.slice(0, 20).join(", ") || "(none)"}`,
+    "",
+    "## Detected project signals",
+    ...(input.signals.length > 0 ? input.signals.slice(0, 8).map((sig) => `- ${sig}`) : ["- No manifest files detected yet."]),
+    "",
+    "## Working conventions",
+    "- Run targeted builds and tests before finishing changes.",
+    "- Keep commits scoped and avoid committing secrets or local state files.",
+    ""
+  ].join("\n");
 }
 
 function formatProjectInitArgumentError(

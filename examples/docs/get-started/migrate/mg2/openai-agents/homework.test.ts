@@ -14,8 +14,8 @@ test("triage hands off to the history tutor, whose tool runs before it answers",
   assert.equal(result.agentId, "history-tutor", "the agent that answered, like lastAgent");
   assert.deepEqual(requests.map((request) => request.view.tools), [
     ["ask_agent", "ask_agent_result", "omega_handoff"],
-    ["history_fun_fact", "ask_agent", "ask_agent_result"],
-    ["history_fun_fact", "ask_agent", "ask_agent_result"]
+    ["ask_agent", "ask_agent_result", "history_fun_fact"],
+    ["ask_agent", "ask_agent_result", "history_fun_fact"]
   ]);
   assert.equal(
     requests[0]!.view.system,

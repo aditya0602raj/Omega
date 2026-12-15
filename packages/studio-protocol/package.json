@@ -8,19 +8,23 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./client": {
       "types": "./dist/client/index.d.ts",
-      "import": "./dist/client/index.js"
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
     },
     "./zone": {
       "types": "./dist/run-analytics-zone.d.ts",
-      "import": "./dist/run-analytics-zone.js"
+      "import": "./dist/run-analytics-zone.js",
+      "default": "./dist/run-analytics-zone.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
-      "import": "./dist/testing/index.js"
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
     }
   },
   "scripts": {
@@ -31,5 +35,16 @@
   "dependencies": {
     "@omega/core": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "studio",
+    "protocol",
+    "openapi",
+    "streaming",
+    "typescript"
+  ]
 }

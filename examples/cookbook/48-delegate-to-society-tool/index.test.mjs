@@ -221,3 +221,11 @@ test("the script exits 1 when the delegation fails, and prints why on stderr", (
   assert.match(run.stdout, /^delegate_to_society: executionSucceeded=false members=1 nodes=1$/m);
   assert.match(run.stderr, /^delegation failed: .*1 member lane failed: limits \(429 rate limited\)/m);
 });
+
+test("LANES includes the product catalog prices and seat limits for live specialists", async () => {
+  const { LANES } = await import("./index.mjs");
+  const prices = LANES.find((lane) => lane.id === "prices");
+  const limits = LANES.find((lane) => lane.id === "limits");
+  assert.match(prices.objective, /Starter \$10\/month/);
+  assert.match(limits.objective, /unlimited seats/);
+});

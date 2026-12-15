@@ -5,7 +5,7 @@ import type { ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live-fixture.js";
-import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions } from "./index.js";
+import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions , chromiumExecutableAvailable } from "./index.js";
 
 /**
  * The browser tools screen the page text they return for instructions aimed at the agent, and the next
@@ -74,7 +74,7 @@ function rig(options: Partial<OmegaBrowserToolsProviderOptions> & { readonly app
 type Flags = readonly { class: string; detector: string; preview: string }[];
 const flagsOf = (result: Record<string, unknown>) => result["contentFlags"] as Flags | undefined;
 
-describe("browser page text screened for instructions (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("browser page text screened for instructions (real Chromium)", () => {
   it("flags the text a snapshot returns, leaves the text unchanged, and adds the fixed note", async () => {
     const browser = rig();
     try {

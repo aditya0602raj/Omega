@@ -1583,7 +1583,7 @@ function uniqueStrings(values: readonly string[]): string[] {
 }
 
 function sanitizeId(value: string): string {
-  return value.trim().replace(/[^a-zA-Z0-9_.:-]+/g, "_").replace(/^_+|_+$/g, "") || "item";
+  return trimOuterChar(value.trim().replace(/[^a-zA-Z0-9_.:-]+/g, "_"), 95) || "item";
 }
 
 function stableFingerprint(value: JsonValue): string {
@@ -1592,4 +1592,12 @@ function stableFingerprint(value: JsonValue): string {
 
 function cleanObject<T = JsonObject>(value: unknown): T {
   return JSON.parse(JSON.stringify(value ?? {})) as T;
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

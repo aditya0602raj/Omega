@@ -11,7 +11,7 @@
 
 import { modelCallDeadlineOptions } from "./model-call-deadline.js";
 import { ModelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
-import { createSign } from "node:crypto";
+import { sign } from "node:crypto";
 import { ChatCompletionsCompatibleProvider } from "./models.js";
 import type { ModelProvider } from "./types.js";
 
@@ -64,7 +64,22 @@ export interface TokenSourceOptions {
 }
 
 function base64url(input: Buffer | string): string {
-  return Buffer.from(input).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return trimEndChar(Buffer.from(input).toString("base64").replace(/\+/g, "-").replace(/\//g, "_"), 61);
+}
+
+const VERTEX_TOKEN_SOURCE_CACHE_MAX_PER_FETCH = 64;
+const vertexTokenSourcesByFetch = new WeakMap<typeof fetch, Map<string, () => Promise<string>>>();
+const vertexClockIds = new WeakMap<() => number, number>();
+let nextVertexClockId = 1;
+
+function vertexClockCacheId(now: (() => number) | undefined): string {
+  if (now === undefined) return "default";
+  let id = vertexClockIds.get(now);
+  if (id === undefined) {
+    id = nextVertexClockId++;
+    vertexClockIds.set(now, id);
+  }
+  return String(id);
 }
 
 /**
@@ -77,33 +92,77 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options: Tok
   const scope = options.scope ?? "https://www.googleapis.com/auth/cloud-platform";
   const skewMs = (options.skewSeconds ?? 60) * 1000;
   const tokenUri = sa.token_uri ?? "https://oauth2.googleapis.com/token";
-  let cached: { token: string; expiresAt: number } | undefined;
+  const cacheKey = `${sa.client_email}\0${sa.private_key}\0${tokenUri}\0${scope}\0${skewMs}\0${vertexClockCacheId(options.now)}`;
 
-  return async (): Promise<string> => {
-    if (cached !== undefined && now() < cached.expiresAt - skewMs) return cached.token;
-    const iat = Math.floor(now() / 1000);
-    const exp = iat + 3600;
-    const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-    const claims = base64url(JSON.stringify({ iss: sa.client_email, scope, aud: tokenUri, iat, exp }));
-    const signingInput = `${header}.${claims}`;
-    const signature = base64url(createSign("RSA-SHA256").update(signingInput).sign(sa.private_key));
-    const assertion = `${signingInput}.${signature}`;
+  let byKey = vertexTokenSourcesByFetch.get(fetchImpl);
+  if (byKey === undefined) {
+    byKey = new Map();
+    vertexTokenSourcesByFetch.set(fetchImpl, byKey);
+  }
+  const existing = byKey.get(cacheKey);
+  if (existing !== undefined) return existing;
 
-    const res = await fetchImpl(tokenUri, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${encodeURIComponent(assertion)}`,
+  let cached: { token: string; expiresAt: number; refreshAt: number } | undefined;
+  let inFlight: Promise<string> | undefined;
+
+  const refresh = (): Promise<string> => {
+    if (inFlight !== undefined) return inFlight;
+    const promise = (async (): Promise<string> => {
+      const iat = Math.floor(now() / 1000);
+      const exp = iat + 3600;
+      const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+      const claims = base64url(JSON.stringify({ iss: sa.client_email, scope, aud: tokenUri, iat, exp }));
+      const signingInput = `${header}.${claims}`;
+      const signature = base64url(sign("RSA-SHA256", Buffer.from(signingInput, "utf8"), sa.private_key));
+      const assertion = `${signingInput}.${signature}`;
+
+      const res = await fetchImpl(tokenUri, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${encodeURIComponent(assertion)}`,
+      });
+      if (!res.ok) {
+        // A refused exchange (429, 503, ...) is a ModelProviderHttpError, so the default model retry sends the call again.
+        const body = await vertexTokenErrorBody(res, sa, assertion);
+        throw new ModelProviderHttpError(`vertex token exchange failed: ${res.status} ${body}${vertexTokenExchangeFix(res.status, body)}`, res.status, res.headers ? retryAfterMsFromHeaders(res.headers) : undefined);
+      }
+      const json = (await tokenResponseJson(res, () => new Error("vertex token exchange returned an answer that is not JSON"))) as { access_token?: string; expires_in?: number };
+      if (json.access_token === undefined) throw new Error("vertex token exchange returned no access_token");
+      const ttlMs = (json.expires_in ?? 3600) * 1000;
+      const expiresAt = now() + ttlMs;
+      // Refresh ahead of expiry while the current token is still valid so callers never stall at hourly rollover.
+      const refreshLeadMs = Math.min(Math.max(skewMs * 5, 300_000), Math.floor(ttlMs * 0.25));
+      const refreshAt = Math.min(expiresAt - skewMs, expiresAt - refreshLeadMs);
+      cached = { token: json.access_token, expiresAt, refreshAt };
+      return cached.token;
+    })().finally(() => {
+      if (inFlight === promise) inFlight = undefined;
     });
-    if (!res.ok) {
-      // A refused exchange (429, 503, ...) is a ModelProviderHttpError, so the default model retry sends the call again.
-      const body = await vertexTokenErrorBody(res, sa, assertion);
-      throw new ModelProviderHttpError(`vertex token exchange failed: ${res.status} ${body}${vertexTokenExchangeFix(res.status, body)}`, res.status, res.headers ? retryAfterMsFromHeaders(res.headers) : undefined);
-    }
-    const json = (await tokenResponseJson(res, () => new Error("vertex token exchange returned an answer that is not JSON"))) as { access_token?: string; expires_in?: number };
-    if (json.access_token === undefined) throw new Error("vertex token exchange returned no access_token");
-    cached = { token: json.access_token, expiresAt: now() + (json.expires_in ?? 3600) * 1000 };
-    return cached.token;
+    inFlight = promise;
+    return promise;
   };
+
+  const source = async (): Promise<string> => {
+    const current = cached;
+    if (current !== undefined) {
+      const t = now();
+      if (t < current.expiresAt - skewMs) {
+        if (t >= current.refreshAt) {
+          void refresh().catch(() => {});
+        }
+        return current.token;
+      }
+    }
+    return refresh();
+  };
+
+  byKey.set(cacheKey, source);
+  while (byKey.size > VERTEX_TOKEN_SOURCE_CACHE_MAX_PER_FETCH) {
+    const oldest = byKey.keys().next();
+    if (oldest.done === true) break;
+    byKey.delete(oldest.value);
+  }
+  return source;
 }
 
 interface VertexGeminiProviderRouteOptions {
@@ -268,3 +327,9 @@ function vertexTokenExchangeFix(status: number, body: string): string {
 // Imported last so the cited lines above keep their numbers.
 import { TOKEN_ERROR_BODY_UNREADABLE, screenedTokenErrorBody, tokenResponseJson } from "./token-endpoint-error-body.js";
 import { guardVertexTokenSource } from "./vertex-token-guard.js";
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
+}

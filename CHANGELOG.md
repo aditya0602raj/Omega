@@ -60,6 +60,8 @@ omega provider catalog --json
 - The CLI signs in with more model providers, including headless sign-in flows.
 - The CLI backs up `~/.omega` before it upgrades your user data to a new format.
 - `omega doctor` warns when the host sandbox is not enforced.
+- Explicit `omega living-agents improve` CLI command, read-only `omega evolve status`, and `omega crons pause|resume|delete` for local schedules.
+- Repository formatting and hygiene check (`pnpm lint` / `pnpm format:check` + `.editorconfig`) and publish-guard verification of commit CI checks and README release versions.
 
 ### Changed
 
@@ -67,6 +69,8 @@ omega provider catalog --json
 - The curl installer stops with an error, and exits non-zero, when Node.js is missing or older than 22.18; it used to warn and finish, so a scripted install no longer reports a false success.
 - Releases are versioned and published automatically when a change merges to `main`. The version is the one the release dry-run plans (`pnpm release:plan`) from the last recorded release and the pending changesets, and the tag `v<version>` is created before anything is published. A publish started by hand is refused unless its version is the planned one.
 - Package homepages and the README point at the Omega docs, and the README samples import `@future-agi/omega-core`.
+- Longer default model first-byte and stream idle timeouts (`180000` ms) and TLS/URL options for external memory backends.
+- Aligned README evaluation disclosures and benchmark claims manifest verification (`release/benchmark-claims.json`).
 
 ### Fixed
 
@@ -84,6 +88,9 @@ omega provider catalog --json
 - The Python client exposes `__version__` and gives each unnamed evaluator its own key.
 - The docs MCP server runs in a copy of the repository with no `.git`.
 - Cookbook recipes exit 1 when their run fails, stay within their live-model budgets, and print the outputs their pages show.
+- Enabled `omega hub list|search|show|add --from github:<owner>/<repo>@<ref>` without a source checkout and improved registry network error reporting.
+- Fixed `omega serve` Ready-block token messaging, `omega provider list` environment credential detection, `omega plugins` environment variable guidance, approval-card code false-positive redaction, and `Next:` JSON input synthesis for object-schema agents.
+- Fixed the self-improvement demo test runner (`pnpm test:demos`) so every suite executes without stopping on the first failure and all five demos pass keyless.
 
 ## v1.0.1 (2026-12-11)
 

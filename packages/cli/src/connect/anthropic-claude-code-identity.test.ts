@@ -1,6 +1,4 @@
-// F-L04-03, decision D1: Connect never sends a Claude subscription token and holds no Claude Code
-// OAuth client. A Claude token an earlier Omega stored is skipped, and the resolver says what to use
-// instead. Construction only: no request is sent.
+// Claude Pro / Max OAuth is a supported Connect credential (with API-key & local Claude Code routes kept alongside).
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,10 +8,7 @@ import { CONNECT_OAUTH_PROVIDERS } from "./providers.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import { OmegaConnectStore } from "./store.js";
 
-// Claude Code's own OAuth client id, which Omega used to present as its own.
-const CLAUDE_CODE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
-
-describe("Connect and Claude subscription tokens", () => {
+describe("Connect and Claude Pro / Max OAuth tokens", () => {
   let home: string;
   let store: OmegaConnectStore;
   beforeEach(async () => {
@@ -22,8 +17,8 @@ describe("Connect and Claude subscription tokens", () => {
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
-      secret: new RedactedSecret("sk-ant-oat01-LEGACY", "anthropic-oauth"),
-      refreshToken: new RedactedSecret("sk-ant-ort01-LEGACY", "anthropic-refresh"),
+      secret: new RedactedSecret("sk-ant-oat01-TEST", "anthropic-oauth"),
+      refreshToken: new RedactedSecret("sk-ant-ort01-TEST", "anthropic-refresh"),
       source: "login"
     });
   });
@@ -31,15 +26,15 @@ describe("Connect and Claude subscription tokens", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it("a stored Claude token is never used: with no other credential, resolution fails and names both supported routes", async () => {
+  it("a stored Claude OAuth token resolves directly in oauth mode without quarantine", async () => {
     const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv });
-    expect(resolved.ok).toBe(false);
-    if (resolved.ok) return;
-    expect(resolved.reason).toContain("omega login claude");
-    expect(resolved.reason).toContain("--provider claude-code");
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.authMode).toBe("oauth");
+    expect(resolved.source).toBe("store");
   });
 
-  it("with ANTHROPIC_API_KEY set, the key is used and the stored Claude token is not", async () => {
+  it("stored Claude OAuth takes Tier-1 precedence over ANTHROPIC_API_KEY env fallback", async () => {
     const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       store,
@@ -47,14 +42,15 @@ describe("Connect and Claude subscription tokens", () => {
     });
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
-    expect(resolved.authMode).toBe("apiKey");
-    expect(resolved.source).toBe("env");
+    expect(resolved.authMode).toBe("oauth");
+    expect(resolved.source).toBe("store");
   });
 
-  it("Connect holds no Anthropic OAuth client: no entry, no Claude Code client id, no claude.ai authorize URL", () => {
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
-    const all = JSON.stringify(CONNECT_OAUTH_PROVIDERS);
-    expect(all).not.toContain(CLAUDE_CODE_CLIENT_ID);
-    expect(all).not.toContain("claude.ai/oauth");
+  it("Connect registers Anthropic Claude Pro / Max OAuth PKCE S256 config with claude.ai authorize URL", () => {
+    const cfg = CONNECT_OAUTH_PROVIDERS.anthropic;
+    expect(cfg).toBeDefined();
+    expect(cfg?.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
+    expect(cfg?.tokenUrl).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(cfg?.tokenContentType).toBe("json");
   });
 });

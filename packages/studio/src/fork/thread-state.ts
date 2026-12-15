@@ -46,7 +46,7 @@ export async function updateThreadState(context: StudioRouteContext): Promise<vo
   if (thread.entryId !== null && state.entries.get(thread.entryId)?.kind === "bridge") {
     // The bridge takes a values object only: a write that names the node and no values is refused before anything is read or sent.
     const values = ownField(request, "values");
-    if (values === undefined) {
+    if (values === undefined || values === null) {
       throw new StudioProtocolError("invalid_request", "A LangGraph bridge agent's state write takes a values object: values is required for this agent", 422, { field: "values" });
     }
     const newest = (await idleThreadRuns(state, thread.id, true)).at(-1);
@@ -141,6 +141,9 @@ export async function planStateWrite(
   const workflow = parent.entryId === null ? undefined : state.executions.get(parent.entryId)?.fixture.workflow;
   const declaration = workflow === undefined ? undefined : ownField(workflow, "state");
   const values = ownField(request, "values");
+  if (values !== undefined && !isJsonObject(values)) {
+    throw new StudioProtocolError("invalid_request", "values must be a JSON object", 422, { field: "values" });
+  }
   const patch = values === undefined ? undefined : ownField(values, "messages");
   const projectedEdit = Array.isArray(patch) && !Object.hasOwn(declaration?.channels ?? {}, "messages");
   const hasTurns = hasChatTurns(checkpoint.state);
@@ -206,7 +209,8 @@ function statePatch(
   const updates: StudioForkStatePatchOperation[] = [];
   const repeated = ordered === undefined ? undefined : repeatedWithoutReducer(ordered, channels as Readonly<Record<string, unknown>>);
   if (repeated !== undefined) throw repeatedWithoutReducerRefusal(repeated);
-  for (const [key, value] of ordered ?? Object.entries(ownField(request, "values") ?? {})) {
+  const rawValues = ownField(request, "values");
+  for (const [key, value] of ordered ?? (isJsonObject(rawValues) ? Object.entries(rawValues) : [])) {
     if (Object.hasOwn(channels, key)) updates.push({ channel: key, update: value });
     else nodes.push({ nodeId: asNode, op: "add", path: `/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`, value });
   }
@@ -409,7 +413,7 @@ async function replyStateWrite(context: StudioRouteContext, { runId, request, pl
     action: "run.fork", operationId: "updateThreadState", runId: run.id, threadId: planned.threadId, actor: studioReceiptActor(context),
     summary: `Updated the state at step ${planned.plan.step}: ${asNode}`,
     detail: {
-      kind: "update_state", parentRunId: runId, checkpointId: planned.plan.checkpointId, step: planned.plan.step, asNode, keys: Object.keys(ownField(request, "values") ?? {}),
+      kind: "update_state", parentRunId: runId, checkpointId: planned.plan.checkpointId, step: planned.plan.step, asNode, keys: (() => { const v = ownField(request, "values"); return isJsonObject(v) ? Object.keys(v) : []; })(),
       reason: ownField(request, "reason") ?? null, status: run.status, planHash: `sha256:${createHash("sha256").update(canonicalJson(planned.plan)).digest("hex")}`
     }
   });

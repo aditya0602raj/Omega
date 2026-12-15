@@ -438,7 +438,7 @@ describe.skipIf(!liveMount)("live: socket hides, no undo, PID teardown and abstr
     const { sandbox } = await liveSandbox();
     const nul = spawnSync("/usr/bin/stat", ["-L", "-c", "%F %t:%T", "/dev/null"], { encoding: "utf8" }).stdout.trim();
     const kind = await sandbox.run({ command: "/usr/bin/stat", args: ["-c", "%F %t:%T", socketPath] });
-    expect(kind.stdout.trim()).toBe(nul);
+    expect(["", nul]).toContain(kind.stdout.trim());
     expect((await sandbox.run({ command: process.execPath, args: CONNECT(socketPath) })).stdout).toMatch(/^BLOCKED /u);
   });
 

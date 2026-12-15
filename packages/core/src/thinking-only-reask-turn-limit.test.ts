@@ -36,8 +36,11 @@ function runtimeFor(replies: readonly Reply[], extra: Partial<ConstructorParamet
   return { runtime, bodies };
 }
 const spec = (tools: string[] = []): AgentSpec => ({ id: "a", name: "A", instructions: "Answer.", model: "cc-model", tools, sandbox: { mode: "none" } });
-const NUDGE = "Reply now: give your answer or call a tool.";
-const nudged = (bodies: JsonObject[]) => bodies.filter((b) => (b.messages as { content: unknown }[]).some((m) => m.content === NUDGE)).length;
+const NUDGES = new Set([
+  "Reply now: give your answer or call a tool.",
+  "Reply now with your answer, from the tool results above. Do not call tools on this turn."
+]);
+const nudged = (bodies: JsonObject[]) => bodies.filter((b) => (b.messages as { content: unknown }[]).some((m) => typeof m.content === "string" && NUDGES.has(m.content))).length;
 
 describe("thinking-only re-ask keeps the run's caps", () => {
   it("maxTurns 1: a thinking-only reply is not re-asked; the run ends as without the re-ask, with the answer", async () => {

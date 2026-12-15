@@ -64,6 +64,6 @@ export const TRIP: readonly ReplayExchange[] = [
   replyExchange(
     MODELS.openai,
     { id: "02", text: TRIP_ANSWER },
-    { tools: ["weather", "attractions"], toolResultIncludes: ['"temperature":72'] }
+    { tools: ["attractions", "weather"], toolResultIncludes: ['"temperature":72'] }
   )
 ];

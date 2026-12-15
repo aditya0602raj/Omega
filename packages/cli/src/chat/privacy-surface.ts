@@ -11,6 +11,7 @@ import {
 import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { resolveTelemetryConfig } from "../telemetry/index.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -135,8 +136,16 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
       ? "  Privacy posture — everything stays on this machine."
       : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); the rest stays on this machine.",
     "",
-    "  Omega phones home nowhere: no telemetry, no analytics, no crash upload. Model calls go only to",
-    "  the provider you configured.",
+    ...(resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled
+      ? [
+          "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON (never prompts, paths,",
+          "  arguments, or keys). Disable any time: `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.",
+          "  Model calls go only to the provider you configured."
+        ]
+      : [
+          "  Product telemetry is OFF. Model calls go only to the provider you configured.",
+          "  Manage any time with `omega telemetry status|on|off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`."
+        ]),
     "",
     ...(tracing === undefined
       ? []
@@ -209,7 +218,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
     privacy: {
       protocol: "omega-chat-privacy/v0",
       phoneHome: false,
-      telemetry: false,
+      telemetry: resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled,
       uploaded: false,
       networkChecks: AUTOMATIC_NETWORK_CHECKS.map((check) => ({
         what: check.what,

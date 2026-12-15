@@ -132,7 +132,7 @@ export async function checkShellPrograms(
     const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
     if (SHELL_PROGRAMS.has(name)) { await shell(host, fields, words, i, stdin, fed); return; }
-    if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name)) {
+    if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && interpreterReadsCodeFromStdin(words.slice(i + 1))) {
       host.unresolve("unresolvable_shell_construct", `${name} executes code supplied via stdin`);
     }
     if (name === "eval") { await host.nestedText(words.slice(i + 1), undefined, "eval runs its arguments as a command line"); return; }
@@ -293,4 +293,25 @@ function xargsReplaceStrings(options: readonly (string | undefined)[]): string[]
     else if (word.startsWith("--replace=")) out.push(word.slice("--replace=".length));
   });
   return out.filter((token) => token.length > 0);
+}
+
+function interpreterReadsCodeFromStdin(args: readonly (string | undefined)[]): boolean {
+  let afterDoubleDash = false;
+  for (let idx = 0; idx < args.length; idx += 1) {
+    const arg = args[idx];
+    if (arg === undefined) return true;
+    if (!afterDoubleDash) {
+      if (arg === "--") { afterDoubleDash = true; continue; }
+      if (arg === "-") return true;
+      if (arg === "-e" || arg === "--eval" || arg === "-p" || arg === "--print" || arg === "-c" || arg === "-m" || arg === "-r" || arg === "--require") {
+        if (arg === "-r" || arg === "--require") { idx += 1; continue; }
+        return false;
+      }
+      if (arg.startsWith("--eval=") || arg.startsWith("--print=")) return false;
+      if (arg.startsWith("-")) continue;
+    }
+    if (arg === "-") return true;
+    return false;
+  }
+  return true;
 }

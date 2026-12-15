@@ -122,7 +122,7 @@ describe.runIf(LINUX)("LocalSandbox network egress on Linux (namespace simulated
   }
 
   it("runs a proxied request to an allowed host, refuses one to another, and reports the plan", async () => {
-    const allowed = await linuxEgress({ network: "egress", egressAllowlist: ["127.0.0.1/32"] });
+    const allowed = await linuxEgress({ network: "egress", egressAllowlist: ["127.0.0.1/32"], egressAllowedPorts: [port] });
     expect(allowed.describeConfinement().network).toMatchObject({ requested: "egress", mechanism: "linux-network-namespace", enforcement: "enforced" });
     expect((await allowed.run({ command: process.execPath, args: proxiedGetArgs(`http://127.0.0.1:${port}/`) })).stdout).toBe("200 reached-host-loopback");
     const refused = await linuxEgress({ network: "egress", egressAllowlist: ["10.255.255.1/32"] });

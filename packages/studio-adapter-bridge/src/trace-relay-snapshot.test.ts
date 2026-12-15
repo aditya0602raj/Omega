@@ -39,8 +39,8 @@ setTimeout(() => process.exit(1), 2500);
     const starting = startBridge({
       source: { id: "bridge", module: "relay-snapshot", argv: [process.execPath, path.join(root, "stub.mjs")], cwd: root, env: [] }, root,
       dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 3_500, output: () => undefined,
-      environment: { PATH: process.env.PATH ?? "/usr/bin", FI_API_KEY: "project-api", FI_SECRET_KEY: "project-secret", FI_BASE_URL: project.base },
-      ...({ relayEnvironment: { FI_API_KEY: "launch-api", FI_SECRET_KEY: "launch-secret", FI_BASE_URL: launch.base } } as object)
+      environment: { PATH: process.env.PATH ?? "/usr/bin", FI_API_KEY: "project-api", FI_SECRET_KEY: "project-secret", FI_BASE_URL: project.base, OMEGA_FI_CAPTURE_CONTENT: "true" },
+      ...({ relayEnvironment: { FI_API_KEY: "launch-api", FI_SECRET_KEY: "launch-secret", FI_BASE_URL: launch.base, OMEGA_FI_CAPTURE_CONTENT: "true" } } as object)
     });
     const deadline = Date.now() + 3_000;
     while (!existsSync(record) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));

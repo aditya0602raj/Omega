@@ -1028,7 +1028,7 @@ export class DurableRunController {
             : {})
         }
       }, {
-        ...(journal === undefined ? {} : { journal }),
+        ...((retryStateOf(claimed) ?? workerRetry) !== undefined ? { modelRetry: false } : {}), ...(journal === undefined ? {} : { journal }),
         ...(restored === undefined ? {} : { receiptCarry: restored.receiptCarry }),
         onToolExecutionStarted: (call) => {
           if (!isRegisteredReadOnlyTool(this.runtime.tools, call.name)) unsavedSideEffect = true;

@@ -477,9 +477,30 @@ export function replayTransport(fixture: URL): Transport {
 }
 
 export const codeOf = (text: string): string => {
-  const fenced = /```(?:js|javascript|ts)?\s*\n([\s\S]*?)```/.exec(text);
+  let raw = text;
+  const open = text.indexOf("```");
+  if (open !== -1) {
+    const nl = text.indexOf("\n", open + 3);
+    const close = nl !== -1 ? text.indexOf("```", nl + 1) : -1;
+    if (close !== -1) raw = text.slice(nl + 1, close);
+  }
   // The evaluator wants the function expression: drop a closing `;` and any trailing `//` comments.
-  return (fenced ? fenced[1]! : text).trim().replace(/(?:\s*(?:;|\/\/[^\n]*))+$/, "");
+  let out = raw.trimEnd();
+  for (;;) {
+    const prev = out;
+    if (out.endsWith(";")) {
+      out = out.slice(0, -1).trimEnd();
+    } else {
+      const lastNl = out.lastIndexOf("\n");
+      const lastLine = out.slice(lastNl + 1);
+      const commentIdx = lastLine.indexOf("//");
+      if (commentIdx >= 0) {
+        out = out.slice(0, lastNl + 1 + commentIdx).trimEnd();
+      }
+    }
+    if (out === prev) break;
+  }
+  return out.trimStart();
 };
 
 /** True when `error`, or an error in its `cause` chain, is a replay divergence. */

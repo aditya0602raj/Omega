@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
 import { parseOmegaCodeWorkerAdapterKitResult } from "../../../packages/code-worker-adapter/dist/index.js";
+import { FileAgentMailboxStore } from "../../../packages/core/dist/index.js";
 import {
   CHECK,
   STORES,
@@ -49,7 +50,7 @@ before(() => {
   admission = admitWorker(project);
 });
 
-test("admission runs the worker once through a mailbox and passes all seven gates", () => {
+test("admission runs the worker once through a mailbox and passes all seven gates", async () => {
   const { exitCode, kit, result } = admission;
   assert.equal(exitCode, 0);
   assert.equal(kit.status, "passed");
@@ -84,7 +85,14 @@ test("admission runs the worker once through a mailbox and passes all seven gate
   assert.equal(kit.evidence.workerPoolEvalRecordId, result.poolEvalRecord.id);
 
   // The trial task went through the mailbox, and the delivery was acknowledged with the worker's record.
-  const { deliveries } = readStore(project, STORES.mailboxes);
+  const prevHome = process.env.HOME;
+  process.env.HOME = join(project.dir, ".home");
+  let deliveries;
+  try {
+    deliveries = await new FileAgentMailboxStore(join(project.dir, STORES.mailboxes)).listDeliveries();
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+  }
   assert.equal(deliveries.length, 1);
   assert.equal(deliveries[0].status, "acknowledged");
   assert.equal(deliveries[0].acknowledgement.status, "handled");

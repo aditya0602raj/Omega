@@ -39,6 +39,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && test -d /runtime/packages/studio-ui/dist \
  && mkdir -p /runtime/project \
  && cp -a packages/studio/samples/support-desk/. /runtime/project/ \
+ && find /runtime/packages -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.test.*" -o -name "*.spec.*" -o -name "*.tsbuildinfo" \) -delete \
  && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime

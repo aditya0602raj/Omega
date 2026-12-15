@@ -82,7 +82,6 @@ export const EXCLUDE = [
   "docs/memory/06-comparison.md",
   // An empty draft: it stays out of the navigation, the sitemap, the search index and llms.txt
   // until it has content. Remove this line and restore its NAV entry in nav/reference.mjs then.
-  "docs/public-docs/reference/cheatsheet.md"
 ];
 
 /**
@@ -112,7 +111,7 @@ function firstParagraph(markdown) {
     }
     // A one-line comment before the paragraph (the line-2 `<!-- page: ... -->` metadata, a
     // generator note) is not the page's first paragraph: skip it rather than stop there.
-    if (body.length === 0 && /^\s*<!--.*-->\s*$/.test(line)) continue;
+    const trimmedLine = line.trim(); if (body.length === 0 && trimmedLine.startsWith("<!--") && trimmedLine.endsWith("-->")) continue;
     if (/^(```|\||>|<!--|\s*[-*]\s)/.test(line)) break;
     body.push(line.trim());
   }
@@ -179,10 +178,30 @@ export function citeLinksEnabled({ citeLinks, release, repoPublic } = {}) {
   return repoPublic === true || release !== true;
 }
 
+function countBoundedPrefix(text, prefix, isAllowedNext) {
+  let count = 0;
+  let pos = 0;
+  while ((pos = text.indexOf(prefix, pos)) !== -1) {
+    const nextIdx = pos + prefix.length;
+    if (nextIdx < text.length && isAllowedNext(text[nextIdx])) {
+      count += 1;
+    }
+    pos = nextIdx;
+  }
+  return count;
+}
+
 export function repositoryLinksIn(relative, content, repoUrl) {
-  const repo = repoUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (relative.endsWith(".html")) return (String(content).match(new RegExp(`href="${repo}(?=[/"#?])`, "g")) ?? []).length;
-  if (relative.endsWith(".md")) return (String(content).match(new RegExp(`\\]\\(${repo}(?=[/)#?\\s])|<${repo}(?=[/>#?])`, "g")) ?? []).length;
+  const text = String(content);
+  if (relative.endsWith(".html")) {
+    return countBoundedPrefix(text, `href="${repoUrl}`, (ch) => ch === "/" || ch === '"' || ch === "#" || ch === "?");
+  }
+  if (relative.endsWith(".md")) {
+    return (
+      countBoundedPrefix(text, `](${repoUrl}`, (ch) => ch === "/" || ch === ")" || ch === "#" || ch === "?" || /\s/.test(ch)) +
+      countBoundedPrefix(text, `<${repoUrl}`, (ch) => ch === "/" || ch === ">" || ch === "#" || ch === "?")
+    );
+  }
   return 0;
 }
 
@@ -222,7 +241,7 @@ export async function buildSite(options = {}) {
     repoRoot
   };
   if (!/^[\w.][\w./-]*$/.test(config.repoRef)) throw new Error(`--repo-ref ${config.repoRef} is not a branch, tag or commit name`);
-  config.repoUrl = config.repoUrl.replace(/\/+$/, "");
+  while (config.repoUrl.endsWith("/")) config.repoUrl = config.repoUrl.slice(0, -1);
   // A build from a git checkout with the default ref, in either mode: repository links pin to the
   // built commit, so a `#L10-L23` range keeps pointing at the lines the page shows after the branch
   // moves on, and no link names a branch the public repository lacks. Outside a checkout

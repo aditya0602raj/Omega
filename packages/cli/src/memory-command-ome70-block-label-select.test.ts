@@ -55,7 +55,7 @@ describe("memory block update by label, and the short block id (OME-70)", () => 
     const before = await blocks();
     const error = await rejection(run(["block", "update", "--label", "goal", "--store", storePath, "--content", "x"])) as Error & { code?: unknown; refusal?: Record<string, unknown> };
     expect(error.code).toBe("MEMORY_BLOCK_LABEL_AMBIGUOUS");
-    expect(error.refusal).toMatchObject({ kind: "input", code: "MEMORY_BLOCK_LABEL_AMBIGUOUS", docs: "docs/public-docs/memory/cli-options.md" });
+    expect(error.refusal).toMatchObject({ kind: "input", code: "MEMORY_BLOCK_LABEL_AMBIGUOUS", docs: "https://docs.futureagi.com/docs/omega/memory/cli-options" });
     expect(String(error.refusal?.["next"])).toContain("--workspace-id");
     expect(error.message.split("\n")).toHaveLength(2);
     expect(await blocks()).toEqual(before);

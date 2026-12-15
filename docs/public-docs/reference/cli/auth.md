@@ -7,18 +7,18 @@
 
 <!-- verified-by: packages/cli/src/connect/oauth-providers.test.ts -->
 ```text
-omega auth login [--<vendor> | <vendor>] [--api-key] [--key <value>] [--yes]
-omega auth login [--<vendor> | <vendor>] --oauth [--device | --headless | --browser] [--enterprise-url <url>] [--client-id <id>] [--accept-subscription-terms]
+omega auth login [--<vendor> | <vendor> | --provider <id>] [--api-key [<key>]] [--key <value>] [--token <token>] [--base-url <url>] [--account <label>] [--yes]
+omega auth login [--<vendor> | <vendor> | --provider <id>] [--oauth | --pkce] [--device | --headless | --browser] [--enterprise-url <url>] [--client-id <id>] [--scopes <list>] [--account <label>] [--accept-subscription-terms] [--json]
 omega auth login --anthropic --reuse
 omega auth login --openai --reuse [--accept-subscription-terms]
 omega auth status [--json]
-omega auth logout [--<vendor> | <vendor>] [--yes]
-omega auth logout --claude-token [--yes]
 omega auth list [--json]
 omega auth providers [--json]
 omega auth switch <provider> [--json]
 omega auth remove <provider> [--json]
-omega auth refresh <provider> [--json]
+omega auth refresh [provider] [--json]
+omega auth logout [--<vendor> | <vendor>] [--yes]
+omega auth logout --claude-token [--yes]
 omega auth --help
 ```
 
@@ -39,6 +39,7 @@ Stores a vendor API key:
 
 Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS`:
 
+- `anthropic` — Sign in with Claude Pro / Max (browser PKCE on `claude.ai/oauth/authorize` + headless code-paste fallback, automatic token refresh; for metered Console billing use `omega login anthropic --api-key`, or reuse a local Claude Code CLI with `--reuse`)
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
 - `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option; chat requests use a short-lived Copilot API token that Omega exchanges for the stored GitHub token at `/copilot_internal/v2/token` and renews before it expires
 - `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option); needs your own registered xAI OAuth client: pass `--client-id` or set `OMEGA_OAUTH_XAI_CLIENT_ID`, or sign-in stops with exit code `2` before contacting xAI
@@ -67,6 +68,37 @@ Reports the credential store path, whether subscription/OAuth terms have been ac
 
 - **Never prints secrets:** stored credentials show only a redacted preview (at most the final four characters; values shorter than eight characters show no tail).
 - Pass `--json` for machine-readable output.
+
+
+### `omega auth list`
+
+Lists all configured providers in the multi-provider auth keyring alongside their auth method (`api-key`, `token`, `oauth`, `device`), active marker, optional `--account` label, and token expiry status without printing secrets. Pass `--json` for machine-readable output.
+
+### `omega auth providers`
+
+Displays the supported provider catalog (`future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, `custom`) with canonical pricing metadata and supported authentication modes. Pass `--json` for machine-readable output.
+
+### `omega auth switch <provider>`
+
+Sets `<provider>` as the active default provider in the auth keyring so subsequent CLI and chat sessions use it by default. Pass `--json` for machine-readable output.
+
+### `omega auth remove <provider>`
+
+Deletes the stored credential entry for `<provider>` from the multi-provider auth keyring without touching environment variables. Pass `--json` for machine-readable output.
+
+### `omega auth refresh [provider]`
+
+Refreshes an expiring or expired OAuth token for `[provider]` (or the active provider when omitted) using its stored `refresh_token`. Pass `--json` for machine-readable output.
+
+### Multi-provider login flags
+
+When using `--provider <id>` with `omega auth login` or `omega login`:
+
+- `--pkce` — Alias for `--oauth` to run standards-compliant OAuth 2.0 PKCE.
+- `--account <label>` — Attach a human-readable account label (for example `work` or `personal`) to the stored credential.
+- `--scopes <list>` — Space- or comma-separated OAuth scopes to request instead of the provider default.
+- `--token <token>` — Store a bearer token directly without interactive prompts.
+- `--base-url <url>` — Store a custom API or gateway base URL with the credential.
 
 ### `omega auth logout`
 

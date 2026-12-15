@@ -7,6 +7,7 @@ Aliases: `omega speech-providers`, `omega speech`.
 
 ## Synopsis
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 omega speech-provider check --speech-provider audio-compatible --speech-base-url <url> [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]
 ```
@@ -51,6 +52,7 @@ The report's gates are `bootstrap_protocol`, `audio_text_modalities`, `credentia
 
 ## Examples
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```sh
 # Static gates only: no request reaches the endpoint.
 omega speech-provider check --speech-provider audio-compatible --speech-base-url http://127.0.0.1:8000/v1 --json

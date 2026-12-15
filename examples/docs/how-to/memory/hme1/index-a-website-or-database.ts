@@ -13,8 +13,8 @@ import {
 
 const ACME = { scope: "org", orgId: "acme" } as const;
 
-export async function syncWebsite(store: MemoryStore, seed: string) {
-  const puller = crawlPuller({ seeds: [seed], fetch: httpCrawlFetch({ allowPrivateNetwork: true }) }); // (1)
+export async function syncWebsite(store: MemoryStore, seed: string, fetch = httpCrawlFetch()) {
+  const puller = crawlPuller({ seeds: [seed], fetch }); // (1)
   const receipt = await ingestMemoryFeed(puller, {
     feedId: "acme-site", binding: ACME, actor: "nightly-crawler" // (2)
   }, { store });
@@ -55,11 +55,11 @@ export function erpDatabase() {
   return db;
 }
 
-export async function main(seed: string, db = erpDatabase()) {
+export async function main(seed: string, db = erpDatabase(), fetch = httpCrawlFetch()) {
   const store = new InMemoryMemoryStore();
   const local = (url: string) => (url.startsWith(seed) ? `/${url.slice(seed.length)}` : url);
 
-  const web = await syncWebsite(store, seed);
+  const web = await syncWebsite(store, seed, fetch);
   console.log(`website: ${web.receipt.documentCount} pages, ${web.receipt.recordCount} records`);
   for (const skip of web.log?.skipped ?? []) {
     console.log(`  skipped ${local(skip.url)}: ${skip.reason}`);

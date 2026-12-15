@@ -268,6 +268,10 @@ async function main() {
     platform: 'node',
     format: 'esm', // required for code splitting
     target: 'node22', // node:sqlite is a builtin from Node 22
+    define: {
+      __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify(process.env.OMEGA_POSTHOG_KEY ?? ''),
+      __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
+    },
     external,
     plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks

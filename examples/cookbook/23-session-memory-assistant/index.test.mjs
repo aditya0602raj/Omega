@@ -1,7 +1,7 @@
 // Keyless test for cookbook 23. Run: node --test examples/cookbook/23-session-memory-assistant/index.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -147,4 +147,21 @@ test("node examples/cookbook/23-session-memory-assistant/index.mjs prints both t
   assert.match(run.stdout, /^assistant: Noted: your Lisbon flight leaves at 07:40 from gate B12\.\n {2}recalled 0, stored 2 \(scope session\)$/m);
   assert.match(run.stdout, /^assistant: Your flight leaves at 07:40 from gate B12\.\n {2}recalled 2, stored 2 \(scope session\)$/m);
   assert.match(run.stdout, /^memory file: 4 records, all in session trip-1: true$/m);
+});
+
+test("a call-budget overrun in a live cookbook entry prints one readable line without a stack trace", () => {
+  const dir = tempDir("omega-cookbook-23-budget-");
+  const entry = join(dir, "entry.mjs");
+  const fixturesUrl = new URL("../_shared/fixtures.mjs", import.meta.url).href;
+  writeFileSync(
+    entry,
+    `import { isMain } from ${JSON.stringify(fixturesUrl)};\nif (isMain(import.meta.url)) {\n  await Promise.reject(new Error('Live call budget: "23-session-memory-assistant" may make at most 2 model call(s); refusing call 3.'));\n}\n`
+  );
+  const env = { ...process.env, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini" };
+  delete env.NODE_TEST_CONTEXT;
+  delete env.OMEGA_LIVE_VERTEX;
+  const run = spawnSync(process.execPath, [entry], { env, encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /^Live call budget: "23-session-memory-assistant" may make at most 2 model call\(s\); refusing call 3\. The model took more calls than the recipe allows \(the maxCalls of its liveOrScripted call\)\.\n$/);
+  assert.doesNotMatch(run.stderr, /\n\s+at /);
 });

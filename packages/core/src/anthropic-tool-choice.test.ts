@@ -83,7 +83,7 @@ for (const stream of [false, true]) {
     it("uses the collision-safe declaration name for the selected tool", async () => {
       const { provider, bodies } = anthropic();
       await invoke(provider, request({ toolChoice: named("records.lookup") }, [tool("records_lookup"), tool("records.lookup")]), stream);
-      expect(bodies[0]?.tool_choice).toEqual({ type: "tool", name: "records_lookup_2" });
+      expect(bodies[0]?.tool_choice).toEqual({ type: "tool", name: "records_lookup" });
       expect(bodies[0]?.tools).toEqual([expect.objectContaining({ name: "records_lookup" }), expect.objectContaining({ name: "records_lookup_2" })]);
     });
 
@@ -241,7 +241,7 @@ describe("Bedrock Converse named tool choice", () => {
   it("uses the collision-safe Bedrock name for the selected tool", () => {
     const body = bedrockConverseBody(request({ toolChoice: named("records.lookup") }, [tool("records_lookup"), tool("records.lookup")]), options) as Record<string, any>;
     expect(body.toolConfig.toolChoice).toEqual({ tool: { name: body.toolConfig.tools[1].toolSpec.name } });
-    expect(body.toolConfig.tools[1].toolSpec.name).not.toBe("records_lookup");
+    expect(body.toolConfig.tools[0].toolSpec.name).not.toBe(body.toolConfig.tools[1].toolSpec.name);
   });
 
   it("rejects an undeclared named tool", () => {

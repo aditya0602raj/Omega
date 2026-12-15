@@ -396,7 +396,7 @@ for (const model of [`${routeModels[0]}-20260910`, `${routeModels[1]}-20260826`,
       ANTHROPIC_API_KEY: "unit-fixture", ANTHROPIC_BASE_URL: "https://messages.invalid" } });
     assert.equal(run.code, 0);
     assert.deepEqual(run.capture().options, { profile: { id: "full", ...routeProfiles.full },
-      provider: { options: baseProviderOptions(model) } });
+      provider: { options: baseProviderOptions(model) }, sandboxKind: "local" });
     assert.equal(run.result.routeAudit?.model.matched, "unlisted");
     assert.deepEqual(run.result.routeAudit.window, { contextTokens: 32000, source: "default", basis: "profile" });
     assert.deepEqual(run.result.routeAudit.replay, { enabled: true, source: "default" });
@@ -1065,25 +1065,27 @@ test("Harbor SSE MCP config connects end-to-end through real @omega/core connect
     if (req.method === "GET" && target.pathname === "/sse") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       const id = "s1";
-      sessions.set(id, (msg) => res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n\n`));
+      sessions.set(id, {
+        writeEvent: (msg) => res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n\n`)
+      });
       res.once("close", () => sessions.delete(id));
       res.write(`event: endpoint\ndata: /messages?sessionId=${id}\n\n`);
       return;
     }
     if (req.method === "POST" && target.pathname === "/messages") {
-      const send = sessions.get(target.searchParams.get("sessionId") ?? "");
-      if (!send) { res.writeHead(404).end(); return; }
+      const session = sessions.get(target.searchParams.get("sessionId") ?? "");
+      if (!session) { res.writeHead(404).end(); return; }
       let body = "";
       for await (const chunk of req) body += chunk;
       const msg = JSON.parse(body);
       res.writeHead(202).end();
       if (msg.id === undefined) return;
       if (msg.method === "initialize") {
-        send({ id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "claims", version: "1" } } });
+        session.writeEvent({ id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "claims", version: "1" } } });
       } else if (msg.method === "tools/list") {
-        send({ id: msg.id, result: { tools: [{ name: "lookup_claim", description: "Look up claim", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } }] } });
+        session.writeEvent({ id: msg.id, result: { tools: [{ name: "lookup_claim", description: "Look up claim", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } }] } });
       } else if (msg.method === "tools/call") {
-        send({ id: msg.id, result: { content: [{ type: "text", text: `claim:${msg.params?.arguments?.id ?? ""}` }] } });
+        session.writeEvent({ id: msg.id, result: { content: [{ type: "text", text: `claim:${msg.params?.arguments?.id ?? ""}` }] } });
       }
       return;
     }

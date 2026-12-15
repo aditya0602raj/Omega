@@ -60,7 +60,6 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { answerLinks } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -779,7 +778,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setInsufficientCredits({
         balanceUsd: balMatch ? Number(balMatch[1]) : 0,
         requiredUsd: reqMatch ? Number(reqMatch[1]) : 0,
-        topUpUrl: urlMatch?.[1] ?? gatewayAuth?.topUpUrl ?? "https://app.futureagi.com/billing/credits",
+        topUpUrl: urlMatch?.[1] ?? gatewayAuth?.topUpUrl ?? "https://app.futureagi.com/dashboard/settings/billing",
         message: last.text
       });
     }
@@ -1034,7 +1033,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (liveRef !== undefined && controller.loadSessionTranscript !== undefined) {
       try {
         const record = await withDeadline(controller.loadSessionTranscript(liveRef.sessionId), PAGER_RECORD_TIMEOUT_MS);
-        return buildTranscriptEntries(state.messages, record);
+        return buildTranscriptEntries(state.messages.filter((m) => m.compacted !== true), record);
       } catch (error) {
         // unreadable (or stalled) record → fall through to the live-only view (the header says so)
         if (error instanceof DeadlineExceeded) {
@@ -1042,7 +1041,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       }
     }
-    return buildTranscriptEntries(state.messages, undefined);
+    return buildTranscriptEntries(state.messages.filter((m) => m.compacted !== true), undefined);
   };
   // Ctrl-T used to await the record with no loading state, no timeout, no dedupe and no catch: a slow
   // store made the key look dead, every press started another load, and a late result mounted the
@@ -1412,7 +1411,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               clearTimeout(ctrlCExitHintTimerRef.current);
               ctrlCExitHintTimerRef.current = undefined;
               setCtrlCExitHint(false);
-              disarmCtrlCExitRef.current();
             }
           }
         }
@@ -1744,7 +1742,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const stopping = state.status.busy;
     if (!offersDeny(request) && !stopping) {
       // Nothing to deny and no turn to stop: refuse on the card (the submission's visible "not
-      // supported" copy re-opens it) rather than dismissing a request that would then wait forever.
+      // supported" copy re-opens it) and disarm Ctrl-C exit so repeated refusal never exits the session.
+      disarmCtrlCExitRef.current();
       approvalSubmission.decide(request, "deny", "interrupted");
       return;
     }
@@ -2712,27 +2711,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (line.trim() === "/paste") {
       dispatch({ type: "localEcho", text: line });
       pasteClipboardIntoPrompt();
-      return;
-    }
-    if (/^\/links(?:\s|$)/u.test(line)) {
-      dispatch({ type: "localEcho", text: line });
-      const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
-      const links = answerLinks(reply?.text ?? "", workspaceRoot);
-      const copy = /^\/links copy (\d+)$/u.exec(line);
-      if (copy) {
-        const target = links[Number(copy[1]) - 1];
-        if (!target) dispatch({ type: "system", text: "No such link. Use /links to list targets." });
-        else {
-          const delivery = deliverCopy(target.label);
-          const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
-          dispatch({ type: "system", text: `${result}: ${target.label}` });
-        }
-      } else if (line !== "/links" || !links.length) {
-        dispatch({ type: "system", text: links.length ? "Use /links or /links copy N." : "No web links or workspace files in the last answer." });
-      } else {
-        dispatch({ type: "message", message: { id: `links-${state.messages.length}`, role: "system",
-          text: links.map(({ label }, i) => `${i + 1}. ${label}`).join("\n"), answerLinks: links } });
-      }
       return;
     }
     const pagerCommand = parsePagerCommand(line);
@@ -4268,7 +4246,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // the draft. Gates the composer (overlayActive) until the user decides (decideDirectoryTrust).
         <TrustPrompt
           theme={theme}
-          ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
+          ceremony={trustCeremony} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
@@ -4889,11 +4867,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // this user under-uses, from the live registry so nothing advertised is missing.
         <QuickHelp
           theme={theme}
+          keymap={resolvedKeymap}
           mode={state.status.busy ? "busy" : "idle"}
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}
           columns={cols}
-          keymap={resolvedKeymap}
           onClose={() => setQuickHelpOpen(false)}
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}

@@ -1981,7 +1981,7 @@ function resolveServerUrl(
   if (url === undefined) {
     return "";
   }
-  return url.replace(/\{([^}]+)\}/g, (_match, key: string) => {
+  return url.replace(/\{([^{}]+)\}/g, (_match, key: string) => {
     const override = overrides[key];
     if (override !== undefined) {
       return override;
@@ -1996,7 +1996,7 @@ function globalEnv(): Readonly<Record<string, string | undefined>> {
 }
 
 function normalizeToolName(value: string): string {
-  const normalized = value.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+  const normalized = trimOuterChar(value.replace(/[^a-zA-Z0-9_-]+/g, "_"), 95);
   return normalized || "openapi_operation";
 }
 
@@ -2223,4 +2223,12 @@ function encodePathSegment(value: string): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

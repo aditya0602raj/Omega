@@ -32,11 +32,11 @@ Store two facts for a workspace, list them, and recall one:
 ```console
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme --kind procedural
-memory mem_1 stored (workspace/procedural) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace/procedural, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Invoices above 50000 USD need a second signature." \
     --importance 0.9 --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory list
 Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).
@@ -80,7 +80,7 @@ The tenant flags carry the scope binding. A `workspace` record needs `--workspac
 ```console
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme --store team/memory.json
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory list --store team/memory.json --json
 {
@@ -123,7 +123,7 @@ Every public command: omega help --all
 
 <details><summary>Source</summary>
 
-The default store paths are `packages/cli/src/memory-command.ts:142-144`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2010-2016`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2757-2762`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:854-863`.
+The default store paths are `packages/cli/src/memory-command.ts:142-144`, and every subcommand opens its store through `storePathFromArgs`, `packages/cli/src/memory-command.ts:2051-2057`. The list flags are parsed by `flagList`, `packages/cli/src/memory-command.ts:2798-2803`. `omega chat` opens `.omega/chat-memory.json` by default, `packages/cli/src/chat-command.ts:997-1006`.
 
 </details>
 
@@ -145,7 +145,7 @@ Every group also answers to a second spelling: `block` or `blocks`, `link` or `l
 
 <details><summary>Source</summary>
 
-The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:156-247`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:249-312`.
+The subcommands and their second spellings are dispatched in `packages/cli/src/memory-command.ts:156-254`, which hands `export` and `import` to `packages/cli/src/memory-portable-command.ts:61-65`, and the usage text is `packages/cli/src/memory-command.ts:256-342`.
 
 </details>
 
@@ -167,11 +167,11 @@ A record is bound to its tenant when it is written, so only a query that names t
 ```console
 $ omega memory put --content "Ada's phone number is 555-0100." --importance 0.6 \
     --scope user --owner-id ada
-memory mem_1 stored (user) source=user gate=admitted at=<time>
+memory mem_1 stored (user, owner=ada) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Ada prefers email to phone calls." --importance 0.5 \
     --scope user --owner-id ada
-memory mem_2 stored (user) source=user gate=admitted at=<time>
+memory mem_2 stored (user, owner=ada) source=user gate=admitted at=<time>
 
 $ omega memory link create --source-id mem_2 --target-id mem_1 --kind about
 link memlink_1 mem_2 -about-> mem_1
@@ -187,11 +187,11 @@ $ omega memory delete mem_2
 memory mem_2 deleted
 
 $ omega memory put --content "Standup is at 10:00." --importance 0.4 --workspace-id acme
-memory mem_3 stored (workspace) source=user gate=admitted at=<time>
+memory mem_3 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Standup moves online on Fridays." --importance 0.4 \
     --workspace-id acme
-memory mem_4 stored (workspace) source=user gate=admitted at=<time>
+memory mem_4 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory link create --source-id mem_4 --target-id mem_3 --kind updates
 link memlink_2 mem_4 -updates-> mem_3
@@ -266,11 +266,11 @@ With `--erase` (`--verify`) the exit status follows the receipt, as for `omega m
 ```console
 $ omega memory put --content "Dana's locker code is 4417." --importance 0.6 --scope user \
     --owner-id dana --session-id dana-1
-memory mem_1 stored (user) source=user gate=admitted at=<time>
+memory mem_1 stored (user, owner=dana) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Dana's locker code is 4417." --importance 0.6 --scope user \
     --owner-id dana --session-id dana-2
-memory mem_2 stored (user) source=user gate=admitted at=<time>
+memory mem_2 stored (user, owner=dana) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Dana walks to work on Tuesdays." --importance 0.4 \
     --scope session --session-id dana-2
@@ -278,7 +278,7 @@ memory mem_3 stored (session) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Ezra's desk is by the window." --importance 0.4 \
     --scope user --owner-id ezra
-memory mem_4 stored (user) source=user gate=admitted at=<time>
+memory mem_4 stored (user, owner=ezra) source=user gate=admitted at=<time>
 
 $ omega memory erase --user dana --sessions dana-2 --dry-run
 erase: 3 records match (owner dana or session dana-2) in memory.json
@@ -301,11 +301,11 @@ mem_4 user Ezra's desk is by the window.
 
 $ omega memory put --content "Fay's badge number is 0042." --importance 0.5 --scope user \
     --owner-id fay --workspace-id front-desk
-memory mem_5 stored (user) source=user gate=admitted at=<time>
+memory mem_5 stored (user, workspace=front-desk, owner=fay) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Fay's badge number is 0042." --importance 0.5 \
     --workspace-id front-desk
-memory mem_6 stored (workspace) source=user gate=admitted at=<time>
+memory mem_6 stored (workspace, workspace=front-desk) source=user gate=admitted at=<time>
 
 $ omega memory erase --user fay
 erase: 1 record match (owner fay) in memory.json
@@ -326,18 +326,17 @@ memory mem_5 not found (already absent) — verified erased
 $ omega memory put --content "Gus parks in bay 12." --importance 0.9 --workspace-id gus \
     --tag user-fact \
     --metadata '{"origin":"assistant-remember-tool","sessionId":"gus-1"}'
-memory mem_7 stored (workspace) source=user gate=admitted at=<time>
+memory mem_7 stored (workspace, workspace=gus) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Please remember this: Gus parks in bay 12." \
     --importance 0.4 --workspace-id gus --tag conversation \
     --metadata '{"sessionId":"gus-2","checkpointSource":"omega-chat/turn-checkpoint"}'
-memory mem_8 stored (workspace) source=user gate=admitted at=<time>
+memory mem_8 stored (workspace, workspace=gus) source=user gate=admitted at=<time>
 
 $ omega memory erase --workspace-id gus
 erase: 2 records match (workspace gus) in memory.json: 1 chat turn, 1 remembered fact
-  memory mem_7 erased · sha256=<12 hex>… · re-checked after the set · verified ✓
+  memory mem_7 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
   memory mem_8 erased · sha256=<12 hex>… · links cascaded=0 · audit redacted=1 · verified ✓
-re-checked 1 receipt(s) after the set: 1 verified
 2 erased, 2 verified · 2 receipts in .omega/erase-receipts/
 not erased here: memory blocks and chat transcripts (docs: https://docs.futureagi.com/docs/omega/how-to/memory/erase-a-users-data)
 
@@ -451,11 +450,11 @@ A link relates two records or blocks. A `contradicts` link opens a contradiction
 ```console
 $ omega memory put --content "Invoices above 50000 USD need a second signature." \
     --importance 0.9 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Invoices above 10000 USD need a second signature." \
     --importance 0.9 --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory link create --source-id mem_2 --target-id mem_1 --kind contradicts \
     --label threshold
@@ -488,7 +487,7 @@ memory conflicts: 0 open (0 contradictions, 0 updates)
 $ omega memory put \
     --content "From March, invoices above 25000 USD need a second signature." \
     --importance 0.9 --workspace-id acme
-memory mem_3 stored (workspace) source=user gate=admitted at=<time>
+memory mem_3 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory link create --source-id mem_3 --target-id mem_1 --kind updates
 link memlink_2 mem_3 -updates-> mem_1
@@ -518,11 +517,11 @@ Every write is an operation in the store's log. `operations` prints the log olde
 ```console
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Refunds need a ticket id." --importance 0.7 \
     --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory block create --label style --content "Answer in British English." \
     --workspace-id acme --actor-user-id dana
@@ -567,7 +566,7 @@ A snapshot bundle is a JSON copy of the store: records, blocks, links and the op
 ```console
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory snapshot create --label baseline
 snapshot memv_1 created (1 records, 0 blocks)
@@ -577,7 +576,7 @@ snapshot bundle memb_1 exported to backups/baseline.json
 
 $ omega memory put --content "Refunds need a ticket id." --importance 0.7 \
     --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory snapshot diff --from backups/baseline.json
 memory snapshot diff: +1 -0 ~0 unchanged 1
@@ -717,7 +716,7 @@ The CLI works on a file store only: no flag selects another backend. To run thes
 
 <details><summary>Source</summary>
 
-None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets no `asOf`, `packages/cli/src/memory-command.ts:447-467`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2010-2012`.
+None of `explainMemoryRecall`, `createMemoryPromotionQueue`, `buildMemoryContradictionQueue`, `ingestMemoryDocument`, `planSupersession` or `createManagedMemoryService` is referenced under `packages/cli/src` or `packages/sdk/src`, `createMemoryEventLog` is called there only by `event-log verify`, and `repairMemoryEventLog` only by `event-log repair` (`packages/cli/src/memory-event-log-command.ts`), and the query `search` builds sets no `asOf`, `packages/cli/src/memory-command.ts:466-486`. Every other subcommand opens `new FileMemoryStore(path)`, `packages/cli/src/memory-command.ts:2051-2053`.
 
 </details>
 
@@ -740,7 +739,7 @@ Refusing to store a memory record the read path would reject (a workspace-scoped
 
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory search --query "staging smoke"
 memory search cannot answer this query: it named no tenant, so it could only ever reach global records, while the store holds 1 workspace-scoped record (name it with --workspace-id acme). Re-run naming the tenant — --workspace-id acme — or add --scope global to ask only about records that bind to no tenant. Returning an empty result here would report "nothing is stored" about records this store demonstrably holds.
@@ -809,7 +808,7 @@ A block write whose content is longer than the block limit is refused too, with 
 
 <details><summary>Source</summary>
 
-A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:149-154`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:2844-2864`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1393-1436` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1459-1467`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1309-1376`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1039` and `packages/cli/src/memory-command.ts:1061`.
+A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:149-154`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:2885-2905`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1434-1477` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1500-1508`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1350-1417`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1080` and `packages/cli/src/memory-command.ts:1102`.
 
 </details>
 

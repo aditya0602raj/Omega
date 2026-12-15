@@ -1902,7 +1902,7 @@ export interface OmegaRunEvidenceManifest {
 }
 
 function resolveBaseUrl(explicit: string | undefined): string {
-  if (explicit && explicit.length > 0) return explicit.replace(/\/+$/, "");
+  if (explicit && explicit.length > 0) return trimEndChar(explicit, 47);
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.OMEGA_BASE_URL;
   if (env && env.length > 0) return env.replace(/\/+$/, "");
   const origin = (globalThis as { location?: { origin?: string } }).location?.origin;
@@ -2230,7 +2230,11 @@ export const OMEGA_CLIENT_SURFACE = {
     graph: { method: "GET", path: "/os/memory/graph" },
     get: { method: "GET", path: "/os/memory/events/:id" },
     lineage: { method: "GET", path: "/os/memory/events/:id/lineage" },
-    export: { method: "GET", path: "/os/memory/export" }
+    export: { method: "GET", path: "/os/memory/export" },
+    dream: { method: "POST", path: "/os/memory/dream/run" },
+    scheduleDream: { method: "POST", path: "/os/memory/dream/schedule" },
+    dreamHistory: { method: "GET", path: "/os/memory/dream/history" },
+    rollbackDream: { method: "POST", path: "/os/memory/dream/:id/rollback" }
   },
   connectors: {
     list: { method: "GET", path: "/os/connectors" },
@@ -11446,4 +11450,10 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
       }
     };
   }
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

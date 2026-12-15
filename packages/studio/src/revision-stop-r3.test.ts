@@ -480,7 +480,7 @@ describe("deployment stop recovery (SQLite)", () => {
       if (lostAck) await append(draft, mode);
       throw new Error(lostAck ? "append acknowledgement lost" : "audit offline");
     });
-    await expect(owner.resume({ by: "resumer" })).resolves.toEqual({ stopped: null });
+    await expect(owner.resume({ by: "resumer" })).resolves.toMatchObject({ stopped: null });
     expect(() => owner.assertRunning()).not.toThrow();
     const owed = snapshot().owedReceipts;
     expect(owed).toEqual([

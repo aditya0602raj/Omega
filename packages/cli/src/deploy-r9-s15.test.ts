@@ -27,6 +27,7 @@ const WHERE: Record<string, string> = {
   "--rebuild-runtime": "omega deploy --local-docker --rebuild-runtime",
   "--no-studio": "omega deploy --local-docker --no-studio",
   "--no-project-env": "omega deploy --local-docker --no-project-env",
+  "--allow-secret-file": "omega deploy --local-docker",
   "--keep-data": "omega deploy teardown --local-docker --keep-data",
   "--token-file": "the --control-plane and --platform commands (see omega deploy --help --all)",
   "--org": "the --platform commands (see omega deploy --help --all)",
@@ -41,7 +42,7 @@ const WHERE: Record<string, string> = {
 
 const SAMPLE: Record<string, string[]> = {
   "--port": ["--port", "8123"], "--runtime-image": ["--runtime-image", "img:1"], "--base-image": ["--base-image", "node:22"],
-  "--rebuild-runtime": ["--rebuild-runtime"], "--no-studio": ["--no-studio"], "--no-project-env": ["--no-project-env"],
+  "--rebuild-runtime": ["--rebuild-runtime"], "--no-studio": ["--no-studio"], "--no-project-env": ["--no-project-env"], "--allow-secret-file": ["--allow-secret-file", "fixtures/secret.txt"],
   "--keep-data": ["--keep-data"], "--token-file": ["--token-file", "token"], "--org": ["--org", "o-1"], "--workspace": ["--workspace", "w-1"],
   "--idempotency-key": ["--idempotency-key", "k"], "--out": ["--out", "out.tgz"], "--env": ["--env", "A=1"],
   "--env-file": ["--env-file", "fake.env"], "--secret": ["--secret", "API_KEY"], "--timeout": ["--timeout", "30"]

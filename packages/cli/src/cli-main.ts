@@ -86,6 +86,7 @@ import { FAMILIES_WITH_OWN_SUBCOMMAND_HELP, PATHS_WITH_OWN_HELP, REFERENCE_NAME,
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
 import {
   PROJECT_CAPABILITIES_FILENAME,
+  findProjectCapabilitiesFile,
   loadProjectCapabilities,
   registerProjectCapabilities
 } from "./project-capabilities.js";
@@ -165,7 +166,7 @@ let { blueprintCommand } = {} as typeof import("./blueprint-command.js");
 import { studioDevUsage } from "./studio-dev-usage.js"; // dev-command itself (@omega/studio) is imported by the `dev` branch
 // @omega/agent-harness/agents: imported by the `agents` branch of main() (startup slice 2, #12848).
 import { workflowDispatchPolicyReceiptCommand } from "./workflow-dispatch-policy-receipt-command.js";
-import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs } from "./workflow-resume-claim.js";
+import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableAgents, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs, workflowWaitStates } from "./workflow-resume-claim.js";
 import {
   isWorkflowRunStoreSubcommand,
   workflowRunStoreCommand
@@ -865,7 +866,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const allowedHelpTokens = new Set(["--all", "all", "full", "--full", "--internal", "society"]);
     const unknownHelpFlag = restHelp.find((a) => !allowedHelpTokens.has(a));
     if (unknownHelpFlag !== undefined) {
-      process.stderr.write(`Unknown option for ${command}: ${unknownHelpFlag}. Use --all, --full, or --internal.\n`);
+      process.stderr.write(`Unknown option for ${command}. Use --all, --full, or --internal.\n`);
       process.exitCode = 2;
       return;
     }
@@ -905,13 +906,13 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
-    requestsHelp(args.slice(1)) ||
+    !command || !/^[a-z][a-z0-9-]*$/.test(command) || requestsHelp(args) || command === "help" || command === "--version" || command === "-v" || command === "version" || command === "first-run" ||
     command === "schema" ||
     command === "completion" ||
     command === "completions" ||
     command === "doctor" ||
     command === "mcp" ||
-    (command === "memory" && (args[1] === "key" || args[1] === "keys"));
+    (command === "memory" && (args[1] === "key" || args[1] === "keys" || args[1] === "quarantine"));
   if (!skipAutoMigration) {
     const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");
     await ensureOmegaUserDataMigrated({
@@ -1529,7 +1530,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath), { baseDir: path.dirname(path.resolve(specPath)) }), specPath);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies
@@ -1627,14 +1628,28 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
   if (hasFlag(args, "--durable")) {
     const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
-    const submitReason = valueAfter(args, "--reason"), submitOptions = { ...(hasFlag(args, "--no-mcp") ? { metadata: { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } } : {}), ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {}) }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; --retries saves the run-level retry policy
+    const resolvedSpecPath = path.resolve(specPath);
+    const resolvedCapabilitiesPath = findProjectCapabilitiesFile({
+      specPath,
+      explicit: valueAfter(args, "--capabilities")
+    });
+    const submitMetadata: Record<string, string> = {
+      ...(hasFlag(args, "--no-mcp") ? { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } : {}),
+      [RUN_PROJECT_SPEC_METADATA_KEY]: resolvedSpecPath,
+      ...(resolvedCapabilitiesPath !== undefined ? { [RUN_PROJECT_CAPABILITIES_METADATA_KEY]: path.resolve(resolvedCapabilitiesPath) } : {})
+    };
+    const submitReason = valueAfter(args, "--reason"), submitOptions = {
+      ...(Object.keys(submitMetadata).length > 0 ? { metadata: submitMetadata } : {}),
+      ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {})
+    }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; project spec/capabilities paths let a worker started outside the project find its declarations
+    const isQueuedOrPaused = hasFlag(args, "--queued") || hasFlag(args, "--paused");
     const record = await withDurableRunStore(runStorePath, async (store) => {
       const controller = new DurableRunController({
         runtime,
         trace: teeWithDefaultTraceEgress(trace),
         store
       });
-      return hasFlag(args, "--queued") || hasFlag(args, "--paused")
+      return isQueuedOrPaused
         ? controller.submit(mcp?.agent ?? runAgent, { input }, {
           paused: hasFlag(args, "--paused"), ...submitOptions,
           ...(submitReason !== undefined ? { reason: submitReason } : {})
@@ -1652,7 +1667,13 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       });
       return;
     }
-    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n`);
+    const capsArg = resolvedCapabilitiesPath !== undefined && path.dirname(path.resolve(resolvedCapabilitiesPath)) !== path.resolve(process.cwd())
+      ? ` --capabilities ${path.relative(process.cwd(), resolvedCapabilitiesPath) || resolvedCapabilitiesPath}`
+      : "";
+    const drainHint = isQueuedOrPaused && capsArg !== ""
+      ? `Drain with: omega worker --run-store ${runStorePath}${capsArg} --max-runs 1\n`
+      : "";
+    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n${drainHint}`);
     if (record.status === "failed") process.stderr.write(`omega run: the run failed: ${record.error ?? "no reason recorded"}\n`);
     return;
   }
@@ -5322,9 +5343,9 @@ async function workflowResume(args: string[]): Promise<number> {
     return 1;
   }
   const checkpointId = valueAfter(args, "--checkpoint") ?? "latest";
-  workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool the CLI lacks fails before the claim: the run stays waiting
-  // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before the tools.
-  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools);
+  const targetCheckpoint = workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool/agent the CLI lacks fails before the claim: the run stays waiting
+  // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before tools and agents.
+  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools); const loadedAgents = await precheckCliWorkflowResumeAgents(args, record, targetCheckpoint, resumeValue);
   const provider = createProvider(args);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
@@ -5366,7 +5387,7 @@ async function workflowResume(args: string[]): Promise<number> {
     };
     const result = await new AgentWorkflowRunner({
       runtime,
-      agents: await loadWorkflowAgents(args),
+      agents: loadedAgents,
       onEvent: (event) => {
         streamEvents.push(agentWorkflowStreamEventToJson(event));
       }
@@ -5984,15 +6005,47 @@ async function worker(args: string[]): Promise<number> {
 
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
+  const runMcp = await import("./run-mcp.js"), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const explicitCapabilitiesPath = valueAfter(args, "--capabilities");
+  const queuedRuns = await store.list("queued");
+  const workerCapabilities = await resolveWorkerCapabilitiesForQueuedRuns({
+    base: capabilities,
+    explicitCapabilitiesPath,
+    runStorePath,
+    queuedRuns
+  });
+  const missingContext = await preflightWorkerQueuedCapabilities({
+    queuedRuns,
+    capabilities: workerCapabilities,
+    runStorePath,
+    args,
+    runMcp
+  });
+  if (missingContext !== undefined) {
+    if (hasFlag(args, "--json")) {
+      writeJson({
+        store: runStorePath,
+        provider: provider.id,
+        dispatched: 0,
+        stoppedReason: "missing_project_capabilities",
+        error: missingContext.message,
+        missing: missingContext.missing,
+        hint: missingContext.hint
+      });
+    } else {
+      process.stderr.write(`${missingContext.message}\n${missingContext.hint}\n`);
+    }
+    return 2;
+  }
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider.provider),
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
-    ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
+    ...workerCapabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
     maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
   });
   // User-scope `omega mcp` servers start the first time a claimed run's spec names a tool nothing else provides; the worker's `--no-mcp`, or a run saved with `omega run --no-mcp`, starts none.
-  const runMcp = await import("./run-mcp.js"), mcp = runMcp.bridgeWorkerMcpServers(args, capabilities.tools), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const mcp = runMcp.bridgeWorkerMcpServers(args, workerCapabilities.tools);
   if (mcp !== undefined) {
     const baseRun = runtime.run.bind(runtime);
     runtime.run = (async (agent: AgentSpec, input: Parameters<typeof runtime.run>[1], options?: Parameters<typeof runtime.run>[2]) => {
@@ -7889,6 +7942,9 @@ async function requiredBenchRepairCheckpoint(
 }
 
 /** Project-declared capabilities for the spec named by `--spec` / `--capabilities` (OMEGA-QA-006). */
+const RUN_PROJECT_CAPABILITIES_METADATA_KEY = "omegaProjectCapabilitiesPath";
+const RUN_PROJECT_SPEC_METADATA_KEY = "omegaSpecPath";
+
 async function projectRuntimeCapabilities(args: string[]): Promise<{
   readonly tools: ToolRegistry;
   readonly skills?: SkillRegistry;
@@ -7897,6 +7953,123 @@ async function projectRuntimeCapabilities(args: string[]): Promise<{
     specPath: valueAfter(args, "--spec"),
     explicit: valueAfter(args, "--capabilities")
   });
+}
+
+function inferProjectDirFromRunStorePath(runStorePath: string): string | undefined {
+  const resolvedStore = path.resolve(runStorePath);
+  const storeDir = path.dirname(resolvedStore);
+  if (path.basename(storeDir) === ".omega") {
+    return path.dirname(storeDir);
+  }
+  return storeDir;
+}
+
+async function resolveWorkerCapabilitiesForQueuedRuns(input: {
+  readonly base: { readonly tools: ToolRegistry; readonly skills?: SkillRegistry };
+  readonly explicitCapabilitiesPath: string | undefined;
+  readonly runStorePath: string;
+  readonly queuedRuns: readonly import("@omega/core").DurableRunRecord[];
+}): Promise<{ readonly tools: ToolRegistry; readonly skills?: SkillRegistry }> {
+  if (input.explicitCapabilitiesPath !== undefined || input.queuedRuns.length === 0) {
+    return input.base;
+  }
+  const candidateFiles = new Set<string>();
+  for (const run of input.queuedRuns) {
+    const meta = run.metadata;
+    if (meta !== undefined && typeof meta === "object") {
+      const capMeta = Object.hasOwn(meta, RUN_PROJECT_CAPABILITIES_METADATA_KEY) ? meta[RUN_PROJECT_CAPABILITIES_METADATA_KEY] : undefined;
+      if (typeof capMeta === "string" && capMeta.trim().length > 0 && existsSync(capMeta)) {
+        candidateFiles.add(path.resolve(capMeta));
+      }
+      const specMeta = Object.hasOwn(meta, RUN_PROJECT_SPEC_METADATA_KEY) ? meta[RUN_PROJECT_SPEC_METADATA_KEY] : undefined;
+      if (typeof specMeta === "string" && specMeta.trim().length > 0) {
+        const besideSpec = findProjectCapabilitiesFile({ specPath: specMeta });
+        if (besideSpec !== undefined) candidateFiles.add(path.resolve(besideSpec));
+      }
+    }
+  }
+  const inferredProjectDir = inferProjectDirFromRunStorePath(input.runStorePath);
+  if (inferredProjectDir !== undefined) {
+    const besideStore = path.resolve(inferredProjectDir, PROJECT_CAPABILITIES_FILENAME);
+    if (existsSync(besideStore)) {
+      candidateFiles.add(besideStore);
+    }
+  }
+  if (candidateFiles.size === 0) {
+    return input.base;
+  }
+  let skills = input.base.skills;
+  for (const file of candidateFiles) {
+    try {
+      const source = await loadProjectCapabilities({ explicit: file });
+      if (source === undefined) continue;
+      const registration = registerProjectCapabilities(input.base.tools, source);
+      if (registration.skills !== undefined) {
+        if (skills === undefined) {
+          skills = registration.skills;
+        } else {
+          const existing = new Set(skills.list().map((item) => item.name));
+          for (const skill of registration.skills.list()) {
+            if (!existing.has(skill.name)) {
+              skills.register(skill);
+              existing.add(skill.name);
+            }
+          }
+        }
+      }
+    } catch {
+      // Leave invalid/unreadable auxiliary manifests to surface through preflight diagnostics.
+    }
+  }
+  return {
+    tools: input.base.tools,
+    ...(skills !== undefined ? { skills } : {})
+  };
+}
+
+async function preflightWorkerQueuedCapabilities(input: {
+  readonly queuedRuns: readonly import("@omega/core").DurableRunRecord[];
+  readonly capabilities: { readonly tools: ToolRegistry; readonly skills?: SkillRegistry };
+  readonly runStorePath: string;
+  readonly args: string[];
+  readonly runMcp: typeof import("./run-mcp.js");
+}): Promise<{ readonly message: string; readonly hint: string; readonly missing: { readonly runId: string; readonly tools: readonly string[]; readonly skills: readonly string[] } } | undefined> {
+  if (input.queuedRuns.length === 0) return undefined;
+  const workerNoMcp = hasFlag(input.args, "--no-mcp");
+  for (const run of input.queuedRuns) {
+    const registeredTools = new Set(input.capabilities.tools.list().map((t) => t.name));
+    const registeredSkills = new Set((input.capabilities.skills?.list() ?? []).map((s) => s.name));
+    const missingTools = (run.agent.tools ?? []).filter((name) => !registeredTools.has(name));
+    const missingSkills = (run.agent.skills ?? []).filter((name) => !registeredSkills.has(name));
+    if (missingTools.length === 0 && missingSkills.length === 0) {
+      continue;
+    }
+    const meta = run.metadata;
+    const runMcpOff = workerNoMcp || (meta !== undefined && typeof meta === "object" && Object.hasOwn(meta, input.runMcp.RUN_MCP_MODE_METADATA_KEY) && meta[input.runMcp.RUN_MCP_MODE_METADATA_KEY] === "off");
+    if (runMcpOff && missingSkills.length === 0) {
+      continue;
+    }
+    if (missingSkills.length === 0 && missingTools.length > 0 && !runMcpOff) {
+      const { loadChatConfig } = await import("./chat/config.js");
+      const enabledMcp = (loadChatConfig(process.cwd(), process.env).mcpServers ?? []).filter((s) => s.enabled !== false);
+      if (enabledMcp.length > 0) {
+        continue;
+      }
+    }
+    const inferredDir = inferProjectDirFromRunStorePath(input.runStorePath);
+    const suggestedCapPath = inferredDir !== undefined
+      ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) || path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
+      : PROJECT_CAPABILITIES_FILENAME;
+    const parts: string[] = [];
+    if (missingTools.length > 0) parts.push(`unregistered tool(s): ${missingTools.join(", ")}`);
+    if (missingSkills.length > 0) parts.push(`unregistered skill(s): ${missingSkills.join(", ")}`);
+    return {
+      message: `omega worker: left queued run ${run.id} untouched — missing project declarations (${parts.join("; ")}).`,
+      hint: `Pass --capabilities ${suggestedCapPath} (or run omega worker inside the project directory containing ${PROJECT_CAPABILITIES_FILENAME}).`,
+      missing: { runId: run.id, tools: missingTools, skills: missingSkills }
+    };
+  }
+  return undefined;
 }
 
 function summarizeTask(task: TerminalBenchTask): JsonObject {
@@ -9762,13 +9935,14 @@ export function fullHelpText(): string {
   return `omega
 
 The Omega runtime API server is not included in this public CLI. Use --server with remote operator commands. omega serve serves a Studio project.
+Command families marked [hosted Future AGI service] require a Future AGI account or hosted control plane not bundled in this open-source release (note: omega fleet studio mode works locally against omega serve, while its console/workspace modes require hosted Future AGI).
 
 Commands:
   omega setup                                      guided first-run chat setup
   omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: ${vendorListText()}; ${localServerNote()})
   omega auth status                               show configured model credentials without printing secrets
   omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
-  omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
+  omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
   omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
   omega update rollback                           put back the version the last update replaced
 
@@ -9801,7 +9975,7 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega threads delete <threadId> [--yes] [--dry-run] [--idempotency-key <key>] [--json] --server <url> --token-file <path>
   omega threads prune (<threadId>... | --older-than <duration|iso> [--status <status>]) [--dry-run] [--yes] [--json] --server <url> --token-file <path>
   omega threads copy <threadId> [--name <name>] [--idempotency-key <key>] [--json] --server <url> --token-file <path>
-  omega crons list [--json] [--server <url> --token-file <path>]
+  omega crons list [--json] [--server <url> --token-file <path>]   [hosted Future AGI service]
   omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] [--server <url> --token-file <path>]
   omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
@@ -9937,7 +10111,7 @@ ${renderFamilyReference(CODE_WORKER_COMMANDS)}
 ${renderFamilyReference(DELEGATED_WORK_COMMANDS)}
 ${renderFamilyReference(RELEASE_COMMANDS)}
   omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]
-  omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
+  omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]   [hosted Future AGI service]
 ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
@@ -9962,7 +10136,7 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
-  omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
+  omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]   [hosted Future AGI service]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
 ${renderFamilyHelp(SCHEMA_COMMANDS)}
@@ -9984,7 +10158,7 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
 ${renderFamilyReference(WORKFLOW_COMMANDS)}
   omega subagent run --command agent-cli --arg exec --task "research this" [--cwd .] [--json]
 ${renderFamilyReference(A2A_COMMANDS)}
-  omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]
+  omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]   [hosted Future AGI service]
   omega channels manifest teams --base-url <https url> --entry <entryId> --name <name> --app-id <GUID> --developer-name <name> --developer-url <https url> --privacy-url <https url> --terms-url <https url> [--description <text>] [--version x.y.z] [--scope personal|team|groupChat ...]
   omega channels manifest whatsapp --url <https webhook url> --verify-token-env <NAME> [--json]
   omega channels manifest gmail --url <https push url> --topic <projects/P/topics/T> --push-service-account <email> [--audience <value>] [--json]
@@ -10009,7 +10183,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
-  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
+  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run; [hosted Future AGI service])
   omega hub search <words> [--from src] [--json]
   omega hub show <id> [--from src] [--json]
   omega hub add <id> [--dir path] [--from src] [--install] [--yes] [--force]
@@ -10024,9 +10198,9 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega hub outdated [--fix]   (newer, yanked, removed and moved hub: entries in your lock; --fix rewrites moved references only)
   omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
   omega logout [--json]
-  omega whoami [--json]
-  omega credits [--json]
-  omega subscribe [--plan <tier>] [--offline] [--json]
+  omega whoami [--json]   [hosted Future AGI service]
+  omega credits [--json]   [hosted Future AGI service]
+  omega subscribe [--plan <tier>] [--offline] [--json]   [hosted Future AGI service]
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
@@ -10034,7 +10208,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
-  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
+  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
@@ -11773,6 +11947,25 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
   const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
   const truncated = cutForDisplay(masked, 240);
   return `  output: ${truncated}`;
+}
+
+async function precheckCliWorkflowResumeAgents(
+  args: string[],
+  record: WorkflowRunRecord,
+  targetCheckpoint: ReturnType<typeof workflowRunCheckpoint>,
+  resumeValue: ReturnType<typeof workflowResumeValueFromArgs>
+): Promise<Awaited<ReturnType<typeof loadWorkflowAgents>>> {
+  const loadedAgents = await loadWorkflowAgents(args);
+  const waitStates = workflowWaitStates(record);
+  const storedResumes = isJsonObject(record.input.metadata?.workflowResumes) ? record.input.metadata.workflowResumes : undefined;
+  const hasStoredWaitAnswer = storedResumes !== undefined && waitStates.some((state) =>
+    (typeof state.resumeKey === "string" && Object.hasOwn(storedResumes, state.resumeKey)) ||
+    (typeof state.nodeId === "string" && Object.hasOwn(storedResumes, state.nodeId))
+  );
+  if (waitStates.length === 0 || resumeValue !== undefined || hasStoredWaitAnswer) {
+    refuseUnavailableAgents(record, loadedAgents, targetCheckpoint);
+  }
+  return loadedAgents;
 }
 
 /**

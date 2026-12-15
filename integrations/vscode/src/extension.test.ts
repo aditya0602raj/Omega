@@ -425,3 +425,16 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(html).toContain('msg.type === "diffRejected"');
   });
 });
+
+describe("VS Code / Cursor .vsix packaging manifest and docs", () => {
+  it("declares build and package:vsix scripts and documents .vsix install commands", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"));
+    const readme = readFileSync(resolve(import.meta.dirname, "../README.md"), "utf8");
+    expect(pkg.scripts.build).toBe("node scripts/build.mjs");
+    expect(pkg.scripts["package:vsix"]).toContain("@vscode/vsce package");
+    expect(readme).toContain("code --install-extension");
+    expect(readme).toContain("cursor --install-extension");
+  });
+});

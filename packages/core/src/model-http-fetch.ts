@@ -110,17 +110,47 @@ function pristineDispatcher(...instances: UndiciDispatcher[]): () => boolean {
 }
 
 const slot = globalThis as unknown as Record<symbol, UndiciDispatcher | undefined>;
+function matchesDefaultAgentConfig(candidate: UndiciDispatcher, fresh: UndiciDispatcher): boolean {
+  const rawCandidate = candidate as unknown as Record<PropertyKey, unknown>;
+  const rawFresh = fresh as unknown as Record<PropertyKey, unknown>;
+  if ((rawCandidate._eventsCount ?? 0) !== 0) return false;
+  for (const key of Reflect.ownKeys(candidate)) {
+    const desc = Object.getOwnPropertyDescriptor(candidate, key);
+    if (!desc || !Object.hasOwn(desc, "value")) continue;
+    const val = desc.value;
+    if (val instanceof Map || val instanceof Set) {
+      if (val.size !== 0) return false;
+    } else if (Array.isArray(val)) {
+      const fdesc = Object.getOwnPropertyDescriptor(fresh, key);
+      if (!fdesc || !Object.hasOwn(fdesc, "value") || !Array.isArray(fdesc.value) || val.length !== fdesc.value.length) return false;
+    } else if (typeof key === "symbol" && String(key) === "Symbol(options)" && val !== null && typeof val === "object") {
+      const fdesc = Object.getOwnPropertyDescriptor(fresh, key);
+      const fval = fdesc && Object.hasOwn(fdesc, "value") && fdesc.value !== null && typeof fdesc.value === "object" ? fdesc.value as object : undefined;
+      if (fval === undefined || Reflect.ownKeys(val).length !== Reflect.ownKeys(fval).length) return false;
+      for (const optKey of Reflect.ownKeys(val)) {
+        const od = Object.getOwnPropertyDescriptor(val, optKey);
+        const fd = Object.getOwnPropertyDescriptor(fval, optKey);
+        if (!od || !fd || !Object.hasOwn(od, "value") || !Object.hasOwn(fd, "value") || od.value !== fd.value) return false;
+      }
+    }
+  }
+  return true;
+}
+
 function captureStockDispatch() {
-  if (Reflect.has(slot, GLOBAL_DISPATCHER_KEY) || Reflect.has(slot, GLOBAL_DISPATCHER_2_KEY)) return;
-  // Trigger Node's own undici initialization, not an application's replacement global Headers.
-  void process.getBuiltinModule("node:http").WebSocket;
+  const alreadyPresent = Reflect.has(slot, GLOBAL_DISPATCHER_KEY) || Reflect.has(slot, GLOBAL_DISPATCHER_2_KEY);
+  if (!alreadyPresent) {
+    // Trigger Node's own undici initialization, not an application's replacement global Headers.
+    void process.getBuiltinModule("node:http").WebSocket;
+  }
   const legacy = slot[GLOBAL_DISPATCHER_KEY];
   const backing = slot[GLOBAL_DISPATCHER_2_KEY];
   if (!legacy) return;
   const raw = backing ?? legacy;
   if (raw.constructor.name !== "Agent" || (backing && legacy.constructor.name !== "Dispatcher1Wrapper")) return;
-  const pristine = pristineDispatcher(legacy, raw);
   const owned = new (raw.constructor as DispatcherConstructor)();
+  if (alreadyPresent && !matchesDefaultAgentConfig(raw, owned)) return;
+  const pristine = pristineDispatcher(legacy, raw);
   const compatible = backing ? new (legacy.constructor as DispatcherConstructor)(owned) : owned;
   const dispatch = compatible.dispatch.bind(compatible);
   return (current: UndiciDispatcher) => current === legacy && slot[GLOBAL_DISPATCHER_KEY] === legacy &&
@@ -144,7 +174,7 @@ function warnTestFetch(current: typeof fetch): void {
 let warnedProxyVariables = false;
 
 /** The docs section on proxies and the global dispatcher, linked from the proxy-variables warning. */
-const PROXY_DOCS = `${OMEGA_PUBLISHED_DOCS_URL}docs/omega/components/models-and-providers#proxies-and-the-global-dispatcher`;
+const PROXY_DOCS = new URL("/docs/omega/components/models-and-providers#proxies-and-the-global-dispatcher", OMEGA_PUBLISHED_DOCS_URL).href;
 
 /** Whether `NODE_USE_ENV_PROXY=1` makes Node read the proxy variables: Node 22.21 and later 22, and Node 24 and later. */
 function nodeReadsProxyVariables(version: string): boolean {

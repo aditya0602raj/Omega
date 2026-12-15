@@ -58,7 +58,14 @@ afterAll(async () => {
   if (dir !== "") await rm(dir, { recursive: true, force: true });
 });
 
-describe("the Studio page with this start's key (real Chromium, built CLI, function model (deterministic))", () => {
+function chromiumAvailable(): boolean {
+  try {
+    const { chromium } = createRequire(path.join(repo, "packages", "browser-tools-provider", "package.json"))("playwright") as { chromium: { executablePath(): string } };
+    return existsSync(chromium.executablePath());
+  } catch { return false; }
+}
+const HAS_CHROMIUM = chromiumAvailable();
+describe.skipIf(!HAS_CHROMIUM)("the Studio page with this start's key (real Chromium, built CLI, function model (deterministic))", () => {
   it("strips the key from the address bar, sends it only as a header, and streams a live run", async () => {
     const { chromium } = createRequire(path.join(repo, "packages", "browser-tools-provider", "package.json"))("playwright");
     const browser = await chromium.launch({ headless: true });

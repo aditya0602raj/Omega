@@ -367,14 +367,14 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Wrapping a retrying provider replaces its policy instead of stacking a second one (3 x 3 attempts). A layer over
   // one (`withCallBudget`, a redaction) is kept: the wrapper under it retries, and what that one ruled final is not re-sent.
   const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions["isAdditionalReplaySafe"]; resendStreamCut?: boolean;
-    resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendGatewayErrorRunBudget?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
+    resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; connectionBackoff?: ConnectionBackoff }>(given, RETRY_INNER);
   const inner = previous?.inner ?? given;
   // Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it
   // does not silently lose the rate-limit retry; pass `isAdditionalReplaySafe` to replace the rule.
   options = options.isAdditionalReplaySafe === undefined && previous?.replaySafe !== undefined
     ? { ...options, isAdditionalReplaySafe: previous.replaySafe } : options;
   options = options.resendStreamCutBeforeOutput === undefined && previous?.resendStreamCut === true
-    ? { ...options, resendStreamCutBeforeOutput: true } : options; options = withInheritedGatewayErrorGrant(options, previous?.resendGatewayError === true); options = withInheritedConnectionBackoff(options, previous?.connectionBackoff);
+    ? { ...options, resendStreamCutBeforeOutput: true } : options; options = withInheritedGatewayErrorGrant(options, previous?.resendGatewayError === true, previous?.resendInternalServerError === true); options = withInheritedConnectionBackoff(options, previous?.connectionBackoff);
   const resendStreamCutRunBudget = options.resendStreamCutRunBudget ?? previous?.resendStreamCutRunBudget ?? DEFAULT_STREAM_CUT_RESEND_RUN_BUDGET;
   if (!Number.isInteger(resendStreamCutRunBudget) || resendStreamCutRunBudget < 0) {
     throw new TypeError("Model retry resendStreamCutRunBudget must be a non-negative integer.");
@@ -386,7 +386,8 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   const policy = resolveModelTransportRetryPolicy(options);
   const totalRetryBudgetMs = ownField(policy, "totalRetryBudgetMs");
   const { maxRetries, baseDelayMs, maxDelayMs } = policy;
-  const transient = options.isTransient ?? isTransientModelError;
+  const baseTransient = options.isTransient ?? isTransientModelError;
+  const transient = (error: unknown): boolean => baseTransient(error) || (gatewayGrant?.includeInternalServerError === true && gatewayResendStatus(error, true) === 500 && !isModelTransportFinal(error));
   const replaySafe = (error: unknown, proof: Error | undefined, reasoningOnly = false,
     attempt?: { closedBeforeResponse(error: unknown): boolean; closedAfterResponse(error: unknown): boolean } & GatewayErrorAttempt, cutGrant = false): boolean | "cut" | "gateway" => {
     const dispatched = modelRequestDispatchState(error);
@@ -397,7 +398,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true || options.isAdditionalReplaySafe?.(error) === true) return true;
     // The stream-cut resend grant (resendStreamCutBeforeOutput): the stream's only request was answered and its socket
     // then closed before any model output. The caller checked the grant, the output state and the chain's count.
-    return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt) ? "gateway" : false;
+    return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt, gatewayGrant) ? "gateway" : false;
   };
   const resendStreamCut = options.resendStreamCutBeforeOutput === true; const gatewayGrant = gatewayErrorGrantOf(options, maxRetries, resendGatewayErrorRunBudget); const connectionBackoff = connectionBackoffOf(options); const connectCaps = connectRefusedCapsOf(maxRetries, resendGatewayErrorRunBudget, connectionBackoff?.maxResends); const connectRefusedOnly = (error: unknown, proof: Error | undefined): boolean => isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true; const connectionResetOnly = (error: unknown, proof: Error | undefined, attempt: { closedBeforeResponse(error: unknown): boolean } | undefined): boolean => attempt?.closedBeforeResponse(error) === true && !isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true;
   const sleep = options.sleep ?? defaultSleep;
@@ -625,9 +626,9 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
 
   retryPhysicalMaps.set(wrapped, wrapped[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!);
   Object.defineProperty(wrapped, RETRY_INNER, { value: {
-    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendGatewayErrorRunBudget, connectionBackoff
+    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, connectionBackoff
   } });
-  return keepInternalCallsOnGenerate(inner, wrapped);
+  carryModelProviderDefaults(given, wrapped); return keepInternalCallsOnGenerate(inner, wrapped);
 }
 
 function isRetryableStatus(status: number): boolean {
@@ -928,6 +929,15 @@ export interface ModelRetryOptions {
    * @default 10
    */
   readonly resendGatewayErrorRunBudget?: number;
+  /**
+   * When `resendGatewayErrorStatus` is enabled, also allow bounded resends of HTTP `500` responses
+   * under the same per-call cap (`3`, inside `maxRetries`) and per-run budget
+   * (`resendGatewayErrorRunBudget`), subject to the same safety vetoes (no provider-side tools,
+   * no remote MCP approval grant, no dispatch evidence, no one-key replay ban, no `replaySafe: false`).
+   *
+   * @default false
+   */
+  readonly resendInternalServerErrorStatus?: boolean;
 }
 
 /** What `onRetry` receives on a gateway-status resend or a resend after a refused connect. */
@@ -953,6 +963,7 @@ interface GatewayErrorAttempt {
 interface GatewayErrorGrant {
   readonly callCap: number;
   readonly runBudget: number;
+  readonly includeInternalServerError?: boolean;
 }
 
 /** The gateway-status resends of one generate or stream invocation, and the run it belongs to, if any. */
@@ -963,15 +974,19 @@ interface GatewayErrorCall {
 
 /** One gateway-status or refused-connect resend taken from the call's and the run's allowance. */
 interface GatewayErrorTicket {
-  readonly info: { readonly resentAfterStatus: ModelGatewayErrorStatus } | { readonly resentAfterConnectRefused: true } | { readonly connectionClass: "reset" };
+  readonly info: { readonly resentAfterStatus: ModelGatewayErrorStatus } | { readonly resentAfterConnectRefused: true } | { readonly connectionClass: "reset" } | Record<string, never>;
   /** Gives the resend back when it is not sent (an abort or a refused wait). */
   readonly refund: () => void;
   /** The stream's trace event for this resend: no request or response body. */
   readonly event: (attempt: number) => ModelStreamEvent; readonly left?: number;
 }
 
-function withInheritedGatewayErrorGrant(options: ModelRetryOptions, inherited: boolean): ModelRetryOptions {
-  return options.resendGatewayErrorStatus === undefined && inherited ? { ...options, resendGatewayErrorStatus: true } : options;
+function withInheritedGatewayErrorGrant(options: ModelRetryOptions, inherited: boolean, inheritedInternalServerError = false): ModelRetryOptions {
+  let next = options.resendGatewayErrorStatus === undefined && inherited ? { ...options, resendGatewayErrorStatus: true } : options;
+  if (next.resendInternalServerErrorStatus === undefined && inheritedInternalServerError) {
+    next = { ...next, resendInternalServerErrorStatus: true };
+  }
+  return next;
 }
 
 function gatewayErrorRunBudgetOf(options: ModelRetryOptions, inherited: number | undefined): number {
@@ -981,16 +996,24 @@ function gatewayErrorRunBudgetOf(options: ModelRetryOptions, inherited: number |
 }
 
 function gatewayErrorGrantOf(options: ModelRetryOptions, maxRetries: number, runBudget: number): GatewayErrorGrant | undefined {
-  return options.resendGatewayErrorStatus === true ? { callCap: Math.min(GATEWAY_ERROR_RESENDS_PER_CALL, maxRetries), runBudget } : undefined;
+  const includeInternalServerError = options.resendInternalServerErrorStatus === true;
+  const perCallLimit = includeInternalServerError ? Math.max(GATEWAY_ERROR_RESENDS_PER_CALL, 4) : GATEWAY_ERROR_RESENDS_PER_CALL;
+  return options.resendGatewayErrorStatus === true
+    ? {
+        callCap: Math.min(perCallLimit, maxRetries),
+        runBudget,
+        includeInternalServerError
+      }
+    : undefined;
 }
 
 /**
  * The 502, 503 or 504 a call was answered with, when the error is that HTTP answer alone: a chain that also carries a
  * transport failure (a socket reset, a body cut while it was read, an abort) is not one.
  */
-function gatewayResendStatus(error: unknown): ModelGatewayErrorStatus | undefined {
+function gatewayResendStatus(error: unknown, includeInternalServerError = false): ModelGatewayErrorStatus | 500 | undefined {
   const status = modelErrorHttpStatus(error);
-  if (status !== 502 && status !== 503 && status !== 504) return undefined;
+  if (status !== 502 && status !== 503 && status !== 504 && !(includeInternalServerError && status === 500)) return undefined;
   for (const entry of errorChain(error)) {
     const code = codeFrom(entry);
     if (code !== undefined && (isRetryableTransportCode(code) || ABORT_CODES.has(code) || code === "ERR_STREAM_PREMATURE_CLOSE")) return undefined;
@@ -1003,8 +1026,8 @@ function gatewayResendStatus(error: unknown): ModelGatewayErrorStatus | undefine
  * received whole, with no dispatch evidence of any kind, and, for 502 and 504, a request body seen to carry no provider-executed tool and no
  * remote MCP approval.
  */
-function gatewayErrorGrantApplies(error: unknown, attempt: GatewayErrorAttempt | undefined): boolean {
-  const status = gatewayResendStatus(error);
+function gatewayErrorGrantApplies(error: unknown, attempt: GatewayErrorAttempt | undefined, grant: GatewayErrorGrant): boolean {
+  const status = gatewayResendStatus(error, grant.includeInternalServerError);
   if (status === undefined) return false;
   if (modelRequestDispatchState(error) !== undefined) return false;
   if (errorChain(error).some((entry) => oneKeyGatewayEvidenceOf(entry) !== undefined || property(entry, "admissionRefusal") !== undefined ||
@@ -1019,7 +1042,7 @@ function gatewayErrorGrantApplies(error: unknown, attempt: GatewayErrorAttempt |
  */
 function* takeGatewayErrorResend(call: GatewayErrorCall, grant: GatewayErrorGrant, error: unknown, providerId: string,
   reportsBudget: boolean, connectRefused: boolean | "reset" = false): Generator<ModelStreamEvent, GatewayErrorTicket, unknown> {
-  const status = connectRefused ? undefined : gatewayResendStatus(error);
+  const status = connectRefused ? undefined : gatewayResendStatus(error, grant.includeInternalServerError);
   if ((status === undefined && !connectRefused) || call.resends >= grant.callCap) throw markModelTransportFinal(error);
   const run = call.run;
   if (run !== undefined && run.resends >= grant.runBudget) {
@@ -1037,7 +1060,9 @@ function* takeGatewayErrorResend(call: GatewayErrorCall, grant: GatewayErrorGran
   const left = Math.min(grant.callCap - call.resends, run === undefined ? Number.MAX_SAFE_INTEGER : grant.runBudget - run.resends);
   let refunded = false;
   return { left,
-    info: status === undefined ? connectRefused === "reset" ? { connectionClass: "reset" } : { resentAfterConnectRefused: true } : { resentAfterStatus: status },
+    info: status === undefined
+      ? connectRefused === "reset" ? { connectionClass: "reset" } : { resentAfterConnectRefused: true }
+      : status === 500 ? {} : { resentAfterStatus: status },
     refund: () => {
       if (refunded) return;
       refunded = true;
@@ -1255,3 +1280,5 @@ function stallResendVetoed(attempt: GatewayErrorAttempt | undefined, request: Mo
 function stallFloorWaitMs(backoff: ConnectionBackoff | undefined, maxDelayMs: number, remaining: number | undefined, random: () => number): number {
   return connectionWaitMs({ connectionClass: "cut", n: 0, floorMs: backoff?.floorMs ?? DEFAULT_CONNECTION_FLOOR_MS }, maxDelayMs, remaining, random);
 }
+// Imported last so existing source line citations stay unchanged.
+import { carryModelProviderDefaults } from "./provider-defaults-report.js";

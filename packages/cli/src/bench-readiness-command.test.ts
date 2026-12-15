@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 import {
   createTerminalBenchHarborRepairProof,
   createTerminalBenchOfficialFailureFeedback,
@@ -41,6 +41,10 @@ import {
   benchTop5PriorityRunNextCommand
 } from "./bench-readiness-command.js";
 import type { TerminalBenchRepairRunResult } from "@omega/bench";
+
+let __savedUmask: number | undefined;
+beforeAll(() => { if (process.platform !== "win32") __savedUmask = process.umask(0o022); });
+afterAll(() => { if (__savedUmask !== undefined) process.umask(__savedUmask); });
 
 describe("bench readiness CLI commands", () => {
   it("prints policy preset catalogs and individual preset contracts", async () => {

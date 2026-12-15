@@ -67,13 +67,13 @@ export function isResponsesPreferredModel(model: string): boolean {
  * a clean endpoint URL (handles trailing slashes or callers that already appended an endpoint path).
  */
 export function normalizeOpenAIBaseUrl(baseUrl: string): string {
-  let normalized = baseUrl.trim().replace(/\/+$/u, "");
+  let normalized = trimEndChar(baseUrl.trim(), 47);
   if (normalized.endsWith("/chat/completions")) {
     normalized = normalized.slice(0, -"/chat/completions".length);
   } else if (normalized.endsWith("/responses")) {
     normalized = normalized.slice(0, -"/responses".length);
   }
-  return normalized.replace(/\/+$/u, "");
+  return trimEndChar(normalized, 47);
 }
 
 /** Derive `<baseUrl>/responses` cleanly from any OpenAI-compatible base URL. */
@@ -87,9 +87,7 @@ export function deriveResponsesEndpointUrl(baseUrl: string): string {
  */
 export function deriveStickyPromptCacheKey(sessionOrTrajectoryId: string): string {
   const trimmed = sessionOrTrajectoryId.trim();
-  const sanitized = trimmed
-    .replace(/[^A-Za-z0-9._:-]+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
+  const sanitized = trimOuterChar(trimmed.replace(/[^A-Za-z0-9._:-]+/gu, "-"), 45);
   const core = sanitized.length > 0 ? sanitized : "default";
   if (core.startsWith(DEFAULT_STICKY_CACHE_KEY_PREFIX)) {
     return core.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);
@@ -161,6 +159,7 @@ export interface OpenAIAdaptiveProviderOptions {
  */
 export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly id: string;
+  readonly billingSource = "caller" as const;
   readonly requestModel: string;
   readonly apiMode: OpenAIApiMode;
   readonly stickyPromptCacheKey: string;
@@ -337,4 +336,17 @@ export function createOpenAIAdaptiveProvider(
   options: OpenAIAdaptiveProviderOptions
 ): OpenAIResponsesAdaptiveProvider {
   return new OpenAIResponsesAdaptiveProvider(options);
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
+}
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

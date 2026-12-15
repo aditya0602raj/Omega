@@ -45,4 +45,29 @@ describe("omega serve sign-in link", () => {
     expect(studio(serveStartLines(handle("127.0.0.1"), spaced, false))[1]).toBe(
       `  Sign in echo "http://127.0.0.1:48731/#t=$(cat '/tmp/my dir/serve token')"  (prints a link that opens signed in)`);
   });
+
+  it("synthesizes a valid JSON object for Next: when the first entry declares an object inputSchema", () => {
+    const withSchema = handle("127.0.0.1", {
+      project: {
+        name: "support-desk",
+        entries: [
+          {
+            id: "support",
+            body: { fixture: "sample" },
+            inputSchema: {
+              type: "object",
+              required: ["message"],
+              properties: {
+                message: { type: "string", examples: ["My order A-1001 never arrived"] }
+              }
+            }
+          }
+        ]
+      }
+    });
+    const nextLine = serveStartLines(withSchema, token, true).find((line) => line.startsWith("Next:"));
+    expect(nextLine).toBeDefined();
+    expect(nextLine).toContain('--entry support');
+    expect(nextLine).toContain('{"message":"My order A-1001 never arrived"}');
+  });
 });

@@ -300,7 +300,15 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
       continue;
     }
     if (arg.startsWith("-")) continue;
-    return { subcommand: arg.toLowerCase(), rest: args.slice(i + 1), hasHookConfig };
+    const subcommand = arg.toLowerCase();
+    const rest = args.slice(i + 1);
+    if (rest.some((token) =>
+      /^--(?:upload-pack|receive-pack|exec)(?:=|$)/i.test(token)
+      || (subcommand === "clone" && (token === "-u" || token.startsWith("-u=")))
+    )) {
+      hasHookConfig = true;
+    }
+    return { subcommand, rest, hasHookConfig };
   }
   return undefined;
 }

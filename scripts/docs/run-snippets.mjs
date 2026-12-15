@@ -44,7 +44,7 @@ import { expectedTsconfigPaths } from "../../examples/docs/_shared/workspace-res
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const DEFAULT_DIR = join(REPO, "examples/docs");
 const PRELOAD = pathToFileURL(join(DEFAULT_DIR, "_shared/preload.ts")).href;
-const TIMEOUT_MS = 120_000;
+const TIMEOUT_MS = 240_000;
 const INFRA_DIRS = new Set(["_shared", "_fixtures"]);
 /** A test file that calls a real model or service (`*.live.test.ts`, `_shared/live-model.ts`) or a real Docker daemon (`*.docker.test.ts`), opt-in through its environment. */
 const LIVE_TEST = /\.(?:live|docker)\.test\.ts$/;

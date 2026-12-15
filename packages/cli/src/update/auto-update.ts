@@ -125,7 +125,7 @@ function isLockStale(lockDir: string, now: number): boolean {
 
 function tryAcquireLock(lockDir: string, now: number): boolean {
   try {
-    mkdirSync(path.dirname(lockDir), { recursive: true });
+    mkdirSync(path.dirname(lockDir), { recursive: true, mode: 0o700 });
     mkdirSync(lockDir, { mode: 0o700 });
     writeFileSync(path.join(lockDir, AUTO_UPDATE_LOCK_OWNER), `${JSON.stringify({ pid: process.pid, createdAt: now })}\n`, { mode: 0o600 });
     return true;

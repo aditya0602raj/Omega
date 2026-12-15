@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "playwright";
 import {
   createOmegaPlaywrightBrowserToolsProvider,
-  resolveChromiumExecutablePath,
+  chromiumExecutableAvailable, resolveChromiumExecutablePath,
   type BrowserContainerAttachment,
   type BrowserContainerResolver
 } from "./index.js";
@@ -99,7 +99,7 @@ const PERSISTED_STATE = {
   origins: [{ origin: "https://example.com", localStorage: [{ name: "tok", value: "xyz" }] }]
 };
 
-describe("OmegaPlaywrightBrowserToolsProvider — LIVE per-session container attach (Phase 5)", () => {
+describe.runIf(chromiumExecutableAvailable())("OmegaPlaywrightBrowserToolsProvider — LIVE per-session container attach (Phase 5)", () => {
   it("attaches the agent to the session's OWN container, seeds it already-authenticated, and reuses it warm", async () => {
     const containerA = await launchContainer();
     const resolver = resolverOver(new Map([["A", containerA.cdpEndpoint]]));

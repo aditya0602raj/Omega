@@ -331,7 +331,7 @@ function stripSeal(r: WorldImportReceipt): Omit<WorldImportReceipt, "prevHash" |
 
 function writeJournal(workspaceRoot: string, receipts: readonly WorldImportReceipt[]): void {
   const file = worldImportJournalPath(workspaceRoot);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, `${JSON.stringify({ protocol: WORLD_IMPORT_JOURNAL_PROTOCOL, receipts }, null, 2)}\n`);
 }
 

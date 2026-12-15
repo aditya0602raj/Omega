@@ -1,0 +1,7 @@
+{
+  "name": "release-check",
+  "summary": "Check the working tree and summarize release readiness",
+  "usage": "/user:release-check [scope]",
+  "argumentHint": "[scope]",
+  "prompt": "Inspect the current workspace status and recent diffs, verify tests pass, and summarize release readiness."
+}

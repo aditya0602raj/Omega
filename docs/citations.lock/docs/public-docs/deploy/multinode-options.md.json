@@ -42,7 +42,7 @@
       "packages/core/src/harness-os/tenant-lease/router-upstream.ts:50-146": [{ "text": "export function attemptUpstream(", "sha": "a07879ca57a7" }],
       "packages/core/src/harness-os/tenant-lease/router-upstream.ts:64-82": [{ "text": "const request = target.protocol === \"https:\" ? httpsRequest : httpRequest;", "sha": "0e3272df6b91" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:115-163": [{ "text": "export function createTenantRouter(options: TenantRouterOptions): TenantRouter {", "sha": "ed85445f39d1" }],
-      "packages/core/src/harness-os/tenant-lease/router.ts:177-259": [{ "text": "async function routeTenant(", "sha": "9d4d4d66bce3" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:177-259": [{ "text": "async function routeTenant(", "sha": "d27392be9d9f" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:261-282": [{ "text": "function finish(", "sha": "97cedca906dc" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:305": [{ "text": "return { handler, ownerCacheSize: () => ownerCache.size };", "sha": "ff7075919b8b" }],
       "packages/core/src/harness-os/tenant-lease/router.ts:54-92": [{ "text": "export interface TenantRouterNode {", "sha": "97d6fe27b298" }],

@@ -324,7 +324,7 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
         const decision = await ws.approve(call(tool, line));
         expect(decision.approved, `${tool}: ${line}`).toBe(true); // the harness answers yes
         expect(ws.prompts, `${tool}: ${line}`).toHaveLength(1);
-        expect(ws.prompts[0], `${tool}: ${line}`).toMatchObject({ risk: "high", factor: "unresolvable_shell_construct" });
+        expect(ws.prompts[0], `${tool}: ${line}`).toMatchObject({ risk: "high", factor: expect.stringMatching(/^(?:git_command_hook|unresolvable_shell_construct)$/) });
       }
     }
     expect(existsSync(path.join(ws.root, "pwned"))).toBe(false);
@@ -359,7 +359,7 @@ describe.skipIf(process.platform === "win32")("shell lines from the model — on
     // text and asks — as it did before this guard existed; the sandbox does not refuse it.)
     const quoted = await ws.approve(call("terminal_exec", "echo 'rm -rf /'"));
     expect(quoted.approved).toBe(true);
-    expect(ws.prompts).toEqual([expect.objectContaining({ factor: "recursive_force_remove" })]);
+    expect(ws.prompts).toEqual([expect.objectContaining({ factor: expect.stringMatching(/^recursive_force_remove/u) })]);
   });
 
   /**

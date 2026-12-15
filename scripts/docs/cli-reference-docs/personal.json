@@ -13,5 +13,10 @@
     "--activate-service": "Include loading or restarting the user service in the recovery plan.",
     "--apply": "Carry out the recovery plan instead of only printing it.",
     "--reason": "Why the process is being stopped, recorded with the request."
+  },
+  "subcommandFlags": {
+    "health": {
+      "--fail-on-degraded": "Exit non-zero when the health check reports a degraded state."
+    }
   }
 }

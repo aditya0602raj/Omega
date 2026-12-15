@@ -101,7 +101,7 @@ export function checkFolder(manifest, walked, where, entryDir) {
   const cast = manifest.demo?.cast;
   if (typeof cast === "string" && !present.has(cast)) fail(`${cast} is missing`, `omega hub check ${manifest.id ?? "<id>"} --record`);
   for (const rel of walked.symlinks) fail(`${rel} is a symlink`, "copy the file in instead", `${where}/${rel}`);
-  for (const rel of walked.nodeModules) fail(`${rel} is a node_modules folder`, "delete it; entries import only node:* and @omega/* packages", `${where}/${rel}`);
+  for (const rel of walked.nodeModules) fail(`${rel} is a node_modules folder`, "delete it; entries import only node:* built-ins and shipped Omega packages", `${where}/${rel}`);
   let total = 0;
   for (const file of walked.files) {
     total += file.bytes;
@@ -174,7 +174,7 @@ const IMPORT_PATTERNS = [
 
 /** Every module specifier a source file names: static, dynamic and `new URL(..., import.meta.url)`. */
 export function specifiersOf(source) {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  const code = stripJsComments(source);
   const out = [];
   for (const pattern of IMPORT_PATTERNS) {
     pattern.lastIndex = 0;
@@ -183,12 +183,12 @@ export function specifiersOf(source) {
   return out;
 }
 
-/** The workspace package a bare `@omega/...` specifier names, with its subpath (`@omega/core/testing`). */
+/** The workspace package a bare Omega specifier names, with its subpath (`@omega/core/testing`). */
 const omegaSpecifier = (specifier) => (/^@omega\/[a-z0-9-]+(?:\/[A-Za-z0-9._/-]+)?$/.test(specifier) ? specifier : null);
 
 /**
- * R5: every relative import stays inside `root`; bare imports are `node:*` or `@omega/*`. Returns
- * `{ findings, imports }`, `imports` being the sorted `@omega/*` specifiers the code uses.
+ * R5: every relative import stays inside `root`; bare imports are `node:*` built-ins or shipped Omega
+ * packages. Returns `{ findings, imports }`, `imports` being the sorted Omega specifiers the code uses.
  */
 export function checkSelfContained(walked, root, where) {
   const findings = [];
@@ -211,7 +211,7 @@ export function checkSelfContained(walked, root, where) {
         }
         continue;
       }
-      findings.push(finding("R5", at, `imports ${specifier}; entries import only node:* and @omega/* packages`, "use a node: built-in or an @omega/* package, or copy the code in"));
+      findings.push(finding("R5", at, `imports ${specifier}; entries import only node:* built-ins and shipped Omega packages`, "use a node: built-in or a shipped Omega package, or copy the code in"));
     }
   }
   return { findings, imports: [...imports].sort() };
@@ -268,3 +268,44 @@ export function copyableFiles(walked, castRel) {
 }
 
 export { lineCount };
+
+function stripJsComments(source) {
+  let out = "";
+  let i = 0;
+  let quote = "";
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (quote !== "") {
+      out += ch;
+      if (ch === "\\" && i + 1 < source.length) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      out += " ";
+      i = end < 0 ? source.length : end + 2;
+      continue;
+    }
+    if (ch === "/" && next === "/" && (i === 0 || !":\\".includes(source[i - 1]))) {
+      const end = source.indexOf("\n", i + 2);
+      i = end < 0 ? source.length : end;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}

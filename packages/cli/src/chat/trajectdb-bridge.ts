@@ -17,6 +17,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
+  createMemoryScopeRef,
+  createMemoryWriteGate,
   deriveTrajectTraceId,
   TrajectClient,
   type TrajectHybridSearchHit
@@ -121,6 +123,9 @@ export interface TrajectDbBridgeStatus {
   readonly workspaceTrajectories: number;
   readonly lastRecordedId?: string;
   readonly lastProbeError?: string;
+  readonly ingestedTurns?: number;
+  readonly droppedTurns?: number;
+  readonly lastDropError?: string;
   /**
    * Set when a per-user store (`--user`) hides trajectories that an older
    * release wrote to the shared profile store without an owner. They cannot be
@@ -216,8 +221,20 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
   }
 }
 
+const TRAJECTORY_WRITE_GATE = createMemoryWriteGate({
+  blockOn: { secrets: false },
+  redactSecrets: true,
+  redactPii: true
+});
+const TRAJECTORY_SANITIZE_SCOPE = createMemoryScopeRef({ scope: "session", id: "trajectory-sanitize" });
+
 function sanitizeText(text: string, maxLen: number): string {
-  const redacted = redactSensitiveText(text).split("\r\n").join("\n").trim();
+  const secretRedacted = redactSensitiveText(text);
+  const screened = TRAJECTORY_WRITE_GATE.screen({
+    scope: TRAJECTORY_SANITIZE_SCOPE,
+    content: { text: secretRedacted }
+  });
+  const redacted = (screened.content.text ?? secretRedacted).split("\r\n").join("\n").trim();
   return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
 }
 
@@ -502,7 +519,34 @@ function isComplexEnoughForRecall(prompt: string): boolean {
   return tokenizeTrajectoryText(trimmed).length >= 2;
 }
 
-function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
+const DEFAULT_TRAJECTDB_INGEST_TIMEOUT_MS = 15_000;
+const DEFAULT_TRAJECTDB_INGEST_MAX_RETRIES = 2;
+
+function resolveTrajectDbIngestTimeoutMs(env: NodeJS.ProcessEnv): number {
+  const raw = env["OMEGA_TRAJECTDB_TIMEOUT_MS"]?.trim();
+  if (raw !== undefined && raw.length > 0) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 1_000) {
+      return Math.min(60_000, Math.floor(parsed));
+    }
+  }
+  return DEFAULT_TRAJECTDB_INGEST_TIMEOUT_MS;
+}
+
+function resolveTrajectDbIngestMaxRetries(env: NodeJS.ProcessEnv): number {
+  const raw = env["OMEGA_TRAJECTDB_MAX_RETRIES"]?.trim();
+  if (raw !== undefined && raw.length > 0) {
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 0) {
+      return Math.min(8, parsed);
+    }
+  }
+  return DEFAULT_TRAJECTDB_INGEST_MAX_RETRIES;
+}
+
+function createDefaultTrajectDbTransport(env: NodeJS.ProcessEnv = process.env): TrajectDbRemoteTransport {
+  const ingestTimeoutMs = resolveTrajectDbIngestTimeoutMs(env);
+  const ingestMaxRetries = resolveTrajectDbIngestMaxRetries(env);
   return {
     async health(url: string, timeoutMs: number): Promise<boolean> {
       const client = new TrajectClient({ baseUrl: url, timeoutMs, maxRetries: 0 });
@@ -522,8 +566,9 @@ function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
       const client = new TrajectClient({
         baseUrl: url,
         ...(apiKey !== undefined ? { apiKey } : {}),
-        timeoutMs: options?.timeoutMs ?? TRAJECTDB_TURN_INGEST_TIMEOUT_MS,
-        maxRetries: options?.maxRetries ?? TRAJECTDB_TURN_INGEST_MAX_RETRIES
+        timeoutMs: options?.timeoutMs ?? ingestTimeoutMs,
+        maxRetries: options?.maxRetries ?? ingestMaxRetries,
+        backoffBaseMs: 250
       });
       try {
         const traceId = deriveTrajectTraceId(record.id);
@@ -725,11 +770,14 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
           : true));
 
   const probeTimeoutMs = options.probeTimeoutMs ?? TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS;
-  const transport = options.transport ?? createDefaultTrajectDbTransport();
+  const transport = options.transport ?? createDefaultTrajectDbTransport(env);
   let activeUrl: string | undefined = explicitUrl;
   let connected = false;
   let lastRecordedId: string | undefined;
   let lastProbeError: string | undefined;
+  let ingestedTurns = 0;
+  let droppedTurns = 0;
+  let lastDropError: string | undefined;
   let droppedRemoteRecords = 0;
   let lastRemoteError: string | undefined;
   const now = options.now ?? Date.now;
@@ -799,6 +847,9 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
           ? { lastRecordedId }
           : all.length > 0 ? { lastRecordedId: all[all.length - 1]!.id } : {}),
         ...(lastProbeError !== undefined ? { lastProbeError } : {}),
+        ingestedTurns,
+        droppedTurns,
+        ...(lastDropError !== undefined ? { lastDropError } : {}),
         ...(legacyRecoveryNotice !== undefined ? { legacyRecoveryNotice } : {}),
         droppedRemoteRecords,
         ...(lastRemoteError !== undefined ? { lastRemoteError } : {})
@@ -836,7 +887,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       }
       // An explicitly configured server (option, env or config) is always tried: the 300 ms start-up
       // probe can miss a busy server, and one failed send must not silently stop every later turn
-      // from reaching TrajectDB (OME-2462). Auto-detected loopback servers still need a healthy probe.
+      // from reaching TrajectDB. Auto-detected loopback servers still need a healthy probe.
       const sendUrl = activeUrl !== undefined && (connected || activeUrl === explicitUrl)
         ? activeUrl
         : undefined;
@@ -845,6 +896,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       // then recheck it with one fast attempt; the full retry policy returns after a successful send.
       if (sendUrl !== undefined && remoteRetryAt !== undefined && now() < remoteRetryAt) {
         droppedRemoteRecords += 1;
+        droppedTurns += 1;
       } else if (sendUrl !== undefined) {
         const recheck = remoteRetryAt !== undefined;
         try {
@@ -855,15 +907,19 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
             recheck ? { timeoutMs: TRAJECTDB_TURN_INGEST_RECHECK_TIMEOUT_MS, maxRetries: 0 } : undefined
           );
           connected = true;
+          ingestedTurns += 1;
           lastProbeError = undefined;
           remoteRetryAt = undefined;
         } catch (err) {
           // Keep the local JSONL store authoritative without disrupting chat, but count the loss.
           connected = false;
           droppedRemoteRecords += 1;
+          droppedTurns += 1;
           remoteRetryAt = now() + TRAJECTDB_TURN_INGEST_COOLDOWN_MS;
           const reason = err instanceof Error ? err.message : String(err);
-          lastRemoteError = `chat-turn record ${record.id} not sent to ${sendUrl}: ${redactSensitiveText(reason).slice(0, 160)}`;
+          const redacted = redactSensitiveText(reason);
+          lastDropError = redacted.slice(0, 180);
+          lastRemoteError = `chat-turn record ${record.id} not sent to ${sendUrl}: ${redacted.slice(0, 160)}`;
         }
       }
       return record;
@@ -980,6 +1036,9 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
     `  local store      : ${status.storePath}`,
     `  trajectories     : ${status.totalTrajectories} total (${status.workspaceTrajectories} in this workspace)`,
     `  pre-turn recall  : ${status.recallEnabled ? "on" : "off"}  (toggle: /trajectdb recall on|off)`,
+    ...(status.ingestedTurns !== undefined || status.droppedTurns !== undefined
+      ? [`  remote turns     : ${status.ingestedTurns ?? 0} ingested, ${status.droppedTurns ?? 0} dropped${status.lastDropError !== undefined ? ` (last error: ${status.lastDropError})` : ""}`]
+      : []),
     ...(status.lastRecordedId !== undefined ? [`  latest trace     : ${status.lastRecordedId}  (inspect: /trajectdb inspect ${status.lastRecordedId})`] : []),
     ...(status.legacyRecoveryNotice !== undefined ? [`  older history    : ${status.legacyRecoveryNotice}`] : []),
     ...(status.droppedRemoteRecords > 0

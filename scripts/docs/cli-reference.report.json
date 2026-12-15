@@ -872,7 +872,7 @@
       "pageSource": "omega help --all",
       "expandedUsage": [
         "omega workflow run omega.workflow.json [--input \"do the thing\"] [--input-json '{\"route\":\"fast\"}'] [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--base-url <url>] [--max-turns <n>] [--max-supersteps <n>] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]",
-        "omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]",
+        "omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--provider-id <id>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]",
         "omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]",
         "omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]",
         "omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]",
@@ -964,7 +964,9 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--fail-on-degraded] [--json]"
+      ],
       "collapsedUsage": []
     },
     {
@@ -1030,7 +1032,12 @@
       "expandedUsage": [
         "omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]"
       ],
-      "collapsedUsage": []
+      "collapsedUsage": [
+        {
+          "line": "omega mcp connect --url <https://.../mcp> [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
     },
     {
       "family": "plugins",
@@ -1115,7 +1122,10 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--json]",
+        "omega sandbox image build|list|push|tag|warm|delete [imageId] [--name <name>] [--dockerfile <path>] [--base <ref>] [--tag <tag>] [--warm <n>] [--gpu] [--provider omega] [--json]"
+      ],
       "collapsedUsage": []
     },
     {
@@ -1307,7 +1317,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]"
+        "omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]"
       ],
       "collapsedUsage": []
     },
@@ -1332,7 +1342,9 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]"
+      ],
       "collapsedUsage": []
     },
     {

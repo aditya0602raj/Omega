@@ -61,9 +61,9 @@ describe("Anthropic tool search on by default", () => {
     it(`${model}: deferred tools and toolSearch unset send the regex search tool and defer_loading`, async () => {
       // A first request that offers tools caches its prefix: the last tool loaded up front carries the breakpoint.
       expect(wireTools(await sent(model, deferred))).toEqual([
+        { name: "records_archive", description: "The records.archive tool.", input_schema: deferred[2]!.inputSchema, defer_loading: true },
         { name: "records_lookup", description: "The records.lookup tool.", input_schema: deferred[0]!.inputSchema, cache_control: { type: "ephemeral" } },
         { name: "records_search", description: "The records.search tool.", input_schema: deferred[1]!.inputSchema, defer_loading: true },
-        { name: "records_archive", description: "The records.archive tool.", input_schema: deferred[2]!.inputSchema, defer_loading: true },
         { type: "tool_search_tool_regex_20251119", name: "tool_search_tool_regex" }
       ]);
     });

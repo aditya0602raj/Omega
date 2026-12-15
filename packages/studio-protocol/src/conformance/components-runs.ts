@@ -144,6 +144,17 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     control: { anyOf: [ref("StudioRunControl"), ref("RunControlRecord")] }, recordStatus: { enum: [...RUN_RECORD_STATUSES] }, statusReason: text
   }, ["approvals", "metadata", "lastCheckpointId", "pause", "interruptedAt", "origin", "policy", "preset", "presetIncarnation", "lineage", "stopReason", "outputTruncation", "model", "request", "askCalls", "pendingAsks", "steers", "askedBy", "startedBy", "runRecord", "subagentModel", "files", "filesDroppedUrls", "control", "recordStatus", "statusReason"]),
   // One file of a run's final output (core run-output-files.ts RunOutputFile).
+  StudioPromotionVerdict: object({
+    verdictId: text,
+    candidateRunId: text,
+    baselineRunId: text,
+    metric: text,
+    candidateScore: { type: "number" },
+    baselineScore: { type: "number" },
+    bar: { type: "number" },
+    decision: { enum: ["promoted", "rejected"] },
+    reason: { type: "string" }
+  }),
   StudioRunFile: object({
     index: count, name: text, mediaType: text, size: { type: ["integer", "null"], minimum: 0 }, sha256: { type: ["string", "null"], pattern: "^[0-9a-f]{64}$" },
     source: { enum: ["inline", "url"] }, url: { type: "string", minLength: 1, description: "The https address of a url entry." },

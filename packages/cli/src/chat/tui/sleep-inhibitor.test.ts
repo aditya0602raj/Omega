@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   createSleepInhibitor,
@@ -244,5 +245,17 @@ describe("createSleepInhibitor — opt-out", () => {
     inh.sync(TURN);
     expect(calls).toHaveLength(0);
     expect(inh.active).toBe(false);
+  });
+});
+
+describe("live-controller sleep-inhibitor notice routing", () => {
+  it("routes sleep-inhibitor unavailability to the status line instead of the chat transcript", () => {
+    const src = readFileSync(new URL("./live-controller.ts", import.meta.url), "utf8");
+    const idx = src.indexOf("createSleepInhibitor(");
+    expect(idx).toBeGreaterThan(-1);
+    const block = src.slice(idx, idx + 1200);
+    expect(block).toContain("onUnavailable:");
+    expect(block).toContain("handlers?.onStatus(");
+    expect(block).not.toContain("handlers?.onMessage(");
   });
 });

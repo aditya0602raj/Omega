@@ -106,7 +106,7 @@ One page per additional vendor (OpenAI, Anthropic, Gemini, Groq, Mistral and the
 | [`deepseek:`](deepseek.md) | `ChatCompletionsCompatibleProvider` | Chat Completions | `https://api.deepseek.com/v1/chat/completions` | `DEEPSEEK_API_KEY` as `authorization: Bearer` |
 | [`mistral:`](mistral.md) | `ChatCompletionsCompatibleProvider` | Chat Completions | `https://api.mistral.ai/v1/chat/completions` | `MISTRAL_API_KEY` as `authorization: Bearer` |
 | [`azure:`](azure-openai.md) | `AzureOpenAIProvider` | Chat Completions, on Azure's deployment URL | `<endpoint>/openai/deployments/<deployment>/chat/completions` | `AZURE_OPENAI_API_KEY` as `api-key` |
-| [`chatCompletionsModel()`](openai-compatible.md) | `ChatCompletionsCompatibleProvider` | Chat Completions | `<baseUrl>/chat/completions` | `apiKey` option as `authorization: Bearer` |
+| [`chatCompletionsModel()`](openai-compatible.md) | `Object` | Object | `<baseUrl>/chat/completions` | `apiKey` option as `authorization: Bearer` |
 | [`structuredResponsesModel()`](openai-compatible.md) | `StructuredResponsesProvider` | OpenAI Responses | `<baseUrl>/responses` | `apiKey` option as `authorization: Bearer` |
 | [`createVertexGeminiProvider()`](vertex-ai.md) | `ChatCompletionsCompatibleProvider` | Chat Completions | `https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi/chat/completions` | access token as `authorization: Bearer` |
 | [`createVertexGeminiStreamingProvider()`](vertex-ai.md) | `VertexGeminiStreamingProvider` | Gemini `generateContent` | `https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/publishers/google/models/<model>:generateContent` | access token as `authorization: Bearer` |
@@ -138,7 +138,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9781-9836`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6844-7018`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9831-9886`.
 
 </details>
 
@@ -423,7 +423,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 
 <details><summary>Source</summary>
 
-`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1006-1008`.
+`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:829-834`, `packages/core/src/spend-budget.ts:1023-1025`.
 
 </details>
 
@@ -523,7 +523,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-166`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 
@@ -542,7 +542,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7055`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1049-1051`. What each provider accepts: `packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`, `packages/core/src/models.ts:2267`, `packages/core/src/models.ts:4356`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5144-5153`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6844-6854`, `packages/core/src/models.ts:7064-7092`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1049-1051`. What each provider accepts: `packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`, `packages/core/src/models.ts:2304`, `packages/core/src/models.ts:4393`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5181-5190`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

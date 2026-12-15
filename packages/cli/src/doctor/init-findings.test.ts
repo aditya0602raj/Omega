@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DOCTOR_CHECK_IDS } from "./checks.js";
+import { DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID } from "./checks.js";
 import { collectDoctorChecks, formatDoctorCheckRows, runDoctorCommand } from "./doctor-command.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
 
@@ -68,6 +68,11 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
+  const enforcedSandbox = {
+    sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true },
+    sandboxShellMountNamespace: () => ({ enforced: true, readOnlyPaths: [], hiddenPaths: [], skipped: [] })
+  };
+  const BASE_CHECK_IDS = [...DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID];
   const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", ...extra } as NodeJS.ProcessEnv);
   const run = async (args: string[], extra: Record<string, string> = {}, cwd: string = workspace): Promise<{ code: number; out: string }> => {
     let out = "";
@@ -75,6 +80,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       ...CONFINING_HOST,
       env: env(extra),
       workspace: cwd,
+      ...enforcedSandbox,
       stdout: { write(value: string) { out += value; return true; } }
     });
     return { code, out };
@@ -92,7 +98,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
   const writeFirstRun = (sandboxStatus: string, dir: string = workspace): void => {
     writeFirstRunText(JSON.stringify(firstRunRecord(sandboxStatus), null, 2), dir);
   };
-  const ids = (dir: string = workspace, extra: Record<string, string> = {}): string[] => collectDoctorChecks(env(extra), dir).results.map((r) => r.id);
+  const ids = (dir: string = workspace, extra: Record<string, string> = {}): string[] => collectDoctorChecks(env(extra), dir, enforcedSandbox).results.map((r) => r.id);
 
   describe("the sandbox init found refused", () => {
     it("the walk's project (echo model, sandbox refused, nothing connected): the full output, exit 0", async () => {
@@ -106,6 +112,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
         "  core",
         `    ✓ Node.js · Node ${process.version}`,
         "    ✓ update cache · none yet",
+        "    ✓ sandbox · enforced on this host (macos-seatbelt)",
         "  model",
         ECHO_CONNECTION_ROW,
         "    ✓ chat default model · no user or project chat config — connect defaults apply",
@@ -183,8 +190,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       const report = JSON.parse(out) as { protocol: string; ok: boolean; summary: Record<string, number>; checks: Array<Record<string, unknown>> };
       expect(report.protocol).toBe("omega-doctor-report/v1");
       expect(report.ok).toBe(true);
-      expect(report.summary).toEqual({ ok: 9, warn: 2, fail: 0 });
-      expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS, "init-sandbox"]);
+      expect(report.summary).toEqual({ ok: 10, warn: 2, fail: 0 });
+      expect(report.checks.map((r) => r.id)).toEqual([...BASE_CHECK_IDS, "init-sandbox"]);
       const row = report.checks[report.checks.length - 1]!;
       expect(row).toMatchObject({
         id: "init-sandbox",
@@ -205,7 +212,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     it("the chat /doctor rows (formatDoctorCheckRows over collectDoctorChecks) show the same row", () => {
       writeSpec("echo");
       writeFirstRun("blocked");
-      const rows = formatDoctorCheckRows(collectDoctorChecks(env(), workspace).results, "    ");
+      const rows = formatDoctorCheckRows(collectDoctorChecks(env(), workspace, enforcedSandbox).results, "    ");
       expect(rows).toContain(`  ${SANDBOX_ROW}`);
     });
 
@@ -242,8 +249,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     for (const [name, arrange] of cases) {
       it(name, async () => {
         arrange();
-        expect(() => collectDoctorChecks(env(), workspace)).not.toThrow();
-        expect(ids()).toEqual([...DOCTOR_CHECK_IDS]);
+        expect(() => collectDoctorChecks(env(), workspace, enforcedSandbox)).not.toThrow();
+        expect(ids()).toEqual(BASE_CHECK_IDS);
         const { code, out } = await run([]);
         expect(code).toBe(0);
         expect(out).not.toContain("▲ sandbox");
@@ -256,7 +263,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
       const child = path.join(workspace, "child");
       mkdirSync(child);
       writeSpec("echo", child);
-      expect(ids(child)).toEqual([...DOCTOR_CHECK_IDS]);
+      expect(ids(child)).toEqual(BASE_CHECK_IDS);
       expect((await run([], {}, child)).out).not.toContain("▲ sandbox");
     });
   });
@@ -264,7 +271,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
   describe("the AI connection row of an echo-model project", () => {
     it("no vendor and the spec names echo: says the echo model needs none, still warn with omega login", async () => {
       writeSpec("echo");
-      const row = collectDoctorChecks(env(), workspace).results.find((r) => r.id === "credentials");
+      const row = collectDoctorChecks(env(), workspace, enforcedSandbox).results.find((r) => r.id === "credentials");
       expect(row).toMatchObject({
         status: "warn",
         measured: "none connected (this project's echo model needs none)",
@@ -280,8 +287,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     it("--json carries the same measured text, and the summary counts are unchanged", async () => {
       writeSpec("echo");
       const report = JSON.parse((await run(["--json"])).out) as { summary: Record<string, number>; checks: Array<Record<string, unknown>> };
-      expect(report.summary).toEqual({ ok: 9, warn: 1, fail: 0 });
-      expect(report.checks.map((r) => r.id)).toEqual([...DOCTOR_CHECK_IDS]);
+      expect(report.summary).toEqual({ ok: 10, warn: 1, fail: 0 });
+      expect(report.checks.map((r) => r.id)).toEqual(BASE_CHECK_IDS);
       expect(report.checks.find((r) => r.id === "credentials")).toMatchObject({
         status: "warn",
         measured: "none connected (this project's echo model needs none)",
@@ -304,8 +311,8 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
     for (const [name, arrange] of todays) {
       it(`${name}: today's bytes`, async () => {
         arrange();
-        expect(() => collectDoctorChecks(env(), workspace)).not.toThrow();
-        expect(collectDoctorChecks(env(), workspace).results.find((r) => r.id === "credentials")).toMatchObject({
+        expect(() => collectDoctorChecks(env(), workspace, enforcedSandbox)).not.toThrow();
+        expect(collectDoctorChecks(env(), workspace, enforcedSandbox).results.find((r) => r.id === "credentials")).toMatchObject({
           status: "warn", measured: "none connected", fixCommand: "omega login"
         });
         const { out } = await run([]);
@@ -333,7 +340,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
 
   describe("guard: everything else keeps its bytes", () => {
     it("a plain directory: the registry ids, the rows and the footer are today's", async () => {
-      expect(ids()).toEqual([...DOCTOR_CHECK_IDS]);
+      expect(ids()).toEqual(BASE_CHECK_IDS);
       const { code, out } = await run([]);
       expect(code).toBe(0);
       const lines = out.split("\n");

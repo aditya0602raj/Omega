@@ -91,13 +91,13 @@ The model asks for `check_stock` with `{ "sku": "SKU-1" }`. The runtime checks t
 request 1: POST /v1/responses
 instructions: Call check_stock, then answer in one sentence.
 tool check_stock: How many units of a product are in stock.
-  parameters: {"type":"object","properties":{"sku":{"type":"string"}},"required":["sku"],"additionalProperties":false}
+  parameters: {"additionalProperties":false,"properties":{"sku":{"type":"string"}},"required":["sku"],"type":"object"}
 user: Is SKU-1 in stock?
 
 request 2: POST /v1/responses
 instructions: Call check_stock, then answer in one sentence.
 tool check_stock: How many units of a product are in stock.
-  parameters: {"type":"object","properties":{"sku":{"type":"string"}},"required":["sku"],"additionalProperties":false}
+  parameters: {"additionalProperties":false,"properties":{"sku":{"type":"string"}},"required":["sku"],"type":"object"}
 user: Is SKU-1 in stock?
 function_call call_01: check_stock {"sku":"SKU-1"}
 function_call_output call_01: {"sku":"SKU-1","units":12}
@@ -161,7 +161,7 @@ offered: add
 
 <details><summary>Source</summary>
 
-The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5411-5423`).
+The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5459-5471`).
 
 </details>
 
@@ -203,7 +203,7 @@ The provider request's schema filter leaves a tool that has annotations but does
 
 <details><summary>Source</summary>
 
-The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7029-7056`), media (`packages/core/src/runtime.ts:7058-7098`), `beforeTool` middleware (`packages/core/src/runtime.ts:7104-7113`), validation (`packages/core/src/runtime.ts:7118-7161`), the repeat policy (`packages/core/src/runtime.ts:7162-7209`), approval (`packages/core/src/runtime.ts:7532-7577`), the pre-action authorizer (`packages/core/src/runtime.ts:7648-7685`), the syscall table (`packages/core/src/runtime.ts:7706-7750`) and `execute` (`packages/core/src/runtime.ts:7440-7452`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8148-8182`).
+The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7033-7060`), media (`packages/core/src/runtime.ts:7062-7102`), `beforeTool` middleware (`packages/core/src/runtime.ts:7108-7117`), validation (`packages/core/src/runtime.ts:7122-7165`), the repeat policy (`packages/core/src/runtime.ts:7166-7213`), approval (`packages/core/src/runtime.ts:7536-7581`), the pre-action authorizer (`packages/core/src/runtime.ts:7652-7689`), the syscall table (`packages/core/src/runtime.ts:7710-7754`) and `execute` (`packages/core/src/runtime.ts:7444-7456`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8152-8186`).
 
 </details>
 
@@ -239,7 +239,7 @@ With `toolForgeEngine`, the model gets `forge_tool`: it names a capability it la
 
 <details><summary>Source</summary>
 
-The OpenAPI importer's risk and policy by method, and the risk extensions, are in `packages/core/src/openapi.ts:2065-2089`; `classifyOperation` replaces them (`packages/core/src/openapi.ts:384-395`). The MCP importer trusts a server's hints only when `trustedServer` is set (`packages/core/src/mcp.ts:4071-4114`). The toolkit's approvals are `never` unless `fullAccess` is `false` (`packages/core/src/agent-toolkit.ts:215-228`).
+The OpenAPI importer's risk and policy by method, and the risk extensions, are in `packages/core/src/openapi.ts:2065-2089`; `classifyOperation` replaces them (`packages/core/src/openapi.ts:384-395`). The MCP importer trusts a server's hints only when `trustedServer` is set (`packages/core/src/mcp.ts:4207-4250`). The toolkit's approvals are `never` unless `fullAccess` is `false` (`packages/core/src/agent-toolkit.ts:215-228`).
 
 </details>
 
@@ -333,7 +333,7 @@ Refusals by the approval gate and the pre-action authorizer are failed calls too
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8238-8247`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8242-8251`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
 
 </details>
 

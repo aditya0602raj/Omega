@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1720,
-    "fields": 13748
+    "types": 1723,
+    "fields": 13790
   },
   "types": [
     {
@@ -6159,6 +6159,11 @@
           "in": "packages/core/src/agent-communication.ts"
         },
         {
+          "name": "conversationId",
+          "from": "AgentMessage",
+          "in": "packages/core/src/agent-communication.ts"
+        },
+        {
           "name": "priority",
           "from": "AgentMessage",
           "in": "packages/core/src/agent-communication.ts"
@@ -6185,11 +6190,6 @@
         },
         {
           "name": "traceRefs",
-          "from": "AgentMessage",
-          "in": "packages/core/src/agent-communication.ts"
-        },
-        {
-          "name": "conversationId",
           "from": "AgentMessage",
           "in": "packages/core/src/agent-communication.ts"
         },
@@ -6734,6 +6734,8 @@
         "extraTools",
         "traceSinks",
         "sandboxFor",
+        "sandboxKind",
+        "sandboxContainerImage",
         "dedicatedTaskContainer",
         "executedVerifierSandboxFor",
         "executedVerificationIsolationPolicy",
@@ -6873,6 +6875,8 @@
         "maxSessionBytes",
         "context",
         "memory",
+        "embedder",
+        "permissionMode",
         "handoffs",
         "delegation",
         "skills",
@@ -8299,6 +8303,7 @@
         "decidedBy",
         "reason",
         "obligations",
+        "verdict",
         "metadata",
         {
           "name": "subject",
@@ -10191,6 +10196,7 @@
         "deadlineMs",
         "signal",
         "circuitBreakerRounds",
+        "circuitBreakerFailureRatio",
         "now",
         "onProgress"
       ]
@@ -11551,6 +11557,11 @@
         "signal",
         "lockTimeoutMs",
         {
+          "name": "recordId",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "actor",
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -11565,6 +11576,17 @@
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
         }
+      ]
+    },
+    {
+      "id": "FileOmegaDurableTaskJournalStoreOptions",
+      "name": "FileOmegaDurableTaskJournalStoreOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/durable-task-journal-store.ts",
+      "reachedFrom": "FileOmegaDurableTaskJournalStore(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "maxTerminalRecords",
+        "autoCompactDeadLines"
       ]
     },
     {
@@ -17471,6 +17493,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "recordId",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "actor",
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -17828,6 +17855,11 @@
       "declaredIn": "packages/memory/src/stores/memory-tenant-gate.ts",
       "reachedFrom": "new InMemoryMemoryStore().delete(opts)",
       "fields": [
+        {
+          "name": "recordId",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
         {
           "name": "actor",
           "from": "MemoryStoreMutationOptions",
@@ -19176,6 +19208,7 @@
       "declaredIn": "packages/memory/src/stores/memory.ts",
       "reachedFrom": "new InMemoryMemoryStore().put(opts)",
       "fields": [
+        "recordId",
         "actor",
         "redactContent",
         "deduplicate"
@@ -19228,6 +19261,11 @@
         "reason",
         "now",
         "onlyIf",
+        {
+          "name": "recordId",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
         {
           "name": "actor",
           "from": "MemoryStoreMutationOptions",
@@ -20265,6 +20303,11 @@
         },
         {
           "name": "resendGatewayErrorRunBudget",
+          "from": "ModelRetryOptions",
+          "in": "packages/core/src/model-retry.ts"
+        },
+        {
+          "name": "resendInternalServerErrorStatus",
           "from": "ModelRetryOptions",
           "in": "packages/core/src/model-retry.ts"
         },
@@ -21552,7 +21595,9 @@
         "maxRecallResults",
         "maxBytes",
         "redactPii",
-        "retrieval"
+        "retrieval",
+        "embedder",
+        "rememberApproval"
       ]
     },
     {
@@ -23799,6 +23844,7 @@
       "fields": [
         "id",
         "baseUrl",
+        "retry",
         {
           "name": "reasoningEffort",
           "from": "ChatCompletionsCompatibleOptions",
@@ -24686,6 +24732,19 @@
       ]
     },
     {
+      "id": "OmegaDurableTaskJournalPruneFilter",
+      "name": "OmegaDurableTaskJournalPruneFilter",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/durable-task-journal-store.ts",
+      "reachedFrom": "new FileOmegaDurableTaskJournalStore().prune(filter) (@omega/core API imported by a docs example)",
+      "fields": [
+        "taskId",
+        "epochId",
+        "olderThanIso",
+        "terminalOnly"
+      ]
+    },
+    {
       "id": "OmegaDurableTaskJournalRecordInput",
       "name": "OmegaDurableTaskJournalRecordInput",
       "module": "@omega/core",
@@ -24925,6 +24984,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "retry",
+          "from": "OmegaChatCompletionsModelOptions",
+          "in": "packages/core/src/framework.ts"
+        },
+        {
           "name": "limits",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -25097,6 +25161,7 @@
         "journal",
         "onEvent",
         "metadata",
+        "maxCachedRuns",
         {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
@@ -25284,6 +25349,11 @@
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
         {
+          "name": "maxCachedRuns",
+          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
+          "in": "packages/workflow-graph-provider/src/index.ts"
+        },
+        {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
           "in": "packages/workflow-runtime-adapter/src/index.ts"
@@ -25443,6 +25513,11 @@
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
         {
+          "name": "maxCachedRuns",
+          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
+          "in": "packages/workflow-graph-provider/src/index.ts"
+        },
+        {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
           "in": "packages/workflow-runtime-adapter/src/index.ts"
@@ -25597,6 +25672,11 @@
         },
         {
           "name": "metadata",
+          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
+          "in": "packages/workflow-graph-provider/src/index.ts"
+        },
+        {
+          "name": "maxCachedRuns",
           "from": "OmegaGraphWorkflowRuntimeProviderConfig",
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
@@ -32489,6 +32569,7 @@
         "proofReceiptRefs",
         "rollbackRef",
         "obligations",
+        "verdict",
         "metadata"
       ]
     },
@@ -32542,6 +32623,24 @@
         "riskTier",
         "blastRadius",
         "metadata"
+      ]
+    },
+    {
+      "id": "PromotionVerdictInput",
+      "name": "PromotionVerdictInput",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/contracts.ts",
+      "reachedFrom": "PromotionDecisionInput.verdict",
+      "fields": [
+        "verdictId",
+        "candidateRunId",
+        "baselineRunId",
+        "metric",
+        "candidateScore",
+        "baselineScore",
+        "bar",
+        "decision",
+        "reason"
       ]
     },
     {
@@ -32687,7 +32786,8 @@
         "connectionString",
         "command",
         "commandArgs",
-        "timeoutMs"
+        "timeoutMs",
+        "maxConnections"
       ]
     },
     {
@@ -41171,6 +41271,7 @@
       "fields": [
         "name",
         "rootDir",
+        "sandbox",
         "autonomy",
         "budgetDefaults",
         "now",
@@ -41259,7 +41360,9 @@
       "reachedFrom": "createWorkflowCheckpointer(options) (@omega/core API imported by a docs example)",
       "fields": [
         "store",
-        "durability"
+        "durability",
+        "claimLeaseMs",
+        "maxCheckpoints"
       ]
     },
     {
@@ -41551,7 +41654,9 @@
       "fields": [
         "claimId",
         "source",
-        "expectedCheckpointId"
+        "expectedCheckpointId",
+        "leaseMs",
+        "now"
       ]
     },
     {

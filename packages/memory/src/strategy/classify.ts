@@ -170,7 +170,7 @@ function properNounRatio(text: string): number {
   }
   let proper = 0;
   words.forEach((word, index) => {
-    const bare = word.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "");
+    const bare = trimMatchingChars(word, (ch) => !/[A-Za-z]/.test(ch));
     if (bare.length >= 2 && index > 0 && /^[A-Z]/.test(bare) && !/^[A-Z]+$/.test(bare)) {
       proper += 1;
     }
@@ -256,16 +256,48 @@ export function classifyMemoryQueryShape(
  * head noun, so both are left out. A word that opens a sentence ("Restaurants. Which ...") and an all-capitals word
  * ("WHICH CITIES ...") are kept, as `properNounRatio` does not count an all-capitals word as a name either.
  */
+function endsWithSentenceTerminal(word: string): boolean {
+  let i = word.length - 1;
+  while (i >= 0) {
+    const ch = word[i]!;
+    if (ch === '"' || ch === "'" || ch === "\u2019" || ch === "\u201D" || ch === ")" || ch === "]") {
+      i -= 1;
+    } else {
+      break;
+    }
+  }
+  if (i < 0) return false;
+  const terminal = word[i]!;
+  return terminal === "." || terminal === "!" || terminal === "?";
+}
+
 function setValuedCandidateTokens(text: string): string[] {
   const tokens: string[] = [];
   let sentenceStart = true;
   for (const word of text.split(/\s+/u)) {
     if (word.length === 0) continue;
-    const bare = word.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}'\u2019]+$/u, "");
+    const bare = trimEdgePatterns(word, /^[^\p{L}\p{N}]/u, /^[^\p{L}\p{N}'\u2019]/u);
     const name = !sentenceStart && /^\p{Lu}/u.test(bare) && /\p{Ll}/u.test(bare);
-    const possessive = /['\u2019]s$/iu.test(bare);
+    const possessive = bare.endsWith("'s") || bare.endsWith("'S") || bare.endsWith("\u2019s") || bare.endsWith("\u2019S");
     if (!name && !possessive) tokens.push(...bm25Tokenize(word));
-    sentenceStart = /[.!?]["'\u2019\u201D)\]]*$/u.test(word);
+    sentenceStart = endsWithSentenceTerminal(word);
   }
   return tokens;
+}
+
+function trimMatchingChars(value: string, shouldTrim: (ch: string) => boolean): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && shouldTrim(value[start]!)) start += 1;
+  while (end > start && shouldTrim(value[end - 1]!)) end -= 1;
+  return value.slice(start, end);
+}
+
+function trimEdgePatterns(value: string, trimLead: RegExp, trimTrail: RegExp): string {
+  const chars = Array.from(value);
+  let start = 0;
+  let end = chars.length;
+  while (start < end && trimLead.test(chars[start]!)) start += 1;
+  while (end > start && trimTrail.test(chars[end - 1]!)) end -= 1;
+  return chars.slice(start, end).join("");
 }

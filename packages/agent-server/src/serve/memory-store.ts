@@ -358,16 +358,14 @@ export function serveMemoryStore(devStore: StudioDevStore, options: ServeMemoryS
     matches: ({ pathname }) => pathname === ITEMS || pathname === `${ITEMS}/search` || pathname === NAMESPACES,
     access: () => "token",
     handle: async (context) => {
+      let authorized = false;
+      const listing = context.pathname === NAMESPACES;
+      const search = listing || context.pathname === `${ITEMS}/search`;
+      const operation = search ? (context.method === "POST" ? ["search", listing ? "listStoreNamespaces" : "searchStoreItems"] as const : undefined)
+        : Object.hasOwn(OPERATIONS, context.method) ? OPERATIONS[context.method as keyof typeof OPERATIONS] : undefined;
       try {
-        const listing = context.pathname === NAMESPACES;
-        const search = listing || context.pathname === `${ITEMS}/search`;
-        const operation = search ? (context.method === "POST" ? ["search", listing ? "listStoreNamespaces" : "searchStoreItems"] as const : undefined)
-          : Object.hasOwn(OPERATIONS, context.method) ? OPERATIONS[context.method as keyof typeof OPERATIONS] : undefined;
         if (operation === undefined) return context.sendError(405, "method_not_allowed", "Method not allowed.", context.cors);
-        const denial = await context.authorizeAction({
-          resource: "store", action: operation[0], operationId: operation[1]
-        });
-        if (denial !== undefined) return context.sendError(denial, denial === 404 ? "not_found" : "forbidden", "Store access refused.", context.cors);
+
         const policy = options.storePolicy;
         const ceiling = policy === undefined ? undefined : storePolicyCeiling(Object.hasOwn(context, "principal") ? context.principal : undefined);
         if (Buffer.byteLength(context.req.url ?? "") > 8_192) invalid("URL exceeds 8192 bytes.", 413);
@@ -398,6 +396,18 @@ export function serveMemoryStore(devStore: StudioDevStore, options: ServeMemoryS
         const matchesValue = valueFilter(data.filter === undefined ? {} : data.filter);
         const key = data.key as string;
         if (!search && !bounded(key, 256)) invalid("Key must have 1 to 256 bytes.");
+        authorized = true;
+        const denial = await context.authorizeAction({
+          resource: "store",
+          action: operation[0],
+          operationId: operation[1],
+          resourceContext: {
+            kind: "store",
+            namespace,
+            ...(!search ? { key } : {})
+          }
+        });
+        if (denial !== undefined) return context.sendError(denial, denial === 404 ? "not_found" : "forbidden", "Store access refused.", context.cors);
         const query = data.query === undefined ? "" : data.query;
         if (typeof query !== "string" || Buffer.byteLength(query) > 2_048) invalid("Query must be a string of at most 2048 bytes.");
         const limit = data.limit === undefined ? (listing ? 100 : 10) : data.limit;
@@ -598,6 +608,10 @@ export function serveMemoryStore(devStore: StudioDevStore, options: ServeMemoryS
         context.sendJson(200, { mode, items }, false, context.cors);
       } catch (error) {
         if (context.res.headersSent || context.res.destroyed) return;
+        if (!authorized && operation !== undefined) {
+          const denial = await context.authorizeAction({ resource: "store", action: operation[0], operationId: operation[1] });
+          if (denial !== undefined) return context.sendError(denial, denial === 404 ? "not_found" : "forbidden", "Store access refused.", context.cors);
+        }
         if (error === STORE_POLICY_REFUSED) context.sendError(403, "forbidden", "Store access refused.", context.cors);
         else if (error instanceof StudioProtocolError) context.sendJson(error.status, error.toJSON(), false, context.cors);
         else context.sendError(500, "server_error", "The memory store request failed on this server.", context.cors);

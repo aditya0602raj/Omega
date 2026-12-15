@@ -723,15 +723,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
-"connect/models-dev.ts",
-"const ids = Object.keys(models).sort().slice(0, VENDOR_MODEL_CAP);",
-"not-display",
-1,
-[
-"BC-088"
-]
-],
-[
 "connect/vendor-argument.ts",
 "return names.length <= 1 ? names.join(\"\") : `${names.slice(0, -1).join(\", \")} and ${names.at(-1)!}`;",
 "not-display",
@@ -2227,7 +2218,36 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 // OME-979/OME-949 census sync: sandbox-command.ts non-display/bounded cut.
 ["sandbox-command.ts", "? `${rows.map((r) => `${r.id}  ${r.name}:${r.tag}  ${r.source}  warm=${r.warmReady}/${r.warmTarget}  ${r.digest.slice(0, 19)}`).join(\"\\n\")}\\n`", "not-display", 1, ["BC-348"]],
 // OME-979/OME-949 census sync: society/member-copies.ts non-display/bounded cut.
-["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]]
+["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]],
+["chat-command.ts","lessons: [message.slice(0, 200)],","not-display",1,["BC-350"]],
+["chat-command.ts","? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)","not-display",1,["BC-351"]],
+["chat-command.ts","? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)","not-display",1,["BC-352"]],
+["connect/oauth-flow.ts","const code = trimmed.slice(0, hashIdx).trim();","not-display",1,["BC-353"]],
+["docs-urls.ts","const rawPath = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;","not-display",1,["BC-354"]],
+["framework-command.ts","return parts.slice(0, omegaIdx).join(path.sep) || path.sep;","not-display",1,["BC-355"]],
+["startup-fast-path.ts","return { error: detail.slice(0, 120) };","not-display",1,["BC-356"]],
+  // Consolidated launch slice classifications (non-display/scrubbed internal bounds)
+  ["code-worker-provider-setup.ts", "trimmed = trimmed.slice(0, -1);", "non-display or scrubbed internal slice (code-worker-provider-setup.ts:175)", 1, ["BC-357"]],
+  ["code-worker-provider-setup.ts", "trimmed = trimmed.slice(0, -\"/v1/messages\".length);", "non-display or scrubbed internal slice (code-worker-provider-setup.ts:179)", 1, ["BC-358"]],
+  ["code-worker-provider-setup.ts", "trimmed = trimmed.slice(0, -\"/v1\".length);", "non-display or scrubbed internal slice (code-worker-provider-setup.ts:181)", 1, ["BC-359"]],
+  ["connect/models-dev.ts", "const ids = vendor === \"openrouter\" ? allSorted : allSorted.slice(0, VENDOR_MODEL_CAP);", "non-display or scrubbed internal slice (connect/models-dev.ts:91)", 1, ["BC-360"]],
+  ["doctor/checks.ts", "? `${fixes.slice(0, 2).join(\" or \")} — details: omega doctor sandbox`", "non-display or scrubbed internal slice (doctor/checks.ts:661)", 1, ["BC-361"]],
+  ["doctor/doctor-command.ts", "measured: `could not be checked: ${maskEchoedSpan(error instanceof Error ? error.message : String(error)).slice(0, 120)}`,", "non-display or scrubbed internal slice (doctor/doctor-command.ts:510)", 1, ["BC-362"]],
+  ["society-run-command.ts", "const line = nl === -1 ? rest : rest.slice(0, nl);", "non-display or scrubbed internal slice (society-run-command.ts:221)", 1, ["BC-363"]],
+  ["society-run-command.ts", "const bounded = paren === -1 ? line : line.slice(0, paren);", "non-display or scrubbed internal slice (society-run-command.ts:223)", 1, ["BC-364"]],
+  ["society-run-command.ts", "const candidate = (dotMatch !== null ? bounded.slice(0, dotMatch.index) : bounded).trim();", "non-display or scrubbed internal slice (society-run-command.ts:225)", 1, ["BC-365"]],
+  ["startup-fast-path.ts", "return { error: detail.slice(0, 120) };", "non-display or scrubbed internal slice (startup-fast-path.ts:260)", 3, ["BC-366"]],
+  ["telemetry/client.ts", "if (termProgram) return termProgram.slice(0, 48);", "non-display or scrubbed internal slice (telemetry/client.ts:75)", 1, ["BC-367"]],
+  ["telemetry/client.ts", "if (term) return term.slice(0, 48);", "non-display or scrubbed internal slice (telemetry/client.ts:77)", 1, ["BC-368"]],
+  ["telemetry/crash-scrub.ts", "const prefix = full.slice(0, full.length - absPath.length);", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:79)", 1, ["BC-369"]],
+  ["telemetry/crash-scrub.ts", "const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:105)", 1, ["BC-370"]],
+  ["telemetry/crash-scrub.ts", ".slice(0, MAX_STACK_LINES);", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:109)", 1, ["BC-371"]],
+  ["telemetry/crash-scrub.ts", "const stackTrace = scrubbedLines.join(\"\\n\").slice(0, MAX_STACK_CHARS);", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:110)", 1, ["BC-372"]],
+  ["telemetry/crash-scrub.ts", ".slice(0, 3)", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:114)", 1, ["BC-373"]],
+  ["telemetry/crash-scrub.ts", "const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join(\"|\") : errorMessage.slice(0, 80)}`;", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:116)", 1, ["BC-374"]],
+  ["telemetry/crash-scrub.ts", "const crashFingerprint = createHash(\"sha256\").update(fpSource).digest(\"hex\").slice(0, 16);", "non-display or scrubbed internal slice (telemetry/crash-scrub.ts:117)", 1, ["BC-375"]],
+  ["telemetry/schema.ts", "return trimmed.slice(0, key === \"stack_trace\" ? MAX_STACK_LEN : 320);", "non-display or scrubbed internal slice (telemetry/schema.ts:265)", 1, ["BC-376"]],
+  ["telemetry/schema.ts", "return trimmed.slice(0, MAX_STRING_LEN);", "non-display or scrubbed internal slice (telemetry/schema.ts:271)", 1, ["BC-377"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
 const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts": 1, "bench-repair-artifacts-command.ts": 2, "update/checkout-rollback.ts": 1, "account-command.ts": 2, "bench-readiness-command.ts": 2, "capability-packs-command.ts": 2, "chat-command/run-turn.ts": 1, "chat-plan.ts": 1, "cli-main.ts": 3, "code-worker-case-file-read-model.ts": 1, "code-worker-chat-run-receipt.ts": 1, "code-worker-continuity-next-commands.ts": 1, "code-worker-delegated-session-persistence.ts": 1, "code-worker-interactive-session.ts": 1, "code-worker-mailbox-bridge.ts": 1, "code-worker-patch-capture-persistence.ts": 1, "code-worker-proof-learning-feedback.ts": 1, "code-worker-repl-command.ts": 1, "code-worker-supervisor-answer-response.ts": 1, "code-worker-tool-results.ts": 1, "hub/hub-command.ts": 1, "hub/registry/blocklist.ts": 2, "hub/registry/login.ts": 1, "hub/registry/outdated.ts": 3, "hub/registry/publish.ts": 2, "hub/registry/read.ts": 3, "hub/registry/resolve.ts": 1, "hub/registry/submissions.ts": 2, "plugin-command.ts": 3, "society-run-command.ts": 2, "society/elastic-turn.ts": 3, "society/execution-verifier.ts": 1, "society/fold-tree.ts": 6, "society/society-turn.ts": 3, "web-command.ts": 4,

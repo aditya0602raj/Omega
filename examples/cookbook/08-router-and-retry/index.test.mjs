@@ -26,11 +26,9 @@ test("two 429s are retried with backoff, the third request answers, and the back
 
   assert.equal(run.answer, "Primary here: reset it from Settings > Security > Reset password.");
   assert.equal(run.primaryRequests, 3);
-  assert.equal(run.retries.length, 2);
-  assert.equal(run.retries[0].attempt, 1);
-  assert.ok(run.retries[0].delayMs >= 0 && run.retries[0].delayMs <= 5);
-  assert.equal(run.retries[1].attempt, 2);
-  assert.ok(run.retries[1].delayMs >= 0 && run.retries[1].delayMs <= 10);
+  assert.deepEqual(run.retries.map((r) => r.attempt), [1, 2]);
+  assert.ok(run.retries[0].delayMs >= 0 && run.retries[0].delayMs <= 5, `attempt 1 delay ${run.retries[0].delayMs}`);
+  assert.ok(run.retries[1].delayMs >= 0 && run.retries[1].delayMs <= 10, `attempt 2 delay ${run.retries[1].delayMs}`);
   assert.equal(run.backup.calls, 0);
   assert.deepEqual(run.route, {
     routerId: "support-router",

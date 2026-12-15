@@ -88,6 +88,7 @@ export function readStamp(dir) {
     return {
       docVersion: api["doc-version"],
       baseUrl: info.baseUrl ?? stamp?.baseUrl ?? "",
+      cleanUrls: Boolean(stamp?.cleanUrls),
       repoPublic: Boolean(info.repoPublic ?? stamp?.repoPublic),
       repoUrl: info.repoUrl ?? stamp?.repoUrl ?? null,
       builtAt: stamp?.builtAt ?? statSync(apiFile).mtime.toISOString(),
@@ -96,7 +97,7 @@ export function readStamp(dir) {
     };
   }
   if (stamp && typeof stamp["doc-version"] === "string") {
-    return { docVersion: stamp["doc-version"], baseUrl: stamp.baseUrl ?? "", repoPublic: Boolean(stamp.repoPublic), repoUrl: stamp.repoUrl ?? null, builtAt: stamp.builtAt ?? null, source: typeof stamp.source === "string" ? stamp.source : null, from: STAMP };
+    return { docVersion: stamp["doc-version"], baseUrl: stamp.baseUrl ?? "", cleanUrls: Boolean(stamp.cleanUrls), repoPublic: Boolean(stamp.repoPublic), repoUrl: stamp.repoUrl ?? null, builtAt: stamp.builtAt ?? null, source: typeof stamp.source === "string" ? stamp.source : null, from: STAMP };
   }
   const twin = twinFrontmatter(path.join(dir, "index.md"));
   if (twin?.["doc-version"]) {
@@ -187,7 +188,7 @@ function swapInto(built, dir) {
  * @param {{ dir: string, repoRoot?: string, baseUrl?: string, repoRef?: string, repoPublic?: boolean,
  *   manifest?: () => Promise<object>, log?: (text: string) => void }} options
  */
-export async function buildSite({ dir, repoRoot = REPO_ROOT, baseUrl = "", repoRef, repoPublic = false, manifest, log = (text) => process.stderr.write(text) }) {
+export async function buildSite({ dir, repoRoot = REPO_ROOT, baseUrl = "", cleanUrls = false, repoRef, repoPublic = false, manifest, log = (text) => process.stderr.write(text) }) {
   const target = path.resolve(dir);
   await assertTarget(target, repoRoot);
   mkdirSync(path.dirname(target), { recursive: true });
@@ -213,8 +214,9 @@ export async function buildSite({ dir, repoRoot = REPO_ROOT, baseUrl = "", repoR
   const stamp = {
     "doc-version": head,
     builtAt: new Date().toISOString(),
-    baseUrl: baseUrl.replace(/\/+$/, ""),
-    repoRef: ref ?? "dev",
+    baseUrl: (() => { let b = baseUrl; while (b.endsWith("/")) b = b.slice(0, -1); return b; })(),
+    ...(cleanUrls ? { cleanUrls: true } : {}),
+    repoRef: ref ?? "main",
     source: sourceVersion(repoRoot, head),
     repoPublic,
     builder: "scripts/docs/mcp/server.mjs build"

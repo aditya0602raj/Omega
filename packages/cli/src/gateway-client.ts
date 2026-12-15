@@ -98,7 +98,7 @@ function authHeaders(accessToken?: string): Record<string, string> {
   return accessToken ? { authorization: `Bearer ${accessToken}` } : {};
 }
 
-const DEFAULT_TOP_UP_URL = "https://app.futureagi.com/billing/credits";
+const DEFAULT_TOP_UP_URL = "https://app.futureagi.com/dashboard/settings/billing";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

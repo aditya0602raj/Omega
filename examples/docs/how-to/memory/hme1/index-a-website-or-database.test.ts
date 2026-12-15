@@ -41,8 +41,8 @@ test("a re-sync replaces what it pulls, and keeps a page it no longer finds", as
   const site = await startSite();
   try {
     const store = new InMemoryMemoryStore();
-    await syncWebsite(store, site.url);
-    await syncWebsite(store, site.url);
+    await syncWebsite(store, site.url, httpCrawlFetch({ allowPrivateNetwork: true }));
+    await syncWebsite(store, site.url, httpCrawlFetch({ allowPrivateNetwork: true }));
     assert.equal((await store.list()).length, 3, "the same pages again: no second copy");
 
     const real = httpCrawlFetch({ allowPrivateNetwork: true });

@@ -26,7 +26,7 @@ describe("omega auth (Mode C API-key spine)", () => {
   function io(extra: Partial<AuthCommandIo> = {}): AuthCommandIo {
     return {
       stdout: capture().stdout,
-      env: {} as NodeJS.ProcessEnv,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),
       isTty: false,
       ...extra
@@ -50,7 +50,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks a stored Anthropic OAuth token as not used", async () => {
+  it("status redacts every secret and shows a stored Anthropic OAuth token as active (not quarantined)", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
@@ -62,7 +62,8 @@ describe("omega auth (Mode C API-key spine)", () => {
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toMatch(/not used/);
+    expect(out.text()).toMatch(/anthropic: oauth \(login\)/);
+    expect(out.text()).not.toMatch(/not used/);
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -114,27 +115,38 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth refuses before any terms prompt, opens no browser, sends nothing, and stores nothing", async () => {
+  it("login --anthropic --oauth shows Anthropic terms and completes PKCE S256 token exchange into 0600 store", async () => {
     const out = capture();
     const err = capture();
     const opened: string[] = [];
     let fetched = 0;
-    const code = await authCommand(["login", "--anthropic", "--oauth"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth", "--browser"], {
       ...io(),
       stdout: out.stdout,
       stderr: err.stdout,
       prompt: async () => "yes",
       isTty: true,
-      fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
+      autoCallback: (authUrl) => ({ code: "anthro-code-1", state: new URL(authUrl).searchParams.get("state") ?? "" }),
+      fetch: (async () => {
+        fetched += 1;
+        return new Response(
+          JSON.stringify({
+            access_token: "sk-ant-oat01-TESTaccess9999",
+            refresh_token: "sk-ant-ort01-TESTrefresh9999",
+            expires_in: 3600
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }) as unknown as typeof fetch,
       openBrowser: (url) => { opened.push(url); }
     });
-    expect(code).toBe(2);
-    expect(opened).toEqual([]);
-    expect(fetched).toBe(0);
-    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
+    expect(code).toBe(0);
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatch(/^https:\/\/claude\.ai\/oauth\/authorize\?/);
+    expect(fetched).toBe(1);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.tosAcknowledged).toBe(false);
-    expect(cfg.credentials.anthropic).toBeUndefined();
+    expect(cfg.tosAcknowledged).toBe(true);
+    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
@@ -555,7 +567,7 @@ describe("omega setup (frictionless detection)", () => {
     const answers = ["anthropic", ANTHRO_KEY];
     let i = 0;
     const out = capture();
-    const code = await setupCommand(["--verbose"], {
+    const code = await setupCommand([], {
       stdout: out.stdout,
       env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),
@@ -568,10 +580,11 @@ describe("omega setup (frictionless detection)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic?.secret.reveal()).toBe(
       ANTHRO_KEY
     );
-    expect(out.text()).toContain("chat setup contract:");
-    expect(out.text()).toContain("project setup not-complete");
-    expect(out.text()).toContain("guided path   omega chat --backend anthropic -> /setup wizard -> /setup verify --json -> /setup smoke --json");
-    expect(out.text()).toContain("/setup next --json");
+    expect(out.text()).toContain("✓ Stored anthropic API key.");
+    expect(out.text()).toContain("Ready. Model:");
+    expect(out.text()).toContain("(change with /model). Next: omega chat");
+    expect(out.text()).not.toContain("still needs onboarding");
+    expect(out.text()).not.toContain("chat setup contract:");
   });
 
   it("with no backend + a shared-catalog alias, stores that vendor key", async () => {
@@ -593,9 +606,50 @@ describe("omega setup (frictionless detection)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.google?.secret.reveal()).toBe(
       geminiKey
     );
-    expect(out.text()).toContain("Stored google API key.\n");
-    // The store saved google as the default backend, so a bare `omega chat` uses it.
-    expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat\n");
+    expect(out.text()).toContain("✓ Stored google API key.");
+    expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat");
+    expect(out.text()).not.toContain("still needs onboarding");
+    expect(out.text()).not.toContain("chat setup contract:");
+  });
+
+  it("prompts for a model choice and hides the setup contract unless --verbose is passed", async () => {
+    const customAnswers = ["openrouter", "or-pasted-key", "anthropic/claude-3.7-sonnet"];
+    let idx = 0;
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: {} as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      prompt: async () => customAnswers[idx++] ?? ""
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("✓ Stored openrouter API key.");
+    expect(out.text()).toContain("Ready. Model: anthropic/claude-3.7-sonnet (change with /model). Next: omega chat");
+    expect(out.text()).not.toContain("still needs onboarding");
+    expect(out.text()).not.toContain("chat setup contract:");
+    expect(out.text().split("API-key vendors:").length - 1).toBe(1);
+
+    const verboseHome = mkdtempSync(path.join(tmpdir(), "omega-setup-verbose-"));
+    try {
+      const vAnswers = ["openrouter", "or-pasted-key", ""];
+      let vi = 0;
+      const vOut = capture();
+      const vCode = await setupCommand(["--verbose"], {
+        stdout: vOut.stdout,
+        env: {} as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: verboseHome }),
+        workspaceRoot: workspace,
+        isTty: true,
+        prompt: async () => vAnswers[vi++] ?? ""
+      });
+      expect(vCode).toBe(0);
+      expect(vOut.text()).toContain("Ready. Model:");
+      expect(vOut.text()).toContain("chat setup contract:");
+    } finally {
+      rmSync(verboseHome, { recursive: true, force: true });
+    }
   });
 
   it("headless --answers --dry-run --check emits setup parity receipts without writing or leaking secrets", async () => {
@@ -897,5 +951,101 @@ describe("resolveConnectBackend", () => {
     const before = readFileSync(path.join(home, "connect.json"), "utf8");
     await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv });
     expect(readFileSync(path.join(home, "connect.json"), "utf8")).toBe(before);
+  });
+});
+
+describe("live API key verification on login and setup", () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-auth-verify-"));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("omega login openrouter rejects a 401 key, stores nothing, and never prints Backend ready", async () => {
+    const badKey = "bad-key-00000000";
+    const out = capture();
+    const err = capture();
+    const urls: string[] = [];
+    const mockFetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ error: { message: "User not found." } }), { status: 401 });
+    }) as typeof fetch;
+
+    const code = await loginCommand(["openrouter", "--api-key", "--key", badKey], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(1);
+    expect(urls).toEqual(["https://openrouter.ai/api/v1/key"]);
+    expect(err.text()).toContain("Rejected openrouter API key (HTTP 401");
+    expect(out.text()).not.toContain("Backend ready");
+    expect(`${out.text()}${err.text()}`).not.toContain(badKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openrouter).toBeUndefined();
+  });
+
+  it("omega login openrouter accepts a 200 key and prints verified + Backend ready", async () => {
+    const goodKey = "sk-or-v1-good-key-7777";
+    const out = capture();
+    const mockFetch = (async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://openrouter.ai/api/v1/key");
+      return new Response(JSON.stringify({ data: { label: "live" } }), { status: 200 });
+    }) as typeof fetch;
+
+    const code = await loginCommand(["openrouter", "--api-key", "--key", goodKey], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("Backend ready: openrouter");
+    expect(out.text()).toContain("API key verified with openrouter.");
+    expect(out.text()).not.toContain(goodKey);
+  });
+
+  it("omega login openrouter with OMEGA_OFFLINE=1 stores the key as unverified and does not claim Backend ready", async () => {
+    const out = capture();
+    const code = await loginCommand(["openrouter", "--api-key", "--key", "sk-or-v1-offline-9999"], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home, OMEGA_OFFLINE: "1" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("could not verify openrouter API key (offline");
+    expect(out.text()).not.toContain("Backend ready");
+  });
+
+  it("omega setup rejects a 401 API key without storing it", async () => {
+    const badKey = "sk-or-v1-setup-bad-5555";
+    const out = capture();
+    const err = capture();
+    const answers = ["openrouter", badKey];
+    const mockFetch = (async () => new Response(JSON.stringify({ error: { message: "Invalid key" } }), { status: 401 })) as typeof fetch;
+
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: home,
+      isTty: true,
+      prompt: async () => answers.shift() ?? "",
+      fetch: mockFetch
+    });
+    expect(code).toBe(1);
+    expect(err.text()).toContain("Rejected openrouter API key (HTTP 401");
+    expect(out.text()).not.toContain("Stored openrouter API key");
+    expect(`${out.text()}${err.text()}`).not.toContain(badKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openrouter).toBeUndefined();
   });
 });

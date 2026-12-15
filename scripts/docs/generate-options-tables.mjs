@@ -449,10 +449,20 @@ const INCLUDE_MARKER = /^\s*<!--\s*include:\s*([^\s#]+)(?:#L\d+-L\d+)?\s*-->\s*$
 const IMPORT_LIST = /\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
 
 /** Names imported from `module` (or one of its subpaths) by `import { … } from "…"` statements in `code`. */
+function publishedModuleAlias(module) {
+  if (module === "@omega/cli") return "@future-agi/omega";
+  if (module.startsWith("@omega/")) return `@future-agi/omega-${module.slice("@omega/".length)}`;
+  return null;
+}
+
 export function importedNames(code, module) {
   const names = new Set();
+  const alias = publishedModuleAlias(module);
   for (const match of code.matchAll(IMPORT_LIST)) {
-    if (match[2] !== module && !match[2].startsWith(`${module}/`)) continue;
+    const spec = match[2];
+    const matchesPrimary = spec === module || spec.startsWith(`${module}/`);
+    const matchesAlias = alias !== null && (spec === alias || spec.startsWith(`${alias}/`));
+    if (!matchesPrimary && !matchesAlias) continue;
     for (const item of match[1].split(",")) {
       const name = item.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
       if (/^[A-Za-z_$][\w$]*$/.test(name)) names.add(name);

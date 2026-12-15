@@ -182,7 +182,8 @@ describe("A2A shared task stream ordering", () => {
     expect(f.reads()).toBe(2);
     await tick(600); expect(f.reads()).toBe(3);
     await tick(400); expect(f.reads()).toBe(3);
-    await tick(600); expect(f.reads()).toBe(4);
+    await tick(600); expect(f.reads()).toBe(3);
+    await tick(1000); expect(f.reads()).toBe(4);
   });
 
   it("gives a late subscriber the current Task snapshot without replaying earlier events", async () => {

@@ -103,7 +103,7 @@ order:
 
 <details><summary>Source</summary>
 
-`JSON.stringify(document, null, 2)`: `packages/memory/src/stores/memory.ts:4859`.
+`JSON.stringify(document, null, 2)`: `packages/memory/src/stores/memory.ts:5184`.
 
 </details>
 
@@ -129,7 +129,7 @@ writer that did it reported `RESOLVED` (`packages/memory/src/memory-file-lock.ts
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4799-4817`, `packages/memory/src/stores/memory.ts:4832`, `packages/memory/src/memory-file-lock.ts:238`, `packages/memory/src/memory-file-lock.ts:260`.
+`packages/memory/src/stores/memory.ts:5124-5142`, `packages/memory/src/stores/memory.ts:5157`, `packages/memory/src/memory-file-lock.ts:238`, `packages/memory/src/memory-file-lock.ts:260`.
 
 </details>
 
@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:865-874`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1022-1025`.
 
 </details>
 
@@ -283,7 +283,7 @@ a sole writer skip the merge read entirely, which is why locking did not double 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4832`, `packages/memory/src/stores/memory.ts:4943-4950`.
+`packages/memory/src/stores/memory.ts:5157`, `packages/memory/src/stores/memory.ts:5268-5275`.
 
 </details>
 
@@ -349,7 +349,7 @@ That is evidence about **this tree**, not a claim about the standing defect list
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4678-4682`.
+`packages/memory/src/stores/memory.ts:5003-5007`.
 
 </details>
 
@@ -368,7 +368,7 @@ any point. `put()` resolved. The UI said "stored". The fact was gone.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3895-3908`, `packages/memory/src/stores/memory.ts:4755-4761`.
+`packages/memory/src/stores/memory.ts:4141-4154`, `packages/memory/src/stores/memory.ts:5080-5086`.
 
 </details>
 
@@ -394,7 +394,7 @@ something an operator can act on and `metadata.samples[1] is NaN` is.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11045-11068`, `packages/memory/src/stores/memory.ts:10968-10985`, `packages/memory/src/stores/memory.ts:11003-11022`.
+`packages/memory/src/stores/memory.ts:11370-11393`, `packages/memory/src/stores/memory.ts:11293-11310`, `packages/memory/src/stores/memory.ts:11328-11347`.
 
 </details>
 
@@ -435,7 +435,7 @@ covered.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11236-11244`, `packages/memory/src/stores/memory.ts:11271-11279`.
+`packages/memory/src/stores/memory.ts:11561-11569`, `packages/memory/src/stores/memory.ts:11596-11604`.
 
 </details>
 
@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1298-1307`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1352-1361`.
 
 </details>
 
@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6371-6393`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6759-6781`.
 
 </details>
 
@@ -616,7 +616,7 @@ shasum -a 256 backup.json     # record this next to the backup, not inside it
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:6335-6341`.
+`packages/memory/src/stores/memory.ts:6660-6666`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:917-949`, `packages/cli/src/memory-command.ts:959-971`.
+`packages/memory/src/stores/memory.ts:13007-13009`, `packages/cli/src/memory-command.ts:917-949`, `packages/cli/src/memory-command.ts:959-971`.
 
 </details>
 
@@ -916,7 +916,7 @@ appends an operation. Same shape as the event log's tombstones, same reason.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4859`.
+`packages/memory/src/stores/memory.ts:5184`.
 
 </details>
 
@@ -1055,9 +1055,9 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11616`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11952`.
 
-File store admission and pool: `packages/memory/src/stores/memory.ts:4183-4184`; scoring loop: `packages/memory/src/stores/memory.ts:11875-11878`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
+File store admission and pool: `packages/memory/src/stores/memory.ts:4508-4509`; scoring loop: `packages/memory/src/stores/memory.ts:12200-12203`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
 </details>
 
@@ -1082,7 +1082,7 @@ calls `refreshRetrievalIndex` pays its warm cost inside the first query instead 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4190`, `packages/memory/src/memory-graph-recall.ts:187-250`, `packages/memory/src/memory-lexical-recall.ts:239-307`.
+`packages/memory/src/stores/memory.ts:4515`, `packages/memory/src/memory-graph-recall.ts:187-250`, `packages/memory/src/memory-lexical-recall.ts:239-307`.
 
 </details>
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3979-3981`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4237`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,11 +1143,11 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3262-3264`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3979-3981`.
-- Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3747-3763`; file store, `packages/memory/src/stores/memory.ts:4616-4633`.
-- Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4848-4858`.
-- Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3434`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4237`.
+- Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3994-4009`; file store, `packages/memory/src/stores/memory.ts:4941-4958`.
+- Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:5173-5183`.
+- Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:536-544`.
 - SQLite persisted vectors table and writes: `packages/memory/src/backends/memory-sqlite-vector.ts:210-215`, `packages/memory/src/backends/memory-sqlite-vector.ts:363-378`.
 - Event-log embedding-cache sidecar suffix: `packages/memory/src/event-log/vector-store.ts:269-278`.
 
@@ -1249,7 +1249,7 @@ The exact cluster index (`createClusterIndexVectorSource`) changes what a caller
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:468`, `packages/memory/src/stores/memory.ts:12457-12483`, `packages/memory/src/embedding.ts:252-274`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:317-319`.
+`packages/memory/src/stores/memory.ts:468`, `packages/memory/src/stores/memory.ts:12782-12808`, `packages/memory/src/embedding.ts:252-274`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:300-314`, `packages/memory/src/embedding.ts:317-319`.
 
 </details>
 
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:237`. `open`: `packages/core/src/sqlite.ts:244-247`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3044-3071`. `memorySearchSql`: `packages/core/src/sqlite.ts:3032-3106`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:268`. `open`: `packages/core/src/sqlite.ts:271-274`. `search`: `packages/core/src/sqlite.ts:300-312`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3417-3444`. `memorySearchSql`: `packages/core/src/sqlite.ts:3443-3517`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1359,7 +1359,7 @@ At **≈15.8 KB per record per query**, the projection is arithmetic, and it is 
 answer: **1k → 15.8 MB/query · 10k → 158 MB · 100k → 1.58 GB · 1M → 15.8 GB.**
 
 **The wall arrives as a throw, and the first draft of this paragraph got it wrong.**
-`PsqlBridgeOptions.timeoutMs` defaults to **30 000 ms** (`packages/memory/src/backends/memory-pgvector-client.ts:149`),
+`PsqlBridgeOptions.timeoutMs` defaults to **30 000 ms**,
 and a store that exceeds it does not degrade to a lexical answer — `search()` rejects. But
 the budget is **per statement, not per `search()`**, and the probe is what said so: the
 10 000-record arm run on the unraised default completed with `threw: null` at a total
@@ -1367,12 +1367,6 @@ the budget is **per statement, not per `search()`**, and the probe is what said 
 4 580 ms and two vector reads at ~6 750 ms each) and no single one of them came close. A
 paragraph that had reasoned from the total would have been wrong by a factor of three, in
 the direction that flatters nobody.
-
-The budget also does not count time spent waiting for a connection. The bridge runs at most
-`psql.maxConnections` statements at once per process and connection string (default 4, or
-`OMEGA_PGVECTOR_MAX_CONNECTIONS`), each on its own Postgres connection, and the clock starts when a
-statement gets one; a connection the server refuses as full is retried for up to `timeoutMs`. See the
-pgvector section of `16-backends.md` for sizing this against `max_connections`.
 
 What the budget actually gates is the **largest single statement**, which is the vector read,
 which is the term that scales with dense vectors: 16.5 s per vector statement at n=1 000
@@ -1420,13 +1414,17 @@ lexical and graph terms only, with a top score of 5.5 against the healthy arm's 
 path. `memoryConnectorServesVectorSearch` answers whether a
 store is *configured* to serve; nothing answers whether the last query actually was served.
 
-**And watch the transport before you watch the database.** The default bridge is one `psql`
-process per statement with a **30 s per-statement** timeout, which makes it the most
-load-sensitive component on this path, and it fails by throwing rather than by slowing down. On a
-saturated machine (load average 67, ten containers) a no-op `docker exec … psql -c "select 1;"`
-measured **30.604 s** — enough to trip the default on its own — and **0.308 s** twelve minutes
-later at load average 46. A hundredfold swing with no change to the database, the store or the
-query. Supply your own pooled `PgVectorQueryClient` for anything you intend to keep up.
+**And watch the transport before you watch the database.** For TCP PostgreSQL URLs without a
+custom wrapper command, `createPsqlBridge` now uses a built-in bounded TCP wire connection pool
+(`maxConnections`, default `8` per process, overridable via `OMEGA_PGVECTOR_MAX_CONNECTIONS`) and
+queues excess statements in FIFO order instead of spawning one `psql` process and opening one new
+Postgres connection per statement. When falling back to a `psql` subprocess (e.g., `commandArgs`
+wrappers such as `docker exec … psql`, Unix-socket URLs, or `OMEGA_PGVECTOR_BRIDGE=psql`),
+concurrent subprocesses are still capped by the same `maxConnections` semaphore so high agent
+concurrency queues cleanly instead of hitting PostgreSQL `max_connections` ("too many clients
+already"). Note that a `psql` subprocess fallback still pays process-spawn overhead per statement
+(on a saturated host a `docker exec … psql` call can exceed the 30 s per-statement timeout); use a
+direct TCP `connectionString` or supply a pooled `PgVectorQueryClient` for production workloads.
 
 <details><summary>Source</summary>
 
@@ -1755,7 +1753,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:959-971`.
+`packages/memory/src/stores/memory.ts:13007-13009`, `packages/cli/src/memory-command.ts:959-971`.
 
 </details>
 
@@ -1791,7 +1789,7 @@ says no (`:255`). `omega chat` builds a `FileMemoryStore`. End to end, through t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11476-11483`.
+`packages/memory/src/stores/memory.ts:11801-11808`.
 
 </details>
 
@@ -1808,7 +1806,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:865-874`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1022-1025`.
 
 </details>
 
@@ -1855,6 +1853,6 @@ context of the model: [2. Mechanisms](02-mechanisms.md).
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4312-4329`, `packages/memory/src/stores/memory.ts:3904-3920`, `packages/memory/src/stores/memory.ts:4755-4759`, `packages/cli/src/chat/memory-tools.ts:237`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
+`packages/memory/src/stores/memory.ts:4637-4654`, `packages/memory/src/stores/memory.ts:4150-4166`, `packages/memory/src/stores/memory.ts:5080-5084`, `packages/cli/src/chat/memory-tools.ts:237`, `MemoryDocumentFormatError` class at `packages/memory/src/stores/memory-store-guards.ts:98`, thrown at `packages/memory/src/stores/memory-file-document.ts:66-95`.
 
 </details>

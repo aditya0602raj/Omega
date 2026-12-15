@@ -7,7 +7,7 @@ import { startFixtureSite } from "../../fixture-site.ts";
 import { main as example } from "./own-tools.ts";
 
 export const OFF_LIST = "https://tracking.example.net/1042";
-export const OFFERED = ["browser_open", "browser_links", "browser_fill_form"];
+export const OFFERED = ["browser_fill_form", "browser_links", "browser_open"];
 
 export function recorded(site: string): ReplayExchange[] {
   const call = (id: string, name: string, args: Record<string, unknown>, sawInLastResult?: string) =>

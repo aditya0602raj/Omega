@@ -3,7 +3,12 @@
 
 Demonstrates: [Workflows](../../../docs/public-docs/orchestration/workflows.md) · [Wait for a reply](../../../docs/public-docs/how-to/workflows/wait-for-a-reply.md) · [Inspect a workflow run](../../../docs/public-docs/how-to/workflows/inspect-a-workflow-run.md) · [Durability](../../../docs/public-docs/concepts/durability.md)
 
-A support workflow asks the customer a question and then waits, for minutes or for days, until the answer arrives in another process. The recipe answers the wait node from the SDK. The `omega` CLI can list the waiting run and answer it too: `omega workflow resume <runId> --value-json` with the reply, and a `--spec` for the agent that runs after the wait.
+A support workflow asks the customer a question and then waits, for minutes or for days, until the answer arrives in another process. The recipe answers the wait node from the SDK. The `omega` CLI can list the waiting run and answer it too using the shipped [`resolver.agent.json`](resolver.agent.json) spec:
+
+<!-- verified-by: examples/cookbook/38-wait-for-customer-reply/index.test.mjs -->
+```bash
+omega workflow resume <runId> --resume-key customer-reply --value-json '{"text":"Sure, it is order 7731, shipped to Lisbon."}' --spec examples/cookbook/38-wait-for-customer-reply/resolver.agent.json --run-store <dir>/.omega/workflow-runs.json
+```
 
 The recipe runs two processes against one run store:
 
@@ -144,7 +149,7 @@ The asker and the resolver are specs with `tools: []`, so each is offered no too
 
 <details><summary>Source</summary>
 
-`waitStep` is at `packages/core/src/framework.ts:4238`, and `executeWaitNode` at `packages/core/src/workflow.ts:3926-3975`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4157-4166`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
+`waitStep` is at `packages/core/src/framework.ts:4265`, and `executeWaitNode` at `packages/core/src/workflow.ts:3926-3975`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4157-4166`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
 
 </details>
 
@@ -167,7 +172,7 @@ export async function startConversation({ dir, ticket = TICKET, model = createMo
 
 <details><summary>Source</summary>
 
-`FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:413`, and its locking is described at `packages/core/src/workflow-runs.ts:409-411`.
+`FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:613`, and its locking is described at `packages/core/src/workflow-runs.ts:609-611`.
 
 </details>
 
@@ -208,7 +213,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:551-575`, with the refusal at `packages/core/src/workflow-runs.ts:553-555`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:4948-4984`.
+`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:894-918`, with the refusal at `packages/core/src/workflow-runs.ts:896-898`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:5046-5082`.
 
 </details>
 
@@ -236,7 +241,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3937-3964`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1721`.
+A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3937-3964`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:2000`.
 
 </details>
 

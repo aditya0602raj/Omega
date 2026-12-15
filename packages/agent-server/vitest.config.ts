@@ -10,6 +10,7 @@ export default defineConfig({
     // in these tests share one mask set. The keyless cases delete it from the environment they pass.
     env: { OMEGA_RUN_STORE_MASK_KEY: "7777777777777777777777777777777777777777777777777777777777777777" },
     include: ["src/**/*.test.ts"],
+    maxWorkers: 8,
     testTimeout: 60_000,
     hookTimeout: 60_000
   }

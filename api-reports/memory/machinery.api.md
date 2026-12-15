@@ -1696,7 +1696,7 @@ export class DreamingEngine {
     readonly storeFilePath?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface DreamingEngineOptions {
     // (undocumented)
     readonly receiptStore?: DreamReceiptStore;
@@ -1903,6 +1903,7 @@ export interface DreamRollbackResult {
     readonly restoredAt: string;
     // (undocumented)
     readonly restoredRecordCount: number;
+    readonly skippedRecordIds?: readonly string[];
 }
 
 // @public
@@ -2056,6 +2057,7 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
@@ -2064,6 +2066,7 @@ export interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 
@@ -2418,7 +2421,9 @@ export interface FfmpegVideoDecomposerOptions {
 
 // @public
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    constructor(filePath: string);
+    // (undocumented)
+    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -2427,6 +2432,13 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface FileDreamReceiptStoreOptions {
+    readonly keyFilePath?: string;
+    readonly keyMaterial?: Buffer | string;
+    readonly resolveKeyMaterial?: () => Promise<Buffer | undefined>;
 }
 
 // @public
@@ -2925,6 +2937,8 @@ export function ingestMultimodalSource(source: MultimodalIngestSource, spec: Mul
 
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
+    // (undocumented)
+    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
     // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)
@@ -5520,6 +5534,7 @@ interface MemoryStore {
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 
@@ -6743,6 +6758,8 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
     readonly proofReceiptRefs?: readonly string[];
     // (undocumented)
     readonly rollbackRef?: string;
+    // (undocumented)
+    readonly verdict?: PromotionVerdict;
 }
 
 // @public
@@ -6759,6 +6776,7 @@ interface PromotionDecisionInput {
     readonly reason: string;
     readonly rollbackRef?: string;
     readonly subject: PromotionSubjectInput;
+    readonly verdict?: PromotionVerdictInput;
 }
 
 // @public
@@ -6792,6 +6810,53 @@ interface PromotionSubjectInput {
 
 // @public
 type PromotionSubjectKind = "memory" | "tool" | "skill" | "organ" | "agent" | "code" | "release" | "model_route" | "benchmark_evidence" | "realtime_session" | "artifact" | "sandbox_run" | "society" | "custom";
+
+// @public
+interface PromotionVerdict {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId: string;
+}
+
+// @public
+type PromotionVerdictDecision = "promoted" | "rejected";
+
+// @public
+interface PromotionVerdictInput {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId?: string;
+}
 
 // @public
 interface ProposedEntity {
@@ -7353,6 +7418,9 @@ export function runMemoryMaintenanceIfDue(store: MemoryStore, options?: MemoryMa
 
 // @public
 export function saveMemoryPromotionQueueState(filePath: string, queue: MemoryPromotionQueue): Promise<void>;
+
+// @public (undocumented)
+const SCRUB_RECEIPT_STORE_SYMBOL: unique symbol;
 
 // @public
 export function searchMultimodalMemory(store: MemoryStore, query: Omit<MemoryQuery, "scopes"> & {

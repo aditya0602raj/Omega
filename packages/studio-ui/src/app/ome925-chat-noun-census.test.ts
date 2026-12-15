@@ -60,6 +60,9 @@ const PINNED = places([
   ["src/calls/ask-words.ts", "Nothing to collect · no open ask with that askId in this thread", "src/calls/ask-words-s45-refusal.test.ts:19"],
   ["src/calls/ask-words.ts", "Nothing to collect · no open ask to ${asked(outcome)} in this thread", "src/calls/ask-words-s45-refusal.test.ts:13"],
   ["src/calls/ask-words.ts", "Not collected · several asks are open in this thread; pick one by askId", "src/calls/ask-words-s45-refusal.test.ts (the ambiguous collect's refusal)"],
+  ["src/receipts/receipt-content.ts", "For an instruction or edited values already recorded: Delete run in Runs (or deleting its conversation,", "src/receipts/audit-drawer-copy-842r6b.test.tsx:64"],
+  ["src/receipts/receipt-content.ts", "conversation changes", "src/receipts/audit-drawer-disclosure-842r6.test.tsx:122"],
+  ["src/receipts/receipt-content.ts", "conversation changes (${others.conversations})", "src/receipts/audit-drawer-disclosure-842r6.test.tsx:114"],
 ]);
 
 /**

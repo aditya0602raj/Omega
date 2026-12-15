@@ -226,7 +226,7 @@ describe("selector failure provenance on Route B", () => {
     // This is genuine physical work outside the selector's run. Its reported overrun must survive.
     await expect(sharedProvider.generate(request)).rejects.toBeInstanceOf(OmegaSpendBudgetExceededError);
     expect(shared.snapshot().totalTokens).toBe(100002); expect(generate).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(7999); expect(events).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(4999); expect(events).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toHaveLength(2); expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ reason: "selection_timeout", attempts: 1 });

@@ -269,7 +269,7 @@ export function gatewayCostRecordingFetch(inner: typeof fetch): typeof fetch {
       if (code === "insufficient_credits") {
         const balanceUsd = Number(errObj?.["balanceUsd"] ?? parsed?.["balanceUsd"] ?? parseGatewayCost(response.headers.get(GATEWAY_FI_CREDITS_REMAINING_HEADER)) ?? 0);
         const requiredUsd = Number(errObj?.["requiredUsd"] ?? parsed?.["requiredUsd"] ?? 0);
-        const topUpUrl = String(errObj?.["topUpUrl"] ?? parsed?.["topUpUrl"] ?? "https://app.futureagi.com/billing/credits");
+        const topUpUrl = String(errObj?.["topUpUrl"] ?? parsed?.["topUpUrl"] ?? "https://app.futureagi.com/dashboard/settings/billing");
         const message = String(
           errObj?.["message"] ??
             parsed?.["message"] ??
@@ -517,6 +517,7 @@ export function createGatewayChatProvider(
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,
+      resendInternalServerErrorStatus: true,
       connectionBackoff: { maxResends: retryBudget }
     })
   );

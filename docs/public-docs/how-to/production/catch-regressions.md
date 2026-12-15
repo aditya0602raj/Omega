@@ -191,7 +191,7 @@ export async function checkRegressions(file = "regressions.eval.json", instructi
 
 <details><summary>Source</summary>
 
-A suite runs its cases one after another, unless `concurrency` is set, and passes when none failed: `packages/core/src/evals.ts:345-405`. A case's session, and its pass rule: `packages/core/src/evals.ts:407-444`. Judges default to required: `packages/core/src/evals.ts:847`. `trace.max_turns` counts `model.requested` events: `packages/core/src/evals.ts:1203-1210`. `createRegressionSuiteFromEvalResult` and its empty-selection error: `packages/core/src/regression.ts:164-212`.
+A suite runs its cases one after another, unless `concurrency` is set, and passes when none failed: `packages/core/src/evals.ts:345-405`. A case's session, and its pass rule: `packages/core/src/evals.ts:407-444`. Judges default to required: `packages/core/src/evals.ts:852`. `trace.max_turns` counts `model.requested` events: `packages/core/src/evals.ts:1212-1219`. `createRegressionSuiteFromEvalResult` and its empty-selection error: `packages/core/src/regression.ts:164-212`.
 
 </details>
 
@@ -252,7 +252,7 @@ The first command prints `Regression suite: regressions.eval.json (1 failed case
 
 <details><summary>Source</summary>
 
-`createRegressionSuiteFromTraceEvents`: `packages/core/src/regression.ts:233-348`. `omega eval` writes the regression file and reports an empty one as skipped: `packages/cli/src/cli-main.ts:6496-6531`.
+`createRegressionSuiteFromTraceEvents`: `packages/core/src/regression.ts:233-348`. `omega eval` writes the regression file and reports an empty one as skipped: `packages/cli/src/cli-main.ts:6648-6683`.
 
 </details>
 

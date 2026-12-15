@@ -5,6 +5,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 
 /** OAuth provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
+  | "oauth-anthropic"
   | "oauth-openai"
   | "oauth-github-copilot"
   | "oauth-xai"
@@ -29,6 +30,7 @@ const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
  * Returns `undefined` for non-OAuth actions (`apikey`, `browser-anthropic`, `gateway`, `reuse`).
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
+  if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
@@ -40,6 +42,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
+    case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";

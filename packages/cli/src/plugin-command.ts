@@ -174,6 +174,10 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
   out(`Installed plugins (${rows.length}) — ${pluginRegistryPath(env)}\n\n`);
   for (const row of rows) {
     out(`  ${row.id}@${row.version}  ${describeOmegaPluginAvailability(row.availability)}\n`);
+    if (row.availability.status === "needs-config") {
+      const exportsHint = row.availability.missing.map((name) => `export ${name}=<value>`).join(" && ");
+      out(`    configure env before \`omega chat\`: ${exportsHint}\n`);
+    }
     out(`    ${row.name} — ${row.root}\n`);
     out(`    servers: ${row.servers.join(", ")}\n`);
     if (row.unsupportedContributions.length > 0) {
@@ -332,6 +336,9 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   out(`Status: ${describeOmegaPluginAvailability(availability)}\n`);
   if (availability.status === "available") {
     out("Its tools bridge into the next `omega chat` session.\n");
+  } else if (availability.status === "needs-config") {
+    const exportsHint = availability.missing.map((name) => `export ${name}=<value>`).join(" && ");
+    out(`Set required environment variable(s) in the shell that starts \`omega chat\`: ${exportsHint}\n`);
   }
   return 0;
 }
@@ -419,6 +426,10 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
   out(`  ${plugin.manifest.description}\n`);
   out(`  root: ${plugin.root}\n  installed: ${plugin.installedAt}\n`);
   out(`  status: ${describeOmegaPluginAvailability(availability)}\n`);
+  if (availability.status === "needs-config") {
+    const exportsHint = availability.missing.map((name) => `export ${name}=<value>`).join(" && ");
+    out(`  configure: run \`${exportsHint}\` in the shell that starts \`omega chat\`\n`);
+  }
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
   out(`\n  Servers that WOULD start now (${servers.length}):\n`);
   for (const server of servers) {
@@ -565,6 +576,19 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
   if (!found) {
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return 1;
+  }
+  if (enable) {
+    try {
+      const updated = readPluginRegistry(env).plugins.find((plugin) => plugin.id === id);
+      const availability = updated ? availabilityOf(updated, io) : undefined;
+      if (availability?.status === "needs-config") {
+        const exportsHint = availability.missing.map((name) => `export ${name}=<value>`).join(" && ");
+        out(`Enabled ${id} (still ${describeOmegaPluginAvailability(availability)}; run \`${exportsHint}\` in the shell that starts \`omega chat\`).\n`);
+        return 0;
+      }
+    } catch {
+      // fall through to standard enabled line
+    }
   }
   out(`${enable ? "Enabled" : "Disabled"} ${id}.\n`);
   return 0;

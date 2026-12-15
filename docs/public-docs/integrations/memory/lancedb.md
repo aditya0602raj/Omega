@@ -192,7 +192,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-lancedb.ts:298-300`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-lancedb.ts:298-300`.
 
 </details>
 

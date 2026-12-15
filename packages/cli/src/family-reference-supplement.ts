@@ -84,6 +84,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega living-agents deploy --agent <id> --tenant <t> --spec <text> [--signal accept-callback|tool-success|test-command|explicit-reward] [--tools a,b]",
       "omega living-agents record --agent <id> --tenant <t> --input <text> --outcome success|failure|unknown [--score <0..1>]",
       "omega living-agents history --agent <id> --tenant <t> [--json]",
+      "omega living-agents improve --agent <id> --tenant <t> [--apply] [--json]",
       "omega living-agents rollback --agent <id> --tenant <t> [--to <version>] [--applied <file.json>] [--out <file.json>] [--json]"
     ]
   },
@@ -129,6 +130,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega mcp enable <name> [--scope user|project]",
       "omega mcp disable <name> [--scope user|project]",
       "omega mcp test <name> [--scope user|project] [--json]",
+      "omega mcp connect --url <https://.../mcp> [--name <name>] [--auth bearer|oauth] [--auth-token-env ENV] [--transport http|sse|auto] [--scope user|project] [--json]",
       "omega mcp login <name> [--paste] [--scope user|project] [--json]",
       "omega mcp logout <name> [--scope user|project] [--json]",
       "omega mcp serve --spec <file> [--tool-name <name>] [--backend <vendor> [--model <model>]] [--capabilities <file>] [--http [--port 8788] [--host 127.0.0.1] [--auth-token-env <VAR>]]"
@@ -179,6 +181,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
       "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
       "omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
+      "omega fleet approvals list [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
       "omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
@@ -296,6 +299,30 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega account watch <conversationId>",
       "omega account usage",
       "omega account logout"
+    ]
+  },
+  {
+    family: "sandbox",
+    lines: [
+      "omega sandbox list [--provider omega|modal|e2b|daytona] [--json]",
+      "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--json]",
+      "omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]",
+      "omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>",
+      "omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]",
+      "omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]",
+      "omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]",
+      "omega sandbox pause|hibernate|resume <sandboxId> [--provider omega] [--json]",
+      "omega sandbox resize <sandboxId> [--cpu <vcpus>] [--memory <mb>] [--gpu T4|L4|A10G|L40S|A100|H100|none] [--provider omega] [--json]",
+      "omega sandbox fork <sandboxId> [--provider omega] [--snapshot <snapId>] [--count <1..10>] [--name <name>] [--json]",
+      "omega sandbox snapshot create|list|restore|delete <sandboxId> [snapshotId] [--provider omega|modal] [--name <name>] [--json]",
+      "omega sandbox files ls|read|write|upload|download|rm <sandboxId> [path] [destPath] [--provider omega] [--content <text>] [--recursive] [--json]",
+      "omega sandbox image build|list|push|tag|warm|delete [imageId] [--name <name>] [--dockerfile <path>] [--base <ref>] [--tag <tag>] [--warm <n>] [--gpu] [--provider omega] [--json]",
+      "omega sandbox warm-pool [--provider omega] [--json]",
+      "omega sandbox metrics|logs <sandboxId> [--provider omega] [--cursor <cursor>] [--json]",
+      "omega sandbox templates [--provider omega] [--json]",
+      "omega sandbox ports <sandboxId> [--port <1..65535>] [--provider omega|modal|e2b|daytona] [--json]",
+      "omega sandbox tunnel <sandboxId> --port <1..65535> [--provider omega|modal|e2b|daytona] [--json]",
+      "omega sandbox stop <sandboxId> [--provider omega|modal|e2b|daytona] --yes [--json]"
     ]
   }
 ];

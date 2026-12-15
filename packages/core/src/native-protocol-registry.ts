@@ -52,7 +52,7 @@ export function registerNativeProtocolRoute(vendor: string, route: NativeProtoco
 
 /** The route recorded for the lower-case `vendor` prefix, or `undefined`. */
 export function nativeProtocolRoute(vendor: string): NativeProtocolRoute | undefined {
-  return ROUTES.get(vendor);
+  return ROUTES.has(vendor) ? ROUTES.get(vendor) : undefined;
 }
 
 /** Whether the route recorded for `vendor` passes `nativeStructuredOutput` on to its provider. */

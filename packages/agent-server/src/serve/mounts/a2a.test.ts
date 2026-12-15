@@ -176,7 +176,7 @@ function oneExecution(f: Awaited<ReturnType<typeof serve>>) {
   expect(f.seen.filter((request) => request.method === "POST").map((request) => request.path))
     .toEqual(["/studio/v1/threads", "/studio/v1/threads/thread-1/runs"]);
   expect(f.seen.find((request) => request.path === "/studio/v1/threads/thread-1/runs")).toMatchObject({ prefer: "respond-async" });
-  expect(f.seen.some((request) => /\/(cancel|join|resume|continue|stream)$/.test(request.path))).toBe(false);
+  expect(f.seen.some((request) => request.path !== "/studio/v1/changes/stream" && /\/(cancel|join|resume|continue|stream)$/.test(request.path))).toBe(false);
 }
 
 describe("deployment A2A v1 stream wire shape", () => {
@@ -678,7 +678,7 @@ describe("deployment A2A send SSE", () => {
         expect(retainsCloseListener()).toBe(true);
         expect(response!.headersSent).toBe(action === "runs:read");
         expect(asked).toEqual(action === "runs:stream" ? ["getRun", "streamRun"] : ["getRun", "streamRun", "getRun"]);
-        expect(f.seen.map((call) => call.path)).toEqual([
+        expect(f.seen.map((call) => call.path).filter((p) => p !== "/studio/v1/changes/stream")).toEqual([
           "/studio/v1/entries/greet", "/studio/v1/threads", "/studio/v1/threads/thread-1/runs", "/studio/v1/runs/r1"
         ]);
         if (cutoff === "deadline") deadline.abort();
@@ -769,7 +769,7 @@ describe.each(["SubscribeToTask", "tasks/resubscribe"] as const)("deployment A2A
   const v1 = method === "SubscribeToTask";
   const readPath = "/studio/v1/runs/r1";
   const readsOnly = (f: Awaited<ReturnType<typeof serve>>, count: number) => {
-    expect(f.seen.map(({ method, path }) => ({ method, path }))).toEqual(
+    expect(f.seen.filter((c) => c.path !== "/studio/v1/changes/stream").map(({ method, path }) => ({ method, path }))).toEqual(
       Array.from({ length: count }, () => ({ method: "GET", path: readPath })));
   };
 

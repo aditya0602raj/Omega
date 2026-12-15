@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { createOmegaTerminalWorkerProfile } from "@omega/code-worker-adapter";
 import {
   createTerminalBenchOfficialVerifierIsolation,
@@ -54,6 +54,10 @@ import {
   isTrustedTuiReleaseRuntimeObservation,
   isTuiReleaseRuntimeObservationBoundToOfficialGraderHandoff
 } from "./chat/tui/release-runtime-observation.js";
+
+let __savedUmask: number | undefined;
+beforeAll(() => { if (process.platform !== "win32") __savedUmask = process.umask(0o022); });
+afterAll(() => { if (__savedUmask !== undefined) process.umask(__savedUmask); });
 
 describe("code-worker chat runtime setup", () => {
   it("keeps normal runs capped and enables unbounded execution only for the exact release gate", () => {

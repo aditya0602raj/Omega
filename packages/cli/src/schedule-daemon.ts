@@ -341,7 +341,7 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
 /** Atomic (tmp+rename), 0600, best-effort beacon write — a failed write must never crash a tick. */
 function writeBeaconFile(file: string, value: unknown): void {
   try {
-    mkdirSync(path.dirname(file), { recursive: true });
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     renameSync(tmp, file);

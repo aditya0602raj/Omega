@@ -963,30 +963,16 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("new chat started — transcript cleared (memory stays)."));
   });
 
-  it("/clear wipes the screen AND leaves a receipt (a bare wipe read as a lost session)", async () => {
+  it("/clear without a backend bridge wipes the screen and notes partial in-memory context reset (use /cls for view-only)", async () => {
     const controller = createBackendSlashProbeController(); // no dispatchSlash
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/clear");
-    // OMEGA-QA-045 — the old receipt said "transcript cleared — the conversation continues; /new
-    // starts a fresh chat." The privacy screen pointed users here to DELETE stored history, and this
-    // wording did nothing to correct that: `/history` still returned every message. The receipt now
-    // states the scope and names the verb that really deletes. The behaviour this test guards — a
-    // wipe that leaves a receipt rather than reading as a lost session — is unchanged.
-    //
-    // Asserted line by line: the receipt is longer than the 100-column frame and wraps, so a single
-    // `toContain` on the whole sentence would fail on the wrap, not on the copy.
     await vi.waitFor(() => {
-      expect(lastFrame() ?? "").toContain("transcript view cleared — the conversation continues and the stored transcript is unchanged.");
+      expect(lastFrame() ?? "").toContain("In-memory chat context cleared");
     });
     const cleared = lastFrame() ?? "";
-    expect(cleared).toContain("/delete confirm deletes it; /new starts a fresh chat and keeps this one.");
-    // The receipt rendered here IS the shared copy, not a lookalike — so the privacy screen, line
-    // mode and this surface cannot describe `/clear` differently again.
-    for (const line of clearViewOnlyReceipt().split(". ").map((part) => part.trim()).filter((part) => part.length > 0)) {
-      expect(cleared).toContain(line.replace(/\.$/u, ""));
-    }
-    // The one thing it must never imply: that stored history is now gone.
+    expect(cleared.replace(/\s+/gu, " ")).toContain("Use /cls to clear only the screen.");
     expect(cleared).not.toContain("transcript cleared —");
   });
 

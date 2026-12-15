@@ -57,6 +57,14 @@ export function verifiedCodeWorkerReleaseProviderRoute(
   return VERIFIED_RELEASE_ROUTES.get(provider);
 }
 
+function isUrlHostname(urlText: string, expectedHost: string): boolean {
+  try {
+    return new URL(urlText).hostname.toLowerCase() === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
 export interface CodeWorkerProviderSetupIo {
   readonly fetch?: typeof fetch;
   /** Injectable fresh transport for deterministic Codex OAuth session-recovery tests. */
@@ -165,15 +173,94 @@ export async function codeWorkerProviderFromArgs(
     const anthropicId = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
     const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6";
     const anthropicAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
-    // No Claude subscription token is ever sent: Anthropic does not permit
-    // third-party tools to route requests through Claude plan credentials, and this path used to send
-    // them as Claude Code. A Claude plan runs through Claude Code itself (`--provider claude-code`).
+    if (anthropicAuthMode !== "apiKey" && anthropicAuthMode !== "oauth") {
+      throw new Error(`Unsupported Anthropic --auth-mode "${anthropicAuthMode}". Use "apiKey" or "oauth".`);
+    }
+    const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
+    const anthropicBaseUrl = (() => {
+      let trimmed = rawAnthropicBaseUrl?.trim() ?? "";
+      while (trimmed.endsWith("/")) {
+        trimmed = trimmed.slice(0, -1);
+      }
+      const lower = trimmed.toLowerCase();
+      if (lower.endsWith("/v1/messages")) {
+        trimmed = trimmed.slice(0, -"/v1/messages".length);
+      } else if (lower.endsWith("/v1")) {
+        trimmed = trimmed.slice(0, -"/v1".length);
+      }
+      return trimmed.length > 0 ? trimmed : undefined;
+    })();
     if (anthropicAuthMode === "oauth") {
-      throw new Error(
-        "--provider anthropic --auth-mode oauth is not available: Omega does not send Claude subscription tokens. " +
-          "Use --provider claude-code to run your installed Claude Code with its own sign-in, or --auth-mode apiKey " +
-          "with ANTHROPIC_API_KEY (`omega login claude` gets a key from the Anthropic Console)."
-      );
+      const store = io.connectStore === undefined ? new OmegaConnectStore({ env }) : undefined;
+      const stored = store !== undefined ? (await store.load()).credentials.anthropic : undefined;
+      const tokenFilePath = valueAfter(args, "--token-file") ?? env.OMEGA_CODE_WORKER_TOKEN_FILE;
+      const tokenFromFile = tokenFilePath ? readFileSync(tokenFilePath, "utf8").trim() : undefined;
+      let accessToken =
+        env.OMEGA_CODE_WORKER_OAUTH_TOKEN?.trim() ||
+        tokenFromFile ||
+        (stored?.authMode === "oauth" ? stored.secret.reveal() : undefined);
+      let refreshToken = stored?.authMode === "oauth" ? stored.refreshToken : undefined;
+      let expiresAt = stored?.authMode === "oauth" ? stored.expiresAt : undefined;
+      if (!accessToken) {
+        throw new Error(
+          "Missing Anthropic OAuth token. Run `omega auth login --anthropic --oauth`, set OMEGA_CODE_WORKER_OAUTH_TOKEN, or use `--provider claude-code`."
+        );
+      }
+      const oauthCfg = CONNECT_OAUTH_PROVIDERS.anthropic;
+      const baseFetch = io.fetch ?? fetch;
+      const refreshAnthropicToken = async (): Promise<void> => {
+        if (refreshToken === undefined || oauthCfg === undefined) return;
+        const currentAccess = accessToken!;
+        const currentRefresh = refreshToken;
+        const rotated = await refreshTokens({
+          provider: oauthCfg,
+          refreshToken: currentRefresh.reveal(),
+          fetch: baseFetch,
+          now: () => Date.now()
+        });
+        accessToken = rotated.accessToken.reveal();
+        refreshToken = rotated.refreshToken ?? currentRefresh;
+        expiresAt = rotated.expiresAt ?? expiresAt;
+        const targetStore = io.connectStore ?? store;
+        if (targetStore !== undefined) {
+          await targetStore.compareAndSetOAuthCredential(
+            "anthropic",
+            {
+              accessToken: new RedactedSecret(currentAccess, "anthropic-oauth"),
+              refreshToken: currentRefresh
+            },
+            {
+              vendor: "anthropic",
+              authMode: "oauth",
+              secret: rotated.accessToken,
+              refreshToken,
+              ...(expiresAt !== undefined ? { expiresAt } : {}),
+              source: stored?.source ?? "login"
+            }
+          ).catch(() => undefined);
+        }
+      };
+      const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        if (refreshToken !== undefined && expiresAt !== undefined && Date.now() >= expiresAt - 60_000) {
+          await refreshAnthropicToken().catch(() => undefined);
+        }
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${accessToken}`);
+        return await baseFetch(input, { ...(init ?? {}), headers });
+      }) as typeof fetch;
+      return new AnthropicMessagesProvider({
+        id: anthropicId,
+        model: anthropicModel,
+        authMode: "oauth",
+        token: () => accessToken ?? "",
+        ...(refreshToken !== undefined ? { onUnauthorized: refreshAnthropicToken } : {}),
+        ...(maxOutputTokens !== undefined ? { maxTokens: maxOutputTokens } : {}),
+        ...(anthropicThinkingEffort ? { thinkingEffort: anthropicThinkingEffort } : {}),
+        ...(anthropicBeta ? { betas: anthropicBeta.split(",").map((b) => b.trim()).filter(Boolean) } : {}),
+        ...(anthropicBaseUrl !== undefined ? { baseUrl: anthropicBaseUrl } : {}),
+        ...(llmCallTimeoutMs !== undefined ? { totalTimeoutMs: llmCallTimeoutMs } : {}),
+        fetch: oauthFetch
+      });
     }
     const explicitAnthropicKeyEnv = valueAfter(args, "--api-key-env");
     const anthropicKeyEnv = explicitAnthropicKeyEnv ?? "ANTHROPIC_API_KEY";
@@ -181,10 +268,6 @@ export async function codeWorkerProviderFromArgs(
       ?? (explicitAnthropicKeyEnv !== undefined
         ? env[explicitAnthropicKeyEnv]
         : (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined));
-    const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
-    const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
-      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
-      : undefined;
     if (anthropicKey === undefined && !hasFlag(args, "--allow-missing-api-key")) {
       throw new Error(codeWorkerMissingKeyEnvMessage(anthropicKeyEnv));
     }
@@ -222,7 +305,7 @@ export async function codeWorkerProviderFromArgs(
     if (openAiOAuthAccountId === undefined || openAiOAuthAccountId.trim().length === 0) {
       throw new Error("OpenAI OAuth mode requires OMEGA_CODE_WORKER_OAUTH_ACCOUNT_ID.");
     }
-  } else if (apiKey === undefined && baseUrl.includes("api.openai.com") && !hasFlag(args, "--allow-missing-api-key")) {
+  } else if (apiKey === undefined && isUrlHostname(baseUrl, "api.openai.com") && !hasFlag(args, "--allow-missing-api-key")) {
     throw new Error(codeWorkerMissingKeyEnvMessage(apiKeyEnv));
   }
   // Reasoning effort for reasoning-capable OpenAI-compatible models (e.g. gpt-5.5 "xhigh"). Sent as
@@ -397,7 +480,7 @@ export async function codeWorkerProviderFromArgs(
       ? registerVerifiedCodeWorkerReleaseProvider(provider, oauthAccountId)
       : provider;
   }
-  const directOpenAi = baseUrl.includes("api.openai.com") || providerFlag === "openai" || providerFlag === "codex" || providerFlag === "openai-responses";
+  const directOpenAi = isUrlHostname(baseUrl, "api.openai.com") || providerFlag === "openai" || providerFlag === "codex" || providerFlag === "openai-responses";
   const publicOpenAiResponses = (() => {
     try {
       const endpoint = new URL(baseUrl);

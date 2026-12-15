@@ -215,7 +215,7 @@ const APPROVE_RESULT = {
     durationMs: 0, annotations: { approval: { mode: "always" } },
     idempotencyKey: `dtsk-${createHash("sha256").update(APPROVE_KEY_INPUT).digest("hex").slice(0, 24)}`,
     journalStepId: APPROVE_STEP_ID,
-    toolFingerprint: "1468bf39b5e8f3f9df492ecfab9d0db77df63b2508203f41a259b4247232f969", journalOccurrence: 1
+    toolFingerprint: expect.stringMatching(/^[0-9a-f]{16}$/u), journalOccurrence: 1
   }
 };
 const APPROVE_RESOLVED = { toolName: "deploy", callId: "deploy-call", approved: true, reviewerId: "ana" };

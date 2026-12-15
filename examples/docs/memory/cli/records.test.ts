@@ -35,5 +35,5 @@ test("put, list and search on a file store", async (t) => {
   assert.doesNotMatch(search.stdout, /Invoices/);
 
   assert.match(transcript, /^\$ omega memory put --content "Deploys need the staging smoke test first\."/);
-  assert.match(transcript, /memory mem_1 stored \(workspace\/procedural\) source=user gate=admitted at=<time>/);
+  assert.match(transcript, /memory mem_1 stored \(workspace\/procedural, workspace=acme\) source=user gate=admitted at=<time>/);
 });

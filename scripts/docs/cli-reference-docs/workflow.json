@@ -131,7 +131,14 @@
     "--value": "The value to resume with.",
     "--value-json": "The value to resume with, as JSON.",
     "--resume-key": "The key of the waiting step to resume.",
-    "--dry-run": "List the runs past their deadline and resume none."
+    "--dry-run": "List the runs past their deadline and resume none.",
+    "--author": "Author identifier recorded when saving a workflow eval run or suite.",
+    "--backend": "Model vendor backend to use when executing workflow nodes.",
+    "--force-new-version": "Save a new workflow suite version even when the suite content has not changed.",
+    "--label": "Optional label attached to the recorded workflow eval run.",
+    "--max-supersteps": "Maximum number of graph supersteps allowed before stopping execution.",
+    "--spec": "Agent spec file for resolving `agentId` node references; repeat to supply multiple specs.",
+    "--tag": "Tag attached to the saved workflow eval run or suite."
   },
   "arguments": {
     "omega.workflow.json": "The workflow file.",

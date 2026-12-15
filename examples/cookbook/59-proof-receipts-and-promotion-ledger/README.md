@@ -160,7 +160,7 @@ A custom rule is a plain object with an `evaluate(ctx)` function. It runs after 
 
 <details><summary>Source</summary>
 
-The oracle kinds and trust tiers (`packages/memory/src/contracts.ts:291-300`); a receipt checked against an embedded contract (`packages/memory/src/contracts.ts:588-594`, `packages/memory/src/contracts.ts:732-741`); the built-in rules (`packages/core/src/harness-os/promotion/rules.ts:144-153`); custom rules (`packages/core/src/harness-os/promotion/engine.ts:265-291`) and a rule that throws or returns nonsense (`packages/core/src/harness-os/promotion/engine.ts:294-315`).
+The oracle kinds and trust tiers (`packages/memory/src/contracts.ts:291-300`); a receipt checked against an embedded contract (`packages/memory/src/contracts.ts:588-594`, `packages/memory/src/contracts.ts:732-741`); the built-in rules (`packages/core/src/harness-os/promotion/rules.ts:144-153`); custom rules (`packages/core/src/harness-os/promotion/engine.ts:278-304`) and a rule that throws or returns nonsense (`packages/core/src/harness-os/promotion/engine.ts:307-328`).
 
 </details>
 
@@ -212,7 +212,7 @@ Declare `producer` on every call. Without it, the `producer-declared` rule sends
 
 <details><summary>Source</summary>
 
-`evaluatePromotionPolicy` (`packages/core/src/harness-os/promotion/engine.ts:63-111`), the verdict rule (`packages/core/src/harness-os/promotion/engine.ts:362-369`) and `decidePromotion` (`packages/core/src/harness-os/promotion/engine.ts:155-174`); the rules in the table (`packages/core/src/harness-os/promotion/rules.ts:176-186`, `packages/core/src/harness-os/promotion/rules.ts:239-258`, `packages/core/src/harness-os/promotion/rules.ts:324-363`); the promote backstop (`packages/memory/src/contracts.ts:1025-1027`).
+`evaluatePromotionPolicy` (`packages/core/src/harness-os/promotion/engine.ts:63-111`), the verdict rule (`packages/core/src/harness-os/promotion/engine.ts:375-382`) and `decidePromotion` (`packages/core/src/harness-os/promotion/engine.ts:155-187`); the rules in the table (`packages/core/src/harness-os/promotion/rules.ts:176-186`, `packages/core/src/harness-os/promotion/rules.ts:239-258`, `packages/core/src/harness-os/promotion/rules.ts:324-363`); the promote backstop (`packages/memory/src/contracts.ts:1082-1084`).
 
 </details>
 
@@ -240,7 +240,7 @@ Refusals are chained exactly like promotions, so a refusal cannot be quietly rem
 
 <details><summary>Source</summary>
 
-`createPromotionLedger` (`packages/core/src/harness-os/runtime/promotion-ledger.ts:133-173`) and the genesis hash (`packages/core/src/harness-os/runtime/promotion-ledger.ts:40`); `decideRollback` (`packages/core/src/harness-os/promotion/engine.ts:205-225`).
+`createPromotionLedger` (`packages/core/src/harness-os/runtime/promotion-ledger.ts:133-173`) and the genesis hash (`packages/core/src/harness-os/runtime/promotion-ledger.ts:40`); `decideRollback` (`packages/core/src/harness-os/promotion/engine.ts:218-238`).
 
 </details>
 
@@ -306,7 +306,7 @@ Dropping the newest line is invisible to everyone, because the chain has no leng
 
 <details><summary>Source</summary>
 
-A declared status is kept (`packages/core/src/proof-receipts.ts:346`), and the record's `passed` comes from the summary (`packages/core/src/proof-receipt-store.ts:229`); the FNV-1a fingerprint (`packages/core/src/proof-receipt-store.ts:376-380`); `proofReceiptRefs` copied onto the decision (`packages/core/src/harness-os/promotion/engine.ts:165`); the SQLite and Postgres stores (`packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40`, `packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50`); `omega os` has no local daemon (`packages/cli/src/os-command.ts:80-83`); the generated id and `decidedAt` (`packages/memory/src/contracts.ts:1030-1033`) and the rule clock (`packages/core/src/harness-os/promotion/engine.ts:75`).
+A declared status is kept (`packages/core/src/proof-receipts.ts:346`), and the record's `passed` comes from the summary (`packages/core/src/proof-receipt-store.ts:229`); the FNV-1a fingerprint (`packages/core/src/proof-receipt-store.ts:376-380`); `proofReceiptRefs` copied onto the decision (`packages/core/src/harness-os/promotion/engine.ts:165`); the SQLite and Postgres stores (`packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40`, `packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50`); `omega os` has no local daemon (`packages/cli/src/os-command.ts:80-83`); the generated id and `decidedAt` (`packages/memory/src/contracts.ts:1087-1090`) and the rule clock (`packages/core/src/harness-os/promotion/engine.ts:75`).
 
 </details>
 

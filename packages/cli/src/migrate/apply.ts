@@ -126,7 +126,7 @@ function sha256File(filePath: string): string {
 function writeAtomic(filePath: string, content: string, mode?: number): void {
   assertNotSymlinkIfExists(filePath);
   const dir = path.dirname(filePath);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(tmpPath, content, { encoding: "utf8", ...(mode !== undefined ? { mode } : {}) });
   assertNotSymlinkIfExists(filePath);
@@ -326,7 +326,7 @@ export function applyMigrationPlan(
     }
     const backupDir = path.join(backupsRoot, backupId);
     const snapshotFilesDir = path.join(backupDir, "files");
-    mkdirSync(snapshotFilesDir, { recursive: true });
+    mkdirSync(snapshotFilesDir, { recursive: true, mode: 0o700 });
 
     const entries: MigrationBackupFileEntry[] = [];
 

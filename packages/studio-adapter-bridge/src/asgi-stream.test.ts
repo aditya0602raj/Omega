@@ -107,7 +107,8 @@ async function healthy(application: Application, pid: number) {
   expect((await state(application, "pid-check")).pid).toBe(pid);
 }
 
-describe("opt-in ASGI streaming on real uvicorn", () => {
+const ASGI_VENV_AVAILABLE = Boolean(process.env.ASGI_TEST_VENV) || process.env.CI === "true" || process.env.OMEGA_REQUIRE_BRIDGE_VENV_TESTS === "1";
+describe.runIf(ASGI_VENV_AVAILABLE)("opt-in ASGI streaming on real uvicorn", () => {
   it("A1 resolves headers and a complete SSE event while EOF is externally gated", async () => {
     const application = await (await project())();
     const response = await fetchResponse(application, "/sse?id=early");

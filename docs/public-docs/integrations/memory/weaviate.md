@@ -208,7 +208,7 @@ The classes and their properties are `packages/memory/src/backends/memory-weavia
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-weaviate.ts:318-320`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-weaviate.ts:318-320`.
 
 </details>
 

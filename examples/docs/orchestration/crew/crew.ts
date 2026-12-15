@@ -1,5 +1,6 @@
 // A two-task crew: a researcher's notes feed a writer through `context`; `{topic}` comes from the
 // kickoff inputs. Both tasks run on the caller's app, one after the other.
+import { pathToFileURL } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
@@ -32,4 +33,12 @@ export async function main() {
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
 }
 
-if (process.argv[1] === import.meta.filename) console.log(JSON.stringify(await main(), null, 2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .then((result) => console.log(JSON.stringify(result, null, 2)))
+    .catch((error) => {
+      const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      console.error(root instanceof Error ? `${root.name}: ${root.message}` : String(root));
+      process.exitCode = 1;
+    });
+}

@@ -1243,12 +1243,28 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
       ? [
-          createChatLifecycleHooksMiddleware({
-            workspaceRoot: forgeWorkspace,
-            env: options.io.env ?? process.env,
-            excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS,
-            ...(options.onLifecycleHookAudit !== undefined ? { onAudit: options.onLifecycleHookAudit } : {})
-          })
+          (() => {
+            const seenHookWarnings = new Set<string>();
+            return createChatLifecycleHooksMiddleware({
+              workspaceRoot: forgeWorkspace,
+              env: options.io.env ?? process.env,
+              excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS,
+              onAudit: (audit) => {
+                options.onLifecycleHookAudit?.(audit);
+                if (audit.errors !== undefined && audit.errors.length > 0) {
+                  const key = audit.errors.join("\n");
+                  if (!seenHookWarnings.has(key)) {
+                    seenHookWarnings.add(key);
+                    const summary = audit.errors.join("; ");
+                    const detail = audit.skipped === "invalid_config"
+                      ? `⚠ .omega/hooks.json invalid (no hooks loaded): ${summary}\n`
+                      : `⚠ .omega/hooks.json has invalid entries (valid hooks still active; skipped invalid): ${summary}\n`;
+                    options.io.stdout?.write(detail);
+                  }
+                }
+              }
+            });
+          })()
         ]
       : []),
     ...(rewindCheckpoints !== undefined && benchmarkAssembly === undefined

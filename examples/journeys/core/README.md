@@ -1,6 +1,6 @@
 # Core journey: install, chat in a fresh folder, trust, a tool call, omega runs
 
-This walk installs the CLI the way a new user gets it, from a packed tarball, then chats in a fresh folder. It answers the trust card both ways, lets the agent read a file with a tool, and looks the run up afterwards. A scripted model on `127.0.0.1` answers, so the walk needs no key and contacts no provider.
+This walk installs the CLI the way a new user gets it, from a packed tarball, then chats in a fresh folder. It answers the trust card both ways, lets the agent read a file with a tool, and looks the run up afterwards. A scripted model on `127.1.0.1` answers, so the walk needs no key and contacts no provider.
 
 `walk.sh` runs every step below and exits 0 when each check passes. The CLI's test suite runs the line-mode part in `packages/cli/src/journey-core-walk.test.ts`.
 
@@ -44,7 +44,7 @@ node examples/journeys/core/fake-model.mjs /tmp/omega-model-url &
 export OMEGA_MODEL_BASE_URL=$(cat /tmp/omega-model-url) OMEGA_MODEL=fake-model OMEGA_MODEL_API_KEY=local-walk-key
 ```
 
-- **What you see:** `fake model listening at http://127.0.0.1:<port>/v1`. It answers a question with a `file_read` call for `notes.txt`, then quotes what the tool returned.
+- **What you see:** `fake model listening at http://127.1.0.1:<port>/v1`. It answers a question with a `file_read` call for `notes.txt`, then quotes what the tool returned.
 - **If it fails:** the script imports `packages/core/dist/testing.js`, so build the checkout first. `OMEGA_MODEL_BASE_URL` empty means the URL file was read before the server wrote it; read it again.
 - **Source:** `examples/journeys/core/fake-model.mjs`; the endpoint variables of `--backend gateway`, [Set up and log in](../../../docs/public-docs/chat/setup-and-login.md).
 

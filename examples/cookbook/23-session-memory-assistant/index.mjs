@@ -48,7 +48,8 @@ export function createModel() {
     scripted: {
       id: "scripted-trip-assistant",
       turns: ["Noted: your Lisbon flight leaves at 07:40 from gate B12.", answerFromMemory]
-    }
+    },
+    maxCalls: 4
   });
 }
 

@@ -108,7 +108,7 @@ function expectGuidance(text: string) {
   expect(text).toContain("omega deploy frameworks");
   expect(text).toContain("bridge.command");
   expect(text).toContain("omega.studio.json");
-  expect(text).toContain("any-language.md");
+  expect(text).toContain("https://docs.futureagi.com/docs/omega/deploy/any-language");
   expect(text).toContain("omega init");
   expect(text).not.toMatch(/--entry|--save|--image|manifestless/iu);
 }

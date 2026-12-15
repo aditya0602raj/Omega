@@ -254,7 +254,7 @@ test("compensating one tenant's own epoch undoes only its writes; on a memory st
   const section = page.indexOf("\n## Durable runs and governed processes");
   assert.ok(section >= 0 && section < start && !page.slice(section + 4, start).includes("\n## "), "it sits under Durable runs and governed processes");
   const entry = page.slice(start, page.indexOf("\n### ", start + 5));
-  for (const claim of ["restoring the memory store as it was before that step", "Give each tenant its own memory store", "packages/core/src/durable-task.ts:2057-2085"]) {
+  for (const claim of ["restoring the memory store as it was before that step", "Give each tenant its own memory store", "packages/core/src/durable-task.ts:2204-2229"]) {
     assert.ok(entry.includes(claim), `the entry says: ${claim}`);
   }
   const cited = /examples\/docs\/help\/known-issues\/durable-runs\.test\.ts:(\d+)/.exec(entry);

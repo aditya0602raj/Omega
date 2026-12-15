@@ -58,16 +58,15 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved).toHaveLength(0);
   });
 
-  it("api key: storing an anthropic API key replaces an existing anthropic credential cleanly", async () => {
+  it("api key: storing an anthropic API key preserves a quarantined Claude subscription token and replaces an API key cleanly", async () => {
     const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("sk-ant-oat01-HELD", "anthropic-oauth"), source: "login" };
     const store = fakeStore({ anthropic: token });
-    expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toEqual({
-      ok: true,
-      vendor: "anthropic"
+    expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toMatchObject({
+      ok: false,
+      vendor: "anthropic",
+      reason: "a Claude subscription token is stored for anthropic"
     });
-    expect(store.saved).toHaveLength(1);
-    expect(store.saved[0]?.authMode).toBe("apiKey");
-    expect(store.saved[0]?.secret.reveal()).toBe("sk-ant-api03-NEW");
+    expect(store.saved).toHaveLength(0);
     // Another vendor's key, and an anthropic key over an anthropic API key, are stored as before.
     expect(await storeProviderApiKey(store, "openai", "sk-openai-NEW")).toEqual({ ok: true, vendor: "openai" });
     const keyed = fakeStore({ anthropic: { ...token, authMode: "apiKey" } });

@@ -1086,20 +1086,23 @@ describe("code-worker provider setup", () => {
     expect(response.content).toBe("anthropic provider ready");
   });
 
-  it("refuses Anthropic OAuth before any request: Omega sends no Claude subscription token", async () => {
-    let requests = 0;
-    await expect(codeWorkerProviderFromArgs([
+  it("supports Anthropic OAuth on code-worker, sending Authorization Bearer without x-api-key", async () => {
+    let seenHeaders: Headers | undefined;
+    const provider = await codeWorkerProviderFromArgs([
       "--provider", "anthropic",
       "--auth-mode", "oauth",
       "--model", "claude-sonnet-4-6"
     ], {
       env: { OMEGA_CODE_WORKER_OAUTH_TOKEN: "claude-oauth-access" },
-      fetch: async () => {
-        requests += 1;
-        return anthropicResponse("unexpected");
+      fetch: async (_url, init) => {
+        seenHeaders = new Headers(init?.headers);
+        return anthropicResponse("anthropic oauth ready");
       }
-    })).rejects.toThrow(/--provider claude-code/);
-    expect(requests).toBe(0);
+    });
+    const res = await provider.generate(modelRequest("hi"));
+    expect(res.content).toBe("anthropic oauth ready");
+    expect(seenHeaders?.get("authorization")).toBe("Bearer claude-oauth-access");
+    expect(seenHeaders?.get("x-api-key")).toBeNull();
   });
 
   it("sends --anthropic-beta on the Anthropic API-key route", async () => {

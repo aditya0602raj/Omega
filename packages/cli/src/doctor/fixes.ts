@@ -37,7 +37,7 @@ export function applyChatBackendFix(configPath: string, vendor: string): FixOutc
     const existed = existsSync(configPath);
     const raw = existed ? readFileSync(configPath, "utf8") : "{}";
     const config = JSON.parse(raw) as Record<string, unknown>;
-    mkdirSync(path.dirname(configPath), { recursive: true });
+    mkdirSync(path.dirname(configPath), { recursive: true, mode: 0o700 });
     const backupPath = existed ? `${configPath}.bak` : undefined;
     if (backupPath !== undefined) {
       writeFileSync(backupPath, raw); // reversible: the exact prior content

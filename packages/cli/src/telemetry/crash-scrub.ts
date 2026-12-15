@@ -1,0 +1,129 @@
+/**
+ * @module telemetry/crash-scrub
+ *
+ * Scrubs crash messages and stack traces of user home directories, workspace paths,
+ * arbitrary local paths, URLs, email addresses, and API keys/tokens before computing
+ * a deterministic crash fingerprint.
+ */
+import { createHash } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
+
+export interface CrashScrubOptions {
+  readonly homeDir?: string;
+  readonly workspaceRoot?: string;
+}
+
+export interface ScrubbedCrashReport {
+  readonly errorName: string;
+  readonly errorMessage: string;
+  readonly stackTrace: string;
+  readonly crashFingerprint: string;
+}
+
+const MAX_STACK_LINES = 20;
+const MAX_STACK_CHARS = 4_096;
+const MAX_MESSAGE_CHARS = 320;
+
+const UNIX_HOME_RE = /\/(?:Users|home)\/[^\s/:'")]+/gu;
+const WIN_HOME_RE = /[A-Za-z]:\\Users\\[^\s\\:'")]+/gu;
+const FILE_URL_RE = /file:\/\/[^\s)'"]+/gu;
+const ABS_PATH_RE = /(?:^|[\s(:'"])((?:\/[A-Za-z0-9._-]+){2,}(?::\d+(?::\d+)?)?)/gu;
+const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
+const HTTP_URL_RE = /https?:\/\/[^\s)'"]+/giu;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
+const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
+const SECRET_TOK_RE =
+  /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
+const KV_SECRET_RE =
+  /\b(api[_-]?key|secret|token|password|passwd|authorization)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/giu;
+const LINE_COL_RE = /:\d+:\d+/gu;
+const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
+
+function replaceLiteralAll(input: string, needle: string, replacement: string): string {
+  if (needle.length === 0) return input;
+  return splitLiteral(input, needle).join(replacement);
+}
+
+/**
+ * Scrub secrets, credentials, emails, URLs, home directories, and local paths from arbitrary error text.
+ */
+export function scrubCrashText(text: string, options: CrashScrubOptions = {}): string {
+  let out = text;
+
+  const homeDir = options.homeDir ?? os.homedir();
+  const workspaceRoot = options.workspaceRoot;
+
+  if (workspaceRoot && workspaceRoot.length > 1) {
+    const resolvedWs = path.resolve(workspaceRoot);
+    out = replaceLiteralAll(out, resolvedWs, "<workspace>");
+    out = replaceLiteralAll(out, splitLiteral(resolvedWs, "\\").join("/"), "<workspace>");
+  }
+  if (homeDir && homeDir.length > 1) {
+    const resolvedHome = path.resolve(homeDir);
+    out = replaceLiteralAll(out, resolvedHome, "<home>");
+    out = replaceLiteralAll(out, splitLiteral(resolvedHome, "\\").join("/"), "<home>");
+  }
+
+  out = regExpReplace(out, UNIX_HOME_RE, "<home>");
+  out = regExpReplace(out, WIN_HOME_RE, "<home>");
+
+  out = regExpReplace(out, FILE_URL_RE, (match) => {
+    const pkgIdx = match.indexOf("/packages/");
+    if (pkgIdx !== -1) return `<repo>${match.slice(pkgIdx)}`;
+    const nmIdx = match.indexOf("/node_modules/");
+    if (nmIdx !== -1) return `<repo>${match.slice(nmIdx)}`;
+    return "<file-url>";
+  });
+
+  out = regExpReplace(out, ABS_PATH_RE, (full, absPath: string) => {
+    const prefix = full.slice(0, full.length - absPath.length);
+    const pkgIdx = absPath.indexOf("/packages/");
+    if (pkgIdx !== -1) return `${prefix}<repo>${absPath.slice(pkgIdx)}`;
+    const nmIdx = absPath.indexOf("/node_modules/");
+    if (nmIdx !== -1) return `${prefix}<repo>${absPath.slice(nmIdx)}`;
+    const locMatch = regExpExec(LOC_SUFFIX_RE, absPath);
+    return `${prefix}<path>${locMatch ? `:${locMatch[1]}` : ""}`;
+  });
+
+  out = regExpReplace(out, HTTP_URL_RE, "<url>");
+  out = regExpReplace(out, EMAIL_RE, "<email>");
+  out = regExpReplace(out, AUTH_HDR_RE, "[REDACTED_AUTH]");
+  out = regExpReplace(out, SECRET_TOK_RE, "[REDACTED_SECRET]");
+  out = regExpReplace(out, KV_SECRET_RE, "$1=[REDACTED]");
+
+  return out;
+}
+
+export function buildScrubbedCrashReport(
+  error: unknown,
+  options: CrashScrubOptions = {},
+): ScrubbedCrashReport {
+  const errObj = error instanceof Error ? error : undefined;
+  const rawName = errObj?.name?.trim() || "Error";
+  const errorName = regExpTest(SAFE_ERR_NAME_RE, rawName) ? rawName : "Error";
+  const rawMessage = errObj?.message ?? (typeof error === "string" ? error : "Unknown error");
+  const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);
+
+  const rawStack = errObj?.stack ?? `${errorName}: ${rawMessage}`;
+  const scrubbedLines = splitLiteral(
+    scrubCrashText(rawStack, options).replaceAll("\r\n", "\n"),
+    "\n",
+  ).slice(0, MAX_STACK_LINES);
+  const stackTrace = scrubbedLines.join("\n").slice(0, MAX_STACK_CHARS);
+
+  const topFrames = scrubbedLines
+    .filter((line) => line.trim().startsWith("at "))
+    .slice(0, 3)
+    .map((line) => regExpReplace(line.trim(), LINE_COL_RE, ":L:C"));
+  const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join("|") : errorMessage.slice(0, 80)}`;
+  const crashFingerprint = createHash("sha256").update(fpSource).digest("hex").slice(0, 16);
+
+  return {
+    errorName,
+    errorMessage,
+    stackTrace,
+    crashFingerprint,
+  };
+}

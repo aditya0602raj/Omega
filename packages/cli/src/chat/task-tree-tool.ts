@@ -127,9 +127,18 @@ function extractText(response: ModelResponse): string {
     .join(" ");
 }
 
+function extractFencedCode(text: string): string | undefined {
+  const open = text.indexOf("```");
+  if (open < 0) return undefined;
+  const lineEnd = text.indexOf("\n", open + 3);
+  const afterInfo = open + 3 + (text.slice(open + 3, open + 7).toLowerCase() === "json" ? 4 : 0);
+  const contentStart = lineEnd >= 0 ? Math.max(afterInfo, lineEnd + 1) : afterInfo;
+  const close = text.indexOf("```", contentStart);
+  return close >= 0 ? text.slice(contentStart, close) : undefined;
+}
+
 function extractJsonObject(text: string): unknown | undefined {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  const body = (fenced?.[1] ?? text).trim();
+  const body = (extractFencedCode(text) ?? text).trim();
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
   if (start < 0 || end <= start) return undefined;

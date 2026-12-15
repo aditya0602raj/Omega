@@ -1081,7 +1081,7 @@ describe("release CLI command", () => {
     const tmp = await mkdtemp(path.join(tmpdir(), "omega-release-cli-hosted-prototype-readiness-"));
     const specPath = path.join(tmp, "omega.agent.json");
     const readinessPath = path.join(tmp, "no-ui-prototype-readiness.json");
-    const apiKeyEnv = "OMEGA_TEST_RELEASE_SERVER_API_KEY";
+    const releaseEnvVar = "OMEGA_TEST_RELEASE_SERVER_API_KEY";
     const proof = createOmegaCodeWorkerPrototypeProof({
       proofId: "cli-hosted-prototype-readiness-proof",
       generatedAt: "2026-06-04T12:00:00.000Z",
@@ -1131,7 +1131,7 @@ describe("release CLI command", () => {
         "--release-server",
         "http://omega.test/",
         "--release-server-api-key-env",
-        apiKeyEnv,
+        releaseEnvVar,
         "--policy",
         "development",
         "--prototype-readiness",
@@ -1139,7 +1139,7 @@ describe("release CLI command", () => {
         "--require-prototype-ready",
         "--json"
       ], {
-        env: { [apiKeyEnv]: "hosted-release-token" },
+        env: { [releaseEnvVar]: "hosted-release-token" },
         fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
           const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
           const headers = new Headers(init?.headers);
@@ -1584,7 +1584,7 @@ describe("release CLI command", () => {
     const releaseStore = path.join(tmp, "releases.json");
     const promptStore = path.join(tmp, "prompts.json");
     const specPath = path.join(tmp, "omega.agent.json");
-    const apiKeyEnv = "OMEGA_TEST_RELEASE_DELEGATED_WORK_API_KEY";
+    const releaseEnvVar = "OMEGA_TEST_RELEASE_DELEGATED_WORK_API_KEY";
     const proof = createOmegaCodeWorkerPrototypeProof({
       proofId: "hosted-code-worker-release-proof",
       generatedAt: "2026-06-04T12:00:00.000Z",
@@ -1633,11 +1633,11 @@ describe("release CLI command", () => {
         "--delegated-work-server",
         "http://omega.test/",
         "--delegated-work-server-api-key-env",
-        apiKeyEnv,
+        releaseEnvVar,
         "--require-delegated-work-ready",
         "--json"
       ], {
-        env: { [apiKeyEnv]: "hosted-release-token" },
+        env: { [releaseEnvVar]: "hosted-release-token" },
         fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
           const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
           requestedUrls.push(url);

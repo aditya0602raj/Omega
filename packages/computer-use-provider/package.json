@@ -7,7 +7,8 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -21,5 +22,23 @@
   "devDependencies": {
     "playwright": "1.65.1"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "computer-use",
+    "desktop-agent",
+    "sandbox",
+    "docker",
+    "novnc",
+    "typescript"
+  ],
+  "files": [
+    "dist",
+    "vendor",
+    "README.md",
+    "LICENSE"
+  ]
 }

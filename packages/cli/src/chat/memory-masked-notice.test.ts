@@ -106,7 +106,8 @@ async function chatOnce(
       HOME: home,
       OMEGA_HOME: path.join(home, ".omega"),
       OMEGA_BRAIN_DIR: path.join(home, "brain"),
-      OMEGA_NO_UPDATE_CHECK: "1"
+      OMEGA_NO_UPDATE_CHECK: "1",
+      OMEGA_CHAT_TOOL_SURFACE: "core"
     },
     workspace,
     memory,

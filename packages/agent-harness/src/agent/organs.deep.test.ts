@@ -61,9 +61,10 @@ describe("buildOrgans: each organ alone", () => {
     expect(keys(only({ pressure: true }))).toEqual(["pressure"]);
   });
 
-  it("toolForgeHints builds the advisory loop, not the executable engine", () => {
-    const w = only({ toolForgeHints: true });
-    expect(keys(w)).toEqual(["toolForge"]);
+  it("toolForgeHints requires toolForgeEngine to build the advisory loop", () => {
+    expect(keys(only({ toolForgeHints: true }))).toEqual([]);
+    const w = only({ toolForgeHints: true, toolForgeEngine: { maxForgesPerRun: 1 } });
+    expect(keys(w)).toEqual(["toolForge", "toolForgeEngine"]);
   });
 
   it("rotDetector flags a successful empty result as continue_logged (unattended), and ignores a failed or non-empty one", () => {
@@ -208,6 +209,9 @@ describe("buildOrgans: profiles and ablation", () => {
       if (wiringKey === undefined) {
         // embodiedCuriosity changes the embodiment organ's behaviour, not the set of organs.
         expect(arm, organ).toEqual(full);
+      } else if (organ === "toolForgeEngine") {
+        // Disabling toolForgeEngine also suppresses toolForge advisory hints.
+        expect(arm, organ).toEqual(full.filter((k) => k !== "toolForgeEngine" && k !== "toolForge"));
       } else {
         expect(arm, organ).toEqual(full.filter((k) => k !== wiringKey));
       }

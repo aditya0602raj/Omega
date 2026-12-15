@@ -112,7 +112,7 @@ A result is text (non-strings as JSON); an object is also `structuredContent`. A
 
 <details><summary>Source</summary>
 
-The server registers the tools with input validation on and decides what it withholds at creation (`packages/core/src/mcp-server.ts:184-226`). A call is refused when the tool is withheld, checked against the schema, sent to `approveTool` when it needs approval, then run (`packages/core/src/mcp-server.ts:249-295`). The approval rule mirrors the runtime's (`packages/core/src/mcp-server.ts:441-459`, `packages/core/src/runtime.ts:10882-10915`). The listing and the result shape are `packages/core/src/mcp-server.ts:463-490`, and the methods `packages/core/src/mcp-server.ts:297-377`.
+The server registers the tools with input validation on and decides what it withholds at creation (`packages/core/src/mcp-server.ts:185-227`). A call is refused when the tool is withheld, checked against the schema, sent to `approveTool` when it needs approval, then run (`packages/core/src/mcp-server.ts:250-296`). The approval rule mirrors the runtime's (`packages/core/src/mcp-server.ts:442-460`, `packages/core/src/runtime.ts:10909-10942`). The listing and the result shape are `packages/core/src/mcp-server.ts:464-491`, and the methods `packages/core/src/mcp-server.ts:298-378`.
 
 </details>
 
@@ -250,7 +250,7 @@ The agent tool is `medium` risk and not destructive, so it is served without app
 
 <details><summary>Source</summary>
 
-`mcpAgentTool` is `packages/core/src/mcp-server.ts:417-439`. The command reads the spec, resolves the model and tools as `omega run` does, refuses an agent the runtime would refuse (`packages/cli/src/mcp-serve-command.ts:110-120`) and serves the agent tool (`packages/cli/src/mcp-serve-command.ts:66-193`); `omega mcp serve` is dispatched at `packages/cli/src/cli-main.ts:1265`.
+`mcpAgentTool` is `packages/core/src/mcp-server.ts:418-440`. The command reads the spec, resolves the model and tools as `omega run` does, refuses an agent the runtime would refuse (`packages/cli/src/mcp-serve-command.ts:112-122`) and serves the agent tool (`packages/cli/src/mcp-serve-command.ts:68-195`); `omega mcp serve` is dispatched at `packages/cli/src/cli-main.ts:1267`.
 
 </details>
 
@@ -363,7 +363,7 @@ Use `onInternalError` to log the original error on the server when dispatching a
 
 <details><summary>Source</summary>
 
-Request dispatch and error reply (`packages/core/src/mcp-server.ts:392-400`).
+Request dispatch and error reply (`packages/core/src/mcp-server.ts:393-401`).
 
 </details>
 
@@ -430,7 +430,7 @@ A client that drops the connection cancels its call; Omega's `McpHttpClient` doe
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/mcp-server.ts:68-121` and `packages/core/src/mcp-server-transports.ts:17-90`. An approval's edit is settled by the runtime's rules (`packages/core/src/approval-arguments.ts:55-79`) and run, with the envelope for the client, at `packages/core/src/mcp-server.ts:268-294`. The HTTP checks run in this order: path, `Origin` (and the preflight), token, method, content type, size (`packages/core/src/mcp-server-transports.ts:241-285`). The empty-token refusal is `packages/core/src/mcp-server-transports.ts:228-230`. The loopback rule is `packages/core/src/mcp-server-transports.ts:231-233` and `packages/core/src/mcp-server-transports.ts:339-341`.
+The options are `packages/core/src/mcp-server.ts:69-122` and `packages/core/src/mcp-server-transports.ts:17-90`. An approval's edit is settled by the runtime's rules (`packages/core/src/approval-arguments.ts:55-79`) and run, with the envelope for the client, at `packages/core/src/mcp-server.ts:269-295`. The HTTP checks run in this order: path, `Origin` (and the preflight), token, method, content type, size (`packages/core/src/mcp-server-transports.ts:241-285`). The empty-token refusal is `packages/core/src/mcp-server-transports.ts:228-230`. The loopback rule is `packages/core/src/mcp-server-transports.ts:231-233` and `packages/core/src/mcp-server-transports.ts:339-341`.
 
 </details>
 
@@ -448,7 +448,7 @@ The options are `packages/core/src/mcp-server.ts:68-121` and `packages/core/src/
 
 <details><summary>Source</summary>
 
-The methods the server answers are `packages/core/src/mcp-server.ts:297-377`, and `initialize` declares the tools capability, plus resources and prompts when you pass them. The server's options take no trace sink, budget, memory gate or middleware, and a call runs the tool through its registry alone (`packages/core/src/mcp-server.ts:68-121`, `packages/core/src/mcp-server.ts:289`). A tool that needs media results is withheld at `packages/core/src/mcp-server.ts:199-205`, and calls run with media delivery off (`packages/core/src/mcp-server.ts:289`). The HTTP transport answers `POST` only and holds no session (`packages/core/src/mcp-server-transports.ts:241-285`).
+The methods the server answers are `packages/core/src/mcp-server.ts:298-378`, and `initialize` declares the tools capability, plus resources and prompts when you pass them. The server's options take no trace sink, budget, memory gate or middleware, and a call runs the tool through its registry alone (`packages/core/src/mcp-server.ts:69-122`, `packages/core/src/mcp-server.ts:290`). A tool that needs media results is withheld at `packages/core/src/mcp-server.ts:200-206`, and calls run with media delivery off (`packages/core/src/mcp-server.ts:290`). The HTTP transport answers `POST` only and holds no session (`packages/core/src/mcp-server-transports.ts:241-285`).
 
 </details>
 

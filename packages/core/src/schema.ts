@@ -307,7 +307,7 @@ const agentSpecFields = [
  */
 export const omegaAgentSpecSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: `${OMEGA_PUBLISHED_DOCS_URL}schemas/agent-spec.schema.json`,
+  $id: new URL("/schemas/agent-spec.schema.json", OMEGA_PUBLISHED_DOCS_URL).href,
   title: "Omega AgentSpec",
   description: "Portable Omega agent contract for SDKs, builders, CLIs, workers, and generated language bindings.",
   type: "object",
@@ -572,7 +572,7 @@ export const omegaAgentSpecSchema = {
  */
 export const omegaAgentInteractionProtocolSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: `${OMEGA_PUBLISHED_DOCS_URL}schemas/agent-interaction-protocol.schema.json`,
+  $id: new URL("/schemas/agent-interaction-protocol.schema.json", OMEGA_PUBLISHED_DOCS_URL).href,
   title: "Omega Agent Interaction Protocol",
   description:
     "Portable Omega protocol documents for native agent-to-agent endpoints, messages, delegated tasks, commitments, context leases, negotiations, policies, and interaction traces.",
@@ -980,7 +980,7 @@ export const omegaAgentInteractionProtocolSchema = {
  */
 export const omegaRuntimeAdapterSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: `${OMEGA_PUBLISHED_DOCS_URL}schemas/runtime-adapter.schema.json`,
+  $id: new URL("/schemas/runtime-adapter.schema.json", OMEGA_PUBLISHED_DOCS_URL).href,
   title: "Omega Runtime Adapter Bridge",
   description:
     "Portable Omega runtime-adapter documents for neutral external runtime manifests, readiness, lifecycle reviews, invocation receipts, and registry payloads.",

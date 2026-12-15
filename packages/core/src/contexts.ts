@@ -14,7 +14,7 @@ import {
   SUPERSEDED_POLICY_STATUS
 } from "./policy-promotion.js";
 import { projectSemanticGoal } from "./semantic-goal.js";
-import { reserveFactSlots } from "./recall-fact-slots.js";
+import { isDerivedRecallRecord, rareQueryTokens, reserveFactSlots } from "./recall-fact-slots.js";
 import { DEFAULT_MULTIHOP_CANDIDATE_LIMIT, hasAnswerSubjectSupport, hasAnswerSupport, hasCalendarWeakAnswerSubjectSupport, hasCalendarWeakJointAnswerSubjectSupport, hasJointAnswerSubjectSupport, memoryAnswerBasis, memoryAnswerContract, memoryRecallEvidenceNote, reprojectMultiHopResolvedFacts, resolveExtractedFactClaims, resolveMultiHopFacts, resolveRecalledFacts, type EvidenceGate, type FactResolveExtractor, type MemoryAnswerMode, type MultiHopFactResolveDiagnostics, type ResolvedFactStep, type ResolvedFactsResult } from "@omega/memory/machinery";
 import { memoryQuestionAsksRecommendation, memoryQuestionReasoningRoute, PREFERENCE_CONTRACT_LINE } from "@omega/memory/strategy";
 import { buildDerivedNotes, buildPreferenceProfile, derivedStateNoteKeys, mergeDerivedNotes } from "@omega/memory/mgmt";
@@ -172,6 +172,24 @@ export const RUNTIME_DEFAULT_RECALL = Object.freeze({
 } as const);
 
 /** The default profile when the agent's own retrieval policy sets no ranking (absent, or only assembly-only keys); else undefined. */
+function isFailureEpisodeRecord(record: MemoryRecord): boolean {
+  const content = ownField(record, "content");
+  if (typeof content === "string" && content.startsWith("Action Episode [FAILURE")) return true;
+  const tags = ownField(record, "tags");
+  return Array.isArray(tags) && tags.includes("failure-episode");
+}
+
+function isCorrectionFactRecord(record: MemoryRecord): boolean {
+  const tags = ownField(record, "tags");
+  if (Array.isArray(tags) && tags.includes("correction")) return true;
+  const metadata = ownField(record, "metadata");
+  if (metadata !== null && metadata !== undefined && typeof metadata === "object" && !Array.isArray(metadata)) {
+    return Object.hasOwn(metadata as Record<string, unknown>, "correction")
+      && (metadata as Record<string, unknown>)["correction"] === true;
+  }
+  return false;
+}
+
 function defaultAssemblyProfile(memory: Pick<MemoryQuery, "retrieval"> | undefined): typeof RUNTIME_DEFAULT_RECALL | undefined {
   const own = ownDataRetrieval(memory);
   return own === undefined || assemblyOnlyRetrieval(own) ? RUNTIME_DEFAULT_RECALL : undefined;
@@ -264,6 +282,37 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
         results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search });
       } catch (error) {
         if (signal?.aborted === true) throw error;
+      }
+      if (results.length > 0) {
+        const hasCorrection = results.some((row) => isCorrectionFactRecord(row.record));
+        const hasFailureEpisode = results.some((row) => isFailureEpisodeRecord(row.record));
+        if (hasCorrection || hasFailureEpisode) {
+          const rareTokens = rareQueryTokens(query);
+          const countHits = (record: MemoryRecord): number => {
+            if (rareTokens.length === 0) return 0;
+            const c = ownField(record, "content");
+            if (typeof c !== "string") return 0;
+            const words = new Set(c.toLowerCase().match(/[a-z0-9][a-z0-9_-]*/gu) ?? []);
+            let hits = 0;
+            for (const token of rareTokens) if (words.has(token)) hits += 1;
+            return hits;
+          };
+          const facts = results.filter((row) => !isDerivedRecallRecord(row.record));
+          const derived = results.filter((row) => isDerivedRecallRecord(row.record));
+          if (hasCorrection) {
+            facts.sort((a, b) => {
+              const rareDiff = countHits(b.record) - countHits(a.record);
+              if (rareDiff !== 0) return rareDiff;
+              const corrDiff = (isCorrectionFactRecord(b.record) ? 1 : 0) - (isCorrectionFactRecord(a.record) ? 1 : 0);
+              if (corrDiff !== 0) return corrDiff;
+              return 0;
+            });
+          }
+          const filteredDerived = facts.length > 0
+            ? derived.filter((row) => !isFailureEpisodeRecord(row.record))
+            : derived;
+          results = [...facts, ...filteredDerived];
+        }
       }
     }
   } catch (error) {

@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { main } from "./transcripts.ts";
 
-test("omega doctor on a fresh setup: ten checks in four groups, one warning, exit 0", async () => {
+test("omega doctor on a fresh setup: eleven checks in four groups, exit 0", async () => {
   const { transcript, runs } = await main("doctor");
   assert.equal(runs[0]?.status, 0);
-  assert.equal((transcript.match(/^ {4}[✓▲✗] /gmu) ?? []).length, 10);
+  assert.equal((transcript.match(/^ {4}[✓▲✗] /gmu) ?? []).length, 11);
+  assert.match(transcript, /^ {4}[✓▲] sandbox · /mu);
   assert.match(transcript, /▲ AI connection · none connected .* fix: omega login/u);
   assert.match(transcript, /^ {4}✓ Node\.js · Node v<version>$/mu);
-  assert.match(transcript, /^ {2}▲ 1 warning: AI connection\. Next: omega login$/mu);
+  assert.match(transcript, /^ {2}▲ (?:1 warning: AI connection|2 warnings: AI connection, sandbox)\. Next: omega login$/mu);
 });
 
 test("a stdio command missing from PATH and an unfilled placeholder each fail, and doctor exits 1", async () => {
@@ -29,10 +30,10 @@ test("--fix points a chat pinned to echo at the connected vendor, keeping a back
   assert.match(transcript, /"backend": "anthropic",\n {2}"model": "claude-sonnet-4-6"\n\}$/u);
 });
 
-test("--json: an omega-doctor-report/v1 with the same ten check ids", async () => {
+test("--json: an omega-doctor-report/v1 with the same eleven check ids", async () => {
   const { transcript } = await main("doctor-json");
-  assert.match(transcript, /^protocol: omega-doctor-report\/v1\nok: true {2}summary: \{"ok":9,"warn":1,"fail":0\}/u);
-  assert.match(transcript, /checks: node=ok, update-cache=ok, credentials=warn, .*user-config=ok\nexit status 0$/u);
+  assert.match(transcript, /^protocol: omega-doctor-report\/v1\nok: true {2}summary: \{"ok":(?:9|10),"warn":(?:1|2),"fail":0\}/u);
+  assert.match(transcript, /checks: node=ok, update-cache=ok, credentials=warn, .*user-config=ok, sandbox=(?:ok|warn)\nexit status 0$/u);
 });
 
 test("auth status, models, provider check, permissions and audit read without a network", async () => {

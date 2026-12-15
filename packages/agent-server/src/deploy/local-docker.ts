@@ -27,6 +27,10 @@ import { dockerOk, spawnDocker, type DockerResult, type DockerRunner } from "./d
 import { RUN_STORE_COPY_DIR, runStoreCopy } from "./run-store-copy.js";
 import { CONTAINER_STOP_TIMEOUT_S, MANAGED_REVISION_RUNTIME_CONTRACT, projectServeCommand, SERVE_CONTAINER_PORT, serveGraceMsFor } from "./dockerfile.js";
 import { waitForHealth } from "./health-wait.js";
+
+function isTerminalHealthWaitError(error: unknown): boolean {
+  return error instanceof Error && error.name === "HealthWaitError" && Object.hasOwn(error, "terminalEntryDiagnostics") && (error as { readonly terminalEntryDiagnostics?: unknown }).terminalEntryDiagnostics !== undefined;
+}
 import { buildProjectImage, ensureDependencyImage, readImageSbom, relabelImage, type DependencyImage } from "./local-images.js";
 import { KEPT_REVISION_IMAGES, retentionWarning, revisionImageHistory, revisionList, rollbackTargetsSentence, sourceBuildRevision } from "./local-image-history.js";
 import { assertLocalNamespaceOwner, containerAliveFirstTime, containerRunning, existingRevisions, gatedRuntimeStop, loopbackBearerGate, managedBootProven, pruneUntaggedImages, readTokenFile } from "./local-docker-ops.js";
@@ -1286,7 +1290,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   // container's current active receipt before starting a candidate so env set / scale / cutover do not fail
   // with "Revision ownership lost".
   if (managed !== undefined && record !== undefined && previousManaged !== undefined && record.current != null &&
-      controlField(record, "pendingCutover") === undefined && controlField(record, "pendingBootstrap") === undefined) {
+      pending === undefined && controlField(record, "pendingCutover") === undefined && controlField(record, "pendingBootstrap") === undefined) {
     const liveCred = readControlCredential(project.root, name, record.current);
     if (liveCred !== undefined) {
       const refreshed = await readActiveStateForRefresh(
@@ -1345,7 +1349,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   // only here, where no managed revision is live to admit concurrently; the booting runtime still commits only at an exact match.
   if (managed !== undefined && previousManaged === undefined && record !== undefined) {
     const kept = controlField(controlField(record, "admission"), "generation");
-    const volumeAt = await probeVolumeAdmission(docker, recordedImageOf(record), names.volume, name);
+    const volumeAt = runStoreKind === "postgres" ? undefined : await probeVolumeAdmission(docker, recordedImageOf(record), names.volume, name);
     const floor = bootstrapAdmissionFloor(managed.expectedAdmissionGeneration, typeof kept === "number" ? kept : undefined, volumeAt?.generation);
     if (floor > managed.expectedAdmissionGeneration) {
       log(`The run store is at admission generation ${floor}; the deployment record had ${managed.expectedAdmissionGeneration}. Starting from ${floor}`);
@@ -1879,7 +1883,12 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       log(servePort === port ? `Started ${container}; waiting for ${base}/health to report revision ${revision}`
         : `Started ${container}; checking revision ${revision} on a private port before it takes traffic`);
       options.onPhase?.("health");
-      await waitForHealth(base, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) });
+      await waitForHealth(base, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) }).catch(async (error: unknown) => {
+        if (isTerminalHealthWaitError(error)) {
+          await assertEntriesLoaded(ownRead(), token);
+        }
+        throw error;
+      });
       // /health is 200 once any one entry can run: every entry must have loaded, or the revision is not live.
       // Verify every entry BEFORE moving the front proxy so a partially loaded revision never receives live traffic.
       await assertEntriesLoaded(ownRead(), token);
@@ -2683,7 +2692,12 @@ async function deployImage(options: LocalDockerDeployOptions, image: string): Pr
     created = identity;
     await dockerOk(docker, ["start", created]);
     options.onPhase?.("health");
-    await waitForHealth(url, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) });
+    await waitForHealth(url, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) }).catch(async (error: unknown) => {
+      if (isTerminalHealthWaitError(error)) {
+        await assertEntriesLoaded({ docker, container: created, port }, token);
+      }
+      throw error;
+    });
     entries = await entriesOf({ docker, container: created, port }, token, true);
     writeLocalRecord(root, recordWith(undefined, base, withSecretsMac(withReleaseBinding(entry, undefined), root, name, options.log), revision));
   } catch (error) {

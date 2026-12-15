@@ -843,7 +843,7 @@ export async function verifiablyDeleteMemories(
   const copyHeldInSet = new Map<string, ErasureCopyScope | undefined>(); // id -> its erased place, captured before its erase
   for (const recordId of ids) {
     const target = before.get(recordId), content = target === undefined ? undefined : contentString(target.content);
-    if (content !== undefined && ids.some((other) => other !== recordId && !receipts.has(other) && before.has(other) && contentString(before.get(other)!.content) === content)) copyHeldInSet.set(recordId, await captureErasureCopyScope(store, recordId));
+    if (content !== undefined && ids.some((other) => other !== recordId && !receipts.has(other) && before.has(other) && (contentString(before.get(other)!.content) ?? "").includes(content))) copyHeldInSet.set(recordId, await captureErasureCopyScope(store, recordId));
     receipts.set(recordId, await verifiablyDeleteMemory(store, recordId, options));
   }
   for (const [recordId, copy] of copyHeldInSet) {

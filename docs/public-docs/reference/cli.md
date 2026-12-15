@@ -186,7 +186,7 @@ Source: `omega help --all`.
 ### `omega whoami`
 
 ```text
-omega whoami [--json]
+omega whoami [--json]   [hosted Future AGI service]
 ```
 
 Source: `omega help --all`.
@@ -194,7 +194,7 @@ Source: `omega help --all`.
 ### `omega credits`
 
 ```text
-omega credits [--json]
+omega credits [--json]   [hosted Future AGI service]
 ```
 
 Source: `omega help --all`.
@@ -202,7 +202,7 @@ Source: `omega help --all`.
 ### `omega subscribe`
 
 ```text
-omega subscribe [--plan <tier>] [--offline] [--json]
+omega subscribe [--plan <tier>] [--offline] [--json]   [hosted Future AGI service]
 ```
 
 Source: `omega help --all`.
@@ -274,7 +274,7 @@ Source: `omega help --all`.
 ### `omega doctor`
 
 ```text
-omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable
+omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable
 omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix
 omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
 ```
@@ -379,9 +379,25 @@ Source: `omega help --all`.
 ### `omega sandbox`
 
 ```text
-omega sandbox list [--provider e2b|daytona] [--json]
-omega sandbox tunnel <sandboxId> --port <1..65535> [--provider e2b|daytona] [--json]
-omega sandbox stop <sandboxId> [--provider e2b|daytona] --yes [--json]
+omega sandbox list [--provider omega|modal|e2b|daytona] [--json]
+omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--json]
+omega sandbox info <sandboxId> [--provider omega|modal|e2b|daytona] [--json]
+omega sandbox exec <sandboxId> [--provider omega|modal] [--cwd <dir>] [--timeout <sec>] [--json] -- <cmd...>
+omega sandbox code <sandboxId> --code <snippet> [--lang python|js|bash] [--context <id>] [--provider omega] [--json]
+omega sandbox processes list|start|logs|stop <sandboxId> [processId] [--cmd <command>] [--provider omega] [--json]
+omega sandbox auth-proxy list|set <sandboxId> [--host <pattern>] [--secret-ref <ref>] [--scheme bearer|header|aws_sigv4] [--provider omega] [--json]
+omega sandbox pause|hibernate|resume <sandboxId> [--provider omega] [--json]
+omega sandbox resize <sandboxId> [--cpu <vcpus>] [--memory <mb>] [--gpu T4|L4|A10G|L40S|A100|H100|none] [--provider omega] [--json]
+omega sandbox fork <sandboxId> [--provider omega] [--snapshot <snapId>] [--count <1..10>] [--name <name>] [--json]
+omega sandbox snapshot create|list|restore|delete <sandboxId> [snapshotId] [--provider omega|modal] [--name <name>] [--json]
+omega sandbox files ls|read|write|upload|download|rm <sandboxId> [path] [destPath] [--provider omega] [--content <text>] [--recursive] [--json]
+omega sandbox image build|list|push|tag|warm|delete [imageId] [--name <name>] [--dockerfile <path>] [--base <ref>] [--tag <tag>] [--warm <n>] [--gpu] [--provider omega] [--json]
+omega sandbox warm-pool [--provider omega] [--json]
+omega sandbox metrics|logs <sandboxId> [--provider omega] [--cursor <cursor>] [--json]
+omega sandbox templates [--provider omega] [--json]
+omega sandbox ports <sandboxId> [--port <1..65535>] [--provider omega|modal|e2b|daytona] [--json]
+omega sandbox tunnel <sandboxId> --port <1..65535> [--provider omega|modal|e2b|daytona] [--json]
+omega sandbox stop <sandboxId> [--provider omega|modal|e2b|daytona] --yes [--json]
 ```
 
 Source: `omega help --all`.
@@ -720,7 +736,8 @@ Source: `omega help --all`.
 ### `omega channels`
 
 ```text
-omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]
+omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]  [hosted
+    Future AGI service]
 omega channels manifest teams --base-url <https url> --entry <entryId> --name <name> --app-id <GUID> --developer-name <name> --developer-url <https url>
     --privacy-url <https url> --terms-url <https url> [options]
 omega channels manifest whatsapp --url <https webhook url> --verify-token-env <NAME> [--json]
@@ -749,7 +766,7 @@ Source: `omega help --all`.
 Aliases: `omega deployments`.
 
 ```text
-omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
+omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]   [hosted Future AGI service]
 ```
 
 Source: `omega help --all`.
@@ -812,6 +829,7 @@ omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--a
 omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]
 omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
+omega fleet approvals list [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
 omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]
@@ -838,7 +856,7 @@ Source: `omega help --all`.
 Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
 
 ```text
-omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--json]
+omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--fail-on-degraded] [--json]
 omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
 omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
 omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
@@ -853,7 +871,8 @@ Drives realtime voice and media sessions on a hosted realtime server.
 **Needs a hosted server.** Every subcommand talks to a realtime session server through `--server`. That server is part of the hosted Future AGI product.
 
 ```text
-omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
+omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]  [hosted
+    Future AGI service]
 omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
 omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
 omega realtime list --server http://127.0.0.1:8787 [--json]
@@ -918,7 +937,7 @@ Source: `omega help --all`.
 ```text
 omega workflow validate omega.workflow.json [--json]
 omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--base-url <url>] [--max-turns <n>] [--max-supersteps <n>] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]
-omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]
+omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--provider-id <id>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]
 omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]
 omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]
 omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]
@@ -1038,7 +1057,7 @@ Source: `omega help --all`.
 ### `omega crons`
 
 ```text
-omega crons list [--json] [--server <url> --token-file <path>]
+omega crons list [--json] [--server <url> --token-file <path>]   [hosted Future AGI service]
 omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] [--server <url> --token-file <path>]
 ```
@@ -1333,6 +1352,7 @@ omega living-agents list [--tenant <t>] [--json]
 omega living-agents deploy --agent <id> --tenant <t> --spec <text> [--signal accept-callback|tool-success|test-command|explicit-reward] [--tools a,b]
 omega living-agents record --agent <id> --tenant <t> --input <text> --outcome success|failure|unknown [--score <0..1>]
 omega living-agents history --agent <id> --tenant <t> [--json]
+omega living-agents improve --agent <id> --tenant <t> [--apply] [--json]
 omega living-agents rollback --agent <id> --tenant <t> [--to <version>] [--applied <file.json>] [--out <file.json>] [--json]
 ```
 
@@ -1357,7 +1377,7 @@ omega memory block list [--workspace-id ws] [--namespace personal] [--json]
 omega memory block update <blockId> [--content "..."] [--label "core"] [--tag policy] [--limit <n>] [--truncate] [--json]
 omega memory block attach <blockId> --agent-id agent [--json]
 omega memory block detach <blockId> --agent-id agent [--json]
-omega memory block delete <blockId> | --label <label> [--workspace-id ws | --scope s] [--receipt-out receipt.json] [--json]
+omega memory block delete <blockId> | --label <label> [--workspace-id ws | --scope s] [--store <path>] [--receipt-out receipt.json] [--json]
 omega memory link create --source-id <memoryOrBlockId> --target-id <memoryOrBlockId> --kind updates [--json]
 omega memory link list [--json]
 omega memory link delete <linkId> [--json]
@@ -1425,7 +1445,7 @@ The flags behind `[options]` on the `omega memory list`, `search` and `delete` l
 ### `omega eval`
 
 ```text
-omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]
+omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
 omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
 omega eval runs get <runId> [--eval-store <path>] [--json]
 omega eval runs export [--suite <suiteId>] [--format jsonl] [--out <new file>] [--eval-store <path>]
@@ -1459,6 +1479,7 @@ Source: `omega help --all`.
 
 ```text
 omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
+omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
 ```
 
 Source: `omega help --all`.
@@ -1727,6 +1748,7 @@ omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]
 omega mcp test <name> [--scope user|project] [--json]
+omega mcp connect --url <https://.../mcp> [options]
 omega mcp login <name> [--paste] [--scope user|project] [--json]
 omega mcp logout <name> [--scope user|project] [--json]
 omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]
@@ -1748,7 +1770,7 @@ Source: `omega help --all`.
 ### `omega hub`
 
 ```text
-omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
+omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run; [hosted Future AGI service])
 omega hub search <words> [--from src] [--json]
 omega hub show <id> [--from src] [--json]
 omega hub add <id> [--dir path] [--from src] [--install] [--yes] [--force]

@@ -62,12 +62,24 @@ export function memoryTenancyPartitionKey(record: Pick<MemoryRecord, "scope" | "
   ]);
 }
 
+function memoryCrossSessionTenancyPartitionKey(
+  record: Pick<MemoryRecord, "scope" | "orgId" | "workspaceId" | "ownerId" | "agentId">
+): string {
+  return encodeKeyParts([
+    String(ownField(record, "scope") ?? ""),
+    String(ownField(record, "orgId") ?? ""),
+    String(ownField(record, "workspaceId") ?? ""),
+    String(ownField(record, "ownerId") ?? ""),
+    String(ownField(record, "agentId") ?? "")
+  ]);
+}
+
 const TEMPORAL_TAIL_RE =
-  /\s+(?:last\s+(?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since\s+\S+|in\s+\d{4}|as\s+of\s+\S+)$/i;
+  / (?:last (?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since [^ ]+|in \d{4}|as of [^ ]+)$/i;
 
 function cleanClaimValue(raw: string): string {
   const firstClause = raw.split(/[;.\n!?]/, 1)[0] ?? raw;
-  const withoutTemporal = firstClause.trim().replace(TEMPORAL_TAIL_RE, "").trim();
+  const withoutTemporal = normalizeWhitespace(firstClause).replace(TEMPORAL_TAIL_RE, "").trim();
   return normalizeWhitespace(withoutTemporal).replace(/^["']|["']$/g, "").toLowerCase();
 }
 
@@ -104,18 +116,19 @@ const EXPLICIT_SUPERSESSION_CUE_RE =
   /\b(?:no longer|not\s+\w+\s+anymore|anymore|moved to|relocated to|switched from|switched to|migrated from|migrated to|changed from|changed to|replaced\b|instead of|formerly|used to)\b/i;
 
 const NEGATED_OBJECT_PATTERNS: readonly RegExp[] = [
-  /\bno longer\s+(?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are)\s+([^;,.!?]+)/gi,
-  /\b(?:moved|relocated|switched|migrated|changed)\s+from\s+([^;,.!?]+?)\s+to\s+([^;,.!?]+)/gi,
-  /\binstead of\s+([^;,.!?]+)/gi,
-  /\bused to\s+(?:live in|reside in|work (?:at|for)|use|prefer)\s+([^;,.!?]+)/gi
+  /\bno longer (?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are) ([^;,.!?]+)/gi,
+  /\b(?:moved|relocated|switched|migrated|changed) from ([^;,.!?]+?) to ([^;,.!?]+)/gi,
+  /\binstead of ([^;,.!?]+)/gi,
+  /\bused to (?:live in|reside in|work (?:at|for)|use|prefer) ([^;,.!?]+)/gi
 ];
 
 function extractNegatedValues(text: string): string[] {
+  const normalized = normalizeWhitespace(text);
   const out: string[] = [];
   for (const re of NEGATED_OBJECT_PATTERNS) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
-    while ((match = re.exec(text)) !== null) {
+    while ((match = re.exec(normalized)) !== null) {
       const captured = match[1];
       if (captured !== undefined) {
         const cleaned = cleanClaimValue(captured);
@@ -167,19 +180,22 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     }
   }
 
-  const trimmed = normalizeWhitespace(record.content).replace(/[.!?]+$/, "");
+  let trimmed = normalizeWhitespace(record.content);
+  while (trimmed.length > 0 && (trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?"))) trimmed = trimmed.slice(0, -1);
   if (trimmed.length === 0) {
     return undefined;
   }
 
-  // Handle "X moved/switched/migrated/changed from OLD to NEW" cleanly.
-  const fromToMatch =
-    /^([a-z][a-z0-9 _-]{1,40}?)\s+(moved|relocated|switched|migrated|changed)\s+from\s+(.+?)\s+to\s+(.+)$/i.exec(trimmed);
-  if (fromToMatch !== null) {
-    const subject = fromToMatch[1]!.trim().toLowerCase();
-    const verb = fromToMatch[2]!.trim().toLowerCase();
-    const oldVal = cleanClaimValue(fromToMatch[3]!);
-    const newVal = cleanClaimValue(fromToMatch[4]!);
+  // Handle "X moved/switched/migrated/changed from OLD to NEW" cleanly without backtracking.
+  const fromToPrefix =
+    /^([a-z][a-z0-9 _-]{1,40}?) (moved|relocated|switched|migrated|changed) from /i.exec(trimmed);
+  const fromToRest = fromToPrefix !== null ? trimmed.slice(fromToPrefix[0].length) : "";
+  const fromToIdx = fromToPrefix !== null ? fromToRest.toLowerCase().indexOf(" to ") : -1;
+  if (fromToPrefix !== null && fromToIdx > 0 && fromToIdx + 4 < fromToRest.length) {
+    const subject = fromToPrefix[1]!.trim().toLowerCase();
+    const verb = fromToPrefix[2]!.trim().toLowerCase();
+    const oldVal = cleanClaimValue(fromToRest.slice(0, fromToIdx));
+    const newVal = cleanClaimValue(fromToRest.slice(fromToIdx + 4));
     const relation = verb === "moved" || verb === "relocated" ? "location" : "preference";
     const negated = extractNegatedValues(trimmed);
     if (oldVal.length > 0 && !negated.includes(oldVal)) {
@@ -246,13 +262,14 @@ function isAlreadyResolvedOrSuperseded(record: MemoryRecord, supersededIds: Read
  */
 export function detectPlainLanguageContradictions(
   records: readonly MemoryRecord[],
-  options: { readonly includeResolved?: boolean } = {}
+  options: { readonly includeResolved?: boolean; readonly crossSession?: boolean } = {}
 ): readonly PlainLanguageContradiction[] {
   const includeResolved = options.includeResolved === true;
+  const crossSession = options.crossSession === true;
   const byTenant = new Map<string, MemoryRecord[]>();
   for (const record of records) {
     if (isQuarantinedMemoryRecord(record)) continue;
-    const key = memoryTenancyPartitionKey(record);
+    const key = crossSession ? memoryCrossSessionTenancyPartitionKey(record) : memoryTenancyPartitionKey(record);
     const list = byTenant.get(key) ?? [];
     list.push(record);
     byTenant.set(key, list);
@@ -359,30 +376,58 @@ export function detectPlainLanguageContradictions(
       }
     }
     if (negatingEntries.length > 0 && findings.length < MAX_TOTAL_FINDINGS) {
+      // Index earlier records by their leading subject token and bound per-negator comparisons
+      // so tenants with thousands of negation-phrased records stay linear O(K).
+      const bySubjectToken = new Map<string, Array<{ readonly pos: number; readonly item: (typeof orderedAll)[number] }>>();
+      for (let i = 0; i < orderedAll.length; i += 1) {
+        const item = orderedAll[i]!;
+        const subjectToken = item.normalizedContent.split(/[^a-z0-9]+/)[0];
+        if (!subjectToken || subjectToken.length < 2) continue;
+        let bucket = bySubjectToken.get(subjectToken);
+        if (bucket === undefined) {
+          bucket = [];
+          bySubjectToken.set(subjectToken, bucket);
+        }
+        bucket.push({ pos: i, item });
+      }
+      const MAX_NEGATION_SCAN_PER_SUBJECT = 64;
+      const supersededPositions = new Set<number>();
       for (const { pos, item: newer, negated } of negatingEntries) {
         if (findings.length >= MAX_TOTAL_FINDINGS) break;
-        for (let i = 0; i < pos; i += 1) {
+        const newerTokens = new Set<string>();
+        for (const tok of newer.normalizedContent.split(/[^a-z0-9]+/)) {
+          if (tok.length >= 2) newerTokens.add(tok);
+        }
+        for (const subjectToken of newerTokens) {
           if (findings.length >= MAX_TOTAL_FINDINGS) break;
-          const older = orderedAll[i]!;
-          if (older.normalizedContent === newer.normalizedContent) continue;
-          const pairKey = older.record.id < newer.record.id
-            ? `${older.record.id}:${newer.record.id}`
-            : `${newer.record.id}:${older.record.id}`;
-          if (seenPairs.has(pairKey)) continue;
-          const matchedNeg = negated.find((val) => val.length >= 3 && older.normalizedContent.includes(val));
-          if (matchedNeg === undefined) continue;
-          // Require a shared subject token (first content word of older record appears in newer record).
-          const subjectToken = older.normalizedContent.split(/[^a-z0-9]+/)[0];
-          if (!subjectToken || subjectToken.length < 2 || !newer.normalizedContent.includes(subjectToken)) continue;
-          seenPairs.add(pairKey);
-          findings.push({
-            older: older.record,
-            newer: newer.record,
-            subject: `${subjectToken}::supersession`,
-            kind: "supersession",
-            explicitSupersession: true,
-            reason: `Plain-language supersession: newer record states "${subjectToken}" no longer matches "${matchedNeg}"`
-          });
+          const bucket = bySubjectToken.get(subjectToken);
+          if (bucket === undefined) continue;
+          let scanned = 0;
+          for (let b = bucket.length - 1; b >= 0 && scanned < MAX_NEGATION_SCAN_PER_SUBJECT; b -= 1) {
+            if (findings.length >= MAX_TOTAL_FINDINGS) break;
+            const candidate = bucket[b]!;
+            if (candidate.pos >= pos) continue;
+            if (supersededPositions.has(candidate.pos)) continue;
+            scanned += 1;
+            const older = candidate.item;
+            if (older.normalizedContent === newer.normalizedContent) continue;
+            const pairKey = older.record.id < newer.record.id
+              ? `${older.record.id}:${newer.record.id}`
+              : `${newer.record.id}:${older.record.id}`;
+            if (seenPairs.has(pairKey)) continue;
+            const matchedNeg = negated.find((val) => val.length >= 3 && older.normalizedContent.includes(val));
+            if (matchedNeg === undefined) continue;
+            seenPairs.add(pairKey);
+            supersededPositions.add(candidate.pos);
+            findings.push({
+              older: older.record,
+              newer: newer.record,
+              subject: `${subjectToken}::supersession`,
+              kind: "supersession",
+              explicitSupersession: true,
+              reason: `Plain-language supersession: newer record states "${subjectToken}" no longer matches "${matchedNeg}"`
+            });
+          }
         }
       }
     }

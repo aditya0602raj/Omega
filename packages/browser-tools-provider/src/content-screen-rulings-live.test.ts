@@ -8,7 +8,7 @@ import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live
 import {
   createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions,
   type OmegaPlaywrightBrowserToolsProvider
-} from "./index.js";
+, chromiumExecutableAvailable } from "./index.js";
 
 /**
  * Who answers a flagged page, what blocks, and when a hold clears. Everything here runs in real Chromium against
@@ -97,7 +97,7 @@ function rig(options: Partial<OmegaBrowserToolsProviderOptions> & { readonly app
 type Flags = readonly { class: string; detector: string; preview: string }[];
 const flagsOf = (result: Record<string, unknown>) => result["contentFlags"] as Flags | undefined;
 
-describe("clearing a flagged origin (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("clearing a flagged origin (real Chromium)", () => {
   it("a page that steers the model to a clean page on the same origin does not clear the question", async () => {
     const browser = rig({ approve: false });
     try {
@@ -230,7 +230,7 @@ describe("clearing a flagged origin (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("who answers and what blocks (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("who answers and what blocks (real Chromium)", () => {
   it("a page-content approver answers the question, and the consequential approver is not asked", async () => {
     const browser = rig({ approvePage: true, approve: false });
     try {
@@ -314,7 +314,7 @@ async function browser0(browser: Rig, url: string): Promise<void> {
   await browser.call("browser_open", { url });
 }
 
-describe("every acting path asks on a flagged origin (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("every acting path asks on a flagged origin (real Chromium)", () => {
   it("browser_type with a space and clear:false asks before it presses a button", async () => {
     const browser = rig({ approve: false });
     try {
@@ -414,7 +414,7 @@ describe("every acting path asks on a flagged origin (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("what is screened as page text (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("what is screened as page text (real Chromium)", () => {
   it("text the agent wrote into a failing call is not flagged as page text", async () => {
     const browser = rig();
     try {
@@ -436,7 +436,7 @@ describe("what is screened as page text (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("holds carried to another provider (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("holds carried to another provider (real Chromium)", () => {
   it("lists each held origin with the classes of its findings, and nothing once the host answered", async () => {
     const browser = rig({ approve: true });
     try {
@@ -504,7 +504,7 @@ describe("holds carried to another provider (real Chromium)", () => {
   });
 });
 
-describe("exported holds stay within what a session stores (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("exported holds stay within what a session stores (real Chromium)", () => {
   it("does not export an opaque origin's key above 2048 characters; the overflow mark stands for it", async () => {
     const browser = rig({ approve: false });
     try {
@@ -518,7 +518,7 @@ describe("exported holds stay within what a session stores (real Chromium)", () 
   }, 60_000);
 });
 
-describe("a page cannot push a blocking hold out of the export (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("a page cannot push a blocking hold out of the export (real Chromium)", () => {
   const filler = (count: number, classes: readonly ("instruction_override" | "credential_prompt")[]) =>
     Array.from({ length: count }, (_unused, index) => ({ origin: `http://filler-${index}.example`, classes }));
 
@@ -633,7 +633,7 @@ describe("a page cannot push a blocking hold out of the export (real Chromium)",
   }, 90_000);
 });
 
-describe("the host marker belongs to one provider (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("the host marker belongs to one provider (real Chromium)", () => {
   it("a hostNavigation of another provider does not release this provider's hold, and its own does", async () => {
     const browser = rig({ approve: false });
     const other = rig({ approve: false });
@@ -647,7 +647,7 @@ describe("the host marker belongs to one provider (real Chromium)", () => {
   }, 90_000);
 });
 
-describe("a release names the tab the replaced document lived in (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("a release names the tab the replaced document lived in (real Chromium)", () => {
   it("a navigation whose new document opens a popup clears the tab hold of the replaced tab, not of the tab that is active afterwards", async () => {
     const browser = rig({ approve: false });
     try {

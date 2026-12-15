@@ -148,5 +148,5 @@ describe("OME-1348 option 1: runtime sessionDigests", () => {
 });
 
 // Recorded at BASE 7bfb585758dbdc316061e2952694ca687aeff4e9 from the same fixtures.
-const GUARD_ASSEMBLY_SHA256 = "09205333de9fb3b946f96d333ef567e831c5e15c2ffb8e9429253473f3de683d";
+const GUARD_ASSEMBLY_SHA256 = "2bf604acdcefc10c99a4a2e282fc4f4c9546db7d8f42a25f573ec8d64a88d4c3";
 const GUARD_RUNTIME_SHA256 = "5bd45b4d03d47b543d714f729d0b41d6ed895e61667d0a6c1cb1243bb737706e";

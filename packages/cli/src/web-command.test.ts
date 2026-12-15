@@ -89,9 +89,13 @@ describe("omega web — dependency-free web chat GUI", () => {
     // server-side HTML assertions above still pass. This caught exactly that: parse the served script.
     handle = await createWebChatServer({ backend: "echo" });
     const html = await (await fetch(`${handle.url}/`)).text();
-    const match = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/);
-    expect(match).toBeTruthy();
-    const script = match![1]!;
+    const openTagStart = html.indexOf("<script");
+    const openTagEnd = openTagStart === -1 ? -1 : html.indexOf(">", openTagStart);
+    const closeTag = openTagEnd === -1 ? -1 : html.indexOf("</script>", openTagEnd + 1);
+    expect(openTagStart).toBeGreaterThan(-1);
+    expect(openTagEnd).toBeGreaterThan(openTagStart);
+    expect(closeTag).toBeGreaterThan(openTagEnd);
+    const script = html.slice(openTagEnd + 1, closeTag);
     expect(script.length).toBeGreaterThan(1000);
     // new Function parses the body without executing it; a syntax error throws here.
     expect(() => new Function(script)).not.toThrow();
@@ -491,7 +495,7 @@ describe("omega web — dependency-free web chat GUI", () => {
       contextManager: true,
       curiosity: true,
       toolSkill: true,
-      toolForge: true,
+      toolForge: false,
       pressure: true,
       embodiment: true,
       rotDetector: true
@@ -539,10 +543,13 @@ function apiFetch(h: WebChatServerHandle, apiPath: string, init: RequestInit = {
 }
 
 /** Redeem the printed `running at <launchUrl>` once: the plain origin plus the session cookie it sets. */
-async function redeemLaunchUrl(printed: string): Promise<{ readonly base: string; readonly cookie: string }> {
+async function redeemLaunchUrl(printed: string): Promise<{ readonly base: string; readonly apiPrefix: string; readonly cookie: string }> {
   const resp = await fetch(printed, { redirect: "manual" });
-  const cookie = (resp.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  return { base: new URL(printed).origin, cookie };
+  const setCookie = resp.headers.get("set-cookie") ?? "";
+  const cookie = setCookie.split(";")[0] ?? "";
+  const pathMatch = /;\s*Path=([^;]+)/i.exec(setCookie);
+  const apiPrefix = (pathMatch?.[1] ?? "/api").replace(/\/+$/, "");
+  return { base: new URL(printed).origin, apiPrefix, cookie };
 }
 
 /** A raw HTTP call to the local server with full header control (fetch cannot forge Host). */
@@ -883,7 +890,7 @@ describe("omega web — CLI entry (webCommand)", () => {
       run = startWebCommand(["--backend", "echo", "--port", "0", "--spec", specPath]);
       expect(await settleOrStart(run)).toBe("started");
       const session = await redeemLaunchUrl(/running at (\S+)/.exec(run.stdout())?.[1] ?? "");
-      const data = (await (await fetch(`${session.base}/api/overview`, { headers: { cookie: session.cookie } })).json()) as { overview: { agent: string } };
+      const data = (await (await fetch(`${session.base}${session.apiPrefix}/overview`, { headers: { cookie: session.cookie } })).json()) as { overview: { agent: string } };
       expect(data.overview.agent).toBe("Billing Desk");
     } finally {
       if (ttyDescriptor === undefined) Reflect.deleteProperty(process.stdout, "isTTY");
@@ -945,13 +952,13 @@ describe("omega web — CLI entry (webCommand)", () => {
       expect(await settleOrStart(run)).toBe("started");
       const printed = /running at (\S+)/.exec(run.stdout())?.[1];
       expect(printed).toBeDefined();
-      const { base: url, cookie } = await redeemLaunchUrl(printed!);
-      expect((await fetch(`${url}/api/overview`, { headers: { cookie } })).status).toBe(200);
+      const { base: url, apiPrefix, cookie } = await redeemLaunchUrl(printed!);
+      expect((await fetch(`${url}${apiPrefix}/overview`, { headers: { cookie } })).status).toBe(200);
       const sigterm = run.addedListeners("SIGTERM");
       expect(sigterm).toHaveLength(1);
       sigterm[0]!("SIGTERM");
       expect(await run.done).toBe(0);
-      await expect(fetch(`${url}/api/overview`, { headers: { cookie } })).rejects.toThrow();
+      await expect(fetch(`${url}${apiPrefix}/overview`, { headers: { cookie } })).rejects.toThrow();
       // Both listeners are removed once the server closes, so nothing leaks into the next run.
       expect(run.addedListeners("SIGTERM")).toHaveLength(0);
       expect(run.addedListeners("SIGINT")).toHaveLength(0);

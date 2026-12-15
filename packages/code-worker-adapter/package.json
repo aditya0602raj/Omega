@@ -5,18 +5,23 @@
   "license": "Apache-2.0",
   "type": "module",
   "description": "Product-neutral code worker adapter helpers and admission kit for Omega delegated-work lanes.",
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "omega-code-worker-adapter-kit": "./bin/cli.mjs"
   },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./cli": {
       "types": "./dist/cli.d.ts",
-      "import": "./dist/cli.js"
+      "import": "./dist/cli.js",
+      "default": "./dist/cli.js"
     }
   },
   "scripts": {
@@ -27,5 +32,16 @@
   "dependencies": {
     "@omega/core": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "code-worker",
+    "coding-agent",
+    "subagents",
+    "adapter",
+    "typescript"
+  ]
 }

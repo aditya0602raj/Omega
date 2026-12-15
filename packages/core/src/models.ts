@@ -17,7 +17,7 @@ import { snapshotModelRequestOptions } from "./model-request-option-snapshot.js"
 import { readResponsesTruncation } from "./model-request-truncation.js";
 import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaultsReaders } from "./trace-context/active-embedding-recorder.js";
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints , orderedPromptSchema, orderedPromptTools } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
 import { maskRequestWithReasoning, readRequestReasoning } from "./model-request-reasoning.js";
 import {
@@ -1351,34 +1351,71 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal)) {
-      if (data === "[DONE]") {
-        sawDone = true;
-        break;
-      }
-
-      const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
-      // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
-      // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
-      // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
-      if (isObject(chunk) && isObject(chunk.error)) {
-        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
-      }
-      // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
-      assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
-      yield {
-        kind: "model.stream.raw",
-        raw: maskChatCompletionRawDiagnostic(chunk, gatewayEvidence),
-        metadata: {
-          providerId: this.id,
-          api: "chat.completions"
+    let eventsReceived = 0;
+    let bytesReceived = 0;
+    try {
+      for await (const data of readServerSentEventData(response.body, signal)) {
+        eventsReceived += 1;
+        bytesReceived += data.length;
+        if (data === "[DONE]") {
+          sawDone = true;
+          break;
         }
-      };
 
-      const events = state.accept(chunk);
-      for (const event of events) {
-        yield withRestoredToolCallDeltaName(event, toolNameReverse);
+        const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
+        // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
+        // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
+        // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
+        if (isObject(chunk) && isObject(chunk.error)) {
+          throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
+        }
+        // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
+        assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
+        yield {
+          kind: "model.stream.raw",
+          raw: maskChatCompletionRawDiagnostic(chunk, gatewayEvidence),
+          metadata: {
+            providerId: this.id,
+            api: "chat.completions"
+          }
+        };
+
+        const events = state.accept(chunk);
+        for (const event of events) {
+          yield withRestoredToolCallDeltaName(event, toolNameReverse);
+        }
       }
+    } catch (error) {
+      if (
+        signal?.aborted === true
+        || error instanceof ModelStreamInterruptedError
+        || error instanceof ModelProviderHttpError
+        || (error instanceof Error && (error.name === "AbortError" || error.name === "ProviderSearchDeniedError"))
+      ) {
+        throw error;
+      }
+      const errCode = typeof error === "object" && error !== null && Object.hasOwn(error, "code") ? String((error as { code?: unknown }).code) : "";
+      const cause = typeof error === "object" && error !== null && Object.hasOwn(error, "cause") ? (error as { cause?: unknown }).cause : undefined;
+      const causeCode = typeof cause === "object" && cause !== null && Object.hasOwn(cause, "code") ? String((cause as { code?: unknown }).code) : "";
+      const msg = error instanceof Error ? error.message : String(error);
+      const causeMsg = cause instanceof Error ? cause.message : "";
+      const combined = `${errCode} ${causeCode} ${msg} ${causeMsg}`;
+      const isTransportCut =
+        (error instanceof TypeError && /\bterminated\b|\bfetch failed\b|\bnetwork\b/i.test(msg))
+        || /UND_ERR_SOCKET|ECONNRESET|ECONNABORTED|EPIPE|ERR_STREAM_PREMATURE_CLOSE|ERR_HTTP2_|socket hang up|premature close|other side closed/i.test(combined);
+      if (isTransportCut) {
+        throw withOneKeyGatewayEvidence(
+          new ModelStreamInterruptedError(
+            this.id,
+            "chat.completions",
+            "a finish_reason or [DONE]",
+            `Model provider ${this.id} stream interrupted after ${eventsReceived} events (${bytesReceived} bytes) on chat.completions: ${msg}`,
+            { cause: error, eventsReceived, bytesReceived, transportCut: true }
+          ),
+          gatewayEvidence
+        );
+      }
+      throw error;
     }
     // A complete answer ends with a finish reason or `[DONE]`; end of file with neither is a cut stream.
     if (!sawDone && !state.finished) {
@@ -1528,7 +1565,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     // omitted too, since OpenAI-compatible APIs reject `tools: []`.
     const asText = this.options.toolChoiceNoneAsText === true && request.toolChoice === "none";
     if (asText) request = foldToolHistoryIntoText(request);
-    const toolList = asText ? [] : request.tools ?? [];
+    const toolList = asText ? [] : orderedPromptTools(request.tools);
     const { tools: routedTools, ...routed } = snapshotModelRequestOptions(this, request, () => openRouterBody(this.options.baseUrl, Object.hasOwn(this.options, "openRouter") ? ownField(this.options, "openRouter") : undefined, request));
     assertSearchDenyHolds(request.agent, { provider: this.id, model: this.options.model, baseUrl: this.options.baseUrl, models: Array.isArray(routed.models) ? (routed.models as string[]) : [] });
     const serverTools = asText || !Array.isArray(routedTools) ? [] : routedTools;
@@ -1561,6 +1598,22 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       : this.options.extraBody;
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
+      ...(hasTools
+        ? {
+            tools: [...toolList.map((tool) => ({
+              type: "function",
+              function: {
+                // OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),
+                // but Omega tools use dotted namespaces (e.g. terminal.exec). Sanitize here
+                // and map back on the response so the runtime still resolves the real tool.
+                name: toolNameForward?.get(tool.name) ?? sanitizeChatToolName(tool.name),
+                description: tool.description,
+                parameters: orderedPromptSchema(tool.inputSchema),
+                ...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })
+              }
+            })), ...serverTools]
+          }
+        : {}),
       messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
         this.options.pdfAsImageUrl === true ? pdfFilePartsAsImageParts(messages) : messages,
         toolNameForward,
@@ -1574,22 +1627,6 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.reasoningOrigin(),
         this.options.replayReasoningRecentTurns
       )),
-      ...(hasTools
-        ? {
-            tools: [...toolList.map((tool) => ({
-              type: "function",
-              function: {
-                // OpenAI-compatible function names must match ^[a-zA-Z0-9_-]+$ (no dots),
-                // but Omega tools use dotted namespaces (e.g. terminal.exec). Sanitize here
-                // and map back on the response so the runtime still resolves the real tool.
-                name: toolNameForward?.get(tool.name) ?? sanitizeChatToolName(tool.name),
-                description: tool.description,
-                parameters: tool.inputSchema,
-                ...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })
-              }
-            })), ...serverTools]
-          }
-        : {}),
       ...(webSearchOptions !== undefined ? { web_search_options: webSearchOptions } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}), ...chatCompletionsResponseFormatField(request, this.options),
       ...(request.parallelToolCalls !== undefined && hasTools
@@ -3085,7 +3122,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const nativeAudio = (this.supports as readonly string[]).includes("audio");
     const nativeVideo = (this.supports as readonly string[]).includes("video");
     const wireName = (name: string): string => toolNames.forward.get(name) ?? sanitizeResponsesToolName(name);
-    const responsesToolList = request.tools ?? [];
+    const responsesToolList = orderedPromptTools(request.tools);
     // Without `toolSearch`, deferred tools are sent as plain tools.
     const searchable = this.options.toolSearch === "hosted" && responsesToolList.some((tool) => tool.deferLoading === true);
     // A kept search turn goes back only when this request still sends the search tool and every tool it loaded, each
@@ -3197,10 +3234,6 @@ export class StructuredResponsesProvider implements ModelProvider {
     const body: JsonObject = {
       model: this.options.model,
       ...(split.instructions ? { instructions: split.instructions } : {}),
-      input,
-      ...(chained !== undefined ? { previous_response_id: chained.previousResponseId } : {}),
-      ...(this.conversation !== undefined ? { conversation: this.conversation } : {}),
-      ...(this.promptTemplate !== undefined ? { prompt: this.promptTemplate } : {}),
       ...(responsesToolList.length > 0 || hostedToolList.length > 0 || this.mcp !== undefined
         ? {
             tools: [
@@ -3215,7 +3248,7 @@ export class StructuredResponsesProvider implements ModelProvider {
                 type: "function",
                 name: wireName(tool.name),
                 description: tool.description,
-                parameters: tool.inputSchema,
+                parameters: orderedPromptSchema(tool.inputSchema),
                 ...(this.options.strictTools === null ? {} : { strict: this.options.strictTools ?? false }),
                 ...(defers(tool) ? { defer_loading: true } : {})
               })),
@@ -3225,6 +3258,10 @@ export class StructuredResponsesProvider implements ModelProvider {
             ]
           }
         : {}),
+      input,
+      ...(chained !== undefined ? { previous_response_id: chained.previousResponseId } : {}),
+      ...(this.conversation !== undefined ? { conversation: this.conversation } : {}),
+      ...(this.promptTemplate !== undefined ? { prompt: this.promptTemplate } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       ...(parallelToolCalls !== undefined && responsesToolList.length > 0
         ? { parallel_tool_calls: parallelToolCalls }
@@ -5176,7 +5213,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const nativeVideo = (this.supports as readonly string[]).includes("video");
     const agentCachingOff = request.agent !== undefined && ownField(request.agent, "promptCaching") === false;
     const wireName = (name: string): string => toolNames.forward.get(name) ?? sanitizeChatToolName(name);
-    const anthropicToolList = request.tools ?? [];
+    const anthropicToolList = orderedPromptTools(request.tools);
     // Unset, tool search is "regex" on a model that supports it, sent to Anthropic or a route trusted like it
     // (`toolChoiceControls`); `toolSearch: false`, another model or a third-party server get plain tools.
     const requestedSearch: unknown = Object.hasOwn(request, "toolSearch") ? ownField(request, "toolSearch") : undefined;
@@ -5378,20 +5415,20 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     return {
       model: this.options.model,
+      ...(systemBlocks.length ? { system: systemBlocks } : {}),
+      ...(toolList.length || this.mcp !== undefined
+        ? { tools: [...toolList, ...(this.mcp === undefined ? [] : anthropicMcpToolsetsWithDeny(this.mcp.toolsets, this.mcp.declared, request.agent, this.id, this.betas))] }
+        : {}),
+      ...(this.mcp !== undefined ? { mcp_servers: this.mcp.servers } : {}),
+      messages: !breakpoints.includes("lastMessage") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl)
+        : requestedBreakpoints === undefined ? withAnthropicReachBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl)
+        : withAnthropicMessageBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl),
       max_tokens: maxTokens,
       ...(adaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
       ...(budgetThinking ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
       ...anthropicOutputConfigField(request, this.options, this.baseUrl, adaptiveThinking ? thinkingEffort : undefined),
-      messages: !breakpoints.includes("lastMessage") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl)
-        : requestedBreakpoints === undefined ? withAnthropicReachBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl)
-        : withAnthropicMessageBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl),
-      ...(systemBlocks.length ? { system: systemBlocks } : {}),
-      ...(toolList.length || this.mcp !== undefined
-        ? { tools: [...toolList, ...(this.mcp === undefined ? [] : anthropicMcpToolsetsWithDeny(this.mcp.toolsets, this.mcp.declared, request.agent, this.id, this.betas))] }
-        : {}),
-      ...(this.mcp !== undefined ? { mcp_servers: this.mcp.servers } : {}),
       ...(container !== undefined ? { container } : {}),
       ...(toolChoice !== undefined ? { tool_choice: toolChoice } : {}),
       // Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.
@@ -7107,8 +7144,10 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   if (vendor === "anthropic" || vendor === "claude") {
     const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || "");
     const rawAnthropicBase = env.ANTHROPIC_BASE_URL?.trim();
-    const customAnthropicBaseUrl = rawAnthropicBase
-      ? rawAnthropicBase.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+    let trimmedAnthropicBase = rawAnthropicBase ?? "";
+    while (trimmedAnthropicBase.endsWith("/")) trimmedAnthropicBase = trimmedAnthropicBase.slice(0, -1);
+    const customAnthropicBaseUrl = trimmedAnthropicBase
+      ? trimmedAnthropicBase.replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
     return registerKeyHint(builtFromModelString(new AnthropicMessagesProvider({
       id: modelSpec,
@@ -7133,7 +7172,8 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     }
     if (vendor === "azure") return createAzureOpenAIProviderFromModelSpec(modelSpec, model, env, options, ChatCompletionsCompatibleProvider);
     if (vendor === "bedrock") return createBedrockProviderFromModel(modelSpec, model, { ...options, env });
-    const nativeProvider = nativeProtocolRoute(vendor)?.(modelSpec, model, env, options);
+    const nativeRoute = nativeProtocolRoute(vendor);
+    const nativeProvider = typeof nativeRoute === "function" ? nativeRoute(modelSpec, model, env, options) : undefined;
     if (nativeProvider !== undefined) return nativeProvider;
     // No hand-written or native route: every other vendor resolves from the models.dev provider
     // snapshot, or throws `Unknown model vendor` (see createProviderFromModelsDev at the end of this file).
@@ -7142,10 +7182,14 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   const keyEnv = [route.apiKeyEnv, ...(route.apiKeyEnvAliases ?? [])];
   const apiKey = options.apiKey ?? keyEnv.map((name) => env[name]).find((value) => value !== undefined && value !== "");
   if (route.kind === "openai-responses") {
+    const rawOpenAiBase = vendor === "openai" ? env.OPENAI_BASE_URL?.trim() : undefined;
+    let trimmedOpenAiBase = rawOpenAiBase ?? "";
+    while (trimmedOpenAiBase.endsWith("/")) trimmedOpenAiBase = trimmedOpenAiBase.slice(0, -1);
+    const resolvedBaseUrl = trimmedOpenAiBase || route.baseUrl;
     return registerKeyHint(builtFromModelString(new StructuredResponsesProvider({
       id: modelSpec,
       model,
-      baseUrl: route.baseUrl,
+      baseUrl: resolvedBaseUrl,
       supportsOriginalImageDetail: openAiApiSupportsOriginalImageDetail(model),
       // The built-in registry marks models that reject `temperature` (400 "Unsupported parameter").
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
@@ -9719,7 +9763,12 @@ function uniqueStrings(values: readonly string[]): string[] {
 }
 
 function safeId(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "provider";
+  const collapsed = value.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  let start = 0;
+  let end = collapsed.length;
+  while (start < end && collapsed.charCodeAt(start) === 95) start += 1;
+  while (end > start && collapsed.charCodeAt(end - 1) === 95) end -= 1;
+  return collapsed.slice(start, end) || "provider";
 }
 
 function stableJsonString(value: JsonValue): string {
@@ -10184,8 +10233,8 @@ import { withOmegaEvidenceIntegrity } from "./evidence-integrity.js";
 function anthropicFunctionTool(tool: ModelRequest["tools"][number], name: string, strict: boolean): JsonObject {
   const shaped = strict && tool.inputSchema !== undefined ? anthropicToolInputSchema(tool.inputSchema) : undefined;
   return shaped !== undefined
-    ? { name, description: tool.description, input_schema: shaped, strict: true }
-    : { name, description: tool.description, input_schema: tool.inputSchema };
+    ? { name, description: tool.description, input_schema: orderedPromptSchema(shaped), strict: true }
+    : { name, description: tool.description, input_schema: orderedPromptSchema(tool.inputSchema) };
 }
 
 /** The request without its byte limit: a provider that collects its own stream leaves the cut to the runtime, which then counts the whole answer. */

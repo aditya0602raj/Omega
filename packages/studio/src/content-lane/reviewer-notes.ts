@@ -138,11 +138,11 @@ export type ReviewerNotesTarget = { readonly threadId: string } | { readonly run
 
 async function readRunNotes(state: ReviewerNotesSource, runId: string): Promise<StudioReviewerNotes> {
   const [entry, stored, decisions] = await Promise.all([
-    state.devStore.runStore.index.get(runId),
-    Promise.resolve(state.reads.runs.get(runId)).then(async (record) => record ?? await state.reads.legacy?.get(runId)),
-    state.controls?.interrupts?.toolReviewNotes(runId) ?? []
+    state.devStore.runStore?.index?.get(runId),
+    Promise.resolve(state.reads?.runs?.get(runId)).then(async (record) => record ?? await state.reads?.legacy?.get(runId)),
+    state.controls?.interrupts?.toolReviewNotes?.(runId) ?? []
   ]);
-  const active = state.reads.registry.active.get(runId)?.snapshot;
+  const active = typeof state.reads?.registry?.active?.get === "function" ? state.reads.registry.active.get(runId)?.snapshot : undefined;
   const notes = new StudioReviewerNotes(entry?.input.metadata ?? stored?.input.metadata, stored?.run, entry?.steps, entry?.checkpoints,
     active?.steps, active?.checkpoints);
   notes.readMetadata(stored?.input.metadata);

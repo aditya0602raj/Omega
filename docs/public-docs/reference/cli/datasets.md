@@ -31,12 +31,14 @@ omega datasets get <name> [--json]
 
 `list` prints one line per dataset: name, row count and the time of the last change. With no dataset it prints `(no datasets)`.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 qa  2 rows  updated 2026-11-25T01:01:18.344Z
 ```
 
 `get` prints `<name>: <n> rows`, then one JSON line per row, at most 50 rows; more are counted in a line that names `--json` and `export`.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 qa: 2 rows
 {"id":"row_2a968d87-384e-48f0-8a0e-2d7a2b2a2eb3","input":{"q":"2+2"},"output":4,"source":null,"createdAt":"2026-11-25T01:01:13.719Z"}

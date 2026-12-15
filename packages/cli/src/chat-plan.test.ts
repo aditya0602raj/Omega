@@ -296,17 +296,47 @@ describe("executeChatPlan", () => {
     expect(exec.aborted).toBe(false);
   });
 
-  it("captures a step error as detail instead of throwing (session stays intact)", async () => {
+  it("records a throwing step as failed (never done) without crashing the session", async () => {
     const plan = parseChatPlan(modelReply([{ title: "boom", risk: "low", reversible: true }]), "g");
-    const { io } = makeIo({
+    const { io, lines } = makeIo({
       runStep: async () => {
         throw new Error("disk full");
       }
     });
     const exec = await executeChatPlan(plan, io);
-    expect(exec.steps[0]?.status).toBe("ran");
+    expect(exec.steps[0]?.status).toBe("failed");
     expect(exec.steps[0]?.detail).toContain("error: disk full");
     expect(exec.aborted).toBe(false);
+    expect(lines.join("\n")).toContain("✗ step 1 failed — error: disk full");
+    expect(lines.join("\n")).not.toContain("✓ step 1 done");
+    const receipt = renderChatPlanReceipt(exec);
+    expect(receipt).toContain("plan failed · 0 ran · 1 failed · 0 skipped");
+    expect(receipt).toContain("✗ 1. boom — error: disk full");
+  });
+
+  it("renders structured failed and unverified step outcomes truthfully in progress and receipt", async () => {
+    const plan = parseChatPlan(modelReply([
+      { title: "write code", risk: "low", reversible: true },
+      { title: "run tests", risk: "low", reversible: true },
+      { title: "summarize", risk: "low", reversible: true }
+    ]), "g");
+    const { io, lines } = makeIo({
+      runStep: async (step) => {
+        if (step.id === 1) return { status: "ran", detail: "wrote app.py", toolCalls: 1, failedToolCalls: 0 };
+        if (step.id === 2) return { status: "failed", detail: "terminal_exec: exited with code 127", toolCalls: 1, failedToolCalls: 1 };
+        return { status: "unverified", detail: "no tools ran — all tests passed", toolCalls: 0, failedToolCalls: 0 };
+      }
+    });
+    const exec = await executeChatPlan(plan, io);
+    expect(exec.steps.map((step) => step.status)).toEqual(["ran", "failed", "unverified"]);
+    expect(lines.join("\n")).toContain("✓ step 1 done — wrote app.py");
+    expect(lines.join("\n")).toContain("✗ step 2 failed — terminal_exec: exited with code 127");
+    expect(lines.join("\n")).toContain("⚠ step 3 unverified — no tools ran — all tests passed");
+    const receipt = renderChatPlanReceipt(exec);
+    expect(receipt).toContain("plan failed · 1 ran · 1 failed · 1 unverified · 0 skipped");
+    expect(receipt).toContain("✓ 1. write code — wrote app.py");
+    expect(receipt).toContain("✗ 2. run tests — terminal_exec: exited with code 127");
+    expect(receipt).toContain("⚠ 3. summarize — no tools ran — all tests passed");
   });
 
   it("passes the step preview as the gate command when present", async () => {

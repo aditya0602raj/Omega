@@ -329,7 +329,7 @@ function migrateConfigJsonFile(
     typeof rawObj.chat === "object" &&
     !Array.isArray(rawObj.chat);
   const topKeys = Object.keys(rawObj);
-  if (!nested && (topKeys.length === 0 || topKeys.every((k) => k === "mcp"))) {
+  if (!nested && (topKeys.length === 0 || topKeys.every((k) => k === "mcp" || k === "mcpServers"))) {
     return { status: "skipped", reason: "no-chat-config" };
   }
   const target = nested ? (rawObj.chat as Record<string, unknown>) : rawObj;

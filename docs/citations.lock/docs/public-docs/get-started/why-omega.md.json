@@ -14,10 +14,10 @@
       "packages/core/src/forged-tool-persistence.ts:335": [{ "text": "export class FileForgedToolStore implements ForgedToolStore {", "sha": "81a751964d08" }],
       "packages/core/src/forged-tool-persistence.ts:528": [{ "text": "export class ToolHealthLedger implements ToolHealthSink {", "sha": "6597bbadbe94" }],
       "packages/core/src/forged-tool-versioning.ts:177": [{ "text": "export class VersionedFileForgedToolStore extends VersionedForgedToolLog implements ForgedToolStore {", "sha": "8f7c63eee091" }],
-      "packages/core/src/framework.ts:8218-8274": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
+      "packages/core/src/framework.ts:8218-8274": [{ "text": "/**", "sha": "368003e2b39b" }],
       "packages/core/src/harness-os/promotion/engine.ts:155": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "b1c07c4f4270" }],
       "packages/core/src/model-list-prices.ts:112-244": [{ "text": "export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([", "sha": "38af8f39aff4" }],
-      "packages/core/src/models.ts:6807-6817": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:6807-6817": [{ "text": "}", "sha": "aa0493db3a3e" }],
       "packages/core/src/runtime-tool-skill.ts:324": [{ "text": "export class RuntimeToolSkill {", "sha": "4384b830b035" }],
       "packages/core/src/runtime.ts:3960-3965": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "546d8ceb6df3" }],
       "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
@@ -32,12 +32,12 @@
       "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
       "packages/core/src/society-peer-review.ts:83-118": [{ "text": "for (let r = 0; r < input.rounds; r++) {", "sha": "5d2d13295b47" }],
-      "packages/core/src/society-runtime.ts:2778-2788": [{ "text": "}", "sha": "649fe652ee54" }],
-      "packages/core/src/society-runtime.ts:2954-2958": [{ "text": "const wallClockIsDefault = options.termination?.maxWallClockMs === undefined;", "sha": "df2d8ad94db8" }],
-      "packages/core/src/society-runtime.ts:3212-3253": [{ "text": "})),", "sha": "e97bfaa35364" }],
-      "packages/core/src/society-runtime.ts:4312-4330": [{ "text": "// Real tool-using execution (e.g. a code-worker acting on the shared TB container). The", "sha": "ca8242103981" }],
+      "packages/core/src/society-runtime.ts:2778-2788": [{ "text": "}", "sha": "899a4325c5ea" }],
+      "packages/core/src/society-runtime.ts:2954-2958": [{ "text": "const hasWorker = options.workerProvider !== undefined || options.workerExecutor !== undefined;", "sha": "e3f472f20479" }],
+      "packages/core/src/society-runtime.ts:3212-3253": [{ "text": "...(capabilityPlaneEnabled ? { authority: [CAPABILITY_PUBLISH_AUTHORITY] } : {}),", "sha": "8270edfbcad6" }],
+      "packages/core/src/society-runtime.ts:4312-4330": [{ "text": "if (options.workerExecutor !== undefined) {", "sha": "15ddf4b3a0bc" }],
       "packages/core/src/society-runtime.ts:528-535": [{ "text": "", "sha": "87501a1121eb" }],
-      "packages/core/src/society-runtime.ts:6085-6093": [{ "text": "durableLeased += 1;", "sha": "f967546201b3" }],
+      "packages/core/src/society-runtime.ts:6085-6093": [{ "text": "}", "sha": "8eb64030f396" }],
       "packages/core/src/society-token-budget.ts:92-128": [{ "text": "const assertOpen = (): void => {", "sha": "ffbf04438623" }],
       "packages/core/src/society-tree-budget.ts:123-126": [{ "text": "export function helperTokenBudget(parentTokens: number | undefined, parentBudget: SocietyTreeNodeBudget): number | undefined {", "sha": "54c95e93b5ca" }],
       "packages/core/src/society-tree-budget.ts:98-110": [{ "text": "blockReason: () => spentEntry(entry)?.cap?.blockReason(),", "sha": "65e3c6560bf3" }],
@@ -47,8 +47,8 @@
       "packages/core/src/society-tree.ts:2054-2059": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
       "packages/core/src/society-tree.ts:2224-2235": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
       "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
-      "packages/memory/src/stores/memory.ts:11654-11664": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "c4c8f9582565" }],
-      "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }]
+      "packages/memory/src/stores/memory.ts:11654-11664": [{ "text": "if (isMemoryBlock(block)) {", "sha": "b64b71d3ef79" }],
+      "packages/memory/src/stores/memory.ts:264-287": [{ "text": "}", "sha": "75f0c5305636" }]
     }
   }
 }

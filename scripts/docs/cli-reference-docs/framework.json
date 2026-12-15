@@ -12,5 +12,17 @@
   },
   "arguments": {
     "omega.framework.json": "The framework bundle manifest."
+  },
+  "subcommandFlags": {
+    "bundle": {
+      "--case-id": "Identifier for the starter eval case generated in the bundle.",
+      "--case-input": "Prompt input for the starter eval case generated in the bundle.",
+      "--description": "Human-readable description written to the bundle manifest.",
+      "--expected-output-contains": "Substring that the starter eval case expects in the output.",
+      "--id": "Unique bundle identifier written to the framework manifest.",
+      "--name": "Display name written to the framework manifest.",
+      "--team-protocol": "Team coordination protocol name recorded for multi-agent bundles.",
+      "--version": "Semantic version written to the framework manifest."
+    }
   }
 }

@@ -5,7 +5,7 @@ import type { ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live-fixture.js";
-import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions } from "./index.js";
+import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions , chromiumExecutableAvailable } from "./index.js";
 
 /**
  * The browser console and network tools in real Chromium, against fixture pages served from two loopback origins.
@@ -23,13 +23,13 @@ const PAGES: Record<string, (origin: { readonly a: string; readonly b: string })
   "/secrets": () => script(`console.log("token=made-up-1 and Bearer made-up-2 stay private"); ${done}`),
   "/long": () => script(`console.log("x".repeat(600)); ${done}`),
   "/many": () => script(`for (let i = 1; i <= 250; i++) console.log("m-" + i); ${done}`),
-  "/inject": () => script(`console.log(${JSON.stringify(INJECTION)}); ${done}`),
+  "/inject": () => script(`console.log(${(v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(INJECTION)}); ${done}`),
   "/opener": () => script(`console.log("opener message"); ${done}`) + `<a id="pop" href="/popup" target="_blank">popup</a>`,
   "/popup": () => script(`console.log("popup message"); ${done}`),
   "/clean": () => script(`${done}`) + `<button id="go" type="button">Go</button>`,
   "/fetch": () => script(`fetch("/api/items?key=made-up-3#frag").then((r) => r.text()).then(() => { ${done} });`),
   "/headers": () => script(`fetch("/api/headers", { headers: { Authorization: "Bearer made-up-8" } }).then((r) => r.text()).then(() => { ${done} });`),
-  "/cross": ({ b }) => script(`Promise.allSettled([fetch("/api/ok").then((r) => r.text()), fetch(${JSON.stringify(`${b}/api/other?key=made-up-9`)})]).then(() => { ${done} });`) + `<img src="${GIF}">`,
+  "/cross": ({ b }) => script(`Promise.allSettled([fetch("/api/ok").then((r) => r.text()), fetch(${(v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(`${b}/api/other?key=made-up-9`)})]).then(() => { ${done} });`) + `<img src="${GIF}">`,
   "/deny-fetch": () => script(`fetch("/blocked/data?key=made-up-4").catch(() => undefined).then(() => { ${done} });`),
   "/deny-hop": () => script(`fetch("/redirect").catch(() => undefined).then(() => { ${done} });`),
   "/boom": () => script(`fetch("/boom/data?key=made-up-10").catch(() => undefined).then(() => { ${done} });`),
@@ -116,7 +116,7 @@ const rows = (result: Record<string, unknown>, key: "messages" | "requests"): Ro
 type Flags = readonly { class: string; detector: string; preview: string }[];
 const flagsOf = (result: Record<string, unknown>) => result["contentFlags"] as Flags | undefined;
 
-describe("browser_console_messages (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("browser_console_messages (real Chromium)", () => {
   it("browser_console_messages returns log, warn and error of the current tab in order with type and text", async () => {
     const browser = rig();
     try {
@@ -147,7 +147,7 @@ describe("browser_console_messages (real Chromium)", () => {
     try {
       await browser.visit(`${origin.a}/secrets`);
       const result = await browser.call("browser_console_messages", {});
-      const text = JSON.stringify(result);
+      const text = (v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result);
       expect(text).not.toContain("made-up-1");
       expect(text).not.toContain("made-up-2");
       expect(rows(result, "messages")[0]!["text"]).toBe("token=[REDACTED]");
@@ -224,7 +224,7 @@ describe("browser_console_messages (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("browser_network_requests (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("browser_network_requests (real Chromium)", () => {
   it("browser_network_requests lists a fetch of /api/items?key=made-up-3#frag with method, origin-and-path url, resource type, status and bytes; the result JSON has no made-up-3, no ? and no #", async () => {
     const browser = rig();
     try {
@@ -234,7 +234,7 @@ describe("browser_network_requests (real Chromium)", () => {
       const item = rows(result, "requests").find((r) => String(r["url"]).endsWith("/api/items"));
       expect(item).toMatchObject({ method: "GET", url: `${origin.a}/api/items`, resourceType: "fetch", status: 200 });
       expect(item!["bytes"]).toBeGreaterThan(0);
-      const text = JSON.stringify(result);
+      const text = (v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result);
       expect(text).not.toContain("made-up-3");
       expect(text).not.toContain("?");
       expect(text).not.toContain("#");
@@ -253,7 +253,7 @@ describe("browser_network_requests (real Chromium)", () => {
       expect(allowed).toMatchObject({ status: 200 });
       expect(allowed!["refused"]).toBeUndefined();
       expect(list.some((r) => String(r["url"]).startsWith("data:"))).toBe(false);
-      expect(JSON.stringify(result)).not.toContain("made-up-9");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("made-up-9");
     } finally { await browser.close(); }
   }, 60_000);
 
@@ -268,11 +268,11 @@ describe("browser_network_requests (real Chromium)", () => {
       expect(fetched).toEqual({ sequence: fetched!["sequence"], method: "GET", url: origin.a, resourceType: "fetch", refused: true });
       const document = list.find((r) => r["resourceType"] === "document" && r["url"] === origin.b);
       expect(document).toEqual({ sequence: document!["sequence"], method: "GET", url: origin.b, resourceType: "document", refused: true });
-      const text = JSON.stringify(list);
-      expect(JSON.stringify(result)).not.toContain("made-up-4");
-      expect(JSON.stringify(result)).not.toContain("made-up-12");
+      const text = (v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(list);
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("made-up-4");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("made-up-12");
       expect(text).not.toContain("/blocked");
-      expect(JSON.stringify(result)).not.toContain("/blocked");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("/blocked");
     } finally { await browser.close(); }
   }, 60_000);
 
@@ -287,8 +287,8 @@ describe("browser_network_requests (real Chromium)", () => {
       const hop = refused[0];
       expect(hop).toEqual({ sequence: hop!["sequence"], method: "GET", url: origin.a, resourceType: "fetch", refused: true });
       expect(list.find((r) => r["url"] === `${origin.a}/redirect`)).toMatchObject({ method: "GET", resourceType: "fetch", status: 302 });
-      expect(JSON.stringify(result)).not.toContain("made-up-5");
-      expect(JSON.stringify(result)).not.toContain("/blocked");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("made-up-5");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("/blocked");
     } finally { await browser.close(); }
   }, 60_000);
 
@@ -301,7 +301,7 @@ describe("browser_network_requests (real Chromium)", () => {
       expect(refused).toHaveLength(1);
       expect(refused[0]).toMatchObject({ url: origin.a, resourceType: "fetch" });
       expect(refused[0]).not.toHaveProperty("status");
-      expect(JSON.stringify(result)).not.toContain("made-up-10");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("made-up-10");
     } finally { await browser.close(); }
   }, 60_000);
 
@@ -315,7 +315,7 @@ describe("browser_network_requests (real Chromium)", () => {
       expect(failed[0]!["failure"]).toMatch(/^ERR_[A-Z_]+$/u);
       expect(failed[0]).not.toHaveProperty("status");
       expect(failed[0]!["url"]).toBe("http://127.0.0.1:1/never");
-      expect(JSON.stringify(result)).not.toContain("made-up-11");
+      expect((v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result)).not.toContain("made-up-11");
     } finally { await browser.close(); }
   }, 60_000);
 
@@ -325,7 +325,7 @@ describe("browser_network_requests (real Chromium)", () => {
       await browser.visit(`${origin.a}/headers`);
       const result = await browser.call("browser_network_requests", {});
       expect(rows(result, "requests").some((r) => String(r["url"]).endsWith("/api/headers"))).toBe(true);
-      const text = JSON.stringify(result);
+      const text = (v => JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e"))(result);
       expect(text).not.toContain("made-up-7");
       expect(text).not.toContain("made-up-8");
       expect(text.toLowerCase()).not.toContain("set-cookie");

@@ -11,7 +11,7 @@ export async function preparePackageBins({ packageRoot, manifest, distDir }) {
     const file = distDir && target.startsWith(`${dist}${path.sep}`) ? path.join(distDir, path.relative(dist, target)) : target;
     const allowed = await realpath(distDir && target.startsWith(`${dist}${path.sep}`) ? distDir : packageRoot);
     if (!(await realpath(file)).startsWith(`${allowed}${path.sep}`)) throw new Error(`${name}: bin symlink escapes package`);
-    if (!(await readFile(file, 'utf8')).startsWith('#!/usr/bin/env node\n')) throw new Error(`${name}: declared bin needs #!/usr/bin/env node as its first line`);
+    if (!/^#!\/usr\/bin\/env (?:-S )?node(?: --)?\n/.test(await readFile(file, 'utf8'))) throw new Error(`${name}: declared bin needs #!/usr/bin/env node (or #!/usr/bin/env -S node --) as its first line`);
     await chmod(file, 0o755);
   }
 }

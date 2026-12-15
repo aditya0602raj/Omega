@@ -6,7 +6,7 @@
  */
 import {
   resolveSocietyFanOutConcurrency,
-  runSocietyTree,
+  runSocietyTree, withModelStreamForward,
   type Charter,
   type ModelProvider,
   type NodeResult,
@@ -401,13 +401,13 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     });
   };
 
-  const onEvent = (event: SocietyTreeStreamEvent): void => {
+  const memberNodes = new Map<string, string>(); const onEvent = (event: SocietyTreeStreamEvent): void => {
     ensurePlan(event);
     // Child-node delegation shares this event kind but has no memberId. Keep its plan above,
     // without inventing a running member that can never receive a member completion event.
     const memberId = str(event.metadata?.["memberId"]);
     if (event.kind === "agent.task.delegated" && memberId !== undefined) {
-      const objective = str(event.metadata?.["objective"]);
+      memberNodes.set(memberId, event.nodeId); const objective = str(event.metadata?.["objective"]);
       const label = roleOfMemberLabel(memberId) ?? memberId;
       out({ kind: "agent.start", nodeId: event.nodeId, agentId: memberId, label, ...(objective !== undefined ? { task: objective } : {}), at: Date.now() });
     } else if (event.kind === "agent.task.progress" && memberId !== undefined) {
@@ -460,7 +460,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(opts.beforeMemberTask !== undefined ? { beforeMemberTask: opts.beforeMemberTask } : {}),
     ...(opts.afterMemberTask !== undefined ? { afterMemberTask: opts.afterMemberTask } : {}), ...memberCopiesTreeOptionsOf(opts)
   };
-  const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe });
+  const result = await runSocietyTreeWithMemberDeltas(() => runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe }), memberNodes, () => rootNodeId, out);
   diagnostics.observeTree(result); memberCopiesBindings.get(opts)?.observe(result);
 
   const finalText = presentSocietyFinalAnswer(result.rootResult.mergedArtifact);
@@ -659,3 +659,18 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
+
+function runSocietyTreeWithMemberDeltas<T>(
+  run: () => Promise<T>,
+  memberNodes: ReadonlyMap<string, string>,
+  getRootNodeId: () => string | undefined,
+  out: (event: { readonly kind: "agent.delta"; readonly nodeId: string; readonly agentId: string; readonly text: string }) => void
+): Promise<T> {
+  return withModelStreamForward((streamEvent, from) => {
+    if (streamEvent.kind === "model.stream.delta" && typeof streamEvent.content === "string" && streamEvent.content.length > 0 && from.segment.startsWith("member:")) {
+      const memberId = from.segment.slice("member:".length);
+      const nodeId = memberNodes.get(memberId) ?? getRootNodeId() ?? "root";
+      out({ kind: "agent.delta", nodeId, agentId: memberId, text: streamEvent.content });
+    }
+  }, run);
+}

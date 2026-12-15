@@ -3,22 +3,22 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/docker.md": {
-      ".github/workflows/ci.yml:145-146": [{ "text": "- name: Check .dockerignore keeps secrets out of the image", "sha": "bbda102b1709" }],
-      ".github/workflows/ci.yml:275-284": [{ "text": "- name: Run the Python bridge fixtures the docs include", "sha": "591fec5a2e6a" }],
-      ".github/workflows/ci.yml:359-361": [{ "text": "# Output commands use browser and Python examples. Conservatively retain the original PTY", "sha": "74982e23cce7" }],
-      ".github/workflows/ci.yml:610-617": [{ "text": "contents: read", "sha": "fa2201288a6c" }],
+      ".github/workflows/ci.yml:145-146": [{ "text": "# Naming the interpreter makes a missing griffe an error here, not the local-only skip.", "sha": "8384c44667ee" }],
+      ".github/workflows/ci.yml:275-284": [{ "text": "docs-examples:", "sha": "bee4317b087f" }],
+      ".github/workflows/ci.yml:359-361": [{ "text": "", "sha": "21d5e54f2d92" }],
+      ".github/workflows/ci.yml:610-617": [{ "text": "# (packages/memory/src/event-log/postgres-store.docker.test.ts). REQUIRED=1 fails the job", "sha": "abb4e107e4bc" }],
       "examples/docs/deploy/docker/image.docker.test.ts:187-193": [{ "text": "test(\"the page's omega web command answers on a published loopback port, and docker stop ends it with exit 0\", { skip }, async () => {", "sha": "a154785cceee" }],
       "examples/docs/deploy/docker/image.docker.test.ts:35": [{ "text": "const openai = process.env.OMEGA_DOCS_LIVE === \"1\" && (process.env.OPENAI_API_KEY ?? \"\") !== \"\";", "sha": "748efa5526c1" }],
       "examples/docs/deploy/docker/image.docker.test.ts:65-72": [{ "text": "/** The page's state command with this test's substitutions, so it can run here. */", "sha": "c17079d6dda4" }],
       "packages/cli/src/chat-command/update-notice.ts:4-17": [{ "text": "export async function maybeShowChatUpdateNotice(", "sha": "b26360d6d862" }],
       "packages/cli/src/chat/backend-resolution.ts:351-357": [{ "text": "//", "sha": "86ea3c8c5730" }],
-      "packages/cli/src/chat/config.ts:361": [{ "text": "return path.join(connectHomeDir(env), \"config.json\");", "sha": "0cf327496e75" }],
+      "packages/cli/src/chat/config.ts:361": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "f5c0cc9927f0" }],
       "packages/cli/src/chat/custom-providers/path.ts:9": [{ "text": "return path.join(connectHomeDir(env), \"providers.json\");", "sha": "f3f08f6f9ae7" }],
-      "packages/cli/src/chat/tui/App.tsx:1182-1186": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],
-      "packages/cli/src/cli-main.ts:1414-1433": [{ "text": "if (command === \"sandbox\") {", "sha": "3d20f9e1ff19" }, { "text": "if (command === \"sandbox\") {", "sha": "3d20f9e1ff19" }],
-      "packages/cli/src/cli-main.ts:1470": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
-      "packages/cli/src/cli-main.ts:1484": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/connect/models-dev.ts:176-177": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "459519393aa6" }],
+      "packages/cli/src/chat/tui/App.tsx:1182-1186": [{ "text": "} else if (controller.loadSessionTranscript !== undefined) {", "sha": "4810ffecf77b" }],
+      "packages/cli/src/cli-main.ts:1414-1433": [{ "text": "return;", "sha": "203229c260c3" }, { "text": "return;", "sha": "203229c260c3" }],
+      "packages/cli/src/cli-main.ts:1470": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/cli-main.ts:1484": [{ "text": "({ durableTaskCommand } = await import(\"./durable-task-command.js\")); process.exitCode = await durableTaskCommand(args.slice(1));", "sha": "8578ae5cfc75" }],
+      "packages/cli/src/connect/models-dev.ts:176-177": [{ "text": "const cachePath = path.join(dir, CACHE_FILE);", "sha": "e0ea9525dc5d" }],
       "packages/cli/src/connect/store.ts:161-172": [{ "text": "", "sha": "29ed7b2a2015" }],
       "packages/cli/src/connect/store.ts:198-201": [{ "text": "", "sha": "d834ba34a6d7" }],
       "packages/cli/src/update/installer-release-source.ts:54-88": [{ "text": "/** The source recorded beside the install that holds `packageDir`, when an installer owns it and wrote one. */", "sha": "48b471ff671b" }],
@@ -31,7 +31,7 @@
       "packages/cli/src/web-command.ts:1641-1655": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
       "packages/cli/src/web-command.ts:374": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
       "packages/cli/src/web-command.ts:592-594": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
-      "packages/core/src/default-trace-sink.ts:374-389": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]
+      "packages/core/src/default-trace-sink.ts:374-389": [{ "text": "const traject = resolveTrajectEgress(env);", "sha": "7ce52526aacb" }]
     }
   }
 }

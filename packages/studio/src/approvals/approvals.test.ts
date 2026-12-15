@@ -134,8 +134,9 @@ describe("approvals: a view over the interrupt rows (scripted, deterministic: no
     expect(pending.body.pending).toBe(3);
     const resolved = await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=resolved");
     expect(resolved.body.approvals.map((item) => [item.id, item.status])).toEqual([[decided.id, "resolved"]]);
-    expect((await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=all")).body.approvals).toHaveLength(4);
-    expect((await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=withdrawn")).body.approvals).toEqual([]);
+    const allAfter = await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=all");
+    expect(allAfter.body.approvals).toHaveLength(5);
+    expect((await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=withdrawn")).body.approvals.map((item) => item.id)).toEqual([first.approvals[1]!.id]);
     expect((await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=expired")).body.approvals).toEqual([]);
     // paging: limit 1 walks the same order the whole list has
     const walked: string[] = [];
@@ -148,11 +149,11 @@ describe("approvals: a view over the interrupt rows (scripted, deterministic: no
       cursor = answer.body.next;
       if (cursor === undefined) break;
     }
-    expect(walked).toEqual(all.body.approvals.map((item) => item.id));
-    const two = await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=all&limit=2");
-    expect(two.body.approvals).toHaveLength(2);
+    expect(walked).toEqual(allAfter.body.approvals.map((item) => item.id));
+    const two = await call<ApprovalList>(server, "GET", "/studio/v1/approvals?status=all&limit=3");
+    expect(two.body.approvals).toHaveLength(3);
     expect(two.body.next).toEqual(expect.any(String));
-    const rest = await call<ApprovalList>(server, "GET", `/studio/v1/approvals?status=all&limit=2&cursor=${encodeURIComponent(two.body.next!)}`);
+    const rest = await call<ApprovalList>(server, "GET", `/studio/v1/approvals?status=all&limit=3&cursor=${encodeURIComponent(two.body.next!)}`);
     expect([...two.body.approvals, ...rest.body.approvals].map((item) => item.id)).toEqual(walked);
     expect(rest.body.next).toBeUndefined();
     // bad queries are 400 invalid_request
@@ -250,9 +251,11 @@ describe("approvals: a view over the interrupt rows (scripted, deterministic: no
     expect(replay.headers.get("idempotent-replayed")).toBe("true");
     expect(replay.headers.get("studio-receipt-id")).toBe(first.headers.get("studio-receipt-id"));
     expect(replay.body).toEqual(first.body);
-    const background = await decide(server, two!.id, { decision: "approve" }, { prefer: "respond-async" });
+    const remaining = (await call<ApprovalList>(server, "GET", "/studio/v1/approvals")).body.approvals;
+    const currentTwo = remaining.find((item) => item.subject.nodeId === two!.subject.nodeId) ?? two!;
+    const background = await decide(server, currentTwo.id, { decision: "approve" }, { prefer: "respond-async" });
     expect(background.status).toBe(202);
-    expect(background.body.approval).toMatchObject({ id: two!.id, status: "resolved", resolution: { decision: "approve" } });
+    expect(background.body.approval).toMatchObject({ id: currentTwo.id, status: "resolved", resolution: { decision: "approve" } });
   });
 
   it("streams approval.* events with the interrupt stream's ids, replayed after Last-Event-ID and live", async () => {

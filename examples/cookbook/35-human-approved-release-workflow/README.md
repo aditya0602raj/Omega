@@ -88,7 +88,7 @@ node packages/cli/dist/index.js workflow evidence <runId> --run-store "$STORE"
 
 <details><summary>Source</summary>
 
-The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9131-9134`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9400-9403`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
 
@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3846` and `packages/core/src/framework.ts:5688-5690`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3873` and `packages/core/src/framework.ts:5736-5738`.
 
 </details>
 
@@ -204,7 +204,7 @@ The agent spec comes from `release-writer.agent.json`, with its `model` replaced
 
 <details><summary>Source</summary>
 
-The CLI's built-in `remember` tool is registered at `packages/cli/src/contract-registries.ts:30-42`. `FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:413`.
+The CLI's built-in `remember` tool is registered at `packages/cli/src/contract-registries.ts:30-42`. `FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:613`.
 
 </details>
 
@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:629`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:4882`, builds the decision at `packages/cli/src/cli-main.ts:4951-4982`, and resumes and saves at `packages/cli/src/cli-main.ts:4945-4985`. The update-check switch is read at `packages/cli/src/update/update-command.ts:674`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:4980`, builds the decision at `packages/cli/src/cli-main.ts:5049-5080`, and resumes and saves at `packages/cli/src/cli-main.ts:5043-5083`. The update-check switch is read at `packages/cli/src/update/update-command.ts:764`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7526-7604`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7678-7756`.
 
 </details>
 

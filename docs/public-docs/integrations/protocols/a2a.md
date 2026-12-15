@@ -188,7 +188,7 @@ The test, `examples/docs/integrations/ix2/a2a/as-a-tool.test.ts`, answers the mo
 
 <details><summary>Source</summary>
 
-Input parts and the 32-part cap (`packages/core/src/remote-a2a-agent.ts:192-229`); answer parts, media kinds and the joined string (`packages/core/src/remote-a2a-agent.ts:271-318`); the accepted output modes (`packages/core/src/remote-a2a-agent.ts:128`). The tests are in `packages/core/src/remote-a2a-agent.test.ts`.
+Input parts and the 32-part cap (`packages/core/src/remote-a2a-agent.ts:333-370`); answer parts, media kinds and the joined string (`packages/core/src/remote-a2a-agent.ts:412-459`); the accepted output modes (`packages/core/src/remote-a2a-agent.ts:234`). The tests are in `packages/core/src/remote-a2a-agent.test.ts`.
 
 </details>
 
@@ -466,7 +466,7 @@ The errors (`packages/core/src/a2a-client.ts:679-693`, `packages/core/src/a2a-cl
 
 <details><summary>Source</summary>
 
-The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:304-308`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:712`); the card (`packages/agent-server/src/serve/mounts/a2a.ts:810-830`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:966-977`).
+The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:973`); the card (`packages/agent-server/src/serve/mounts/a2a.ts:1071-1091`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1227-1238`).
 
 </details>
 

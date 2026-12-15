@@ -45,7 +45,7 @@ export function createWorkspace(root = tempDir("omega-cookbook-17-")) {
 // 2. The sandbox. File tools cannot leave `root`. Shell commands start with a minimal environment
 //    (inheritEnv: false), are graded by risk before they run (commandApproval: {} blocks anything
 //    above "moderate", such as rm -rf or curl | sh), and have their writes confined by the kernel
-//    where the host offers a mechanism (confineShell: "auto"; macOS seatbelt today).
+//    where the host offers a mechanism (confineShell: "auto"; macOS Seatbelt and Linux Landlock).
 export function createCodingSandbox(root) {
   return new LocalSandbox({
     mode: "local",

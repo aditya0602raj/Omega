@@ -5,7 +5,7 @@ import type { ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live-fixture.js";
-import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type OmegaBrowserToolsProviderOptions, type OmegaPlaywrightBrowserToolsProvider } from "./index.js";
+import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type OmegaBrowserToolsProviderOptions, type OmegaPlaywrightBrowserToolsProvider , chromiumExecutableAvailable } from "./index.js";
 
 /**
  * The page-log repairs in real Chromium: the take-over window, console redaction, request size budget, session
@@ -93,7 +93,7 @@ function rig(options: Partial<OmegaBrowserToolsProviderOptions> = {}) {
 type Row = Record<string, unknown>;
 const rows = (result: Record<string, unknown>, key: "messages" | "requests"): Row[] => result[key] as Row[];
 
-describe("take-over window (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("take-over window (real Chromium)", () => {
   it("console text and request paths made while agent input is locked are not returned after the unlock", async () => {
     const browser = rig();
     try {
@@ -137,7 +137,7 @@ describe("take-over window (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("console redaction (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("console redaction (real Chromium)", () => {
   it("a browser-written CORS message keeps the blocked URL's origin and path and drops its query", async () => {
     const browser = rig();
     try {
@@ -150,7 +150,7 @@ describe("console redaction (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("request size budget (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("request size budget (real Chromium)", () => {
   it("a request URL longer than 2048 characters is cut at capture and the result stays inside the per-call budget", async () => {
     const browser = rig();
     try {
@@ -164,7 +164,7 @@ describe("request size budget (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("session rebind (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("session rebind (real Chromium)", () => {
   it("logs of session A are not readable after the provider is bound to session B", async () => {
     const browser = rig();
     try {
@@ -181,7 +181,7 @@ describe("session rebind (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("refused live document (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("refused live document (real Chromium)", () => {
   it("a refused document with a path past 2048 characters still shows only its origin as the result url", async () => {
     const browser = rig({ denyRequestUrl: (url) => url.includes("/blocked/") });
     try {
@@ -206,7 +206,7 @@ describe("refused live document (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("event streams and tabs (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("event streams and tabs (real Chromium)", () => {
   it("an open event stream does not hold the network read for the 500 ms wait", async () => {
     const browser = rig();
     try {

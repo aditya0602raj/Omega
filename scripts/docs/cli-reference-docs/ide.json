@@ -1,0 +1,23 @@
+{
+  "flags": {
+    "--echo-test": {
+      "summary": "Run the ACP stdio server with an in-process echo backend for local smoke testing.",
+      "env": "OMEGA_ACP_ECHO_TEST"
+    },
+    "--editor": {
+      "summary": "The editor hosting the local bridge (`vscode`, `cursor`, or `zed`).",
+      "default": "vscode"
+    },
+    "--port": {
+      "summary": "The localhost TCP port the editor bridge listens on.",
+      "env": "OMEGA_IDE_PORT"
+    },
+    "--token": {
+      "summary": "The bearer token issued by the editor bridge.",
+      "env": "OMEGA_IDE_TOKEN"
+    },
+    "--file": "The target workspace file path to compare.",
+    "--proposed": "The file containing the proposed replacement contents.",
+    "--title": "An optional title for the inline diff review."
+  }
+}

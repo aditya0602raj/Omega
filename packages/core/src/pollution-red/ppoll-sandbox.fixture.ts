@@ -383,7 +383,8 @@ export function normaliseText(text: string, fixture: SandboxFixture, extra: read
   // A private temp directory (tempDirectory: "private") and the local provider's workspace folders are minted.
   return out
     .replace(/omega-tmp-[A-Za-z0-9._-]+/gu, "omega-tmp-<minted>")
-    .replace(/(omega-sbx-|inherited-prefix-)[A-Za-z0-9]{6}/gu, "$1<minted>");
+    .replace(/(omega-sbx-|inherited-prefix-)[A-Za-z0-9]{6}/gu, "$1<minted>")
+    .replace(/_OMEGA_SBX_REAP_ID=[0-9a-f]+/gu, "_OMEGA_SBX_REAP_ID=<reap>");
 }
 
 /** {@link normaliseText} applied to every string in a JSON-able observation. */
@@ -503,6 +504,10 @@ export async function runDockerSandbox(fixture: SandboxFixture, setup: ScenarioS
     if (Array.isArray(args) && args[0] === "create") {
       captured = [...(args as string[])];
       return { exitCode: 1, stdout: "", stderr: "ppoll: create stopped", timedOut: false };
+    }
+    if (captured !== undefined && Array.isArray(args) && (args[0] === "ps" || args[0] === "rm" || args[0] === "inspect" || args[0] === "container")) {
+      if (args[0] === "container" && args[1] === "inspect") return { exitCode: 1, stdout: "", stderr: "Error: No such object", timedOut: false };
+      return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
     }
     return original.call(this, command);
   };

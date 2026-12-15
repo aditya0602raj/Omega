@@ -1,5 +1,5 @@
 # omega contract
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega contract`. The full option list is in [Full CLI help](../cli.md#omega-contract).
 
@@ -11,6 +11,7 @@ The command is `omega contract --spec <file> [--backend <vendor> [--model <id>]]
 
 The text output lists the contract, then the tool lines and the provider defaults, then the readiness verdict. For a spec on `anthropic:claude-sonnet-4-6` that lists `remember` and denies `web_search`, those lines and the start of the verdict read:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Effective tools: remember
 Effective server tools: web_fetch
@@ -51,6 +52,7 @@ With `--json` the command prints one JSON document with the same facts:
 
 With `--backend`, or a `--provider` other than `echo`, the server tool line and the provider defaults come from the provider the command builds, so `--backend openai` lists no server tools. Each `Turn off:` names that provider's own option, and a last line says which switch the command line has. For `--backend anthropic --model claude-sonnet-4-6` the block reads:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Effective server tools: web_search, web_fetch
 Provider defaults for claude-sonnet-4-6:
@@ -66,6 +68,7 @@ When the provider the command builds does not report its defaults, the server to
 
 `omega contract --spec <file> --backend <vendor>` prints the same readout when no key for the vendor is set, so you can read what a run would bill before you set one. The command builds the provider from the model a keyed run resolves (`--model`, then the vendor's model variable such as `OMEGA_OPENAI_MODEL`, then the vendor's built-in default model) and sends nothing. A native vendor whose key is one variable, such as `cohere` (`COHERE_API_KEY` or `CO_API_KEY`), takes `--model` and reads out the same way, and its warning names each variable it accepts. A vendor that needs more than one variable, such as `watsonx` (a key and a project id), stops with `Provider unavailable` and exit code 1. The last line of the output is the warning, and `--json` carries it in `warnings` (its `env` is the first variable):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 No API key for anthropic: a run would stop here. Set ANTHROPIC_API_KEY to run.
 ```

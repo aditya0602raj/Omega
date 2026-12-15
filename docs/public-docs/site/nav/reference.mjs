@@ -6,7 +6,7 @@
 import { tab } from "./_lib.mjs";
 
 export const REFERENCE = tab("Reference", [
-  { title: "Overview", items: [{ page: "reference/index", title: "Navigating the library" }, { title: "Packages", items: ["reference/packages/*"] }] },
+  { title: "Overview", items: [{ page: "reference/index", title: "Navigating the library" }, { page: "reference/cheatsheet", title: "Cheatsheet" }, { title: "Packages", items: ["reference/packages/*"] }] },
   {
     title: "SDK",
     items: [{ page: "reference/sdk/index", title: "Overview" }, { page: "reference/sdk-api", title: "SDK and core exports" }, "reference/sdk/*"]

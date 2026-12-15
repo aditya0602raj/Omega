@@ -204,7 +204,7 @@ describe("omega workers apply-recovery CLI", () => {
       const delegatedStore = new FileOmegaDelegatedWorkArtifactStore(path.join(tmp, "delegated-work.json"));
       const planPath = path.join(tmp, "hosted-recovery-plan.json");
       const executionPath = path.join(tmp, "hosted-recovery-execution.json");
-      const apiKeyEnv = "OMEGA_WORKERS_RECOVERY_TOKEN";
+      const recoveryEnvVar = "OMEGA_WORKERS_RECOVERY_TOKEN";
       const apiKey = "hosted-workers-recovery-secret";
 
       await seedMailbox(mailboxStore, ["d-1"]);
@@ -259,7 +259,7 @@ describe("omega workers apply-recovery CLI", () => {
         "--server",
         serverUrl,
         "--server-api-key-env",
-        apiKeyEnv,
+        recoveryEnvVar,
         "--session-id",
         "mbx-1",
         "--at",
@@ -277,7 +277,7 @@ describe("omega workers apply-recovery CLI", () => {
         "hosted-recovery-execution-record",
         "--check",
         "--json"
-      ], { [apiKeyEnv]: apiKey } as NodeJS.ProcessEnv);
+      ], { [recoveryEnvVar]: apiKey } as NodeJS.ProcessEnv);
 
       expect(result.code).toBe(0);
       expect(authHeader).toBe(`Bearer ${apiKey}`);
@@ -315,7 +315,7 @@ describe("omega workers apply-recovery CLI", () => {
           applyRecoveryCommand: expect.stringContaining(`--server ${serverUrl}`)
         }
       });
-      expect(result.json.next.applyRecoveryCommand).toContain(`--server-api-key-env ${apiKeyEnv}`);
+      expect(result.json.next.applyRecoveryCommand).toContain(`--server-api-key-env ${recoveryEnvVar}`);
       expect(result.json.next.applyRecoveryCommand).toContain(`--plan ${planPath}`);
       expect(result.json.next.applyRecoveryCommand).toContain(`--out ${executionPath}`);
       expect(result.json.next.applyRecoveryCommand).toContain("--save-record");
@@ -469,7 +469,7 @@ describe("omega workers apply-recovery CLI", () => {
     try {
       const planPath = path.join(tmp, "hosted-plan.json");
       const outPath = path.join(tmp, "hosted-execution.json");
-      const apiKeyEnv = "OMEGA_WORKERS_RECOVERY_APPLY_TOKEN";
+      const recoveryEnvVar = "OMEGA_WORKERS_RECOVERY_APPLY_TOKEN";
       const apiKey = "hosted-workers-recovery-apply-secret";
       const plan = stalePlan(["d-1"]);
       await writeFile(planPath, `${JSON.stringify(plan, null, 2)}\n`, "utf8");
@@ -541,7 +541,7 @@ describe("omega workers apply-recovery CLI", () => {
         "--server",
         serverUrl,
         "--server-api-key-env",
-        apiKeyEnv,
+        recoveryEnvVar,
         "--plan",
         planPath,
         "--out",
@@ -554,7 +554,7 @@ describe("omega workers apply-recovery CLI", () => {
         "--record-tag",
         "hosted",
         "--json"
-      ], { [apiKeyEnv]: apiKey } as NodeJS.ProcessEnv);
+      ], { [recoveryEnvVar]: apiKey } as NodeJS.ProcessEnv);
 
       expect(result.code).toBe(0);
       expect(authHeader).toBe(`Bearer ${apiKey}`);

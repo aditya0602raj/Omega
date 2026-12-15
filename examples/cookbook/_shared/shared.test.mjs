@@ -158,22 +158,70 @@ test("run-all --live runs on the model OMEGA_LIVE_MODEL names, else needs Vertex
   assert.match(named.stderr, /--live must log every call/);
 });
 
+import { readdirSync as _readdirSync, readFileSync as _readFileSync } from "node:fs";
+import { join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath } from "node:url";
+
+function stripHtmlComments(text) {
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    const start = text.indexOf("<!--", pos);
+    if (start < 0) return out + text.slice(pos);
+    out += text.slice(pos, start);
+    const end = text.indexOf("-->", start + 4);
+    if (end < 0) return out;
+    pos = end + 3;
+  }
+}
+
+test("cookbook README timeout matches run-all.mjs TIMEOUT_MS", () => {
+  const cookbookDir = _fileURLToPath(new URL("..", import.meta.url));
+  const runner = _readFileSync(_join(cookbookDir, "run-all.mjs"), "utf8");
+  const readme = stripHtmlComments(_readFileSync(_join(cookbookDir, "README.md"), "utf8"));
+  const timeoutMatch = /const TIMEOUT_MS\s*=\s*([0-9_]+);/.exec(runner);
+  assert.ok(timeoutMatch, "run-all.mjs defines TIMEOUT_MS");
+  const seconds = Number(timeoutMatch[1].replaceAll("_", "")) / 1000;
+  assert.ok(readme.includes(`${seconds}-second limit per file`), `examples/cookbook/README.md must document ${seconds}-second limit per file`);
+});
+
+test("every cookbook header that mentions OMEGA_LIVE_VERTEX also mentions OMEGA_LIVE_MODEL", () => {
+  const cookbookDir = _fileURLToPath(new URL("..", import.meta.url));
+  const bad = [];
+  for (const entry of _readdirSync(cookbookDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^\d\d-/.test(entry.name)) continue;
+    const file = _join(cookbookDir, entry.name, "index.mjs");
+    const head = _readFileSync(file, "utf8").split(/\r?\n/).slice(0, 30).join("\n");
+    if (head.includes("OMEGA_LIVE_VERTEX") && !head.includes("OMEGA_LIVE_MODEL")) {
+      bad.push(entry.name);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 test("every recipe header that describes live mode names OMEGA_LIVE_MODEL, before OMEGA_LIVE_VERTEX", () => {
   // The READMEs and the cookbook index give OMEGA_LIVE_MODEL=<vendor>:<model> as the live switch, with
   // OMEGA_LIVE_VERTEX=1 as the Gemini-on-Vertex option. A header that names only OMEGA_LIVE_VERTEX tells a
   // reader of the source that live mode needs Google Cloud.
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const recipes = readdirSync(root).filter((name) => /^\d{2}-/.test(name) && existsSync(join(root, name, "index.mjs")));
+  const root = _fileURLToPath(new URL("..", import.meta.url));
+  const recipes = _readdirSync(root).filter((name) => /^\d{2}-/.test(name) && existsSync(join(root, name, "index.mjs")));
   assert.ok(recipes.length > 0);
   const stale = [];
   for (const name of recipes) {
-    const header = /^\/\*\*[\s\S]*?\*\//.exec(readFileSync(join(root, name, "index.mjs"), "utf8"))?.[0] ?? "";
+    const header = /^\/\*\*[\s\S]*?\*\//.exec(_readFileSync(join(root, name, "index.mjs"), "utf8"))?.[0] ?? "";
     if (!/OMEGA_LIVE_|live mode/i.test(header)) continue;
     const model = header.indexOf("OMEGA_LIVE_MODEL");
     const vertex = header.indexOf("OMEGA_LIVE_VERTEX");
     if (model < 0 || (vertex >= 0 && vertex < model)) stale.push(name);
   }
   assert.deepEqual(stale, [], "these index.mjs headers describe live mode without naming OMEGA_LIVE_MODEL first");
+});
+
+test("recipe 31 imports defineHarness by package name from @omega/core, not a relative monorepo path", () => {
+  const cookbookDir = _fileURLToPath(new URL("..", import.meta.url));
+  const src = _readFileSync(_join(cookbookDir, "31-verified-claims", "index.mjs"), "utf8");
+  assert.doesNotMatch(src, /\.\.\/\.\.\/\.\.\/packages\/sdk/);
+  assert.match(src, /import\s*\{[^}]*defineHarness[^}]*\}\s*from\s*"@omega\/core"/);
 });
 
 test("printedWarnings names each warning once, by code or else by type; unexplainedWarnings keeps the ones a README never names", () => {

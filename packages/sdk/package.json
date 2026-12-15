@@ -3,28 +3,34 @@
   "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "The stable public API of Omega: the main functions of @omega/core for building governed agents.",
+  "description": "TypeScript client SDK for deploying, streaming, and managing Omega agents, threads, runs, and evaluations.",
   "keywords": [
-    "agent",
-    "agents",
-    "harness",
-    "governed",
-    "sandbox",
-    "sdk"
+    "omega",
+    "sdk",
+    "agent-framework",
+    "ai-agents",
+    "agent-client",
+    "deployments",
+    "streaming",
+    "typescript",
+    "future-agi"
   ],
   "license": "Apache-2.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",
-      "import": "./dist/react/index.js"
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
     },
     "./langgraph": {
       "types": "./dist/langgraph/index.d.ts",
-      "import": "./dist/langgraph/index.js"
+      "import": "./dist/langgraph/index.js",
+      "default": "./dist/langgraph/index.js"
     }
   },
   "files": [

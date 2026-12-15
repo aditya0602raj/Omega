@@ -216,12 +216,12 @@ describe("/config raw=on|off runs the native /raw handler", () => {
 });
 
 describe("/clear context|screen in the full-screen terminal", () => {
-  it("/clear context starts a fresh conversation through the backend /new", async () => {
+  it("/clear context clears session context and memory through the backend /clear", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/clear context");
-    await vi.waitFor(() => expect(controller.dispatched).toEqual(["/new"]));
+    await vi.waitFor(() => expect(controller.dispatched).toEqual(["/clear"]));
     expect(lastFrame() ?? "").not.toContain("usage: /clear");
   });
 
@@ -234,15 +234,15 @@ describe("/clear context|screen in the full-screen terminal", () => {
     expect(controller.dispatched).toEqual([]);
   });
 
-  it("control: a bare /clear is still the view-only clear, and an unknown word changes nothing", async () => {
+  it("control: bare /clear dispatches backend /clear, and an unknown word changes nothing", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/clear everything");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/clear doesn't understand \"everything\""));
-    await submitSlashLine(stdin, lastFrame, "/clear");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("transcript view cleared"));
     expect(controller.dispatched).toEqual([]);
+    await submitSlashLine(stdin, lastFrame, "/clear");
+    await vi.waitFor(() => expect(controller.dispatched).toEqual(["/clear"]));
   });
 });
 
@@ -402,8 +402,7 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Sign in to the Anthropic Console");
     expect(frame).not.toContain("Reuse existing login");
-    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "browser-anthropic"]);
-    expect(frame).not.toContain("ChatGPT");
+    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
     expect(frame).not.toMatch(/experimental/i);
   });
 });

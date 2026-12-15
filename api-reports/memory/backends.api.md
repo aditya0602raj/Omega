@@ -1122,6 +1122,9 @@ export function hexLiteral(value: string): string;
 // @public
 export function isBoltStructure(value: unknown): value is BoltStructure;
 
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
+
 // @public
 type JsonObject = {
     [key: string]: JsonValue;
@@ -2032,6 +2035,7 @@ interface MemoryStoreEmbeddingOptions {
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 
@@ -2949,6 +2953,8 @@ interface PromotionDecision extends Required<Pick<PromotionDecisionInput, "proto
     readonly proofReceiptRefs?: readonly string[];
     // (undocumented)
     readonly rollbackRef?: string;
+    // (undocumented)
+    readonly verdict?: PromotionVerdict;
 }
 
 // @public
@@ -2965,6 +2971,7 @@ interface PromotionDecisionInput {
     readonly reason: string;
     readonly rollbackRef?: string;
     readonly subject: PromotionSubjectInput;
+    readonly verdict?: PromotionVerdictInput;
 }
 
 // @public
@@ -2998,6 +3005,53 @@ interface PromotionSubjectInput {
 
 // @public
 type PromotionSubjectKind = "memory" | "tool" | "skill" | "organ" | "agent" | "code" | "release" | "model_route" | "benchmark_evidence" | "realtime_session" | "artifact" | "sandbox_run" | "society" | "custom";
+
+// @public
+interface PromotionVerdict {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId: string;
+}
+
+// @public
+type PromotionVerdictDecision = "promoted" | "rejected";
+
+// @public
+interface PromotionVerdictInput {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId?: string;
+}
 
 // @public
 export interface PsqlBridgeOptions {

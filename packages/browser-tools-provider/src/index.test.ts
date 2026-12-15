@@ -66,6 +66,29 @@ describe("@omega/browser-tools-provider", () => {
     })).toBe(edge);
   });
 
+  it("discovers Chromium binaries downloaded into PLAYWRIGHT_BROWSERS_PATH or ~/.cache/ms-playwright across revisions", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const cacheDir = mkdtempSync(join(tmpdir(), "omega-pw-cache-"));
+    try {
+      const older = join(cacheDir, "chromium-1180", "chrome-linux", "chrome");
+      const newer = join(cacheDir, "chromium-1250", "chrome-linux64", "chrome");
+      mkdirSync(join(cacheDir, "chromium-1180", "chrome-linux"), { recursive: true });
+      mkdirSync(join(cacheDir, "chromium-1250", "chrome-linux64"), { recursive: true });
+      writeFileSync(older, "");
+      writeFileSync(newer, "");
+
+      expect(resolveChromiumExecutablePath({
+        bundledPath: join(cacheDir, "chromium-9999", "chrome-linux64", "chrome"),
+        platform: "linux",
+        env: { PLAYWRIGHT_BROWSERS_PATH: cacheDir },
+      })).toBe(newer);
+    } finally {
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
+  });
+
   it("canonicalizes exact origin policies without retaining credential-bearing input", () => {
     const origins = canonicalBrowserAllowedOrigins([
       "https://Example.TEST:443/",

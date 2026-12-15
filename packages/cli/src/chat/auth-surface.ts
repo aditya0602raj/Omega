@@ -5,6 +5,7 @@ import {
   type ChatBackendCredentialPosture
 } from "./backend-credentials.js";
 import type { ChatCommandIo } from "./types.js";
+import { checkManagedLoginPolicy, inferActiveManagedLoginMethod, inferManagedLoginMethodFromArgs, loadManagedSettings } from "./managed-settings.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -106,6 +107,41 @@ export function createAuthSlashCommands<Ctx>(
       source: "builtin",
       run: (line) => {
         const parsed = parseAuthArgs(line);
+        const authEnv = input.io.env ?? process.env;
+        const managed = loadManagedSettings(authEnv);
+        if (managed.failClosed === true) {
+          const reason = `Managed settings failed closed (${managed.errors.join("; ") || "malformed admin file"}).`;
+          if (input.json || parsed.json) {
+            writeOut(input.io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, reason })}\n`);
+          } else {
+            writeOut(input.io, `Login blocked by managed settings: ${reason}\n`);
+          }
+          return;
+        }
+        const requestedProvider = parsed.args.find((arg) => !arg.startsWith("-"));
+        const orgFlagIdx = parsed.args.findIndex((arg) => arg === "--org");
+        const orgEq = parsed.args.find((arg) => arg.startsWith("--org="));
+        const orgId = (orgEq ? orgEq.slice("--org=".length).trim() : (orgFlagIdx >= 0 ? parsed.args[orgFlagIdx + 1]?.trim() : undefined)) || authEnv["OMEGA_ORG_ID"]?.trim();
+        const inferredMethod = inferManagedLoginMethodFromArgs(parsed.args) ?? inferActiveManagedLoginMethod({
+          ...(requestedProvider !== undefined ? { backend: requestedProvider } : input.getBackend() !== undefined ? { backend: input.getBackend()! } : {}),
+          env: authEnv
+        });
+        const check = checkManagedLoginPolicy(
+          managed.settings,
+          {
+            ...(inferredMethod !== undefined ? { method: inferredMethod } : {}),
+            ...(requestedProvider !== undefined ? { provider: requestedProvider } : {}),
+            ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+          }
+        );
+        if (!check.allowed) {
+          if (input.json || parsed.json) {
+            writeOut(input.io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, reason: check.reason })}\n`);
+          } else {
+            writeOut(input.io, `Login blocked by managed settings: ${check.reason}\n`);
+          }
+          return;
+        }
         writeOut(input.io, formatAuthReceipt(buildAuthReceipt(input, "login", parsed.args), input.json || parsed.json));
       }
     },

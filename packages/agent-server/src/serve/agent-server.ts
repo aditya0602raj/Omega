@@ -626,7 +626,7 @@ async function startWithProjectAuth(
     })();
     return closePromise;
   };
-  if (front.publicOrigin === undefined) {
+  if (front.publicOrigin === undefined && Object.getOwnPropertyDescriptor(options, Symbol.for("omega.serve.suppressRelativeA2aStderr"))?.value !== true) {
     // One write, two lines: the cards are relative, which an SDK client that takes its URL from the card cannot use; both fixes are named.
     process.stderr.write("omega serve: A2A Agent Cards list relative interface URLs (no public origin), so A2A SDK clients that take the URL from the card cannot connect (they report: Request URL is missing an 'http://' or 'https://' protocol).\n" +
       "  Fix: pass --public-origin https://<host> or set OMEGA_SERVE_PUBLIC_ORIGIN to this deployment's HTTPS origin (docs: deploy/a2a-endpoint.md#public-origin).\n");

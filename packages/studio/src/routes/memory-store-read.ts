@@ -148,7 +148,11 @@ export const memoryStoreReadRoutes: readonly StudioRoute[] = [{
     let page = { limit: 20, offset: 0 };
     const reply = await readStore(context, (params) => {
       const filter = filterOf(params);
-      const read = { kind: "search" as const, namespacePrefix: dotted(params, "namespace", false), ...(filter === undefined ? {} : { filter }),
+      const queryParam = params.get("query");
+      if (queryParam !== null && Buffer.byteLength(queryParam) > 2048) throw invalid("query must be at most 2048 UTF-8 bytes.");
+      const read = { kind: "search" as const, namespacePrefix: dotted(params, "namespace", false),
+        ...(filter === undefined ? {} : { filter }),
+        ...(queryParam !== null && queryParam !== "" ? { query: queryParam } : {}),
         limit: whole(params, "limit", 20), offset: whole(params, "offset", 0) };
       const { kind: _kind, ...request } = read;
       if (!isStoreSearchRequest({ entryId: PROBE, ...request })) {

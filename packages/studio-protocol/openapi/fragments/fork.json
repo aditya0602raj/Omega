@@ -1188,9 +1188,7 @@
     "StudioThreadStateUpdate": {
       "type": "object",
       "properties": {
-        "values": {
-          "type": "object"
-        },
+        "values": {},
         "asNode": {
           "type": "string",
           "minLength": 1

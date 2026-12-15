@@ -4,16 +4,16 @@
   "docs": {
     "docs/public-docs/production/benchmarking.md": {
       "bench/bench.py:13-16": [{ "text": "HERE = Path(__file__).resolve().parent", "sha": "91cfe293491d" }],
-      "bench/bench.py:141-165": [{ "text": "def execute_selection(result, args, directory):", "sha": "0e89711d2e2c" }],
-      "bench/bench.py:217-271": [{ "text": "def selection_run(args):", "sha": "55a4d40f6ab0" }],
-      "bench/bench.py:240-271": [{ "text": "result = prepare_selection(rows, SUITES[name], directory / name, digest(original), source,", "sha": "8df57d95c3f5" }],
-      "bench/bench.py:281-349": [{ "text": "for command in ['check', 'run']:", "sha": "d46f6520274e" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:103-183": [{ "text": "beginExecutedVerificationAttempt(", "sha": "744410e75113" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:281-404": [{ "text": "let executedVerifierSandbox: ExecutedVerifierSandbox | undefined;", "sha": "e62da5e06bec" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:301-322": [{ "text": "const endSeed = seedTrace?.start(\"seed\");", "sha": "6407a5d35e1b" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:411-447": [{ "text": "turns: 0,", "sha": "1909fe4aae1b" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:598-608": [{ "text": "mode: sandbox.mode,", "sha": "56da4fc9bebd" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:913-925": [{ "text": "seen.add(sandbox);", "sha": "4182d33e16d0" }],
+      "bench/bench.py:141-165": [{ "text": "def _read_cycle_abort_reason(cycle_dir):", "sha": "f18c789eefd9" }],
+      "bench/bench.py:229-283": [{ "text": "payload = json.loads(source.read_text())", "sha": "f9427a0ce3af" }],
+      "bench/bench.py:252-283": [{ "text": "", "sha": "0e971798930b" }],
+      "bench/bench.py:293-361": [{ "text": "receipt['status'] = 'complete' if all(row['status'] in acceptable for row in receipt['suites']) else 'incomplete'", "sha": "a80e8c72fc3d" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:104-193": [{ "text": "beginExecutedVerificationAttempt(", "sha": "c3170e4be18c" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:311-434": [{ "text": "let executedVerifierSandbox: ExecutedVerifierSandbox | undefined;", "sha": "e62da5e06bec" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:331-352": [{ "text": "const endSeed = seedTrace?.start(\"seed\");", "sha": "6407a5d35e1b" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:441-477": [{ "text": "turns: 0,", "sha": "1909fe4aae1b" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:628-638": [{ "text": "mode: sandbox.mode,", "sha": "56da4fc9bebd" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:943-955": [{ "text": "seen.add(sandbox);", "sha": "4182d33e16d0" }],
       "packages/agent-harness/src/agent/governance.ts:59-87": [{ "text": "export function buildGovernance(options: BuildGovernanceOptions): GovernanceWiring {", "sha": "ab5cfd6e98f1" }],
       "packages/agent-harness/src/agent/organs.ts:244-280": [{ "text": "if (organs.adversarialVerify !== false) {", "sha": "5b114f6743bb" }],
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
@@ -33,14 +33,14 @@
       "packages/agent-harness/src/bench/report.ts:86-93": [{ "text": "const falseAccepts = failures.verifierFalseAccepts;", "sha": "49f754b12d61" }],
       "packages/agent-harness/src/bench/runner.ts:126-199": [{ "text": "let prepared;", "sha": "0b067b12443c" }],
       "packages/agent-harness/src/bench/score.ts:12-84": [{ "text": "export interface TaskRollup {", "sha": "3d7773bec423" }],
-      "packages/agent-harness/src/cli.ts:234-242": [{ "text": "function cmdBenchList(): number {", "sha": "f14936b0e470" }],
-      "packages/agent-harness/src/cli.ts:244-303": [{ "text": "async function cmdBenchRun(flags: Flags): Promise<number> {", "sha": "ece3280100c3" }],
-      "packages/bench/package.json:8-19": [{ "text": "\"exports\": {", "sha": "201e382d3345" }],
+      "packages/agent-harness/src/cli.ts:235-243": [{ "text": "function cmdBenchList(): number {", "sha": "f14936b0e470" }],
+      "packages/agent-harness/src/cli.ts:245-304": [{ "text": "async function cmdBenchRun(flags: Flags): Promise<number> {", "sha": "af8d92e76852" }],
+      "packages/bench/package.json:8-24": [{ "text": "\"exports\": {", "sha": "455a65f5234b" }],
       "packages/bench/src/official-adapter.ts:21-36": [{ "text": "export const OMEGA_TERMINAL_BENCH_AGENT_IMPORT_PATH = \"omega_tb_agent:OmegaTerminalBenchAgent\";", "sha": "dd6f9b2a10ee" }],
       "packages/bench/src/self-improvement.ts:813-878": [{ "text": "", "sha": "98829430708b" }],
       "packages/bench/src/work-agent-evals/types.ts:103-113": [{ "text": "export interface ReliabilityResult {", "sha": "d98019011c7a" }],
-      "packages/cli/src/cli-main.ts:7433": [{ "text": "? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)", "sha": "a30803892fbd" }],
-      "packages/core/src/spend-budget.ts:1257-1259": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
+      "packages/cli/src/cli-main.ts:7586": [{ "text": "try {", "sha": "03d9aba63511" }],
+      "packages/core/src/spend-budget.ts:1274-1276": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
     }
   }
 }

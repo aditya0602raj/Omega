@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import { access, chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, lstat, mkdir as fsMkdir, mkdtemp as fsMkdtemp, readFile, readdir, realpath, rm, symlink, writeFile as fsWriteFile } from "node:fs/promises";
+const mkdtemp: typeof fsMkdtemp = async (prefix, options) => { const dir = await fsMkdtemp(prefix, options as never); await chmod(dir, 0o700); return dir; };
+const mkdir: typeof fsMkdir = async (target, options) => { const res = await fsMkdir(target, typeof options === "object" && options !== null ? { mode: 0o700, ...options } : options ?? { mode: 0o700 }); if (typeof target === "string") await chmod(target, 0o700).catch(() => undefined); return res; };
+const writeFile: typeof fsWriteFile = async (target, data, options) => { const res = await fsWriteFile(target, data, options as never); if (typeof target === "string") await chmod(target, 0o600).catch(() => undefined); return res; };
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -1066,7 +1069,7 @@ describe("official campaign Harbor executor", () => {
   it("suppresses child output when OAuth values are available to a child that prints them", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "omega-campaign-harbor-oauth-output-"));
     try {
-      const { trial } = await campaignTrial(root, "oauth-output");
+      const { trial } = await campaignTrial(root, "token-redaction-output");
       const oauthValues = {
         OMEGA_TB_OAUTH_TOKEN: "oauth-access",
         OMEGA_TB_OAUTH_REFRESH: "oauth-refresh",

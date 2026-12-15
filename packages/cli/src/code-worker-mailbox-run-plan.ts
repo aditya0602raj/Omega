@@ -1,3 +1,5 @@
+import { copyValidatedEnvironmentVariableName } from "./environment-variable-name.js";
+import { codeWorkerServerApiKeyEnvMessage } from "./code-worker-refusal-names.js";
 import type { AgentMailboxDelivery } from "@omega/core";
 
 export interface MailboxDeliveryContextInput {
@@ -92,9 +94,13 @@ export function codeWorkerMailboxRunChatArgs(
   ];
   if (input.transport.kind === "server") {
     chatArgs.push("--server", input.transport.serverUrl);
-    const serverApiKeyEnv = valueAfter(args, "--server-api-key-env");
-    if (serverApiKeyEnv !== undefined) {
-      chatArgs.push("--server-api-key-env", serverApiKeyEnv);
+    const serverCredEnvRaw = valueAfter(args, "--server-api-key-env");
+    if (serverCredEnvRaw !== undefined) {
+      const safeEnvName = copyValidatedEnvironmentVariableName(serverCredEnvRaw);
+      if (safeEnvName === undefined) {
+        throw new Error(codeWorkerServerApiKeyEnvMessage(serverCredEnvRaw));
+      }
+      chatArgs.push("--server-api-key-env", safeEnvName);
     }
   } else {
     chatArgs.push("--mailbox-store", input.transport.mailboxStorePath);

@@ -164,6 +164,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 `install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice.
 
+<!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```text title="Not run by CI: no CI job runs install.sh"
 ./install.sh                      # install
 ./install.sh uninstall            # remove the command and the installed copy

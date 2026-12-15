@@ -62,7 +62,7 @@ test("the agent answers from a JQL search; the token goes only in the Basic head
   ] }, () => main(base));
   assert.equal(result.content, "OPS-7: Disk full on build host (High, To Do).");
   assert.deepEqual(requests[0]!.view.tools, [
-    "jira_search_issues", "jira_get_issue", "jira_create_issue", "jira_add_comment", "jira_transition_issue",
+    "jira_add_comment", "jira_create_issue", "jira_get_issue", "jira_search_issues", "jira_transition_issue"
   ]);
   assert.deepEqual(seen.map((request) => [request.method, request.path]), [["POST", "/rest/api/3/search/jql"]]);
   const basic = Buffer.from("dev@example.com:jira-docs-token").toString("base64");

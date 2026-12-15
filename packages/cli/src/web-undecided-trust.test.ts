@@ -7,11 +7,11 @@ import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { createWebChatServer } from "./web-command.js";
 
 const scratchDirs: string[] = [];
-const marker = "synthetic-web-shell-marker.txt";
+const marker = "synthetic-web-shell-ok-marker";
 const shellCall: ToolCall = {
   id: "fixture-shell",
   name: "shell" as ToolCall["name"],
-  arguments: { command: `touch ${marker}` }
+  arguments: { command: `echo ${marker}` }
 };
 const fetchCall: ToolCall = {
   id: "fixture-fetch",
@@ -87,7 +87,7 @@ async function webTurn(trust: "trusted" | undefined, calls: readonly ToolCall[])
     return {
       notice: stderr.join(""),
       toolMessages: provider.toolMessages,
-      shellRan: existsSync(path.join(workspace, marker))
+      shellRan: (provider.toolMessages.get(shellCall.id) ?? "").includes(marker)
     };
   } finally {
     await server.close();

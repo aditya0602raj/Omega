@@ -114,6 +114,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "invalid_request: the control version is not the one given, or other runtimes kept writing; details.refusal is RUNCTL_VERSION_STALE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
           }
         }
       },
@@ -3247,6 +3257,69 @@
           },
           "404": {
             "description": "No thread has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/verdicts/{verdictId}": {
+      "get": {
+        "operationId": "getVerdict",
+        "summary": "One promotion verdict comparing a candidate run against its baseline.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "verdictId",
+            "in": "path",
+            "required": true,
+            "description": "The promotion verdict id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The promotion verdict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromotionVerdict"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No verdict with this id is readable by the caller.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6617,6 +6690,16 @@
             "schema": {
               "type": "string",
               "minLength": 2
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "description": "Optional semantic search query (at most 2048 UTF-8 bytes).",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
             }
           },
           {
@@ -21475,6 +21558,57 @@
         ],
         "additionalProperties": false
       },
+      "StudioPromotionVerdict": {
+        "type": "object",
+        "properties": {
+          "verdictId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidateRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baselineRunId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "metric": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidateScore": {
+            "type": "number"
+          },
+          "baselineScore": {
+            "type": "number"
+          },
+          "bar": {
+            "type": "number"
+          },
+          "decision": {
+            "enum": [
+              "promoted",
+              "rejected"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdictId",
+          "candidateRunId",
+          "baselineRunId",
+          "metric",
+          "candidateScore",
+          "baselineScore",
+          "bar",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
       "StudioRunFile": {
         "type": "object",
         "properties": {
@@ -26008,9 +26142,7 @@
       "StudioThreadStateUpdate": {
         "type": "object",
         "properties": {
-          "values": {
-            "type": "object"
-          },
+          "values": {},
           "asNode": {
             "type": "string",
             "minLength": 1
@@ -31710,6 +31842,10 @@
               },
               "reason": {
                 "type": "string"
+              },
+              "verdictId": {
+                "type": "string",
+                "minLength": 1
               }
             }
           },

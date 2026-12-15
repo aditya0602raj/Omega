@@ -937,6 +937,7 @@ export class StudioDeploymentStop {
         }
         if (this.stopped === null) {
           this.stopping = false;
+          await this.settleOwed(true).catch(() => undefined);
           return this.answer("resume", requested, call, this.clock().toISOString(), { status: "noop" }, false);
         }
         await this.resumeUnbound(by);
@@ -949,10 +950,6 @@ export class StudioDeploymentStop {
       const control = await this.read(true), seen = control?.version ?? 0;
       await this.checkAdoptedStops();
       this.assertControlTrusted();
-      if (version !== undefined && seen !== version) {
-        throw new StudioProtocolError("invalid_request", `The deployment control is at version ${seen}, not ${version}; read the deployment state and resume again`, 409,
-          { refusal: runControlRefusal("RUNCTL_VERSION_STALE", `The deployment control changed (version ${seen}); read GET /studio/v1/deployment/stop and resume again.`), version: seen });
-      }
       const expected = current ? seen : version ?? (control?.actor === by ? this.ownVersion : undefined);
       if (seen !== expected && ((control !== undefined && control.mode !== "running") || (this.stopped !== null && version !== undefined))) {
         throw staleResume(seen);
@@ -970,6 +967,7 @@ export class StudioDeploymentStop {
           return this.answer("resume", requested, call, this.clock().toISOString(), { status: "applied" }, true);
         }
         this.stopping = false;
+        await this.settleOwed(true).catch(() => undefined);
         return this.answer("resume", requested, call, this.clock().toISOString(), { status: "noop" }, false);
       }
       // Earlier receipts precede this resume, including any published stop's receipt.

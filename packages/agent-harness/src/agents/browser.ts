@@ -14,6 +14,16 @@ export type BrowserSecretHolds = { readonly origins: readonly string[]; readonly
 export const BROWSER_UNAVAILABLE_MESSAGE = "Browser unavailable: no Playwright Chromium or supported system Chrome/Chromium/Edge executable was found on this machine. " +
   "Install one with `npx playwright install chromium`, then start a new run. Nothing was opened.";
 
+const PLAYWRIGHT_PACKAGE_PROBE_SYMBOL = Symbol.for("omega.browser.playwrightPackageAvailable");
+const BROWSER_PLAYWRIGHT_PACKAGE_MISSING_MESSAGE =
+  "Browser unavailable: the 'playwright' npm package is not installed next to Omega. " +
+  "Reinstall Omega with optional dependencies enabled (`npm install -g @future-agi/omega`) or install Playwright (`npm install playwright`) and run `npx playwright install chromium`, then start a new run. Nothing was opened.";
+
+function playwrightPackagePresent(mod: BrowserModule): boolean {
+  const probe = Reflect.get(mod.chromiumExecutableAvailable as object, PLAYWRIGHT_PACKAGE_PROBE_SYMBOL);
+  return typeof probe === "function" ? Boolean((probe as () => unknown)()) : true;
+}
+
 /**
  * Provider tools this mount cannot serve: an upload needs a host attachment resolver, which agents do not supply, so it would only ever fail.
  */
@@ -367,8 +377,9 @@ export function mountBrowser(config: ResolvedBrowser, askPageContent?: (question
   restoredSecret: BrowserSecretHolds = { origins: [], overflow: false }): BrowserMount {
   const m = config.module;
   if (!m.chromiumExecutableAvailable()) {
+    const unavailableMessage = playwrightPackagePresent(m) ? BROWSER_UNAVAILABLE_MESSAGE : BROWSER_PLAYWRIGHT_PACKAGE_MISSING_MESSAGE;
     const tools = m.createBrowserToolSchemaTemplates().filter((tool) => config.toolNames.includes(tool.name)).map((tool): ToolDefinition => ({ ...tool, annotations: UNAVAILABLE_ANNOTATIONS,
-      execute() { throw new Error(BROWSER_UNAVAILABLE_MESSAGE); } }));
+      execute() { throw new Error(unavailableMessage); } }));
     return { tools, available: false, holds: () => restoredHolds, holdsOverflow: () => restoredOverflow, secretHolds: () => restoredSecret, async close() {} };
   }
   // Headless and text-first, as the cli host builds it: any browser tool can still ask for pixels with includeScreenshot.

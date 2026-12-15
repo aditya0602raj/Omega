@@ -135,7 +135,7 @@ async function composed(root: string) {
   return { server, get: (pathname: string) => fetch(server.url + pathname, { headers: { authorization: `Bearer ${token}` } }) };
 }
 
-describe("custom Python ASGI mounts on real uvicorn", () => {
+describe.skipIf(!process.env.ASGI_TEST_VENV && process.env.CI !== "true")("custom Python ASGI mounts on real uvicorn", () => {
   it("preserves GET query, status, headers and binary bytes through the authenticated front", async () => {
     const s = await serve(await project());
     const response = await s.get("/python/query?q=a%2Fb&repeat=1&repeat=2", { headers: { "x-client": "kept" } });
@@ -334,7 +334,7 @@ def with_overflow(application):
 app = with_overflow(app)
 `;
 
-describe("ASGI mount repair regressions", () => {
+describe.skipIf(!process.env.ASGI_TEST_VENV && process.env.CI !== "true")("ASGI mount repair regressions", () => {
   it("rejects an endless response promptly at 1 MiB and continues serving", async () => {
     const root = await project();
     await appendFile(path.join(root, "app.py"), streamingFixture);

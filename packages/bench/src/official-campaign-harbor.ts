@@ -670,7 +670,7 @@ async function createTerminalBenchOfficialCampaignHarborArchiveLineage(
   const outputPath = archiveLineagePath(lineage.expectedRunDir);
   assertTerminalBenchOfficialCampaignHarborArchiveLineagePathFromExpectedRunDir(lineage.expectedRunDir, outputPath);
   await assertTerminalBenchOfficialCampaignHarborPathIsNotSymlink(outputPath, "archive lineage", true);
-  await mkdir(path.dirname(outputPath), { recursive: true });
+  await mkdir(path.dirname(outputPath), { recursive: true, mode: 0o700 });
   await writeTerminalBenchOfficialCampaignHarborDurableFile(
     outputPath,
     `${JSON.stringify(lineage, null, 2)}\n`,
@@ -741,7 +741,7 @@ async function writeTerminalBenchOfficialCampaignHarborArchiveLineage(
   const outputPath = archiveLineagePath(lineage.expectedRunDir);
   assertTerminalBenchOfficialCampaignHarborArchiveLineagePathFromExpectedRunDir(lineage.expectedRunDir, outputPath);
   await assertTerminalBenchOfficialCampaignHarborPathIsNotSymlink(outputPath, "archive lineage");
-  await mkdir(path.dirname(outputPath), { recursive: true });
+  await mkdir(path.dirname(outputPath), { recursive: true, mode: 0o700 });
   const temporaryPath = `${outputPath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeTerminalBenchOfficialCampaignHarborDurableFile(
@@ -923,7 +923,7 @@ async function acquireTerminalBenchOfficialCampaignHarborJobClaim(
   acquiredAt: string
 ): Promise<TerminalBenchOfficialCampaignHarborJobClaim> {
   const claimPath = harborJobClaimPath(trial.expectedRunDir);
-  await mkdir(path.dirname(claimPath), { recursive: true });
+  await mkdir(path.dirname(claimPath), { recursive: true, mode: 0o700 });
   const owner: TerminalBenchOfficialCampaignHarborJobClaimOwner = {
     protocol: OMEGA_TERMINAL_BENCH_HARBOR_JOB_CLAIM_PROTOCOL,
     trialId: trial.id,
@@ -1972,7 +1972,7 @@ async function writeTerminalBenchOfficialCampaignEvidence(
   outputPath: string,
   evidence: TerminalBenchOfficialRunEvidence
 ): Promise<void> {
-  await mkdir(path.dirname(outputPath), { recursive: true });
+  await mkdir(path.dirname(outputPath), { recursive: true, mode: 0o700 });
   const temporaryPath = path.join(
     path.dirname(outputPath),
     `.${path.basename(outputPath)}.${process.pid}.${randomUUID()}.tmp`

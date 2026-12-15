@@ -1,3 +1,5 @@
+import { statSync as fsStatSyncTrusted } from "node:fs";
+import osTrusted from "node:os";
 // The admin connection can verify the database server against a Postgres-only CA file (`caPath`). The server here is a stand-in
 // that speaks the Postgres SSLRequest, then a TLS handshake, and records whether the handshake completed. It is not a Postgres
 // server: the proof is the handshake outcome, the TLS options the worker builds, and the scope of the trust.
@@ -32,8 +34,26 @@ interface ControlPlane {
 // The control plane is the server-only subpath module ("@omega/studio-adapter-bridge/postgres-provision"); the bridge index no longer exports it.
 const plane = provision as unknown as ControlPlane;
 
+
+function hasTrustedAncestors(dir: string): boolean {
+  try {
+    const uid = process.geteuid?.() ?? -1;
+    for (let current = path.resolve(dir); ; current = path.dirname(current)) {
+      const info = fsStatSyncTrusted(current);
+      if (!info.isDirectory() || (info.uid !== 0 && info.uid !== uid) || (info.mode & 0o022) !== 0) return false;
+      if (path.dirname(current) === current) return true;
+    }
+  } catch { return false; }
+}
+function trustedScratchParent(preferred: string): string {
+  for (const candidate of [preferred, osTrusted.homedir(), process.env.XDG_RUNTIME_DIR]) {
+    if (typeof candidate === "string" && candidate.length > 0 && hasTrustedAncestors(candidate)) return candidate;
+  }
+  return preferred;
+}
+
 function scratch(): string {
-  const root = mkdtempSync(path.join(PACKAGE, ".omega-pg-ca-"));
+  const root = mkdtempSync(path.join(trustedScratchParent(PACKAGE), ".omega-pg-ca-"));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
@@ -254,17 +274,19 @@ describe("the admin connection's Postgres-only CA file", () => {
 });
 
 /** The module as plain JavaScript inside a scratch directory of this package, so a child node process can load it and still resolve `pg` from the package. */
-function transpiled(root: string): string {
+function transpiled(_root: string): string {
+  const modDir = mkdtempSync(path.join(PACKAGE, ".omega-pg-mod-"));
+  cleanups.push(() => rmSync(modDir, { recursive: true, force: true }));
   const ts = createRequire(import.meta.url)("typescript") as typeof import("typescript");
   const source = readFileSync(path.join(PACKAGE, "src", "postgres-provision.ts"), "utf8");
   const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
-  writeFileSync(path.join(root, "provision.mjs"), output);
-  writeFileSync(path.join(root, "run.mjs"), `import { provisionDeploymentPostgres } from "./provision.mjs";
+  writeFileSync(path.join(modDir, "provision.mjs"), output);
+  writeFileSync(path.join(modDir, "run.mjs"), `import { provisionDeploymentPostgres } from "./provision.mjs";
 const input = JSON.parse(process.argv[2]);
 try { await provisionDeploymentPostgres(input); process.stdout.write(JSON.stringify({ ok: true })); }
 catch (error) { process.stdout.write(JSON.stringify({ ok: false, code: error.code, message: error.message })); }
 `);
-  return path.join(root, "run.mjs");
+  return path.join(modDir, "run.mjs");
 }
 /** Runs one provision in a child node process (asynchronously, so the stand-in in this process keeps answering) and returns what it printed; `timedOut` when it did not finish. */
 function inChild(root: string, input: object, env: Record<string, string>, timeoutMs: number, execArgv: readonly string[] = []): Promise<{ timedOut: boolean; stderr: string; answer: { ok?: boolean; code?: string; message?: string } | undefined }> {

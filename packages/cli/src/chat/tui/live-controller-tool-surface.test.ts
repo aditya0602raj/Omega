@@ -45,7 +45,6 @@ const DEFAULT_TOOLS = [
   "recall",
   "remember",
   "shell",
-  "terminal_exec",
   "tool_search",
   "web_fetch",
   "web_search",
@@ -145,6 +144,8 @@ function safetyStatusExecuted(message: Message | undefined): boolean {
 const toolNames = (request: ModelRequest): string[] => request.tools.map((tool) => tool.name).sort();
 const systemText = (request: ModelRequest): string =>
   request.messages.filter((message) => message.role === "system").map((message) => String(message.content)).join("\n");
+const instructionText = (request: ModelRequest): string =>
+  request.messages.filter((message) => message.role === "system" || message.role === "developer").map((message) => String(message.content)).join("\n");
 
 describe("chat tool surface on the real TUI assembly", () => {
   it("sends a coding turn only the core tools and a prompt under 25K chars", async () => {
@@ -214,7 +215,7 @@ describe("chat tool surface on the real TUI assembly", () => {
       inputSchema: expect.objectContaining({ type: "object" }),
     });
     expect(toolNames(second!)).toContain("safety_status");
-    expect(systemText(second!)).toContain("Use `safety_status`");
+    expect(instructionText(second!)).toContain("Use `safety_status`");
     // The load adds that family's guidance only; the base doctrine is not repeated.
     expect(systemText(second!).split("# Who you are")).toHaveLength(2);
     expect(toolNames(third!)).toContain("safety_status");

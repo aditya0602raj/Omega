@@ -180,7 +180,7 @@ describe("guards: decoration alone, or a span across records, is still rejected"
     const next = item("next", "Dana lives in Lisbon.", { timestamp: "2023-05-09" });
     const { model, attempt } = await escalate(gold, escalating({}), `${MAX} (2023-05-09) Dana lives`, [next]);
     expect(recheckPrompt(model)).toContain(`${MAX}\n(2023-05-09) Dana lives`);
-    rejected(attempt, "quote-not-in-record");
+    rejected(attempt, "quote-not-in-context");
   });
 
   it("G5 a session header plus the turn under it", async () => {
@@ -190,11 +190,11 @@ describe("guards: decoration alone, or a span across records, is still rejected"
       return `${header} Caroline: I adopted Max`;
     });
     expect(recheckPrompt(model)).toMatch(/Session \d+ — 2023-05-08/);
-    rejected(attempt, "quote-not-in-record");
+    rejected(attempt, "quote-not-in-context");
   });
 
   it("G6 the wrong speaker", async () => {
-    const gold = item("gold", "painted a sunrise", { speaker: "Melanie" });
+    const gold = item("gold", "painted a sunrise", { speaker: "Helena" });
     const { attempt } = await escalate(gold, escalating({ speakerAttribution: true }), "Caroline: painted a sunrise");
     rejected(attempt, "quote-not-in-context");
   });

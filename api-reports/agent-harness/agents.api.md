@@ -68,6 +68,9 @@ export interface CreateOmegaAgentOptions {
     readonly context?: OmegaAgentContextOptions;
     readonly delegation?: OmegaAgentDelegationOptions;
     readonly durableApprovals?: boolean;
+    readonly embedder?: MemoryEmbedder & {
+        readonly id: string;
+    };
     readonly env?: NodeJS.ProcessEnv;
     readonly handoffs?: OmegaAgentHandoffOptions;
     readonly instructions?: string;
@@ -85,6 +88,7 @@ export interface CreateOmegaAgentOptions {
     readonly mcp?: OmegaAgentMcpOptions;
     readonly memory?: OmegaAgentMemoryOptions | false;
     readonly model?: string;
+    readonly permissionMode?: "ask" | "auto" | "plan";
     readonly persistence?: OmegaAgentPersistence;
     readonly priceTable?: Readonly<Record<string, OmegaModelPrice>>;
     readonly provider?: ModelProvider;
@@ -766,15 +770,22 @@ export interface OmegaAgentMemoryGrant {
 export interface OmegaAgentMemoryOptions {
     readonly answerFromRecalledEvidence?: boolean;
     readonly auto?: boolean;
+    readonly embedder?: MemoryEmbedder & {
+        readonly id: string;
+    };
     readonly gate?: OmegaAgentMemoryGate;
     readonly maxBytes?: number;
     readonly maxRecallResults?: number;
     readonly maxRecordChars?: number;
     readonly maxRecords?: number;
     readonly redactPii?: boolean;
+    readonly rememberApproval?: OmegaAgentMemoryRememberApproval;
     readonly retrieval?: OmegaAgentMemoryRetrievalOptions;
     readonly scope: string;
 }
+
+// @public
+export type OmegaAgentMemoryRememberApproval = "always" | "auto-unless-untrusted";
 
 // @public
 export interface OmegaAgentMemoryRetrievalOptions {
@@ -858,13 +869,25 @@ export type OmegaAgentPersistence = "local" | "ephemeral";
 // @public (undocumented)
 export interface OmegaAgentPurgeResult {
     // (undocumented)
+    readonly busySessions?: readonly string[];
+    // (undocumented)
+    readonly disclosure?: string;
+    // (undocumented)
     readonly files: number;
+    // (undocumented)
+    readonly keptSessionCopies?: boolean;
     // (undocumented)
     readonly kind: "session" | "memory";
     // (undocumented)
     readonly name: string;
     // (undocumented)
+    readonly partial?: boolean;
+    // (undocumented)
     readonly removed: boolean;
+    // (undocumented)
+    readonly scrubbedSessions?: readonly string[];
+    // (undocumented)
+    readonly tombstonedCopies?: number;
 }
 
 // @public
@@ -1227,7 +1250,12 @@ interface OrganToggles {
 }
 
 // @public
-export function purgeOmegaAgentMemory(workspaceRoot: string, scope: string): Promise<OmegaAgentPurgeResult>;
+export function purgeOmegaAgentMemory(workspaceRoot: string, scope: string, options?: PurgeOmegaAgentMemoryOptions): Promise<OmegaAgentPurgeResult>;
+
+// @public
+export interface PurgeOmegaAgentMemoryOptions {
+    readonly keepSessionCopies?: boolean;
+}
 
 // @public
 export function purgeOmegaAgentSession(workspaceRoot: string, sessionId: string): Promise<OmegaAgentPurgeResult>;

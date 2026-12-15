@@ -142,7 +142,7 @@ async function stopFromReceipts(state: StudioServerState, runId: string): Promis
 
 /** The actor of a control request: the authenticated identity only, not a body field. */
 export function studioRunControlActorOf(context: StudioRouteContext): RunControlActor {
-  return studioRunControlActor(studioReceiptActor(context), studioCaller(context)?.name);
+  return studioRunControlActor(studioReceiptActor(context));
 }
 
 /**

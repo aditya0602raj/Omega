@@ -10,10 +10,7 @@ import { main } from "./slack.ts";
 const DIGEST = "Ops today: deploy 412 shipped; the queue alert cleared at 14:05.";
 const ENV = { SLACK_BOT_TOKEN: "xoxb-placeholder-token" };
 
-const SLACK_TOOLS = [
-  "slack_list_channels", "slack_channel_history", "slack_thread_replies", "slack_user_info",
-  "slack_search_messages", "slack_post_message", "slack_reply_in_thread", "slack_add_reaction"
-];
+const SLACK_TOOLS = ["slack_add_reaction", "slack_channel_history", "slack_list_channels", "slack_post_message", "slack_reply_in_thread", "slack_search_messages", "slack_thread_replies", "slack_user_info"];
 
 const RECORDED: readonly ReplayExchange[] = [
   replyExchange(MODELS.openai, { id: "01", toolCalls: [

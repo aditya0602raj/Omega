@@ -48,6 +48,7 @@ export async function exerciseRunActions(
     const second = await waiting();
     if (second?.id !== undefined) {
       await call("POST", `/studio/v1/runs/${enc(second.id)}/resume`, { body: { approval: { nodeId: approval.nodeId } } });
+      await call("POST", `/studio/v1/runs/${enc(second.id)}/resume`, { body: { checkpointId: second.lastCheckpointId, approval: { nodeId: approval.nodeId, approved: false } } });
       await call("POST", `/studio/v1/runs/${enc(second.id)}/resume`, { headers: { prefer: "respond-async" }, body: decide(second) });
       await call("GET", `/studio/v1/runs/${enc(second.id)}/join`);
     }

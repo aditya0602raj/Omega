@@ -159,9 +159,16 @@ export interface OmegaAgentMemoryOptions {
    * personal data as written; a note matching a configured secret detector is refused either way. Run policy, not session identity.
    */
   readonly redactPii?: boolean;
-  /** Opt-in semantic recall. Absent: lexical recall exactly as before, even with a process-default embedder. */
+  /** Opt-in semantic recall. Absent: lexical recall unless a host embedder is supplied (OMEGA_OFFLINE always stays lexical). */
   readonly retrieval?: OmegaAgentMemoryRetrievalOptions;
+  /** Optional host-supplied embedder that enables semantic recall without an extra flag unless OMEGA_OFFLINE is set. */
+  readonly embedder?: MemoryEmbedder & { readonly id: string };
+  /** Approval posture for memory_remember: "always" (default) or "auto-unless-untrusted" (clean private runs only). */
+  readonly rememberApproval?: OmegaAgentMemoryRememberApproval;
 }
+
+/** Policy governing whether `memory_remember` prompts or auto-approves clean private saves. */
+export type OmegaAgentMemoryRememberApproval = "always" | "auto-unless-untrusted";
 /** Why a run stopped on a limit, what it had committed and how to continue. */
 export interface OmegaAgentBudgetExhaustion {
   readonly dimension: "model_calls" | "tool_calls" | "time" | "tokens" | "usd" | "capability";
@@ -371,6 +378,10 @@ export interface CreateOmegaAgentOptions {
   readonly context?: OmegaAgentContextOptions;
   /** Local persistence defaults to automatic memory in scope "default". false disables it; ephemeral has no default memory. */
   readonly memory?: OmegaAgentMemoryOptions | false;
+  /** Optional host-supplied embedder; auto-enables semantic recall when memory is configured unless OMEGA_OFFLINE is set. */
+  readonly embedder?: MemoryEmbedder & { readonly id: string };
+  /** Permission mode for interactive write prompts; "ask" always prompts for memory_remember. */
+  readonly permissionMode?: "ask" | "auto" | "plan";
   /** Opt-in native control-transfer targets, sharing this invocation's restrictions, budgets and cancellation. */
   readonly handoffs?: OmegaAgentHandoffOptions;
   /** Opt-in declared specialists and the `omega_delegate` tool. Absent: no delegation. */

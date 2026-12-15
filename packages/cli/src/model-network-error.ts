@@ -351,21 +351,38 @@ function capUtf8(text: string, limit: number): string {
 
 /** A frame in Node's own code, in an installed package or in one of Omega's packages: not the user's call site. A heuristic: a
  * project of the user's own laid out as `packages/<name>/src` reads as internal too, and its stack keeps Node's order. */
-const INTERNAL_FRAME = /(?:\(|at (?:async )?)(?:node:|.*[\\/]node_modules[\\/]|.*[\\/]packages[\\/][^\\/]+[\\/](?:dist|src)[\\/])/u;
+function isInternalFrame(frame: string): boolean {
+  const normalized = frame.replaceAll("\\", "/");
+  const atIdx = normalized.indexOf("at ");
+  if (atIdx < 0) return false;
+  const tail = normalized.slice(atIdx);
+  if (tail.includes("(node:") || tail.includes(" node:") || tail.includes("at node:") || tail.includes("at async node:")) return true;
+  if (tail.includes("/node_modules/")) return true;
+  const pkgIdx = tail.indexOf("/packages/");
+  if (pkgIdx >= 0) {
+    const rest = tail.slice(pkgIdx + 10);
+    const slash = rest.indexOf("/");
+    if (slash > 0) {
+      const sub = rest.slice(slash);
+      if (sub.startsWith("/dist/") || sub.startsWith("/src/")) return true;
+    }
+  }
+  return false;
+}
 
 /** The most frames a debug stack shows besides the throw site and the caller's own. */
 const SHOWN_FRAMES = 4;
 
 /**
  * The stack's frames as `--debug` prints them: the throw site (the top frame) first, then the first frame outside
- * {@link INTERNAL_FRAME} (the caller's own code), and a count of the frames left out. A stack with no frame of the
- * caller's own shows its first {@link SHOWN_FRAMES} frames.
+ * internal Node/workspace frames (the caller's own code), and a count of the frames left out. A stack with no frame
+ * of the caller's own shows its first {@link SHOWN_FRAMES} frames.
  */
 export function stackFrames(error: unknown): string[] {
   const stack = error instanceof Error ? own(error, "stack") : undefined;
   const frames = typeof stack === "string" ? stack.split("\n").filter((line) => /^\s+at /u.test(line)) : [];
   if (frames.length === 0) return [];
-  const user = frames.findIndex((frame) => !INTERNAL_FRAME.test(frame));
+  const user = frames.findIndex((frame) => !isInternalFrame(frame));
   const shown = user > 0 ? [frames[0]!, frames[user]!] : frames.slice(0, user === 0 ? 2 : SHOWN_FRAMES);
   const hidden = frames.length - shown.length;
   return hidden > 0 ? [...shown, `    ${hidden} internal frame${hidden === 1 ? "" : "s"} hidden`] : shown;

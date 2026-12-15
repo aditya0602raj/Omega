@@ -8,8 +8,8 @@ import {
   ingestMemoryFeed
 } from "@omega/memory";
 
-export async function main(seed: string) {
-  const options = { seeds: [seed], fetch: httpCrawlFetch({ allowPrivateNetwork: true }), delayMs: 0 }; // (1)
+export async function main(seed: string, fetch = httpCrawlFetch()) {
+  const options = { seeds: [seed], fetch, delayMs: 0 }; // (1)
   const preview = await crawlSite(options); // (2)
   const path = (url: string) => (url.startsWith(seed) ? `/${url.slice(seed.length)}` : url);
   console.log(`kept: ${preview.log.kept.map(path).join(", ")}`);

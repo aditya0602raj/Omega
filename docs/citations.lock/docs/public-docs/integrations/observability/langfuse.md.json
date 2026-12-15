@@ -5,10 +5,10 @@
     "docs/public-docs/integrations/observability/langfuse.md": {
       "packages/core/src/default-trace-sink.ts:229-267": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/otel-attribute-allowlist.ts:34-44": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "f978f53cab21" }],
-      "packages/core/src/otel-egress.ts:1071-1095": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "8d498e96f076" }],
-      "packages/core/src/otel-egress.ts:385-388": [{ "text": "export function resolveTracesUrl(endpoint: string): string {", "sha": "25b22bac4da9" }],
-      "packages/core/src/otel-egress.ts:784": [{ "text": "this.samplingDecisions.clear();", "sha": "9bbcb47a4988" }],
-      "packages/core/src/otel-egress.ts:980-999": [{ "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }, { "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }],
+      "packages/core/src/otel-egress.ts:1037-1056": [{ "text": "* @returns Header names mapped to values. Empty when `raw` is missing or blank.", "sha": "c0f3b8dc7bac" }, { "text": "* @returns Header names mapped to values. Empty when `raw` is missing or blank.", "sha": "c0f3b8dc7bac" }],
+      "packages/core/src/otel-egress.ts:1128-1153": [{ "text": "* Recipe 57 (`examples/cookbook/57-otlp-trace-export`) runs this against a local collector.", "sha": "56624327e739" }],
+      "packages/core/src/otel-egress.ts:392-397": [{ "text": "const trimmed = endpoint.slice(0, end);", "sha": "5548a5cd9940" }],
+      "packages/core/src/otel-egress.ts:820": [{ "text": "this.evictedTraces.clear();", "sha": "448895fd11bd" }],
       "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
     }
   }

@@ -169,7 +169,7 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     return 0;
   }
 
-  if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
+  if (command !== "key" && command !== "keys" && command !== "quarantine" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
     const targetStore = storePathFromArgs(commandArgs);
     if (needsPlaintextMemoryMigration(targetStore, process.env)) {
       await ensureMemoryStoreMigrated(targetStore, {
@@ -182,7 +182,11 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   }
 
   if (command === "put") {
-    await memoryPut(commandArgs, io);
+    if (commandArgs.includes("--help") || commandArgs.includes("-h")) { printMemoryHelp(io); return 0; }
+    const strict = await import("./strict-flags.js");
+    const parsed = strict.parseStrictFlags(commandArgs, (await import("./strict-flag-tables.js")).MEMORY_PUT_FLAG_TABLE);
+    if (!parsed.ok) return strict.refuseStrictFlags(io.stdout, commandArgs.includes("--json"), parsed);
+    await memoryPut(parsed.args, io);
     return 0;
   }
 
@@ -192,8 +196,11 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   }
 
   if (command === "search") {
-    // GATE-CT-012 — the refusal path returns a non-zero code of its own; do not flatten it to 0.
-    const read = memoryReadSelectors(commandArgs); return "refusal" in read ? refuseMemoryReadSelectors(io, commandArgs, read.refusal) : memorySearch(read.args, io); // OME-1160: --user, --project
+    if (commandArgs.includes("--help") || commandArgs.includes("-h")) { printMemoryHelp(io); return 0; }
+    const strict = await import("./strict-flags.js");
+    const parsed = strict.parseStrictFlags(commandArgs, (await import("./strict-flag-tables.js")).MEMORY_SEARCH_FLAG_TABLE);
+    if (!parsed.ok) return strict.refuseStrictFlags(io.stdout, commandArgs.includes("--json"), parsed);
+    const read = memoryReadSelectors(parsed.args); return "refusal" in read ? refuseMemoryReadSelectors(io, parsed.args, read.refusal) : memorySearch(read.args, io);
   }
 
   if (command === "delete") {
@@ -366,6 +373,13 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   ${MEMORY_DREAM_STATUS_USAGE}
   ${MEMORY_DREAM_HISTORY_USAGE}
   ${MEMORY_DREAM_ROLLBACK_USAGE}
+  omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]
+  omega memory doctor [--store .omega/memory.json] [--fix] [--json]
+  omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
+  omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
+  omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+  omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
+  omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 
 The default store is .omega/memory.json. Use repeated --tag, --agent-id, --scope, and --kind flags or comma-separated --tags, --agent-ids, --scopes, and --kinds values.
 `);
@@ -428,7 +442,12 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
   output(io, args, { store: storePathFromArgs(args), record, ...(masked !== undefined ? { masked } : {}) }, [
-    `memory ${record.id} stored (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
+    (() => {
+      const wsId = Object.hasOwn(record, "workspaceId") ? record.workspaceId : undefined;
+      const ownId = Object.hasOwn(record, "ownerId") ? record.ownerId : undefined;
+      const orgRecId = Object.hasOwn(record, "orgId") ? record.orgId : undefined;
+      return `memory ${record.id} stored (${record.scope}${record.kind ? `/${record.kind}` : ""}${wsId ? `, workspace=${wsId}` : ""}${ownId ? `, owner=${ownId}` : ""}${orgRecId ? `, org=${orgRecId}` : ""}) ${summarizeMemoryProvenance(record)}`;
+    })(),
     ...(masked !== undefined
       ? [`masked personal data in ${masked.fields.join(", ")} (${masked.kinds.join(", ")}). ${masked.optIn}`]
       : [])
@@ -476,9 +495,25 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const kinds = kindsFromArgs(args);
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
-  const workspaceId = valueAfter(args, "--workspace-id");
+  let workspaceId = valueAfter(args, "--workspace-id");
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
+  const explicitSearchScopes = flagList(args, "--scope", "--scopes");
+  if (
+    tenancy !== "multi-tenant"
+    && explicitSearchScopes.length === 0
+    && ownerId === undefined
+    && orgId === undefined
+    && workspaceId === undefined
+    && agentId === undefined
+    && sessionId === undefined
+  ) {
+    const inferredWorkspace = path.basename(process.cwd()) || "workspace";
+    const listedForDefault = await store.list("workspace");
+    if (listedForDefault.some((rec) => (Object.hasOwn(rec, "workspaceId") ? rec.workspaceId : undefined) === inferredWorkspace)) {
+      workspaceId = inferredWorkspace;
+    }
+  }
   const tags = tagsFromArgs(args);
   const limit = optionalInt(args, "--limit");
   const rawAsOf = valueAfter(args, "--as-of");
@@ -495,9 +530,12 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
     }
     asOfIso = new Date(rawAsOf).toISOString();
   }
+  const defaultScopes = scopesFromArgs(args);
   const queryInput: Mutable<MemoryQuery> = {
     text: query,
-    scopes: scopesFromArgs(args)
+    scopes: workspaceId !== undefined && explicitSearchScopes.length === 0 && !defaultScopes.includes("workspace")
+      ? [...defaultScopes, "workspace"]
+      : defaultScopes
   };
   if (asOfIso !== undefined) setOwn(queryInput, "asOf", { validTime: asOfIso, transactionTime: asOfIso });
   if (kinds.length) queryInput.kinds = kinds;
@@ -519,7 +557,10 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (strategy !== undefined) queryInput.retrieval = { strategy };
   // Symmetric with `memory put`: an explicitly requested tenant-bound scope with no tenant id is a
   // query that cannot match anything, so it is refused by name instead of returning a silent zero.
-  const bindings = memoryScopeBindingsFromArgs(args);
+  const rawBindings = memoryScopeBindingsFromArgs(args);
+  const bindings = workspaceId !== undefined && rawBindings.workspace === undefined
+    ? { ...rawBindings, workspace: workspaceId }
+    : rawBindings;
   const refusal = memoryScopeBindingRefusal({
     command: "memory search",
     explicitScopes: flagList(args, "--scope", "--scopes"),

@@ -69,7 +69,7 @@ export const PRUNED_CLIENT_METHODS = [
   "decideApproval", "getLocalDeployment",
   "resolveInterrupts", "entrySubgraphs", "eraseDeploymentData", "queryThreadHistory", "getRunFile",
   "listProjectMemoryRecords", "listProjectMemoryBlocks", "eraseProjectMemory",
-  "getStoreItem", "putRunStoreItem", "deleteRunStoreItem",
+  "getStoreItem",
   "pauseRun", "resumePaused", "runState", "listThreadSubgraphCheckpoints",
   "seedThread", "updatePreset", "streamThread",
   "recordScriptRun", "appendScriptRunEvent", "listScriptRuns", "getScriptRun", "listScriptRunEvents",

@@ -100,8 +100,8 @@ for (const wire of ["chat", "responses"] as const) {
       const { provider, bodies } = fixture(wire);
       await provider.generate(request(named("records.lookup"), [tool("records_lookup"), tool("records.lookup")]));
       expect(bodies[0]?.tool_choice).toEqual(wire === "chat"
-        ? { type: "function", function: { name: "records_lookup_2" } }
-        : { type: "function", name: "records_lookup_2" });
+        ? { type: "function", function: { name: "records_lookup" } }
+        : { type: "function", name: "records_lookup" });
       expect(bodies[0]?.tools).toEqual(wire === "chat"
         ? [expect.objectContaining({ function: expect.objectContaining({ name: "records_lookup" }) }), expect.objectContaining({ function: expect.objectContaining({ name: "records_lookup_2" }) })]
         : [expect.objectContaining({ name: "records_lookup" }), expect.objectContaining({ name: "records_lookup_2" })]);
@@ -123,7 +123,7 @@ it("Responses collision names are restored in replies and reused in replayed cal
     id: "test", model: "test", baseUrl: "https://model.invalid",
     fetch: async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json({ output: [{ type: "function_call", call_id: "lookup-1", name: "records_lookup_2", arguments: "{}" }] });
+      return Response.json({ output: [{ type: "function_call", call_id: "lookup-1", name: "records_lookup", arguments: "{}" }] });
     }
   });
   const input = request(named("records.lookup"), [tool("records_lookup"), tool("records.lookup")]);
@@ -135,7 +135,7 @@ it("Responses collision names are restored in replies and reused in replayed cal
     { role: "tool", name: "records.lookup", toolCallId: "lookup-1", content: "found" }
   ] });
   expect(bodies[1]?.input).toEqual(expect.arrayContaining([
-    expect.objectContaining({ type: "function_call", name: "records_lookup_2" })
+    expect.objectContaining({ type: "function_call", name: "records_lookup" })
   ]));
 });
 

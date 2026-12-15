@@ -1420,7 +1420,7 @@ describe("chat tool runtime", () => {
       provider: new EchoModelProvider(),
       config: {},
       workspaceRoot,
-      io: { fetch: fetchImpl as typeof fetch },
+      io: { fetch: fetchImpl as typeof fetch, confirm: async () => true },
       json: true,
       isTty: false,
       buildBaseTools: () => [],
@@ -1599,7 +1599,7 @@ describe("chat tool runtime", () => {
         const out = await searches[0]!.execute({ query: "node" }, {} as never);
         expect(out).toMatchObject({ backend: "duckduckgo-instant-answer" });
         expect(hosts.length).toBeGreaterThan(0);
-        expect(hosts.every((host) => host.endsWith("duckduckgo.com"))).toBe(true);
+        expect(hosts.every((host) => host === "duckduckgo.com" || host.endsWith(".duckduckgo.com"))).toBe(true);
       } finally {
         await runtime.dispose();
       }

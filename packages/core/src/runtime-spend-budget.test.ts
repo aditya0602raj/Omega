@@ -368,4 +368,36 @@ describe("runtime pre-inference spend budget", () => {
       }
     }
   });
+
+  it("marks reserved and settled spend-budget trace events as unpriced instead of $0 for an unpriced paid model under a token-only budget", async () => {
+    const modelId = "custom-vendor:unpriced-paid-model-xyz";
+    const provider: ModelProvider = {
+      id: modelId,
+      supports: ["text"],
+      billing: "paid",
+      honorsMaxOutputTokens: true,
+      hardBudget: { estimateInputTokens: (request) => estimateHardRequestInputTokens(request.messages, request.tools) },
+      generate: async () => ({
+        content: "done",
+        usage: { inputTokens: 120, outputTokens: 30, totalTokens: 150 }
+      })
+    };
+    const trace = new InMemoryTraceSink();
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry(),
+      trace,
+      maxTurns: 2,
+      spendBudget: { maxRunTokens: 10_000 }
+    });
+    const result = await runtime.run({ ...agent, model: modelId }, { input: "hello", sessionId: "unpriced-trace-1" });
+    expect(result.content).toBe("done");
+    const events = await trace.list();
+    const reserved = events.find((e) => e.kind === "model.spend_budget.reserved");
+    const settled = events.find((e) => e.kind === "model.spend_budget.settled");
+    expect(reserved?.data.unpriced).toBe(true);
+    expect(reserved?.data.reservedUsd).toBeUndefined();
+    expect(settled?.data.unpriced).toBe(true);
+    expect(settled?.data.costUsd).toBeUndefined();
+  });
 });

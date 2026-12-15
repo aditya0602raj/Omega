@@ -19,6 +19,44 @@ import { fileURLToPath } from "node:url";
  * True when the module at `importMetaUrl` is the entry script (`node path/to/index.mjs`), false when
  * it was imported, for example by its test. Lets one file be both a runnable recipe and a library.
  */
+let friendlyErrorInstalled = false;
+
+/** True when `error` is a call-budget overrun or missing-key refusal that should print as one line. */
+function isFriendlyRecipeError(error) {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /^No API key\b|^Missing API key\b|\bis not set\b|Set [A-Z0-9_]+(?:_API_KEY|_TOKEN|_CREDS)\b/.test(message);
+}
+
+/** Format a recipe error as a single readable line (no stack trace). */
+function formatRecipeError(error) {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return message.split(/\r?\n/, 1)[0] || "Recipe failed.";
+}
+
+function formatMainError(reason) {
+  if (isLive()) {
+    const refusal = budgetRefusal(reason);
+    if (refusal !== undefined) {
+      return `${refusal.message} The model took more calls than the recipe allows (the maxCalls of its liveOrScripted call).\n`;
+    }
+  }
+  if (isFriendlyRecipeError(reason) && process.env.OMEGA_DEBUG !== "1") {
+    return `${formatRecipeError(reason)}\n`;
+  }
+  return `${reason instanceof Error && reason.stack ? reason.stack : String(reason)}\n`;
+}
+
+function installFriendlyMainErrorHandler() {
+  if (friendlyErrorInstalled) return;
+  friendlyErrorInstalled = true;
+  const handle = (reason) => {
+    process.stderr.write(formatMainError(reason));
+    process.exit(1);
+  };
+  process.on("unhandledRejection", handle);
+  process.on("uncaughtException", handle);
+}
+
 export function isMain(importMetaUrl) {
   const entry = process.argv[1];
   if (!entry) return false;
@@ -28,7 +66,9 @@ export function isMain(importMetaUrl) {
   } catch {
     return false;
   }
-  if (main && isLive()) reportBudgetOverrunsInOneLine();
+  if (main) {
+    installFriendlyMainErrorHandler();
+  }
   return main;
 }
 
@@ -63,7 +103,6 @@ export function readJsonLines(file) {
 }
 
 const BUDGET_REFUSAL = /^Live call budget: /;
-let budgetReporterRegistered = false;
 
 /** The call-budget refusal in `error` or its `cause` chain, if there is one. */
 function budgetRefusal(error) {
@@ -71,22 +110,4 @@ function budgetRefusal(error) {
     if (BUDGET_REFUSAL.test(at.message)) return at;
   }
   return undefined;
-}
-
-/**
- * A live recipe that hits its `liveOrScripted` call cap stops with one line on stderr and exit 1,
- * instead of a Node stack trace. Any other uncaught error is printed in full, also with exit 1.
- */
-function reportBudgetOverrunsInOneLine() {
-  if (budgetReporterRegistered) return;
-  budgetReporterRegistered = true;
-  process.on("uncaughtException", (error) => {
-    const refusal = budgetRefusal(error);
-    if (refusal !== undefined) {
-      process.stderr.write(`${refusal.message} The model took more calls than the recipe allows (the maxCalls of its liveOrScripted call).\n`);
-    } else {
-      console.error(error);
-    }
-    process.exit(1);
-  });
 }

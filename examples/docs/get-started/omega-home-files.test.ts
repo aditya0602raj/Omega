@@ -110,9 +110,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("deploy-targets.ts")]: { writes: ["deploy-targets.json"], derived: ["deploy-targets.json.lock"] },
   [cli("user-data-migration.ts")]: {
     writes: ["state-version.json", "backups"],
-    other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
+    other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "package.json", "profiles", "brain"]
   },
   [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
+  [cli("telemetry/config.ts")]: { writes: ["telemetry.json"], other: ["config.json", "chat.config.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
   [cli("chat/trajectdb-bridge.ts")]: {
     writes: ["trajectories", "users", "trajectories.jsonl"],

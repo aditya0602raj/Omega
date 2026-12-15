@@ -89,6 +89,14 @@ const CREDENTIAL_ENV_NAME_RE =
 const ENV_LOOKUP_EXPRESSION_RE =
   /^(?:[A-Za-z_$][\w$]*\()*(?:(?:os\.environ(?:\.get)?|os\.getenv|os\.Getenv|getenv|process\.env|import\.meta\.env|Deno\.env\.get|System\.getenv|std::env::var|env::var)(?:[.[(]|$)|ENV(?:\[|\.fetch\(|$))\\?["']?[\w$.-]*\\?["']?[\])]*;?$/u;
 
+/**
+ * A lowercase-rooted dotted attribute/property reference (`self.api_key`, `config.token`), which
+ * names where a credential field is accessed in code rather than holding key material itself.
+ * Requires a lowercase start so `ENV.<secret>` stays hidden and excludes JWTs (`eyJ...`).
+ */
+const CODE_DOTTED_REF_RE =
+  /^(?!eyJ)(?:[a-z_$][a-zA-Z0-9_$]{0,20})(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,28})+$/u;
+
 /** Strip the quoting a scrubber's capture may have carried along with the value. */
 function bareValue(value: string): string {
   return value.trim().replace(/^\\?["']|\\?["']$/gu, "").trim();
@@ -138,6 +146,7 @@ export function isNotSecretValue(value: string): boolean {
   if (TIMESTAMP_RE.test(v)) return true;
   if (CREDENTIAL_ENV_NAME_RE.test(v)) return true;         // OPENROUTER_API_KEY — the name, not the key
   if (ENV_LOOKUP_EXPRESSION_RE.test(v)) return true;       // os.environ[, len(os.environ[, process.env.X
+  if (!looksLikeSecretValue(v) && CODE_DOTTED_REF_RE.test(v)) return true; // self.api_key — attribute reference
   // An argument-free Omega CLI TEMPLATE is harmless: <=120 characters, exactly `omega`, one or
   // more lowercase ASCII subcommand words, then one or more long flags (letters/hyphens only).
   // Split on single ASCII spaces; no other whitespace, digits, quotes, `=`, placeholders or values.

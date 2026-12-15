@@ -295,7 +295,7 @@ The CLI can make the same decision from a terminal, with `omega workflow approve
 
 <details><summary>Source</summary>
 
-The store's lock and merge: `packages/core/src/workflow-runs.ts:408-431`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:539-569`. The queue, oldest first: `packages/core/src/workflow-runs.ts:625-644`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
+The store's lock and merge: `packages/core/src/workflow-runs.ts:608-631`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:882-912`. The queue, oldest first: `packages/core/src/workflow-runs.ts:968-987`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
 
 </details>
 
@@ -498,7 +498,7 @@ Give cron the check, and run `recover` once when the host starts. `flock -n` ski
 
 <details><summary>Source</summary>
 
-When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1184-1248`, `packages/core/src/durable-task.ts:1141-1145`, `packages/core/src/durable-task.ts:2608-2616`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1346-1352`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1298-1310`.
+When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1187-1251`, `packages/core/src/durable-task.ts:1144-1148`, `packages/core/src/durable-task.ts:2712-2720`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1349-1355`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1301-1313`.
 
 </details>
 
@@ -538,7 +538,7 @@ RELEASE_MODEL=vertex:gemini-3.5-flash \
 The key file names the project unless `GOOGLE_CLOUD_PROJECT` is set. [Use Vertex AI](../how-to/models/use-vertex-ai.md) covers the service account.
 <!-- /tabs -->
 
-With no `schedule.json`, the first `tick` is due at once, and its time becomes the nightly time. To release at 02:00 instead, first write `schedule.json` with `lastRunAt` set to the last 02:00, as the checkpoint in step 4 does. Then decide from the same checkout:
+On a live run, stderr prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT]` once because the tutorial workflow omits a durable tool journal; configure a `journal` on `createOmega` for non-idempotent production tools ([Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step)). With no `schedule.json`, the first `tick` is due at once, and its time becomes the nightly time. To release at 02:00 instead, first write `schedule.json` with `lastRunAt` set to the last 02:00, as the checkpoint in step 4 does. Then decide from the same checkout:
 
 ```text title="Not run by CI: reads and writes .omega/releases"
 node --import tsx examples/docs/tutorials/approval-workflow/04-run-nightly.ts pending

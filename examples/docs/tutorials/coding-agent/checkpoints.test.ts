@@ -40,7 +40,7 @@ test("step 1: the agent reads through the sandbox; the escape and the shell are 
     "shell refused: Tool approval is required, but no approval handler is configured.",
     `answer: ${ANSWER_1}`
   ]);
-  assert.deepEqual(requests[0]!.view.tools, CODER_TOOLS, "the agent's tools list is an allowlist over the toolkit");
+  assert.deepEqual(requests[0]!.view.tools, [...CODER_TOOLS].sort(), "the agent's tools list is an allowlist over the toolkit");
   assert.match(requests[0]!.view.system, /^You fix bugs\./);
   assert.deepEqual(result.toolResults.map((r) => r.ok), [false, true, false]);
   // The model read the refusals as tool results and answered from them.

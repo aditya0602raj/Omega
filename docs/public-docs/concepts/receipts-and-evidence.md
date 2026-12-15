@@ -151,7 +151,7 @@ a pass graded by coding-agent: reject [self_authored_grader]
 
 <details><summary>Source</summary>
 
-The rule list: `packages/core/src/harness-os/promotion/rules.ts:140-195`, `packages/core/src/harness-os/promotion/rules.ts:259-263`, `packages/core/src/harness-os/promotion/rules.ts:333-390`. Custom rules are appended, not substituted: `packages/core/src/harness-os/promotion/engine.ts:269-290`. How violations become a decision: `packages/core/src/harness-os/promotion/engine.ts:362-369`.
+The rule list: `packages/core/src/harness-os/promotion/rules.ts:140-195`, `packages/core/src/harness-os/promotion/rules.ts:259-263`, `packages/core/src/harness-os/promotion/rules.ts:333-390`. Custom rules are appended, not substituted: `packages/core/src/harness-os/promotion/engine.ts:282-303`. How violations become a decision: `packages/core/src/harness-os/promotion/engine.ts:375-382`.
 
 </details>
 

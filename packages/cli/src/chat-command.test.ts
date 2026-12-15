@@ -3011,7 +3011,6 @@ describe("chatCommand (X7 /init + command palette)", () => {
         filters: { coverage: "native-alias" },
         rows: [
           expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
-          expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
@@ -3661,7 +3660,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; category: string }> };
     };
     expect(shareParsed.commands.rows).toEqual([
-      expect.objectContaining({ name: "/feedback", aliases: ["/share"], acceptsArgs: true, category: "operator" })
+      expect.objectContaining({ name: "/share", aliases: [], acceptsArgs: true, category: "session" })
     ]);
     const reportBugLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/report-bug\""));
     expect(reportBugLine, "a /commands JSON line matching the bug alias was emitted").toBeDefined();
@@ -3854,7 +3853,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; usage: string }> };
     };
     expect(btwParsed.commands.rows).toEqual([
-      expect.objectContaining({ name: "/side", aliases: ["/btw"], acceptsArgs: true, usage: "/side <note> [--json] | /btw <note> [--json]" })
+      expect.objectContaining({ name: "/btw", aliases: [], acceptsArgs: true, usage: "/btw <question> [--json]" })
     ]);
     const learnLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/learn\""));
     expect(learnLine, "a /commands JSON line matching /learn was emitted").toBeDefined();
@@ -11292,7 +11291,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       sessionStore: new InMemoryDurableRunStore(),
       stdin: scriptedLines([
         "/feedback this needs --json preserved --json",
-        "/share share alias keeps --json literal --json",
+        "/feedback second note keeps --json literal --json",
         "/feedback --json",
         "/exit"
       ])
@@ -11319,7 +11318,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       ok: true,
       item: {
         id: "fb-2",
-        text: "share alias keeps --json literal"
+        text: "second note keeps --json literal"
       }
     });
     expect(parsed[2]?.feedback).toMatchObject({
@@ -11330,7 +11329,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         },
         {
           id: "fb-2",
-          text: "share alias keeps --json literal"
+          text: "second note keeps --json literal"
         }
       ]
     });
@@ -13195,7 +13194,8 @@ describe("chatCommand /plan surface", () => {
     expect(plan.plan.steps.map((step) => step.title)).toEqual(["Inspect the retry layer", "Apply the retry refactor"]);
     expect(execution.planExecution.goal).toBe("refactor --json retry layer");
     expect(execution.planExecution.aborted).toBe(false);
-    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["ran", "ran"]);
+    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["unverified", "unverified"]);
+    expect(execution.planExecution.steps[1]?.detail).toContain("no tools ran");
     expect(execution.planExecution.steps[1]?.detail).toContain("applied retry refactor");
     expect(confirmations).toEqual(["edit retry files"]);
     expect(provider.userInputs[0]).toContain("GOAL: refactor --json retry layer");

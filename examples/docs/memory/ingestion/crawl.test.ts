@@ -8,7 +8,7 @@ test("the crawl honours robots.txt, scope and content type, and strips the site 
   t.mock.method(console, "log", () => {});
   const site = await startSite();
   try {
-    const { preview, receipt } = await main(site.url);
+    const { preview, receipt } = await main(site.url, httpCrawlFetch({ allowPrivateNetwork: true }));
     assert.equal(preview.log.robotsAgent, "*");
     assert.equal(preview.log.kept.length, 3);
     assert.equal(receipt.documentCount, 3);

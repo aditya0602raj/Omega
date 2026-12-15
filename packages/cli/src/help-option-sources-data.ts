@@ -615,5 +615,11 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   },
   // release report --out writes the scorecard JSON whose shipCockpitRouteDispatchPlan this reads (cli-main.ts loadShipCockpitRouteDispatchOptimizationPlan).
   { options: ["--ship-cockpit-route-dispatch-plan"], families: ["workflow"], writtenBy: ["release report"] },
-  { options: ["--ship-cockpit-target-closure-latency-ms"], families: ["release"], authored: "a closure-latency target in milliseconds for release report's route-dispatch plan" }
+  { options: ["--ship-cockpit-target-closure-latency-ms"], families: ["release"], authored: "a closure-latency target in milliseconds for release report's route-dispatch plan" },
+  { options: ["--template-file"], families: ["prompt"], authored: "a local file holding the prompt template body" },
+  { options: ["--token-file"], families: ["fleet"], authored: "a file holding the workspace or control-plane bearer token" },
+  { options: ["--markdown"], families: ["fleet"], authored: "a local markdown file describing the fleet agent to create" },
+  { options: ["--payload-file"], families: ["fleet"], authored: "a local JSON file holding the trigger payload to fire" },
+  { options: ["--dockerfile"], families: ["sandbox"], authored: "a local Dockerfile path used to build a hosted sandbox image" },
+  { options: ["--allow-secret-file"], families: ["deploy"], authored: "a project-relative file path explicitly permitted past bundle secret scanning" }
 ];

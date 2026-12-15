@@ -109,7 +109,7 @@ describe("subagent depth carried to a child process", () => {
   let local: LocalSandbox;
   beforeEach(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "omega-depth-carry-"));
-    local = new LocalSandbox({ mode: "local", root: dir, commandAllowlist: [path.basename(process.execPath)] });
+    local = new LocalSandbox({ mode: "local", root: dir, network: "full", commandAllowlist: [path.basename(process.execPath)] });
   });
   afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
 

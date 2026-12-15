@@ -19,7 +19,7 @@ const MCP_URL = "http://127.0.0.1:43111/mcp";
 const TOKEN_URL = "http://127.0.0.1:43113/token";
 const needle = (kind: string, id: string): string => ["fixture", kind, id, "synthetic"].join("-");
 
-function oauthServer(): OAuthServer {
+function mcpBearerFixtureServer(): OAuthServer {
   return {
     name: "notes",
     url: MCP_URL,
@@ -111,7 +111,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("an expired bearer plus a stored refresh token connects without re-login", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true, at: Date.now() - 2 * 3600_000 });
     const network = stubNetwork(() => refreshed("r1"));
     network.accepted.add(needle("access", "r1"));
@@ -135,7 +135,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a bearer valid for at least 60 more seconds is used as stored, without a refresh", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true });
     const network = stubNetwork(() => refreshed("r1"));
     network.accepted.add(needle("access", "login"));
@@ -147,7 +147,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a bearer expiring within 60 seconds is refreshed before the first request", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 30, refresh: true });
     const network = stubNetwork(() => refreshed("r1"));
     network.accepted.add(needle("access", "r1"));
@@ -160,7 +160,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a mid-session 401 refreshes once and the tool call succeeds", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true });
     const network = stubNetwork(() => refreshed("r1"));
     network.accepted.add(needle("access", "login"));
@@ -182,7 +182,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a failed refresh (invalid_grant) gives the existing re-login signal", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true, at: Date.now() - 2 * 3600_000 });
     const network = stubNetwork(rejected);
 
@@ -209,7 +209,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("an expired bearer without a refresh token gives the re-login signal, without a token request", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: false, at: Date.now() - 2 * 3600_000 });
     const network = stubNetwork(() => refreshed("r1"));
 
@@ -222,7 +222,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a network failure during refresh gives the re-login signal", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true, at: Date.now() - 2 * 3600_000 });
     stubNetwork(() => { throw new TypeError("fetch failed"); });
 
@@ -233,7 +233,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a mid-session 401 whose refresh fails surfaces the 401 (needs re-auth), not a credential", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true });
     const network = stubNetwork(rejected);
     network.accepted.add(needle("access", "login"));
@@ -279,7 +279,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("two clients refreshing at once with a rotating refresh token both connect", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true, at: Date.now() - 2 * 3600_000 });
     // The endpoint rotates: each refresh token works once, and both grants are held until both arrived.
     let rotation = 0;
@@ -318,7 +318,7 @@ describe("MCP OAuth refresh through the bridge", () => {
   });
 
   it("a hanging token endpoint does not outlive the tool call's abort signal", async () => {
-    const server = oauthServer();
+    const server = mcpBearerFixtureServer();
     await login(server, env, { expiresInSeconds: 3600, refresh: true });
     const network: Network = { mcp: [], token: [], accepted: new Set([needle("access", "login")]) };
     let tokenSignal: AbortSignal | undefined;

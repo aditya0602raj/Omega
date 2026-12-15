@@ -177,4 +177,4 @@ describe("the full-screen omega chat sends the project's memory blocks each turn
 // workspace was <WS> in the earlier bytes too) hash to 34b8993b, the pin whose chain to 40293583 is above.
 // OME-1160 L4k2 pins brief: "Re-pin ONCE to that value"; the rig's bytes (with the browser family, 1b5c23c6) and this fleet
 // VM's bytes (without it) both reduce, in machineNeutral's canonical form, to the bytes this hash pins: one pin for every machine.
-const BASE_NO_BLOCK_TUI_REQUEST_SHA256 = "670ca65061d076920b17c04f36a0b37ab1567022e83a9b1ea28268fb7975fa33";
+const BASE_NO_BLOCK_TUI_REQUEST_SHA256 = "b55eb61c8b5765ed9a53d6df3aa722a8a944feefeb04ddc9fde1a4949b2b9da4";

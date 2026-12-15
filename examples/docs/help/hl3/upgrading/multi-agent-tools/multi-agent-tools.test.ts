@@ -25,7 +25,7 @@ test("after.ts: with tools: \"all\" the agent is offered the app's tool and call
     replyExchange(MODEL, { id: "02", text: "Order A-1 is refunded." })
   ];
   const { result, requests } = await withReplay({ exchanges }, after);
-  assert.deepEqual(requests[0]!.view.tools, ["issue_refund", "ask_agent", "ask_agent_result"]);
+  assert.deepEqual(requests[0]!.view.tools, ["ask_agent", "ask_agent_result", "issue_refund"]);
   const calls = result.toolResults.map((item) => [item.name, item.ok]);
   assert.deepEqual(calls, [["issue_refund", true]]);
   assert.equal(result.content, "Order A-1 is refunded.");

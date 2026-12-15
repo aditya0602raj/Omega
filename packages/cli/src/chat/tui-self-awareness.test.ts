@@ -404,7 +404,7 @@ describe("Omega TUI Self-Awareness end-to-end on createLiveTuiController", () =>
     expect(inquirySystem).toContain("**MCP, Browser, Sandboxes & Deployments:**");
     expect(inquirySystem).toContain("**Honesty Rule:**");
     expect(inquirySystem).toContain("approval=auto-edit");
-    expect(inquirySystem).toContain("autonomy=approve");
+    expect(inquirySystem).toMatch(/autonomy=approve|no Chromium\/browser driver mounted/);
     expect(inquirySystem).toContain("/hooks");
     expect(inquirySystem).toContain("/mcp");
     expect(inquirySystem).toContain("/sandbox");

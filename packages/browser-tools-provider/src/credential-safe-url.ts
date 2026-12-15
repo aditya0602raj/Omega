@@ -68,10 +68,11 @@ export function credentialSafeUrlOriginAndPath(value: string, base?: string): st
   // Mirror the URL parser's own edge handling before inspecting characters, so ordinary sloppy
   // markup (`href="/orders\n  "`) keeps working: it strips leading/trailing C0-or-space and
   // removes every interior tab, LF and CR.
-  const candidate = value
-    .replace(/^[\u0000-\u0020]+/u, "")
-    .replace(/[\u0000-\u0020]+$/u, "")
-    .replace(/[\u0009\u000A\u000D]/gu, "");
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 0x20) start += 1;
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) end -= 1;
+  const candidate = value.slice(start, end).replace(/[\u0009\u000A\u000D]/gu, "");
   if (candidate.length === 0) return undefined;
 
   let absolute: URL | undefined;

@@ -22,6 +22,8 @@ export default defineConfig({
     maxWorkers: "50%",
     minWorkers: 1,
     pool: "forks",
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // Keyless: core's setup removes the Future AGI variables before any test file loads, so no runtime
     // a test builds traces to the real platform with a developer's own keys.
     // The home-write guard (core's vitest.home-guard.ts) fails a test that writes Omega's state under the HOME it

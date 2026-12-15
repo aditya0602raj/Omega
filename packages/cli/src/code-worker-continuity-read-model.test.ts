@@ -250,7 +250,7 @@ async function listen(
 ): Promise<string> {
   const server = createServer((request, response) => {
     void handler(request, response).catch((error) => {
-      sendJson(response, 500, { error: error instanceof Error ? error.message : String(error) });
+      sendJson(response, 500, { error: "unexpected_test_server_error" });
     });
   });
   servers.push(server);

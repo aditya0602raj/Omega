@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromium } from "playwright";
 import { startForwardingProxy } from "../test/forwarding-proxy.js";
-import { createOmegaPlaywrightBrowserToolsProvider, resolveChromiumExecutablePath } from "./index.js";
+import { createOmegaPlaywrightBrowserToolsProvider, chromiumExecutableAvailable, resolveChromiumExecutablePath } from "./index.js";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.restoreAllMocks(); }, 30_000);
@@ -38,7 +38,7 @@ async function fixture() {
   return { context, endpoint, origin, hits: () => hits };
 }
 
-describe("persistent machine browser CDP attachment", () => {
+describe.runIf(chromiumExecutableAvailable())("persistent machine browser CDP attachment", () => {
   it("preserves two duplicate-URL tabs, cookies, native page state and active target across a fresh client", async () => {
     const f = await fixture();
     await f.context.addCookies([{ name: "session", value: "durable", url: f.origin }]);

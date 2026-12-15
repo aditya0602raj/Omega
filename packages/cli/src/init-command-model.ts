@@ -17,7 +17,7 @@ export function initModelEnvironment(model: string): readonly string[] {
   const groups = route.vendor === "vertex" ? [VERTEX_CREDENTIAL_ENV_KEYS] : route.requiredEnv;
   const unsupportedEnv = groups.flat().find((name) => !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name));
   if (unsupportedEnv !== undefined) {
-    throw unsupportedModel(model, `Its environment name ${JSON.stringify(unsupportedEnv)} is not a valid shell identifier for the generated export instructions. `);
+    throw unsupportedModel(model, "One of its required environment variable names is not a valid shell identifier for the generated export instructions. ");
   }
   const header = "# Export these variables before starting; .env.example is not loaded automatically.";
   if (route.vendor === "bedrock") {

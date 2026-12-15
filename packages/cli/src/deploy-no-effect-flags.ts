@@ -13,6 +13,7 @@ export const NO_EFFECT_FLAG_APPLIES: Readonly<Record<string, string>> = {
   "--rebuild-runtime": "omega deploy --local-docker --rebuild-runtime",
   "--no-studio": "omega deploy --local-docker --no-studio",
   "--no-project-env": "omega deploy --local-docker --no-project-env",
+  "--allow-secret-file": "omega deploy --local-docker",
   "--keep-data": "omega deploy teardown --local-docker --keep-data",
   "--token-file": `the --control-plane and --platform commands ${FULL_HELP}`,
   "--org": `the --platform commands ${FULL_HELP}`,
@@ -48,14 +49,14 @@ export class DeployNoEffectFlagError extends Error {
 /** By local command (as the error names it): the flags it takes from the shared parser but never reads. */
 export const LOCAL_NO_EFFECT_FLAGS: Readonly<Record<string, readonly string[]>> = {
   "--local-docker": ["--token-file", "--keep-data", "--out", "--org", "--workspace"],
-  "env set": ["--token-file", "--no-project-env", "--no-studio", "--port", "--runtime-image", "--base-image", "--rebuild-runtime",
+  "env set": ["--token-file", "--no-project-env", "--allow-secret-file", "--no-studio", "--port", "--runtime-image", "--base-image", "--rebuild-runtime",
     "--keep-data", "--idempotency-key", "--org", "--workspace"],
-  "env unset": ["--token-file", "--no-project-env", "--no-studio", "--port", "--runtime-image", "--base-image", "--rebuild-runtime",
+  "env unset": ["--token-file", "--no-project-env", "--allow-secret-file", "--no-studio", "--port", "--runtime-image", "--base-image", "--rebuild-runtime",
     "--keep-data", "--idempotency-key", "--org", "--workspace"],
-  scale: ["--token-file", "--no-project-env", "--no-studio", "--port", "--runtime-image", "--base-image", "--rebuild-runtime",
+  scale: ["--token-file", "--no-project-env", "--allow-secret-file", "--no-studio", "--port", "--runtime-image", "--base-image", "--rebuild-runtime",
     "--keep-data", "--out", "--org", "--workspace"],
-  rollback: ["--port", "--token-file", "--no-project-env", "--out", "--org", "--workspace"],
-  teardown: ["--token-file", "--env", "--env-file", "--no-project-env", "--secret", "--no-studio", "--port", "--runtime-image",
+  rollback: ["--port", "--token-file", "--no-project-env", "--allow-secret-file", "--out", "--org", "--workspace"],
+  teardown: ["--token-file", "--env", "--env-file", "--no-project-env", "--allow-secret-file", "--secret", "--no-studio", "--port", "--runtime-image",
     "--base-image", "--rebuild-runtime", "--out", "--timeout", "--org", "--workspace"]
 };
 

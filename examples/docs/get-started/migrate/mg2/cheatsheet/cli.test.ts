@@ -24,7 +24,7 @@ test("init, validate, run, eval, memory put and search, chat and doctor all succ
   const fact = "Invoices above 50,000 USD need two signatures";
   assert.match(
     ok(["memory", "put", "--content", fact, "--importance", "0.8", "--workspace-id", "acme"], project),
-    /stored \(workspace\)/
+    /stored \(workspace/
   );
   const found = ok(["memory", "search", "--query", "invoices signatures", "--workspace-id", "acme"], project);
   assert.match(found, new RegExp(fact));

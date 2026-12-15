@@ -14,6 +14,12 @@ export const OLLAMA_LOCAL_BASE_URL = "http://localhost:11434/v1";
 export function ollamaHostBaseUrl(env: NodeJS.ProcessEnv): string | undefined {
   const configured = env.OLLAMA_HOST?.trim();
   if (configured === undefined || configured === "") return undefined;
-  const url = (/^[a-z][a-z0-9+.-]*:\/\//i.test(configured) ? configured : `http://${configured}`).replace(/\/+$/, "");
+  const url = trimEndChar(/^[a-z][a-z0-9+.-]*:\/\//i.test(configured) ? configured : `http://${configured}`, 47);
   return url.endsWith("/v1") ? url : `${url}/v1`;
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

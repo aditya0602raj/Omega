@@ -112,7 +112,9 @@ export async function loadCatalog(site, repoRoot = REPO_ROOT) {
     };
   });
   const bySlug = new Map(pages.map((page) => [page.slug, page]));
-  const baseUrl = String(stamp.baseUrl ?? "").replace(/\/+$/, "");
+  let baseUrl = String(stamp.baseUrl ?? "");
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
+  const cleanUrls = Boolean(stamp.cleanUrls);
   const twins = new Map();
 
   const catalog = {
@@ -124,13 +126,21 @@ export async function loadCatalog(site, repoRoot = REPO_ROOT) {
     /**
      * The URL to cite for a site path (`guides/agents.html#anchor`), written the way the site's
      * own twins and llms files write it: under `--base-url` when the build had one, otherwise a
-     * path from the site root (`/guides/agents.html#anchor`).
+     * path from the site root (`/guides/agents.html#anchor`). With `--clean-urls`, `.html` is
+     * stripped so canonicals match published extensionless routes such as
+     * `https://docs.futureagi.com/docs/omega/reference/env#network-and-updates`.
      */
     canonical(sitePath) {
       const hash = sitePath.indexOf("#");
-      const file = hash >= 0 ? sitePath.slice(0, hash) : sitePath;
-      const encoded = file.split("/").map(encodeURIComponent).join("/");
-      return `${baseUrl}/${encoded}${hash >= 0 ? sitePath.slice(hash) : ""}`;
+      let file = hash >= 0 ? sitePath.slice(0, hash) : sitePath;
+      if (cleanUrls) {
+        if (file === "index.html") file = "";
+        else if (file.endsWith("/index.html")) file = file.slice(0, -"/index.html".length);
+        else if (file.endsWith(".html")) file = file.slice(0, -".html".length);
+      }
+      const encoded = file === "" ? "" : file.split("/").map(encodeURIComponent).join("/");
+      const pathPart = encoded === "" ? (baseUrl || "/") : `${baseUrl}/${encoded}`;
+      return `${pathPart}${hash >= 0 ? sitePath.slice(hash) : ""}`;
     },
     /** The page at a slug, or undefined. */
     page(slug) {
@@ -152,7 +162,8 @@ export async function loadCatalog(site, repoRoot = REPO_ROOT) {
         throw new ToolError(`"${raw}" is not a page path`);
       }
       // A canonical path starts at the site root ("/guides/agents.html"); only built pages resolve.
-      value = value.replace(/^\/(?!\/)/, "").replace(/^\.\//, "").replace(/\/+$/, "");
+      value = value.replace(/^\/(?!\/)/, "").replace(/^\.\//, "");
+      while (value.endsWith("/")) value = value.slice(0, -1);
       if (value.startsWith("/") || value.includes("\0") || value.split("/").some((segment) => segment === ".." || segment === ".")) {
         throw new ToolError(`"${raw}" points outside the docs site; pass a path from the site root such as guides/agents`);
       }

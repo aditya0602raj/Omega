@@ -14,8 +14,10 @@
 // range, and every file the shipped asset-manifest.json lists. Publishing goes through publish-local.mjs's
 // guard (public registries refused; MANIFEST digests and served integrity checked).
 
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -24,6 +26,7 @@ import { REPO_ROOT, loadDistribution, publishedNpmName, registryVerdict } from "
 import { isolatedNpmEnv, npmCommand, run, runChecked } from "./release/lib/npm.mjs";
 import { credentialLine } from "./release/publish-local.mjs";
 
+const execFileAsync = promisify(execFile);
 const ALLOWED = [/^package\.json$/, /^README\.md$/, /^LICENSE$/, /^dist\//];
 
 export async function packingTest({ releaseDir, config }) {
@@ -37,7 +40,7 @@ export async function packingTest({ releaseDir, config }) {
 
   const work = await mkdtemp(path.join(tmpdir(), "omega-studio-ui-pack-"));
   try {
-    const listing = (await runChecked("tar", ["-tzf", tarball])).stdout.trim().split("\n").map((line) => line.replace(/^package\//, ""));
+    const listing = (await execFileAsync("tar", ["-tzf", tarball])).stdout.trim().split("\n").map((line) => line.replace(/^package\//, ""));
     const unexpected = listing.filter((file) => !ALLOWED.some((pattern) => pattern.test(file)));
     if (unexpected.length > 0) throw new Error(`unexpected files in ${entry.tarball}: ${unexpected.join(", ")}`);
 

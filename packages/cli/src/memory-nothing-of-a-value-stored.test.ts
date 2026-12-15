@@ -374,7 +374,7 @@ function chatPlace(): { workspace: string; home: string; brain: string; env: Nod
   const workspace = dir("ws");
   const home = dir("home");
   const brain = path.join(home, "brain");
-  return { workspace, home, brain, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: brain, OMEGA_NO_UPDATE_CHECK: "1", OMEGA_NO_SLEEP_INHIBITOR: "1" } };
+  return { workspace, home, brain, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: brain, OMEGA_NO_UPDATE_CHECK: "1", OMEGA_CHAT_TOOL_SURFACE: "core", OMEGA_NO_SLEEP_INHIBITOR: "1" } };
 }
 
 describe("every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed", () => {

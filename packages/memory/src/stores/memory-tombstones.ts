@@ -1506,7 +1506,8 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       writable: true,
       value: async function (this: StoreInternals, id: string, options?: MemoryDeleteOptions): Promise<boolean> {
         bindReadLogErasedCheck(this);
-        await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
+        const pinned = pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
+        if (pinned !== undefined) await pinned;
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
         try {
@@ -2233,13 +2234,16 @@ function documentIdentityOf(store: StoreInternals, real?: string): { readonly re
 }
 
 /** At the start of an erase: remember the document's dev/ino and whether it or its sidecar has more than one name. */
-async function pinDocument(store: StoreInternals, id: string): Promise<void> {
-  if (typeof store.filePath !== "string" || erasureCalls.getStore() === undefined) return; // R6 F-C: a delete outside a receipt call pins nothing (no receipt reads it)
+function pinDocument(store: StoreInternals, id: string): Promise<void> | undefined {
+  if (typeof store.filePath !== "string" || erasureCalls.getStore() === undefined) return undefined; // R6 F-C: a delete outside a receipt call pins nothing (no receipt reads it)
+  return pinDocumentAsync(store, id, store.filePath);
+}
+async function pinDocumentAsync(store: StoreInternals, id: string, filePath: string): Promise<void> {
   const bridge = readLogSyncBridgeOf(readLogOf(store));
   const readLogOutside = bridge !== undefined ? await bridge.whenSettled(() => readLogResidualOf(store) !== undefined) : readLogResidualOf(store) !== undefined;
   const seen = documentIdentityOf(store), key = pinKeyOf(store, id);
   const queue = documentPins.get(key) ?? [];
-  queue.push(ownedPin({ spelling: path.resolve(store.filePath), real: seen?.real ?? "", expected: seen === undefined ? undefined : { dev: seen.dev, ino: seen.ino }, hardlinked: seen?.hardlinked === true, changed: false, readLogOutside })); // the erase's own read-log scrub may replace a link before the receipt looks, so the link is noted first
+  queue.push(ownedPin({ spelling: path.resolve(filePath), real: seen?.real ?? "", expected: seen === undefined ? undefined : { dev: seen.dev, ino: seen.ino }, hardlinked: seen?.hardlinked === true, changed: false, readLogOutside })); // the erase's own read-log scrub may replace a link before the receipt looks, so the link is noted first
   documentPins.delete(key);
   documentPins.set(key, queue);
   while (documentPins.size > DOCUMENT_PIN_BOUND) documentPins.delete(documentPins.keys().next().value as string);

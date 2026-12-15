@@ -268,7 +268,7 @@ export class TrajectClient {
   private readonly activeRetryTimers = new Set<{ timer: ReturnType<typeof setTimeout>; cancel: () => void }>();
 
   constructor(opts: TrajectClientOptions = {}) {
-    this.baseUrl = (opts.baseUrl ?? "http://127.0.0.1:4318").replace(/\/+$/, "");
+    this.baseUrl = trimEndChar(opts.baseUrl ?? "http://127.0.0.1:4318", 47);
     this.url = new URL(this.baseUrl);
     this.apiKey = opts.apiKey;
     this.timeoutMs = opts.timeoutMs ?? 15_000;
@@ -652,4 +652,10 @@ export function createTrajectClientFromEnv(env: NodeJS.ProcessEnv = process.env)
     baseUrl,
     ...(apiKey !== undefined && apiKey.length > 0 ? { apiKey } : {})
   });
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

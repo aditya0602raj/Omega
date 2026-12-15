@@ -66,7 +66,7 @@ Only the in-process agent changes: its answer comes from the live model. Its run
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6098-6110`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7536-7603`.
+The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6102-6114`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7688-7755`.
 
 </details>
 
@@ -127,7 +127,7 @@ The store is chosen by its path. A path ending in `.sqlite`, `.sqlite3` or `.db`
 
 <details><summary>Source</summary>
 
-`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1484-1498`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:16-20`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2290-2302`.
+`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1486-1500`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:12-16`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2687-2700`.
 
 </details>
 
@@ -167,7 +167,7 @@ With `--server <url>` instead of a run store, `omega worker` claims runs from an
 
 <details><summary>Source</summary>
 
-A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1239-1259`, with the order from `packages/core/src/sqlite.ts:1454-1458`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1498-1509`, and the JSON store under its lock at `packages/core/src/runs.ts:654-664`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5780-5795` and `packages/cli/src/cli-main.ts:5832-5838`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5753-5754`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
+A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1239-1259`, with the order from `packages/core/src/sqlite.ts:1733-1737`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1777-1788`, and the JSON store under its lock at `packages/core/src/runs.ts:654-664`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:5900-5915` and `packages/cli/src/cli-main.ts:5952-5958`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:5873-5874`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
 
 </details>
 
@@ -223,7 +223,7 @@ A running record counts as stale once its latest valid `updatedAt` or `startedAt
 
 <details><summary>Source</summary>
 
-Stale recovery is `recoverStaleRun` at `packages/core/src/runs.ts:1323-1377`, and the stale test is `isStaleRunning` at `packages/core/src/runs.ts:2118-2125`. The CLI's controller is built without a lease store at `packages/cli/src/cli-main.ts:5775-5779`. A completion from a superseded claim, or on a run whose status is not `running`, is refused at `packages/core/src/runs.ts:1271-1275`, and `dispatchClaimed` returns the stored record at `packages/core/src/runs.ts:930-1147`.
+Stale recovery is `recoverStaleRun` at `packages/core/src/runs.ts:1323-1377`, and the stale test is `isStaleRunning` at `packages/core/src/runs.ts:2118-2125`. The CLI's controller is built without a lease store at `packages/cli/src/cli-main.ts:5895-5899`. A completion from a superseded claim, or on a run whose status is not `running`, is refused at `packages/core/src/runs.ts:1271-1275`, and `dispatchClaimed` returns the stored record at `packages/core/src/runs.ts:930-1147`.
 
 </details>
 
@@ -310,7 +310,7 @@ The CLI's declared-tool stubs are described at `packages/core/src/project-capabi
 
 <details><summary>Source</summary>
 
-`omega run --backend` replaces the spec's model at `packages/cli/src/cli-main.ts:1420-1434`. A running run is refused by `waitForInput` at `packages/core/src/runs.ts:2235-2241`, `pause` records the request at `packages/core/src/runs.ts:1400-1427`, and `cancel` writes the record and stops a run this controller is running at `packages/core/src/runs.ts:1504-1512`. The late completion is refused at `packages/core/src/runs.ts:1271-1275`. The idle timeout counts from the worker's start at `packages/core/src/runs.ts:1592-1595`.
+`omega run --backend` replaces the spec's model at `packages/cli/src/cli-main.ts:1422-1436`. A running run is refused by `waitForInput` at `packages/core/src/runs.ts:2235-2241`, `pause` records the request at `packages/core/src/runs.ts:1400-1427`, and `cancel` writes the record and stops a run this controller is running at `packages/core/src/runs.ts:1504-1512`. The late completion is refused at `packages/core/src/runs.ts:1271-1275`. The idle timeout counts from the worker's start at `packages/core/src/runs.ts:1592-1595`.
 
 </details>
 

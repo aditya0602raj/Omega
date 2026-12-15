@@ -47,7 +47,7 @@ acme journal: a-1@node-a#1 router-1@node-a#1 router-2@node-a#1 b-takeover@node-b
 
 The recipe has no live mode: it calls no model, so `OMEGA_LIVE_MODEL` and `OMEGA_LIVE_VERTEX=1` change nothing.
 
-To run one node by hand, set the variables the recipe sets. It prints `OMEGA_NODE_READY {"nodeId":"node-a","port":8081,…}` when it is serving:
+To run one node by hand, set the variables the recipe sets. It prints `OMEGA_NODE_READY {"nodeId":"node-a","port":8081,…}` when it is serving (it suppresses Node 22's `ExperimentalWarning: SQLite` banner on stderr):
 
 <!-- verified-by: examples/cookbook/73-multinode-tenant-lease/index.test.mjs -->
 ```bash
@@ -121,7 +121,7 @@ The recipe shortens the TTL and heartbeat so the drill finishes in seconds. The 
 
 <details><summary>Source</summary>
 
-The node's configuration (`examples/multinode/node.mjs:14-38`) and its refusals to start (`examples/multinode/node.mjs:96-145`, `examples/multinode/node.mjs:616-619`); the store's busy timeout and transactions (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:61-71`, `packages/core/src/harness-os/tenant-lease/sqlite-store.ts:340-343`).
+The node's configuration (`examples/multinode/node.mjs:14-38`) and its refusals to start (`examples/multinode/node.mjs:105-154`, `examples/multinode/node.mjs:625-628`); the store's busy timeout and transactions (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:61-71`, `packages/core/src/harness-os/tenant-lease/sqlite-store.ts:340-343`).
 
 </details>
 
@@ -155,7 +155,7 @@ Each acquisition gets a token that only goes up: 1, 2, 3 for `acme` in this run.
 
 <details><summary>Source</summary>
 
-The node's handler (`examples/multinode/node.mjs:338-362`); `admit` (`packages/core/src/harness-os/tenant-lease/admission.ts:135-153`); `appendFenced` (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-287`); the claims file (`examples/multinode/node.mjs:148`).
+The node's handler (`examples/multinode/node.mjs:347-371`); `admit` (`packages/core/src/harness-os/tenant-lease/admission.ts:135-153`); `appendFenced` (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-287`); the claims file (`examples/multinode/node.mjs:157`).
 
 </details>
 
@@ -233,7 +233,7 @@ The final journal for `acme` holds the six accepted writes, in order, with their
 
 <details><summary>Source</summary>
 
-The resumed write and its refusal (`examples/multinode/node.mjs:291-336`); the graceful stop (`examples/multinode/node.mjs:472-508`).
+The resumed write and its refusal (`examples/multinode/node.mjs:300-345`); the graceful stop (`examples/multinode/node.mjs:481-517`).
 
 </details>
 

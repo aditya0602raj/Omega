@@ -148,3 +148,27 @@ export async function promptCacheHttpError(providerId: string, response: Respons
  * cached prefix up to it is read and only the rewritten tail is written.
  */
 export const OMEGA_STABLE_CACHE_BREAKPOINT_KEY = "omegaStableCacheBreakpoint";
+
+
+/** Return a copy of tools sorted deterministically by name (code-unit order) for stable prompt-cache prefixes. */
+export function orderedPromptTools<T extends { readonly name: string }>(tools: readonly T[] | undefined): T[] {
+  if (tools === undefined || tools.length === 0) return [];
+  if (tools.length === 1) return [tools[0]!];
+  return [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** Recursively sort object keys in a JSON schema or wire object for byte-stable prompt-cache serialization. */
+export function orderedPromptSchema<T extends JsonValue | undefined>(value: T): T {
+  if (value === null || value === undefined || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    return value.map((entry) => orderedPromptSchema(entry)) as unknown as T;
+  }
+  const obj = value as JsonObject;
+  const sortedKeys = Object.keys(obj).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const out: Record<string, JsonValue> = {};
+  for (const key of sortedKeys) {
+    const entry = Object.hasOwn(obj, key) ? obj[key] : undefined;
+    if (entry !== undefined) out[key] = orderedPromptSchema(entry);
+  }
+  return out as T;
+}

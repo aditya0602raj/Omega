@@ -57,7 +57,7 @@ One line per step record, in order: its superstep, input and output. A step that
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:93-107`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:361-365`). Store selection: `packages/cli/src/run-stores.ts:22-34`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
+The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:120-134`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:517-521`). Store selection: `packages/cli/src/run-stores.ts:18-30`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
 
 </details>
 
@@ -97,7 +97,7 @@ export async function history(runId: string, storePath = ".omega/workflow-runs.j
 
 <details><summary>Source</summary>
 
-Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:705-747`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
+Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:1048-1090`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
 
 </details>
 
@@ -164,7 +164,7 @@ The approved run has five step records: `sign-off` waited in superstep 2 and was
 
 <details><summary>Source</summary>
 
-`list --json` prints `summarizeWorkflowRunRecord` for each run, plus `expiry` from `workflowRunExpiryMark` while the run is marked: `packages/cli/src/workflow-run-store-command.ts:125-129`. The SQLite store: `packages/core/src/sqlite.ts:1721-1728`. A step's `runtimeTraceId`: `packages/core/src/workflow.ts:386`.
+`list --json` prints `summarizeWorkflowRunRecord` for each run, plus `expiry` from `workflowRunExpiryMark` while the run is marked: `packages/cli/src/workflow-run-store-command.ts:125-129`. The SQLite store: `packages/core/src/sqlite.ts:2000-2007`. A step's `runtimeTraceId`: `packages/core/src/workflow.ts:386`.
 
 </details>
 
@@ -178,7 +178,7 @@ The approved run has five step records: `sign-off` waited in superstep 2 and was
 
 <details><summary>Source</summary>
 
-A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:237-275`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1838-1884`.
+A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:242-331`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1936-1982`.
 
 </details>
 
@@ -189,7 +189,7 @@ A continuation replaces the record's run and appends to its lineage: `packages/c
 
 <details><summary>Source</summary>
 
-`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:1971-1980`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
+`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2069-2078`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
 
 </details>
 

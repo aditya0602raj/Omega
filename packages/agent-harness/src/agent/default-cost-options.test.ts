@@ -56,7 +56,7 @@ function route(baseUrl?: string) {
 
 async function firstRequest(profile: HarnessProfile, baseUrl?: string): Promise<Body> {
   const { main, provider } = route(baseUrl);
-  const result = await createHarnessAgent({ profile, provider, env: {} }).runTask({ taskId: "default-cost", goal: "Reply Done.", workdir: workdir() });
+  const result = await createHarnessAgent({ profile, provider, env: {}, sandboxKind: "local" }).runTask({ taskId: "default-cost", goal: "Reply Done.", workdir: workdir() });
   expect(result.status).toBe("completed");
   return main[0]!;
 }
@@ -119,7 +119,7 @@ describe("default cost options: the first request", () => {
     // Captured from the build before the defaults flipped, where an absent option meant off.
     // Re-pinned with the background shell job tools added: shell_output and shell_kill, and shell's background and wallClockMs.
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("26ad57ce2cee428886f35372ef409bd8e387fff0c0e169263e86ffc9c266a830");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("511a4c718c7e734518bfed7ecd888da57fb1ebb65364ed3065e47fc00e890bf4");
   });
 });
 

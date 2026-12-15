@@ -48,7 +48,7 @@ export function defaultPromptCacheRetention(
   baseUrl: string, model: string,
   context: { readonly billingSource?: string | undefined; readonly env?: Readonly<Record<string, string | undefined>> } = {}
 ): "24h" | "in_memory" | undefined {
-  if (baseUrl.replace(/\/+$/, "") !== OPENAI_API_BASE_URL || !modelSupportsExtendedCacheRetention(model)) return undefined;
+  if (trimEndChar(baseUrl, 47) !== OPENAI_API_BASE_URL || !modelSupportsExtendedCacheRetention(model)) return undefined;
   return context.billingSource === "caller" && managedDeploymentSignal(context.env) === undefined ? "24h" : "in_memory";
 }
 
@@ -138,4 +138,10 @@ export class ResponsesChainTracker {
     this.broken = reason;
     return { fallback: reason };
   }
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

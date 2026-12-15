@@ -18,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -271,5 +271,42 @@ test("a missing site: initialize still answers; tools name the build; --auto-bui
     assert.deepEqual(auto.stray, []);
   } finally {
     await auto.close();
+  }
+});
+
+test("a source tree without a .git directory (installed plugin cache or release ZIP) builds and answers search_docs with --auto-build", async () => {
+  const { cpSync, readdirSync, symlinkSync } = await import("node:fs");
+  const pluginRoot = path.join(scratch, "plugin-cache-copy");
+  mkdirSync(pluginRoot, { recursive: true });
+  // Copy the docs/scripts/cookbook/manifests into a git-less tree (matching a Claude plugin cache or release ZIP),
+  // and symlink heavy non-doc directories so the test stays fast without carrying .git.
+  const copyEntries = new Set([
+    "docs", "scripts", "examples", "release", "schemas", ".claude-plugin",
+    "package.json", "CHANGELOG.md", "CONTRIBUTING.md", "ARCHITECTURE.md", "SECURITY.md", "README.md", "LICENSE", "CODE_OF_CONDUCT.md"
+  ]);
+  for (const entry of readdirSync(REPO)) {
+    if (entry === ".git" || entry === ".omega") continue;
+    const src = path.join(REPO, entry);
+    const dst = path.join(pluginRoot, entry);
+    if (copyEntries.has(entry)) {
+      cpSync(src, dst, { recursive: true });
+    } else {
+      symlinkSync(src, dst);
+    }
+  }
+  assert.equal(existsSync(path.join(pluginRoot, ".git")), false, "must have no .git directory");
+
+  const pluginServer = path.join(pluginRoot, "scripts", "docs", "mcp", "server.mjs");
+  const pluginSite = path.join(pluginRoot, ".omega", "docs-site");
+  const pluginClient = startClient(process.execPath, [pluginServer, "--auto-build"], { cwd: pluginRoot, env: { ...env, OMEGA_DOCS_SITE: "" } });
+  try {
+    await pluginClient.initialize();
+    const res = await pluginClient.callTool("search_docs", { query: "OMEGA_OFFLINE", limit: 3 });
+    assert.equal(res.isError, false, res.content?.[0]?.text);
+    assert.ok(res.structuredContent.hits.length > 0, "expected search hits from git-less plugin copy");
+    assert.equal(res.structuredContent.hits[0].page, "reference/env");
+    assert.ok(existsSync(path.join(pluginSite, STAMP)));
+  } finally {
+    await pluginClient.close();
   }
 });

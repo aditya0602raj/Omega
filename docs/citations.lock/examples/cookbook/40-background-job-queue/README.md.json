@@ -5,15 +5,15 @@
     "examples/cookbook/40-background-job-queue/README.md": {
       "examples/cookbook/40-background-job-queue/index.mjs:157": [{ "text": "return liveOrScripted({ scripted: { id: \"scripted-triage\", turns: TRIAGE_TURNS }, maxCalls: 3 });", "sha": "c26818428fba" }],
       "examples/cookbook/40-background-job-queue/index.mjs:166": [{ "text": "const runtime = new OmegaRuntime({ tools, providers: new ProviderRegistry().register(model), maxTurns: 1 });", "sha": "00cc75eeb38d" }],
-      "packages/cli/src/cli-main.ts:1419-1433": [{ "text": "if (command === \"threads\") {", "sha": "f855d1082b1a" }],
-      "packages/cli/src/cli-main.ts:1483-1497": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:5752-5753": [{ "text": "for (const command of commands) {", "sha": "5c08f147d698" }],
-      "packages/cli/src/cli-main.ts:5774-5778": [{ "text": "function printPersonalServicePlan(", "sha": "eca1b59200f8" }],
-      "packages/cli/src/cli-main.ts:5779-5794": [{ "text": "writeJson({", "sha": "8d6fb7cf9286" }],
-      "packages/cli/src/cli-main.ts:5831-5837": [{ "text": "await runPersonalServiceCommands(context.servicePlan.activateCommands);", "sha": "327061476738" }],
-      "packages/cli/src/cli-main.ts:7535-7602": [{ "text": ": undefined;", "sha": "43f3ffec2fe6" }],
+      "packages/cli/src/cli-main.ts:1422-1436": [{ "text": "", "sha": "6dc4705d2b98" }],
+      "packages/cli/src/cli-main.ts:1486-1500": [{ "text": "}", "sha": "d90292e4ce93" }],
+      "packages/cli/src/cli-main.ts:5873-5874": [{ "text": "function printPersonalServicePlan(", "sha": "7b67a69d2a59" }],
+      "packages/cli/src/cli-main.ts:5895-5899": [{ "text": "if (json) {", "sha": "72855fb8b23e" }],
+      "packages/cli/src/cli-main.ts:5900-5915": [{ "text": "}", "sha": "a1e49223e331" }],
+      "packages/cli/src/cli-main.ts:5952-5958": [{ "text": "formatPersonalRecoveryPlan(recovery),", "sha": "2d2f1e83b421" }],
+      "packages/cli/src/cli-main.ts:7688-7755": [{ "text": "printBenchRepair({", "sha": "c783743862c0" }],
       "packages/cli/src/delegated-work-artifact-store.ts:29-31": [{ "text": "export function isSqliteStorePath(storePath: string): boolean {", "sha": "9232e56366e5" }],
-      "packages/cli/src/run-stores.ts:16-20": [{ "text": "export async function durableRunStoreFromPath(storePath: string): Promise<DurableRunStore> {", "sha": "d294db6b8fe5" }],
+      "packages/cli/src/run-stores.ts:12-16": [{ "text": "type WorkflowRunStore", "sha": "5931d4848a5d" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
       "packages/core/src/project-capabilities.ts:7-23": [{ "text": "* PROJECT-LOCAL CAPABILITIES: the declarative bridge between a spec and the registries it runs with.", "sha": "7bec5fadd4d8" }],
       "packages/core/src/runs.ts:1239-1259": [{ "text": "return this.dispatchClaimed(claimed, heartbeatWithinStaleThreshold(this.heartbeatIntervalMs, options.recoverStaleAfterMs), retry);", "sha": "4171fc128f39" }],
@@ -28,11 +28,11 @@
       "packages/core/src/runs.ts:405-425": [{ "text": "export interface DurableRunWorkerOptions {", "sha": "55e8687c2731" }],
       "packages/core/src/runs.ts:654-664": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "f7d2f0326470" }],
       "packages/core/src/runs.ts:791-797": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "615d99fc90c3" }],
-      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "e474b7ed4f75" }],
-      "packages/core/src/runtime.ts:6098-6110": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
-      "packages/core/src/sqlite.ts:1454-1458": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "90eb4bbbd94d" }],
-      "packages/core/src/sqlite.ts:1498-1509": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }],
-      "packages/core/src/sqlite.ts:2290-2302": [{ "text": "// Several processes opening the same fresh file at once (queued producers, a worker pool) race on", "sha": "e8ee362528d1" }]
+      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "188d8665c455" }],
+      "packages/core/src/runtime.ts:6102-6114": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/core/src/sqlite.ts:1733-1737": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "90eb4bbbd94d" }],
+      "packages/core/src/sqlite.ts:1777-1788": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }],
+      "packages/core/src/sqlite.ts:2687-2700": [{ "text": "// Several processes opening the same fresh file at once (queued producers, a worker pool) race on", "sha": "f14cc9f192fc" }]
     }
   }
 }

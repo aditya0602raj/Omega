@@ -45,7 +45,7 @@ export function omegaGitignoreHidesStudioFiles(text: string): boolean {
 /** Ensure canonical ignore coverage before the store opens, preserving user-authored ignore bytes. */
 export function ensureOmegaIgnored(root: string): OmegaIgnoreResult {
   const file: string = path.join(root, OMEGA_GITIGNORE);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   let missing: boolean = false;
   try { lstatSync(file); }
   catch (error: unknown) {
@@ -115,7 +115,7 @@ function readKept(file: string): string | undefined {
 
 /** Writes the key so nobody else can read it, even for a moment: the file is replaced, never followed if it is a link. */
 function writeKey(file: string, key: string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const ignore = path.join(path.dirname(file), ".gitignore");
   if (!existsSync(ignore)) writeFileSync(ignore, "# omega dev's own files (this project's Studio key, its conversations): never commit them.\n*\n");
   rmSync(file, { force: true });

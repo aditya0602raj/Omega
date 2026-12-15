@@ -205,6 +205,7 @@ export function createLivingMemoryCoordinator(
       try {
         const stored = await options.memory.put({
           scope: ownerUserId !== undefined ? "user" : "workspace",
+          kind: "episodic",
           ...(ownerUserId !== undefined ? { ownerId: ownerUserId } : {}),
           agentId: options.agentId,
           workspaceId: options.projectId,

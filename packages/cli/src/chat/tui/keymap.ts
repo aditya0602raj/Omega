@@ -159,7 +159,7 @@ export function fileTuiKeymapStore(filePath = tuiKeymapFilePath()): TuiKeymapSto
     },
     save: (overrides) => {
       try {
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
         writeFileSync(filePath, `${JSON.stringify(overrides, null, 2)}\n`);
       } catch {
         // Fail-soft: the session keeps the live keymap; only persistence is lost.

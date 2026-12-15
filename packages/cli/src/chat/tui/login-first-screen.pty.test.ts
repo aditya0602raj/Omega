@@ -182,8 +182,13 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const menu = (await screenAt(run.raw, 80, 24, run.marks[3])).viewport.join("\n");
     expect(menu).toMatch(/▸ {2}1\. Use an API key\s/);
-    const rows = ["1. Use an API key", "2. Sign in to the Anthropic Console"];
-    expect(menu).not.toMatch(/ChatGPT|Codex|Reuse existing login/);
+    const rows = [
+      "1. Use an API key",
+      "2. Sign in with a subscription / OAuth",
+      "3. Sign in to the Anthropic Console",
+      "4. Future AGI AI Gateway"
+    ];
+    expect(menu).not.toMatch(/Reuse existing login/);
     const at = rows.map((label) => menu.indexOf(label));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -194,7 +199,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
   it("80x24: the former ChatGPT digit is typing, not a hidden subscription sign-in", async () => {
     const machine = freshMachine();
     const run = drive(machine, 80, 24, [
-      ["send", "3"], ["wait", "your typing is kept", 30], ["quiet", 0.8, 15],
+      ["send", "5"], ["wait", "your typing is kept", 30], ["quiet", 0.8, 15],
       ["send", "\r"], ["wait", "Enter did not choose", 30], ["quiet", 0.8, 15]
     ]);
     expect(run.failedWait, plain(run.raw)).toBeNull();
@@ -208,22 +213,22 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
   it("60x24: only the two supported rows are offered and the former reuse digit opens nothing", async () => {
     const machine = freshMachine();
     const run = drive(machine, 60, 24, [
-      ["send", "4"], ["wait", "your typing is kept", 30], ["quiet", 0.8, 15]
+      ["send", "5"], ["wait", "your typing is kept", 30], ["quiet", 0.8, 15]
     ]);
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const viewport = (await screenAt(run.raw, 60, 24)).viewport;
     for (const row of viewport) expect(row.length).toBeLessThanOrEqual(60);
     const all = flat(viewport.join("\n"));
     expect(all).toContain("1. Use an API key");
-    expect(all).toContain("2. Sign in to the Anthropic Console");
-    expect(all).not.toMatch(/ChatGPT|Codex|Reuse existing login|subscription login terms/);
+    expect(all).toContain("3. Sign in to the Anthropic Console");
+    expect(all).not.toMatch(/Reuse existing login|subscription login terms/);
     expect(browserCalls(machine)).toEqual([]);
     expect(storedTermsAcknowledgment(machine)).toBe(false);
   }, 300_000);
 
   it("80x24: the Anthropic Console row (the Claude route since D1) opens the Console page (stubbed) and then the key entry", async () => {
     const machine = freshMachine();
-    const run = drive(machine, 80, 24, [["send", "2"], ["wait", "enter an API key", 30], ["quiet", 0.8, 15]]);
+    const run = drive(machine, 80, 24, [["send", "3"], ["wait", "enter an API key", 30], ["quiet", 0.8, 15]]);
     expect(run.failedWait, plain(run.raw)).toBeNull();
     const history = flat((await screenAt(run.raw, 80, 24)).history.join("\n"));
     expect(history).toContain(`opening ${CONSOLE_KEYS_URL} in your browser — sign in there, create an API key (metered), then paste it below.`);

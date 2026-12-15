@@ -29,7 +29,7 @@ export function ollamaHostUrl(host: string): string {
 /**
  * Where a user reads about provider keys: the troubleshooting page on the unified published docs site.
  */
-export const MODEL_KEY_DOCS = `${OMEGA_PUBLISHED_DOCS_URL}docs/omega/help/troubleshooting/models-and-keys`;
+export const MODEL_KEY_DOCS = new URL("/docs/omega/help/troubleshooting/models-and-keys", OMEGA_PUBLISHED_DOCS_URL).href;
 /** The page's section for a call that sent no key, the same for every vendor. */
 export const MODEL_KEY_MISSING_DOCS = `${MODEL_KEY_DOCS}#no-api-key`;
 /** The page's section for a key the vendor refused. */

@@ -148,10 +148,22 @@ describe("output and record integrity", () => {
     const { path: file, store } = journal();
     const rt = createBoundedManagedNestedAgentRuntime({ maxConcurrentRuns: 1, checkpointAuthority: authority(store), execute: async (i) => out(i) });
     await rt.run(run());
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { records?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
-    const records = Array.isArray(parsed) ? parsed : parsed.records!;
-    records[0]!["input"] = { tampered: true };
-    writeFileSync(file, JSON.stringify(parsed));
+    const rawJournal = readFileSync(file, "utf8").trim();
+    const lines = rawJournal.split("\n").filter((l) => l.trim().length > 0);
+    if (lines.length === 1) {
+      const parsed = JSON.parse(lines[0]!) as { records?: Array<Record<string, unknown>>; record?: Record<string, unknown> } | Array<Record<string, unknown>>;
+      const target = Array.isArray(parsed) ? parsed[0]! : parsed.records ? parsed.records[0]! : parsed.record ?? parsed;
+      target["input"] = { tampered: true };
+      writeFileSync(file, JSON.stringify(parsed) + "\n");
+    } else {
+      const tampered = lines.map((line) => {
+        const entry = JSON.parse(line) as { record?: Record<string, unknown> } & Record<string, unknown>;
+        const target = entry.record ?? entry;
+        target["input"] = { tampered: true };
+        return JSON.stringify(entry);
+      });
+      writeFileSync(file, tampered.join("\n") + "\n");
+    }
     let executed = 0;
     const again = createBoundedManagedNestedAgentRuntime({
       maxConcurrentRuns: 1, checkpointAuthority: authority(new FileOmegaDurableTaskJournalStore(file)),

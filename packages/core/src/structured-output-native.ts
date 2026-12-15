@@ -143,7 +143,7 @@ export function anthropicStrictToolsEnabled(
   baseUrl: string
 ): boolean {
   if (options.strictTools !== undefined) return options.strictTools === true;
-  return baseUrl.replace(/\/+$/, "") === ANTHROPIC_API_BASE_URL && options.authMode !== "oauth" && anthropicModelSupportsNativeJson(options.model);
+  return trimTrailingSlashes(baseUrl) === ANTHROPIC_API_BASE_URL && options.authMode !== "oauth" && anthropicModelSupportsNativeJson(options.model);
 }
 
 /**
@@ -192,7 +192,7 @@ export function responsesTextField(
   verbosity: string | undefined
 ): { readonly text?: JsonObject } {
   const enabled = options.nativeStructuredOutput ??
-    ((options.baseUrl.replace(/\/+$/, "") === OPENAI_API_BASE_URL || options.nativeStructuredOutputDefault === true) && openAiModelSupportsJsonSchema(options.model));
+    ((trimTrailingSlashes(options.baseUrl) === OPENAI_API_BASE_URL || options.nativeStructuredOutputDefault === true) && openAiModelSupportsJsonSchema(options.model));
   const format = enabled && request.responseFormat !== undefined ? openAiJsonSchemaFormat(request.responseFormat) : undefined;
   const text: JsonObject = {
     ...(verbosity !== undefined ? { verbosity } : {}),
@@ -215,7 +215,7 @@ export function anthropicOutputConfigField(
   effort: string | undefined
 ): { readonly output_config?: JsonObject } {
   const claude = /^(?:anthropic[./:])?claude-/.test(options.model.trim().toLowerCase());
-  const enabled = options.nativeStructuredOutput ?? (baseUrl.replace(/\/+$/, "") === ANTHROPIC_API_BASE_URL
+  const enabled = options.nativeStructuredOutput ?? (trimTrailingSlashes(baseUrl) === ANTHROPIC_API_BASE_URL
     ? anthropicModelSupportsNativeJson(options.model) && (options.authMode !== "oauth" || options.nativeStructuredOutputDefault === true)
     : options.nativeStructuredOutputDefault === true && (!claude || anthropicModelSupportsNativeJson(options.model)));
   const format = enabled && request.responseFormat !== undefined ? anthropicOutputFormat(request.responseFormat) : undefined;
@@ -355,8 +355,14 @@ function hasRecursiveRef(root: JsonObject): boolean {
 const SCHEMA_DEFINITION_KEYS = new Set(["$defs", "definitions"]);
 
 function responseFormatName(agentId: string): string {
-  const name = agentId.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
+  const name = trimOuterChar(agentId.replace(/[^A-Za-z0-9_-]+/g, "_"), 95).slice(0, 64);
   return name.length > 0 ? name : "output";
+}
+
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return value.slice(0, end);
 }
 
 function withoutKey(schema: JsonObject, key: string): JsonObject {
@@ -415,4 +421,12 @@ export function exceedsAnthropicSchemaLimits(schema: JsonObject): boolean {
     return Object.entries(object).some(([key, child]) => key !== "enum" && key !== "const" && visit(child));
   };
   return visit(schema);
+}
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
 }

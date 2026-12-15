@@ -43,6 +43,7 @@ export const STUDIO_CRON_LATE_MS = 60_000;
 const UNSETTLED_MS = 10 * 60_000;
 /** A process whose heartbeat is older than this has stopped; the scheduler writes one every tick (one second). */
 const PROCESS_LIVE_MS = 30_000;
+const HEARTBEAT_EVERY_MS = Math.floor(PROCESS_LIVE_MS / 3);
 /** Firing records are kept as long as runs are (30 days, store/retention.ts). */
 const FIRINGS_KEPT_MS = 30 * 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 60 * 60_000;
@@ -477,6 +478,7 @@ export class StudioCronScheduler {
   private prunedAt = Number.NEGATIVE_INFINITY;
   private cleaning = false;
   private ticking = false;
+  private heartbeatedAt = -Infinity;
 
   constructor(private readonly options: StudioCronSchedulerOptions) {
     this.clock = options.clock ?? Date.now;
@@ -489,10 +491,10 @@ export class StudioCronScheduler {
     // A start of this server settles what its own earlier processes claimed without starting.
     const { store } = this.options;
     if (store instanceof StudioCronStore) {
-      try { store.heartbeat(); store.settlePreviousIncarnations(); } catch (error) { this.report(error); }
+      try { store.heartbeat(); this.heartbeatedAt = this.clock(); store.settlePreviousIncarnations(); } catch (error) { this.report(error); }
     } else {
       this.track((async () => {
-        try { await store.heartbeat(); await store.settlePreviousIncarnations(); } catch (error) { this.report(error); }
+        try { await store.heartbeat(); this.heartbeatedAt = this.clock(); await store.settlePreviousIncarnations(); } catch (error) { this.report(error); }
       })());
     }
     this.schedule();
@@ -514,8 +516,8 @@ export class StudioCronScheduler {
     const now = this.clock();
     const store = this.options.store;
     try {
-      // Each tick shows this process is running and settles what a replica that stopped left, once its heartbeat is old.
-      store.heartbeat();
+      // Refresh the process heartbeat at 1/3 of PROCESS_LIVE_MS and settle what a stopped replica left.
+      if (now - this.heartbeatedAt >= HEARTBEAT_EVERY_MS) { store.heartbeat(); this.heartbeatedAt = now; }
       store.settlePreviousIncarnations();
       store.settleUnsettled(now - UNSETTLED_MS);
       if (this.options.deleteThread !== undefined && !this.cleaning) {
@@ -545,7 +547,7 @@ export class StudioCronScheduler {
     // Without revision overlap there is no admitted generation to wait for: a claim that lost its gate is simply tried again, and refuses again while it has no lease.
     if (this.claimsLost && this.overlap() === undefined) this.claimsLost = false;
     try {
-      await store.heartbeat();
+      if (now - this.heartbeatedAt >= HEARTBEAT_EVERY_MS) { await store.heartbeat(); this.heartbeatedAt = now; }
       await store.settlePreviousIncarnations();
       await store.settleUnsettled(now - UNSETTLED_MS);
       if (this.options.deleteThread !== undefined && !this.cleaning) {

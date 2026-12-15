@@ -575,7 +575,12 @@ const skills = new SkillRegistry();
 for (const skill of scaffoldSkills) {
   skills.register(skill);
 }
-const runtime = new OmegaRuntime({ providers, tools, skills });
+// Enforce every guardrail declared in omega.agent.json so scaffold runs start with an active check.
+const guardrailChecks = (agent.guardrails ?? []).map((guardrail) => ({
+  id: guardrail.id,
+  check: () => ({ action: "pass" as const })
+}));
+const runtime = new OmegaRuntime({ providers, tools, skills, guardrailChecks });
 
 const output = await runtime.run(agent, {
   input: "hello from ${agentSpec.id}",

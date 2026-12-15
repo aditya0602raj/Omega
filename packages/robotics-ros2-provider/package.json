@@ -8,7 +8,8 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -20,5 +21,16 @@
     "@omega/core": "workspace:*",
     "@omega/robotics-adapter": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "robotics",
+    "ros2",
+    "embodied-ai",
+    "provider",
+    "typescript"
+  ]
 }

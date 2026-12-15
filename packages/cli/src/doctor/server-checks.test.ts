@@ -16,7 +16,7 @@ import * as serverChecks from "./server-checks.js";
 // route answers 404 { error: { code: "not_found", message: "route not found" } }; a served route with an unknown
 // resource answers 404 with its own message. All values are synthetic.
 const TOKEN = "SYNTHETICdoctorToken0000TEST";
-const USAGE = "usage: omega doctor [--fix] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n";
+const USAGE = "usage: omega doctor [--fix] [--online] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n";
 const exec = promisify(execFile);
 const dirs: string[] = [];
 const fifos: string[] = [];

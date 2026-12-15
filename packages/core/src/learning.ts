@@ -1468,7 +1468,15 @@ export class ContinualLearningEngine {
 
   async captureToolResults(agent: AgentSpec, results: ToolResult[]): Promise<LearningItem[]> {
     const captured: LearningItem[] = [];
-    for (const result of results) {
+    const seenCounts = results.length > 64 ? new Map<string, number>() : undefined;
+    const slice = results.length > 64 ? results.slice(-64) : results;
+    for (const result of slice) {
+      if (seenCounts !== undefined) {
+        const key = `${result.name}:${result.ok ? "ok" : "err"}`;
+        const count = seenCounts.get(key) ?? 0;
+        if (count >= 4) continue;
+        seenCounts.set(key, count + 1);
+      }
       const signal: LearningSignal = result.ok
         ? {
             kind: "tool_success",
@@ -7154,10 +7162,7 @@ function firstSentence(value: string): string {
 }
 
 function slug(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "learning";
+  return trimOuterChar(value.toLowerCase().replace(/[^a-z0-9]+/g, "-"), 45) || "learning";
 }
 
 function isMissingFileError(error: unknown): boolean {
@@ -7276,3 +7281,11 @@ function skipRefusedMemoryWrite(error: unknown): undefined {
 import { ownField } from "./own-fields.js";
 // The model-bound text of a kept raised error (tool-result-failure.ts), for the lessons above.
 import { modelBoundToolError } from "./tool-result-failure.js";
+
+function trimOuterChar(value: string, code: number): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === code) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(start, end);
+}

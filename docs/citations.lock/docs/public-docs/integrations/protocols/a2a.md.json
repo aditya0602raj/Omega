@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/protocols/a2a.md": {
-      "packages/agent-server/src/serve/mounts/a2a.ts:304-308": [{ "text": "(method === \"GET\" || method === \"HEAD\") && pathname === \"/.well-known/jwks.json\";", "sha": "d6c096eae47b" }],
-      "packages/agent-server/src/serve/mounts/a2a.ts:712": [{ "text": "const route = /^\\/a2a\\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:(\\/\\.well-known\\/agent-card\\.json)|(\\/v1(?:\\/.*)?))?$/.exec(c.pathname);", "sha": "b8d680996d4c" }],
-      "packages/agent-server/src/serve/mounts/a2a.ts:810-830": [{ "text": "const { entry, preset } = await resolve();", "sha": "bf487be2e827" }],
-      "packages/agent-server/src/serve/mounts/a2a.ts:966-977": [{ "text": "if ([\"GetExtendedAgentCard\", \"agent/getAuthenticatedExtendedCard\"].includes(request.method)) {", "sha": "23fde8980a52" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:1071-1091": [{ "text": "const { entry, preset } = await resolve();", "sha": "bf487be2e827" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:1227-1238": [{ "text": "if ([\"GetExtendedAgentCard\", \"agent/getAuthenticatedExtendedCard\"].includes(request.method)) {", "sha": "23fde8980a52" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:305-309": [{ "text": "(method === \"GET\" || method === \"HEAD\") && pathname === \"/.well-known/jwks.json\";", "sha": "d6c096eae47b" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:973": [{ "text": "const route = /^\\/a2a\\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:(\\/\\.well-known\\/agent-card\\.json)|(\\/v1(?:\\/.*)?))?$/.exec(c.pathname);", "sha": "b8d680996d4c" }],
       "packages/cli/src/a2a-command.ts:467-485": [{ "text": "// --header and --request-header are for the agent's endpoint: the card fetch gets them only when", "sha": "a2fa11a324a4" }],
       "packages/cli/src/serve-command.ts:1-2": [{ "text": "// `omega serve`: the production agent server for a Studio project (packages/agent-server). The flag table", "sha": "bf07d8f53bca" }],
       "packages/core/src/a2a-client.ts:1510-1546": [{ "text": "throw a2aError(response.ok ? \"A2A v1 invalid JSON response.\" : \"A2A v1 HTTP error.\");", "sha": "a6fadf5b44af" }],
@@ -24,9 +24,9 @@
       "packages/core/src/a2a-client.ts:912-1545": [{ "text": "export class A2AHttpClient {", "sha": "51c0ba03c76a" }],
       "packages/core/src/a2a-client.ts:927-985": [{ "text": "return this.options.timeoutMs ?? A2A_DEFAULT_TIMEOUT_MS;", "sha": "33ecc1678e7b" }],
       "packages/core/src/a2a-signature-keys.ts:13-154": [{ "text": "export const A2A_AGENT_CARD_SIGNATURE_ALGORITHMS: readonly string[] = [\"HS256\", \"RS256\", \"PS256\", \"ES256\"];", "sha": "ed67237bbe45" }],
-      "packages/core/src/remote-a2a-agent.ts:128": [{ "text": "configuration: { returnImmediately: false, acceptedOutputModes: [\"text/plain\", \"application/json\"] }", "sha": "51ad2173ca8e" }],
-      "packages/core/src/remote-a2a-agent.ts:192-229": [{ "text": "/** At most this many parts go in one message, as the Omega A2A endpoint accepts. */", "sha": "1b640a5f47a2" }],
-      "packages/core/src/remote-a2a-agent.ts:271-318": [{ "text": "/** Image, audio and video by the media type's type; an SVG (which can load URLs) and anything else is a file. */", "sha": "a34212d1685e" }]
+      "packages/core/src/remote-a2a-agent.ts:234": [{ "text": "try {", "sha": "03d9aba63511" }],
+      "packages/core/src/remote-a2a-agent.ts:333-370": [{ "text": "/** At most this many parts go in one message, as the Omega A2A endpoint accepts. */", "sha": "1b640a5f47a2" }],
+      "packages/core/src/remote-a2a-agent.ts:412-459": [{ "text": "/** Image, audio and video by the media type's type; an SVG (which can load URLs) and anything else is a file. */", "sha": "a34212d1685e" }]
     }
   }
 }

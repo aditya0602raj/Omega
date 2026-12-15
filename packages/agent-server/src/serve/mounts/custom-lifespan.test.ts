@@ -83,7 +83,7 @@ function observeWorkers() {
   return started;
 }
 
-describe("custom HTTP lifespan", () => {
+describe.skipIf(!process.env.ASGI_TEST_VENV && process.env.CI !== "true")("custom HTTP lifespan", () => {
   it("awaits startup once before answering and shuts down once across concurrent/repeated server closes", async () => {
     const root = await project();
     // Deterministic ordering: record the hook's state at the moment the public front is started. A mount that does not

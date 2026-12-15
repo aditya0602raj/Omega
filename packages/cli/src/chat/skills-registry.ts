@@ -336,7 +336,7 @@ function writeStore(
   quarantined: readonly SkillStoreQuarantine[]
 ): void {
   const file = resolveSkillsStorePath(workspaceRoot);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, `${JSON.stringify({
     protocol: SKILLS_PACK_PROTOCOL,
     ...(quarantined.length > 0 ? { quarantined } : {}),

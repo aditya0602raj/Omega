@@ -27,20 +27,77 @@ class ProjectBundle:
     content_sha256: str
 
 
-_DIRECTORIES = {".omega": "local-state", "node_modules": "dependencies",
-                ".git": "version-control", ".hg": "version-control", ".svn": "version-control"}
+_DIRECTORIES = {
+    ".omega": "local-state",
+    ".omega-artifacts": "local-state",
+    "node_modules": "dependencies",
+    ".venv": "dependencies",
+    "venv": "dependencies",
+    "__pycache__": "local-state",
+    ".pytest_cache": "local-state",
+    "dist": "local-state",
+    ".next": "local-state",
+    "coverage": "local-state",
+    ".git": "version-control",
+    ".hg": "version-control",
+    ".svn": "version-control",
+    "secrets": "secret",
+    ".secrets": "secret",
+    ".ssh": "secret",
+    ".aws": "secret",
+    ".kube": "secret",
+}
+
+_EXACT_SECRET_NAMES = frozenset({
+    ".npmrc",
+    ".netrc",
+    ".pypirc",
+    ".htpasswd",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "credentials.json",
+    "token.json",
+    "secrets.json",
+    "secrets.yaml",
+    "secrets.yml",
+    "kubeconfig",
+    "kubeconfig.yaml",
+    "kubeconfig.yml",
+})
+
+
+def _ascii_lower(value: str) -> str:
+    return "".join(chr(ord(ch) + 32) if "A" <= ch <= "Z" else ch for ch in value)
 
 
 def file_exclusion(name):
     if name in (".DS_Store", "Thumbs.db"):
         return "os"
-    if (name == ".env" or name.startswith(".env.")) and name != ".env.example":
+    lower = _ascii_lower(name)
+    if (lower == ".env" or lower == ".envrc" or lower.startswith(".env.")) and lower != ".env.example":
         return "secret"
-    if name in (".npmrc", ".netrc", ".pypirc", "id_rsa", "id_ecdsa", "id_ed25519"):
+    if lower == ".dev.vars" or lower.startswith(".dev.vars."):
         return "secret"
-    # JS /i (without /u) folds ASCII only here; its $ does not allow a final newline.
-    match = re.search(r"\.(pem|key|p12|pfx|jks|keystore)$", name, re.IGNORECASE | re.ASCII)
-    return "secret" if match is not None and match.end() == len(name) else None
+    # JS /i (without /u) folds ASCII only; \Z matches only end-of-string (not before a final newline).
+    if re.search(r"^credentials[^/]*\.json\Z", name, re.IGNORECASE | re.ASCII) is not None:
+        return "secret"
+    if lower in _EXACT_SECRET_NAMES:
+        return "secret"
+    if (
+        re.search(r"\.json\Z", name, re.IGNORECASE | re.ASCII) is not None
+        and re.search(r"(?:^|[-_.])service[-_]?account(?:[-_.]|\Z)", name[:-5], re.IGNORECASE | re.ASCII) is not None
+    ):
+        return "secret"
+    if (
+        re.search(r"\.tfstate(?:\.backup)?\Z", name, re.IGNORECASE | re.ASCII) is not None
+        or re.search(r"\.tfvars(?:\.json)?\Z", name, re.IGNORECASE | re.ASCII) is not None
+    ):
+        return "secret"
+    if re.search(r"\.(pem|key|p12|pfx|jks|keystore)\Z", name, re.IGNORECASE | re.ASCII) is not None:
+        return "secret"
+    return None
 
 
 def directory_exclusion(name):
@@ -105,6 +162,10 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000) -> Pro
             rel = f"{relative}/{name}" if relative else name
             info = os.lstat(full)
             if stat.S_ISLNK(info.st_mode):
+                excluded_dir_reason = directory_exclusion(name)
+                if excluded_dir_reason is not None:
+                    excluded.append((rel + "/", excluded_dir_reason))
+                    continue
                 raise BundleError(f"The project has a symbolic link, which a bundle does not follow: {rel}. Copy the file in instead.")
             if stat.S_ISDIR(info.st_mode):
                 reason = directory_exclusion(name)

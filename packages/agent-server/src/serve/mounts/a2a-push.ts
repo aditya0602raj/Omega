@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { isIP } from "node:net";
 
 export class PushConfigError extends Error {
@@ -22,6 +24,22 @@ export interface PushConfigStore {
   delete(taskId: string, id: string): void;
   /** Clone-returning stores expose a revision per config and per task's latest explicit registration. */
   revision?(taskId: string, id?: string): number | undefined;
+  /** Removes all configs for a terminal task once its final delivery has settled. */
+  pruneTask?(taskId: string): void;
+  /** Current number of tasks with stored configs. */
+  taskCount?(): number;
+  /** Persists or reads task-level context/checkpoint metadata for restart recovery. */
+  setTaskState?(taskId: string, state: { contextId?: string; checkpoint?: string | null }): void;
+  getTaskState?(taskId: string): { contextId?: string; checkpoint?: string | null } | undefined;
+  allTaskIds?(): string[];
+  getScopeMeta?(): PersistedPushScopeMeta | undefined;
+  setScopeMeta?(meta: PersistedPushScopeMeta): void;
+}
+
+export interface PersistedPushScopeMeta {
+  readonly scopeKey: string;
+  readonly entryId: string;
+  readonly tenant?: string;
 }
 type SavedConfig = { config: PushConfig; revision: number };
 export class MemoryPushConfigStore implements PushConfigStore {
@@ -44,6 +62,174 @@ export class MemoryPushConfigStore implements PushConfigStore {
   delete(taskId: string, id: string): void {
     const task = this.tasks.get(taskId); task?.configs.delete(id);
     if (task?.configs.size === 0) this.tasks.delete(taskId);
+  }
+  pruneTask(taskId: string): void {
+    this.tasks.delete(taskId);
+  }
+  taskCount(): number {
+    return this.tasks.size;
+  }
+  allTaskIds(): string[] {
+    return [...this.tasks.keys()];
+  }
+}
+
+export function listPersistedPushScopeFiles(storeDir: string): Array<{ readonly filePath: string; readonly meta: PersistedPushScopeMeta }> {
+  const out: Array<{ readonly filePath: string; readonly meta: PersistedPushScopeMeta }> = [];
+  let entries: string[];
+  try {
+    entries = readdirSync(storeDir);
+  } catch {
+    return out;
+  }
+  for (const name of entries) {
+    if (!name.startsWith("scope-") || !name.endsWith(".json")) continue;
+    const filePath = `${storeDir}/${name}`;
+    try {
+      const store = new FilePushConfigStore(filePath);
+      const meta = store.getScopeMeta();
+      if (meta !== undefined && store.allTaskIds().length > 0) {
+        out.push({ filePath, meta });
+      }
+    } catch {
+      // Skip unreadable or non-scope files.
+    }
+  }
+  return out;
+}
+
+type PersistedTaskRecord = {
+  configs: Array<{ config: PushConfig; revision: number }>;
+  revision: number;
+  contextId?: string;
+  checkpoint?: string | null;
+};
+
+/**
+ * Durable JSON-file-backed PushConfigStore. Persists push notification configs, context bindings,
+ * and last-delivered checkpoints atomically so subscriptions survive restarts and rolling deploys.
+ */
+export class FilePushConfigStore implements PushConfigStore {
+  private readonly tasks = new Map<string, { configs: Map<string, SavedConfig>; revision: number; contextId?: string; checkpoint?: string | null }>();
+  private nextRevision = 0;
+  private scopeMeta: PersistedPushScopeMeta | undefined;
+
+  constructor(private readonly filePath: string, initialMeta?: PersistedPushScopeMeta) {
+    this.load();
+    if (this.scopeMeta === undefined && initialMeta !== undefined) {
+      this.scopeMeta = initialMeta;
+    }
+  }
+
+  getScopeMeta(): PersistedPushScopeMeta | undefined {
+    return this.scopeMeta;
+  }
+
+  setScopeMeta(meta: PersistedPushScopeMeta): void {
+    this.scopeMeta = meta;
+    this.save();
+  }
+
+  private load(): void {
+    try {
+      const raw = readFileSync(this.filePath, "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (!object(parsed) || !object(parsed.tasks)) return;
+      if (object(parsed.scopeMeta) && typeof parsed.scopeMeta.scopeKey === "string" && typeof parsed.scopeMeta.entryId === "string") {
+        this.scopeMeta = {
+          scopeKey: parsed.scopeMeta.scopeKey,
+          entryId: parsed.scopeMeta.entryId,
+          ...(Object.hasOwn(parsed.scopeMeta, "tenant") && typeof parsed.scopeMeta.tenant === "string" ? { tenant: parsed.scopeMeta.tenant } : {})
+        };
+      }
+      if (typeof parsed.nextRevision === "number" && Number.isSafeInteger(parsed.nextRevision)) {
+        this.nextRevision = parsed.nextRevision;
+      }
+      for (const [taskId, entry] of Object.entries(parsed.tasks)) {
+        if (!object(entry) || !Array.isArray(entry.configs)) continue;
+        const configs = new Map<string, SavedConfig>();
+        for (const item of entry.configs) {
+          if (!object(item) || !object(item.config) || typeof item.revision !== "number") continue;
+          const cfg = item.config as unknown as PushConfig;
+          if (typeof cfg.id === "string" && typeof cfg.url === "string") {
+            configs.set(cfg.id, { config: structuredClone(cfg), revision: item.revision });
+            if (item.revision > this.nextRevision) this.nextRevision = item.revision;
+          }
+        }
+        if (configs.size > 0) {
+          this.tasks.set(taskId, {
+            configs,
+            revision: typeof entry.revision === "number" ? entry.revision : this.nextRevision,
+            ...(typeof entry.contextId === "string" ? { contextId: entry.contextId } : {}),
+            ...(entry.checkpoint === null || typeof entry.checkpoint === "string" ? { checkpoint: entry.checkpoint } : {})
+          });
+        }
+      }
+    } catch { /* Missing or unreadable file starts empty. */ }
+  }
+
+  private save(): void {
+    const serialized: Record<string, PersistedTaskRecord> = {};
+    for (const [taskId, entry] of this.tasks) {
+      serialized[taskId] = {
+        configs: [...entry.configs.values()].map((saved) => ({ config: saved.config, revision: saved.revision })),
+        revision: entry.revision,
+        ...(entry.contextId !== undefined ? { contextId: entry.contextId } : {}),
+        ...(entry.checkpoint !== undefined ? { checkpoint: entry.checkpoint } : {})
+      };
+    }
+    mkdirSync(dirname(this.filePath), { recursive: true, mode: 0o700 });
+    const tmp = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ nextRevision: this.nextRevision, tasks: serialized, ...(this.scopeMeta !== undefined ? { scopeMeta: this.scopeMeta } : {}) }), { mode: 0o600 });
+    renameSync(tmp, this.filePath);
+  }
+
+  list(taskId: string): PushConfig[] {
+    return structuredClone([...(this.tasks.get(taskId)?.configs.values() ?? [])].map((saved) => saved.config));
+  }
+  revision(taskId: string, id?: string): number | undefined {
+    const task = this.tasks.get(taskId);
+    return id === undefined ? task?.revision : task?.configs.get(id)?.revision;
+  }
+  set(taskId: string, config: PushConfigInput): PushConfig {
+    const task = this.tasks.get(taskId) ?? { configs: new Map<string, SavedConfig>(), revision: 0 };
+    const id = config.id ?? randomUUID();
+    if (!task.configs.has(id) && task.configs.size >= 10) throw invalid();
+    const saved = structuredClone({ ...config, taskId, id }), revision = ++this.nextRevision;
+    task.configs.set(id, { config: saved, revision }); task.revision = revision; this.tasks.set(taskId, task);
+    this.save();
+    return structuredClone(saved);
+  }
+  delete(taskId: string, id: string): void {
+    const task = this.tasks.get(taskId);
+    if (!task) return;
+    task.configs.delete(id);
+    if (task.configs.size === 0) this.tasks.delete(taskId);
+    this.save();
+  }
+  pruneTask(taskId: string): void {
+    if (this.tasks.delete(taskId)) this.save();
+  }
+  taskCount(): number {
+    return this.tasks.size;
+  }
+  setTaskState(taskId: string, state: { contextId?: string; checkpoint?: string | null }): void {
+    const task = this.tasks.get(taskId);
+    if (!task) return;
+    if (state.contextId !== undefined) task.contextId = state.contextId;
+    if (state.checkpoint !== undefined) task.checkpoint = state.checkpoint;
+    this.save();
+  }
+  getTaskState(taskId: string): { contextId?: string; checkpoint?: string | null } | undefined {
+    const task = this.tasks.get(taskId);
+    if (!task) return undefined;
+    return {
+      ...(task.contextId !== undefined ? { contextId: task.contextId } : {}),
+      ...(task.checkpoint !== undefined ? { checkpoint: task.checkpoint } : {})
+    };
+  }
+  allTaskIds(): string[] {
+    return [...this.tasks.keys()];
   }
 }
 const privateV4 = (host: string) => {

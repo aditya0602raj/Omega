@@ -13,7 +13,7 @@ test("the custom fetch's timeout turns a hung collector into a counted drop", as
     assert.ok(Date.now() - started < 5_000);
     assert.equal(collector.posts.length, 2, "the first attempt and one retry");
     assert.equal(stats.failedPosts, 2);
-    assert.equal(stats.dropped.post_failed, 1, "the one root span");
+    assert.equal(stats.dropped.post_failed, 2, "the two events of the failed trace");
     assert.equal(stats.exported, 0);
   } finally {
     await collector.close();

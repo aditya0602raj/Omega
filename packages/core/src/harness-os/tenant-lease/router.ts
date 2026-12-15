@@ -183,11 +183,11 @@ export function createTenantRouter(options: TenantRouterOptions): TenantRouter {
     let body: Buffer;
     try {
       body = await readBodyCapped(req, maxBodyBytes);
-    } catch (error) {
+    } catch {
       sendRouterJson(res, 413, {
         error: "payload_too_large",
         router: true,
-        detail: error instanceof Error ? error.message : String(error)
+        detail: `request body exceeds ${maxBodyBytes} bytes`
       });
       return;
     }
@@ -294,7 +294,7 @@ export function createTenantRouter(options: TenantRouterOptions): TenantRouter {
         sendRouterJson(res, 500, {
           error: "router_internal",
           router: true,
-          detail: error instanceof Error ? error.message : String(error)
+          detail: "internal_error"
         });
       });
       return;

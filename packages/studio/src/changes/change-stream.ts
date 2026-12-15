@@ -34,7 +34,7 @@ export async function serveChangeStream(context: StudioRouteContext): Promise<vo
       if (replay === undefined) writer.events(items.map(frameOf));
       else writer.events([frameOf(items[0]!), { id: undefined, kind: replay.kind, data: { ...replay } }, ...items.slice(1).map(frameOf)], { opening: true });
     };
-    if (state.calls.contentLane !== "off") { write(frames); return; }
+    if (state.calls?.contentLane !== "off") { write(frames); return; }
     sending = sending.then(() => withReviewerNotesRead(state, async () => {
       if (writer.closed) return;
       write(await Promise.all(frames.map(async (frame) => ({

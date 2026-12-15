@@ -178,7 +178,19 @@ test("the migration skills and the core skill list as missing only what the code
 
 test("every relative link in the skills and the agent files resolves", () => {
   for (const file of [...skillFiles, ...AGENT_FILES]) {
-    const text = read(file).replace(/```[\s\S]*?```/g, "").replace(/<!--[\s\S]*?-->/g, "");
+    const stripDelimited = (input: string, open: string, close: string): string => {
+      let out = "";
+      let pos = 0;
+      for (;;) {
+        const start = input.indexOf(open, pos);
+        if (start < 0) return out + input.slice(pos);
+        out += input.slice(pos, start);
+        const end = input.indexOf(close, start + open.length);
+        if (end < 0) return out;
+        pos = end + close.length;
+      }
+    };
+    const text = stripDelimited(stripDelimited(read(file), "```", "```"), "<!--", "-->");
     for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(target!) || target!.startsWith("#")) continue;
       const path = resolve(REPO, dirname(file), target!.replace(/#.*$/, ""));
@@ -263,11 +275,15 @@ test("skills use published @future-agi/omega-* package names, trigger on them, a
   for (const file of skillFiles) {
     const text = read(file);
     for (const fence of fences(text)) {
-      assert.doesNotMatch(
-        fence.body.join("\n"),
-        /from\s+["']@omega\//,
-        `${file}:${fence.line}: a skill example imports @omega/* (the workspace name) instead of @future-agi/omega-*`
-      );
+      const joined = fence.body.join("\n");
+      const isCheckoutOnly = fence.markers.some((m) => m.includes("checkout-only"));
+      if (!isCheckoutOnly) {
+        assert.doesNotMatch(
+          joined,
+          /from\s+["']@omega\//,
+          `${file}:${fence.line}: user-facing skill example imports @omega/* instead of @future-agi/omega-*`
+        );
+      }
     }
     if (file.startsWith("skills/omega-core/references/")) {
       assert.doesNotMatch(text, /Import from `@omega\//, `${file}: reference tells agents to import @omega/*`);

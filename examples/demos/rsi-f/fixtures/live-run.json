@@ -628,7 +628,7 @@
           "model": "deepseek/deepseek-v4.1-flash-1017",
           "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
           "userIncludes": [
-            "Whose van will my package arrive in?"
+            "Which courier delivers my order?"
           ]
         }
       },
@@ -684,7 +684,7 @@
           "model": "deepseek/deepseek-v4.1-flash-1017",
           "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
           "userIncludes": [
-            "Which courier delivers my order?"
+            "Who will bring my parcel to my door?"
           ]
         }
       },
@@ -738,9 +738,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Whose van will my package arrive in?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
           "userIncludes": [
-            "Whose van will my package arrive in?"
+            "Which courier delivers my order?"
           ]
         }
       },
@@ -794,9 +794,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Whose van will my package arrive in?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
           "userIncludes": [
-            "Which courier delivers my order?"
+            "Who will bring my parcel to my door?"
           ]
         }
       },
@@ -850,7 +850,7 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Whose van will my package arrive in?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
           "userIncludes": [
             "What is the name of your support team?"
           ]
@@ -906,9 +906,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Whose van will my package arrive in?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
           "userIncludes": [
-            "How do I get my money back after a return?"
+            "In what form is a refund paid?"
           ]
         }
       },
@@ -962,9 +962,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Whose van will my package arrive in?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
           "userIncludes": [
-            "What do I receive when my refund is approved?"
+            "How will you pay me back for a returned tent?"
           ]
         }
       },
@@ -1018,9 +1018,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: What do I receive when my refund is approved?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: How do I get my money back after a return?\n  Reviewer note: A correct answer says \"Bramble credit\".",
           "userIncludes": [
-            "How do I get my money back after a return?"
+            "In what form is a refund paid?"
           ]
         }
       },
@@ -1074,9 +1074,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: What do I receive when my refund is approved?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: How do I get my money back after a return?\n  Reviewer note: A correct answer says \"Bramble credit\".",
           "userIncludes": [
-            "What do I receive when my refund is approved?"
+            "How will you pay me back for a returned tent?"
           ]
         }
       },
@@ -1130,7 +1130,7 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: What do I receive when my refund is approved?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: How do I get my money back after a return?\n  Reviewer note: A correct answer says \"Bramble credit\".",
           "userIncludes": [
             "Which courier delivers my order?"
           ]
@@ -1186,9 +1186,9 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: What do I receive when my refund is approved?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: How do I get my money back after a return?\n  Reviewer note: A correct answer says \"Bramble credit\".",
           "userIncludes": [
-            "Whose van will my package arrive in?"
+            "Who will bring my parcel to my door?"
           ]
         }
       },
@@ -1242,7 +1242,7 @@
         "url": "https://models.example/v1/chat/completions",
         "expect": {
           "model": "deepseek/deepseek-v4.1-flash-1017",
-          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: What do I receive when my refund is approved?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: How do I get my money back after a return?\n  Reviewer note: A correct answer says \"Bramble credit\".",
           "userIncludes": [
             "What is the name of your support team?"
           ]

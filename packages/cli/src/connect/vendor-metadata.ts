@@ -371,7 +371,7 @@ export function vendorEnvApiKey(
 
 /** Normalize an Anthropic base URL so `AnthropicMessagesProvider` appends `/v1/messages` without double `/v1`. */
 export function normalizeAnthropicBaseUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/u, "");
+  const trimmed = trimEndChar(raw.trim(), 47);
   return trimmed.replace(/\/v1(?:\/messages)?$/iu, "");
 }
 
@@ -383,4 +383,10 @@ export function anthropicBaseUrlFromEnv(
   const trimmed = typeof raw === "string" ? raw.trim() : "";
   if (trimmed.length === 0) return undefined;
   return normalizeAnthropicBaseUrl(trimmed);
+}
+
+function trimEndChar(value: string, code: number): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === code) end -= 1;
+  return value.slice(0, end);
 }

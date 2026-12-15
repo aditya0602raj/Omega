@@ -68,7 +68,7 @@ export {
  * only Codex-supported ids in the picker. An explicit `/model <id>` or `OMEGA_OPENAI_MODEL` still
  * overrides the default (and then the backend's own clear 400 explains an unsupported choice).
  */
-const CODEX_OAUTH_DEFAULT_MODEL = "gpt-5.6-terra";
+const CODEX_DEFAULT_MODEL = "gpt-5.6-terra";
 
 /**
  * Models the ChatGPT-account Codex backend actually accepts (evidence-based; extend if OpenAI widens
@@ -76,7 +76,7 @@ const CODEX_OAUTH_DEFAULT_MODEL = "gpt-5.6-terra";
  * the api-key path. Kept here next to the default so the two never drift.
  */
 export const CODEX_SUPPORTED_MODELS: readonly string[] = [
-  CODEX_OAUTH_DEFAULT_MODEL,
+  CODEX_DEFAULT_MODEL,
   "gpt-6-astra",
   "gpt-6-sol",
   "gpt-6-luna",
@@ -97,7 +97,7 @@ export function isCodexBackend(vendor: ConnectVendor, authMode: ConnectCredentia
  * default read, so what the picker shows can never drift from what actually resolves.
  */
 export function defaultModelForVendor(vendor: ConnectVendor, authMode?: ConnectCredential["authMode"]): string {
-  return isCodexBackend(vendor, authMode) ? CODEX_OAUTH_DEFAULT_MODEL : VENDOR_PROFILES[vendor].defaultModel;
+  return isCodexBackend(vendor, authMode) ? CODEX_DEFAULT_MODEL : VENDOR_PROFILES[vendor].defaultModel;
 }
 
 /**

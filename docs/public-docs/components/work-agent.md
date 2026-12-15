@@ -124,7 +124,7 @@ The handle returned by `start()` also has `category(id)`, `defineCategoryAgent`,
 
 <details><summary>Source</summary>
 
-The config and the graduation options (`packages/core/src/harness-os/work-agent/types.ts:105-161`); `defineWorkAgent` and the override check (`packages/core/src/harness-os/work-agent/harness.ts:53-104`); the handle (`:107-151`); graduation (`:161-216`); the allowlist check (`:219-235`).
+The config and the graduation options (`packages/core/src/harness-os/work-agent/types.ts:106-164`); `defineWorkAgent` and the override check (`packages/core/src/harness-os/work-agent/harness.ts:53-105`); the handle (`:107-151`); graduation (`:161-216`); the allowlist check (`:219-235`).
 
 </details>
 

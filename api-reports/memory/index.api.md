@@ -3860,7 +3860,7 @@ export function createMemoryProjection(input: {
 export function createMemoryPromotionQueue(options?: MemoryPromotionQueueOptions): MemoryPromotionQueue;
 
 // @public
-export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions): MemoryRecord;
+export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions, recordId?: string): MemoryRecord;
 
 // @public
 export function createMemoryRestCyclePressureFromBundle(bundle: MemorySnapshotBundle, options?: MemoryRestCyclePressureOptions): MemoryRestCyclePressure;
@@ -4537,6 +4537,7 @@ export function detectMediaMagic(bytes: Uint8Array, hints?: {
 // @public
 export function detectPlainLanguageContradictions(records: readonly MemoryRecord[], options?: {
     readonly includeResolved?: boolean;
+    readonly crossSession?: boolean;
 }): readonly PlainLanguageContradiction[];
 
 // @public
@@ -4748,7 +4749,7 @@ export class DreamingEngine {
     readonly storeFilePath?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface DreamingEngineOptions {
     // (undocumented)
     readonly receiptStore?: DreamReceiptStore;
@@ -4955,6 +4956,26 @@ export interface DreamRollbackResult {
     readonly restoredAt: string;
     // (undocumented)
     readonly restoredRecordCount: number;
+    readonly skippedRecordIds?: readonly string[];
+}
+
+// @public (undocumented)
+interface DreamRollbackStorePatch {
+    // (undocumented)
+    readonly actor?: {
+        readonly agentId?: string;
+        readonly userId?: string;
+    };
+    // (undocumented)
+    readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly restorePurged: readonly MemoryRecord[];
+    // (undocumented)
+    readonly restoreUpdated: readonly {
+        readonly id: string;
+        readonly before: MemoryRecord;
+        readonly afterSha256?: string;
+    }[];
 }
 
 // @public
@@ -5108,6 +5129,7 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
@@ -5116,6 +5138,7 @@ export interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 
@@ -6071,7 +6094,9 @@ export interface FfmpegVideoDecomposerOptions {
 
 // @public
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    constructor(filePath: string);
+    // (undocumented)
+    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -6080,6 +6105,13 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface FileDreamReceiptStoreOptions {
+    readonly keyFilePath?: string;
+    readonly keyMaterial?: Buffer | string;
+    readonly resolveKeyMaterial?: () => Promise<Buffer | undefined>;
 }
 
 // @public
@@ -6117,6 +6149,12 @@ export interface FileMemoryEncryptionKeySource {
 
 // @public
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
+    // (undocumented)
+    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -7296,6 +7334,8 @@ export interface IngestResult {
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
     // (undocumented)
+    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
+    // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)
     list(limit?: number): Promise<readonly DreamReceipt[]>;
@@ -7350,8 +7390,14 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public
+// @public (undocumented)
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
+    // (undocumented)
+    [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]>;
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -7527,6 +7573,9 @@ export function isSealedMemoryFile(raw: string): boolean;
 
 // @public
 export function isSessionDigestQuestion(text: string): boolean;
+
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
 
 // @public
 export function isTemporalOrUpdateQuery(query: string): boolean;
@@ -8476,6 +8525,24 @@ export interface LivingReconciliationOptions {
 }
 
 // @public
+export interface LivingReconciliationPlannedWrite {
+    // (undocumented)
+    readonly action: "added" | "superseded" | "demoted" | "reweighted" | "pruned" | "flagged" | "updated" | "archived";
+    // (undocumented)
+    readonly contentPreview?: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly scope: string;
+    // (undocumented)
+    readonly source: "dream" | "playbook_distill" | "playbook_lifecycle";
+    // (undocumented)
+    readonly summary: string;
+}
+
+// @public
 export interface LivingReconciliationReport {
     // (undocumented)
     readonly archivedPlaybookIds: readonly string[];
@@ -8489,6 +8556,8 @@ export interface LivingReconciliationReport {
     readonly dreamReceipt: DreamReceipt;
     // (undocumented)
     readonly dryRun: boolean;
+    // (undocumented)
+    readonly plannedWrites: readonly LivingReconciliationPlannedWrite[];
     // (undocumented)
     readonly profile: LivingProfile;
     // (undocumented)
@@ -9150,6 +9219,9 @@ export function memIngFail(code: MemoryIngestErrorCode, message: string, details
 // @public
 export function memOntFail(code: MemoryOntologyErrorCode, message: string, details?: JsonObject): never;
 
+// @public (undocumented)
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL: unique symbol;
+
 // @public
 export const MEMORY_CHAIN_REANCHOR_OP = "chain_reanchor";
 
@@ -9185,6 +9257,9 @@ export const MEMORY_FILE_LOCK_STALE_MS = 10000;
 
 // @public
 export const MEMORY_FILE_LOCK_TIMEOUT_MS = 30000;
+
+// @public
+const MEMORY_FIND_LIVE_SYMBOL: unique symbol;
 
 // @public
 export const MEMORY_GIST_FUNCTION_WORDS: ReadonlySet<string>;
@@ -9588,6 +9663,26 @@ export interface MemoryBlockUpdateInput {
     readonly readOnly?: boolean;
     readonly tags?: readonly string[];
     readonly workspaceId?: string;
+}
+
+// @public (undocumented)
+interface MemoryBoundedQueryInternal {
+    // (undocumented)
+    readonly allTenants?: boolean;
+    // (undocumented)
+    readonly content?: string;
+    // (undocumented)
+    readonly hasSessionDigest?: boolean;
+    // (undocumented)
+    readonly identity?: MemoryScopeIdentity;
+    // (undocumented)
+    readonly ids?: readonly string[];
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly scope?: MemoryScope;
+    // (undocumented)
+    readonly sessionId?: string;
 }
 
 // @public
@@ -15255,6 +15350,7 @@ export interface MemoryStoreEmbeddingOptions {
 export interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 
@@ -18407,6 +18503,8 @@ export interface PromotionDecision extends Required<Pick<PromotionDecisionInput,
     readonly proofReceiptRefs?: readonly string[];
     // (undocumented)
     readonly rollbackRef?: string;
+    // (undocumented)
+    readonly verdict?: PromotionVerdict;
 }
 
 // @public
@@ -18426,6 +18524,7 @@ export interface PromotionDecisionInput {
     readonly reason: string;
     readonly rollbackRef?: string;
     readonly subject: PromotionSubjectInput;
+    readonly verdict?: PromotionVerdictInput;
 }
 
 // @public
@@ -18479,6 +18578,53 @@ export interface PromotionSubjectInput {
 
 // @public
 export type PromotionSubjectKind = "memory" | "tool" | "skill" | "organ" | "agent" | "code" | "release" | "model_route" | "benchmark_evidence" | "realtime_session" | "artifact" | "sandbox_run" | "society" | "custom";
+
+// @public
+export interface PromotionVerdict {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId: string;
+}
+
+// @public
+export type PromotionVerdictDecision = "promoted" | "rejected";
+
+// @public
+export interface PromotionVerdictInput {
+    // (undocumented)
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: PromotionVerdictDecision;
+    // (undocumented)
+    readonly metric: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId?: string;
+}
 
 // @public
 export function properNounStems(texts: readonly string[]): ReadonlySet<string>;
@@ -20152,6 +20298,9 @@ export function screenMemoryRecordFactWrite<T extends RecordInput>(option: Memor
 
 // @public
 export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T;
+
+// @public (undocumented)
+const SCRUB_RECEIPT_STORE_SYMBOL: unique symbol;
 
 // @public
 export function searchAdmittedMemory(records: MemoryRecord[], admitted: readonly MemoryRecord[], query: MemoryQuery, legs: AdmittedMemorySearchLegs): Promise<MemorySearchResult[]>;

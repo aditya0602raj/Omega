@@ -58,6 +58,7 @@ import {
 } from "./sandbox-kernel-rules.js";
 import { buildMacosSeatbeltProfile } from "./sandbox-seatbelt-profile.js";
 import type { SandboxNetworkReport } from "./sandbox-network-confinement.js";
+import { buildLinuxLandlockCommand, linuxLandlockRecoveryHint, probeLinuxLandlock } from "./sandbox-linux-landlock.js";
 
 /**
  * How hard a {@link LocalSandbox} asks for OS-level confinement of the commands it spawns.
@@ -70,7 +71,7 @@ import type { SandboxNetworkReport } from "./sandbox-network-confinement.js";
 export type SandboxShellConfinementMode = "off" | "auto" | "required";
 
 /** The OS primitive enforcing confinement, or `none` when nothing is enforcing it. */
-export type SandboxShellConfinementMechanism = "macos-seatbelt" | "none";
+export type SandboxShellConfinementMechanism = "macos-seatbelt" | "linux-landlock" | "none";
 
 /** Absolute path to the macOS seatbelt driver used by the `macos-seatbelt` mechanism. */
 export const MACOS_SEATBELT_EXECUTABLE = "/usr/bin/sandbox-exec";
@@ -445,6 +446,44 @@ export function resolveSandboxShellConfinement(
 
   const platform = input.platform ?? process.platform;
   const hasExecutable = input.hasExecutable ?? defaultHasExecutable;
+  if (platform === "linux") {
+    const landlock = input.hasExecutable !== undefined
+      ? probeLinuxLandlock(hasExecutable)
+      : probeLinuxLandlock();
+    if (!landlock.ok) {
+      return {
+        requested,
+        mechanism: "none",
+        active: false,
+        writableRoots: [],
+        readsConfined: false,
+        inactiveReason: `Linux kernel shell confinement (Landlock) is unavailable: ${landlock.reason}. ${linuxLandlockRecoveryHint()}`
+      };
+    }
+    const linuxWritableRoots = dedupeSorted([
+      canonicalizeForPolicy(input.root),
+      ...(input.extraWritablePaths ?? []).map((entry) => canonicalizeForPolicy(entry)),
+      ...scratchWritablePaths(input.tempDir, input.scratchDirectories)
+    ]);
+    const unexpressibleLinux = linuxWritableRoots.find((entry) => /[\0\r\n"]/u.test(entry));
+    if (unexpressibleLinux !== undefined) {
+      return {
+        requested,
+        mechanism: "none",
+        active: false,
+        writableRoots: [],
+        readsConfined: false,
+        inactiveReason: "a writable root contains characters the kernel confinement policy cannot safely express"
+      };
+    }
+    return {
+      requested,
+      mechanism: "linux-landlock",
+      active: true,
+      writableRoots: linuxWritableRoots,
+      readsConfined: false
+    };
+  }
   if (platform !== "darwin") {
     return {
       requested,
@@ -454,7 +493,8 @@ export function resolveSandboxShellConfinement(
       readsConfined: false,
       inactiveReason:
         `No supported OS confinement mechanism on platform "${platform}". ` +
-        "Omega only claims kernel-enforced shell confinement where it has one (currently macOS seatbelt)."
+        "Omega enforces kernel-level shell write confinement on macOS (seatbelt) and Linux (Landlock). " +
+        "Fix: use a Docker sandbox (`--sandbox docker`) or set `OMEGA_SHELL_CONFINEMENT=off` to allow unconfined execution."
     };
   }
   if (!hasExecutable(MACOS_SEATBELT_EXECUTABLE)) {
@@ -753,7 +793,18 @@ export function applySandboxShellConfinement(
   command: string,
   args: readonly string[]
 ): { readonly command: string; readonly args: readonly string[] } {
-  if (!confinement.active || confinement.mechanism !== "macos-seatbelt") {
+  if (!confinement.active) {
+    return { command, args };
+  }
+  if (confinement.mechanism === "linux-landlock") {
+    return buildLinuxLandlockCommand({
+      writableRoots: confinement.writableRoots,
+      networkMode: "full",
+      command,
+      args
+    });
+  }
+  if (confinement.mechanism !== "macos-seatbelt") {
     return { command, args };
   }
   if (command === MACOS_SEATBELT_EXECUTABLE) {
@@ -840,7 +891,8 @@ export function describeSandboxConfinement(
   const unconfinedHomeStores = writeEnforced ? input.shell.unconfinedHomeStores ?? [] : [];
   const mountNamespace = ownField(input, "mountNamespace");
   const warnings = [
-    ...(writeEnforced ? [] : [SANDBOX_SHELL_WRITES_UNCONFINED_WARNING, SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING, SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING]),
+    ...(writeEnforced ? [] : [SANDBOX_SHELL_WRITES_UNCONFINED_WARNING, SANDBOX_SHELL_TEXT_GUARD_ONLY_WARNING]),
+    ...(kernelRules !== undefined ? [] : [SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING]),
     ...unconfinedHomeStores.map((entry) => `~/${entry.store} is NOT kernel-denied: ${HOME_STORE_REASON_TEXT[entry.reason]}.`),
     SANDBOX_SHELL_READS_UNCONFINED_WARNING,
     ...(mountNamespace !== undefined && !mountNamespace.enforced
