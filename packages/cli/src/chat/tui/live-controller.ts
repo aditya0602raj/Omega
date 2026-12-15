@@ -1912,6 +1912,13 @@ function handoffControlOutput(output: RunOutput): RunOutput {
 }
 
 /** Keep a valid draft while retaining every completed side effect/receipt from an empty correction. */
+/**
+ * OME-2320 — shown under a coding turn's answer that is already on screen when Omega's completion audit keeps
+ * working after it, so an interim "Fixed" reads as progress and the final answer as the result.
+ */
+export const AUTOMATIC_CONTINUATION_PROGRESS_LABEL =
+  "↻ progress so far, not the final answer: Omega is checking the work before it answers.";
+
 export function mergeAutomaticContinuationOutput(
   first: RunOutput,
   continuation: RunOutput | void,
@@ -4647,6 +4654,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
   let turnAcc = "";
+  // OME-2320 — turnAcc length up to which on-screen answer text was already labelled as progress.
+  let progressLabelledLen = 0;
+  // OME-2320 — files written by shell commands carry no diff, so neither undo stack holds them. Each turn that
+  // wrote files through the shell is remembered with the structured-stack depth at its start and end, so /undo
+  // can tell that the latest turn is one it cannot revert instead of silently reverting an older turn.
+  let turnStructuredEditStart = 0;
+  const shellWriteTurns: Array<{
+    readonly turn: number;
+    readonly paths: readonly string[];
+    readonly structuredStart: number;
+    readonly structuredEnd: number;
+  }> = [];
+  // Each file's text from before the turn first touched it (`null` = absent), so the turn's diff stat is
+  // computed from before/after text outside Git instead of "whole file added".
+  let turnBaselines = new Map<string, string | null>();
   // A candidate-resolution envelope is runtime evidence, not assistant prose. Once the society
   // boundary arms it, retain a marker-length tail so a provider cannot expose the envelope merely
   // by splitting the marker across stream chunks. The settled RunOutput still carries the complete
@@ -7392,6 +7414,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             while (undoStack.length > 0 && undoStack[undoStack.length - 1]!.turn > remainingTurns) {
               undoStack.pop();
             }
+            while (shellWriteTurns.length > 0 && shellWriteTurns[shellWriteTurns.length - 1]!.turn > remainingTurns) {
+              shellWriteTurns.pop();
+            }
             if (filesRestored) {
               redoStack.length = 0;
             }
@@ -7919,6 +7944,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 runActivityLedger.recordToolStart(id, call.name);
               }
               const detail = toolArgs.get(id);
+              for (const planned of plannedWritePathsForToolCall(call.name, call.arguments, options.workspaceRoot)) {
+                rememberTurnBaseline(turnBaselines, options.workspaceRoot, planned);
+              }
               toolStart.set(id, Date.now());
               h.onTool({
                 id,
@@ -8644,7 +8672,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       turnReasoning = "";
       h.onThinking?.({ text: "", streaming: false });
       uiSettledLen = 0;
+      progressLabelledLen = 0;
       turnDiffs = [];
+      turnBaselines = new Map();
+      turnStructuredEditStart = structuredEditUndoStack.length;
       turnToolTraceMessages.length = 0;
       turnCommittedToolTraceMessages.length = 0;
       turnToolTraceResults.length = 0;
@@ -10028,6 +10059,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             readonly suppressInitialReasoningEffort?: boolean;
             readonly candidateResolutionPhase?: CandidateResolutionAuditPhase;
             readonly reserveFutureCandidateAudit?: boolean;
+            /**
+             * OME-2320 — the answer already on screen is a coding turn's interim result ("Fixed … all tests pass"):
+             * settle it and label it as progress. Off for gates whose draft the host may still withhold (an exact
+             * answer without executor evidence), which must never settle (turn-failure-disposition.ts).
+             */
+            readonly labelShownAnswerAsProgress?: boolean;
           }
           interface AutomaticContinuationDispatch {
             readonly ran: boolean;
@@ -10106,9 +10143,33 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             h.onStatus({ statusLabel: options.statusLabel });
             h.onMessage({ id: `${options.id}-${turn}-${createIdentifierSuffix()}`, role: "system", text: options.visibleReceipt, verboseOnly: true });
+            // OME-2320 — an answer already on screen ("Fixed … all tests pass") is not the turn's result once the
+            // completion audit runs after it: settle it as its own block and label it as progress, so the final
+            // answer and its verdict read as the result.
+            const pendingAnswer = turnAcc.slice(uiSettledLen);
+            const answerShown = turnAcc.slice(progressLabelledLen).trim().length > 0;
+            if (
+              options.labelShownAnswerAsProgress === true
+              && answerShown
+              && !candidateResolutionStreamBoundaryActive
+              && (pendingAnswer.trim().length === 0 || splitStreamForRender(pendingAnswer).pending.length === 0)
+            ) {
+              if (pendingAnswer.trim().length > 0) {
+                h.onMessage({ id: `a-seg-${turn}-${uiSettledLen}`, role: "assistant", text: pendingAnswer });
+                uiSettledLen = turnAcc.length;
+              }
+              progressLabelledLen = turnAcc.length;
+              h.onMessage({
+                id: `progress-label-${turn}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: AUTOMATIC_CONTINUATION_PROGRESS_LABEL
+              });
+            }
             if (turnAcc.trim().length > 0) {
               turnAcc = `${turnAcc.trimEnd()}\n\n`;
               h.onStreamDelta("\n\n");
+              if (progressLabelledLen > 0) progressLabelledLen = turnAcc.length;
+              if (uiSettledLen > turnAcc.length) uiSettledLen = turnAcc.length;
             }
             try {
               const continuationRunInput = bindExecutedVerifierEligibilityGoal({
@@ -10358,6 +10419,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               visibleReceipt: completionContinuation.visibleReceipt,
               modelInstruction: completionContinuation.modelInstruction,
               failureLabel: "Completion audit could not continue",
+              labelShownAnswerAsProgress: true,
             });
           }
 
@@ -11285,6 +11347,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
           if (turnDiffs.length > 0) { undoStack.push({ turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
+          const turnShellWrites = extractShellWrittenFilesFromToolResults(out?.toolResults, options.workspaceRoot);
+          if (turnShellWrites.length > 0) {
+            shellWriteTurns.push({
+              turn,
+              paths: turnShellWrites,
+              structuredStart: Math.min(turnStructuredEditStart, structuredEditUndoStack.length),
+              structuredEnd: structuredEditUndoStack.length
+            });
+          }
           turnCompleted = true;
           // OMEGA-QA-046 — `/why` needs the turn's RunOutput AND that turn's trace window. The TUI
           // read both and reset both but never assigned either, so `/why` said "run a turn first"
@@ -11368,7 +11439,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   goal: routeText,
                   assistantText: finalText,
                   filesChanged: turnFilesChanged,
-                  toolResults: settledRun.toolResults
+                  toolResults: settledRun.toolResults,
+                  baselines: turnBaselines
                 }).catch(() => undefined)
               : undefined;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
@@ -12718,6 +12790,28 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     undoEdits() {
       const id = `undo-${createIdentifierSuffix()}`;
+      // OME-2320 — the latest turn that wrote files through the shell is newer than every edit /undo can revert:
+      // say so and revert nothing, never an older turn under "the last turn". A second /undo moves past it.
+      const shellTurn = shellWriteTurns[shellWriteTurns.length - 1];
+      let shellNote = "";
+      if (shellTurn !== undefined) {
+        const newerStructured = structuredEditUndoStack.length > shellTurn.structuredEnd;
+        const newestDiffTurn = undoStack[undoStack.length - 1]?.turn ?? 0;
+        if (!newerStructured && newestDiffTurn <= shellTurn.turn) {
+          const sameTurnTracked = structuredEditUndoStack.length > shellTurn.structuredStart || newestDiffTurn === shellTurn.turn;
+          const shown = shellTurn.paths.slice(0, 4).join(", ") + (shellTurn.paths.length > 4 ? `, +${shellTurn.paths.length - 4} more` : "");
+          if (!sameTurnTracked) {
+            shellWriteTurns.pop();
+            handlers?.onMessage({
+              id,
+              role: "system",
+              text: `couldn't undo the last turn — its shell commands wrote ${shown}, and /undo reverts only edits made with the file tools. Nothing was reverted. Use /rewind --files to restore files from before that turn, or git. Run /undo again to revert the turn before it.`
+            });
+            return;
+          }
+          shellNote = ` · not reverted: ${shown} (written by shell commands; use /rewind --files)`;
+        }
+      }
       const structured = structuredEditUndoStack.pop();
       if (structured !== undefined) {
         try {
@@ -12725,11 +12819,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (structured.before === null) {
             rmSync(targetAbs, { force: true });
             structuredEditRedoStack.push(structured);
-            handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore` });
+            handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore${shellNote}` });
           } else {
             writeFileSync(targetAbs, structured.before, "utf8");
             structuredEditRedoStack.push(structured);
-            handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply` });
+            handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply${shellNote}` });
           }
         } catch {
           structuredEditUndoStack.push(structured);
@@ -12743,7 +12837,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
       if (r.applied > 0) {
         redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore` });
+        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore${shellNote}` });
       } else {
         undoStack.push(entry); // nothing applied → keep the entry so the user can retry
         handlers?.onMessage({ id, role: "system", text: "couldn't undo — needs a git repo, and the edited files must be unchanged since the turn" });
@@ -13476,6 +13570,9 @@ import { ownField } from "../../own-fields.js";
 import {
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
+  extractShellWrittenFilesFromToolResults,
+  plannedWritePathsForToolCall,
+  rememberTurnBaseline,
   resolveVerifyTreeMode,
   type VerifyTreeController
 } from "../verify-tree.js";

@@ -7728,7 +7728,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:315"
+        "packages/cli/src/chat/verify-tree.ts:317"
       ],
       "named": [],
       "literals": []
@@ -7740,7 +7740,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/verify-tree.ts:315"
+        "packages/cli/src/chat/verify-tree.ts:317"
       ],
       "named": [
         "packages/cli/src/chat/verify-tree.ts:35"
