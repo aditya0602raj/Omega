@@ -14,6 +14,9 @@ export type ModelVendorTier = "native" | "compatible" | "local";
 
 /** The tier a vendor belongs to. Custom/unknown vendors are treated as `compatible`. Pure. */
 export function modelVendorTier(vendor: string): ModelVendorTier {
+  if (vendor === "claude-code") {
+    return "native";
+  }
   const profile = (VENDOR_PROFILES as Record<string, (typeof VENDOR_PROFILES)[ConnectVendor] | undefined>)[vendor];
   if (profile === undefined) {
     return "compatible";

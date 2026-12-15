@@ -93,35 +93,6 @@ export interface ConnectOAuthProviderConfig {
  * `omega login <vendor> --api-key`.
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
-  anthropic: {
-    vendor: "anthropic",
-    label: "Claude Pro/Max (Anthropic)",
-    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
-    authorizeUrl: "https://claude.ai/oauth/authorize",
-    tokenUrl: "https://console.anthropic.com/v1/oauth/token",
-    redirectHost: "localhost",
-    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
-    headlessExtraAuthorizeParams: { code: "true" },
-    scopes: ["org:create_api_key", "user:profile", "user:inference"],
-    headlessMode: "code-paste",
-    defaultFlow: "browser",
-    tokenContentType: "json",
-    resultAuthMode: "oauth",
-    planLabel: "Claude Pro / Max (OAuth PKCE)",
-    termsNotice:
-      "Anthropic Claude Pro/Max OAuth signs in with your Claude subscription via OAuth 2.0 PKCE. " +
-      "Anthropic restricts consumer Free/Pro/Max OAuth tokens to first-party applications and may " +
-      "block third-party clients under its consumer terms. For metered API billing and commercial " +
-      "API terms, use `omega login claude` (`omega login anthropic --api-key`), or run your local " +
-      "Claude Code binary via `omega code-worker chat --provider claude-code`.",
-    confidence: "high",
-    bestEffort: true,
-    caveat:
-      "Claude Pro/Max OAuth uses your consumer subscription under Anthropic's plan limits and may " +
-      "be blocked for third-party clients; metered API keys (`omega login claude`) and local Claude " +
-      "Code (`omega login --reuse`) remain available."
-  },
   openai: {
     vendor: "openai",
     label: "ChatGPT (OpenAI)",
@@ -317,7 +288,6 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
-  "anthropic",
   "openai",
   "github-copilot",
   "xai",
@@ -435,9 +405,6 @@ export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConf
     `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`
   );
 }
-
-/** Required `anthropic-beta` token enabling OAuth Bearer requests on Anthropic's Messages API. */
-export const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
 
 /** OpenCode Console endpoint queried (best-effort) after device OAuth login to capture the user's org ID. */
 export const OPENCODE_CONSOLE_ORGS_URL = "https://opencode.ai/console/api/orgs";

@@ -3567,7 +3567,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               if (removedAny) {
                 const remaining = await connectStore.load();
-                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode, { config: remaining, meta: remaining.credentials[v]!.meta }));
+                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
                 if (fallbackVendor === undefined) {
                   for (const candidate of CONNECT_VENDORS) {
                     if (candidate === vendorKey) continue;
@@ -4664,10 +4664,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               const mappedMethod: ManagedLoginMethod = method === "gateway"
                 ? "gateway"
-                : oauthMethodToVendor(method) !== undefined || method === "reuse"
+                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse"
                   ? "oauth-browser"
                   : "api-key";
-              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" || method === "claude-code" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
               const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
               const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
                 method: mappedMethod,
@@ -4729,10 +4729,36 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // Open the Anthropic Console's API-keys page, then the masked key overlay for a metered key.
               void Promise.resolve(controller.openAnthropicConsole?.()).then((opened) => {
                 const where = opened?.url ?? "the Anthropic Console";
-                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega code-worker chat --provider claude-code` });
+                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega chat --backend claude-code (or omega code-worker chat --provider claude-code)` });
                 setApiKeyOverlayOpen(true);
               }).catch(() => {
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Opening the Anthropic Console"));
+              });
+            } else if (method === "claude-code") {
+              if (controller.loginClaudeCode === undefined) {
+                reopenAfterFailure("Claude Code sign-in is only available in live local chat. Run `omega login --reuse` in a terminal, then `omega chat --backend claude-code`.");
+                return;
+              }
+              dispatch({ type: "system", text: "checking local Claude Code sign-in status (`claude auth status --json`)…" });
+              void controller.loginClaudeCode().then(async (r) => {
+                const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                if (completed?.ok) {
+                  dispatch({ type: "onboarding", show: false });
+                  dispatch({ type: "system", text: "✓ setup complete — connected to Claude Code (Claude subscription, no token stored)." });
+                  return;
+                }
+                if (completed !== undefined && !completed.ok) {
+                  dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
+                  return;
+                }
+                if (r.ok) {
+                  dispatch({ type: "system", text: "✓ connected to Claude Code (Claude subscription). Switching to claude-code…" });
+                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  return;
+                }
+                reopenAfterFailure(signInFailureText(r.reason, "Claude Code sign-in check did not complete."));
+              }).catch(() => {
+                reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Checking Claude Code sign-in"));
               });
             } else if (method === "gateway") {
               dispatch({

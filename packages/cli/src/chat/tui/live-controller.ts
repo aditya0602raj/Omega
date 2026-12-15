@@ -331,7 +331,14 @@ import {
   type ChatWorkflowTurnReceipt,
 } from "../workflow-turn-receipt.js";
 import { detectImportSources, mapProviderCredentials, readEnv, importEnvPath } from "../import-config.js";
-import { loadChatConfig, type ChatMcpServerConfig } from "../config.js";
+import { loadChatConfig, persistDefaultUserChatBackend, type ChatMcpServerConfig } from "../config.js";
+import {
+  CLAUDE_CODE_BACKEND,
+  CLAUDE_CODE_DEFAULT_MODEL,
+  claudeCodeBinaryPresent,
+  probeClaudeCodeAuthStatus,
+  type ClaudeCodeAuthStatus
+} from "../claude-code-backend.js";
 import {
   applyWorldImport,
   formatWorldImportApply,
@@ -5228,6 +5235,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // local server (Ollama, LM Studio) the last probe found running with models counts as configured (TUI-B06).
   // SC-004 — include `gateway` whenever an OpenAI-compatible gateway endpoint is configured or active so
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
+  let claudeCodeAuthProbed: ClaudeCodeAuthStatus | undefined;
+
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
     const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv));
@@ -5238,9 +5247,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const gatewayOpt: readonly TuiModelOption[] = gatewayConfigured && !base.some((o) => o.vendor === "gateway")
       ? [{ vendor: "gateway", label: "gateway", defaultModel: model || effectiveEnv["OMEGA_MODEL"]?.trim() || "claude-sonnet-5-5", configured: true, via: "env" }]
       : [];
+    const showClaudeCode =
+      activeProvider === CLAUDE_CODE_BACKEND ||
+      activeProviderId.startsWith(`${CLAUDE_CODE_BACKEND}:`) ||
+      claudeCodeAuthProbed !== undefined ||
+      claudeCodeBinaryPresent(effectiveEnv);
+    const claudeCodeOpt: readonly TuiModelOption[] = showClaudeCode && !base.some((o) => o.vendor === CLAUDE_CODE_BACKEND)
+      ? [{
+          vendor: CLAUDE_CODE_BACKEND,
+          label: "Claude Code (Claude subscription)",
+          defaultModel: CLAUDE_CODE_DEFAULT_MODEL,
+          configured: claudeCodeAuthProbed?.loggedIn === true || activeProvider === CLAUDE_CODE_BACKEND,
+          via: "local",
+          credential: "local-cli",
+          ...(claudeCodeAuthProbed !== undefined
+            ? {
+                serverStatus: claudeCodeAuthProbed.loggedIn
+                  ? "Claude Code signed in (no token stored)"
+                  : "not signed in: run `omega login --reuse`"
+              }
+            : {})
+        }]
+      : [];
     return [
       ...gatewayOpt,
       ...base,
+      ...claudeCodeOpt,
       { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }
     ];
   };
@@ -5460,13 +5492,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (local !== undefined && !local.ok) {
       return { ok: false, reason: local.reason };
     }
-    if (local === undefined && !opt.configured) {
+    if (local === undefined && opt.credential !== "local-cli" && !opt.configured) {
       return { ok: false, reason: `${opt.label} is not configured; log in before switching to it.` };
     }
     const resolved = await resolveTuiProviderRebind({
       vendor,
       model: local?.model ?? modelId ?? opt.defaultModel,
       env: options.io.env ?? process.env,
+      cwd: options.workspaceRoot,
       ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
     });
     if (!resolved.ok) {
@@ -12550,7 +12583,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (local !== undefined && !local.ok) {
         return { ok: false, reason: local.reason };
       }
-      if (local === undefined && !opt.configured) {
+      if (local === undefined && opt.credential !== "local-cli" && !opt.configured) {
         return { ok: false, reason: `${opt.label} is not configured; log in before completing onboarding.` };
       }
       try {
@@ -12561,6 +12594,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           vendor,
           model: local?.model ?? opt.defaultModel,
           env: options.io.env ?? process.env,
+          cwd: options.workspaceRoot,
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
         });
         if (!resolved.ok) {
@@ -12955,6 +12989,33 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       } finally {
         oauthLoginGate.end();
       }
+    },
+
+    async loginClaudeCode() {
+      const effectiveEnv = options.io.env ?? process.env;
+      const status = await probeClaudeCodeAuthStatus({ env: effectiveEnv });
+      claudeCodeAuthProbed = status;
+      handlers?.onModelOptions(modelOptions());
+      if (!status.installed) {
+        return { ok: false, reason: status.reason ?? "Claude Code (`claude`) was not found on PATH." };
+      }
+      if (!status.loggedIn) {
+        return {
+          ok: false,
+          reason:
+            `Claude Code is installed at ${status.binaryPath}, but not signed in yet. ` +
+            "Run `claude auth login --claudeai` (or `omega login --reuse`) in a terminal, then pick Claude Code again."
+        };
+      }
+      const store = new OmegaConnectStore({ env: effectiveEnv });
+      persistDefaultUserChatBackend(
+        store.dir,
+        CLAUDE_CODE_BACKEND,
+        CLAUDE_CODE_DEFAULT_MODEL,
+        { onlyIfUnset: true }
+      );
+      handlers?.onModelOptions(modelOptions());
+      return { ok: true, vendor: CLAUDE_CODE_BACKEND };
     },
 
     setSocietyMode(on: boolean) {

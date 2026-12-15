@@ -103,8 +103,6 @@ regexes = [
   '''^\x73k-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A$''',
   # af5f904d46a0 generic-api-key: sequential fixture key in a worker admission test (packages/cli/src/code-worker-admit.deep.test.ts)
   '''^\x73k-live-0123456789abcdef0123456789abcdef$''',
-  # 473668f2b13c generic-api-key: public OAuth 2.0 PKCE client identifier UUID in connect OAuth unit test, not a credential (packages/cli/src/connect/anthropic-claude-code-identity.test.ts)
-  '''^\x39d1c250a-e61b-44d9-88ed-5944d1962f5e$''',
   # 0fc2eb0071cd generic-api-key: synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued (packages/cli/src/connect/foreign-readers.test.ts)
   '''^\x6fc-api-secret-1234$''',
   # 0de05e45b9df generic-api-key: synthetic/non-credential fixture: Keyboard-row-plus-digits MY_PASSPHRASE_SECRET fixture in a local test object; used solely to assert environment name classification and exact-value redaction. (packages/cli/src/connect/known-secret-values.test.ts, packages/core/src/secret-redaction.test.ts)

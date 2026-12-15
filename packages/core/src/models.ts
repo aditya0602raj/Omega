@@ -5089,8 +5089,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
         headers: {
           ...base,
           ...(token.trim().length > 0 ? { authorization: `Bearer ${token}` } : {}),
-          // No auto-injected `anthropic-beta` header or `claude-code/` user-agent; callers opt in
-          // to OAuth betas explicitly via `betas` (e.g. `oauth-2025-04-20`).
+          // No `anthropic-beta` OAuth header and no `claude-code/` user-agent: the provider never
+          // presents itself as Claude Code.
           ...this.extraHeaders()
         }
       };

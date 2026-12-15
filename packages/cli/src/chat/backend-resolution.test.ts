@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ModelRequest } from "@omega/core";
@@ -859,6 +859,67 @@ describe("F-034: --backend gateway fails closed without OMEGA_MODEL_BASE_URL", (
       expect(recorder.urls.every((url) => url.startsWith("http://127.0.0.1:9/v1"))).toBe(true);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("--backend claude-code", () => {
+  it("resolves --backend claude-code (and alias claude-sub) and streams through a local claude CLI executable", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-dispatch-"));
+    const binPath = path.join(dir, "claude");
+    const script = [
+      `#!${process.execPath}`,
+      'if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.CLAUDECODE) { process.stderr.write("leaked env"); process.exit(2); }',
+      'let input = "";',
+      'process.stdin.setEncoding("utf8");',
+      'process.stdin.on("data", (c) => { input += c; });',
+      'process.stdin.on("end", () => {',
+      '  process.stdout.write(JSON.stringify({ type: "system", subtype: "init", session_id: "e2e-sess-1" }) + "\\n");',
+      '  process.stdout.write(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Reply: " + input.trim() } } }) + "\\n");',
+      '  process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Reply: " + input.trim(), session_id: "e2e-sess-1", usage: { input_tokens: 12, output_tokens: 4 } }) + "\\n");',
+      '});'
+    ].join("\n");
+    writeFileSync(binPath, script, "utf8");
+    chmodSync(binPath, 0o755);
+    try {
+      const env = {
+        OMEGA_HOME: dir,
+        PATH: `${dir}:${process.env.PATH ?? ""}`,
+        ANTHROPIC_API_KEY: "test-anthropic-key-stripped",
+        CLAUDECODE: "1"
+      } as NodeJS.ProcessEnv;
+      const resolved = await resolveChatBackend({ env, workspace: dir }, ["--backend", "claude-sub"]);
+      expect(resolved.ok).toBe(true);
+      if (!resolved.ok) return;
+      expect(resolved.model).toBe("claude-opus-5-5");
+      expect(resolved.provider.id).toBe("claude-code:claude-opus-5-5");
+
+      const reply = await resolved.provider.generate({
+        agent: { id: "a", name: "a", instructions: "Be helpful.", model: resolved.model!, sandbox: { mode: "none" } },
+        messages: [{ role: "user", content: "ping" }],
+        tools: [],
+        modalities: ["text"]
+      });
+      expect(reply.content).toBe("Reply: ping");
+      expect(reply.usage).toEqual({ inputTokens: 12, outputTokens: 4, totalTokens: 16 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails cleanly when claude is not on PATH", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-missing-"));
+    try {
+      const resolved = await resolveChatBackend(
+        { env: { OMEGA_HOME: dir, PATH: dir } as NodeJS.ProcessEnv },
+        ["--backend", "claude-code"]
+      );
+      expect(resolved.ok).toBe(false);
+      if (!resolved.ok) {
+        expect(resolved.message).toMatch(/Claude Code \(`claude`\) was not found/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

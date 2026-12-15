@@ -386,6 +386,9 @@ export function buildChatStartupActionableFailure(input: {
   } else if (entry?.credential === "gateway") {
     // The gateway's start fails on a missing endpoint: OMEGA_MODEL_API_KEY alone would not start it.
     fixes.push({ label: "set", text: GATEWAY_ENDPOINT_FIX });
+  } else if (entry?.credential === "local-cli") {
+    fixes.push({ label: "sign in", text: "run `omega login --reuse` (or `claude auth login --claudeai`)" });
+    fixes.push({ label: "or API key", text: "omega login claude  (metered Anthropic Console key)" });
   } else if (entry !== undefined && entry.apiKeyEnv !== undefined) {
     fixes.push({ label: "set", text: `${entry.apiKeyEnv}=… in this shell` });
   }

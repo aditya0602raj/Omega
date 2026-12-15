@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createCodexHttpSessionFallbackFetch } from "./connect/backend.js";
 import { refreshTokens, type OAuthTokenResult } from "./connect/oauth-flow.js";
-import { ANTHROPIC_OAUTH_BETA, CONNECT_OAUTH_PROVIDERS, resolveOAuthProviderConfig } from "./connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { resolveTerminalBenchReleasePolicy } from "./terminal-bench-release-policy.js";
@@ -169,92 +169,15 @@ export async function codeWorkerProviderFromArgs(
     const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
       ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
+    // No Claude subscription token is ever sent: Anthropic does not permit third-party tools to
+    // route requests through consumer Claude plan credentials. A Claude subscription runs through
+    // the unmodified local Claude Code CLI (`--provider claude-code` or `omega chat --backend claude-code`).
     if (anthropicAuthMode === "oauth") {
-      const initialToken = valueAfter(args, "--oauth-token") ?? env.OMEGA_CODE_WORKER_OAUTH_TOKEN ?? env.OMEGA_TB_OAUTH_TOKEN;
-      if ((initialToken === undefined || initialToken.trim().length === 0) && !hasFlag(args, "--allow-missing-api-key")) {
-        throw new Error("Anthropic OAuth mode requires OMEGA_CODE_WORKER_OAUTH_TOKEN.");
-      }
-      let currentToken = initialToken?.trim() ?? "";
-      let lastIssuedToken = currentToken;
-      let currentRefresh = (env.OMEGA_CODE_WORKER_OAUTH_REFRESH ?? env.OMEGA_TB_OAUTH_REFRESH)?.trim() || undefined;
-      const oauthProvider = resolveOAuthProviderConfig("anthropic", { env });
-      const oauthFetch = io.fetch ?? fetch;
-      const connectStore = io.connectStore ?? new OmegaConnectStore({ env });
-      let refreshInFlight: Promise<void> | undefined;
-      const onUnauthorized =
-        currentRefresh !== undefined && oauthProvider !== undefined
-          ? async (): Promise<void> => {
-              if (refreshInFlight !== undefined) {
-                await refreshInFlight;
-                return;
-              }
-              if (lastIssuedToken !== currentToken) return;
-              const run = (async (): Promise<void> => {
-                const usedAccess = currentToken;
-                const usedRefresh = currentRefresh;
-                if (usedRefresh === undefined) return;
-                let rotated: OAuthTokenResult;
-                try {
-                  rotated = await refreshTokens({
-                    provider: oauthProvider,
-                    refreshToken: usedRefresh,
-                    fetch: oauthFetch,
-                    now: () => Date.now()
-                  });
-                } catch {
-                  // Do not crash unhandled out of onUnauthorized; caller surfaces the original 401.
-                  return;
-                }
-                const nextAccess = rotated.accessToken.reveal().trim();
-                if (nextAccess.length === 0) return;
-                currentToken = nextAccess;
-                const nextRefresh = rotated.refreshToken?.reveal().trim();
-                if (nextRefresh !== undefined && nextRefresh.length > 0) {
-                  currentRefresh = nextRefresh;
-                }
-                try {
-                  await connectStore.compareAndSetOAuthCredential("anthropic", {
-                    accessToken: new RedactedSecret(usedAccess, "anthropic-oauth"),
-                    refreshToken: new RedactedSecret(usedRefresh, "anthropic-refresh")
-                  }, (stored) => ({
-                    vendor: "anthropic",
-                    authMode: "oauth",
-                    secret: rotated.accessToken,
-                    refreshToken: rotated.refreshToken ?? new RedactedSecret(usedRefresh, "anthropic-refresh"),
-                    ...(rotated.expiresAt !== undefined ? { expiresAt: rotated.expiresAt } : {}),
-                    ...(stored.source !== undefined ? { source: stored.source } : {}),
-                    ...(stored.meta !== undefined ? { meta: stored.meta } : {})
-                  }));
-                } catch {
-                  // Keep rotated in-memory token usable even when the store is absent.
-                }
-              })();
-              refreshInFlight = run;
-              try {
-                await run;
-              } finally {
-                if (refreshInFlight === run) refreshInFlight = undefined;
-              }
-            }
-          : undefined;
-      return new AnthropicMessagesProvider({
-        id: anthropicId,
-        model: anthropicModel,
-        authMode: "oauth",
-        betas: [ANTHROPIC_OAUTH_BETA],
-        token: () => {
-          lastIssuedToken = currentToken;
-          return currentToken;
-        },
-        ...(onUnauthorized !== undefined ? { onUnauthorized } : {}),
-        ...(maxOutputTokens !== undefined ? { maxTokens: maxOutputTokens } : {}),
-        ...(anthropicThinkingEffort ? { thinkingEffort: anthropicThinkingEffort } : {}),
-        ...(anthropicBeta ? { defaultHeaders: { "anthropic-beta": anthropicBeta } } : {}),
-        ...(process.env["OMEGA_TB_ANTHROPIC_PROMPT_CACHING"] === "1" ? { promptCaching: true } : {}),
-        ...(anthropicBaseUrl !== undefined ? { baseUrl: anthropicBaseUrl } : {}),
-        ...(llmCallTimeoutMs !== undefined ? { timeoutMs: llmCallTimeoutMs } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env, llmCallTimeoutMs),
-        ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
-      });
+      throw new Error(
+        "--provider anthropic --auth-mode oauth is not available: Omega does not send Claude subscription tokens. " +
+          "Use --provider claude-code (or `omega chat --backend claude-code`) to run your installed Claude Code with " +
+          "its own sign-in, or --auth-mode apiKey with ANTHROPIC_API_KEY (`omega login claude` gets a key from the Anthropic Console)."
+      );
     }
     const explicitAnthropicKeyEnv = valueAfter(args, "--api-key-env");
     const anthropicKeyEnv = explicitAnthropicKeyEnv ?? "ANTHROPIC_API_KEY";

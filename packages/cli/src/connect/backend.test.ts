@@ -2082,33 +2082,8 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // gpt-4o — unchanged for api-key
   });
 
-  it("a stored active anthropic OAuth token resolves, sends Bearer + oauth-2025-04-20, and refreshes via console.anthropic.com; a legacy quarantined token stays skipped", async () => {
+  it("any stored anthropic OAuth token (legacy or anthropic-pkce) is quarantined, never sent or refreshed, and falls back to ANTHROPIC_API_KEY", async () => {
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
-    // Legacy quarantined token (no meta.oauthFlow, no Anthropic terms) must NOT activate and falls back to ANTHROPIC_API_KEY
-    await store.setCredential({
-      vendor: "anthropic",
-      authMode: "oauth",
-      secret: new RedactedSecret("legacy-quarantined-access", "anthropic-oauth"),
-      source: "login"
-    });
-    const legacyFallback = await resolveConnectBackend({
-      vendor: "anthropic",
-      store,
-      env: { ANTHROPIC_API_KEY: "sk-ant-api03-FALLBACK" } as NodeJS.ProcessEnv
-    });
-    expect(legacyFallback.ok).toBe(true);
-    if (legacyFallback.ok) {
-      expect(legacyFallback.authMode).toBe("apiKey");
-      expect(legacyFallback.source).toBe("env");
-    }
-    const legacyOnly = await resolveConnectBackend({
-      vendor: "anthropic",
-      store,
-      env: {} as NodeJS.ProcessEnv
-    });
-    expect(legacyOnly.ok).toBe(false);
-
-    // Newly logged-in Claude OAuth token (meta.oauthFlow + Anthropic terms) activates at Tier 1
     await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
@@ -2119,41 +2094,25 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       source: "login",
       meta: { oauthFlow: "anthropic-pkce" }
     });
+    const fallback = await resolveConnectBackend({
+      vendor: "anthropic",
+      store,
+      env: { ANTHROPIC_API_KEY: "sk-ant-api03-FALLBACK" } as NodeJS.ProcessEnv
+    });
+    expect(fallback.ok).toBe(true);
+    if (fallback.ok) {
+      expect(fallback.authMode).toBe("apiKey");
+      expect(fallback.source).toBe("env");
+    }
+
     const urls: string[] = [];
-    let messagesHeaders: Headers | undefined;
-    const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
-      const target = String(url);
-      urls.push(target);
-      if (target === "https://console.anthropic.com/v1/oauth/token") {
-        return Response.json({ access_token: "fresh-anthropic-access", refresh_token: "fresh-refresh", expires_in: 3600 });
-      }
-      messagesHeaders = new Headers(init?.headers);
-      return Response.json({
-        id: "m1",
-        type: "message",
-        role: "assistant",
-        model: "claude-sonnet-4-6",
-        content: [{ type: "text", text: "ok" }],
-        stop_reason: "end_turn",
-        usage: { input_tokens: 1, output_tokens: 1 }
-      });
+    const fakeFetch = (async (url: string) => {
+      urls.push(String(url));
+      throw new Error("quarantined token must never trigger network calls");
     }) as unknown as typeof fetch;
     const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
-    expect(resolved.ok).toBe(true);
-    if (!resolved.ok) return;
-    await resolved.provider.generate({
-      agent: { ...agent, model: resolved.model },
-      messages: [{ role: "user", content: "hi" }],
-      tools: [],
-      modalities: ["text"],
-      maxOutputTokens: 32
-    });
-    expect(urls).toEqual(["https://console.anthropic.com/v1/oauth/token", "https://api.anthropic.com/v1/messages"]);
-    expect(messagesHeaders?.get("authorization")).toBe("Bearer fresh-anthropic-access");
-    expect(messagesHeaders?.get("anthropic-beta")).toContain("oauth-2025-04-20");
-    const reloaded = (await store.load()).credentials.anthropic;
-    expect(reloaded?.secret.reveal()).toBe("fresh-anthropic-access");
-    expect(reloaded?.meta?.oauthFlow).toBe("anthropic-pkce");
+    expect(resolved.ok).toBe(false);
+    expect(urls).toEqual([]);
   });
 
   it("an OpenAI API key still uses the standard /responses endpoint (not the ChatGPT backend)", async () => {

@@ -42,7 +42,7 @@ import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
-import { ANTHROPIC_OAUTH_BETA, resolveOAuthInferenceRoute } from "../connect/providers.js";
+import { resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
@@ -106,10 +106,7 @@ export async function resolveModelSelection(
   // F-L04-03: OAuth material on an Anthropic account came from a Claude subscription login (no other path
   // stores one), and Omega never sends it. Only an explicit `selection.accountId` reaches here with one
   // (default resolution filters on the endpoint's api-key-only `authMethods`); it is refused before any request.
-  if (
-    binding.account?.provenance === "connect-v1" &&
-    isUnusedClaudeToken(route.provider.id, binding.material.kind, { meta: binding.account?.meta })
-  ) {
+  if (isUnusedClaudeToken(route.provider.id, binding.material.kind)) {
     return { ok: false, code: "no_credential", message: unusedClaudeAccountMessage(binding.account?.id) };
   }
 
@@ -399,7 +396,6 @@ function buildTransport(input: {
         id,
         model: route.ref.modelId,
         authMode: material.kind === "oauth" ? "oauth" : "apiKey",
-        ...(material.kind === "oauth" ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
         token,
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
         ...(input.fetch !== undefined ? { fetch: input.fetch } : {})

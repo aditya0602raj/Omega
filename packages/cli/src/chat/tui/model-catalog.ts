@@ -37,6 +37,10 @@ function isConnectVendor(vendor: string): vendor is ConnectVendor {
  * runtime). Deduped, deterministic order. Vendors with neither (e.g. local Ollama) yield `[]`.
  */
 export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+  if (vendor === "claude-code") {
+    const aliasIds = modelAliasNames("anthropic").map((name) => canonicalizeModelAlias("anthropic", name));
+    return [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+  }
   if (!isConnectVendor(vendor)) {
     return [];
   }

@@ -391,7 +391,7 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       : new OmegaProviderStore({ env, dir: store.dir });
     for (const vendor of CONNECT_VENDORS) {
       const cred = Object.hasOwn(storedCreds, vendor) ? storedCreds[vendor] : undefined;
-      if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode, { ...(loadedConnect !== undefined ? { config: loadedConnect } : {}), ...(cred.meta !== undefined ? { meta: cred.meta } : {}) })) {
+      if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode)) {
         localProviders.push({
           vendor,
           source: "store",

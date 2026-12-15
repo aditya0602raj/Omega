@@ -19,7 +19,10 @@ import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, writeSetupProviderRefusal } from "./connect/setup-provider-flag.js";
 import { authCommand, loginViaOAuth, readLine, closeInteractivePrompt, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
-import { replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
+import { claudeCodeSubscriptionRoute, replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
+import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./chat/claude-code-backend.js";
+import { checkManagedLoginPolicy, loadManagedSettings } from "./chat/managed-settings.js";
+import { defaultOpenBrowser } from "./open-browser.js";
 import {
   loadChatConfig,
   persistDefaultUserChatBackend,
@@ -101,7 +104,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, setupHelp());
     return 0;
   }
-  const named = setupProviderFlag(args), namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
+  const named = setupProviderFlag(args);
+  const namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
+  const namedClaudeCode = named.kind === "claude-code";
   const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
   if (refusal !== undefined || isHeadlessSetupCommand(args)) return await emitSetupTelemetry(refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : await runHeadlessChatSetup(args, io), "headless");
   const env = io.env ?? process.env;
@@ -118,9 +123,17 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     writeOut(io, `Credentials live in ${store.file} (0600, never printed).\n\n`);
   }
 
+  if (namedClaudeCode) {
+    const makeDefault = args.includes("--default") || args.includes("--set-default");
+    return await emitSetupTelemetry(
+      await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args),
+      "claude-code"
+    );
+  }
+
   // 1. Already configured?
   const ready = (await detectReadySetupBackends(config, env, store.dir)).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
-  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode, { config, meta: config.credentials.anthropic?.meta })) {
+  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode)) {
     writeOut(io, `Not used: ${UNUSED_CLAUDE_TOKEN_REASON}\n\n`);
   }
   if (json) {
@@ -134,6 +147,19 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     return 0;
   }
   const readyLabels = ready.map((backend) => backend.label);
+  const savedChatCfg = loadChatConfig(workspaceRoot, env);
+  const claudeCodeConfiguredReady =
+    namedVendor === undefined &&
+    savedChatCfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND &&
+    (io.locateClaudeCode !== undefined ? io.locateClaudeCode().ok : claudeCodeBinaryPresent(env));
+  if (readyLabels.length === 0 && claudeCodeConfiguredReady) {
+    const model = savedChatCfg.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL;
+    writeOut(io, "✓ Ready to chat with: claude-code (local Claude Code CLI).\n");
+    writeOut(io, `Ready. Model: ${model} (change with /model). Next: omega chat\n`);
+    if (!args.includes("--add") && !args.includes("--force")) {
+      return 0;
+    }
+  }
   if (readyLabels.length > 0) {
     const receipt = buildSetupChatOnboardingReceipt({
       ready,
@@ -155,11 +181,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (!args.includes("--add") && !args.includes("--force")) {
       return 0;
     }
-  } else if (interactive && namedVendor === undefined) {
+  } else if (interactive && namedVendor === undefined && !claudeCodeConfiguredReady) {
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
     writeOut(io, "  • API key: choose a vendor below and paste a key.\n");
+    writeOut(io, "  • Claude subscription (Pro / Max): type `claude oauth` or `claude-code` (runs your local Claude Code CLI — no token stored by Omega), or run `omega login --reuse`.\n");
     writeOut(io, `  • Subscription / OAuth: ${CONNECT_OAUTH_VENDORS.join(", ")} (choose one below and press Enter, or run \`omega login <vendor> --oauth\`).\n`);
-    writeOut(io, "  • Anthropic Console API key (`omega login claude`) or local Claude Code (`omega login --reuse`).\n");
+    writeOut(io, "  • Anthropic Console API key (`omega login claude`).\n");
     writeOut(io, "  • Codex / OpenCode local login reuse: `omega login openai --reuse` or `omega login opencode --reuse`.\n");
     writeOut(io, "  • Future AGI AI Gateway: `omega login --api-key <key> --gateway-url <url>`.\n");
     writeOut(io, `  • API-key vendors: ${SETUP_VENDOR_SUMMARY}.\n`);
@@ -179,22 +206,28 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
 
   try {
-    const which = namedVendor ?? await prompt("Configure which? [anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
+    const which = namedVendor ?? await prompt("Configure which? [claude-code/anthropic/openai/xai/opencode/google/ollama/… or '<vendor> oauth', skip]: "); // --provider names it
     const chosenRaw = which.trim();
     if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
       writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
       return 0;
     }
+    const makeDefault = args.includes("--default") || args.includes("--set-default");
+    if (/^(?:claude-code|claude-sub|claude-subscription)$/iu.test(chosenRaw)) {
+      return await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
+    }
     const wantsInlineOAuth = args.includes("--oauth") || /\s+(?:--)?oauth$/iu.test(chosenRaw);
     const vendorToken = chosenRaw.replace(/\s+(?:--)?oauth$/iu, "").trim();
     const vendor = vendorForBackend(vendorToken);
     if (vendor === undefined) {
-      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. anthropic, openai, xai, opencode, google, ollama) or type "skip".\n`;
+      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. claude-code, anthropic, openai, xai, opencode, google, ollama) or type "skip".\n`;
       (io.stderr ?? io.stdout).write(msg);
       return 2;
     }
-    const makeDefault = args.includes("--default") || args.includes("--set-default");
     if (wantsInlineOAuth) {
+      if (vendor === "anthropic") {
+        return await runSetupClaudeCode(io, store, env, workspaceRoot, makeDefault, args);
+      }
       return await runSetupOAuth(io, store, vendor, args, env, workspaceRoot, makeDefault, prompt);
     }
 
@@ -421,8 +454,8 @@ async function detectReadySetupBackends(
       : new OmegaProviderStore({ env });
   for (const vendor of VENDORS) {
     const stored = config.credentials[vendor];
-    // A legacy quarantined Claude subscription token is never sent, so it is not ready.
-    const cred = isUnusedClaudeToken(vendor, stored?.authMode, { config, meta: stored?.meta }) ? undefined : stored;
+    // A quarantined Claude subscription token is never sent, so it is not ready.
+    const cred = isUnusedClaudeToken(vendor, stored?.authMode) ? undefined : stored;
     if (cred !== undefined) {
       ready.push({
         backend: vendor,
@@ -649,7 +682,7 @@ function setupHelp(): string {
     "--apply (exit 1) before anything is verified or written.",
     "",
     "Claude: `omega login claude` opens the Anthropic Console to create an API key (metered); `omega login --reuse`",
-    "shows how a Claude subscription runs through Claude Code itself. The offline echo model needs no setup.",
+    "or `omega login claude --oauth` connects your local Claude Code CLI (`omega chat --backend claude-code`). The offline echo model needs no setup.",
     ""
   ].join("\n");
 }
@@ -974,7 +1007,7 @@ async function storedCredentialBackendsForSetup(io: AuthCommandIo, env: NodeJS.P
     const store = io.store ?? new OmegaConnectStore({ env });
     const config = await store.load();
     return Object.entries(config.credentials)
-      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta }))
+      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))
       .map(([vendor]) => vendor);
   } catch {
     return [];
@@ -1069,6 +1102,9 @@ function formatHeadlessSetupApply(applied: HeadlessSetupApplyReceipt): string {
 }
 
 function defaultSetupModel(backend: string): string {
+  if (backend.trim().toLowerCase() === CLAUDE_CODE_BACKEND) {
+    return CLAUDE_CODE_DEFAULT_MODEL;
+  }
   const vendor = vendorForBackend(backend);
   return vendor === undefined ? backend : DEFAULT_MODELS[vendor];
 }
@@ -1080,6 +1116,59 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   }
   const value = args[index + 1];
   return value && !value.startsWith("--") ? value : undefined;
+}
+
+/** Connect Claude subscription via local unmodified Claude Code CLI (`claude`), persist default backend, and print the ready line. */
+async function runSetupClaudeCode(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv,
+  workspaceRoot: string,
+  makeDefault: boolean,
+  args: readonly string[] = []
+): Promise<number> {
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    (io.stderr ?? io.stdout).write(
+      `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`
+    );
+    return 2;
+  }
+  const attemptOrg = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: "oauth-browser",
+    provider: "anthropic",
+    ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+  });
+  if (!managedLoginCheck.allowed) {
+    (io.stderr ?? io.stdout).write(`Login blocked by managed settings: ${managedLoginCheck.reason}\n`);
+    return 2;
+  }
+  if (io.prompt === undefined || io.prompt === readLine) {
+    closeInteractivePrompt();
+  }
+  const effectiveIsTty = io.isTty ?? (io.prompt === undefined ? Boolean(process.stdin.isTTY) : false);
+  const code = await claudeCodeSubscriptionRoute({
+    out: (text) => writeOut(io, text),
+    err: (text) => (io.stderr ?? io.stdout).write(text),
+    env,
+    isTty: effectiveIsTty,
+    openBrowser: io.openBrowser ?? defaultOpenBrowser,
+    ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}),
+    ...(io.probeClaudeCodeAuth !== undefined ? { probeClaudeCodeAuth: io.probeClaudeCodeAuth } : {}),
+    ...(io.runClaudeCodeLogin !== undefined ? { runClaudeCodeLogin: io.runClaudeCodeLogin } : {})
+  });
+  if (code !== 0) return code;
+  const model = CLAUDE_CODE_DEFAULT_MODEL;
+  const defaultUpdated = persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, model, { onlyIfUnset: !makeDefault });
+  if (!defaultUpdated && !makeDefault) {
+    writeOut(io, `Global default backend unchanged (pass --default to make ${CLAUDE_CODE_BACKEND} the default).\n`);
+  }
+  const cfg = loadChatConfig(workspaceRoot, env);
+  const configured = cfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND;
+  const next = configured ? "omega chat" : `omega chat --backend ${CLAUDE_CODE_BACKEND}`;
+  writeOut(io, `Ready. Model: ${model} (change with /model). Next: ${next}\n`);
+  return 0;
 }
 
 /** Run OAuth sign-in from inside `omega setup`, persist the default backend, and print the ready line. */

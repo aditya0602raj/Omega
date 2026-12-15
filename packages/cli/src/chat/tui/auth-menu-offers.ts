@@ -3,9 +3,9 @@ import type { ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import type { ReusableLoginVendor } from "../reusable-login.js";
 
-/** OAuth provider selection actions emitted by the `/login` overlay. */
+/** OAuth / subscription provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
-  | "oauth-anthropic"
+  | "claude-code"
   | "oauth-openai"
   | "oauth-github-copilot"
   | "oauth-xai"
@@ -29,11 +29,10 @@ export type AuthMenuEntry = { readonly method: AuthMethod } | { readonly reuse: 
 const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
 
 /**
- * Map an `AuthMethod` that starts an OAuth sign-in to its Connect vendor id.
- * Returns `undefined` for non-OAuth actions (`apikey`, `browser-anthropic`, `gateway`, `reuse`).
+ * Map an `AuthMethod` that starts a direct Connect OAuth sign-in to its Connect vendor id.
+ * Returns `undefined` for non-OAuth actions (`apikey`, `browser-anthropic`, `claude-code`, `gateway`, `reuse`).
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
-  if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
@@ -48,7 +47,6 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
-    case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
@@ -113,9 +111,9 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
   return methods;
 }
 
-/** Per-provider OAuth entry shown in the `/login` Subscription / OAuth sub-picker. */
+/** Per-provider OAuth / subscription entry shown in the `/login` Subscription / OAuth sub-picker. */
 export interface OAuthProviderMenuEntry {
-  readonly vendor: ConnectVendor;
+  readonly vendor: ConnectVendor | "claude-code";
   readonly method: OAuthProviderMethod;
   readonly label: string;
   readonly planLabel: string;
@@ -123,33 +121,45 @@ export interface OAuthProviderMenuEntry {
   readonly termsNotice: string;
 }
 
-export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = CONNECT_OAUTH_VENDORS.flatMap((vendor) => {
-  const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
-  const method = vendorToOAuthMethod(vendor);
-  if (cfg === undefined || method === undefined) return [];
-  const flowSummary =
-    cfg.headlessMode === "device-code"
-      ? cfg.defaultFlow === "device-code"
-        ? "Device OAuth / Browser PKCE"
-        : "Browser PKCE / Device code"
-      : "Browser PKCE / Code paste";
-  const pilotTag = cfg.vendor === "google" ? " · Unpaid Services Terms (training)" : "";
-  return [
-    {
-      vendor,
-      method,
-      label: cfg.label ?? vendor,
-      planLabel: cfg.planLabel ?? cfg.label ?? vendor,
-      hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary}${pilotTag} · or API key / Future AGI AI Gateway`,
-      termsNotice: cfg.termsNotice ?? ""
-    }
-  ];
-});
+const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
+  vendor: "claude-code",
+  method: "claude-code",
+  label: "Claude Pro/Max (via local Claude Code)",
+  planLabel: "Claude Pro / Max (local claude CLI)",
+  hint: "Claude subscription · runs your unmodified local `claude` CLI (no token stored) · switches to claude-code",
+  termsNotice: ""
+};
+
+export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
+  CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
+  ...CONNECT_OAUTH_VENDORS.flatMap((vendor) => {
+    const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
+    const method = vendorToOAuthMethod(vendor);
+    if (cfg === undefined || method === undefined) return [];
+    const flowSummary =
+      cfg.headlessMode === "device-code"
+        ? cfg.defaultFlow === "device-code"
+          ? "Device OAuth / Browser PKCE"
+          : "Browser PKCE / Device code"
+        : "Browser PKCE / Code paste";
+    const pilotTag = cfg.vendor === "google" ? " · Unpaid Services Terms (training)" : "";
+    return [
+      {
+        vendor,
+        method,
+        label: cfg.label ?? vendor,
+        planLabel: cfg.planLabel ?? cfg.label ?? vendor,
+        hint: `${cfg.planLabel ?? cfg.label ?? vendor} · ${flowSummary}${pilotTag} · or API key / Future AGI AI Gateway`,
+        termsNotice: cfg.termsNotice ?? ""
+      }
+    ];
+  })
+];
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
- * Offers API key, Subscription / OAuth (all 9 providers), Anthropic Console, and
- * Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
+ * Offers API key, Subscription / OAuth (Claude Code local CLI + 8 direct OAuth providers),
+ * Anthropic Console, and Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
   if ("reuse" in entry) return entry.reuse !== "codex";

@@ -465,45 +465,31 @@ describe("the google/vertex endpoint names its service-account path, not an API 
 describe("Anthropic, xAI, OpenCode, and Moonshot OAuth model-selection routing", () => {
   const CLAUDE_TOKEN_FIXTURE = ["sk", "ant", "oat01", "RESOLVESELECTIONFIXTURE"].join("-");
 
-  it("resolves an Anthropic OAuth account with Bearer auth + oauth-2025-04-20 beta header and plan billing", async () => {
+  it("refuses an explicitly selected Anthropic OAuth account before any request, and names the API-key and Claude Code routes", async () => {
     const claudeStore = new OmegaProviderStore({ dir: path.join(dir, "claude-oauth"), env: {} });
     const account = await claudeStore.addAccount({
       providerId: "anthropic",
-      label: "claude oauth login",
+      label: "legacy claude login",
       authMethod: "oauth",
       material: { kind: "oauth", access: new RedactedSecret(CLAUDE_TOKEN_FIXTURE, "o") }
     });
-    let seenHeaders: Headers | undefined;
+    let requests = 0;
     const resolution = await resolveModelSelection({
       selection: { ref: { providerId: "anthropic", modelId: "claude-sonnet-4-6" }, accountId: account.id },
       store: claudeStore,
       env: {},
-      fetch: (async (_url: string | URL, init?: RequestInit) => {
-        seenHeaders = new Headers(init?.headers);
-        return Response.json({
-          id: "m1",
-          type: "message",
-          role: "assistant",
-          model: "claude-sonnet-4-6",
-          content: [{ type: "text", text: "ok" }],
-          stop_reason: "end_turn",
-          usage: { input_tokens: 1, output_tokens: 1 }
-        });
+      fetch: (async () => {
+        requests += 1;
+        return new Response("{}", { status: 200 });
       }) as typeof fetch
     });
-    expect(resolution.ok).toBe(true);
-    if (!resolution.ok) return;
-    await resolution.provider.generate({
-      agent: { id: "a", name: "a", instructions: "Hi", model: "claude-sonnet-4-6", sandbox: { mode: "none" } },
-      messages: [{ role: "user", content: "hi" }],
-      tools: [],
-      modalities: ["text"],
-      maxOutputTokens: 32
-    });
-    expect(seenHeaders?.get("authorization")).toBe(`Bearer ${CLAUDE_TOKEN_FIXTURE}`);
-    expect(seenHeaders?.get("x-api-key")).toBeNull();
-    expect(seenHeaders?.get("anthropic-beta")).toContain("oauth-2025-04-20");
-    expect(routeBilling(resolution.provider.route)).toBe("plan");
+    expect(resolution.ok).toBe(false);
+    if (resolution.ok) return;
+    expect(resolution.code).toBe("no_credential");
+    expect(resolution.message).toContain("omega login claude");
+    expect(resolution.message).toContain("omega code-worker chat --provider claude-code");
+    expect(resolution.message).not.toContain(CLAUDE_TOKEN_FIXTURE);
+    expect(requests).toBe(0);
   });
 
   it("routes xAI, OpenCode (with org ID), and Moonshot OAuth accounts to their OAuth inference endpoints and headers", async () => {
