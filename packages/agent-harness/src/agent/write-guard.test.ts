@@ -203,6 +203,16 @@ describe("write guard unit", () => {
     expect(seen).toEqual(cases);
   });
 
+  it("reads a long reply with a run of question marks in linear time", async () => {
+    const replying = async (reply: string) => {
+      const u = unit(); await looked(u);
+      u.see([msg("user", "Please cancel my booking"), msg("assistant", "I will call cancel_booking for booking B-100. Shall I proceed?"), msg("user", reply)]);
+      return u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx);
+    };
+    expect(await replying(`yes ${"?".repeat(200_000)}a`)).toBe("cancelled");
+    await expect(replying(`yes ${"? ".repeat(100_000)}`)).rejects.toThrow(/^Refused: state this action/);
+  });
+
   it("binds an id or argument value only as a whole token of the confirmation prompt", async () => {
     const outcome = async (prompt: string, id: string | number): Promise<string> => {
       const u = unit();

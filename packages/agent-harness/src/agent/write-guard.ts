@@ -323,8 +323,9 @@ export function createWriteGuard(): WriteGuard {
   const AFFIRMATIVE_REPLY = /\b(?:yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|proceed|go\s+ahead|do\s+it|approv(?:e|ed)|accept|continue|please\s+do)\b/iu;
   const NEGATIVE_REPLY = /\b(?:no|nope|nah|don'?t|do\s+not|never|stop|abort|decline|reject|wait|hold\s+on|not\s+now)\b/iu;
   // A hedge or a question is not a yes, even with an affirmative word in it: "I'm not sure", "can't confirm yet",
-  // "maybe", "is it safe to continue?".
-  const HEDGED_REPLY = /\b(?:not|unsure|uncertain|maybe|perhaps|cannot|cant|\w+n't)\b|\?[^\p{L}\p{N}]*$/iu;
+  // "maybe", "is it safe to continue?". The tail after the last `?` excludes `?` itself, so a long run of question
+  // marks is read once (linear) instead of once per mark.
+  const HEDGED_REPLY = /\b(?:not|unsure|uncertain|maybe|perhaps|cannot|cant|\w+n't)\b|\?[^\p{L}\p{N}?]*$/iu;
   const TYPOGRAPHIC_APOSTROPHE = /[\u2018\u2019\u02BC]/gu;
 
   /** Extract target/argument tokens that the assistant's confirmation prompt must explicitly bind. */
