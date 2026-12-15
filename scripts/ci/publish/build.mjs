@@ -26,6 +26,8 @@ export function buildSteps({ version, out, libraries = shippedLibraries() }) {
   return [
     ["build the CLI, every package it inlines and every shipped library", "pnpm",
       ["--filter", "@omega/cli...", ...libraries.flatMap((name) => ["--filter", `${name}...`]), "--sort", "build"]],
+    // Before the bundle, so the published @omega/core and the CLI that inlines it carry the same baked-in key.
+    ["bake the PostHog key into the compiled telemetry defaults", "node", ["scripts/release/stamp-telemetry-key.mjs"]],
     ["bundle the CLI", "node", ["packages/cli/scripts/bundle.mjs"]],
     ["stage, pack, SBOM and the unsigned provenance statement", "node", ["scripts/release/build-release.mjs", "--out", out, "--version", version, "--public-registry"]],
   ];

@@ -6,11 +6,11 @@
       "packages/core/src/baseline-bash-tools.ts:540": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
       "packages/core/src/baseline-bash-tools.ts:676-684": [{ "text": "", "sha": "50de33be967f" }],
       "packages/core/src/personal-tools.ts:982": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
-      "packages/core/src/runtime.ts:10123-10139": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10123-10139": [{ "text": "for (let index = 0; index < candidates.length; index++) {", "sha": "cba050b7d718" }],
       "packages/core/src/runtime.ts:1739-1743": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2388-2392": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/sandbox.ts:1557-1574": [{ "text": "}", "sha": "c298368059f3" }],
-      "packages/core/src/sandbox.ts:509-511": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
+      "packages/core/src/sandbox.ts:1572-1589": [{ "text": "}", "sha": "c298368059f3" }],
+      "packages/core/src/sandbox.ts:510-512": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
     }
   }
 }

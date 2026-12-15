@@ -200,6 +200,131 @@ describe("baseline-bash-tools (the ready-to-hand floor, real execution)", () => 
     expect(readFileSync(join(root, "notes.md"), "utf8")).toContain("DONE: refactored");
   });
 
+  it("edit_file: advertises both single edits and array items with required strings", () => {
+    const registry = new ToolRegistry().register(tools.get("edit_file")!);
+    expect(registry.schemas(["edit_file"])[0]?.inputSchema).toMatchObject({
+      required: ["path"],
+      properties: {
+        oldString: { type: "string" },
+        newString: { type: "string" },
+        edits: {
+          type: "array",
+          items: {
+            required: ["oldString", "newString"],
+            properties: {
+              oldString: { type: "string" },
+              newString: { type: "string" },
+              replaceAll: { type: "boolean" },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("edit_file: leaves the file unchanged when both strings are missing and explains how to retry", async () => {
+    const path = "retry.txt";
+    writeFileSync(join(root, path), "red red\n");
+    const res = (await call("edit_file", { path, replaceAll: true })) as { ok: boolean; error: string };
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("No edit was made: `oldString` and `newString` were not supplied.");
+    expect(res.error).toContain("Retry `edit_file` with the same path and a one-item `edits` array");
+    expect(res.error).toContain("`edits[0].oldString`");
+    expect(res.error).toContain("`edits[0].newString`");
+    expect(res.error).toContain("`replaceAll` on that item");
+    expect(res.error).toContain('Use `newString: ""` only to delete');
+    expect(res.error).toContain("If you already sent `edits` and got this error, stop retrying");
+    expect(await call("edit_file", { path })).toEqual(res);
+    expect(readFileSync(join(root, path), "utf8")).toBe("red red\n");
+
+    const retry = await call("edit_file", { path, edits: [{ oldString: "red", newString: "blue", replaceAll: true }] });
+    expect(retry).toMatchObject({ ok: true, replacements: 2 });
+    expect(readFileSync(join(root, path), "utf8")).toBe("blue blue\n");
+  });
+
+  it("edit_file: fails closed when oldString or newString is omitted; deletes only with explicit empty newString", async () => {
+    const path = "delete.txt";
+    const original = "remove me\nkeep me\n";
+    writeFileSync(join(root, path), original);
+
+    expect(await call("edit_file", { path, newString: "" })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("No edit was made: `oldString` was not supplied."),
+    });
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    const missingNew = (await call("edit_file", { path, oldString: "remove me\n" })) as { ok: boolean; error: string };
+    expect(missingNew.ok).toBe(false);
+    expect(missingNew.error).toContain("No edit was made: `newString` was not supplied.");
+    expect(missingNew.error).toContain('Use `newString: ""` only to delete');
+    expect(missingNew.error).toContain("Retry `edit_file`");
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    expect(await call("edit_file", { path, oldString: "remove me\n", newString: null as unknown as string })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("`newString` must be a string"),
+    });
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    expect(await call("edit_file", { path, oldString: "remove me\n", newString: "" })).toMatchObject({
+      ok: true,
+      replacements: 1,
+    });
+    expect(readFileSync(join(root, path), "utf8")).toBe("keep me\n");
+  });
+
+  it("edit_file: fails closed when edits items omit oldString or newString; deletes only with explicit empty newString", async () => {
+    const path = "batch-missing.txt";
+    const original = "remove me\nkeep me\n";
+    writeFileSync(join(root, path), original);
+
+    const missingNew = (await call("edit_file", { path, edits: [{ oldString: "remove me\n" }] })) as {
+      ok: boolean;
+      error: string;
+    };
+    expect(missingNew.ok).toBe(false);
+    expect(missingNew.error).toContain("No edit was made: `edits[0].newString` was not supplied.");
+    expect(missingNew.error).toContain('`newString: ""` only to delete');
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    const secondMissingNew = (await call("edit_file", {
+      path,
+      edits: [{ oldString: "keep me\n", newString: "KEPT\n" }, { oldString: "remove me\n" }],
+    })) as { ok: boolean; error: string };
+    expect(secondMissingNew.ok).toBe(false);
+    expect(secondMissingNew.error).toContain("No edit was made: `edits[1].newString` was not supplied.");
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    expect(
+      await call("edit_file", { path, edits: [{ oldString: "remove me\n", newString: 123 as unknown as string }] }),
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("`edits[0].newString` must be a string"),
+    });
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    expect(await call("edit_file", { path, edits: [{ newString: "x" }] })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("No edit was made: `edits[0].oldString` was not supplied."),
+    });
+    expect(await call("edit_file", { path, edits: [{}] })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("No edit was made: `edits[0].oldString` and `edits[0].newString` were not supplied."),
+    });
+    const sparse = new Array(1);
+    expect(await call("edit_file", { path, edits: sparse as unknown as JsonObject[] })).toMatchObject({
+      ok: false,
+      error: "edits[0] must be an object with oldString and newString",
+    });
+    expect(readFileSync(join(root, path), "utf8")).toBe(original);
+
+    expect(await call("edit_file", { path, edits: [{ oldString: "remove me\n", newString: "" }] })).toMatchObject({
+      ok: true,
+      replacements: 1,
+    });
+    expect(readFileSync(join(root, path), "utf8")).toBe("keep me\n");
+  });
+
   it("edit_file: refuses an ambiguous (multi-match) edit unless replaceAll", async () => {
     writeFileSync(join(root, "dup.txt"), "x\nx\nx\n");
     const ambiguous = (await call("edit_file", { path: "dup.txt", oldString: "x", newString: "y" })) as { ok: boolean; error: string };

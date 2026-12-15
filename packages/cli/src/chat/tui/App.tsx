@@ -78,6 +78,7 @@ import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
+import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
@@ -4652,6 +4653,34 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onStrayInput={(text) => setInput((draft) => draft + text)}
           onChoose={(method: AuthMethod) => {
             setAuthOverlayOpen(false);
+            // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
+            {
+              const loadedManaged = loadManagedSettings(env);
+              if (loadedManaged.failClosed === true) {
+                const refusal = `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).`;
+                dispatch({ type: "system", text: refusal });
+                if (state.onboarding) setOnboardingNotice(refusal);
+                return;
+              }
+              const mappedMethod: ManagedLoginMethod = method === "gateway"
+                ? "gateway"
+                : oauthMethodToVendor(method) !== undefined || method === "reuse"
+                  ? "oauth-browser"
+                  : "api-key";
+              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
+              const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+                method: mappedMethod,
+                ...(mappedProvider !== undefined ? { provider: mappedProvider } : {}),
+                ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+              });
+              if (!managedCheck.allowed) {
+                const refusal = `Login blocked by managed settings: ${managedCheck.reason}`;
+                dispatch({ type: "system", text: refusal });
+                if (state.onboarding) setOnboardingNotice(refusal);
+                return;
+              }
+            }
             // Refuse before every action, including the Console and API-key overlay.
             if (controller.signInRefusal !== undefined) {
               const refusal = signInFailureText(controller.signInRefusal, "Signing in is not available in this session.");

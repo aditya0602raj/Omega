@@ -235,7 +235,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key, oauth | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |

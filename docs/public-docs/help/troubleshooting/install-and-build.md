@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:148`.
+`install.sh:46`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:182`.
 
 </details>
 
@@ -51,7 +51,7 @@ npm install -g pnpm@10.12.1
 
 <details><summary>Source</summary>
 
-`install.sh:37-38`, `package.json:118`.
+`install.sh:47-48`, `package.json:120`.
 
 </details>
 
@@ -121,7 +121,7 @@ runAgent: function
 
 <details><summary>Source</summary>
 
-`package.json:100`, `package.json:117-124`.
+`package.json:102`, `package.json:119-126`.
 
 </details>
 
@@ -156,7 +156,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/src/init-command.ts:1253-1256,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+`packages/cli/src/init-command.ts:1266-1269,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
 
 </details>
 

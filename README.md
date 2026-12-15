@@ -500,9 +500,9 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2956-2981`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2960-2985`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11241-11274`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11253-11286`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 
@@ -589,6 +589,6 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## License & Telemetry
 
-Licensed under [Apache License 2.0](LICENSE). Update checks and catalog fetches in `omega chat` can be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
+Licensed under [Apache License 2.0](LICENSE). The CLI and TUI send anonymous usage events and scrubbed crash reports by default (never prompts, file contents, paths, command arguments, or API keys), never in CI or test environments, and you can turn them off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1` ([Telemetry and crash reporting](docs/public-docs/chat/telemetry.md)). Update checks and catalog fetches in `omega chat` can also be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
 
 <div align="right"><a href="#omega">Back to top ↑</a></div>

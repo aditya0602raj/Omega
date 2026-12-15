@@ -24,6 +24,14 @@ test("the report and the reads match what the host enforces", async (t) => {
     ]);
     assert.equal(report.policyEnforcement, "kernel-and-text-guard");
     assert.deepEqual([...new Set(report.kernelRules!.readableSecrets.map((r) => r.reason))], ["operator-downgrade"]);
+  } else if (report.mechanism === "linux-landlock") {
+    assert.deepEqual(lines, [
+      "mechanism: linux-landlock, shell writes: enforced",
+      "extra writable path admitted: true",
+      "read .ssh/id_ed25519: PRIVATE KEY",
+      "read creds: SERVICE KEY"
+    ]);
+    assert.equal(report.policyEnforcement, "kernel-and-text-guard");
   } else {
     assert.deepEqual(lines, [
       "mechanism: none, shell writes: unenforced",
@@ -36,7 +44,7 @@ test("the report and the reads match what the host enforces", async (t) => {
   }
 });
 
-test("confineShell \"required\" refuses to run when the host has no mechanism", { skip: seatbelt }, async () => {
+test("confineShell \"required\" refuses to run when the host has no mechanism", { skip: seatbelt || new LocalSandbox({ mode: "local", root: tmpdir(), confineShell: "auto" }).describeConfinement().shell.mechanism !== "none" }, async () => {
   const root = await mkdtemp(join(tmpdir(), "omega-required-"));
   try {
     const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "required" });

@@ -35,7 +35,7 @@
       "packages/core/src/runtime-middleware.ts:506-508": [{ "text": "function invalid(name: string, hook: string, expected: string): TypeError {", "sha": "8ae583aad6dc" }],
       "packages/core/src/runtime-middleware.ts:8-224": [{ "text": "/**", "sha": "a8083c0d04fd" }],
       "packages/core/src/runtime-middleware.ts:803-816": [{ "text": "/**", "sha": "14d8b509fc80" }],
-      "packages/core/src/runtime.ts:10313-10319": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }, { "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
+      "packages/core/src/runtime.ts:10313-10319": [{ "text": "}", "sha": "ad633840337f" }, { "text": "}", "sha": "ad633840337f" }],
       "packages/core/src/runtime.ts:1244-1253": [{ "text": "}", "sha": "a94d5e42293a" }],
       "packages/core/src/runtime.ts:1692-1707": [{ "text": "readonly artifactAppName?: string;", "sha": "256a2a7161ad" }],
       "packages/core/src/runtime.ts:1700": [{ "text": "/** Optional scoped key/value store. Writes commit once after a successful invocation; no view when absent. */", "sha": "357f3dd5e21c" }],

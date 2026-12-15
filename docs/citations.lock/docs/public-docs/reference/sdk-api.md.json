@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/sdk-api.md": {
-      "packages/agent-server/src/deploy/client.ts:653": [{ "text": "export class DeploymentClientError extends ControlPlaneError {", "sha": "d8eb6c4fc565" }],
-      "packages/agent-server/src/deploy/client.ts:700": [{ "text": "export class DeploymentClient implements DeploymentControlPlane {", "sha": "92d9c1845f0c" }],
+      "packages/agent-server/src/deploy/client.ts:654": [{ "text": "export class DeploymentClientError extends ControlPlaneError {", "sha": "d8eb6c4fc565" }],
+      "packages/agent-server/src/deploy/client.ts:701": [{ "text": "export class DeploymentClient implements DeploymentControlPlane {", "sha": "92d9c1845f0c" }],
       "packages/agent-server/src/deploy/region.ts:47": [{ "text": "export function regionalBaseUrl(region: string, env: Readonly<Record<string, string | undefined>> = process.env): string {", "sha": "0aed6be06e58" }],
       "packages/core/src/framework.ts:2858": [{ "text": "export function createOmega(options: OmegaAppOptions = {}): OmegaApp {", "sha": "15d10a68b68c" }],
       "packages/core/src/framework.ts:2956": [{ "text": "export async function runAgent(", "sha": "8df8eb80da23" }],

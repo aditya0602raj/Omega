@@ -10,7 +10,7 @@
       "examples/cookbook/_shared/fixtures.mjs:35-49": [{ "text": "const tempDirs = new Set();", "sha": "6267effafcdb" }],
       "examples/cookbook/run-all.mjs:113-128": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "9982d9b98801" }],
       "examples/cookbook/run-all.mjs:65-89": [{ "text": "const entryFile = live ? \"index.mjs\" : \"index.test.mjs\";", "sha": "e53b40f1fb28" }],
-      "packages/core/src/default-trace-sink.ts:229-232": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "2946c9e284e4" }],
+      "packages/core/src/default-trace-sink.ts:271-274": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "2946c9e284e4" }],
       "packages/core/src/eval-judge-checks.ts:33-70": [{ "text": "/** Agent judge kinds scored from the run's trace events rather than from its output. */", "sha": "287dd248a4ac" }],
       "packages/core/src/eval-judge-checks.ts:76-85": [{ "text": "export async function listTraceEvents(trace: unknown, traceIds: string | readonly string[]): Promise<TraceEvent[] | undefined> {", "sha": "4d54c7e1e746" }],
       "packages/core/src/eval-judge-validation.ts:68-76": [{ "text": "export function toolSequenceMode(value: JsonValue | undefined, path: string): ToolSequenceMode {", "sha": "ee3212a1c7a7" }, { "text": "export function toolSequenceMode(value: JsonValue | undefined, path: string): ToolSequenceMode {", "sha": "ee3212a1c7a7" }],

@@ -21,6 +21,8 @@ import {
   resolveOAuthProviderConfig
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
+import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
+import { getTelemetryClient } from "./telemetry/index.js";
 import {
   OAuthError,
   resolveOAuthFlowVariant,
@@ -241,7 +243,20 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
       return await authLogout(io, store, env, rest);
     }
     if (sub === "login") {
-      return await authLogin(io, store, env, rest);
+      const code = await authLogin(io, store, env, rest);
+      const vendor = vendorFromArgs(rest);
+      const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+        ? "oauth-device"
+        : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
+          ? "oauth-browser"
+          : "api-key";
+      getTelemetryClient({ env }).capture("tui_login_completed", {
+        ...(vendor !== undefined ? { provider: vendor } : {}),
+        auth_method: method,
+        success: code === 0,
+        surface: "cli"
+      });
+      return code;
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
@@ -259,7 +274,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -661,6 +676,26 @@ async function authLogin(
   if (vendor === undefined) {
     writeOut(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "login", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
+  }
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    writeErr(io, `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`);
+    return 2;
+  }
+  const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+    ? "oauth-device"
+    : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
+      ? "oauth-browser"
+      : "api-key";
+  const attemptOrg = valueAfter(rest, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: attemptMethod,
+    provider: vendor,
+    ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+  });
+  if (!managedLoginCheck.allowed) {
+    writeErr(io, `Login blocked by managed settings: ${managedLoginCheck.reason}\n`);
+    return 2;
   }
   const prompt = io.prompt ?? readLine;
 

@@ -79,13 +79,31 @@ function writeOut(io: AuthCommandIo, text: string): void {
  * and `omega login --reuse` (a Claude subscription through the user's own Claude Code, F-L04-03).
  */
 export async function setupCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
+  const setupStartedAt = Date.now();
+  const emitSetupTelemetry = async (exitCode: number, step: string): Promise<number> => {
+    try {
+      const { bucketDurationMs, getTelemetryClient } = await import("./telemetry/index.js");
+      const dur = Math.max(0, Date.now() - setupStartedAt);
+      getTelemetryClient({ env: io.env ?? process.env }).capture("tui_onboarding_completed", {
+        step,
+        outcome: exitCode === 0 ? "completed" : "abandoned",
+        skipped: exitCode !== 0,
+        duration_ms: dur,
+        duration_bucket: bucketDurationMs(dur)
+      });
+    } catch {
+      // Never affect setup exit code.
+    }
+    return exitCode;
+  };
+  void emitSetupTelemetry;
   if (args.includes("--help") || args.includes("-h")) {
     writeOut(io, setupHelp());
     return 0;
   }
   const named = setupProviderFlag(args), namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
   const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
-  if (refusal !== undefined || isHeadlessSetupCommand(args)) return refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : runHeadlessChatSetup(args, io);
+  if (refusal !== undefined || isHeadlessSetupCommand(args)) return await emitSetupTelemetry(refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : await runHeadlessChatSetup(args, io), "headless");
   const env = io.env ?? process.env;
   const store = io.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
