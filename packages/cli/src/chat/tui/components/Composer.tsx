@@ -1,7 +1,8 @@
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, renderToString, useInput, useStdout } from "ink";
+import stringWidth from "string-width";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import {
   COMPOSER_ALT_ENTER_MS,
@@ -55,6 +56,21 @@ import { createComposerHistory, record, undo, redo, type ComposerHistory } from 
 const PROMPT_GLYPH = "›";
 /** Blinking cursor block appended after the text. */
 const CURSOR_GLYPH = "▍";
+/**
+ * Probe once at module load whether Ink's `<Text inverse>` emits SGR 7 in this process.
+ * When Chalk disables styling (`chalk.level === 0` — e.g. `FORCE_COLOR=0`, `--no-color`,
+ * `TERM=dumb`, or non-TTY stdout), `<Text inverse>` strips SGR 7 completely; mid-line cursors
+ * then fall back to prefixing `CURSOR_GLYPH` on blink-on so the caret stays visible without
+ * inserting a phantom space on blink-off.
+ */
+function probeInkInverseSupport(): boolean {
+  try {
+    return renderToString(<Text inverse>x</Text>).includes("\u001b[7m");
+  } catch {
+    return false;
+  }
+}
+const INK_INVERSE_SUPPORTED = probeInkInverseSupport();
 /**
  * How long after the last edit the caret keeps blinking before resting VISIBLE (WOW-7 follow-up):
  * long enough that a mid-thought pause never freezes the caret, short enough that a draft typed and
@@ -909,7 +925,6 @@ export function Composer({
   const setCursor = (next: number): void => {
     draftRef.current = { ...draftRef.current, cursor: next };
     setCursorState(next);
-    setCursorOn(true);
   };
   const setHistoryIndex = (next: number): void => {
     draftRef.current = { ...draftRef.current, historyIndex: next };
@@ -1712,15 +1727,27 @@ export function Composer({
   const blockColor = busy ? theme.muted : theme.accent;
   const empty = value.length === 0;
   // W1-13 — paste tokens tint accent so `[pasted 300 lines — sent in full]` reads as ONE atomic
-  // object, not typed text. Mid-line cursors invert the existing grapheme cell in place (zero added
-  // columns, so words never split and blink-off never leaves a phantom space).
-  const renderLineRun = (run: ComposerLineRun, i: number) => (
-    run.isCursor && cursorOn ? (
-      <Text key={i} color={blockColor} inverse>{run.text}</Text>
-    ) : (
-      <Text key={i} color={run.isToken ? theme.accent : theme.text}>{run.text}</Text>
-    )
-  );
+  // object, not typed text. (A token split across soft-wrapped visual lines loses the tint on the
+  // partial halves — the pattern no longer matches — which is cosmetic only.)
+  // Mid-line cursors invert the existing grapheme cell in place (zero added columns, so words
+  // never split and blink-off never leaves a phantom space). When Ink's styling is disabled
+  // (chalk level 0) or the cell has zero display width (e.g. U+200B), fall back to prefixing
+  // `CURSOR_GLYPH` on blink-on only so the cursor stays visible without a phantom space on blink-off.
+  const renderLineRun = (run: ComposerLineRun, i: number) => {
+    const textColor = run.isToken ? theme.accent : theme.text;
+    if (!run.isCursor || !cursorOn) {
+      return <Text key={i} color={textColor}>{run.text}</Text>;
+    }
+    if (INK_INVERSE_SUPPORTED && stringWidth(run.text) > 0) {
+      return <Text key={i} color={blockColor} inverse>{run.text}</Text>;
+    }
+    return (
+      <Fragment key={i}>
+        <Text color={blockColor}>{CURSOR_GLYPH}</Text>
+        <Text color={textColor}>{run.text}</Text>
+      </Fragment>
+    );
+  };
   // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
   // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
   const { stdout } = useStdout();

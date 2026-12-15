@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
-import { defaultTuiTheme } from "../theme.js";
+import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
 import type { ChatCompletionListPathEntries } from "../../input-completion.js";
 
 /** Build a fully-populated ComposerKey with everything off, then override the pressed flags. */
@@ -1124,12 +1124,12 @@ describe("applyComposerKey — W4-06 kill reporting (feeds the kill ring)", () =
 });
 
 /** Controlled wrapper; `initial` seeds the buffer (cursor parks at end). Optional paste ledger for W1-13. */
-function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; withPasteLedger?: boolean }) {
+function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; withPasteLedger?: boolean; theme?: TuiTheme }) {
   const [value, setValue] = useState(props.initial ?? "");
   const ledger = useRef<import("../paste-collapse.js").CollapsedPaste[]>([]);
   return (
     <Composer
-      theme={defaultTuiTheme}
+      theme={props.theme ?? defaultTuiTheme}
       value={value}
       onChange={setValue}
       onSubmit={props.onSubmit ?? (() => {})}
@@ -1430,6 +1430,12 @@ describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", 
       { text: "你", isToken: false, isCursor: false },
       { text: "好", isToken: false, isCursor: true }
     ]);
+
+    expect(composerLineRuns("a\u200bb", 1).runs).toEqual([
+      { text: "a", isToken: false, isCursor: false },
+      { text: "\u200b", isToken: false, isCursor: true },
+      { text: "b", isToken: false, isCursor: false }
+    ]);
   });
 
   it("preserves paste-token styling across the entire token when the cursor rests on it", () => {
@@ -1447,13 +1453,13 @@ describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", 
   });
 });
 
-describe("Composer — mid-line cursor does not split words or insert phantom spaces (OME-2696)", () => {
+describe("Composer — mid-line cursor fallback when ANSI styling is disabled (OME-2696)", () => {
   const LEFT = "\x1b[D";
   const RIGHT = "\x1b[C";
   const UP = "\x1b[A";
   const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-  it("moving cursor inside 'do' never renders 'd▍o' or a phantom space 'd o' on blink-on or blink-off", async () => {
+  it("keeps a mid-word cursor visibly marked when ANSI inverse is unavailable and never inserts a phantom space on blink-off", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" />);
@@ -1461,23 +1467,26 @@ describe("Composer — mid-line cursor does not split words or insert phantom sp
       // Cursor starts at end-of-line: trailing glyph is present on blink-on.
       expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
 
-      // Move cursor left onto 'o' (mid-word).
+      // Move cursor left onto 'o' (mid-word): under chalk level 0 (no SGR 7), fallback glyph keeps
+      // the caret visible before 'o' rather than rendering invisible plain text.
       stdin.write(LEFT);
-      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› d▍o"));
       const blinkOnLine = promptLine(lastFrame() ?? "");
-      expect(blinkOnLine).toContain("› do");
-      expect(blinkOnLine).not.toContain("d▍o");
       expect(blinkOnLine).not.toContain("d o");
 
-      // Advance one 500ms blink tick to blink-off: word must remain intact with no phantom space.
+      // Advance one 500ms blink tick to blink-off: caret clears and word stays intact with zero phantom space.
       vi.advanceTimersByTime(500);
-      await flush();
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
       const blinkOffLine = promptLine(lastFrame() ?? "");
       expect(blinkOffLine).toContain("› do");
       expect(blinkOffLine).not.toContain("d o");
-      expect(blinkOffLine).not.toContain("▍");
 
-      // Moving right back to end-of-line restores the trailing caret cleanly.
+      // Moving left onto 'd' during a blink-off beat immediately reveals the caret at column 0.
+      stdin.write(LEFT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› ▍do"));
+
+      // Moving right twice back to end-of-line restores the trailing caret cleanly.
+      stdin.write(RIGHT);
       stdin.write(RIGHT);
       await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› do▍"));
       unmount();
@@ -1506,19 +1515,19 @@ describe("Composer — mid-line cursor does not split words or insert phantom sp
     }
   });
 
-  it("handles multi-line, wide-char CJK, and surrogate-pair emoji mid-line cursor positions without corruption", async () => {
+  it("handles multi-line, wide-char CJK, and surrogate-pair emoji mid-line cursors visibly without phantom spaces", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       const multi = render(<EditHarness initial={"alpha\nbeta"} />);
       await flush();
       multi.stdin.write(LEFT); // cursor onto 'a' of "beta"
       multi.stdin.write(UP);   // cursor onto 'h' of "alpha"
-      await vi.waitFor(() => expect(multi.lastFrame() ?? "").not.toContain("▍"));
+      await vi.waitFor(() => expect(multi.lastFrame() ?? "").toContain("alp▍ha"));
       const onFrame = multi.lastFrame() ?? "";
-      expect(onFrame).toContain("alpha");
+      expect(onFrame).toContain("alp▍ha");
       expect(onFrame).toContain("beta");
       vi.advanceTimersByTime(500); // blink-off
-      await flush();
+      await vi.waitFor(() => expect(multi.lastFrame() ?? "").not.toContain("▍"));
       const offFrame = multi.lastFrame() ?? "";
       expect(offFrame).toContain("alpha");
       expect(offFrame).toContain("beta");
@@ -1530,14 +1539,48 @@ describe("Composer — mid-line cursor does not split words or insert phantom sp
       await flush();
       unicode.stdin.write(LEFT); // onto '好'
       unicode.stdin.write(LEFT); // onto '🇮🇳'
-      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).not.toContain("▍"));
-      expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你${flag}好`);
+      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你▍${flag}好`));
       vi.advanceTimersByTime(500);
-      await flush();
+      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).not.toContain("▍"));
       expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你${flag}好`);
       unicode.unmount();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("keeps mid-line cursor visible under NO_COLOR + plainTuiTheme (and zero-width graphemes) with no phantom space on blink-off", async () => {
+    vi.stubEnv("NO_COLOR", "1");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" theme={plainTuiTheme} />);
+      await flush();
+      expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
+
+      stdin.write(LEFT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› d▍o"));
+      expect(promptLine(lastFrame() ?? "")).not.toContain("d o");
+
+      vi.advanceTimersByTime(500);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
+      const offLine = promptLine(lastFrame() ?? "");
+      expect(offLine).toContain("› do");
+      expect(offLine).not.toContain("d o");
+      unmount();
+
+      const zw = render(<EditHarness initial={"a\u200bb"} theme={plainTuiTheme} />);
+      await flush();
+      zw.stdin.write(LEFT); // onto 'b'
+      zw.stdin.write(LEFT); // onto U+200B
+      await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).toContain("› a▍\u200bb"));
+      vi.advanceTimersByTime(500);
+      await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).not.toContain("▍"));
+      expect(promptLine(zw.lastFrame() ?? "")).toContain("› a\u200bb");
+      expect(promptLine(zw.lastFrame() ?? "")).not.toContain("a \u200bb");
+      zw.unmount();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
     }
   });
 });
