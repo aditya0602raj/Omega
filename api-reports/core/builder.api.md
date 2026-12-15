@@ -1057,7 +1057,7 @@ interface SandboxNetworkFixParts {
 }
 
 // @public
-type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
+type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
 
 // @public
 interface SandboxNetworkNoneHostReport {

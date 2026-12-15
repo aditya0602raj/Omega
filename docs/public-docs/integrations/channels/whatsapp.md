@@ -1,5 +1,5 @@
 # WhatsApp
-<!-- page: type=integration status=ready evidence=ci-replay vendor=meta package=@omega/gateway import=@omega/gateway applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=meta package=@omega/gateway import=@omega/gateway applies-to=sdk live=experimental-unverified live-checked=2026-12-14 -->
 
 Put an agent in WhatsApp through Meta's WhatsApp Cloud API. Meta checks your webhook with a GET handshake, then signs each message it posts with your app secret; the gateway verifies it, runs the agent and replies from your business number.
 
@@ -251,7 +251,9 @@ The registry answers every status itself (`packages/gateway/src/webhook-registry
 
 `examples/docs/integrations/channels/servers.test.ts` also checks the handshake and 405 for any method but GET and POST; `servers-utf8.test.ts` signs a 210 KB body of three-byte characters. `server-process.test.ts` runs the server as a process and checks the access token the stand-in received.
 
-Live smoke test against the Cloud API: it sends one text and is skipped unless the three variables are set. It has not been run for this release: no Meta access token was available.
+Live smoke test against the Cloud API: it sends one text and is skipped unless the three variables are set.
+
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The smoke test has not been run: no Meta access token was available.
 
 <!-- verified-by: packages/gateway/src/adapters/channels.live.test.ts -->
 ```text title="Not run by CI: needs a Meta access token"

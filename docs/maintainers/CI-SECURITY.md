@@ -249,7 +249,7 @@ Then:
 These are settings and registrations only the owner can make. Until each is done, the publish refuses.
 
 1. Create the public repository and set `publish.repository` in `.github/workflow-policy.json` to it.
-2. Confirm the approver login in `publish.approvers` (today `nik13`).
+2. Confirm the approver logins in `publish.approvers` (today `nik13` and `NVJKKartik`).
 3. In the repository's settings, create the environment `npm-publish` with:
    "Allow administrators to bypass" off, and deployment branches and tags = selected, with the tag rule
    `v*` and the branch rule `main` (and no other rule). Required reviewers = the approver (not a team)
@@ -273,6 +273,9 @@ These are settings and registrations only the owner can make. Until each is done
      3. Run the publish (below) within those 2 days.
      4. Once it has published: Settings > Publishing access > "Require two-factor authentication and
         disallow tokens", and `npm deprecate <package>@0.0.0 "placeholder; use the latest release"`.
+        Then `node scripts/release/registry-leftovers.mjs` (anonymous, from a machine with no credentials) must
+        exit 0: no public version other than a release is left undeprecated, and no test image repository is public
+        (`scripts/release/README.md`, "Public registries hold only releases").
    - `publish-npm.mjs` checks every package of the plan before publishing any: one that is not on npm
      yet refuses the run, naming this step, so a missed bootstrap never leaves a half-published release.
 5. Confirm that no stored npm or PyPI token exists in the repository or organization secrets. (The npm

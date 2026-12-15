@@ -268,6 +268,10 @@ async function main() {
     platform: 'node',
     format: 'esm', // required for code splitting
     target: 'node22', // node:sqlite is a builtin from Node 22
+    define: {
+      __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify(process.env.OMEGA_POSTHOG_KEY ?? ''),
+      __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
+    },
     external,
     plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
@@ -419,7 +423,7 @@ async function main() {
   // an optionalDependency: npm does not auto-install optional peers, so the
   // normal CLI install still does not fetch Playwright or browser binaries.
   // Its version matches the browser-tools runtime and the opt-in instructions.
-  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.60.0';
+  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
   const playwrightReferenced = importedExternally('playwright');
 
   // Ship a CHANGELOG in the tarball when the package maintains one.
@@ -671,11 +675,13 @@ this artifact does not fetch npm dependencies.
 ## Connecting a model
 
 \`\`\`
-omega login openai --api-key    # your own OpenAI API key (the supported path)
+omega login openai --api-key        # store an OpenAI API key
+omega login openai --oauth          # sign in with ChatGPT (also: github-copilot, xai, google, openrouter)
 omega auth login --openai --reuse   # reuse a Codex CLI login already on this machine
-omega login claude              # Claude subscription, browser login
-omega auth status               # what is configured (secrets never printed)
-omega doctor                    # diagnose the environment
+omega login claude                  # Anthropic Console API key
+omega login --reuse                 # Claude subscription through Claude Code
+omega auth status                   # what is configured (secrets never printed)
+omega doctor                        # diagnose the environment
 \`\`\`
 
 Subscription reuse asks for an explicit acknowledgement first and needs a TTY; it

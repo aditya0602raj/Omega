@@ -11,6 +11,7 @@ import {
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
+import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -157,6 +158,17 @@ export function createModelSlashCommands<Ctx>(
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
             requestedModel: parsed.target,
             reason: "This chat process was not started with a Connect backend."
+          }), input.json || parsed.json, "model"));
+          return;
+        }
+        const managed = loadManagedSettings(input.io.env ?? process.env);
+        const managedModelCheck = managed.failClosed
+          ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
+          : checkManagedModelPolicy(managed.settings, parsed.target);
+        if (!managedModelCheck.allowed) {
+          writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
+            requestedModel: parsed.target,
+            reason: managedModelCheck.reason
           }), input.json || parsed.json, "model"));
           return;
         }

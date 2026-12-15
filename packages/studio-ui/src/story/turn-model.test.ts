@@ -35,7 +35,7 @@ describe("turnsOf", () => {
     ]);
     expect(turns[0]!.versions.map((version) => versionName(version))).toEqual([
       "Original", "Fork: edited at Input", "Fork: edited at Route", "Fork: edited at Fast lane and Final", "Fork: step 3 run again",
-      "Replay from step 3", "Replay from the start"
+      "Replay after step 3", "Replay from the start"
     ]);
   });
 

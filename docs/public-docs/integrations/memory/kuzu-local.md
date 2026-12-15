@@ -1,5 +1,5 @@
 # Kuzu Local
-<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in an embedded Kuzu database with `KuzuLocalMemoryStore`: the database lives at a path on disk and is opened inside your process through the native `kuzu` package, with no server. Records and their vectors are rows in two node tables the store creates.
 

@@ -1,5 +1,5 @@
 # Telegram
-<!-- page: type=integration status=ready evidence=ci-replay vendor=telegram package=@omega/gateway import=@omega/gateway applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=telegram package=@omega/gateway import=@omega/gateway applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Put an agent in Telegram. Run it behind a webhook with the gateway's Telegram adapter, long-poll the Bot API when you have no public URL, or run `omega gateway --platform telegram` to talk to your own agent from your phone.
 
@@ -219,7 +219,9 @@ The registry answers every status itself (`packages/gateway/src/webhook-registry
 
 `examples/docs/integrations/channels/servers.test.ts` also checks a wrong token (401), an oversized body (413) and any other method or path (404); `servers-utf8.test.ts` sends a 210 KB message. `server-process.test.ts` runs the server as a process and checks the stand-in's bot token.
 
-Live smoke test against Telegram: it shows typing, sends one message and edits it, and is skipped unless both variables are set. It has not been run for this release: no bot token.
+Live smoke test against Telegram: it shows typing, sends one message and edits it, and is skipped unless both variables are set.
+
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The smoke test has not been run: no bot token.
 
 <!-- verified-by: packages/gateway/src/adapters/channels.live.test.ts -->
 ```text title="Not run by CI: needs a Telegram bot token"

@@ -5,11 +5,15 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 
 /** OAuth provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
+  | "oauth-anthropic"
   | "oauth-openai"
   | "oauth-github-copilot"
   | "oauth-xai"
-  | "oauth-google"
-  | "oauth-openrouter";
+  | "oauth-opencode"
+  | "oauth-huggingface"
+  | "oauth-moonshot"
+  | "oauth-openrouter"
+  | "oauth-google";
 
 /** Known actions in the `/login` overlay, including retained handlers. */
 export type AuthMethod =
@@ -29,9 +33,13 @@ const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
  * Returns `undefined` for non-OAuth actions (`apikey`, `browser-anthropic`, `gateway`, `reuse`).
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
+  if (method === "oauth-anthropic") return "anthropic";
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
+  if (method === "oauth-opencode") return "opencode";
+  if (method === "oauth-huggingface") return "huggingface";
+  if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
   if (method === "oauth-openrouter") return "openrouter";
   return undefined;
@@ -40,9 +48,13 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
+    case "anthropic": return "oauth-anthropic";
     case "openai": return "oauth-openai";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
+    case "opencode": return "oauth-opencode";
+    case "huggingface": return "oauth-huggingface";
+    case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "openrouter": return "oauth-openrouter";
     default: return undefined;
@@ -136,7 +148,7 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = CO
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
- * Offers API key (recommended), Subscription / OAuth (all 5 providers), Anthropic Console, and
+ * Offers API key, Subscription / OAuth (all 9 providers), Anthropic Console, and
  * Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {

@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AgentWorkflowRunner,
   InMemoryWorkflowRunStore,
   claimWaitingWorkflowRun,
   createOmega,
   defineWorkflow,
+  expireDueWorkflowRuns,
   expireWorkflowRunWaits,
   inputStep,
   outputStep,
@@ -99,5 +100,60 @@ describe("expireWorkflowRunWaits", () => {
     const stored = (await store.get(expiring.id))!;
     const stale = { ...stored, metadata: { expiry: { ...workflowRunExpiryMark(stored)!, expiresAt: "2000-01-01T00:00:00.000Z" } } };
     expect(workflowRunDisplayStatus(stale)).toBe("waiting");
+  });
+});
+
+describe("expireDueWorkflowRuns paging and streaming (OME-2489)", () => {
+  it("resumes all due runs across multiple pages without dropping shifted offsets or buffering all pages first", async () => {
+    const store = new InMemoryWorkflowRunStore();
+    const parkedPast = createOmega();
+    const pastClock = { now: () => Date.now() - 60_000 };
+    const dueIds: string[] = [];
+    const notDueIds: string[] = [];
+
+    // Seed 260 waiting runs spanning > 1 page (pageSize = 200): mix of due and not-due runs.
+    for (let i = 0; i < 260; i += 1) {
+      if (i % 5 === 0) {
+        const rec = await park(store, flow, `future-${i}`);
+        notDueIds.push(rec.id);
+      } else {
+        const run = await parkedPast.runWorkflow(quick, `due-${i}`, pastClock);
+        const saved = await store.save({ workflow: quick.workflow, input: { input: `due-${i}` }, run });
+        dueIds.push(saved.id);
+      }
+    }
+
+    const events: string[] = [];
+    const origPage = store.listWaitingExpiryCandidates.bind(store);
+    vi.spyOn(store, "listWaitingExpiryCandidates").mockImplementation(async (opts) => {
+      events.push(`page:${opts?.offset ?? 0}`);
+      return origPage(opts);
+    });
+    const listSpy = vi.spyOn(store, "list");
+
+    const runner = new AgentWorkflowRunner({ runtime: parkedPast.runtime });
+    const result = await expireDueWorkflowRuns(
+      store,
+      async (record, checkpoint) => {
+        events.push(`resume:${record.id}`);
+        return runner.resume(record.workflow, record.input, { checkpoint, runId: record.id });
+      },
+      { at: new Date() }
+    );
+
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(result.skipped).toEqual([]);
+    expect(result.resumed).toHaveLength(dueIds.length);
+    for (const id of dueIds) {
+      expect((await store.get(id))?.status).toBe("succeeded");
+    }
+    for (const id of notDueIds) {
+      expect((await store.get(id))?.status).toBe("waiting");
+    }
+    // Streaming invariant: page 0 runs are resumed BEFORE page 2 (second page) is fetched!
+    const firstResumeIdx = events.findIndex((e) => e.startsWith("resume:"));
+    const secondPageIdx = events.findIndex((e, idx) => idx > 0 && e.startsWith("page:"));
+    expect(firstResumeIdx).toBeGreaterThan(-1);
+    expect(secondPageIdx).toBeGreaterThan(firstResumeIdx);
   });
 });

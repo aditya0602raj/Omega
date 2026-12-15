@@ -1,5 +1,5 @@
 # OpenAI-compatible endpoints
-<!-- page: type=integration status=ready evidence=ci vendor=openai-compatible package=@omega/core import=@omega/core applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci vendor=openai-compatible package=@omega/core import=@omega/core applies-to=sdk live=live-pass live-checked=2026-10-06 -->
 
 Run agents on any server that speaks OpenAI's Chat Completions API, such as a local model server, a proxy, or a cloud provider with no prefix of its own. Build the provider with `chatCompletionsModel` from the server's URL and a model name.
 

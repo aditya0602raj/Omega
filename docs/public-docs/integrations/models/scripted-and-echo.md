@@ -1,5 +1,5 @@
 # Scripted and echo models
-<!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/core import=@omega/core applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci vendor=omega package=@omega/core import=@omega/core applies-to=sdk live=no-service -->
 
 Run an agent with no key and no network: the built-in echo provider answers every call, and `scriptedModel` from `@omega/core/testing` plays back the replies a test needs. Use them for tests, examples and first runs, where the model's words do not matter or must be exact.
 

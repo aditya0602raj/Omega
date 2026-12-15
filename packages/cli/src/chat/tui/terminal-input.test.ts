@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  KEYBOARD_ENHANCE_DISABLE,
+  KEYBOARD_ENHANCE_ENABLE,
+  consumeKeyboardEnhanceRestore,
   createPasteDecoder,
   createTerminalReplyFilter,
+  disableKeyboardEnhance,
+  enableKeyboardEnhance,
+  isComposerNewlineSequence,
+  isKeyboardEnhanceActive,
+  isKittyKeyReleaseSequence,
   TERMINAL_REPLY_WINDOW_MS,
   type TerminalInputEvent,
 } from "./terminal-input.js";
@@ -211,6 +219,85 @@ describe("composer newline sequences — Shift+Enter / Alt+Enter must never subm
   it("kitty CSI u Shift+Enter is a newline", () => {
     expect(drive(["\x1b[13;2u"])).toEqual([{ kind: "newline" }]);
     expect(drive(["[13;2u"])).toEqual([{ kind: "newline" }]);
+  });
+
+  it("kitty CSI u event types: press (:1) and repeat (:2) insert a newline; release (:3) is ignored", () => {
+    expect(drive(["\x1b[13;2:1u"])).toEqual([{ kind: "newline" }]);
+    expect(drive(["[13;2:1u"])).toEqual([{ kind: "newline" }]);
+    expect(drive(["\x1b[13;2:2u"])).toEqual([{ kind: "newline" }]);
+    expect(drive(["[13;2:2u"])).toEqual([{ kind: "newline" }]);
+    // Key release must NEVER double-insert a newline and must NEVER leak raw CSI text.
+    expect(isComposerNewlineSequence("\x1b[13;2:3u")).toBe(false);
+    expect(isKittyKeyReleaseSequence("\x1b[13;2:3u")).toBe(true);
+    expect(isKittyKeyReleaseSequence("[13;2:3u")).toBe(true);
+    expect(drive(["\x1b[13;2:3u"])).toEqual([]);
+    expect(drive(["[13;2:3u"])).toEqual([]);
+  });
+
+  it("decodes modifier bitmasks with CapsLock (+64) and NumLock (+128) for Kitty and modifyOtherKeys", () => {
+    // Shift (1) + CapsLock (64) = 65 -> param 66; Shift + NumLock (128) -> param 130; both -> 194.
+    for (const seq of [
+      "\x1b[13;66u",
+      "[13;66u",
+      "\x1b[13;130u",
+      "\x1b[13;194u",
+      "\x1b[13;67u",  // Alt + CapsLock
+      "\x1b[13;68u",  // Shift + Alt + CapsLock
+      "\x1b[13;66:1u",
+      "\x1b[13;2:1;13u", // associated text field
+      "\x1b[13:13;2u",   // alternate key field
+      "\x1b[27;66;13~",
+      "[27;130;13~",
+      "\x1b[57414;2u",   // Kitty keypad Enter + Shift
+      "\x1b[57414;130u", // Kitty keypad Enter + Shift + NumLock
+    ]) {
+      expect(isComposerNewlineSequence(seq), JSON.stringify(seq)).toBe(true);
+      expect(drive([seq]), JSON.stringify(seq)).toEqual([{ kind: "newline" }]);
+    }
+    // Plain Enter with only lock keys or Ctrl+Enter must NOT match newline.
+    for (const nonNewline of [
+      "\x1b[13;1u",
+      "\x1b[13;65u",  // CapsLock only
+      "\x1b[13;129u", // NumLock only
+      "\x1b[13;5u",   // Ctrl+Enter
+      "\x1b[13;6u",   // Ctrl+Shift+Enter
+      "\x1b[57414;2:3u", // keypad Enter release
+    ]) {
+      expect(isComposerNewlineSequence(nonNewline), JSON.stringify(nonNewline)).toBe(false);
+    }
+    expect(drive(["\x1b[57414;2:3u"])).toEqual([]);
+  });
+
+  it("exports paired keyboard enhancement enable/disable sequences and balances push/pop state 1:1", () => {
+    expect(KEYBOARD_ENHANCE_ENABLE).toBe("\x1b[>4;1m\x1b[>1u");
+    expect(KEYBOARD_ENHANCE_DISABLE).toBe("\x1b[<u\x1b[>4;0m");
+    const writes: string[] = [];
+    const out = { write: (s: string) => { writes.push(s); } };
+    // Ensure clean baseline even if an earlier test pushed.
+    disableKeyboardEnhance(out);
+    writes.length = 0;
+
+    expect(isKeyboardEnhanceActive()).toBe(false);
+    expect(disableKeyboardEnhance(out)).toBe(false);
+    expect(consumeKeyboardEnhanceRestore()).toBe(false);
+    expect(writes).toEqual([]);
+
+    expect(enableKeyboardEnhance(out)).toBe(true);
+    expect(enableKeyboardEnhance(out)).toBe(false); // no double push
+    expect(isKeyboardEnhanceActive()).toBe(true);
+    expect(writes).toEqual([KEYBOARD_ENHANCE_ENABLE]);
+
+    expect(disableKeyboardEnhance(out)).toBe(true);
+    expect(disableKeyboardEnhance(out)).toBe(false); // no double pop
+    expect(consumeKeyboardEnhanceRestore()).toBe(false);
+    expect(isKeyboardEnhanceActive()).toBe(false);
+    expect(writes).toEqual([KEYBOARD_ENHANCE_ENABLE, KEYBOARD_ENHANCE_DISABLE]);
+
+    // Lifecycle restore claims an unpopped push once.
+    expect(enableKeyboardEnhance(out)).toBe(true);
+    expect(consumeKeyboardEnhanceRestore()).toBe(true);
+    expect(consumeKeyboardEnhanceRestore()).toBe(false);
+    expect(disableKeyboardEnhance(out)).toBe(false);
   });
 
   it("ESC CR (Option/Alt+Enter) is a newline, not a submit", () => {

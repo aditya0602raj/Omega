@@ -1,3 +1,4 @@
+import { connect as netConnect } from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   buildAuthorizeUrl,
@@ -237,5 +238,78 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
         autoCallback: (url) => ({ code: "c", state: new URL(url).searchParams.get("state") ?? "" })
       })
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("catches a loopback callback arriving synchronously during openBrowser before openBrowser resolves", async () => {
+    const tokens = await runOAuthLogin({
+      provider: TEST_PROVIDER,
+      openBrowser: async (authUrl) => {
+        const parsed = new URL(authUrl);
+        const redir = new URL(parsed.searchParams.get("redirect_uri")!);
+        redir.searchParams.set("code", "fast-sync-code");
+        redir.searchParams.set("state", parsed.searchParams.get("state")!);
+        const resp = await fetch(redir.toString());
+        expect(resp.status).toBe(200);
+      },
+      fetch: (async () =>
+        new Response(JSON.stringify({ access_token: "fast-access-tok", expires_in: 3600 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch,
+      timeoutMs: 5000,
+    });
+    expect(tokens.accessToken.reveal()).toBe("fast-access-tok");
+  });
+
+  it("sends Connection: close and destroys idle browser preconnect sockets so CLI exit never hangs", async () => {
+    let preconnect: ReturnType<typeof netConnect> | undefined;
+    let callbackSock: ReturnType<typeof netConnect> | undefined;
+    let preconnectClosed!: Promise<void>;
+    let callbackClosed!: Promise<void>;
+    let callbackResponse = "";
+    try {
+      const tokens = await runOAuthLogin({
+        provider: TEST_PROVIDER,
+        openBrowser: async (authUrl) => {
+          const parsed = new URL(authUrl);
+          const redir = new URL(parsed.searchParams.get("redirect_uri")!);
+          const port = Number(redir.port);
+          const state = parsed.searchParams.get("state")!;
+          // Simulate a browser opening an idle speculative preconnect socket (no bytes sent)
+          // alongside an HTTP/1.1 keep-alive /callback request.
+          const pre = netConnect(port, "127.0.0.1");
+          preconnect = pre;
+          pre.on("error", () => undefined);
+          preconnectClosed = new Promise<void>((resolve) => pre.once("close", resolve));
+          await new Promise<void>((resolve) => pre.once("connect", resolve));
+
+          const sock = netConnect(port, "127.0.0.1", () => {
+            sock.write(
+              `GET ${redir.pathname}?code=ka-code&state=${encodeURIComponent(state)} HTTP/1.1\r\n` +
+                `Host: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`
+            );
+          });
+          callbackSock = sock;
+          sock.on("error", () => undefined);
+          callbackClosed = new Promise<void>((resolve) => sock.once("close", resolve));
+          sock.on("data", (chunk) => {
+            callbackResponse += chunk.toString("utf8");
+          });
+        },
+        fetch: (async () =>
+          new Response(JSON.stringify({ access_token: "ka-access-tok", expires_in: 3600 }), {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          })) as typeof fetch,
+        timeoutMs: 5000
+      });
+      expect(tokens.accessToken.reveal()).toBe("ka-access-tok");
+      await Promise.all([preconnectClosed, callbackClosed]);
+      expect(callbackResponse.toLowerCase()).toContain("connection: close");
+      expect(callbackResponse).toContain("Omega is connected.");
+    } finally {
+      preconnect?.destroy();
+      callbackSock?.destroy();
+    }
   });
 });

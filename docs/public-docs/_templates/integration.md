@@ -53,7 +53,7 @@ export ANTHROPIC_API_KEY="<your Anthropic API key>"
 
 <!-- include: examples/docs/_templates/integration/anthropic.ts#L4-L27 -->
 ```ts
-import { runAgent, tool } from "@omega/sdk";
+import { runAgent, tool } from "@future-agi/omega-sdk";
 
 export async function main() {
   const add = tool({

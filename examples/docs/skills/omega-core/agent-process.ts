@@ -1,6 +1,6 @@
 // The omega-core skill's governed-process example: start a harness, define an agent process on its
 // handle, and run it under a token budget. The process table records its status and spend.
-import { defineHarness, runAgent } from "@omega/sdk";
+import { defineHarness, runAgent } from "@future-agi/omega-sdk";
 
 export async function main() {
   const harness = await defineHarness({ name: "report-desk" }).start();

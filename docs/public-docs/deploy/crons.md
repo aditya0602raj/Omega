@@ -118,7 +118,7 @@ A cron view omits its input, webhook and context values, and the token itself. T
 <details><summary>Source</summary>
 
 - `packages/studio-protocol/src/crons.ts:416-599`: Create fields, new-thread validation, run-parser delegation, partial updates and public view fields.
-- `packages/studio-protocol/src/thread.ts:501-549`: Run-request parsing validates shape, policy and webhook fields.
+- `packages/studio-protocol/src/thread.ts:504-552`: Run-request parsing validates shape, policy and webhook fields.
 - `packages/agent-server/src/serve/crons.ts:325`, `packages/agent-server/src/serve/crons.ts:333-338`, `packages/agent-server/src/serve/crons.ts:800-811`: Create operations and route authorization. `packages/agent-server/src/serve/crons.ts:383-460`: New-thread checks, entry selection and the stored-cron 201 response.
 - `packages/agent-server/src/serve/crons.ts:323-354`: Create, list, read, update, run-now and delete routes and their required permissions.
 - `packages/agent-server/src/serve/crons.ts:531-597`: List and read responses.

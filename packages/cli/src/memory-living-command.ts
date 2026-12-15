@@ -803,8 +803,11 @@ export async function evolveCommand(
       totalPlaybooks: playbooks.length,
       promotedPlaybooks: reconciliation.promotedPlaybookIds.length,
       demotedPlaybooks: reconciliation.demotedPlaybookIds.length,
+      dreamLessons: reconciliation.dreamReceipt.lessons.length,
+      dreamConflictsFlagged: reconciliation.dreamReceipt.flaggedConflicts.length,
       briefEstimatedTokens: reconciliation.brief.estimatedTokens
     },
+    plannedWrites: reconciliation.plannedWrites,
     statePath: path.resolve(statePath)
   };
 

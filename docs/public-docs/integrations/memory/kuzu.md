@@ -1,5 +1,5 @@
 # Kuzu
-<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a Kuzu database behind the Kuzu API server with `KuzuMemoryStore`: records and their vectors are rows in two node tables the store creates. It calls the server's HTTP API with `fetch`, so there is nothing to install; for Kuzu embedded in your own process, see [Kuzu Local](kuzu-local.md).
 

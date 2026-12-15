@@ -50,19 +50,34 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks a stored Anthropic OAuth token as not used", async () => {
+  it("status redacts every secret, marks legacy Claude tokens quarantined, and reports newly logged-in Claude OAuth as active", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
-      secret: new RedactedSecret("sk-ant-oat01-OAUTHaccess7777", "anthropic-oauth"),
+      secret: new RedactedSecret("sk-ant-oat01-LEGACYaccess7777", "anthropic-oauth"),
       source: "login"
+    });
+    const legacyOut = capture();
+    await authCommand(["status"], { ...io(), stdout: legacyOut.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
+    expect(legacyOut.text()).not.toContain("LEGACYaccess7777");
+    expect(legacyOut.text()).toContain("not used, kept in quarantine");
+
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret("sk-ant-oat01-OAUTHaccess7777", "anthropic-oauth"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
     const out = capture();
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toMatch(/not used/);
+    expect(out.text()).toMatch(/anthropic: oauth \(login\)/);
+    expect(out.text()).toContain("anthropic-pkce");
+    expect(out.text()).not.toMatch(/not used/);
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -114,27 +129,53 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth refuses before any terms prompt, opens no browser, sends nothing, and stores nothing", async () => {
+  it("login --anthropic --oauth runs PKCE with localhost callback and stores the Anthropic OAuth token after terms", async () => {
     const out = capture();
     const err = capture();
     const opened: string[] = [];
-    let fetched = 0;
+    const tokenUrls: string[] = [];
     const code = await authCommand(["login", "--anthropic", "--oauth"], {
       ...io(),
       stdout: out.stdout,
       stderr: err.stdout,
       prompt: async () => "yes",
       isTty: true,
-      fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
-      openBrowser: (url) => { opened.push(url); }
+      fetch: (async (url: string | URL) => {
+        tokenUrls.push(String(url));
+        return Response.json({
+          access_token: "sk-ant-oat01-CLAUDEaccess8888",
+          refresh_token: "sk-ant-ort01-CLAUDErefresh9999",
+          expires_in: 3600
+        });
+      }) as unknown as typeof fetch,
+      openBrowser: (url) => { opened.push(url); },
+      autoCallback: (url) => ({ code: "anth-code", state: new URL(url).searchParams.get("state") ?? "" })
     });
-    expect(code).toBe(2);
-    expect(opened).toEqual([]);
-    expect(fetched).toBe(0);
-    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
+    expect(code).toBe(0);
+    expect(opened).toHaveLength(1);
+    const authUrl = new URL(opened[0]!);
+    expect(authUrl.origin + authUrl.pathname).toBe("https://claude.ai/oauth/authorize");
+    expect(authUrl.searchParams.get("redirect_uri")).toMatch(/^http:\/\/localhost:\d+\/callback$/);
+    expect(tokenUrls).toEqual(["https://console.anthropic.com/v1/oauth/token"]);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.tosAcknowledged).toBe(false);
-    expect(cfg.credentials.anthropic).toBeUndefined();
+    expect(cfg.tosAcknowledged).toBe(true);
+    expect(cfg.tosAcknowledgedVendors?.anthropic).toBeTruthy();
+    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
+    expect(cfg.credentials.anthropic?.meta?.oauthFlow).toBe("anthropic-pkce");
+    expect(cfg.credentials.anthropic?.secret.reveal()).toBe("sk-ant-oat01-CLAUDEaccess8888");
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+
+    // Non-TTY logout without --yes refuses and preserves the active Claude OAuth credential and config.json default.
+    const refusedErr = capture();
+    expect(await authCommand(["logout", "--anthropic"], { ...io(), stdout: capture().stdout, stderr: refusedErr.stdout, isTty: false })).toBe(1);
+    expect(refusedErr.text()).toContain("needs confirmation");
+    expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic?.authMode).toBe("oauth");
+
+    // Logout with --yes removes the active Claude OAuth credential AND repairs config.json default backend!
+    const logoutOut = capture();
+    expect(await authCommand(["logout", "--anthropic", "--yes"], { ...io(), stdout: logoutOut.stdout, isTty: false })).toBe(0);
+    expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic).toBeUndefined();
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBeUndefined();
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
@@ -838,8 +879,8 @@ describe("resolveConnectBackend", () => {
     expect(r.ok).toBe(true);
     if (r.ok) {
       // The provider registers under the model name (the agent's routing key), not a vendor label.
-      expect(r.provider.id).toBe("claude-sonnet-4-6");
-      expect(r.model).toBe("claude-sonnet-4-6");
+      expect(r.provider.id).toBe("claude-opus-5-5");
+      expect(r.model).toBe("claude-opus-5-5");
       expect(r.source).toBe("store");
     }
   });

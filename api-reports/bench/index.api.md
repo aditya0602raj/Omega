@@ -2438,11 +2438,38 @@ export function summarizeTerminalBenchWorkspaceSnapshot(snapshot: TerminalBenchW
 // @public (undocumented)
 type TaskState = "pending" | "leased" | "executing" | "deferred" | "blocked_setup" | "executed";
 
+// @public
+export const TAU_BENCH_BUILTIN_AGENT: "llm_agent";
+
+// @public (undocumented)
+export const TAU_BENCH_BUILTIN_AGENT_LABEL: "tau2 built-in baseline agent (not Omega)";
+
 // @public (undocumented)
 export const TAU_BENCH_CORE_DOMAINS: readonly ["retail", "airline", "telecom"];
 
 // @public (undocumented)
 export const TAU_BENCH_DOMAINS: readonly ["mock", "airline", "retail", "telecom", "banking_knowledge"];
+
+// @public
+export const TAU_BENCH_OMEGA_AGENT: "omega";
+
+// @public
+export const TAU_BENCH_OMEGA_AGENT_FLAG: "--agent omega";
+
+// @public (undocumented)
+export const TAU_BENCH_OMEGA_AGENT_LABEL: "Omega agent (Omega CLI driving tau2's telecom environment, tools and evaluator)";
+
+// @public
+export const TAU_BENCH_OMEGA_DEFAULT_TAU2_CHECKOUT: "research/repos/tau2-bench";
+
+// @public
+export const TAU_BENCH_OMEGA_DOMAINS: readonly ["telecom"];
+
+// @public
+export const TAU_BENCH_OMEGA_RUNNER: "bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs";
+
+// @public
+export type TauBenchAgentRoute = "omega" | "tau2-builtin" | "tau2-custom";
 
 // @public (undocumented)
 export interface TauBenchArtifactRef {
@@ -2668,8 +2695,10 @@ export interface TauBenchReferenceRunIntegrity {
 export interface TauBenchReferenceRunManifest {
     // (undocumented)
     readonly agent: string;
+    readonly agentLabel: string;
     // (undocumented)
     readonly agentLlm: string;
+    readonly agentRoute: TauBenchAgentRoute;
     // (undocumented)
     readonly commands: readonly TauBenchDomainRunCommand[];
     // (undocumented)
@@ -2690,6 +2719,7 @@ export interface TauBenchReferenceRunManifest {
     readonly modality: TauBenchModality;
     // (undocumented)
     readonly numTrials: number;
+    readonly omegaAgentFlag?: string;
     // (undocumented)
     readonly passK: readonly number[];
     // (undocumented)
@@ -2750,6 +2780,7 @@ export interface TauBenchReferenceRunManifestOptions {
     readonly taskSetName?: string;
     // (undocumented)
     readonly taskSplitName?: string;
+    readonly tau2Checkout?: string;
     // (undocumented)
     readonly tauExecutable?: string;
     // (undocumented)

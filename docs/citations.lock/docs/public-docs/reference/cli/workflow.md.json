@@ -13,7 +13,7 @@
       "packages/cli/src/cli-main.ts:5207-5329": [{ "text": "async function workflowResume(args: string[]): Promise<number> {", "sha": "628f28872e1d" }],
       "packages/cli/src/cli-main.ts:5335-5374": [{ "text": "async function workflowExpire(args: string[]): Promise<number> {", "sha": "d4c3393b5c3d" }],
       "packages/cli/src/cli-main.ts:9277-9280": [{ "text": "}", "sha": "a9d11e40c9d0" }],
-      "packages/cli/src/run-stores.ts:18-31": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "961dbfcda1f2" }],
+      "packages/cli/src/run-stores.ts:22-35": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "961dbfcda1f2" }],
       "packages/cli/src/workflow-run-store-command.ts:28-42": [{ "text": "export async function workflowRunStoreCommand(command: string, args: string[]): Promise<number> {", "sha": "b01fb9a36353" }],
       "packages/cli/src/workflow-run-store-command.ts:307-316": [{ "text": "function workflowStatusFromArgs(args: string[]): AgentWorkflowRunStatus | undefined {", "sha": "9dc706c31aad" }],
       "packages/cli/src/workflow-run-store-command.ts:44-53": [{ "text": "async function workflowList(args: string[]): Promise<number> {", "sha": "3ea1e87cb449" }],

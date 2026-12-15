@@ -271,6 +271,23 @@ describe("quick help (?)", () => {
   });
 });
 
+describe("quick help after a /keymap rebind (OME-2202)", () => {
+  it("the `?` sheet shows the chords the active keymap gives, not the defaults", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const keymapStore = { load: () => ({ palette: "ctrl+o", "history-search": "meta+h" }), save: () => {} };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} keymapStore={keymapStore} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("?");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick help"));
+    const frame = lastFrame() ?? "";
+    const line = (label: string): string => frame.split("\n").find((row) => row.includes(label)) ?? "";
+    expect(line("command palette")).toContain("⌃O");
+    expect(line("command palette")).not.toContain("⌃P");
+    expect(line("recall or search")).toContain("⌥H");
+    expect(line("recall or search")).not.toContain("⌃R");
+  });
+});
+
 describe("fullscreen wheel", () => {
   it("a wheel report in the fullscreen main view scrolls the transcript and never types into the composer", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });

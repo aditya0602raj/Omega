@@ -1364,6 +1364,35 @@ function addNativeAliasEntries(entries: Map<string, TuiSlashCommandInfo>, entry:
   }
 }
 
+/**
+ * The full-screen TUI's own commands as the backend `/help` lists them (OME-2202). Fullscreen `/help all`
+ * and `/help <name>` run in the backend registry, which only knew the line-mode catalog: `/help /skin`
+ * said "no commands matched" and `/help /stop` gave the line-mode usage. Each entry carries the usage,
+ * category and effect this view uses, and its aliases.
+ */
+export function tuiNativeHelpCommands(): readonly {
+  readonly name: string;
+  readonly summary: string;
+  readonly aliases: readonly string[];
+  readonly usage: string;
+  readonly acceptsArgs: boolean;
+  readonly category: ChatCommandCategory;
+  readonly turnEffect: ChatCommandTurnEffect;
+}[] {
+  return TUI_NATIVE_COMMANDS.map((command) => {
+    const entry = tuiNativeCommandEntry(command);
+    return {
+      name: entry.name,
+      summary: entry.summary,
+      aliases: entry.aliases ?? [],
+      usage: entry.usage ?? entry.name,
+      acceptsArgs: entry.acceptsArgs === true,
+      category: tuiNativeCommandCategory(entry.name),
+      turnEffect: entry.turnEffect ?? "command-only",
+    };
+  });
+}
+
 function tuiNativeCommandEntry(command: TuiSlashCommandInfo): TuiSlashCommandInfo {
   const category = tuiNativeCommandCategory(command.name);
   const turnEffect = command.turnEffect ?? "command-only";

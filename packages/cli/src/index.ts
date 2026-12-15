@@ -100,7 +100,7 @@ const PREWARM: ReadonlyArray<() => Promise<unknown>> = [() => import("@omega/cor
  */
 const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "chat", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "model", "models", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
 
-const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED;
+const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED || (await runAsTelemetryFlusher());
 
 if (!SKIP_CLI_MAIN) {
   const args = process.argv.slice(2);
@@ -220,4 +220,17 @@ if (isMainModule()) {
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   });
+}
+
+/**
+ * The detached telemetry flusher (telemetry/detached-flush.ts, TELEMETRY_FLUSH_ARG): this program, started again by
+ * the telemetry client at exit with one hidden argument. It sends the queued events and exits, loading only the
+ * telemetry modules: no command runs, nothing is written to the terminal, and cli-main never loads. Defined last so
+ * the line numbers above are unchanged.
+ */
+async function runAsTelemetryFlusher(): Promise<boolean> {
+  if (!isMainModule() || process.argv.length !== 3 || process.argv[2] !== "--omega-internal-telemetry-flush") return false;
+  const { telemetryFlushChildMain } = await import("./telemetry/detached-flush.js");
+  await telemetryFlushChildMain();
+  return true;
 }

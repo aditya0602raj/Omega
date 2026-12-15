@@ -1,5 +1,5 @@
 # Databricks Vector Search
-<!-- page: type=integration status=ready evidence=fake-live vendor=databricks package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=databricks package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in Databricks Vector Search with `DatabricksVectorSearchMemoryStore`: records and their exact vectors live as rows of two direct-access indexes, and Omega ranks them in your process. The store speaks the Vector Search REST API over `fetch`, so there is no SDK to install.
 
@@ -29,7 +29,7 @@ Keep agent memory in Databricks Vector Search with `DatabricksVectorSearchMemory
 
 - **Import:** `import { DatabricksVectorSearchMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a workspace URL, a token that can read and write the indexes, and two direct-access indexes on a Vector Search endpoint. The store reads no environment variables; the example reads `DATABRICKS_WORKSPACE_URL`, `DATABRICKS_TOKEN`, `DATABRICKS_RECORDS_INDEX` and `DATABRICKS_VECTORS_INDEX`.
-- **Tested:** the examples on this page run in CI against an in-process emulator of the Vector Search API. CI does not call Databricks.
+- **Tested:** Experimental: not yet verified against the live service (status as of 2026-12-14). The examples on this page run in CI against an in-process emulator of the Vector Search API. CI does not call Databricks.
 - **Reference:** [Memory stores](../../memory/stores.md) documents the `MemoryStore` methods every backend shares.
 
 ## Set up

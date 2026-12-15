@@ -167,6 +167,14 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
         playbooksFound: playbooks.length,
         distilledPlaybooksCount: reconciliation.distilledPlaybooks.length,
         briefEstimatedTokens: reconciliation.brief.estimatedTokens,
+        dream: {
+          dreamId: reconciliation.dreamReceipt.dreamId,
+          status: reconciliation.dreamReceipt.status,
+          lessonsCount: reconciliation.dreamReceipt.lessons.length,
+          conflictsFlagged: reconciliation.dreamReceipt.flaggedConflicts.length,
+          diffCount: reconciliation.dreamReceipt.diff.length
+        },
+        plannedWrites: reconciliation.plannedWrites,
         proposal: {
           fingerprint: proposal.fingerprint,
           changesCount: proposal.changes.length
@@ -185,9 +193,19 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
         header,
         `  Episodes analyzed:   ${episodes.length} (${failedEpisodes} failures)`,
         `  Playbooks distilled: ${reconciliation.distilledPlaybooks.length} (stored total: ${playbooks.length})`,
+        `  Dream consolidation: ${reconciliation.dreamReceipt.lessons.length} lesson(s), ${reconciliation.dreamReceipt.flaggedConflicts.length} conflict(s) flagged, ${reconciliation.dreamReceipt.diff.length} record mutation(s)`,
         `  Living brief tokens: ~${reconciliation.brief.estimatedTokens}`,
         `  Spec proposal:       ${proposal.changes.length > 0 ? `${proposal.changes.length} proposed change(s) (${proposal.fingerprint.slice(0, 12)})` : "no modification needed (healthy)"}`
       ];
+      if (reconciliation.plannedWrites.length > 0) {
+        lines.push(`  ${dryRun ? "Planned writes" : "Applied writes"} (${reconciliation.plannedWrites.length}):`);
+        for (const write of reconciliation.plannedWrites) {
+          const previewSuffix = write.contentPreview !== undefined ? ` | ${write.contentPreview}` : "";
+          lines.push(`    - [${write.source}:${write.action}] ${write.kind} (${write.scope}) ${write.recordId}: ${write.summary}${previewSuffix}`);
+        }
+      } else {
+        lines.push(`  ${dryRun ? "Planned writes" : "Applied writes"}:      0`);
+      }
       if (dryRun) {
         lines.push("  Apply anytime:       /evolve --apply (or `omega evolve --apply` with holdout verification)");
       }

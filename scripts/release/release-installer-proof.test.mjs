@@ -13,6 +13,8 @@ test("the proof runs the stamped installer the release records, not the in-tree 
   assert.ok(source.includes("sha === manifest.installer?.sha256"), "the installer's bytes are checked against MANIFEST.json");
   assert.ok(source.includes('run("sh", [installer]'), "the stamped installer is what installs");
   assert.doesNotMatch(source, /OMEGA_INSTALL_TEST_BUNDLE_DIR/, "the clone installer's test seam is not used");
+  assert.ok(source.includes('stampedWith === "" ? stamp === STAMP_LINE && manifest.installer?.stamped === false'), "with no release server configured the proof accepts only the unstamped copy MANIFEST.json records");
+  assert.ok(source.includes("OMEGA_RELEASE_BASE_URL: server.url"), "the install names the loopback server, so it does not depend on a stamp");
 });
 
 test("the proof checks the generated code, not only the dependency list, and proves the update reads the recorded server", () => {

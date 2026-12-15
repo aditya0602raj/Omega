@@ -1,6 +1,7 @@
 {
   "_comment": "Hand-written facts the model-vendor-pages generator cannot read from the catalog: the page slug, example models and what was checked against each vendor's own docs on 2026-10-08. The model string, base URL, key variable and wire protocol are never written here; they come from the models.dev catalog snapshot in @omega/core.",
   "checkedOn": "2026-10-08",
+  "liveStatusAsOf": "2026-12-14",
   "hosted": [
     { "id": "togetherai", "slug": "together", "name": "Together AI", "model": "meta-llama/Llama-3.3-70B-Instruct-Turbo", "toolCalling": "not stated", "models": ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "openai/gpt-oss-120b"], "doc": "https://docs.together.ai/docs/openai-api-compatibility", "standIn": {},
       "checks": { "baseUrl": ["differs", "the vendor's page shows `https://api.together.ai/v1`; Omega's route sends to api.together.xyz/v1 (Omega's own table; the catalog lists no URL). Both hosts belong to Together, but only the .ai form is on the page"], "auth": ["verified", "Authorization: Bearer"], "keyVar": ["verified", "TOGETHER_API_KEY"], "models": ["verified", "both ids appear on the page; it does not say which support tools"] },

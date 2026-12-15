@@ -1,5 +1,5 @@
 # Future AGI tracing
-<!-- page: type=integration status=ready evidence=ci-replay vendor=futureagi package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=futureagi package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Set `FI_API_KEY` and `FI_SECRET_KEY` to trace `runAgent`, `createOmega` and CLI runs automatically: with both keys it attaches once, beside the default sink and any explicit `trace`; without both it makes no Future AGI requests. Also set `OTEL_EXPORTER_OTLP_ENDPOINT` to export alongside it to another collector ([OTLP](otlp.md)). Both exporters use `OtelEgressSink`.
 
@@ -416,7 +416,9 @@ With real keys, a test sends one traced run and one `FutureAgiTraceExporter` exp
 OMEGA_TEST_FI_API_KEY="$FI_API_KEY" OMEGA_TEST_FI_SECRET_KEY="$FI_SECRET_KEY" pnpm --filter ./packages/core exec vitest run src/futureagi-tracing.live.test.ts
 ```
 
-Without the keys, the live tests are skipped. Traces land in the project `omega-live-test`. It has not been run against Future AGI.
+Without the keys, the live tests are skipped. Traces land in the project `omega-live-test`.
+
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14).
 
 ## Related
 

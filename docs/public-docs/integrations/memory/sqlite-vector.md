@@ -1,5 +1,5 @@
 # SQLite + vector
-<!-- page: type=integration status=ready evidence=ci vendor=sqlite package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=ci vendor=sqlite package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-13 -->
 
 Keep agent memory in one SQLite file with `SqliteVectorMemoryStore`: records, their stored vectors and all four retrieval legs, with no server to run. It uses Node's built-in `node:sqlite`, so there is nothing to install.
 
@@ -33,7 +33,7 @@ Keep agent memory in one SQLite file with `SqliteVectorMemoryStore`: records, th
 
 - **Import:** `import { SqliteVectorMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a Node release that includes `node:sqlite`: 22.13 and later do, and CI runs Node <!-- n: node-tested -->22<!-- /n -->. The store reads no environment variables.
-- **Tested:** the examples on this page and the conformance kit run in CI against a real SQLite file, with no server and no key. Run them with `node scripts/docs/run-snippets.mjs --only integrations/memory/m06`.
+- **Tested:** the examples on this page and the conformance kit run in CI against a real SQLite file, with no server and no key (recorded passing on 2026-10-13). Run them with `node scripts/docs/run-snippets.mjs --only integrations/memory/m06`.
 - **Reference:** [Memory stores](../../memory/stores.md) documents the `MemoryStore` methods every backend shares.
 
 ## Set up

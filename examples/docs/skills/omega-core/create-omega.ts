@@ -1,7 +1,7 @@
 // The omega-core skill's application example: createOmega registers agents and providers once, then
 // app.run answers one request and app.session() carries a user's conversation across turns.
-import { createProviderFromModel } from "@omega/core";
-import { agent, createOmega } from "@omega/sdk";
+import { createProviderFromModel } from "@future-agi/omega-core";
+import { agent, createOmega } from "@future-agi/omega-sdk";
 
 export async function main() {
   const assistant = agent({

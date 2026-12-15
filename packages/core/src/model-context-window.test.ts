@@ -34,6 +34,7 @@ describe("modelContextWindow", () => {
       expect(modelContextWindow(spec)).toEqual({ tokens: 200_000, source: "family", model: spec });
     }
     expect(modelContextWindow("openai:gpt-5-mini")).toEqual({ tokens: 272_000, source: "family", model: "openai:gpt-5-mini" });
+    expect(modelContextWindow("deepseek:deepseek-flash")).toEqual({ tokens: 1_000_000, source: "family", model: "deepseek:deepseek-flash" });
   });
 
   it("gives the models a family leaves out their own window or the default, not the family's", () => {

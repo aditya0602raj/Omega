@@ -9,6 +9,7 @@
       "allowedChannels": ["CLOOPBACK"],
       "allowedUsers": ["ULOOPADA"],
       "indicators": false,
+      "streaming": false,
       "format": "plain",
       "signingSecretRef": { "env": "SLACK_SIGNING_SECRET" },
       "botTokenRef": { "env": "SLACK_BOT_TOKEN" }

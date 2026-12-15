@@ -1,5 +1,5 @@
 # AWS Bedrock
-<!-- page: type=integration status=ready evidence=ci-replay vendor=aws package=@omega/core import=@omega/core applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=aws package=@omega/core import=@omega/core applies-to=sdk live=live-pass live-checked=2026-10-08 -->
 
 Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `bedrock:<model id>`. Omega calls Converse and ConverseStream via `BedrockConverseProvider` and signs requests with AWS Signature Version 4 directly, requiring no AWS SDK.
 

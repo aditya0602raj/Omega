@@ -2,7 +2,7 @@
 // that ran because of it. A run started from its agent begins a turn; a run forked or replayed from another run of the
 // conversation (Retry this step, a fork) is a VERSION of that run's turn, never a turn of its own. Versions are
 // numbered in the order they were made ("Branch 2 of 3"), each with one name: "Original", "Fork: topic changed at Input" or
-// "Replay from step 3" (versionName).
+// "Replay after step 3" (versionName).
 //
 // The story never shows a history that did not happen. Until every run records the run it continued (`parentRunId` on
 // thread runs, lane L2 in S2), which version a later turn continued is read from time: the newest version of the turn
@@ -104,7 +104,7 @@ export function branchWord(number: number, count: number): string {
 
 /**
  * The one name a version goes by, wherever it is shown (fork-name.ts, the comparison's too): "Original" for the turn as
- * asked, "Fork: next changed at Route" for a fork by what its edit changed (else "Fork: edited at Route"), "Replay from step 3"
+ * asked, "Fork: next changed at Route" for a fork by what its edit changed (else "Fork: edited at Route"), "Replay after step 3"
  * (or "from the start") for a replay.
  */
 export function versionName(version: Pick<TurnVersion, "relation" | "editedNodeIds" | "fromStep" | "edits"> & Partial<Pick<TurnVersion, "parentNumber" | "unchanged">>

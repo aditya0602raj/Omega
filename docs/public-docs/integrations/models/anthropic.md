@@ -1,5 +1,5 @@
 # Anthropic
-<!-- page: type=integration status=ready evidence=ci-replay vendor=anthropic package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=anthropic package=@omega/core import=@omega/core applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Run agents on Claude models through Anthropic's Messages API. Set `ANTHROPIC_API_KEY` and name the model with the `anthropic:` or `claude:` prefix.
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:300-411`, `packages/cli/src/auth-command.ts:459-484`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:50-98`, `packages/cli/src/auth-command.ts:414-447`, `packages/cli/src/auth-command.ts:575-606`. The API-key path: `packages/cli/src/auth-command.ts:643-693`. `omega auth status`: `packages/cli/src/auth-command.ts:488-510`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1423-1486`, `packages/cli/src/connect/backend.ts:1492-1497`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5134-5141`, `packages/core/src/models.ts:5005-5017`, `packages/core/src/models.ts:3273-3278`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:315-426`, `packages/cli/src/auth-command.ts:474-499`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:50-98`, `packages/cli/src/auth-command.ts:429-462`, `packages/cli/src/auth-command.ts:590-621`. The API-key path: `packages/cli/src/auth-command.ts:678-728`. `omega auth status`: `packages/cli/src/auth-command.ts:503-525`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1423-1486`, `packages/cli/src/connect/backend.ts:1492-1497`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5134-5141`, `packages/core/src/models.ts:5005-5017`, `packages/core/src/models.ts:3273-3278`.
 
 </details>
 
@@ -221,7 +221,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 `examples/docs/integrations/models/live/anthropic.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `ANTHROPIC_API_KEY`, and is skipped as `KEY-PENDING` without it. Its keyless half runs in CI: it checks that the route calls `api.anthropic.com` and carries the schema as `output_config.format`.
 
-**Status:** key pending. The output on this page comes from fixture replies, not a live call.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The output on this page comes from fixture replies, not a live call.
 
 > [!CAUTION]
 > This command calls Anthropic, and Anthropic bills the calls.

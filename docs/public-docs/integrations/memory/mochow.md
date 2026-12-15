@@ -1,5 +1,5 @@
 # Mochow (Baidu VectorDB)
-<!-- page: type=integration status=ready evidence=fake-live vendor=baidu package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=fake-live vendor=baidu package=@omega/memory import=@omega/memory live=experimental-unverified live-checked=2026-12-14 -->
 
 Keep agent memory in Baidu VectorDB with `MochowMemoryStore`: records and their exact vectors live in two tables of a Mochow database, and Omega ranks them in your process. The store speaks the Mochow data-plane API over `fetch`, so there is no SDK to install.
 
@@ -29,7 +29,7 @@ Keep agent memory in Baidu VectorDB with `MochowMemoryStore`: records and their 
 
 - **Import:** `import { MochowMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
 - **Needs:** a VectorDB instance's data-plane URL, an account and its API key, and a database holding the two tables below. The store reads no environment variables; the example reads `MOCHOW_BASE_URL`, `MOCHOW_ACCOUNT`, `MOCHOW_API_KEY` and `MOCHOW_DATABASE`.
-- **Tested:** the examples on this page run in CI against an in-process emulator of the Mochow data plane. CI does not call Baidu Cloud.
+- **Tested:** Experimental: not yet verified against the live service (status as of 2026-12-14). The examples on this page run in CI against an in-process emulator of the Mochow data plane. CI does not call Baidu Cloud.
 - **Reference:** [Memory stores](../../memory/stores.md) documents the `MemoryStore` methods every backend shares.
 
 ## Set up

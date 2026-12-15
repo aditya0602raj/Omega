@@ -1,5 +1,5 @@
 # Milvus
-<!-- page: type=integration status=ready evidence=daemon vendor=milvus package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=milvus package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in Milvus with `MilvusMemoryStore`: records and their exact vectors live as `VarChar` fields in two collections, and Omega ranks them in your process. The store speaks the Milvus RESTful API v2 over `fetch`, so there is no SDK and no gRPC client to install.
 

@@ -15,7 +15,7 @@ export function mentionMenuAction(ch: string, key: SlashMenuKey, sel: number, co
   if (key.escape) {
     return { kind: "dismiss" };
   }
-  if (key.return || (key.tab && !key.shift)) { // Shift+Tab is reserved for the global permission-mode cycle (W)
+  if ((key.return && !key.shift && !key.meta) || (key.tab && !key.shift)) { // Shift/Alt+Enter inserts newline; Shift+Tab cycles permission mode (W)
     return { kind: "apply", index: Math.min(Math.max(sel, 0), count - 1) };
   }
   if (key.upArrow) {

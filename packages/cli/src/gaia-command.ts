@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import {
   GAIA_QUESTION_SCORER_ID,
   createProviderFromModel,
@@ -11,6 +11,7 @@ import {
   type SolveOutcome,
   type HeldOutSource,
 } from "@omega/core";
+import { GAIA_DATASET_ID, GAIA_DATASET_PAGE, GAIA_DATASET_SPLIT, GAIA_TOKEN_ENV, GaiaDatasetAccessError, fetchGaiaValidationTasks } from "./gaia-dataset.js";
 import { DEFAULT_GEMINI_FLASH_MODEL, DEFAULT_GPT_MODEL, DEFAULT_OPUS_MODEL, resolveModelTiers, type ModelTier } from "./model-resolver.js";
 
 /**
@@ -104,6 +105,7 @@ function flag(argv: readonly string[], name: string): string | undefined {
 
 const GAIA_USAGE =
   "usage: omega gaia run --tasks <tasks.json> [--env <path>] [--model <provider:model>] [--gemini-model <id>] [--max <n>] [--json]\n";
+const GAIA_FETCH_USAGE = "usage: omega gaia fetch --out <tasks.json> [--env <path>] [--max <n>]\n";
 
 export interface GaiaModelTiersOptions {
   /** `--model`: one `provider:model` tier instead of the fallback chain. */
@@ -150,18 +152,75 @@ const GAIA_HELP = [
   "  --gemini-model <id>   the Gemini model id",
   "  --max <n>             run only the first n tasks",
   "  --json                print the summary as JSON instead of one line per task",
+  "",
+  "Get the GAIA validation questions (gated dataset):",
+  `  ${GAIA_FETCH_USAGE.replace(/^usage: /, "").trimEnd()}`,
+  `  GAIA is gated on Hugging Face: accept its terms at ${GAIA_DATASET_PAGE} with your own account,`,
+  `  then export your own access token as ${GAIA_TOKEN_ENV} (or put it in the --env file). fetch writes the`,
+  "  validation questions with their gold answers, minus those that need an attached file, as a tasks file.",
+  "  Without access it exits 1 with GaiaDatasetAccessError and these steps.",
   ""
 ].join("\n");
 
-export async function gaiaCommand(argv: string[]): Promise<number> {
+/** `omega gaia fetch`: write a tasks file from the gated GAIA validation split with the user's own token. */
+async function gaiaFetchCommand(argv: readonly string[], fetchFn?: typeof fetch): Promise<number> {
+  const out = flag(argv, "--out");
+  if (out === undefined) {
+    process.stderr.write(`error: --out <tasks.json> is required\n${GAIA_FETCH_USAGE}`);
+    return 2;
+  }
+  const maxRaw = flag(argv, "--max");
+  const max = maxRaw !== undefined ? Number(maxRaw) : undefined;
+  if (max !== undefined && (!Number.isSafeInteger(max) || max < 1)) {
+    process.stderr.write(`error: --max must be a positive integer (got ${maskEchoedSpan(JSON.stringify(maxRaw))})\n`);
+    return 2;
+  }
+  const envPath = flag(argv, "--env");
+  let env: Record<string, string | undefined> = { ...process.env };
+  if (envPath !== undefined) {
+    try {
+      env = { ...env, ...parseEnvFile(await readFile(envPath, "utf8")) };
+    } catch (err) {
+      process.stderr.write(`error: could not load --env ${maskEchoedSpan(envPath)}: ${maskCaughtErrorText(err, err instanceof Error ? err.message : String(err))}\n`);
+      return 2;
+    }
+  }
+  try {
+    const result = await fetchGaiaValidationTasks({
+      token: env[GAIA_TOKEN_ENV],
+      ...(max !== undefined ? { max } : {}),
+      ...(fetchFn !== undefined ? { fetchFn } : {})
+    });
+    // The file holds gold answers from a gated dataset: keep it private to the user and out of version control.
+    await writeFile(out, `${JSON.stringify(result.tasks, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    process.stdout.write(
+      `[gaia] wrote ${result.tasks.length} task(s) to ${out} from ${GAIA_DATASET_ID} ${GAIA_DATASET_SPLIT}` +
+        `${result.skippedWithAttachment > 0 ? ` (left out ${result.skippedWithAttachment} that need an attached file)` : ""}\n` +
+        `[gaia] next: omega gaia run --tasks ${out}\n`
+    );
+    return 0;
+  } catch (err) {
+    if (err instanceof GaiaDatasetAccessError) {
+      process.stderr.write(`error: ${err.name}: ${err.message}\n`);
+      return 1;
+    }
+    process.stderr.write(`error: ${maskCaughtErrorText(err, err instanceof Error ? err.message : String(err))}\n`);
+    return 1;
+  }
+}
+
+export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: typeof fetch } = {}): Promise<number> {
   const sub = argv[0];
   // `--help` is a request for the usage, not a bad subcommand: it prints to stdout and exits 0.
   if (sub === undefined || sub === "help" || argv.includes("--help") || argv.includes("-h")) {
     process.stdout.write(GAIA_HELP);
     return 0;
   }
+  if (sub === "fetch") {
+    return gaiaFetchCommand(argv, options.fetchFn);
+  }
   if (sub !== "run") {
-    process.stderr.write(GAIA_USAGE);
+    process.stderr.write(GAIA_USAGE + GAIA_FETCH_USAGE);
     return 2;
   }
   const tasksPath = flag(argv, "--tasks");

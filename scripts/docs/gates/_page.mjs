@@ -39,6 +39,14 @@ export const STATUSES = ["ready", "stub", "retired"];
 /** `applies-to=` surfaces (the same list as the builder's docs/public-docs/site/blocks/_page-extras.mjs). */
 export const APPLIES_TO = ["sdk", "cli", "chat", "web", "gateway"];
 
+/**
+ * `live=` values: the integration's last result against the real service. `live-pass`, `live-fail`
+ * and `live-blocked` are dated runs; `experimental-unverified` is the explicit label for a route no
+ * live run has confirmed; `no-service` is an Omega piece with no outside service to call.
+ * scripts/docs/evidence/live-status.mjs holds integration pages and the index tables to these values.
+ */
+export const LIVE_STATUSES = ["live-pass", "live-fail", "live-blocked", "experimental-unverified", "no-service"];
+
 /** A calendar date, YYYY-MM-DD, that exists (2026-02-30 does not). */
 function isCalendarDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -69,7 +77,9 @@ export const META_KEYS = {
   "replaced-by": (value) => /^[\w@.\-/]+\.md(#[\w-]+)?$/.test(value) && !value.startsWith("/"),
   vendor: (value) => /^[a-z0-9][a-z0-9-]*$/.test(value),
   "review-by": isCalendarDate,
-  package: (value) => /^(@[\w.-]+\/)?[\w.-]+$/.test(value),
+  live: (value) => LIVE_STATUSES.includes(value),
+  "live-checked": isCalendarDate,
+  package:(value) => /^(@[\w.-]+\/)?[\w.-]+$/.test(value),
   import: (value) => /^[\w@.\-/]+$/.test(value) && !value.startsWith("/")
 };
 

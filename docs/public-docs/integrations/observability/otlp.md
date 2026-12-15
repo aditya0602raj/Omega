@@ -1,5 +1,5 @@
 # OTLP
-<!-- page: type=integration status=ready evidence=daemon vendor=opentelemetry package=@omega/core import=@omega/core applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=daemon vendor=opentelemetry package=@omega/core import=@omega/core applies-to=sdk,cli live=live-pass live-checked=2026-11-25 -->
 
 Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by default or protobuf. Set `OTEL_EXPORTER_OTLP_ENDPOINT` and the CLI exports with no code; in code, `resolveOtelEgressFromEnv` or `new OtelEgressSink(options)` builds the exporter.
 

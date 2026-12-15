@@ -1,5 +1,5 @@
 # Signed webhooks
-<!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/gateway import=@omega/gateway applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=omega package=@omega/gateway import=@omega/gateway applies-to=sdk live=no-service -->
 
 Put an agent behind an HTTP endpoint that answers only requests signed with a shared secret. The gateway's webhook registry checks an HMAC-SHA256 signature over the raw request body, decodes the message, runs one turn and returns the status and JSON body for your server to send back.
 

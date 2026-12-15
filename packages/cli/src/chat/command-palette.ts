@@ -347,6 +347,23 @@ export interface ChatCommandPaletteRenderOptions {
   readonly turnEffect?: ChatCommandTurnEffect;
   readonly invalidTurnEffect?: string;
   readonly color?: boolean;
+  /**
+   * Commands the calling surface runs itself (the full-screen TUI's own commands). They are listed and
+   * looked up like the built-ins, and a surface command replaces a built-in of the same name, because on
+   * that surface the typed name runs the surface's handler, not the line-mode one (OME-2202).
+   */
+  readonly surfaceCommands?: readonly ChatSurfaceCommand[];
+}
+
+/** A command the calling surface handles itself, described in the words that surface uses. */
+export interface ChatSurfaceCommand {
+  readonly name: string;
+  readonly summary: string;
+  readonly aliases?: readonly string[];
+  readonly usage?: string;
+  readonly acceptsArgs?: boolean;
+  readonly category?: ChatCommandCategory;
+  readonly turnEffect?: ChatCommandTurnEffect;
 }
 
 export interface ChatCommandPaletteRecord {
@@ -3091,6 +3108,46 @@ function commandRecord(
   };
 }
 
+function surfaceCommandRecord(command: ChatSurfaceCommand): ChatCommandPaletteRecord {
+  const acceptsArgs = command.acceptsArgs ?? false;
+  const turnEffect = command.turnEffect ?? "command-only";
+  const category = command.category ?? commandCategory(command.name, "builtin");
+  const record: Omit<ChatCommandPaletteRecord, "learning"> = {
+    name: command.name,
+    // The surface runs every alias it declares, even one line mode retired (`/keybindings` → /keys).
+    aliases: [...new Set(command.aliases ?? [])],
+    summary: command.summary,
+    usage: command.usage ?? `${command.name}${acceptsArgs ? " [args]" : ""}`,
+    acceptsArgs,
+    source: "builtin",
+    category,
+    categoryLabel: CHAT_COMMAND_CATEGORY_LABELS[category],
+    turnEffect,
+    effectLabel: CHAT_COMMAND_TURN_EFFECT_LABELS[turnEffect],
+    safetyLabel: CHAT_COMMAND_TURN_EFFECT_SAFETY_LABELS[turnEffect]
+  };
+  return {
+    ...record,
+    learning: buildSlashCommandPreview(record, { listMaintainer: true })
+  };
+}
+
+/**
+ * The surface's own commands first (so an exact lookup of a name or alias the surface owns finds the
+ * surface's entry), then every built-in the surface does not replace (OME-2202).
+ */
+function withSurfaceCommandRecords(
+  records: readonly ChatCommandPaletteRecord[],
+  surfaceCommands: readonly ChatSurfaceCommand[] | undefined
+): readonly ChatCommandPaletteRecord[] {
+  if (surfaceCommands === undefined || surfaceCommands.length === 0) {
+    return records;
+  }
+  const surface = surfaceCommands.map((command) => surfaceCommandRecord(command));
+  const surfaceNames = new Set(surface.map((record) => record.name.toLowerCase()));
+  return [...surface, ...records.filter((record) => !surfaceNames.has(record.name.toLowerCase()))];
+}
+
 function commandRecordSafetyLabel(
   turnEffect: ChatCommandTurnEffect,
   actionDetails: ChatCommandActionDetails | undefined
@@ -3420,7 +3477,8 @@ export function renderCommandPalette(
   if (compactDefault) {
     return renderCommandHome(palette);
   }
-  const all = commandPaletteRecords(palette, { includeHidden: options.showAll === true });
+  const builtins = commandPaletteRecords(palette, { includeHidden: options.showAll === true });
+  const all = withSurfaceCommandRecords(builtins, options.surfaceCommands);
   const defaultDiscovery = options.showAll !== true &&
     query === undefined &&
     options.category === undefined &&
@@ -3442,8 +3500,10 @@ export function renderCommandPalette(
     : undefined;
   // An outcome keyword (e.g. "route") deliberately outranks the same-named command so the query
   // groups related commands; a query that is ONLY a command name still resolves exactly below.
+  // A surface command replaces the built-in of the same name, but the built-in's other aliases still run
+  // (`/reset`, `/backend`, `/recipe`), so a token no listed command owns falls back to that built-in (OME-2202).
   const exact = outcome === undefined && options.category === undefined && options.turnEffect === undefined && query !== undefined && query.length > 0
-    ? all.find((entry) => commandTokens(entry).some((candidate) => normalizeCommandToken(candidate) === normalizeCommandToken(query)))
+    ? findCommandRecordByToken(all, query) ?? findCommandRecordByToken(builtins, query)
     : undefined;
   // OT-FIX-TUI-1-d: `/help /release` without OMEGA_MAINTAINER=1. The lists leave the maintainer commands out, so a
   // lookup by one's exact name or alias says how to see it instead of printing search hits that merely mention it.
@@ -4257,6 +4317,14 @@ function isWholeUsageForm(usage: string): boolean {
 
 function commandTokens(entry: ChatCommandPaletteRecord): readonly string[] {
   return [entry.name, ...entry.aliases];
+}
+
+function findCommandRecordByToken(
+  records: readonly ChatCommandPaletteRecord[],
+  token: string
+): ChatCommandPaletteRecord | undefined {
+  const needle = normalizeCommandToken(token);
+  return records.find((entry) => commandTokens(entry).some((candidate) => normalizeCommandToken(candidate) === needle));
 }
 
 function suggestCommandRecords(token: string, rows: readonly ChatCommandPaletteRecord[], limit = 5): ChatCommandPaletteRecord[] {

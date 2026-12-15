@@ -1,5 +1,5 @@
 # Weaviate
-<!-- page: type=integration status=ready evidence=daemon vendor=weaviate package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=weaviate package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-07 -->
 
 Keep agent memory in Weaviate with `WeaviateMemoryStore`: records and their exact vectors live as text properties of objects in two classes, and Omega ranks them in your process. The store speaks Weaviate's REST and GraphQL APIs over `fetch`, so there is no SDK to install.
 

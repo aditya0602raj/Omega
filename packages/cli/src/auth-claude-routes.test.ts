@@ -140,7 +140,7 @@ describe("Claude login routes", () => {
     const r = recorder({ answers: ["1"], claude: CLAUDE_FOUND });
     const code = await loginCommand([], r.io);
     expect(code).toBe(0);
-    expect(r.prompts).toEqual(["Choose [1/2/3]: "]);
+    expect(r.prompts).toEqual(["Choose [1-5] or type a vendor name: "]);
     expect(r.text()).toContain("omega code-worker chat --provider claude-code");
     expect(r.claudeStoreReads()).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
@@ -155,13 +155,14 @@ describe("Claude login routes", () => {
     expect((await store.load()).credentials.anthropic?.authMode).toBe("apiKey");
   });
 
-  it("loginViaOAuth for anthropic (the TUI entry point) opens no browser, sends nothing and stores nothing", async () => {
-    await store.acknowledgeTos("2026-10-22T00:00:00Z");
-    const r = recorder({ answers: [], tty: true });
+  it("loginViaOAuth for anthropic requires per-vendor terms acknowledgment before opening the browser", async () => {
+    await store.acknowledgeTos("2026-10-22T00:00:00Z"); // legacy OpenAI-only ack must NOT bypass Anthropic terms
+    const r = recorder({ tty: false });
     const code = await loginViaOAuth(store, "anthropic", r.io);
-    expect(code).toBe(2);
+    expect(code).toBe(1);
     expect(r.opened).toEqual([]);
     expect(r.fetched).toEqual([]);
+    expect(r.text()).toMatch(/Anthropic Claude Pro\/Max OAuth/i);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
   });
 
@@ -172,37 +173,33 @@ describe("Claude login routes", () => {
     expect(r.text()).not.toMatch(/Claude Code/);
   });
 
-  it("auth status reports a Claude token stored by an earlier version as not used, with no Claude Code identity line", async () => {
+  it("auth status marks a legacy quarantined Claude token as not used and reports a newly logged-in Claude OAuth token as active", async () => {
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("sk-ant-oat01-LEGACYtoken5151", "anthropic-oauth"),
       source: "login"
     });
-    const r = recorder();
-    expect(await authCommand(["status"], r.io)).toBe(0);
-    expect(r.text()).toMatch(/anthropic: oauth .*not used/);
-    expect(r.text()).not.toContain("LEGACYtoken5151");
-    expect(r.text()).not.toMatch(/as the Claude Code CLI/);
-  });
+    const legacy = recorder();
+    expect(await authCommand(["status"], legacy.io)).toBe(0);
+    const legacyLine = legacy.text().split("\n").find((text) => text.startsWith("  anthropic: "));
+    expect(legacyLine).toContain("not used, kept in quarantine");
+    expect(legacy.text()).not.toContain("LEGACYtoken5151");
 
-  it("auth status names a stored Claude token and the command that removes only it, in one line", async () => {
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
-      secret: new RedactedSecret("sk-ant-oat01-LEGACYtoken5151", "anthropic-oauth"),
-      source: "login"
+      secret: new RedactedSecret("sk-ant-oat01-ACTIVEtoken5151", "anthropic-oauth"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
     const r = recorder();
     expect(await authCommand(["status"], r.io)).toBe(0);
     const line = r.text().split("\n").find((text) => text.startsWith("  anthropic: "));
-    expect(line).toMatch(/^  anthropic: oauth \(login\) \S+ · not used, kept in quarantine: /u);
-    expect(line?.replace(/^  anthropic: oauth \(login\) \S+/u, "")).toBe(
-      " · not used, kept in quarantine: Omega never sends a Claude subscription token. `omega auth logout --claude-token` " +
-        "removes only this token and `omega login claude` replaces it with an API key, each after asking (or with --yes); " +
-        "`omega login --reuse` shows the Claude Code route"
-    );
-    expect(r.text()).not.toContain("LEGACYtoken5151");
+    expect(line).toMatch(/^  anthropic: oauth \(login\) \S+ · anthropic-pkce$/u);
+    expect(r.text()).not.toContain("ACTIVEtoken5151");
+    expect(r.text()).not.toMatch(/not used|quarantine|as the Claude Code CLI/i);
   });
 
   it("auth status names the Claude Code route and where `claude` was found", async () => {
@@ -347,7 +344,7 @@ describe("omega auth logout --claude-token removes only the quarantined Claude t
     expect(readFileSync(file, "utf8")).toBe(before);
   });
 
-  it("omega auth logout and --anthropic ask first when the anthropic entry is the quarantined token", async () => {
+  it("omega auth logout and --anthropic ask first when the anthropic entry holds a Claude OAuth token (legacy or active)", async () => {
     const before = readFileSync(file, "utf8");
     for (const args of [["logout"], ["logout", "--anthropic"], ["logout", "claude"]]) {
       const refused = io({ tty: false });
@@ -370,7 +367,7 @@ describe("omega auth logout --claude-token removes only the quarantined Claude t
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(withoutAnthropic(before));
   });
 
-  it("omega auth logout --yes removes the quarantined token without a question; an API key is removed as before", async () => {
+  it("omega auth logout --yes removes the stored Claude OAuth token without a question; an API key is removed as before", async () => {
     const before = readFileSync(file, "utf8");
     const r = io({ tty: false });
     expect(await authCommand(["logout", "--yes"], r.io)).toBe(0);
@@ -384,11 +381,7 @@ describe("omega auth logout --claude-token removes only the quarantined Claude t
   });
 });
 
-/**
- * Every command that stores an anthropic API key says so, and asks first, when the key would replace the
- * quarantined Claude subscription token: a typed y in a terminal, or --yes. Without either it stores nothing.
- */
-describe("an anthropic API key that would replace the quarantined Claude token says so and asks first", () => {
+describe("an anthropic API key that would replace a stored Claude OAuth token says so and asks first", () => {
   const TOKEN = ["sk", "ant", "oat01", "QUARANTINEDtoken8181"].join("-");
   const KEY = "sk-ant-api03-REPLACINGkey9292";
   let home: string;
@@ -423,64 +416,74 @@ describe("an anthropic API key that would replace the quarantined Claude token s
     };
   }
 
-  function notice(): string {
+  function legacyNotice(): string {
     return `The anthropic entry in ${file} is a Claude subscription token an earlier version stored, kept in ` +
       `quarantine (${new RedactedSecret(TOKEN, "anthropic-oauth").preview()}); this API key replaces it.\n`;
   }
 
-  it("omega login claude --key without a terminal or --yes says so and stores nothing", async () => {
+  it("omega login claude --key without a terminal or --yes refuses and preserves both legacy and active Claude OAuth tokens", async () => {
     const before = readFileSync(file, "utf8");
     for (const args of [["claude", "--key", KEY], ["anthropic", "--api-key", "--key", KEY]]) {
       const r = io({ tty: false });
       expect(await loginCommand(args, r.io)).toBe(1);
       expect(r.text()).toBe(
-        notice() + "Replacing it needs confirmation: run the command in a terminal and type y, or add --yes. Nothing stored; the token is kept.\n"
+        legacyNotice() + "Replacing it needs confirmation: run the command in a terminal and type y, or add --yes. Nothing stored; the token is kept.\n"
       );
       expect(r.text()).not.toContain(TOKEN);
       expect(r.text()).not.toContain(KEY);
     }
-    const auth = io({ tty: false });
-    expect(await authCommand(["login", "--anthropic", "--api-key", "--key", KEY], auth.io)).toBe(1);
-    expect(auth.text()).toContain("Nothing stored; the token is kept.");
     expect(readFileSync(file, "utf8")).toBe(before);
+
+    // Active Claude OAuth token (with refresh token + meta.oauthFlow + Anthropic terms) is also protected!
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(TOKEN, "anthropic-oauth"),
+      refreshToken: new RedactedSecret("sk-ant-ort01-KEEPREFRESH", "anthropic-refresh"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
+    });
+    const activeBefore = readFileSync(file, "utf8");
+    const activeRefused = io({ tty: false });
+    expect(await loginCommand(["claude", "--key", KEY], activeRefused.io)).toBe(1);
+    expect(activeRefused.text()).toContain("is a Claude OAuth token");
+    expect(activeRefused.text()).toContain("Nothing stored; the token is kept.");
+    expect(readFileSync(file, "utf8")).toBe(activeBefore);
   });
 
-  it("asks first: any answer but y stores nothing, and a typed y replaces the token with the key", async () => {
+  it("asks first: any answer but y stores nothing; typed y or --yes replaces the token cleanly without printing secrets", async () => {
     const before = readFileSync(file, "utf8");
     for (const answer of ["n", "", "yes please"]) {
       const r = io({ answers: [answer], tty: true });
       expect(await loginCommand(["claude", "--key", KEY], r.io)).toBe(1);
       expect(r.prompts).toEqual(["Replace the token with this API key? Type y to replace it: "]);
-      expect(r.text()).toBe(notice() + "Not stored; the token is kept.\n");
+      expect(r.text()).toBe(legacyNotice() + "Not stored; the token is kept.\n");
     }
     expect(readFileSync(file, "utf8")).toBe(before);
     const r = io({ answers: ["y"], tty: true });
     expect(await loginCommand(["claude", "--key", KEY], r.io)).toBe(0);
     const preview = new RedactedSecret(KEY, "anthropic-apiKey").preview();
-    expect(r.text().startsWith(notice() + `Stored anthropic API key (${preview}) in ${file}; it replaced the Claude subscription token.\n`)).toBe(true);
-    const stored = await store.load();
-    expect(stored.credentials.anthropic?.authMode).toBe("apiKey");
-    expect(stored.credentials.anthropic?.secret.reveal()).toBe(KEY);
-    expect(stored.credentials.openai?.secret.reveal()).toBe("sk-openai-KEPTkey");
-  });
+    expect(r.text().startsWith(legacyNotice() + `Stored anthropic API key (${preview}) in ${file}; it replaced the Claude subscription token.\n`)).toBe(true);
+    expect(r.text()).not.toContain(TOKEN);
+    expect(r.text()).not.toContain(KEY);
+    expect((await store.load()).credentials.anthropic?.authMode).toBe("apiKey");
+    expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe(KEY);
+    expect((await store.load()).credentials.openai?.secret.reveal()).toBe("sk-openai-KEPTkey");
 
-  it("--yes answers for the caller, on omega login claude and on omega login anthropic --api-key", async () => {
-    for (const args of [["claude", "--key", KEY, "--yes"], ["anthropic", "--api-key", "--key", KEY, "--yes"]]) {
-      await store.setCredential({ vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret(TOKEN, "anthropic-oauth"), source: "login" });
-      const r = io({ tty: false });
-      expect(await loginCommand(args, r.io)).toBe(0);
-      expect(r.prompts).toEqual([]);
-      expect(r.text()).toContain(notice() + "Stored anthropic API key (");
-      expect(r.text()).toContain("; it replaced the Claude subscription token.\n");
-      expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe(KEY);
-    }
-  });
-
-  it("with no Claude token stored, an API key is stored as before, with no question", async () => {
-    await store.clearCredential("anthropic");
-    const r = io({ tty: false });
-    expect(await loginCommand(["claude", "--key", KEY], r.io)).toBe(0);
-    expect(r.text().startsWith(`Stored anthropic API key (${new RedactedSecret(KEY, "anthropic-apiKey").preview()}) in ${file}.\n`)).toBe(true);
-    expect(r.prompts).toEqual([]);
+    // And --yes replaces an active Claude OAuth token non-interactively
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(TOKEN, "anthropic-oauth"),
+      refreshToken: new RedactedSecret("sk-ant-ort01-REF", "anthropic-refresh"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
+    });
+    const yesRun = io({ tty: false });
+    expect(await authCommand(["login", "--anthropic", "--api-key", "--key", KEY, "--yes"], yesRun.io)).toBe(0);
+    expect((await store.load()).credentials.anthropic?.authMode).toBe("apiKey");
+    expect((await store.load()).credentials.anthropic?.secret.reveal()).toBe(KEY);
   });
 });

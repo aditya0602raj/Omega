@@ -1,5 +1,5 @@
 # Gmail
-<!-- page: type=integration status=ready evidence=ci vendor=google package=@omega/agent-server import=@omega/agent-server applies-to=sdk -->
+<!-- page: type=integration status=ready evidence=ci vendor=google package=@omega/agent-server import=@omega/agent-server applies-to=sdk live=experimental-unverified live-checked=2026-12-14 -->
 
 Put a deployed agent behind a Gmail mailbox. Gmail publishes mailbox changes to a Pub/Sub topic, Pub/Sub pushes them to the server, and the server reads the new mail, runs the entry and replies in the same thread. With `watchTopic` set, the server also keeps the mailbox's watch registered.
 
@@ -29,6 +29,7 @@ Put a deployed agent behind a Gmail mailbox. Gmail publishes mailbox changes to 
 | Attachments on incoming mail | no | Not read |
 | Files in the reply | yes | Attached to the reply email; see [Sending files](#sending-files) |
 | Streaming the answer | no | One reply with the final output |
+| Verified against the live service | no | Experimental: not yet verified against the live service (status as of 2026-12-14). CI has no network to Google; no live mailbox has been used |
 
 - **Import:** `import { startAgentServer } from "@omega/agent-server"`; the channel is the `gmail` option.
 - **Credentials:** an OAuth client id, client secret and refresh token for the mailbox, named by environment variable.

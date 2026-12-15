@@ -1492,13 +1492,13 @@ The message a delivery carries. `createAgentMessage(input)` builds one, and `app
 | `timestamp` | `string` | No | — | — |
 | `content` | `string` \| `number` \| `boolean` \| `null` \| `JsonValue[]` \| `{ [key: string]: JsonValue }` \| `ContentPart[]` | Yes | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `conversationId` | `string` | No | — | — |
 | `priority` | `"low"` \| `"normal"` \| `"high"` \| `"urgent"` | No | — | — |
 | `taskId` | `string` | No | — | — |
 | `from` | `AgentReference` | Yes | — | — |
 | `to` | `AgentReference` | Yes | — | — |
 | `contextRefs` | `string[]` | No | — | — |
 | `traceRefs` | `string[]` | No | — | — |
-| `conversationId` | `string` | No | — | — |
 | `intent` | `"request"` \| `"response"` \| `"handoff"` \| `"delegation"` \| `"status"` \| `"approval"` \| `"context"` \| `"negotiation"` \| `"event"` | Yes | — | — |
 | `contentSummary` | `string` | No | — | — |
 | `confidentiality` | `"public"` \| `"internal"` \| `"confidential"` \| `"restricted"` | No | — | — |

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatCommandIo } from "../chat/types.js";
 import { installOwnerVerdict } from "./install-owner.js";
 import { readInstallerReleaseSource } from "./installer-release-source.js";
-import { classifyInstall, detectInstallMethod, runUpdateCommand } from "./update-command.js";
+import { classifyInstall, detectInstallMethod, homebrewTapFormulaUrl, parseHomebrewFormulaVersion, runUpdateCommand } from "./update-command.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..", "..", "..");
@@ -279,5 +279,122 @@ describe("GitHub Releases standalone installer classification & end-to-end self-
     expect(readme).toContain("git pull && ./install.sh");
     expect(readme).toContain("scripts/install-remote.sh --github");
     expect(readme).toContain("OMEGA_RELEASE_BASE_URL");
+  });
+
+  it("classifies omega-launch.cjs entries without installer receipts as homebrew or npm-registry", () => {
+    const manifest = {
+      name: "@future-agi/omega",
+      version: "1.0.1",
+      bin: { omega: "./omega-launch.cjs" },
+      publishedAs: "@future-agi/omega"
+    };
+    expect(
+      classifyInstall({
+        entryPath: "/opt/homebrew/Cellar/omega/1.0.1/libexec/package/omega-launch.cjs",
+        nearestPackage: manifest,
+        ownedByInstaller: false
+      })
+    ).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.1" });
+
+    expect(
+      classifyInstall({
+        entryPath: "/usr/local/lib/node_modules/@future-agi/omega/omega-launch.cjs",
+        nearestPackage: manifest,
+        ownedByInstaller: false
+      })
+    ).toEqual({ kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.1" });
+  });
+
+  it("Homebrew --check reads the tap formula rather than registry.npmjs.org", async () => {
+    expect(homebrewTapFormulaUrl("future-agi/tap/omega")).toBe(
+      "https://raw.githubusercontent.com/future-agi/homebrew-tap/main/Formula/omega.rb"
+    );
+    expect(
+      parseHomebrewFormulaVersion('class Omega < Formula\n  url "https://github.com/future-agi/omega/releases/download/v1.0.2/omega-cli-1.0.2.tar.gz"\nend\n')
+    ).toBe("1.0.2");
+    expect(parseHomebrewFormulaVersion('  version "1.0.3"\n')).toBe("1.0.3");
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      (async (input: string | URL) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        return new Response(
+          'class Omega < Formula\n  url "https://github.com/future-agi/omega/releases/download/v1.0.2/omega-cli-1.0.2.tar.gz"\nend\n',
+          { status: 200 }
+        );
+      }) as typeof fetch
+    );
+
+    const root = scratch();
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: path.join(root, "omega-home") };
+    const io = captureIo(env);
+    const code = await runUpdateCommand(["--check"], io.io, { kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.1" });
+    expect(code).toBe(0);
+    expect(requestedUrls).toEqual(["https://raw.githubusercontent.com/future-agi/homebrew-tap/main/Formula/omega.rb"]);
+    expect(io.text()).toContain("1.0.2 is available (you have 1.0.1)");
+    expect(io.text()).toContain("brew upgrade future-agi/tap/omega");
+  });
+
+  it("install.sh uninstall recognizes and removes a copy installed via install-remote.sh --github", async () => {
+    const root = scratch();
+    const v1 = buildGitHubReleaseTarball(root, "1.0.1", { includeSwapHelper: true });
+    const server = createServer((req, res) => {
+      if (req.url === "/future-agi/omega/releases/latest/download/SHA256SUMS.txt") {
+        res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+        res.end(`${v1.sha256}  ${v1.filename}\n`);
+        return;
+      }
+      if (req.url === `/future-agi/omega/releases/latest/download/${v1.filename}`) {
+        res.writeHead(200, { "content-type": "application/gzip" });
+        res.end(v1.bytes);
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    const installDir = path.join(root, "share", "omega");
+    const binDir = path.join(root, "bin");
+    const homeDir = path.join(root, "home");
+    mkdirSync(homeDir, { recursive: true });
+
+    try {
+      const installCode = await new Promise<number | null>((resolve) =>
+        spawn("sh", [INSTALL_REMOTE, "--github"], {
+          env: {
+            PATH: process.env["PATH"] ?? "",
+            HOME: homeDir,
+            TMPDIR: root,
+            OMEGA_GITHUB_BASE_URL: `http://127.0.0.1:${port}`,
+            OMEGA_BIN_DIR: binDir,
+            OMEGA_INSTALL_DIR: installDir
+          },
+          stdio: "ignore"
+        }).once("exit", resolve)
+      );
+      expect(installCode).toBe(0);
+
+      const uninstallResult = await new Promise<{ readonly code: number | null; readonly out: string }>((resolve) => {
+        let out = "";
+        const child = spawn("bash", [path.join(REPO_ROOT, "install.sh"), "uninstall"], {
+          env: {
+            PATH: process.env["PATH"] ?? "",
+            HOME: homeDir,
+            TMPDIR: root,
+            OMEGA_BIN_DIR: binDir,
+            OMEGA_INSTALL_DIR: installDir
+          },
+          stdio: ["ignore", "pipe", "pipe"]
+        });
+        child.stdout.on("data", (c: Buffer) => { out += c.toString("utf8"); });
+        child.stderr.on("data", (c: Buffer) => { out += c.toString("utf8"); });
+        child.once("exit", (code) => resolve({ code, out }));
+      });
+      expect(uninstallResult.code, uninstallResult.out).toBe(0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
