@@ -15,10 +15,13 @@ import {
   type ModelRequest,
   type ModelResponse,
   type ModelStreamEvent,
-  type ToolCall
+  type ToolCall,
 } from "@omega/core";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
-import { AUTOMATIC_CONTINUATION_PROGRESS_LABEL, createLiveTuiController } from "./tui/live-controller.js";
+import {
+  AUTOMATIC_CONTINUATION_PROGRESS_LABEL,
+  createLiveTuiController,
+} from "./tui/live-controller.js";
 import type { TuiEventHandlers } from "./tui/types.js";
 
 const cleanup: Array<() => void> = [];
@@ -41,7 +44,8 @@ function tempWorkspace(git: boolean): string {
   const dir = mkdtempSync(path.join(tmpdir(), "omega-undo-shell-ws-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   if (git) {
-    const run = (args: readonly string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const run = (args: readonly string[]) =>
+      execFileSync("git", ["-C", dir, ...args], { stdio: ["ignore", "pipe", "pipe"] });
     run(["init", "--quiet"]);
     run(["config", "user.email", "undo@example.invalid"]);
     run(["config", "user.name", "Undo shell test"]);
@@ -76,7 +80,9 @@ function currentStep(request: ModelRequest, markers: readonly string[]): string 
 }
 
 function toolRan(request: ModelRequest, callId: string): boolean {
-  return request.messages.some((message) => message.role === "tool" && JSON.stringify(message).includes(callId));
+  return request.messages.some(
+    (message) => message.role === "tool" && JSON.stringify(message).includes(callId),
+  );
 }
 
 /** Turn 1 asks for a file_write of a.txt, turn 2 for a bash heredoc that writes b.txt. */
@@ -85,19 +91,32 @@ class TwoTurnProvider implements ModelProvider {
   readonly supports = ["text"] as const;
   private response(request: ModelRequest): ModelResponse {
     if (isReviewer(request)) return { content: SKEPTIC_VERDICT };
-    if (JSON.stringify(request.messages).includes("continuation]")) return { content: "FINAL ANSWER: done" };
+    if (JSON.stringify(request.messages).includes("continuation]"))
+      return { content: "FINAL ANSWER: done" };
     const step = currentStep(request, ["turn one", "turn two"]);
     if (step === "turn two") {
       if (toolRan(request, "shell-b")) return { content: "FINAL ANSWER: done" };
       return {
         content: "",
-        toolCalls: [{ id: "shell-b", name: "terminal_exec" as ToolCall["name"], arguments: { command: "bash", args: ["-lc", HEREDOC] } }]
+        toolCalls: [
+          {
+            id: "shell-b",
+            name: "terminal_exec" as ToolCall["name"],
+            arguments: { command: "bash", args: ["-lc", HEREDOC] },
+          },
+        ],
       };
     }
     if (toolRan(request, "write-a")) return { content: "FINAL ANSWER: done" };
     return {
       content: "",
-      toolCalls: [{ id: "write-a", name: "file_write" as ToolCall["name"], arguments: { path: "a.txt", content: "one\n" } }]
+      toolCalls: [
+        {
+          id: "write-a",
+          name: "file_write" as ToolCall["name"],
+          arguments: { path: "a.txt", content: "one\n" },
+        },
+      ],
     };
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
@@ -105,8 +124,10 @@ class TwoTurnProvider implements ModelProvider {
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.response(request);
-    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
-    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
 }
@@ -114,25 +135,49 @@ class TwoTurnProvider implements ModelProvider {
 async function twoTurns(git: boolean) {
   hermeticOmegaHome();
   const workspace = tempWorkspace(git);
-  recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "ceremony", env: process.env });
+  recordDirectoryTrustDecision({
+    workspaceRoot: workspace,
+    decision: "trusted",
+    sessionId: "ceremony",
+    env: process.env,
+  });
   const messages: string[] = [];
   const settled: unknown[] = [];
   const controller = createLiveTuiController({
-    io: { provider: new TwoTurnProvider(), memory: new InMemoryMemoryStore(), workspace, env: process.env },
-    args: ["--model", "fixture", "--session", `undo-shell-${git ? "git" : "nogit"}`, "--max-retries", "0", "--no-society-auto"],
-    workspaceRoot: workspace
+    io: {
+      provider: new TwoTurnProvider(),
+      memory: new InMemoryMemoryStore(),
+      workspace,
+      env: process.env,
+    },
+    args: [
+      "--model",
+      "fixture",
+      "--session",
+      `undo-shell-${git ? "git" : "nogit"}`,
+      "--max-retries",
+      "0",
+      "--no-society-auto",
+    ],
+    workspaceRoot: workspace,
   });
   const handlers: TuiEventHandlers = {
-    onMessage: (message) => { messages.push(message.text); },
+    onMessage: (message) => {
+      messages.push(message.text);
+    },
     onStreamDelta: () => {},
     onStreamEnd: () => {},
     onTool: () => {},
     onThinking: () => {},
-    onStatus: (status) => { if ((status as { settledTurn?: boolean }).settledTurn === true) settled.push(status); },
-    onApproval: (request) => { void controller.resolveApproval(request.id, "once"); },
+    onStatus: (status) => {
+      if ((status as { settledTurn?: boolean }).settledTurn === true) settled.push(status);
+    },
+    onApproval: (request) => {
+      void controller.resolveApproval(request.id, "once");
+    },
     onModelOptions: () => {},
     onSocietyTree: () => {},
-    onExit: () => {}
+    onExit: () => {},
   };
   await controller.start(handlers);
   controller.setWorkflowMode?.("direct");
@@ -167,7 +212,9 @@ describe("OME-2320: /undo after a turn that wrote files through the shell", () =
       // A second /undo steps past the shell turn and reverts turn 1's file_write.
       const second = messages.length;
       controller.undoEdits!();
-      expect(messages.slice(second).join("\n")).toMatch(/↩ (removed a\.txt|restored a\.txt|undid 1 file change)/u);
+      expect(messages.slice(second).join("\n")).toMatch(
+        /↩ (removed a\.txt|restored a\.txt|undid 1 file change)/u,
+      );
       expect(existsSync(a)).toBe(false);
       expect(readFileSync(b, "utf8")).toBe("two\n");
     }, 90_000);
@@ -188,12 +235,34 @@ class FixThenAuditProvider implements ModelProvider {
       this.auditCalls += 1;
       return { content: "FINAL ANSWER: parser.js is fixed; the audit found nothing missing." };
     }
-    if (JSON.stringify(request.messages).includes("continuation]")) return { content: "FINAL ANSWER: parser.js is fixed." };
+    if (JSON.stringify(request.messages).includes("continuation]"))
+      return { content: "FINAL ANSWER: parser.js is fixed." };
     if (!toolRan(request, "edit-parser")) {
-      return { content: "", toolCalls: [{ id: "edit-parser", name: "file_write" as ToolCall["name"], arguments: { path: "parser.js", content: "export const parse = (s) => s.split(',');\n" } }] };
+      return {
+        content: "",
+        toolCalls: [
+          {
+            id: "edit-parser",
+            name: "file_write" as ToolCall["name"],
+            arguments: {
+              path: "parser.js",
+              content: "export const parse = (s) => s.split(',');\n",
+            },
+          },
+        ],
+      };
     }
     if (!toolRan(request, "run-tests")) {
-      return { content: "", toolCalls: [{ id: "run-tests", name: "terminal_exec" as ToolCall["name"], arguments: { command: "bash", args: ["-lc", "test -f parser.js"] } }] };
+      return {
+        content: "",
+        toolCalls: [
+          {
+            id: "run-tests",
+            name: "terminal_exec" as ToolCall["name"],
+            arguments: { command: "bash", args: ["-lc", "test -f parser.js"] },
+          },
+        ],
+      };
     }
     return { content: "Fixed parser.js. All tests now pass." };
   }
@@ -202,8 +271,10 @@ class FixThenAuditProvider implements ModelProvider {
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.response(request);
-    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
-    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
 }
@@ -223,7 +294,8 @@ class ExactDraftProvider implements ModelProvider {
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.response(request);
-    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
 }
@@ -231,26 +303,37 @@ class ExactDraftProvider implements ModelProvider {
 async function oneTurn(provider: ModelProvider, task: string, session: string) {
   hermeticOmegaHome();
   const workspace = tempWorkspace(true);
-  recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "ceremony", env: process.env });
+  recordDirectoryTrustDecision({
+    workspaceRoot: workspace,
+    decision: "trusted",
+    sessionId: "ceremony",
+    env: process.env,
+  });
   const log: Array<{ readonly role: string; readonly text: string }> = [];
   let settled = 0;
   const controller = createLiveTuiController({
     io: { provider, memory: new InMemoryMemoryStore(), workspace, env: process.env },
     args: ["--model", "fixture", "--session", session, "--max-retries", "0", "--no-society-auto"],
-    workspaceRoot: workspace
+    workspaceRoot: workspace,
   });
   cleanup.push(() => controller.stop());
   await controller.start({
-    onMessage: (message) => { log.push({ role: message.role, text: message.text }); },
+    onMessage: (message) => {
+      log.push({ role: message.role, text: message.text });
+    },
     onStreamDelta: () => {},
     onStreamEnd: () => {},
     onTool: () => {},
     onThinking: () => {},
-    onStatus: (status) => { if ((status as { settledTurn?: boolean }).settledTurn === true) settled += 1; },
-    onApproval: (request) => { void controller.resolveApproval(request.id, "once"); },
+    onStatus: (status) => {
+      if ((status as { settledTurn?: boolean }).settledTurn === true) settled += 1;
+    },
+    onApproval: (request) => {
+      void controller.resolveApproval(request.id, "once");
+    },
     onModelOptions: () => {},
     onSocietyTree: () => {},
-    onExit: () => {}
+    onExit: () => {},
   });
   controller.setWorkflowMode?.("direct");
   controller.submit(task);
@@ -258,26 +341,50 @@ async function oneTurn(provider: ModelProvider, task: string, session: string) {
   return log;
 }
 
-describe("OME-2320 item 3: a coding turn's interim \"Fixed\" is labelled as progress", () => {
+describe('OME-2320 item 3: a coding turn\'s interim "Fixed" is labelled as progress', () => {
   it("settles the interim answer as its own block, labels it, and the audit's answer follows as the result", async () => {
     const provider = new FixThenAuditProvider();
-    const log = await oneTurn(provider, "Fix the bug in parser.js: parse should split on commas.", "progress-label");
+    const log = await oneTurn(
+      provider,
+      "Fix the bug in parser.js: parse should split on commas.",
+      "progress-label",
+    );
     expect(provider.auditCalls).toBe(1);
-    const labelAt = log.findIndex((entry) => entry.role === "system" && entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL);
+    const labelAt = log.findIndex(
+      (entry) => entry.role === "system" && entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL,
+    );
     expect(labelAt).toBeGreaterThan(0);
-    expect(log[labelAt - 1]).toEqual({ role: "assistant", text: "Fixed parser.js. All tests now pass." });
-    const finalAt = log.findIndex((entry, index) => index > labelAt && entry.role === "assistant" && entry.text.includes("the audit found nothing missing"));
+    expect(log[labelAt - 1]).toEqual({
+      role: "assistant",
+      text: "Fixed parser.js. All tests now pass.",
+    });
+    const finalAt = log.findIndex(
+      (entry, index) =>
+        index > labelAt &&
+        entry.role === "assistant" &&
+        entry.text.includes("the audit found nothing missing"),
+    );
     expect(finalAt).toBeGreaterThan(labelAt);
     expect(log[finalAt]!.text).not.toContain("Fixed parser.js. All tests now pass.");
-    expect(log.filter((entry) => entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL)).toHaveLength(1);
+    expect(
+      log.filter((entry) => entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL),
+    ).toHaveLength(1);
   }, 90_000);
 
   it("never settles or labels an exact-answer draft the host may withhold", async () => {
     const provider = new ExactDraftProvider();
-    const log = await oneTurn(provider, "How many papers met the recommendation?", "progress-label-exact");
+    const log = await oneTurn(
+      provider,
+      "How many papers met the recommendation?",
+      "progress-label-exact",
+    );
     expect(provider.calls).toBeGreaterThanOrEqual(2);
     expect(log.some((entry) => entry.text === AUTOMATIC_CONTINUATION_PROGRESS_LABEL)).toBe(false);
-    expect(log.some((entry) => entry.role === "assistant" && entry.text.includes("Fixed: 12 papers met it."))).toBe(false);
+    expect(
+      log.some(
+        (entry) => entry.role === "assistant" && entry.text.includes("Fixed: 12 papers met it."),
+      ),
+    ).toBe(false);
   }, 90_000);
 });
 
@@ -288,17 +395,29 @@ class EditExistingProvider implements ModelProvider {
   constructor(private readonly content: string) {}
   private response(request: ModelRequest): ModelResponse {
     if (isReviewer(request)) return { content: SKEPTIC_VERDICT };
-    if (JSON.stringify(request.messages).includes("continuation]")) return { content: "FINAL ANSWER: done" };
+    if (JSON.stringify(request.messages).includes("continuation]"))
+      return { content: "FINAL ANSWER: done" };
     if (toolRan(request, "edit-app")) return { content: "FINAL ANSWER: done" };
-    return { content: "", toolCalls: [{ id: "edit-app", name: "file_write" as ToolCall["name"], arguments: { path: "./app.py", content: this.content } }] };
+    return {
+      content: "",
+      toolCalls: [
+        {
+          id: "edit-app",
+          name: "file_write" as ToolCall["name"],
+          arguments: { path: "./app.py", content: this.content },
+        },
+      ],
+    };
   }
   async generate(request: ModelRequest): Promise<ModelResponse> {
     return this.response(request);
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     const response = this.response(request);
-    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
-    if (response.content.length > 0) yield { kind: "model.stream.delta", content: response.content };
+    for (const toolCall of response.toolCalls ?? [])
+      yield { kind: "model.stream.tool_call", toolCall };
+    if (response.content.length > 0)
+      yield { kind: "model.stream.delta", content: response.content };
     yield { kind: "model.stream.completed", response };
   }
 }
@@ -307,29 +426,55 @@ describe("OME-2320 item 3: the turn's diff stat outside Git", () => {
   it("counts the lines the turn changed in an existing file, not the whole file as added", async () => {
     hermeticOmegaHome();
     const workspace = tempWorkspace(false);
-    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "ceremony", env: process.env });
+    recordDirectoryTrustDecision({
+      workspaceRoot: workspace,
+      decision: "trusted",
+      sessionId: "ceremony",
+      env: process.env,
+    });
     const original = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n") + "\n";
     writeFileSync(path.join(workspace, "app.py"), original, "utf8");
-    const edited = original.replace("line 3\n", "line three\n").replace("line 30\n", "line thirty\n");
+    const edited = original
+      .replace("line 3\n", "line three\n")
+      .replace("line 30\n", "line thirty\n");
     const lines: string[] = [];
     let settled = 0;
     const controller = createLiveTuiController({
-      io: { provider: new EditExistingProvider(edited), memory: new InMemoryMemoryStore(), workspace, env: process.env },
-      args: ["--model", "fixture", "--session", "nogit-stat", "--max-retries", "0", "--no-society-auto"],
-      workspaceRoot: workspace
+      io: {
+        provider: new EditExistingProvider(edited),
+        memory: new InMemoryMemoryStore(),
+        workspace,
+        env: process.env,
+      },
+      args: [
+        "--model",
+        "fixture",
+        "--session",
+        "nogit-stat",
+        "--max-retries",
+        "0",
+        "--no-society-auto",
+      ],
+      workspaceRoot: workspace,
     });
     cleanup.push(() => controller.stop());
     await controller.start({
-      onMessage: (message) => { lines.push(message.text); },
+      onMessage: (message) => {
+        lines.push(message.text);
+      },
       onStreamDelta: () => {},
       onStreamEnd: () => {},
       onTool: () => {},
       onThinking: () => {},
-      onStatus: (status) => { if ((status as { settledTurn?: boolean }).settledTurn === true) settled += 1; },
-      onApproval: (request) => { void controller.resolveApproval(request.id, "once"); },
+      onStatus: (status) => {
+        if ((status as { settledTurn?: boolean }).settledTurn === true) settled += 1;
+      },
+      onApproval: (request) => {
+        void controller.resolveApproval(request.id, "once");
+      },
       onModelOptions: () => {},
       onSocietyTree: () => {},
-      onExit: () => {}
+      onExit: () => {},
     });
     controller.setWorkflowMode?.("direct");
     controller.submit("update app.py");
