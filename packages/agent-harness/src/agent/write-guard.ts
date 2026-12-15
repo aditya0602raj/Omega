@@ -167,18 +167,45 @@ function atomsOf(value: unknown, into: Set<string>): void {
   try { collect(JSON.parse(value) as unknown, into); } catch { /* plain text: the tokens above are all there is */ }
 }
 
-/** Whether the token ends at `at`, reading away from a match in direction `step`: the text ends, or what comes next is
- * neither a token character nor a run of joiners that runs into one. */
-function endsToken(text: string, at: number, step: 1 | -1): boolean {
-  let i = at;
-  while (i >= 0 && i < text.length && TOKEN_JOINER.test(text[i]!)) i += step;
-  return i < 0 || i >= text.length || !TOKEN_CHAR.test(text[i]!);
+/**
+ * Precompute the nearest non-joiner index to the left and right of every position in `text` so checking whether a
+ * candidate match sits inside a larger token is O(1) even for long joiner runs (`"----"`, `"...."`, `"////"`).
+ */
+function endsTokenFor(text: string): {
+  readonly left: (at: number) => boolean;
+  readonly right: (at: number) => boolean;
+} {
+  const n = text.length;
+  const prevNonJoiner = new Int32Array(n);
+  const nextNonJoiner = new Int32Array(n);
+  let last = -1;
+  for (let i = 0; i < n; i += 1) {
+    if (!TOKEN_JOINER.test(text[i]!)) last = i;
+    prevNonJoiner[i] = last;
+  }
+  let next = n;
+  for (let i = n - 1; i >= 0; i -= 1) {
+    if (!TOKEN_JOINER.test(text[i]!)) next = i;
+    nextNonJoiner[i] = next;
+  }
+  return {
+    left(at) {
+      if (at < 0) return true;
+      const stop = prevNonJoiner[at]!;
+      return stop < 0 || !TOKEN_CHAR.test(text[stop]!);
+    },
+    right(at) {
+      if (at >= n) return true;
+      const stop = nextNonJoiner[at]!;
+      return stop >= n || !TOKEN_CHAR.test(text[stop]!);
+    }
+  };
 }
 
 /** Whether `text` names `value` (compared literally) as a whole token or run of tokens, not as part of a longer one. */
-function namesValue(text: string, value: string): boolean {
+function namesValue(text: string, value: string, ends = endsTokenFor(text)): boolean {
   for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) {
-    if (endsToken(text, at - 1, -1) && endsToken(text, at + value.length, 1)) return true;
+    if (ends.left(at - 1) && ends.right(at + value.length)) return true;
   }
   return false;
 }
@@ -374,8 +401,11 @@ export function createWriteGuard(): WriteGuard {
     // Bind target IDs / decision-relevant arguments to the assistant's confirmation prompt so confirming one
     // target never authorizes mutating a different target or unstated arguments.
     const requiredValues = boundConfirmationValues(declared, input);
-    for (const value of requiredValues) {
-      if (!namesValue(text, value)) return false;
+    if (requiredValues.length > 0) {
+      const ends = endsTokenFor(text);
+      for (const value of requiredValues) {
+        if (!namesValue(text, value, ends)) return false;
+      }
     }
     const userReplies = conversation.slice(named + 1).filter((message) => message.role === "user");
     if (userReplies.length === 0) return false;

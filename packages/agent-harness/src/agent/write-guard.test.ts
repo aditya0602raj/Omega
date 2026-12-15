@@ -237,6 +237,39 @@ describe("write guard unit", () => {
     expect(seen).toEqual(cases);
   });
 
+  it("binds joiner-only bound values over a 64k joiner run in linear time", async () => {
+    const tools: GuardedTool[] = [{
+      name: "write_raw",
+      description: "write",
+      inputSchema: { type: "object", properties: {}, additionalProperties: true },
+      annotations: { approval: { mode: "never", reason: "test fixture" } },
+      mutating: true,
+      execute: () => "written"
+    }];
+    for (const joiner of ["-", ".", "/"]) {
+      const u = unit();
+      const mw = u.guard.middleware("agent", tools);
+      mw.beforeModel?.({
+        messages: [
+          msg("user", "write"),
+          msg("assistant", `I will call write_raw for ${joiner.repeat(64_000)}a. Proceed?`),
+          msg("user", "yes")
+        ],
+        agent: { id: "agent" }
+      } as never, {} as never);
+      const startedAt = performance.now();
+      const blocked = await mw.wrapToolExecution!(
+        { id: "c1", name: "write_raw", arguments: { target: joiner } },
+        async () => ({ id: "c1", name: "write_raw", ok: true, content: "written" }),
+        { agent: { id: "agent" }, tool: tools[0] } as never
+      );
+      const elapsedMs = performance.now() - startedAt;
+      expect(blocked.ok).toBe(false);
+      expect(blocked.error).toMatch(/^Refused: state this action/);
+      expect(elapsedMs).toBeLessThan(1000);
+    }
+  });
+
   it("binds a multi-word argument of a tool without idParams as a run of whole tokens", async () => {
     const guard = createWriteGuard();
     const tools: GuardedTool[] = [{
