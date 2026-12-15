@@ -93,6 +93,19 @@ describe("experiment judge params", () => {
     expect((await api.experiments()).experiments).toEqual([]);
   });
 
+  it("keeps a stored evaluator's description note (omega evaluators list shows it) on any kind, as a string only", async () => {
+    const { api, seed, start } = await serve();
+    // The shape examples/demos/rsi-journey/walk-evaluator.ts pushes and then scores with `omega runs evaluate --evaluator`.
+    await seed("noted-regex", { kind: "output.regex", params: { pattern: "[\\s\\S]*", flags: "i", description: "Any answer" } });
+    const started = await start([{ ref: "noted-regex" }, { kind: "workflow.no_failed_steps", params: { description: "No step failed" } }]);
+    const done = await settle(api, started.id);
+    expect(done.status).toBe("completed");
+    expect(done.results[0]!.judges).toEqual([
+      expect.objectContaining({ kind: "output.regex", score: 1, passed: true }), expect.objectContaining({ kind: "workflow.no_failed_steps" })
+    ]);
+    await refusal(start([{ kind: "output.regex", params: { pattern: "x", description: 3 } }]), "$.evaluators[0].params.description", "must be a string");
+  });
+
   it("keeps the documented defaults: no params for workflow.status and the max_* kinds", async () => {
     const { api, start } = await serve();
     const started = await start([{ kind: "workflow.status" }, { kind: "workflow.max_supersteps", params: { max: 100 } }, { kind: "workflow.node.completed", params: { ids: ["route"] } }]);

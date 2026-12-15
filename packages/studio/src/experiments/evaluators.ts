@@ -95,6 +95,12 @@ function paramFits(type: ParamType, value: JsonValue | undefined): boolean {
 
 const words = (keys: readonly string[]) => keys.length < 2 ? keys.join("") : `${keys.slice(0, -1).join(", ")} or ${keys.at(-1)}`;
 
+/**
+ * Params every kind may carry that no judge reads: `description`, the note `omega evaluators list` shows for a stored
+ * evaluator (packages/cli/src/evaluators-command.ts), which a pushed registry judge keeps.
+ */
+const NOTE_PARAMS: Readonly<Record<string, ParamType>> = { description: "text" };
+
 /** A param the kind does not read, of the wrong type, or the one it checks for missing: a 422 naming it. */
 function checkParams(evaluator: StudioExperimentEvaluator, path: string): void {
   if (!Object.hasOwn(JUDGE_PARAMS, evaluator.kind)) return;
@@ -102,7 +108,7 @@ function checkParams(evaluator: StudioExperimentEvaluator, path: string): void {
   const params = evaluator.params ?? {};
   const takes = Object.keys(spec.takes);
   for (const key of Object.keys(params)) {
-    const type = Object.hasOwn(spec.takes, key) ? spec.takes[key] : undefined;
+    const type = Object.hasOwn(spec.takes, key) ? spec.takes[key] : Object.hasOwn(NOTE_PARAMS, key) ? NOTE_PARAMS[key] : undefined;
     if (type === undefined) {
       throw invalidExperiment(`${path}.${key}`, takes.length === 0
         ? `${evaluator.kind} takes no params`
