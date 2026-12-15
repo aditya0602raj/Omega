@@ -12,7 +12,7 @@ node --import tsx examples/docs/deploy/docker/container-command.ts
 
 <!-- output-of: node --import tsx examples/docs/deploy/docker/container-command.ts -->
 ```text
-$ node /app/packages/cli/dist/index.js help
+$ node -- /app/packages/cli/dist/index.js help
 omega — terminal-first agent framework
 
 Getting started:
