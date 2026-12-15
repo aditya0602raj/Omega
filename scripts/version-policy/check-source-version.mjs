@@ -24,19 +24,23 @@ import { compareVersions, isVersion } from "./lib/semver.mjs";
 export function sourceVersionProblems(root = REPO_ROOT) {
   const problems = [];
   const version = readJson(root, "package.json").version;
-  if (!isVersion(version ?? "")) return [`package.json version ${JSON.stringify(version)} is not an x.y.z version`];
+  if (!isVersion(version ?? ""))
+    return [`package.json version ${JSON.stringify(version)} is not an x.y.z version`];
   const packagesDir = path.join(root, "packages");
   for (const dir of readdirSync(packagesDir).sort()) {
     const manifest = `packages/${dir}/package.json`;
     if (!existsSync(path.join(root, manifest))) continue;
     const own = readJson(root, manifest).version;
-    if (own !== version) problems.push(`${manifest} is at ${own}, expected ${version} (package.json): every package builds the same version`);
+    if (own !== version)
+      problems.push(
+        `${manifest} is at ${own}, expected ${version} (package.json): every package builds the same version`,
+      );
   }
   const newest = latestRelease(readJson(root, VERSION_POLICY_FILE));
   if (newest && compareVersions(version, newest.version) < 0) {
     problems.push(
       `package.json is at ${version}, behind the newest recorded release ${newest.version} (${VERSION_POLICY_FILE}): ` +
-        `the pull request that records a release sets every manifest to that version`
+        `the pull request that records a release sets every manifest to that version`,
     );
   }
   return problems;
