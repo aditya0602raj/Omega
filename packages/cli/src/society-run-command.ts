@@ -309,10 +309,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome;
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
-  } finally {
+    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+  } catch (error) { if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
   const elapsedMs = Date.now() - startedAt;
@@ -468,13 +468,13 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
-    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked,
+    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
       ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
@@ -499,7 +499,7 @@ async function runRoute(
     import("./society/usage-counter.js"),
     import("./chat/sandbox-policy.js")
   ]);
-  const counted = createUsageCountingProvider(provider);
+  const counted = createUsageCountingProvider(provider, onUsage === undefined ? undefined : (usage) => { if (usage !== undefined) onUsage(usage); });
   const scratch = await mkdtemp(path.join(tmpdir(), "omega-society-verify-"));
   try {
     const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
@@ -690,6 +690,42 @@ function societyRunMemberCopiesReport(outcome: SocietyMemberCopiesOutcome): NonN
     status: outcome.status,
   };
 }
+
+/** What a run stopped by Ctrl-C says stopped it, in its result and its `terminatedBy`. */
+const SOCIETY_RUN_INTERRUPTED = "interrupted by Ctrl-C (SIGINT)";
+
+/**
+ * The outcome of a run that Ctrl-C stopped while its runner threw (the fixed and tree runners throw on an outer abort;
+ * elastic returns its own partial result). It is rebuilt from the events the run streamed: members still running are
+ * closed as failed with the interrupt as their reason, and the result is the work of each member that finished (its
+ * completion summary, as the runner reported it), or says that none finished.
+ */
+function interruptedSocietyRun(live: SocietyTree, usage: RouteOutcome["usage"]): RouteOutcome {
+  let tree = live;
+  for (const node of live.nodes.values()) {
+    for (const agent of node.agents) {
+      if (agent.status === "running") tree = foldSocietyEvent(tree, { kind: "agent.end", nodeId: node.id, agentId: agent.id, ok: false, summary: SOCIETY_RUN_INTERRUPTED, at: Date.now() });
+    }
+  }
+  const agents = [...tree.nodes.values()].flatMap((node) => node.agents);
+  const finished = agents.filter((agent) => agent.status === "ok");
+  const stop = `I stopped before completing the answer: ${SOCIETY_RUN_INTERRUPTED}.`;
+  const parts = finished.map((agent) => `### ${agent.label} (${agent.id})\n\n${(agent.activity ?? "(no output recorded)").trim()}`);
+  const text = agents.length === 0 ? stop
+    : finished.length === 0 ? `${stop}\n\nPartial result: no member finished before the interrupt.`
+    : `${stop}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the interrupt.\n\n${parts.join("\n\n")}`;
+  return { text, tree: foldSocietyEvent(tree, { kind: "final", text }), usage, deliverable: false, stopReason: SOCIETY_RUN_INTERRUPTED };
+}
+
+interface RouteLimits {
+  /** Told each model call's usage as the route records it, so a run Ctrl-C stops still reports what it used. */
+  readonly onUsage?: (usage: ModelUsage) => void;
+}
+
+// Imports for the Ctrl-C partial report, at the end so the cited lines above do not move.
+import type { ModelUsage } from "@omega/core";
+import { EMPTY_SOCIETY_TREE } from "./society/contract.js";
+import { foldSocietyEvent } from "./society/fold-tree.js";
 
 // Imports for --member-copies, at the end so the cited lines above do not move.
 import type { ChatCommandIo, ChatConfirmRequest } from "./chat/types.js";
