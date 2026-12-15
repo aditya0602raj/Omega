@@ -8,7 +8,7 @@ import type {
   ModelRequest,
   ModelResponse,
   ModelStreamEvent,
-  ModelUsage
+  ModelUsage,
 } from "@omega/core";
 import {
   CLAUDE_CODE_DEFAULT_PERMISSION_MODE,
@@ -18,10 +18,15 @@ import {
   findClaudeCodeBinary,
   type ClaudeCodeBinaryLookup,
   type ClaudeCodePermissionMode,
-  type ClaudeCodePermissionOptions
+  type ClaudeCodePermissionOptions,
 } from "@omega/code-worker-adapter";
 import { ownField, regExpTest } from "../own-fields.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
+import {
+  checkManagedLoginPolicy,
+  checkManagedModelPolicy,
+  loadManagedSettings,
+} from "./managed-settings.js";
 
 /**
  * `--backend claude-code` — streaming chat powered by the user's own, unmodified local Claude Code
@@ -49,7 +54,7 @@ export const CLAUDE_CODE_DEFAULT_MODEL = "claude-opus-5-5";
 export const CLAUDE_CODE_CHAT_REMOVED_ENV = [
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
-  "CLAUDECODE"
+  "CLAUDECODE",
 ] as const;
 
 const DEFAULT_AUTH_PROBE_TIMEOUT_MS = 8_000;
@@ -63,7 +68,7 @@ const MAX_TRACKED_SESSIONS = 32;
 const CLAUDE_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/u;
 const CLAUDE_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const CLAUDE_AUTH_FAILURE_RE =
-  /\b(?:not logged in|please login|run `claude|authentication|unauthorized|invalid api key|oauth|sign in)\b/iu;
+  /\b(?:not logged in|not authenticated|please log ?in|please sign in|run `claude|authentication (?:failed|error|required)|unauthorized|invalid api key|oauth token (?:expired|invalid|revoked))\b/iu;
 
 function isValidClaudeModel(model: string): boolean {
   return regExpTest(CLAUDE_MODEL_RE, model);
@@ -102,7 +107,7 @@ export interface ClaudeCodeCommandResult {
 export type ClaudeCodeExecFn = (
   binary: string,
   args: readonly string[],
-  options: { readonly env: NodeJS.ProcessEnv; readonly timeoutMs: number }
+  options: { readonly env: NodeJS.ProcessEnv; readonly timeoutMs: number },
 ) => Promise<ClaudeCodeCommandResult>;
 
 export interface ProbeClaudeCodeAuthOptions {
@@ -119,7 +124,7 @@ export interface RunClaudeCodeLoginOptions extends ProbeClaudeCodeAuthOptions {
   readonly spawnLogin?: (
     binary: string,
     args: readonly string[],
-    options: { readonly env: NodeJS.ProcessEnv }
+    options: { readonly env: NodeJS.ProcessEnv },
   ) => Promise<{ readonly exitCode: number | null; readonly error?: string }>;
 }
 
@@ -151,12 +156,14 @@ function asPlainObject(value: unknown): Record<string, unknown> | undefined {
 }
 
 /** Parse `claude auth status --json` stdout without ever reading or retaining secret fields. */
-export function parseClaudeCodeAuthStatusOutput(stdout: string): {
-  readonly loggedIn: boolean;
-  readonly email?: string;
-  readonly authMethod?: string;
-  readonly subscriptionType?: string;
-} | undefined {
+export function parseClaudeCodeAuthStatusOutput(stdout: string):
+  | {
+      readonly loggedIn: boolean;
+      readonly email?: string;
+      readonly authMethod?: string;
+      readonly subscriptionType?: string;
+    }
+  | undefined {
   const tryParse = (text: string): Record<string, unknown> | undefined => {
     try {
       return asPlainObject(JSON.parse(text));
@@ -187,14 +194,14 @@ export function parseClaudeCodeAuthStatusOutput(stdout: string): {
     loggedIn,
     ...(email !== undefined ? { email } : {}),
     ...(authMethod !== undefined ? { authMethod } : {}),
-    ...(subscriptionType !== undefined ? { subscriptionType } : {})
+    ...(subscriptionType !== undefined ? { subscriptionType } : {}),
   };
 }
 
 function defaultExecClaudeCommand(
   binary: string,
   args: readonly string[],
-  options: { readonly env: NodeJS.ProcessEnv; readonly timeoutMs: number }
+  options: { readonly env: NodeJS.ProcessEnv; readonly timeoutMs: number },
 ): Promise<ClaudeCodeCommandResult> {
   return new Promise((resolve) => {
     execFile(
@@ -204,7 +211,7 @@ function defaultExecClaudeCommand(
         env: options.env,
         timeout: options.timeoutMs,
         maxBuffer: 256 * 1024,
-        windowsHide: true
+        windowsHide: true,
       },
       (error, stdout, stderr) => {
         if (error !== null) {
@@ -223,21 +230,23 @@ function defaultExecClaudeCommand(
             stderr: String(stderr ?? ""),
             ...(code !== undefined ? { code } : {}),
             ...(signal !== null ? { signal } : {}),
-            ...(timedOut ? { timedOut: true } : {})
+            ...(timedOut ? { timedOut: true } : {}),
           });
           return;
         }
         resolve({
           exitCode: 0,
           stdout: String(stdout ?? ""),
-          stderr: String(stderr ?? "")
+          stderr: String(stderr ?? ""),
         });
-      }
+      },
     );
   });
 }
 
-function locateBinary(options: Pick<ProbeClaudeCodeAuthOptions, "env" | "explicitPath" | "locateClaudeCode">): ClaudeCodeBinaryLookup {
+function locateBinary(
+  options: Pick<ProbeClaudeCodeAuthOptions, "env" | "explicitPath" | "locateClaudeCode">,
+): ClaudeCodeBinaryLookup {
   if (options.locateClaudeCode !== undefined) {
     return options.locateClaudeCode();
   }
@@ -245,7 +254,7 @@ function locateBinary(options: Pick<ProbeClaudeCodeAuthOptions, "env" | "explici
   const explicitPath = options.explicitPath?.trim() || undefined;
   return findClaudeCodeBinary({
     env,
-    ...(explicitPath !== undefined ? { explicitPath } : {})
+    ...(explicitPath !== undefined ? { explicitPath } : {}),
   });
 }
 
@@ -254,7 +263,7 @@ function locateBinary(options: Pick<ProbeClaudeCodeAuthOptions, "env" | "explici
  * Never reads `~/.claude/.credentials.json` or Keychain.
  */
 export async function probeClaudeCodeAuthStatus(
-  options: ProbeClaudeCodeAuthOptions = {}
+  options: ProbeClaudeCodeAuthOptions = {},
 ): Promise<ClaudeCodeAuthStatus> {
   const env = options.env ?? process.env;
   const found = locateBinary(options);
@@ -265,7 +274,7 @@ export async function probeClaudeCodeAuthStatus(
   const timeoutMs = options.timeoutMs ?? DEFAULT_AUTH_PROBE_TIMEOUT_MS;
   const result = await execFn(found.path, ["auth", "status", "--json"], {
     env: claudeCodeChatEnv(env),
-    timeoutMs
+    timeoutMs,
   });
   const parsed = parseClaudeCodeAuthStatusOutput(result.stdout);
   if (parsed !== undefined) {
@@ -275,8 +284,10 @@ export async function probeClaudeCodeAuthStatus(
       loggedIn: parsed.loggedIn,
       ...(parsed.email !== undefined ? { email: parsed.email } : {}),
       ...(parsed.authMethod !== undefined ? { authMethod: parsed.authMethod } : {}),
-      ...(parsed.subscriptionType !== undefined ? { subscriptionType: parsed.subscriptionType } : {}),
-      ...(!parsed.loggedIn ? { reason: "Claude Code is installed but not signed in yet." } : {})
+      ...(parsed.subscriptionType !== undefined
+        ? { subscriptionType: parsed.subscriptionType }
+        : {}),
+      ...(!parsed.loggedIn ? { reason: "Claude Code is installed but not signed in yet." } : {}),
     };
   }
   if (result.timedOut === true) {
@@ -284,7 +295,7 @@ export async function probeClaudeCodeAuthStatus(
       installed: true,
       binaryPath: found.path,
       loggedIn: false,
-      reason: `Timed out after ${timeoutMs}ms waiting for \`${found.path} auth status --json\`.`
+      reason: `Timed out after ${timeoutMs}ms waiting for \`${found.path} auth status --json\`.`,
     };
   }
   if (result.code === "ENOENT" || result.code === "EACCES") {
@@ -292,7 +303,7 @@ export async function probeClaudeCodeAuthStatus(
       installed: true,
       binaryPath: found.path,
       loggedIn: false,
-      reason: `Could not execute \`${found.path} auth status --json\` (${result.code}).`
+      reason: `Could not execute \`${found.path} auth status --json\` (${result.code}).`,
     };
   }
   const detail =
@@ -303,18 +314,21 @@ export async function probeClaudeCodeAuthStatus(
     installed: true,
     binaryPath: found.path,
     loggedIn: false,
-    reason: `Could not verify Claude Code sign-in status (${detail.slice(0, 240)}).`
+    reason: `Could not verify Claude Code sign-in status (${detail.slice(0, 240)}).`,
   };
 }
 
 function defaultSpawnClaudeLogin(
   binary: string,
   args: readonly string[],
-  options: { readonly env: NodeJS.ProcessEnv }
+  options: { readonly env: NodeJS.ProcessEnv },
 ): Promise<{ readonly exitCode: number | null; readonly error?: string }> {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (result: { readonly exitCode: number | null; readonly error?: string }): void => {
+    const finish = (result: {
+      readonly exitCode: number | null;
+      readonly error?: string;
+    }): void => {
       if (settled) return;
       settled = true;
       resolve(result);
@@ -324,7 +338,7 @@ function defaultSpawnClaudeLogin(
       child = spawn(binary, [...args], {
         env: options.env,
         stdio: "inherit",
-        windowsHide: false
+        windowsHide: false,
       });
     } catch (error) {
       finish({ exitCode: null, error: error instanceof Error ? error.message : String(error) });
@@ -344,7 +358,7 @@ function defaultSpawnClaudeLogin(
  * then re-probe `claude auth status --json`. Never reads or stores any Claude token.
  */
 export async function runClaudeCodeAuthLogin(
-  options: RunClaudeCodeLoginOptions = {}
+  options: RunClaudeCodeLoginOptions = {},
 ): Promise<RunClaudeCodeLoginResult> {
   const env = options.env ?? process.env;
   const found = locateBinary(options);
@@ -352,10 +366,11 @@ export async function runClaudeCodeAuthLogin(
     return {
       ok: false,
       status: { installed: false, loggedIn: false, reason: found.reason },
-      reason: found.reason
+      reason: found.reason,
     };
   }
-  const interactive = options.spawnLogin !== undefined || (options.isTty ?? Boolean(process.stdin.isTTY));
+  const interactive =
+    options.spawnLogin !== undefined || (options.isTty ?? Boolean(process.stdin.isTTY));
   if (!interactive) {
     const reason =
       `Claude Code is installed at ${found.path}, but signing in requires an interactive terminal. ` +
@@ -363,25 +378,23 @@ export async function runClaudeCodeAuthLogin(
     return {
       ok: false,
       status: { installed: true, binaryPath: found.path, loggedIn: false, reason },
-      reason
+      reason,
     };
   }
   const methodFlag =
-    options.method === "console"
-      ? "--console"
-      : options.method === "sso"
-        ? "--sso"
-        : "--claudeai";
+    options.method === "console" ? "--console" : options.method === "sso" ? "--sso" : "--claudeai";
   const spawnLogin = options.spawnLogin ?? defaultSpawnClaudeLogin;
   const run = await spawnLogin(found.path, ["auth", "login", methodFlag], {
-    env: claudeCodeChatEnv(env)
+    env: claudeCodeChatEnv(env),
   });
   const status = await probeClaudeCodeAuthStatus({
     env,
     explicitPath: found.path,
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-    ...(options.locateClaudeCode !== undefined ? { locateClaudeCode: options.locateClaudeCode } : {}),
-    ...(options.execCommand !== undefined ? { execCommand: options.execCommand } : {})
+    ...(options.locateClaudeCode !== undefined
+      ? { locateClaudeCode: options.locateClaudeCode }
+      : {}),
+    ...(options.execCommand !== undefined ? { execCommand: options.execCommand } : {}),
   });
   if (status.loggedIn) {
     return { ok: true, status };
@@ -394,7 +407,7 @@ export async function runClaudeCodeAuthLogin(
   return {
     ok: false,
     status,
-    reason: `${detail} Run \`claude auth login --claudeai\` to sign in, or use \`omega login claude\` for an Anthropic Console API key.`
+    reason: `${detail} Run \`claude auth login --claudeai\` to sign in, or use \`omega login claude\` for an Anthropic Console API key.`,
   };
 }
 
@@ -422,7 +435,12 @@ function parseClaudeUsage(raw: unknown): ModelUsage | undefined {
   const outputTokens = ownFiniteNumber(u, "output_tokens");
   const cacheRead = ownFiniteNumber(u, "cache_read_input_tokens");
   const cacheWrite = ownFiniteNumber(u, "cache_creation_input_tokens");
-  if (rawInput === undefined && outputTokens === undefined && cacheRead === undefined && cacheWrite === undefined) {
+  if (
+    rawInput === undefined &&
+    outputTokens === undefined &&
+    cacheRead === undefined &&
+    cacheWrite === undefined
+  ) {
     return undefined;
   }
   // In Omega's ModelUsage contract, `inputTokens` includes cached input tokens (Anthropic wire reports them separately).
@@ -433,7 +451,7 @@ function parseClaudeUsage(raw: unknown): ModelUsage | undefined {
     ...(outputTokens !== undefined ? { outputTokens } : {}),
     ...(totalTokens !== undefined ? { totalTokens } : {}),
     ...(cacheRead !== undefined ? { cacheReadInputTokens: cacheRead } : {}),
-    ...(cacheWrite !== undefined ? { cacheWriteInputTokens: cacheWrite } : {})
+    ...(cacheWrite !== undefined ? { cacheWriteInputTokens: cacheWrite } : {}),
   };
 }
 
@@ -507,7 +525,7 @@ export function parseClaudeCodeStreamLine(line: string): ParsedClaudeCodeStreamE
     return {
       kind: "assistant_text",
       text: textParts.join("\n\n"),
-      ...(sid !== undefined ? { sessionId: sid } : {})
+      ...(sid !== undefined ? { sessionId: sid } : {}),
     };
   }
 
@@ -519,7 +537,9 @@ export function parseClaudeCodeStreamLine(line: string): ParsedClaudeCodeStreamE
     const usage = parseClaudeUsage(ownField(record, "usage"));
     const rawErrors = ownField(record, "errors");
     const errors = Array.isArray(rawErrors)
-      ? rawErrors.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      ? rawErrors.filter(
+          (item): item is string => typeof item === "string" && item.trim().length > 0,
+        )
       : undefined;
     return {
       kind: "result",
@@ -528,7 +548,7 @@ export function parseClaudeCodeStreamLine(line: string): ParsedClaudeCodeStreamE
       ...(resultText !== undefined ? { resultText } : {}),
       ...(sid !== undefined ? { sessionId: sid } : {}),
       ...(usage !== undefined ? { usage } : {}),
-      ...(errors !== undefined && errors.length > 0 ? { errors } : {})
+      ...(errors !== undefined && errors.length > 0 ? { errors } : {}),
     };
   }
 
@@ -569,7 +589,12 @@ function formatMessagesForPrompt(messages: readonly Message[]): string {
     .map((m) => {
       const text = serializeContent(m.content).trim();
       if (text.length === 0) return "";
-      const roleLabel = m.role === "user" ? "User" : m.role === "assistant" ? "Assistant" : `Tool (${m.name ?? "result"})`;
+      const roleLabel =
+        m.role === "user"
+          ? "User"
+          : m.role === "assistant"
+            ? "Assistant"
+            : `Tool (${m.name ?? "result"})`;
       return `${roleLabel}:\n${text}`;
     })
     .filter((entry) => entry.length > 0)
@@ -580,7 +605,7 @@ function formatMessagesForPrompt(messages: readonly Message[]): string {
 export function buildClaudeCodeTurnPrompt(
   messages: readonly Message[],
   resuming: boolean,
-  resumeStartIndex?: number
+  resumeStartIndex?: number,
 ): {
   readonly systemPrompt?: string;
   readonly prompt: string;
@@ -610,7 +635,11 @@ export function buildClaudeCodeTurnPrompt(
 
   if (resuming) {
     let startIdx: number;
-    if (resumeStartIndex !== undefined && resumeStartIndex >= 0 && resumeStartIndex <= nonSystem.length) {
+    if (
+      resumeStartIndex !== undefined &&
+      resumeStartIndex >= 0 &&
+      resumeStartIndex <= nonSystem.length
+    ) {
       startIdx = resumeStartIndex;
     } else {
       startIdx = nonSystem.length;
@@ -625,7 +654,7 @@ export function buildClaudeCodeTurnPrompt(
       ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       prompt,
       nonSystemCount: nonSystem.length,
-      nonSystemHashes
+      nonSystemHashes,
     };
   }
 
@@ -633,7 +662,7 @@ export function buildClaudeCodeTurnPrompt(
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     prompt: formatMessagesForPrompt(nonSystem),
     nonSystemCount: nonSystem.length,
-    nonSystemHashes
+    nonSystemHashes,
   };
 }
 
@@ -653,11 +682,9 @@ function formatClaudeTurnError(input: {
   readonly errors?: readonly string[];
   readonly stderrTail: string;
 }): string {
-  const detail = [
-    ...(input.errors ?? []),
-    input.resultText?.trim() ?? "",
-    input.stderrTail.trim()
-  ].filter((part) => part.length > 0).join(" — ");
+  const detail = [...(input.errors ?? []), input.resultText?.trim() ?? "", input.stderrTail.trim()]
+    .filter((part) => part.length > 0)
+    .join(" — ");
 
   if (looksLikeClaudeAuthFailure(detail)) {
     return (
@@ -678,7 +705,7 @@ function formatClaudeTurnError(input: {
 export type ClaudeCodeSpawnFn = (
   binary: string,
   args: readonly string[],
-  options: SpawnOptions
+  options: SpawnOptions,
 ) => ChildProcess;
 
 export interface CreateClaudeCodeChatProviderOptions extends ClaudeCodePermissionOptions {
@@ -709,31 +736,36 @@ function prefixesMatch(prior: readonly string[], current: readonly string[]): bo
  * Route billing is declared as `"plan"` so `/cost` reports `"billed by your plan, not per token"`.
  */
 export function createClaudeCodeChatProvider(
-  options: CreateClaudeCodeChatProviderOptions
+  options: CreateClaudeCodeChatProviderOptions,
 ): ModelProvider {
   const model = options.model.trim();
   if (!isValidClaudeModel(model)) {
     throw new Error(
-      `Invalid Claude Code model "${model.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`
+      `Invalid Claude Code model "${model.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`,
     );
   }
   const permissionMode: ClaudeCodePermissionMode =
     options.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE;
   const permissionProblem = claudeCodePermissionModeProblem({
     permissionMode,
-    ...(options.allowAcceptEdits !== undefined ? { allowAcceptEdits: options.allowAcceptEdits } : {}),
-    ...(options.allowBypassPermissions !== undefined ? { allowBypassPermissions: options.allowBypassPermissions } : {})
+    ...(options.allowAcceptEdits !== undefined
+      ? { allowAcceptEdits: options.allowAcceptEdits }
+      : {}),
+    ...(options.allowBypassPermissions !== undefined
+      ? { allowBypassPermissions: options.allowBypassPermissions }
+      : {}),
   });
   if (permissionProblem !== undefined) {
     throw new Error(permissionProblem);
   }
 
-  const spawnFn: ClaudeCodeSpawnFn = options.spawnImpl ?? ((bin, args, opts) => spawn(bin, [...args], opts));
+  const spawnFn: ClaudeCodeSpawnFn =
+    options.spawnImpl ?? ((bin, args, opts) => spawn(bin, [...args], opts));
   const providerId = `${CLAUDE_CODE_BACKEND}:${model}`;
   const route = Object.freeze({
     providerId: CLAUDE_CODE_BACKEND,
     endpointId: "cli",
-    modelId: model
+    modelId: model,
   });
   declareRouteBilling(route, "plan");
 
@@ -756,9 +788,10 @@ export function createClaudeCodeChatProvider(
       throw new Error("Claude Code turn aborted before start.");
     }
 
-    const agentId = typeof request.agent?.id === "string" && request.agent.id.trim().length > 0
-      ? request.agent.id.trim()
-      : "default";
+    const agentId =
+      typeof request.agent?.id === "string" && request.agent.id.trim().length > 0
+        ? request.agent.id.trim()
+        : "default";
 
     const fullBuilt = buildClaudeCodeTurnPrompt(request.messages, false);
     const systemPromptHash = sha256Text(fullBuilt.systemPrompt ?? "");
@@ -786,6 +819,12 @@ export function createClaudeCodeChatProvider(
       sessions.delete(agentId);
     }
 
+    // Isolate chat turns as a pure streaming text model: disable Claude Code's built-in tools,
+    // user MCP servers, and user setting sources so ~/.claude/settings.json allow-rules cannot
+    // execute commands or file edits outside Omega's sandbox and approval gate. Users who want
+    // Claude Code's native coding agent use `omega code-worker chat --provider claude-code`.
+    // Pass `--append-system-prompt` on every turn (including `--resume`) because Claude Code
+    // rebuilds its system prompt per invocation.
     const args: string[] = [
       "-p",
       "--output-format",
@@ -794,22 +833,31 @@ export function createClaudeCodeChatProvider(
       "--include-partial-messages",
       "--permission-mode",
       permissionMode,
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--mcp-config",
+      '{"mcpServers":{}}',
+      "--setting-sources",
+      "",
       "--model",
       model,
       ...(canResume && resumeSessionId !== undefined ? ["--resume", resumeSessionId] : []),
-      ...(!canResume && built.systemPrompt !== undefined ? [`--append-system-prompt=${built.systemPrompt}`] : [])
+      ...(built.systemPrompt !== undefined ? [`--append-system-prompt=${built.systemPrompt}`] : []),
     ];
 
     const child = spawnFn(options.claudePath, args, {
       cwd: options.cwd,
       env: claudeCodeChatEnv(options.env),
       stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true
+      windowsHide: true,
     });
 
     const queue: Array<ModelStreamEvent | { readonly __done: true; readonly error?: Error }> = [];
     let wake: (() => void) | undefined;
-    const enqueue = (item: ModelStreamEvent | { readonly __done: true; readonly error?: Error }): void => {
+    const enqueue = (
+      item: ModelStreamEvent | { readonly __done: true; readonly error?: Error },
+    ): void => {
       queue.push(item);
       const fn = wake;
       wake = undefined;
@@ -897,7 +945,7 @@ export function createClaudeCodeChatProvider(
         enqueue({
           kind: "model.stream.delta",
           content: chunkText,
-          metadata: { source: "claude-code.stream", providerId }
+          metadata: { source: "claude-code.stream", providerId },
         });
         return;
       }
@@ -905,7 +953,7 @@ export function createClaudeCodeChatProvider(
         enqueue({
           kind: "model.stream.reasoning",
           content: parsed.thinking,
-          metadata: { source: "claude-code.thinking", providerId }
+          metadata: { source: "claude-code.thinking", providerId },
         });
         return;
       }
@@ -930,7 +978,11 @@ export function createClaudeCodeChatProvider(
         }
       }
 
-      if (options.totalTimeoutMs !== undefined && Number.isFinite(options.totalTimeoutMs) && options.totalTimeoutMs > 0) {
+      if (
+        options.totalTimeoutMs !== undefined &&
+        Number.isFinite(options.totalTimeoutMs) &&
+        options.totalTimeoutMs > 0
+      ) {
         timeoutTimer = setTimeout(() => {
           timedOut = true;
           killChild();
@@ -976,7 +1028,7 @@ export function createClaudeCodeChatProvider(
         sessions.delete(agentId);
         enqueue({
           __done: true,
-          error: new Error(`Failed to run Claude Code (${options.claudePath}): ${error.message}`)
+          error: new Error(`Failed to run Claude Code (${options.claudePath}): ${error.message}`),
         });
       });
 
@@ -1000,12 +1052,13 @@ export function createClaudeCodeChatProvider(
           sessions.delete(agentId);
           enqueue({
             __done: true,
-            error: new Error(`Claude Code turn timed out after ${options.totalTimeoutMs}ms.`)
+            error: new Error(`Claude Code turn timed out after ${options.totalTimeoutMs}ms.`),
           });
           return;
         }
 
-        const failed = resultEvent?.isError === true || (exitCode !== 0 && exitCode !== null) || signal !== null;
+        const failed =
+          resultEvent?.isError === true || (exitCode !== 0 && exitCode !== null) || signal !== null;
         if (failed) {
           sessions.delete(agentId);
           enqueue({
@@ -1014,11 +1067,13 @@ export function createClaudeCodeChatProvider(
               formatClaudeTurnError({
                 exitCode,
                 signal,
-                ...(resultEvent?.resultText !== undefined ? { resultText: resultEvent.resultText } : {}),
+                ...(resultEvent?.resultText !== undefined
+                  ? { resultText: resultEvent.resultText }
+                  : {}),
                 ...(resultEvent?.errors !== undefined ? { errors: resultEvent.errors } : {}),
-                stderrTail
-              })
-            )
+                stderrTail,
+              }),
+            ),
           });
           return;
         }
@@ -1027,13 +1082,26 @@ export function createClaudeCodeChatProvider(
           ? streamedText
           : assistantFallbackText.length > 0
             ? assistantFallbackText
-            : resultEvent?.resultText ?? "";
+            : (resultEvent?.resultText ?? "");
+
+        if (resultEvent === undefined && !sawStreamDelta && finalText.length === 0) {
+          sessions.delete(agentId);
+          enqueue({
+            __done: true,
+            error: new Error(
+              stderrTail.trim().length > 0
+                ? `Claude Code exited without returning a response: ${stderrTail.trim().slice(0, 400)}`
+                : "Claude Code exited cleanly without returning a response.",
+            ),
+          });
+          return;
+        }
 
         if (!sawStreamDelta && finalText.length > 0) {
           enqueue({
             kind: "model.stream.delta",
             content: finalText,
-            metadata: { source: "claude-code.final", providerId }
+            metadata: { source: "claude-code.final", providerId },
           });
         }
 
@@ -1043,8 +1111,8 @@ export function createClaudeCodeChatProvider(
             systemPromptHash,
             messageHashes: [
               ...fullBuilt.nonSystemHashes,
-              hashTurnMessage("assistant", undefined, finalText.trim())
-            ]
+              hashTurnMessage("assistant", undefined, finalText.trim()),
+            ],
           });
         } else {
           sessions.delete(agentId);
@@ -1053,12 +1121,14 @@ export function createClaudeCodeChatProvider(
         const response: ModelResponse = {
           content: finalText,
           ...(resultEvent?.usage !== undefined ? { usage: resultEvent.usage } : {}),
-          ...(turnSessionId !== undefined ? { metadata: { sessionId: turnSessionId } as JsonObject } : {})
+          ...(turnSessionId !== undefined
+            ? { metadata: { sessionId: turnSessionId } as JsonObject }
+            : {}),
         };
         enqueue({
           kind: "model.stream.completed",
           response,
-          metadata: { providerId, api: "claude-code.cli" }
+          metadata: { providerId, api: "claude-code.cli" },
         });
         enqueue({ __done: true });
       });
@@ -1114,12 +1184,17 @@ export function createClaudeCodeChatProvider(
         }
       }
       return finalResponse ?? { content: fallbackText };
-    }
+    },
   };
 }
 
 export type ClaudeCodeChatBackendResolution =
-  | { readonly ok: true; readonly provider: ModelProvider; readonly model: string; readonly binaryPath: string }
+  | {
+      readonly ok: true;
+      readonly provider: ModelProvider;
+      readonly model: string;
+      readonly binaryPath: string;
+    }
   | { readonly ok: false; readonly reason: string };
 
 export interface ResolveClaudeCodeChatBackendOptions extends ClaudeCodePermissionOptions {
@@ -1134,13 +1209,15 @@ export interface ResolveClaudeCodeChatBackendOptions extends ClaudeCodePermissio
 
 /** Resolve `--backend claude-code` into a live streaming `ModelProvider`, or a typed actionable failure. */
 export async function resolveClaudeCodeChatBackend(
-  options: ResolveClaudeCodeChatBackendOptions
+  options: ResolveClaudeCodeChatBackendOptions,
 ): Promise<ClaudeCodeChatBackendResolution> {
   const env = options.env;
   const found = locateBinary({
     env,
     ...(options.explicitPath !== undefined ? { explicitPath: options.explicitPath } : {}),
-    ...(options.locateClaudeCode !== undefined ? { locateClaudeCode: options.locateClaudeCode } : {})
+    ...(options.locateClaudeCode !== undefined
+      ? { locateClaudeCode: options.locateClaudeCode }
+      : {}),
   });
   if (!found.ok) {
     return { ok: false, reason: found.reason };
@@ -1150,8 +1227,12 @@ export async function resolveClaudeCodeChatBackend(
   const rawPermission = options.permissionMode ?? CLAUDE_CODE_DEFAULT_PERMISSION_MODE;
   const permissionProblem = claudeCodePermissionModeProblem({
     permissionMode: rawPermission,
-    ...(options.allowAcceptEdits !== undefined ? { allowAcceptEdits: options.allowAcceptEdits } : {}),
-    ...(options.allowBypassPermissions !== undefined ? { allowBypassPermissions: options.allowBypassPermissions } : {})
+    ...(options.allowAcceptEdits !== undefined
+      ? { allowAcceptEdits: options.allowAcceptEdits }
+      : {}),
+    ...(options.allowBypassPermissions !== undefined
+      ? { allowBypassPermissions: options.allowBypassPermissions }
+      : {}),
   });
   if (permissionProblem !== undefined) {
     return { ok: false, reason: permissionProblem };
@@ -1161,8 +1242,28 @@ export async function resolveClaudeCodeChatBackend(
   if (!isValidClaudeModel(model)) {
     return {
       ok: false,
-      reason: `Invalid Claude Code model "${model.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`
+      reason: `Invalid Claude Code model "${model.slice(0, 64)}": model names must start with an alphanumeric character and contain no whitespace or leading dashes.`,
     };
+  }
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    return {
+      ok: false,
+      reason: `Blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).`,
+    };
+  }
+  const orgId = env["OMEGA_ORG_ID"]?.trim();
+  const managedLogin = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: "oauth-browser",
+    provider: "anthropic",
+    ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
+  });
+  if (!managedLogin.allowed) {
+    return { ok: false, reason: `Blocked by managed settings: ${managedLogin.reason}` };
+  }
+  const managedModel = checkManagedModelPolicy(loadedManaged.settings, model, "anthropic");
+  if (!managedModel.allowed) {
+    return { ok: false, reason: `Blocked by managed settings: ${managedModel.reason}` };
   }
   const provider = createClaudeCodeChatProvider({
     claudePath: found.path,
@@ -1170,10 +1271,14 @@ export async function resolveClaudeCodeChatBackend(
     cwd: options.cwd ?? process.cwd(),
     env,
     permissionMode: rawPermission,
-    ...(options.allowAcceptEdits !== undefined ? { allowAcceptEdits: options.allowAcceptEdits } : {}),
-    ...(options.allowBypassPermissions !== undefined ? { allowBypassPermissions: options.allowBypassPermissions } : {}),
+    ...(options.allowAcceptEdits !== undefined
+      ? { allowAcceptEdits: options.allowAcceptEdits }
+      : {}),
+    ...(options.allowBypassPermissions !== undefined
+      ? { allowBypassPermissions: options.allowBypassPermissions }
+      : {}),
     ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-    ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {})
+    ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {}),
   });
 
   return { ok: true, provider, model, binaryPath: found.path };

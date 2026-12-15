@@ -187,6 +187,14 @@ export function claudeCodeStatusLine(
     return `  claude-code: ${found.path} (signed in${account} · ${CLAUDE_CODE_CHAT_ROUTE_COMMAND} · ${CLAUDE_CODE_ROUTE_COMMAND})\n`;
   }
   if (authStatus !== undefined && !authStatus.loggedIn) {
+    const reason = typeof authStatus.reason === "string" ? authStatus.reason : "";
+    const probeProblem =
+      reason.startsWith("Timed out") ||
+      reason.startsWith("Could not execute") ||
+      reason.startsWith("Could not verify");
+    if (probeProblem) {
+      return `  claude-code: ${found.path} (status check inconclusive: ${reason} — ${CLAUDE_CODE_CHAT_ROUTE_COMMAND})\n`;
+    }
     return `  claude-code: ${found.path} (not signed in — run \`claude auth login --claudeai\` or \`omega login --reuse\`)\n`;
   }
   return `  claude-code: ${found.path} (a Claude subscription runs through it: ${CLAUDE_CODE_CHAT_ROUTE_COMMAND} · ${CLAUDE_CODE_ROUTE_COMMAND})\n`;

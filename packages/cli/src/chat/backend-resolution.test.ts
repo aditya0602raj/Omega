@@ -864,12 +864,14 @@ describe("F-034: --backend gateway fails closed without OMEGA_MODEL_BASE_URL", (
 });
 
 describe("--backend claude-code", () => {
-  it("resolves --backend claude-code (and alias claude-sub) and streams through a local claude CLI executable", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-dispatch-"));
-    const binPath = path.join(dir, "claude");
-    const script = [
-      `#!${process.execPath}`,
-      'if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.CLAUDECODE) { process.stderr.write("leaked env"); process.exit(2); }',
+  it.skipIf(process.platform === "win32")(
+    "resolves --backend claude-code (and alias claude-sub) and streams through a local claude CLI executable",
+    async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-dispatch-"));
+      const binPath = path.join(dir, "claude");
+      const script = [
+        "#!/usr/bin/env node",
+        'if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.CLAUDECODE) { process.stderr.write("leaked env"); process.exit(2); }',
       'let input = "";',
       'process.stdin.setEncoding("utf8");',
       'process.stdin.on("data", (c) => { input += c; });',

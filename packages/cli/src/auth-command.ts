@@ -809,7 +809,8 @@ async function authLogin(
       io,
       store,
       env,
-      hasFlag(rest, "--default") || hasFlag(rest, "--set-default")
+      hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
+      rest
     );
   }
 
