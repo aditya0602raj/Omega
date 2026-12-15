@@ -887,8 +887,8 @@ describe("resolveConnectBackend", () => {
     expect(r.ok).toBe(true);
     if (r.ok) {
       // The provider registers under the model name (the agent's routing key), not a vendor label.
-      expect(r.provider.id).toBe("claude-sonnet-4-6");
-      expect(r.model).toBe("claude-sonnet-4-6");
+      expect(r.provider.id).toBe("claude-opus-5-5");
+      expect(r.model).toBe("claude-opus-5-5");
       expect(r.source).toBe("store");
     }
   });

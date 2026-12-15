@@ -408,7 +408,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     transport: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
     authMethods: ["api-key"],
-    defaultModel: "claude-sonnet-4-6",
+    defaultModel: "claude-opus-5-5",
     modelEnv: "OMEGA_ANTHROPIC_MODEL"
   },
   {

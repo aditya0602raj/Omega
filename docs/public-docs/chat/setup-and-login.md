@@ -45,7 +45,7 @@ echo "/model" | omega chat --no-tui
 ```text
 $ omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"
 Stored anthropic API key (secret(anthropic-apiKey:…<last 4>)) in ~/.omega/connect.json.
-Backend ready: anthropic (claude-sonnet-4-6).
+Backend ready: anthropic (claude-opus-5-5).
 
 $ omega auth status
 omega auth · store: ~/.omega/connect.json
@@ -93,7 +93,7 @@ Echo: hello
 $ echo "/model" | omega chat --no-tui    # the saved default /model block
   model:
     status    : current
-    current   : claude-sonnet-4-6
+    current   : claude-opus-5-5
     provider  : anthropic
     backend   : anthropic
     switch    : /model <name>
@@ -200,9 +200,9 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 
 | Backend | Shorthands | Model |
 | --- | --- | --- |
-| `anthropic` | `opus` | `claude-opus-4-8` |
-| `anthropic` | `sonnet` | `claude-sonnet-4-6` |
-| `anthropic` | `haiku` | `claude-haiku-4-5-20251001` |
+| `anthropic` | `opus` | `claude-opus-5-5` |
+| `anthropic` | `sonnet` | `claude-sonnet-5-5` |
+| `anthropic` | `haiku` | `claude-haiku-5-5` |
 | `anthropic` | `fable` | `claude-fable-5-1`: Claude Fable 5.1, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
 | `openai` | `gpt`, `gpt-5`, `gpt5` | `gpt-5.5` |
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |

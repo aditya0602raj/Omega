@@ -105,7 +105,7 @@
       "packages/cli/src/connect/backend.ts:1464-1475": [{ "text": "\"OpenAI-Beta\": \"responses=experimental\"", "sha": "a40f18940413" }],
       "packages/cli/src/connect/backend.ts:210-356": [{ "text": "readonly replaySafe = true;", "sha": "39d94c7e7fcb" }],
       "packages/cli/src/connect/backend.ts:72-359": [{ "text": "", "sha": "f969196fab7b" }],
-      "packages/cli/src/connect/model-aliases.ts:17-59": [{ "text": "const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, string>>>> = {", "sha": "1227acaddc72" }],
+      "packages/cli/src/connect/model-aliases.ts:17-59": [{ "text": "const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, string>>>> = {", "sha": "4c1394f746fb" }],
       "packages/cli/src/connect/model-aliases.ts:65-72": [{ "text": "export function canonicalizeModelAlias(vendor: ConnectVendor, model: string): string {", "sha": "fc85aa8ed566" }],
       "packages/cli/src/connect/providers.ts:88-207": [{ "text": "export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {", "sha": "1b3f7db2cd26" }],
       "packages/cli/src/connect/setup-provider-flag.ts:32-111": [{ "text": "export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {", "sha": "5a1739a726e3" }],

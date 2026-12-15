@@ -469,6 +469,8 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     });
   } finally {
     server.close();
+    server.closeAllConnections?.();
+    server.unref();
   }
 }
 
@@ -744,7 +746,10 @@ async function startLoopbackServer(host: string, port = 0): Promise<{ server: Se
 /** Resolve when the browser hits the callback path; reject on timeout. Writes a "close this tab" page. */
 function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback"): Promise<{ code: string; state: string }> {
   return new Promise((resolve, reject) => {
+    let settled = false;
     const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
       reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
     }, timeoutMs);
     // The listener is attached before the browser opens, so a failed open closes the server with this still pending:
@@ -753,28 +758,55 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {
-        res.writeHead(404);
+        res.writeHead(404, { connection: "close" });
         res.end();
         return;
       }
+      const settleAfterResponse = (body: string, onDone: () => void): void => {
+        let done = false;
+        const finish = (): void => {
+          if (done) return;
+          done = true;
+          onDone();
+        };
+        if (res.destroyed) {
+          finish();
+          return;
+        }
+        res.once("close", finish);
+        res.once("error", finish);
+        res.end(body, finish);
+      };
       const errParam = url.searchParams.get("error");
       if (errParam) {
-        res.writeHead(400, { "content-type": "text/html" });
-        res.end("<html><body><h3>Authorization cancelled.</h3><p>You can close this tab and return to your terminal.</p></body></html>");
+        res.writeHead(400, { "content-type": "text/html", connection: "close" });
+        const body = "<html><body><h3>Authorization cancelled.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
+        if (settled) {
+          res.end(body);
+          return;
+        }
+        settled = true;
         clearTimeout(timer);
-        reject(new OAuthError(`authorization failed: ${errParam}`, 403));
+        settleAfterResponse(body, () => reject(new OAuthError(`authorization failed: ${errParam}`, 403)));
         return;
       }
       const code = url.searchParams.get("code") ?? "";
       const state = url.searchParams.get("state") ?? "";
-      res.writeHead(200, { "content-type": "text/html" });
-      res.end("<html><body><h3>Omega is connected.</h3><p>You can close this tab and return to your terminal.</p></body></html>");
-      clearTimeout(timer);
-      if (!code) {
-        reject(new OAuthError("callback had no authorization code."));
+      res.writeHead(200, { "content-type": "text/html", connection: "close" });
+      const body = "<html><body><h3>Omega is connected.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
+      if (settled) {
+        res.end(body);
         return;
       }
-      resolve({ code, state });
+      settled = true;
+      clearTimeout(timer);
+      settleAfterResponse(body, () => {
+        if (!code) {
+          reject(new OAuthError("callback had no authorization code."));
+          return;
+        }
+        resolve({ code, state });
+      });
     });
   });
 }
