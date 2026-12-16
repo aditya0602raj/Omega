@@ -222,7 +222,7 @@ Any MCP server can be your own entry: `omega mcp add <name> <command> [args…]`
 
 <details><summary>Source</summary>
 
-The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. The spec's tool allowlist: `packages/cli/src/run-mcp.ts:86-135`.
+The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. The spec's tool allowlist: `packages/cli/src/run-mcp.ts:86-136`.
 
 </details>
 > - The CLI signs in to an OAuth server only as a public client you register with the vendor (PKCE, no client secret); it does not discover authorization endpoints or register a client itself. So a server that the shared catalog records no other way into (one bearer key, say) is not listed. The withdrawn table lists the earlier recipes this removed, and [Servers the catalog leaves out](#servers-the-catalog-leaves-out) says where every other one is listed with its reason.

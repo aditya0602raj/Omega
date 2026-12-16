@@ -649,7 +649,7 @@ The server is not marked trusted, so its tools arrive graded high risk, and in t
 
 <details><summary>Source</summary>
 
-The CLI bridge starts only servers that could provide a tool the spec names, and preserves its tool allowlist: `packages/cli/src/run-mcp.ts:16-40`, `packages/cli/src/run-mcp.ts:86-135`.
+The CLI bridge starts only servers that could provide a tool the spec names, and preserves its tool allowlist: `packages/cli/src/run-mcp.ts:16-40`, `packages/cli/src/run-mcp.ts:86-136`.
 
 </details>
 
