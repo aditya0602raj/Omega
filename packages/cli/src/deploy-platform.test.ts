@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deployCommand, deployHelp } from "./deploy-command.js";
@@ -237,6 +237,79 @@ describe("omega deploy --platform: the exchange fallback on a 401", () => {
     expect(viaBearer(fake).length).toBe(2);
     expect(fake.platform.length).toBe(3);
     expect(fake.exchanges.length).toBe(2);
+  });
+});
+
+describe("omega deploy --platform: logs, revisions, rollback and teardown", () => {
+  const AT = "2026-11-19T10:00:00Z";
+  const revision = (number: number, status: string) => ({
+    revision: number, status, message: null, changeMessage: null, createdAt: AT, bundle: null, build: null, env: {}, secretRefs: [], studio: true, image: null, checks: null
+  });
+  const OPERATION = { seq: 2, action: "deploy", revision: 2, by: "account-1", startedAt: AT, status: "live", message: null, endedAt: AT };
+  const DETAIL = {
+    schemaVersion: "omega-workspace-deployments/v1", ...VIEW, kind: "project", revisionCount: 2, createdAt: AT, updatedAt: AT, observe: null, deletion: null,
+    operation: OPERATION, revisions: [revision(2, "live"), revision(1, "superseded")], history: [], health: { status: "ok", httpStatus: 200, revision: 2, checkedAt: AT }
+  };
+  const ROLLED_BACK = { ...DETAIL, revision: 1, liveRevision: 1, operation: { ...OPERATION, seq: 3, action: "rollback", revision: 1 }, revisions: [revision(2, "superseded"), revision(1, "live")] };
+  const LOG_FRAMES = `event: log\ndata: ${JSON.stringify({ at: AT, line: "fixture runtime line", source: "runtime", revision: 2 })}\n\nevent: end\ndata: {"reason":"complete"}\n\n`;
+  const routes = (req: IncomingMessage, res: ServerResponse): boolean => {
+    const route = String(req.url ?? "").split("?")[0]!.replace(/^.*\/workspace\/deployments/u, "");
+    if (req.method === "GET" && route === `/${ID}`) { json(res, 200, DETAIL); return true; }
+    if (req.method === "GET" && route === `/${ID}/logs`) { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(LOG_FRAMES); return true; }
+    if (req.method === "POST" && route === `/${ID}/revisions/1/rollback`) { json(res, 200, ROLLED_BACK); return true; }
+    if (req.method === "DELETE" && route === `/${ID}`) {
+      json(res, 202, { deployment: { id: ID, name: VIEW.name }, operation: { id: "del-0123456789abcdef", kind: "delete", status: "deleting", idempotencyKey: String(req.headers["idempotency-key"] ?? ""), actor: "account-1", acceptedAt: AT } });
+      return true;
+    }
+    return false;
+  };
+  const sent = (fake: Fake) => fake.platform.map((seen) => [seen.method, seen.url.split("?")[0]]);
+
+  it.each([
+    ["logs", ["logs"], [["GET", ROUTE], ["GET", `${ROUTE}/${ID}/logs`]], "fixture runtime line"],
+    ["revisions", ["revisions"], [["GET", ROUTE], ["GET", `${ROUTE}/${ID}`]], "serve-fixture: 2 revisions"],
+    ["rollback", ["rollback", "1", "--yes"], [["GET", ROUTE], ["GET", `${ROUTE}/${ID}`], ["POST", `${ROUTE}/${ID}/revisions/1/rollback`]], "Rolled back serve-fixture: revision 1 is live (revision 2 was)."],
+    ["teardown", ["teardown", "--yes"], [["GET", ROUTE], ["DELETE", `${ROUTE}/${ID}`]], "Teardown accepted for serve-fixture"]
+  ] as const)("%s --platform calls the deploy routes with the key pair only, exits 0 and prints no secret", async (_verb, args, requests, line) => {
+    const { fake, work, env } = await setup({ platform: routes });
+    const run = capture(env);
+    expect(await deployCommand([...args, "--platform", "--name", "serve-fixture", "--token-file", work.keyFile], run.io), run.text()).toBe(0);
+    expect(run.out.join("\n")).toContain(line);
+    expect(sent(fake)).toEqual(requests);
+    for (const seen of fake.platform) expectKeyPairOnly(seen);
+    expect(fake.exchanges).toEqual([]);
+    expect(fake.other).toEqual([]);
+    for (const secret of SECRETS(fake)) expect(run.text()).not.toContain(secret);
+  });
+
+  it("teardown --platform falls back to one exchange and one Bearer request per call when the gateway refuses the key pair", async () => {
+    const { fake, work, env } = await setup({ platform: routes, keyPair: "reject" });
+    const run = capture(env);
+    expect(await deployCommand(["teardown", "--platform", "--name", "serve-fixture", "--yes", "--token-file", work.keyFile], run.io), run.text()).toBe(0);
+    expect(viaBearer(fake).map((seen) => [seen.method, seen.url])).toEqual([["GET", ROUTE], ["DELETE", `${ROUTE}/${ID}`]]);
+    for (const seen of viaBearer(fake)) expectBearerOnly(seen);
+    expect(fake.exchanges).toHaveLength(2);
+    for (const secret of SECRETS(fake)) expect(run.text()).not.toContain(secret);
+  });
+
+  it("a 403 on rollback prints the gateway line, not the create-admin line, exits 1 and echoes no body", async () => {
+    const { work, env } = await setup({ platform: (req, res) => {
+      if (req.method === "POST") { json(res, 403, { detail: "BODY-MARKER", code: "permission_denied" }); return true; }
+      return routes(req, res);
+    } });
+    const run = capture(env);
+    expect(await deployCommand(["rollback", "1", "--yes", "--platform", "--name", "serve-fixture", "--token-file", work.keyFile], run.io)).toBe(1);
+    expect(run.err.join("\n")).toContain(GATEWAY_FORBIDDEN_LINE);
+    expect(run.err.join("\n")).not.toContain(ADMIN_LINE);
+    expect(run.text()).not.toContain("BODY-MARKER");
+  });
+
+  it("rotate-token --platform is still refused before any request: a platform deploy keeps no access token to replace", async () => {
+    const { fake, work, env } = await setup({ platform: routes });
+    const run = capture(env);
+    expect(await deployCommand(["rotate-token", "--platform", "--name", "serve-fixture", "--yes", "--token-file", work.keyFile], run.io)).toBe(2);
+    expect(run.err.join("\n")).toContain("omega deploy rotate-token does not use the Future AGI platform yet");
+    expect(requestsAt(fake)).toEqual([]);
   });
 });
 
@@ -534,9 +607,9 @@ describe("omega deploy --platform: flags", () => {
     }
   });
 
-  it("--platform without a key pair file, or on a verb outside create, list and status, exits 2", async () => {
+  it("--platform without a key pair file, or on a verb the platform does not carry, exits 2", async () => {
     const { work, env } = await setup();
-    for (const args of [["list", "--platform"], ["logs", "--platform", "--name", "x", "--token-file", work.keyFile], ["teardown", "--platform", "--name", "x", "--yes", "--token-file", work.keyFile]]) {
+    for (const args of [["list", "--platform"], ["rotate-token", "--platform", "--name", "x", "--yes", "--token-file", work.keyFile], ["restart", "--platform", "--name", "x", "--token-file", work.keyFile]]) {
       const run = capture(env);
       expect(await deployCommand(args, run.io), args.join(" ")).toBe(2);
       expect(run.out).toEqual([]);

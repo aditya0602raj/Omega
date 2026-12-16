@@ -213,7 +213,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--force"], families: ["deploy"], authored: "explicit approval to replace a saved deploy target when using target add" },
   { options: ["--env-file"], families: ["deploy"], authored: "an environment file for the deployed agent" },
   { options: ["--region"], families: ["deploy"], authored: "the user-chosen region name" },
-  { options: ["--platform"], families: ["deploy"], authored: "build: a comma-separated Docker build platform list; deploy, list and status: no value, the Future AGI platform as the target" },
+  { options: ["--platform"], families: ["deploy"], authored: "build: a comma-separated Docker build platform list; deploy, list, status, logs, revisions, rollback and teardown: no value, the Future AGI platform as the target" },
   { options: ["--org"], families: ["deploy"], authored: "--platform: the Future AGI organization id, sent with the key pair only" },
   { options: ["--workspace"], families: ["deploy"], authored: "--platform: the Future AGI workspace id, sent with the key pair only" },
   { options: ["--push"], families: ["deploy"], gate: "Docker pushes the tagged project image after building" },

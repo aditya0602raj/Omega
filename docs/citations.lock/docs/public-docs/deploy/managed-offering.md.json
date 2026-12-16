@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/deploy/managed-offering.md": {
       "packages/agent-server/src/deploy/control-plane.ts:168-222": [{ "text": "export async function deployToControlPlane(options: ControlPlaneDeployOptions): Promise<DeploymentView> {", "sha": "0821e4360c39" }],
-      "packages/cli/src/deploy-platform.ts:555-561": [{ "text": "if (ownField(draft, \"platform\") !== true && control !== undefined && futureAgiPlatformHost(control) !== undefined) {", "sha": "2b26156c46c4" }],
-      "packages/cli/src/deploy-routing.ts:3-8": [{ "text": "/**", "sha": "b67f51563182" }],
+      "packages/cli/src/deploy-platform.ts:555-561": [{ "text": "if (ownField(draft, \"platform\") !== true && control !== undefined && futureAgiPlatformHost(control) !== undefined) {", "sha": "1cc0080e5533" }],
+      "packages/cli/src/deploy-routing.ts:3-8": [{ "text": "/**", "sha": "cf3305370406" }],
       "scripts/check-platform-sdk-imports.mjs:68-92": [{ "text": "export function findPlatformSdkUse(root, files) {", "sha": "285ee135c20e" }]
     }
   }

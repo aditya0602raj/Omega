@@ -359,7 +359,7 @@ export function deployHelp(): string {
     "                     before polling (0700 directories, 0600 file; symlinks refused). Print only its path (JSON: tokenFile).",
     "                     New tokens use origin-v1, hashing the canonical origin (scheme, host, port; no path). Only the returned id's bound token is reused. If absent, a legacy host/base-path file is reported separately as legacyTokenCandidate; tokenFile stays null. It was saved by an earlier version; its origin is not recorded.",
     "                     Verify the candidate's intended origin and deployment, then rerun omega deploy for that origin/project with --token-file <candidate>. For a deployment-access token, supply separate management authentication through OMEGA_CONTROL_PLANE_TOKEN; for this explicit legacy selection the environment bearer authenticates the request if set. Other --token-file inputs retain normal bearer precedence. After a successful same-origin authenticated operation and matching returned identity, it is copied to the absent origin-v1 slot; the earlier file is unchanged. Without explicit/env authentication, legacy-only recovery refuses before network calls with ELEGACYTOKENUNBOUND. Recovery metadata cannot fail a completed remote operation. Issued tokens still require disk recovery; omega deploy rotate-token issues a new one where the control plane has a rotation route (otherwise use its UI). Check your control plane's token-rotation instructions before requesting a new token.",
-    "  --platform         create, list and status on the Future AGI platform (omega-deploy/1): --token-file holds two lines (API key, secret key);",
+    "  --platform         create, list, status, logs, revisions, rollback and teardown on the Future AGI platform (omega-deploy/1): --token-file holds two lines (API key, secret key);",
     "                     --org/--workspace go with the key pair only. A futureagi.com --control-plane is the same platform. Hosted deployments are not configured in this CLI yet: set OMEGA_PLATFORM_FA_URL to your Future AGI origin (deploys then use <origin>/omega/api); OMEGA_PLATFORM_URL may change only its path; another deploy origin exits 1 before any request.",
     "                     Each request carries the key pair; on HTTP 401 it is sent once more with a one-use assertion from the sign-in exchange instead (never both; none is kept, saved or printed). Cannot combine with --control-plane, --local-docker or --region.",
     "                     A platform that does not serve Deployments yet exits 1 with one line saying so. When OMEGA_PLATFORM_FA_URL is set, your Future AGI key pair is sent to that origin (its deploy routes and its sign-in exchange).",
@@ -1261,7 +1261,7 @@ function seconds(value: string): number {
  * the verbs that do. */
 export function futureAgiPlatformPointer(host: string): string {
   return [
-    `${host} is the Future AGI platform. This command does not run there yet; create, list and status do:`,
+    `${host} is the Future AGI platform. This command does not run there yet; create, list, status, logs, revisions, rollback and teardown do with --platform, such as:`,
     "  omega deploy --platform --token-file <keys>                    create (<keys>: two lines, see omega deploy --help --all)",
     "  omega deploy list --platform --token-file <keys>               list the workspace's deployments",
     "  omega deploy status --platform --token-file <keys> --name <n>  one deployment's status and health",
@@ -1704,7 +1704,7 @@ import { DEPLOY_BUILD_OVERRIDE_ROWS, DeployBuildOverrideUsageError, isBuildOverr
 function platformFlags(): DeployFlag[] {
   const text = (name: "org" | "workspace") => (d: Draft, v: string) => { setOwn(d, name, v); };
   return [
-    { names: ["--platform"], help: "create, list and status on the Future AGI platform; --token-file holds two lines (API key, secret key); OMEGA_PLATFORM_FA_URL names the Future AGI origin (deploys use <origin>/omega/api)", apply: (d) => { setOwn(d, "platform", true); } },
+    { names: ["--platform"], help: "create, list, status, logs, revisions, rollback and teardown on the Future AGI platform; --token-file holds two lines (API key, secret key); OMEGA_PLATFORM_FA_URL names the Future AGI origin (deploys use <origin>/omega/api)", apply: (d) => { setOwn(d, "platform", true); } },
     { names: ["--org"], value: "<id>", help: "--platform: the organization, sent with the Future AGI key pair", apply: text("org") },
     { names: ["--workspace"], value: "<id>", help: "--platform: the workspace, sent with the Future AGI key pair", apply: text("workspace") }
   ];
