@@ -1209,6 +1209,10 @@ async function oauthLogin(
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
     }
+    // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
+    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
+      meta.oauthClientId = provider.clientId;
+    }
     const credential: ConnectCredential = {
       vendor,
       authMode: storedAuthMode,

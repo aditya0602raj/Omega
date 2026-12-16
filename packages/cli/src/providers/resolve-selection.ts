@@ -42,7 +42,8 @@ import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
-import { resolveOAuthInferenceRoute } from "../connect/providers.js";
+import { createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "../connect/copilot-token-exchange.js";
+import { normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
@@ -334,6 +335,31 @@ function bearer(material: ProviderSecretMaterial): (() => string) | undefined {
   }
 }
 
+/**
+ * The GitHub token a stored Copilot OAuth account holds, for the Copilot token exchange. This resolver only reads
+ * credentials (the Connect path owns refresh and its compare-and-set write), so it never refreshes the GitHub token.
+ */
+function storedGitHubTokenSource(material: Extract<ProviderSecretMaterial, { readonly kind: "oauth" }>): CopilotGitHubTokenSource {
+  return {
+    getToken: () => material.access.reveal(),
+    ensureFresh: async () => undefined,
+    refreshOnUnauthorized: async () => false
+  };
+}
+
+/** The GitHub Enterprise Copilot chat origin, as the Connect route builds it (connect/backend.ts vendorBaseUrl). */
+function copilotChatBaseUrl(enterpriseHost: string | undefined, env: NodeJS.ProcessEnv): string | undefined {
+  const raw = enterpriseHost?.trim() || env["GH_HOST"]?.trim();
+  if (!raw) return undefined;
+  try {
+    const normalized = normalizeEnterpriseHost(raw);
+    return normalized !== undefined ? `https://copilot-api.${normalized.host}` : undefined;
+  } catch {
+    // A malformed GH_HOST keeps the public Copilot endpoint, as the Connect route does.
+    return undefined;
+  }
+}
+
 function buildTransport(input: {
   readonly route: ResolvedRoute;
   readonly material: ProviderSecretMaterial;
@@ -368,11 +394,31 @@ function buildTransport(input: {
     ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
   };
 
+  // The Copilot chat API refuses the GitHub OAuth token a Copilot login stores: it takes a short-lived Copilot API token
+  // exchanged for it, as the Connect route sends (connect/backend.ts). The raw GitHub token only goes to the exchange.
+  // The GitHub Enterprise host stored with a GitHub Copilot login.
+  const enterpriseHost = input.meta?.["enterpriseHost"];
+  const copilotBaseUrl = route.provider.id === "github-copilot" ? copilotChatBaseUrl(enterpriseHost, env) ?? common.baseUrl : common.baseUrl;
+  const copilotOAuth = route.provider.id === "github-copilot" && material.kind === "oauth" && route.transport === "chat-completions"
+    ? {
+        baseUrl: copilotBaseUrl,
+        token: () => "omega-managed-oauth",
+        fetch: createCopilotOAuthFetch({
+          tokenManager: storedGitHubTokenSource(material),
+          baseFetch: input.fetch ?? fetch,
+          compatBaseUrl: copilotBaseUrl ?? "",
+          enterpriseHost,
+          env
+        })
+      }
+    : undefined;
+
   switch (route.transport) {
     case "chat-completions":
       // The vendor's `toolChoice: "none"` handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
       return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({
         ...common,
+        ...(copilotOAuth ?? {}),
         ...chatCompletionsTransportFlags(route.capabilities),
         ...vendorToolChoiceNoneOptions(route.provider.id),
         ...(input.reasoningEffort !== undefined && route.capabilities.reasoningEffort.value === "yes"
