@@ -1152,13 +1152,13 @@ export function createChatSlashComposition(
           signal, allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true
         }, (session) =>
           session.readLine((origin) => {
-            writeOut(io, `\n  \u2691 step gate \u00b7 ${sanitizeExternalTerminalText(origin)} \u00b7 ${sanitizeExternalTerminalText(request.risk)}-risk${request.factor === "irreversible_step" ? " \u00b7 IRREVERSIBLE" : ""}\n  $ ${sanitizeExternalTerminalText(request.command)}\n${hasHiddenApprovalText([request.command, request.risk, request.factor]) ? `  ${APPROVAL_HIDDEN_TEXT_WARNING}\n` : ""}  [a]pprove \u00b7 [s]kip this step \u00b7 [q]uit the plan (default: skip) \u203a `);
+            writeOut(input.promptIo, `\n  \u2691 step gate \u00b7 ${sanitizeExternalTerminalText(origin)} \u00b7 ${sanitizeExternalTerminalText(request.risk)}-risk${request.factor === "irreversible_step" ? " \u00b7 IRREVERSIBLE" : ""}\n  $ ${sanitizeExternalTerminalText(request.command)}\n${hasHiddenApprovalText([request.command, request.risk, request.factor]) ? `  ${APPROVAL_HIDDEN_TEXT_WARNING}\n` : ""}  [a]pprove \u00b7 [s]kip this step \u00b7 [q]uit the plan (default: skip) \u203a `);
           })).catch(() => undefined);
         // Only the card's listed choices count: [a]pprove, [s]kip, [q]uit. Any other answer skips the step.
         const choice = answer?.trim().toLowerCase() ?? "";
         if (cancelled() || /^(q|quit)$/.test(choice)) return "aborted";
         if (/^(a|approve)$/.test(choice)) return "approved";
-        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(io, "  No valid choice entered. The step did not run.\n");
+        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // OME-2613: approval text never passes the receipt filter
       }
       return "skipped";
     },
