@@ -818,7 +818,6 @@ export const ROWS: readonly Row[] = [
 ["cli","cli-main.ts","({ learningCommand } = await import(\"./learning-command.js\")); process.exitCode = await learningCommand(args.slice(1));","not-display",1,"cli-main.ts:1374 OME-979 census sync (bounded/non-display slice)"],
 ["cli","cli-main.ts","process.exitCode = await teamCommand(args.slice(1));","not-display",1,"cli-main.ts:1417 OME-979 census sync (bounded/non-display slice)"],
 ["cli","cli-main.ts","({ durableTaskCommand } = await import(\"./durable-task-command.js\")); process.exitCode = await durableTaskCommand(args.slice(1));","not-display",1,"cli-main.ts:1455 OME-979 census sync (bounded/non-display slice)"],
-["cli","deploy-command.ts","const inlineVal = eq > 0 ? arg.slice(eq + 1) : undefined;","not-display",1,"deploy-command.ts:1998 OME-979 census sync (bounded/non-display slice)"],
 ["cli","deploy-preflight.ts","const slice = buf.subarray(0, n);","not-display",1,"deploy-preflight.ts:218 OME-979 census sync (bounded/non-display slice)"],
 ["cli","deploy-preflight.ts","if (slice.subarray(0, Math.min(n, 8192)).includes(0)) {","not-display",1,"deploy-preflight.ts:223 OME-979 census sync (bounded/non-display slice)"],
 ["cli","deploy-preflight.ts","? windowText.slice(windowText.length - STREAM_OVERLAP_BYTES)","not-display",1,"deploy-preflight.ts:243 OME-979 census sync (bounded/non-display slice)"],

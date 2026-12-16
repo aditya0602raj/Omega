@@ -54,7 +54,7 @@ afterEach(() => {
   }
 });
 
-describe("DJ-001: --canary, --promote, and --rollback hit the real control plane & fail closed without auth", () => {
+describe("DJ-001: --canary, --promote, and canary --rollback are refused and never report success", () => {
   let cpUrl = "";
   let closeServer: () => Promise<void>;
   const calls: Array<{ method: string; path: string; auth?: string; body?: unknown }> = [];
@@ -111,42 +111,37 @@ describe("DJ-001: --canary, --promote, and --rollback hit the real control plane
     expect(await deployCommand(["--promote", "--name", "test-app"], r3.io)).toBe(1);
   });
 
-  it("wires --canary, --promote, and canary --rollback directly to the control-plane APIs", async () => {
+  it("refuses --canary, --promote and canary --rollback before any request, even when the control plane would accept them", async () => {
     const tokenDir = makeTempDir("dj001-tok-", { "token.txt": "cp-secret-token\n" });
     const tokenFile = path.join(tokenDir, "token.txt");
     calls.length = 0;
+    const connection = ["--control-plane", cpUrl, "--token-file", tokenFile, "--name", "test-app"];
 
-    // 1. --canary 10
-    const canaryRun = captureIo({});
-    const canaryExit = await deployCommand(
-      ["--canary", "10", "--control-plane", cpUrl, "--token-file", tokenFile, "--name", "test-app", "--json"],
-      canaryRun.io
-    );
-    expect(canaryExit).toBe(0);
-    expect(calls.some((c) => c.method === "POST" && c.path === "/workspace/deployments/dep_canary_1/canary")).toBe(true);
-    const canaryOut = JSON.parse(canaryRun.out.join("\n")) as { mode: string; canary: { trafficPercent: number } };
-    expect(canaryOut.mode).toBe("canary");
-    expect(canaryOut.canary.trafficPercent).toBe(10);
+    for (const [mode, args] of [
+      ["canary", ["--canary", "10", ...connection, "--json"]],
+      ["promote", ["--promote", ...connection, "--json"]],
+      ["rollback", ["--rollback", ...connection, "--reason", "high-latency", "--json"]]
+    ] as const) {
+      const run = captureIo({});
+      expect(await deployCommand([...args], run.io), mode).toBe(1);
+      const err = run.err.join("\n");
+      expect(err).toContain(`omega deploy --${mode} is not available`);
+      expect(err).toContain("nothing was changed");
+      expect(err).toContain("omega deploy rollback <revision>");
+      expect(run.out.join("\n") + err).not.toContain("completed");
+      expect(run.out.join("\n") + err).not.toContain("cp-secret-token");
+    }
+    expect(calls).toEqual([]);
+  });
 
-    // 2. --promote
-    const promoteRun = captureIo({});
-    const promoteExit = await deployCommand(
-      ["--promote", "--control-plane", cpUrl, "--token-file", tokenFile, "--name", "test-app", "--json"],
-      promoteRun.io
-    );
-    expect(promoteExit).toBe(0);
-    expect(calls.some((c) => c.method === "POST" && c.path === "/workspace/deployments/dep_canary_1/canary/promote")).toBe(true);
-
-    // 3. canary --rollback
-    const rbRun = captureIo({});
-    const rbExit = await deployCommand(
-      ["--rollback", "--control-plane", cpUrl, "--token-file", tokenFile, "--name", "test-app", "--reason", "high-latency", "--json"],
-      rbRun.io
-    );
-    expect(rbExit).toBe(0);
-    expect(calls.some((c) => c.method === "POST" && c.path === "/workspace/deployments/dep_canary_1/canary/rollback")).toBe(true);
-    // Token never leaks in stdout or stderr
-    expect(canaryRun.out.join("\n") + promoteRun.out.join("\n") + rbRun.out.join("\n")).not.toContain("cp-secret-token");
+  it("sends omega deploy --rollback <revision> to the real revision rollback, never the canary routes", async () => {
+    const tokenDir = makeTempDir("dj001-tok-", { "token.txt": "cp-secret-token\n" });
+    calls.length = 0;
+    const run = captureIo({});
+    await deployCommand(["--rollback", "2", "--control-plane", cpUrl, "--token-file", path.join(tokenDir, "token.txt"), "--name", "test-app", "--yes"], run.io);
+    expect(run.err.join("\n")).not.toContain("is not available");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.path.includes("/canary"))).toBe(false);
   });
 });
 

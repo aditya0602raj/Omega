@@ -1962,15 +1962,13 @@ function runControlDeployFlags(): DeployFlag[] {
   ];
 }
 
-// DJ-001: Real control-plane wiring for `--canary`, `--promote`, and canary `--rollback` (never a local preflight no-op).
-import { DEPLOYMENTS_PATH } from "@omega/agent-server";
-import { readControlPlaneToken } from "./deploy-connection-output.js";
-import { parseCanaryStagesBps, scrubDeployCliText } from "./deploy-preflight.js";
-
+// `--canary`, `--promote` and a canary `--rollback` (one without a revision) are refused here, before any request. The
+// control plane does not yet shift live traffic between revisions, so a rollout step reported as done would leave
+// traffic where it was. `omega deploy --rollback <revision>` is rewritten to `omega deploy rollback <revision>` before this.
 async function maybeRunFrontierCanaryRollout(
   args: readonly string[],
   io: DeployCommandIo,
-  output: DeployOutputRedactor
+  _output: DeployOutputRedactor
 ): Promise<number | undefined> {
   if (args.length === 0 || args.includes("--dry-run")) return undefined;
   const first = args[0]!;
@@ -1987,208 +1985,10 @@ async function maybeRunFrontierCanaryRollout(
     io.printError("Choose only one rollout action: --canary, --promote, or --rollback.");
     return 2;
   }
-
-  let controlPlane: string | undefined;
-  let region: string | undefined;
-  let tokenFile: string | undefined;
-  let name: string | undefined;
-  let canarySpec: string | undefined;
-  let promotePercent: number | undefined;
-  let stableRevision: number | undefined;
-  let canaryRevision: number | undefined;
-  let reason: string | undefined;
-  let timeoutSec = 30;
-  let json = false;
-  let localDocker = false;
-  const mode: "canary" | "promote" | "rollback" = hasPromote ? "promote" : hasRollback ? "rollback" : "canary";
-
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]!;
-    const eq = arg.indexOf("=");
-    const flag = eq > 0 ? arg.slice(0, eq) : arg;
-    const inlineVal = eq > 0 ? arg.slice(eq + 1) : undefined;
-    const nextVal = (): string | undefined => (inlineVal !== undefined ? inlineVal : args[++i]);
-
-    if (flag === "--json") { json = true; continue; }
-    if (flag === "--yes") continue;
-    if (flag === "--local-docker") { localDocker = true; continue; }
-    if (flag === "--canary") {
-      if (inlineVal !== undefined) canarySpec = inlineVal;
-      else if (args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) canarySpec = args[++i];
-      else canarySpec = "auto";
-      continue;
-    }
-    if (flag === "--promote") {
-      if (inlineVal !== undefined && inlineVal.length > 0) {
-        const pct = Number(inlineVal);
-        if (!Number.isFinite(pct) || pct < 1 || pct > 100) {
-          io.printError(`--promote percent must be a finite number from 1 to 100, got ${JSON.stringify(inlineVal)}.`);
-          return 2;
-        }
-        promotePercent = pct;
-      }
-      continue;
-    }
-    if (flag === "--rollback") {
-      if (inlineVal !== undefined && inlineVal.length > 0) reason = inlineVal;
-      continue;
-    }
-    if (flag === "--percent") {
-      const v = nextVal();
-      const pct = Number(v);
-      if (v === undefined || !Number.isFinite(pct) || pct < 1 || pct > 100) {
-        io.printError(`--percent must be a finite number from 1 to 100, got ${JSON.stringify(v)}.`);
-        return 2;
-      }
-      promotePercent = pct;
-      continue;
-    }
-    if (flag === "--control-plane") { controlPlane = nextVal(); continue; }
-    if (flag === "--region") { region = nextVal(); continue; }
-    if (flag === "--token-file") {
-      const v = nextVal();
-      tokenFile = v === undefined ? undefined : path.resolve(process.cwd(), v);
-      continue;
-    }
-    if (flag === "--name") { name = nextVal(); continue; }
-    if (flag === "--project" || flag === "-p") { nextVal(); continue; }
-    if (flag === "--reason") { reason = nextVal(); continue; }
-    if (flag === "--stable-revision") {
-      const v = nextVal();
-      const n = v !== undefined && /^[1-9]\d*$/.test(v) ? Number(v) : Number.NaN;
-      if (!Number.isSafeInteger(n) || n < 1) { io.printError(`--stable-revision must be a positive integer, got ${JSON.stringify(v)}.`); return 2; }
-      stableRevision = n;
-      continue;
-    }
-    if (flag === "--canary-revision") {
-      const v = nextVal();
-      const n = v !== undefined && /^[1-9]\d*$/.test(v) ? Number(v) : Number.NaN;
-      if (!Number.isSafeInteger(n) || n < 1) { io.printError(`--canary-revision must be a positive integer, got ${JSON.stringify(v)}.`); return 2; }
-      canaryRevision = n;
-      continue;
-    }
-    if (flag === "--timeout") {
-      const v = nextVal();
-      const n = v !== undefined && /^[1-9]\d*$/.test(v) ? Number(v) : Number.NaN;
-      if (!Number.isSafeInteger(n) || n < 1) { io.printError(`--timeout must be a positive integer, got ${JSON.stringify(v)}.`); return 2; }
-      timeoutSec = n;
-      continue;
-    }
-    io.printError(`Unknown omega deploy ${mode} option ${JSON.stringify(arg)}.`);
-    return 2;
-  }
-
-  if (localDocker) {
-    io.printError(`omega deploy --${mode} requires a remote control plane (--control-plane <url>); --local-docker does not support canary rollouts.`);
-    return 1;
-  }
-
-  let initialPercent = 10;
-  if (mode === "canary") {
-    try {
-      const stages = parseCanaryStagesBps(canarySpec);
-      const firstNonZero = stages.find((bps) => bps > 0) ?? 1_000;
-      initialPercent = Math.max(1, Math.min(100, Math.round(firstNonZero / 100)));
-    } catch (error) {
-      io.printError(error instanceof Error ? error.message : String(error));
-      return 2;
-    }
-  }
-
-  try {
-    controlPlane = regionalControlPlane(region, controlPlane, io.env);
-  } catch (error) {
-    io.printError(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
-
-  if (controlPlane === undefined || controlPlane.trim().length === 0) {
-    io.printError(`omega deploy --${mode} requires --control-plane <url> (or --region <name>) and control-plane authentication (--token-file <path> or OMEGA_CONTROL_PLANE_TOKEN).`);
-    return 1;
-  }
-
-  let base: string;
-  try {
-    base = controlPlaneBase(controlPlane).href.replace(/\/+$/, "");
-  } catch (error) {
-    io.printError(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
-
-  if (name === undefined || !regExpTest(DEPLOYMENT_NAME_PATTERN, name)) {
-    io.printError(`omega deploy --${mode} requires --name <name>: lowercase letters, digits and dashes, starting with a letter, at most 40 characters.`);
-    return 1;
-  }
-
-  let token: string;
-  try {
-    token = readControlPlaneToken(tokenFile, io.env);
-    output.remember(token);
-  } catch (error) {
-    io.printError(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
-
-  const signal = AbortSignal.timeout(Math.min(timeoutSec * 1000, 2_147_483_647));
-  const headers: Record<string, string> = {
-    authorization: `Bearer ${token}`,
-    accept: "application/json"
-  };
-
-  try {
-    const listResponse = await fetch(`${base}${DEPLOYMENTS_PATH}`, { method: "GET", headers, redirect: "error", signal });
-    if (!listResponse.ok) {
-      const detail = await listResponse.text().catch(() => "");
-      io.printError(scrubDeployCliText(`Control plane failed to list deployments (${listResponse.status}): ${detail.slice(0, 200)}`, [token]));
-      return 1;
-    }
-    const listBody = (await listResponse.json()) as { deployments?: Array<{ id?: string; name?: string; revision?: number; liveRevision?: number | null }> };
-    const deployments = Array.isArray(listBody?.deployments) ? listBody.deployments : [];
-    const found = deployments.find((d) => d?.name === name && typeof d.id === "string" && /^[A-Za-z0-9_-]+$/.test(d.id));
-    if (found?.id === undefined) {
-      io.printError(`Deployment ${JSON.stringify(name)} was not found on ${base}.`);
-      return 1;
-    }
-
-    const endpoint =
-      mode === "canary"
-        ? `${base}${DEPLOYMENTS_PATH}/${encodeURIComponent(found.id)}/canary`
-        : mode === "promote"
-          ? `${base}${DEPLOYMENTS_PATH}/${encodeURIComponent(found.id)}/canary/promote`
-          : `${base}${DEPLOYMENTS_PATH}/${encodeURIComponent(found.id)}/canary/rollback`;
-
-    const resolvedStable = stableRevision ?? found.liveRevision ?? found.revision ?? 1;
-    const resolvedCanary = canaryRevision ?? resolvedStable + 1;
-    const payload =
-      mode === "canary"
-        ? { stableRevision: resolvedStable, canaryRevision: resolvedCanary, initialPercent }
-        : mode === "promote"
-          ? (promotePercent !== undefined ? { percent: promotePercent } : {})
-          : (reason !== undefined ? { reason } : {});
-
-    const actionResponse = await fetch(endpoint, {
-      method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      redirect: "error",
-      signal
-    });
-    const text = await actionResponse.text().catch(() => "");
-    if (!actionResponse.ok) {
-      io.printError(scrubDeployCliText(`Control plane rejected --${mode} (${actionResponse.status}): ${text.slice(0, 240)}`, [token]));
-      return 1;
-    }
-    let parsedBody: unknown = {};
-    try { parsedBody = text.length > 0 ? JSON.parse(text) : {}; } catch { parsedBody = { raw: text }; }
-    const resultObj = { mode, deploymentId: found.id, name, ...(typeof parsedBody === "object" && parsedBody !== null ? parsedBody : { result: parsedBody }) };
-    if (json) {
-      io.print(scrubDeployCliText(JSON.stringify(resultObj, null, 2), [token]));
-    } else {
-      io.print(scrubDeployCliText(`Deployment ${name} (${found.id}): ${mode} completed.`, [token]));
-    }
-    return 0;
-  } catch (error) {
-    io.printError(scrubDeployCliText(`omega deploy --${mode} failed: ${error instanceof Error ? error.message : String(error)}`, [token]));
-    return 1;
-  }
+  const mode = hasPromote ? "promote" : hasRollback ? "rollback" : "canary";
+  io.printError(`omega deploy --${mode} is not available: canary rollouts cannot shift live traffic between revisions yet, so nothing was changed.`);
+  io.printError(mode === "promote"
+    ? "Next: deploy the revision to serve it to all traffic, or serve an earlier one with omega deploy rollback <revision> (--control-plane <url> --name <name> --yes)."
+    : "Next: serve an earlier revision with omega deploy rollback <revision> (--control-plane <url> --name <name> --yes); omega deploy revisions lists them.");
+  return 1;
 }
