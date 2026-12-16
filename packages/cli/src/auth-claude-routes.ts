@@ -6,7 +6,8 @@ import {
   type ClaudeCodeAuthStatus,
   type RunClaudeCodeLoginResult
 } from "./chat/claude-code-backend.js";
-import { type ConnectCredential, type OmegaConnectStore } from "./connect/store.js";
+import { resolveConnectBackend, UNUSED_CLAUDE_TOKEN_REASON } from "./connect/backend.js";
+import { isUnusedClaudeToken, type ConnectCredential, type OmegaConnectStore } from "./connect/store.js";
 import { ownField } from "./own-fields.js";
 
 /**
@@ -202,6 +203,25 @@ export function claudeCodeStatusLine(
 
 /** The command that removes only a Claude subscription token an earlier version stored. */
 export const REMOVE_UNUSED_CLAUDE_TOKEN_COMMAND = "omega auth logout --claude-token";
+
+/**
+ * True when `connect.json` holds a quarantined Anthropic OAuth token and `resolveConnectBackend`
+ * confirms no working fallback Anthropic credential exists in env, key-file, `providers.json`, or
+ * keyring — i.e. a saved `backend: "anthropic"` default is definitely non-functional and safe to
+ * replace or clear on upgrade/logout.
+ */
+export async function hasOnlyQuarantinedAnthropicCredential(
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv
+): Promise<boolean> {
+  const loaded = await store.load().catch(() => undefined);
+  const stored = loaded?.credentials.anthropic;
+  if (stored === undefined || !isUnusedClaudeToken("anthropic", stored.authMode)) {
+    return false;
+  }
+  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => undefined);
+  return resolved !== undefined && !resolved.ok && resolved.reason === UNUSED_CLAUDE_TOKEN_REASON;
+}
 
 /**
  * The note `omega auth status` prints on the line of a Claude subscription token an earlier version stored:

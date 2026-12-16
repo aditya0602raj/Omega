@@ -407,4 +407,79 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
     expect(frame).not.toMatch(/experimental/i);
   });
+
+  it("recovers a [TUI-STARTUP-001] session via retryStart (not switchModel) after /login -> Claude Code or OAuth", async () => {
+    const retried: Array<string | undefined> = [];
+    const switched: string[] = [];
+    const base = recordingController();
+    const controller: ChatTuiController = {
+      ...base,
+      hasStartupFailure: () => true,
+      retryStart: async (vendor) => {
+        retried.push(vendor);
+        return { ok: true };
+      },
+      switchModel: async (vendor) => {
+        switched.push(vendor);
+        return { ok: false, reason: "this session never started" };
+      },
+      loginClaudeCode: async () => ({ ok: true, vendor: "claude-code" }),
+      loginOAuth: async (vendor) => ({ ok: true, vendor })
+    };
+    const { lastFrame, stdin } = mount(controller);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
+    // Pick row 2 ("Sign in with a subscription / OAuth"), then row 1 ("Claude Pro/Max (via local Claude Code)").
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
+    stdin.write("1");
+    await vi.waitFor(() => expect(retried).toEqual(["claude-code"]));
+    expect(switched).toEqual([]);
+    expect(lastFrame() ?? "").toContain("session started with claude-code");
+
+    // Same recovery path for direct OAuth vendors (row 2 -> row 2 ChatGPT / Codex).
+    await submitSlashLine(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ChatGPT (OpenAI)"));
+    stdin.write("2");
+    await vi.waitFor(() => expect(retried).toEqual(["claude-code", "openai"]));
+    expect(switched).toEqual([]);
+    expect(lastFrame() ?? "").toContain("session started with openai");
+  });
+
+  it("handles retryStart returning { ok: false } and rejecting without unhandled rejections", async () => {
+    const base = recordingController();
+    let attempt = 0;
+    const controller: ChatTuiController = {
+      ...base,
+      hasStartupFailure: () => true,
+      retryStart: async () => {
+        attempt += 1;
+        if (attempt === 1) return { ok: false, reason: "startup still blocked" };
+        throw new Error("unexpected boot crash");
+      },
+      loginClaudeCode: async () => ({ ok: true, vendor: "claude-code" })
+    };
+    const { lastFrame, stdin } = mount(controller);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+
+    // First attempt: retryStart resolves with { ok: false, reason }.
+    await submitSlashLine(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
+    stdin.write("1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("startup still blocked"));
+
+    // Second attempt: retryStart rejects -> caught cleanly with sanitized startup error.
+    await submitSlashLine(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
+    stdin.write("2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Claude Pro/Max (via local Claude Code)"));
+    stdin.write("1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("TUI-STARTUP-001"));
+    expect(lastFrame() ?? "").not.toContain("unexpected boot crash");
+  });
 });

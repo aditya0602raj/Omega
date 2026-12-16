@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway } from "@omega/core";
 import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
@@ -11,7 +12,12 @@ import {
   type ConnectVendor
 } from "./connect/store.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
-import { persistDefaultUserChatBackend, repairDefaultUserChatBackendOnLogout } from "./chat/config.js";
+import {
+  persistDefaultUserChatBackend,
+  pickChatConfig,
+  projectChatConfigPath,
+  repairDefaultUserChatBackendOnLogout
+} from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
 import {
@@ -45,6 +51,7 @@ import {
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
+  hasOnlyQuarantinedAnthropicCredential,
   readAnthropicConsoleKey,
   removeUnusedClaudeToken,
   replaceUnusedClaudeTokenWithApiKey,
@@ -527,7 +534,32 @@ async function runClaudeCodeLoginAndPersist(
   }
   const code = await claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
   if (code === 0) {
-    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, { onlyIfUnset: !setDefault });
+    const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, {
+      onlyIfUnset: !setDefault,
+      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+    });
+    const projectFile = projectChatConfigPath(io.workspaceRoot ?? process.cwd());
+    try {
+      const stat = lstatSync(projectFile);
+      if (stat.isFile() && stat.size <= 65_536) {
+        const parsed: unknown = JSON.parse(readFileSync(projectFile, "utf8"));
+        const projectBackend =
+          parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+            ? pickChatConfig(parsed as Record<string, unknown>).backend?.trim()
+            : undefined;
+        if (projectBackend !== undefined && projectBackend.length > 0 && projectBackend.toLowerCase() !== CLAUDE_CODE_BACKEND) {
+          const safeFile = projectFile.replace(/[\p{Cc}\p{Cf}]/gu, "");
+          const safeBackend = maskEchoedSpan(projectBackend.replace(/[\p{Cc}\p{Cf}]/gu, "")).slice(0, 64);
+          writeOut(
+            io,
+            `Note: ${safeFile} overrides backend to "${safeBackend}" in this directory; pass \`omega chat --backend ${CLAUDE_CODE_BACKEND}\` or update that file to use ${CLAUDE_CODE_BACKEND} here.\n`
+          );
+        }
+      }
+    } catch {
+      // Best-effort project-override hint; never fail login on a missing/unreadable/non-file project config.
+    }
   }
   return code;
 }
@@ -678,7 +710,24 @@ async function authStatus(
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
-    return removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    const code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    if (code === 0 && repairStaleDefault) {
+      const remaining = await store.load().catch(() => undefined);
+      if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+        const fallbackVendor = VENDORS.find(
+          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode)
+        );
+        repairDefaultUserChatBackendOnLogout(
+          store.dir,
+          "anthropic",
+          fallbackVendor !== undefined
+            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+            : undefined
+        );
+      }
+    }
+    return code;
   }
   const vendor = vendorFromArgs(rest);
   if (vendor === undefined) {
@@ -696,17 +745,20 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (stored !== undefined) {
     if (isUnusedClaudeToken(vendor, stored.authMode)) {
       // Quarantined Claude subscription token: remove only that entry after confirmation or --yes.
+      const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
       const code = await confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
-      if (code === 0) {
-        const remaining = await store.load();
-        const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
-        repairDefaultUserChatBackendOnLogout(
-          store.dir,
-          vendor,
-          fallbackVendor !== undefined
-            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
-            : undefined
-        );
+      if (code === 0 && repairStaleDefault) {
+        const remaining = await store.load().catch(() => undefined);
+        if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+          const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+          repairDefaultUserChatBackendOnLogout(
+            store.dir,
+            vendor,
+            fallbackVendor !== undefined
+              ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+              : undefined
+          );
+        }
       }
       return code;
     }
@@ -888,11 +940,13 @@ async function storeApiKey(
 
   // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
+  const replaceQuarantinedAnthropic =
+    vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   const defaultUpdated = persistDefaultUserChatBackend(
     store.dir,
     vendor,
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
-    { onlyIfUnset: !setDefault }
+    { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
   );
   writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
   if (!defaultUpdated && !setDefault) {
@@ -1182,7 +1236,12 @@ async function oauthLogin(
         );
       }
     }
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), { onlyIfUnset: true });
+    const replaceQuarantinedAnthropic =
+      vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+      onlyIfUnset: true,
+      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+    });
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
@@ -1232,7 +1291,11 @@ async function reuseForeignCredential(
   }
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
   await store.setCredential(result.credential);
-  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
+  const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
+  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), {
+    onlyIfUnset: true,
+    ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+  });
   writeOut(
     io,
     `Imported ${vendor} ${result.credential.authMode} credential from ${result.origin ?? "the local CLI"} ` +

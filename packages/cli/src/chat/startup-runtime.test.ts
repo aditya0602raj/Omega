@@ -10,6 +10,7 @@ import {
   resolveChatStartupRuntime
 } from "./startup-runtime.js";
 import { formatModelWithoutBackendMessage } from "./backend-resolution.js";
+import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
 import { chatRequestedModel, formatChatModelLabel } from "./session-model-label.js";
 import { safeTuiText } from "./tui/error-safety.js";
 
@@ -742,6 +743,19 @@ describe("a startup failure card is short, names the problem once, and gives one
     expect(failure.summary).toBe("openrouter could not start — No openrouter credential found.");
     expect(text).toContain("/login");
     expect(text).toContain("omega connect openrouter");
+    expect(lines(failure).length).toBeLessThanOrEqual(5);
+  });
+
+  it("a quarantined Claude subscription token points directly to claude-code and token removal", () => {
+    const failure = buildChatStartupActionableFailure({
+      backend: "anthropic",
+      model: "claude-opus-5-5",
+      detail: UNUSED_CLAUDE_TOKEN_REASON
+    });
+    const text = lines(failure).join("\n");
+    expect(text).toContain("omega login --reuse --default");
+    expect(text).toContain("omega chat --backend claude-code");
+    expect(text).toContain("omega auth logout --claude-token");
     expect(lines(failure).length).toBeLessThanOrEqual(5);
   });
 });

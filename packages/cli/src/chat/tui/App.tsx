@@ -4698,6 +4698,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 dispatch({ type: "system", text: `${what} /login to try another way.` });
               }
             };
+            // When the session opened in startup-failure state ([TUI-STARTUP-001]), switching models
+            // is refused because no session ever started; recover in-place via retryStart(vendor) just
+            // like the API-key /login flow does.
+            const recoverOrSwitchAfterAuth = async (
+              vendor: string | undefined,
+              startText: string,
+              switchText: string
+            ): Promise<void> => {
+              if (vendor !== undefined && controller.hasStartupFailure?.()) {
+                if (controller.retryStart === undefined) {
+                  dispatch({ type: "system", text: `✓ connected ${vendor}. Restart with \`omega chat --backend ${vendor}\`.` });
+                  return;
+                }
+                dispatch({ type: "system", text: startText });
+                try {
+                  const restarted = await controller.retryStart(vendor);
+                  if (restarted.ok) {
+                    dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                  } else {
+                    dispatch({ type: "system", text: safeTuiText(restarted.reason ?? `Connected ${vendor}, but startup still failed.`) });
+                  }
+                } catch {
+                  dispatch({ type: "system", text: safeTuiError("TUI-STARTUP-001", `Starting ${vendor}`) });
+                }
+                return;
+              }
+              dispatch({ type: "system", text: switchText });
+              if (vendor !== undefined) { switchModelFromPicker(vendor); }
+            };
             if (method === "reuse") {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
               void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
@@ -4715,8 +4744,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   // 2026-07-14 fix: a successful login now AUTO-SWITCHES the active model to that vendor
                   // (owner report: "logged in to codex but the model didn't change"). Previously it only
                   // told the user to run /model themselves, so the session stayed on the old/echo model.
-                  dispatch({ type: "system", text: `✓ logged in — reused your ${r.vendor} login. Switching to it…` });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    `✓ logged in — reused your ${r.vendor} login. Starting session…`,
+                    `✓ logged in — reused your ${r.vendor} login. Switching to it…`
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "No saved login found on this machine."));
@@ -4752,8 +4784,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (r.ok) {
-                  dispatch({ type: "system", text: "✓ connected to Claude Code (Claude subscription). Switching to claude-code…" });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    "✓ connected to Claude Code (Claude subscription). Starting session…",
+                    "✓ connected to Claude Code (Claude subscription). Switching to claude-code…"
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "Claude Code sign-in check did not complete."));
@@ -4791,8 +4826,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (r.ok) {
-                  dispatch({ type: "system", text: `✓ logged in to ${r.vendor} via OAuth. Switching to it…` });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    `✓ logged in to ${r.vendor} via OAuth. Starting session…`,
+                    `✓ logged in to ${r.vendor} via OAuth. Switching to it…`
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
@@ -4856,11 +4894,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // model instead of resetting it back to the vendor default.
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
-                const restarted = await controller.retryStart?.(vendor);
-                if (restarted?.ok) {
-                  dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
-                } else if (restarted !== undefined) {
-                  dispatch({ type: "system", text: restarted.reason ?? `Saved ${vendor} key, but startup still failed.` });
+                try {
+                  const restarted = await controller.retryStart?.(vendor);
+                  if (restarted?.ok) {
+                    dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                  } else if (restarted !== undefined) {
+                    dispatch({ type: "system", text: safeTuiText(restarted.reason ?? `Saved ${vendor} key, but startup still failed.`) });
+                  }
+                } catch {
+                  dispatch({ type: "system", text: safeTuiError("TUI-STARTUP-001", `Starting ${vendor}`) });
                 }
                 return;
               }

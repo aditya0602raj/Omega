@@ -372,7 +372,7 @@ export function persistDefaultUserChatBackend(
   storeDir: string,
   backend: string,
   defaultModel: string,
-  options: { readonly onlyIfUnset?: boolean } = {}
+  options: { readonly onlyIfUnset?: boolean; readonly replaceIfBackend?: string } = {}
 ): boolean {
   const file = path.join(storeDir, "config.json");
   try {
@@ -392,8 +392,12 @@ export function persistDefaultUserChatBackend(
         ? target.backend.trim()
         : "";
     const sameBackend = existingBackend.toLowerCase() === backend.toLowerCase();
-    // Do not silently hijack an already-configured global default backend when saving an additional key.
-    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend) {
+    const replaceableBackend =
+      options.replaceIfBackend !== undefined &&
+      existingBackend.toLowerCase() === options.replaceIfBackend.trim().toLowerCase();
+    // Do not silently hijack an already-configured global default backend when saving an additional key,
+    // unless the caller explicitly allows replacing a broken/quarantined backend.
+    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend && !replaceableBackend) {
       return false;
     }
     const hasModel =
