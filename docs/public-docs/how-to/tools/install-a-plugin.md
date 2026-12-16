@@ -153,7 +153,7 @@ Installed plugins (1) — <dir>/home/.omega/plugins.json
 (exit 0)
 ```
 
-The registry, `plugins.json` in Omega home, is owner-readable only. After editing `notes-server.mjs`, the test checks that `verify` exits 1, marks the plugin `drifted` and prevents startup; `add` re-records it. For fresh installs, editing `dist/` fails `verify`, and so does editing any installed dependency. Older records have the legacy limits below.
+The registry, `plugins.json` in Omega home, is owner-readable only. After editing `notes-server.mjs`, the test checks that `verify` exits 1, marks the plugin `drifted` and prevents startup; `add` re-records it. For fresh installs, editing `dist/` fails `verify`, and so does editing any installed dependency.
 
 ## Variations
 
@@ -178,21 +178,21 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 > - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.
-> - A plugin recorded by an earlier version, whose fingerprint left out `dist/` and `build/`, is checked the old way, with the old walk's file and size caps, unless you re-record it. `omega plugins verify` only reads and names such a record; `omega plugins verify --repin` re-records it with the new fingerprint, which trusts whatever `dist/` and `build/` hold at that moment, so read them first. A tree the new walk's caps refuse keeps its old record, and `--repin` says why.
+> - A plugin recorded by an earlier version, whose fingerprint left out `dist/` and `build/`, is checked the old way, with the old walk's file and size caps. `omega plugins verify` only reads and names such a record; `omega plugins verify --repin` re-records it with the new fingerprint, which trusts whatever `dist/` and `build/` hold at that moment, so read them first. A tree the new walk's caps refuse keeps its old record, and `--repin` says why.
 > - A plugin's server runs with your user's permissions. It sees the minimal environment that every local MCP server gets, plus the variables its manifest grants.
 
 <details><summary>Source</summary>
 
-`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:193-199`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:179-293`); an older fingerprint checked with the old walk, and `--repin` (`packages/cli/src/plugin-store.ts:363-429`, `packages/cli/src/plugin-command.ts:447-504`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:228-230`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:560-569`, `packages/core/src/mcp.ts:1031-1056`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:50-60`).
+`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:193-199`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:179-293`); an older fingerprint checked with the old walk, and `--repin` (`packages/cli/src/plugin-store.ts:363-429`, `packages/cli/src/plugin-command.ts:447-504`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:228-230`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:581-590`, `packages/core/src/mcp.ts:1031-1056`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:50-60`).
 
 </details>
 
 ## If something goes wrong
 
 - **`drifted — NOT started: the files changed since you approved them`.** Read what changed in the plugin's directory, then run `omega plugins add <dir>` again to re-record it, or `omega plugins remove <id>`.
-- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)`.** Set the variable in the environment of the process that starts the plugin, such as the shell that runs `omega chat`.
+- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)`.**
 - **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names the problem: a manifest rule it breaks, a command file missing from the plugin, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
-- **`Did you mean: omega plugins add <dir>/plugin`.** You pointed `omega plugins add` at a Hub plugin's folder, whose manifest sits one level down. Run the suggested command, or install it with `omega hub add <name> --install`.
+- **`Did you mean: omega plugins add <dir>/plugin`.** A Hub plugin's manifest sits one level down: run the suggested command, or `omega hub add <name> --install`.
 - **`No plugin named '<id>' is installed.`** Use the `id` from the manifest, as `omega plugins list` prints it.
 
 <details><summary>Source</summary>

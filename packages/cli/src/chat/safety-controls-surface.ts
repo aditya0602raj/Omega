@@ -14,6 +14,9 @@ import {
   pushUniqueBounded,
   type ChatOperatorState
 } from "./operator-state.js";
+import { checkManagedModePolicy, loadManagedSettings } from "./managed-settings.js";
+import { getTelemetryClient } from "../telemetry/index.js";
+import { listPermissionProfiles, resolvePermissionProfile } from "./permission-profiles.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -94,6 +97,14 @@ export function createSafetyControlSlashCommands<Ctx>(
       source: "builtin",
       match: (line) => /^\/permissions\s+revoke(?:\s|$)/i.test(line.trim()),
       run: (line) => runPermissionsRevokeCommand(input, line)
+    },
+    {
+      name: "/permission-profile",
+      aliases: ["/perm-profile"],
+      summary: "list, inspect, or switch reusable permission profiles - /permission-profile [list|show <name>|use <name>]",
+      acceptsArgs: true,
+      source: "builtin",
+      run: (line) => runPermissionProfileCommand(input, line)
     }
   ];
 }
@@ -559,4 +570,125 @@ function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean
     end -= 1;
   }
   return { json, bodyArgs: args.slice(start, end) };
+}
+
+const PERMISSION_PROFILE_PROTOCOL = "omega-chat-permission-profile/v1";
+
+function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line: string): void {
+  const parsed = parseSafetyArgs(input, line);
+  const env = input.io.env ?? process.env;
+  const managed = loadManagedSettings(env);
+  const tokens = normalizeWhitespace(parsed.value).split(" ").filter((tok) => tok.length > 0);
+  const sub = (tokens[0] ?? "list").toLowerCase();
+
+  if (sub === "list") {
+    const profiles = listPermissionProfiles(input.workspaceRoot, env);
+    if (parsed.json) {
+      writeOut(input.io, `${JSON.stringify({
+        permissionProfiles: {
+          protocol: PERMISSION_PROFILE_PROTOCOL,
+          active: input.state.permissionProfile ?? null,
+          activeMode: input.state.permissionMode,
+          managedPath: managed.sourcePath ?? null,
+          profiles: profiles.map((p) => ({
+            name: p.name,
+            source: p.source,
+            mode: p.mode,
+            allowedByManagedPolicy: checkManagedModePolicy(managed.settings, p.mode).allowed,
+            ...(p.description !== undefined ? { description: p.description } : {}),
+            ...(p.sandboxNetwork !== undefined ? { sandboxNetwork: p.sandboxNetwork } : {})
+          }))
+        }
+      })}\n`);
+      return;
+    }
+    const lines = [
+      `Permission profiles (active: ${input.state.permissionProfile ?? "none"}, mode: ${input.state.permissionMode}):`
+    ];
+    for (const profile of profiles) {
+      const marker = input.state.permissionProfile?.toLowerCase() === profile.name.toLowerCase() ? "*" : " ";
+      const lock = checkManagedModePolicy(managed.settings, profile.mode).allowed ? "" : " [blocked by managed settings]";
+      const desc = profile.description ? ` — ${profile.description}` : "";
+      lines.push(`  ${marker} ${profile.name} (${profile.source}, mode=${profile.mode})${lock}${desc}`);
+    }
+    lines.push("Use `/permission-profile use <name>` to switch or `/permission-profile show <name>` to inspect rules.");
+    writeOut(input.io, `${lines.join("\n")}\n`);
+    return;
+  }
+
+  if (sub === "show") {
+    const name = tokens[1];
+    if (!name) {
+      writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+        detail: "requires a profile name",
+        valid: ["/permission-profile list", "/permission-profile show <name>", "/permission-profile use <name>"],
+        examples: ["/permission-profile show readonly", "/permission-profile show safe-dev --json"]
+      }));
+      return;
+    }
+    const resolved = resolvePermissionProfile(name, input.workspaceRoot, env);
+    if (!resolved.ok) {
+      if (parsed.json) {
+        writeOut(input.io, `${JSON.stringify({ ok: false, error: resolved.reason })}\n`);
+      } else {
+        writeOut(input.io, `${resolved.reason}\n`);
+      }
+      return;
+    }
+    if (parsed.json) {
+      writeOut(input.io, `${JSON.stringify({ permissionProfile: { protocol: PERMISSION_PROFILE_PROTOCOL, ...resolved.profile } })}\n`);
+      return;
+    }
+    const p = resolved.profile;
+    const lines = [
+      `Profile: ${p.name} (${p.source})`,
+      `  mode: ${p.mode}`,
+      ...(p.description ? [`  description: ${p.description}`] : []),
+      ...(p.sandboxNetwork ? [`  sandboxNetwork: ${p.sandboxNetwork}`] : []),
+      ...(p.egressAllowlist?.length ? [`  sandboxEgressAllowlist: ${p.egressAllowlist.join(", ")}`] : []),
+      ...(p.tools?.allow?.length ? [`  toolAllow: ${p.tools?.allow.join(", ")}`] : []),
+      ...(p.tools?.ask?.length ? [`  toolAsk: ${p.tools?.ask.join(", ")}`] : []),
+      ...(p.tools?.deny?.length ? [`  toolDeny: ${p.tools?.deny.join(", ")}`] : [])
+    ];
+    writeOut(input.io, `${lines.join("\n")}\n`);
+    return;
+  }
+
+  const targetName = sub === "use" ? tokens[1] : tokens[0];
+  if (!targetName) {
+    writeOut(input.io, formatSafetyControlArgumentError(parsed, {
+      detail: "requires a profile name",
+      valid: ["/permission-profile list", "/permission-profile show <name>", "/permission-profile use <name>"],
+      examples: ["/permission-profile use readonly", "/permission-profile use auto-edit"]
+    }));
+    return;
+  }
+  const resolved = resolvePermissionProfile(targetName, input.workspaceRoot, env);
+  if (!resolved.ok) {
+    if (parsed.json) {
+      writeOut(input.io, `${JSON.stringify({ ok: false, error: resolved.reason })}\n`);
+    } else {
+      writeOut(input.io, `${resolved.reason}\n`);
+    }
+    return;
+  }
+  const prevMode = input.state.permissionMode;
+  input.state.permissionProfile = resolved.profile.name;
+  input.state.permissionMode = resolved.profile.mode;
+  if (prevMode !== resolved.profile.mode) {
+    getTelemetryClient({ env }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: resolved.profile.mode, source: "permission_profile" });
+  }
+  if (parsed.json) {
+    writeOut(input.io, `${JSON.stringify({
+      ok: true,
+      permissionProfile: {
+        protocol: PERMISSION_PROFILE_PROTOCOL,
+        active: resolved.profile.name,
+        mode: resolved.profile.mode,
+        source: resolved.profile.source
+      }
+    })}\n`);
+    return;
+  }
+  writeOut(input.io, `Active permission profile set to "${resolved.profile.name}" (mode=${resolved.profile.mode}, source=${resolved.profile.source}).\n`);
 }

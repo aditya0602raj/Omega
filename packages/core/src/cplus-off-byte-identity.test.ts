@@ -16,10 +16,10 @@ import type { AgentSpec, MemoryRecord, RuntimeContext } from "./types.js";
 const PINS: Record<string, string> = {
   sqliteSchema: "49970ca94d68794e6ad9652dc69d526ae750908cec8a0d19d977647b6ec2723f",
   sqliteRows: "af4764fcb89bad6701a0bab282f88ac6bbe162a73563e4b9523ac3967751443c",
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  sqliteSearchAndSnapshot: "9d188293f3c0c4d9c1c9e10854a6ec6bc5cc5e63d6e20803bb0d69f25c7444c9",
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  assembledPacks: "c624a0b00af347eed149f7af82a7655af4a7d2b96fc4f38ab535af6ef7d2a5f9"
+  // Re-pinned after #9 (7c43bd78): search ranks a plain-language newer fact above the one it supersedes (applyImplicitSupersessionRanking); the seed's "moved to" facts re-rank. Schema and row pins unchanged.
+  sqliteSearchAndSnapshot: "bdcf5ebc8a8952cb1002f5290ae44adce96d7c524ab1940ef51567ed3d855aa6",
+  // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack), and #9 (7c43bd78) ranks the newer record of a plain-language supersession above the older one in every search.
+  assembledPacks: "b51f1eb218660e48b17da6d94117b3d91c1d7b30f2d2f6be49d86bebd45deecb"
 };
 
 interface RawDatabase {

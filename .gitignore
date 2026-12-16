@@ -260,3 +260,6 @@ packages/studio/.g1-export-rules-*/
 # Scratch directories the studio tests create inside the package; never tracked (no-tracked-scratch.test.ts).
 packages/studio/.g1-*/
 packages/studio/.ki09-*/
+
+# Written by the PyPI publish job with the release PostHog key; never committed.
+sdks/python/omega_client/src/omega_client/_build_config.py

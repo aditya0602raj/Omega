@@ -17,7 +17,7 @@
 
 <br>
 
-[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Evaluations](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install](#option-a-install-with-npm-recommended) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Evaluations](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
@@ -52,9 +52,39 @@ Many agent frameworks are built around a single request and response: you prompt
 
 ## 60-Second Quickstart
 
-### Install & Launch TUI Chat (Auto-Updating)
+Omega runs on macOS and Linux. CI tests Linux x64; macOS has no CI job yet. On Linux, the chat shell sandbox needs unprivileged user namespaces, which Ubuntu 23.10 and later restrict by default ([Installation](docs/public-docs/get-started/installation.md#before-you-start)). Windows support is partial: CI runs only the subagent tests there, and that job doesn't block merges ([Node versions and operating systems](docs/public-docs/help/versioning.md#node-versions-and-operating-systems)).
 
-Install the standalone `omega` CLI and launch the interactive terminal agent in under a minute (requires Node.js <!-- n: node-declared -->>=22.18.0<!-- /n -->):
+### Option A: Install with npm (recommended)
+
+Install the `omega` CLI from npm. It needs Node.js <!-- n: node-declared -->>=22.18.0<!-- /n -->:
+
+<!-- verified-by: examples/docs/get-started/setup.test.ts -->
+```bash
+npm i -g @future-agi/omega
+omega --version
+```
+
+No Node, or an older one? Homebrew installs Node for you:
+
+<!-- verified-by: .github/workflows/publish.yml -->
+```bash
+# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
+brew install future-agi/tap/omega
+```
+
+Other ways to get Omega:
+
+| Channel | Command | Use it when |
+| --- | --- | --- |
+| npx | `npx @future-agi/omega --version` | You want to try the CLI without installing it |
+| GitHub Releases installer | `curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh \| sh -s -- --github` | You want a self-updating copy in `~/.local/bin/omega`, checked against `SHA256SUMS.txt` (needs the same Node as npm) |
+| Docker | `docker pull ghcr.io/future-agi/omega-server:latest` | You want the server and Studio in containers: [Option B](#option-b-docker-stack-docker-compose-up) |
+| Source | `./install.sh` in a clone | You want to work on Omega itself: [Option C](#option-c-build-from-source-cli-and-python-sdk) |
+| TypeScript libraries | `npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory` | You build agents in code: [Build in TypeScript](#build-in-typescript-multi-agent-teams--ever-running-agents) |
+| Python client | `pip install omega-client` | You call a served agent from Python. Use a venv; Debian and Ubuntu need `python3-venv` first |
+
+<details>
+<summary>Every install command in one block</summary>
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -80,15 +110,69 @@ docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
-> **Live GA `v1.0.1` channels:** All 25 `@future-agi/omega*` npm packages (`@future-agi/omega` CLI + 24 libraries), `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, and `ghcr.io/future-agi/omega-*` container images are published publicly from [`https://github.com/future-agi/omega`](https://github.com/future-agi/omega). To build from source and link `omega` onto `PATH` (`~/.local/bin/omega`) before running `omega setup`, use `./install.sh` in [Option C](#option-c-build-from-source-cli-and-python-sdk).
+</details>
 
-Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vertex AI / Ollama) and start chatting (`33.2 ms` cold start on the fast-path commands such as `--version` and `--help`, `34.9 ms` TUI first-frame dispatch; a full interactive TUI boot takes about `1.5 s`):
+#### First run, no API key
+
+The `echo` backend answers offline, so you can check the install before you add a key:
+
+<!-- verified-by: examples/docs/get-started/setup.test.ts -->
+```bash
+omega chat --backend echo "hello there"
+```
+
+It prints `Echo: hello there` and exits. To scaffold a project and open it in Studio, still with no key:
+
+<!-- verified-by: examples/docs/get-started/project-dev.test.ts -->
+```bash
+omega init app
+cd app && npm install
+omega dev
+```
+
+`omega init app` writes a support-agent template that runs on the echo model. `omega dev` starts Studio on `127.0.0.1` and prints the link to open.
+
+#### Connect a model
+
+`omega setup` asks which provider you use, stores its key and names the default model. It needs an interactive terminal; in a script or CI it prints the non-interactive commands and exits.
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
 omega setup          # guided provider setup (names the default model; change it with /model)
 omega chat           # launch the interactive TUI chat
 ```
+
+You can skip the wizard and pass a key through the environment. A key alone doesn't pick a provider, so name the model too:
+
+<!-- verified-by: examples/docs/get-started/setup.test.ts -->
+```bash
+export OPENAI_API_KEY=<your key>
+omega chat --model openai:gpt-6.3-astra
+```
+
+To keep a key for later runs, use `omega login <vendor> --api-key --key <key>`. Omega connects to <!-- n: connect-vendors -->33<!-- /n --> model providers, plus Vertex AI and Ollama. Fast-path commands such as `--version` and `--help` start in `33.2 ms`, the TUI draws its first frame in `34.9 ms`, and a full interactive TUI boot takes about `1.5 s`.
+
+> **Google Cloud users:** if no `--backend`, `--model` or saved backend picks a provider, and `GOOGLE_APPLICATION_CREDENTIALS` (or `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`) points at a readable service-account key, `omega chat` uses Vertex AI and bills that Google Cloud project.
+
+#### Hello agent in TypeScript
+
+Run `npm install @future-agi/omega-core`, set `OPENAI_API_KEY`, and save this as `hello.mts` ([full file](examples/docs/readme/hello-agent.ts)):
+
+<!-- include: examples/docs/readme/hello-agent.ts#L4-L11 -->
+```ts
+import { runAgent } from "@future-agi/omega-core";
+
+const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
+const result = await runAgent(
+  { name: "Greeter", instructions: "Answer in one short sentence.", model },
+  "Say hello to someone who just installed Omega.",
+);
+console.log(result.content);
+```
+
+`node hello.mts` prints the model's greeting. The Node version Omega needs runs TypeScript files directly. Set `OMEGA_MODEL` to another `vendor:model` to switch providers.
+
+#### Updates and rollback
 
 **Built-in SHA-256-verified auto-updates + 1-command rollback:** standalone bundle installs that record or configure a release source — via `scripts/install-remote.sh --github` (GitHub Releases) or by setting `OMEGA_RELEASE_BASE_URL` / `"releaseBaseUrl"` in `~/.omega/config.json` — check for newer releases asynchronously without blocking startup, verify every tarball's SHA-256 before atomic staging and swap, and preserve the previous release so you can revert after an update:
 
@@ -112,13 +196,13 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt GA `v1.0.1` images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `OMEGA_VERSION` picks the release tag; the command below sets it to `latest`, the newest release, because the default in `docker-compose.yml` lags behind new releases) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
-docker compose up -d --wait                            # pulls prebuilt GA v1.0.1 images (:4100 & Studio :4110)
+OMEGA_VERSION=latest docker compose up -d --wait      # pulls the newest prebuilt images (:4100 & Studio :4110)
 docker compose exec omega-studio cat /data/serve-token # Studio bearer token for :4110 (created on startup)
 docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```
@@ -209,11 +293,11 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). The TypeScript snippets below import the published `@future-agi/omega-core` package directly so they can be pasted into any new project (`npm install @future-agi/omega-core`). Never install `@omega/*` from npm (that scope belongs to third parties).
+> **Published packages:** in your own project, install and import `@future-agi/omega-*`, for example `npm install @future-agi/omega-core` and `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`. Don't install `@omega/*` from npm; that scope belongs to someone else.
 >
-> **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers. From the checkout root, run a snippet live with `node --import tsx` and the resolver-only `./examples/docs/_shared/workspace-preload.mjs`, which maps the published `@future-agi/omega*` names to the built workspace packages and leaves the network alone, for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder OPENROUTER_API_KEY=<your key> node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/orchestration/crew/crew.ts`.
+> **Model key:** the snippets below call OpenAI unless you set `OMEGA_MODEL=<vendor>:<model>`, so they need `OPENAI_API_KEY` or the key of the vendor you pick ([Connect a model](#connect-a-model)). To run one live from a checkout, use `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs <file>`.
 >
-> **The docs preload is offline only:** the keyless incident-team proof above and every docs test load `./examples/docs/_shared/preload.ts`. It resolves both `@future-agi/omega*` and `@omega/*`, but it also replaces `fetch` with the docs network guard, which Omega treats as a test stand-in for model calls. With the preload, real providers are never called: Omega prints `OMEGA_MODEL_FETCH_TEST_STAND_IN` and a live run fails with `NetworkBlockedError`. Use it for keyless offline checks, not for live runs.
+> **Offline preload:** `./examples/docs/_shared/preload.ts` is for the keyless proofs and docs tests only. It blocks the network, so a run that needs a real model fails with `NetworkBlockedError`.
 
 ### 1. Run a multi-agent team (`defineCrew`)
 
@@ -224,7 +308,7 @@ Define specialist agents once, connect their tasks through `context`, and kick o
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
-  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [
@@ -273,7 +357,7 @@ import {
 } from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
-  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
   const app = createOmega({ providers: [createProviderFromModel(model)] });
   const controller = new DurableRunController({
     runtime: app.runtime, // (1)
@@ -333,7 +417,7 @@ if (process.argv[1] === import.meta.filename) await main();
 ```
 
 1. `FileMemoryStore` keeps records in one file, so they outlive the process; here the file is in a fresh temporary directory, so pass your own path to keep it.
-2. The stand-in model answers without a network call; use a real `model` such as `openai:gpt-4o-mini` in your agents.
+2. The stand-in model answers without a network call; use a real `model` such as `openai:gpt-6.3-astra` in your agents.
 3. The memory policy: recall searches the `user` scope, so the run for `userId: "ada"` gets Ada's records and no one else's.
 4. `memoriesRecalled` lists what recall put in front of the model.
 
@@ -485,7 +569,7 @@ Pass any `vendor:model` string—Omega speaks OpenAI Responses, Anthropic Messag
 
 | Vendor | Prefix Example | Environment Variable |
 | --- | --- | --- |
-| OpenAI | `openai:gpt-4o-mini` | `OPENAI_API_KEY` |
+| OpenAI | `openai:gpt-6.3-astra` | `OPENAI_API_KEY` |
 | Anthropic | `anthropic:claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |
@@ -500,9 +584,9 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2956-2981`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2960-2985`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11241-11274`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11253-11286`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 
@@ -589,6 +673,6 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## License & Telemetry
 
-Licensed under [Apache License 2.0](LICENSE). Update checks and catalog fetches in `omega chat` can be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
+Licensed under [Apache License 2.0](LICENSE). The CLI and TUI send anonymous usage events and scrubbed crash reports by default (never prompts, file contents, paths, command arguments, or API keys), never in CI or test environments, and you can turn them off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1` ([Telemetry and crash reporting](docs/public-docs/chat/telemetry.md)). Update checks and catalog fetches in `omega chat` can also be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
 
 <div align="right"><a href="#omega">Back to top ↑</a></div>

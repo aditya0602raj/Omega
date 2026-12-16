@@ -11,6 +11,7 @@ import {
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
+import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -160,6 +161,17 @@ export function createModelSlashCommands<Ctx>(
           }), input.json || parsed.json, "model"));
           return;
         }
+        const managed = loadManagedSettings(input.io.env ?? process.env);
+        const managedModelCheck = managed.failClosed
+          ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
+          : checkManagedModelPolicy(managed.settings, parsed.target);
+        if (!managedModelCheck.allowed) {
+          writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
+            requestedModel: parsed.target,
+            reason: managedModelCheck.reason
+          }), input.json || parsed.json, "model"));
+          return;
+        }
         const switched = await input.switchModel(parsed.target);
         if (switched.ok) {
           // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
@@ -287,16 +299,19 @@ function modelCatalogRows(
     const credentialStatus = credentialStatusForCatalogEntry(entry);
     const isLocal = entry.kind === "local" || credentialStatus === "not-required";
     const isVertex = entry.backend === "vertex" || entry.backend === "vertex-maas";
+    const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
     const loginCommand = isLocal
       ? "not required"
       : credentialStatus === "gateway"
         ? "omega login --provider future-agi (or set AGENTCC_API_KEY)"
-        : isVertex
-          ? "gcloud auth application-default login (and set GOOGLE_CLOUD_PROJECT)"
-          : isCustom
-            ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
-            : `/login ${entry.backend}`;
+        : isLocalCli
+          ? "omega login --reuse (uses local claude CLI)"
+          : isVertex
+            ? "gcloud auth application-default login (and set GOOGLE_CLOUD_PROJECT)"
+            : isCustom
+              ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
+              : `/login ${entry.backend}`;
     const startCommand = `omega chat --backend ${entry.backend}`;
     const availability: ChatModelCatalogRow["availability"] = current
       ? "current"

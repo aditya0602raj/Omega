@@ -166,7 +166,7 @@ describe.runIf(LINUX)("F6: the command runs without the namespace's capabilities
 
   it("probes with a PID namespace, so nothing outlives the command (the live proof is the namespace test)", () => {
     const plan = confinement.resolveSandboxNetworkConfinement({ network: "none", platform: "linux" });
-    if (plan.enforcement === "enforced") expect(plan.namespaceCommand?.args).toEqual(expect.arrayContaining(["--pid", "--fork", "--kill-child"]));
+    if (plan.enforcement === "enforced" && plan.mechanism === "linux-network-namespace") expect(plan.namespaceCommand?.args).toEqual(expect.arrayContaining(["--pid", "--fork", "--kill-child"]));
     expect(confinement.probeSandboxEgressNamespace().ok === true ? "ok" : "unavailable").toMatch(/^(ok|unavailable)$/u);
     const source = String(confinement.LINUX_EGRESS_BRIDGE_SOURCE);
     expect(source).toContain("setpriv");
@@ -241,7 +241,7 @@ describe.runIf(realProbe?.ok === true)("live network namespace: F1, F4, F6 and t
     const probe = (host: string, hostPort: number): string[] => ["-e", `require('net').connect({ host: '${host}', port: ${hostPort}, timeout: 3000 }).on('connect', () => { process.stdout.write('CONNECTED'); process.exit(0); }).on('error', (e) => { process.stdout.write('BLOCKED ' + e.code); process.exit(0); }).on('timeout', () => { process.stdout.write('BLOCKED timeout'); process.exit(0); })`];
     expect((await none.run({ command: process.execPath, args: probe("1.1.1.1", 443) })).stdout).toMatch(/^BLOCKED /u);
     expect((await none.run({ command: process.execPath, args: probe("127.0.0.1", port) })).stdout).toMatch(/^BLOCKED /u);
-    const egress = await live({ network: "egress", egressAllowlist: ["127.0.0.1/32"] });
+    const egress = await live({ network: "egress", egressAllowlist: ["127.0.0.1/32"], egressAllowedPorts: [80, 443, port] });
     expect((await egress.run({ command: process.execPath, args: proxiedGet(`http://127.0.0.1:${port}/`) })).stdout).toBe("200 reached-host-loopback");
   });
 });

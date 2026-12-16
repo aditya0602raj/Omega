@@ -21,6 +21,10 @@ test("none and a host outside egressAllowlist never reach the server", async (t)
     return;
   }
   assert.match(lines[1]!, /^none {17}(HTTP 000 \(curl exit 7\)|refused: Sandbox network 'none' cannot be enforced)/);
+  if (lines[2] === "egress, allowed      HTTP 200 (curl exit 0)") {
+    assert.equal(lines[3], "egress, not allowed  HTTP 403 (curl exit 0)");
+    return;
+  }
   for (const line of lines.slice(2)) {
     assert.match(line, /refused: Sandbox network 'egress' cannot be enforced for a local command on this host/);
   }

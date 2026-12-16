@@ -44,7 +44,7 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot";
+  | "github-copilot" | "opencode";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
@@ -80,7 +80,7 @@ const CONNECT_VENDOR_IDS = [
   "telnyx",
   "apertis",
   "doubleword",
-  "github-copilot"
+  "github-copilot", "opencode"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */
@@ -548,8 +548,10 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 /**
  * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
  * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
- * Claude plan credentials, so Omega quarantines it: it is never sent to any API, never counts
- * as ready, and can be cleared cleanly via `omega auth logout --claude-token`.
+ * consumer Claude plan credentials, so Omega quarantines it: it is never sent to any API, never
+ * counts as ready, and can be cleared cleanly via `omega auth logout --claude-token`. To use a
+ * Claude subscription, run the unmodified local Claude Code CLI (`omega login --reuse`, then
+ * `omega chat --backend claude-code`).
  */
 export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
   return vendor === "anthropic" && authMode === "oauth";

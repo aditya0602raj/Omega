@@ -2082,15 +2082,29 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // gpt-4o — unchanged for api-key
   });
 
-  it("a stored anthropic OAuth token is quarantined and never sent or refreshed", async () => {
+  it("any stored anthropic OAuth token (legacy or anthropic-pkce) is quarantined, never sent or refreshed, and falls back to ANTHROPIC_API_KEY", async () => {
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("stale-access", "anthropic-oauth"),
       refreshToken: new RedactedSecret("rotating-refresh", "anthropic-refresh"),
-      source: "login"
+      expiresAt: Date.now() - 10_000,
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
+    const fallback = await resolveConnectBackend({
+      vendor: "anthropic",
+      store,
+      env: { ANTHROPIC_API_KEY: "sk-ant-api03-FALLBACK" } as NodeJS.ProcessEnv
+    });
+    expect(fallback.ok).toBe(true);
+    if (fallback.ok) {
+      expect(fallback.authMode).toBe("apiKey");
+      expect(fallback.source).toBe("env");
+    }
+
     const urls: string[] = [];
     const fakeFetch = (async (url: string) => {
       urls.push(String(url));

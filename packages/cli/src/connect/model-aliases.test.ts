@@ -26,9 +26,9 @@ function review(estTokens: number): ContextReviewInput {
 
 describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   it("maps anthropic shorthands to canonical ids", () => {
-    expect(canonicalizeModelAlias("anthropic", "opus")).toBe("claude-opus-4-8");
-    expect(canonicalizeModelAlias("anthropic", "sonnet")).toBe("claude-sonnet-4-6");
-    expect(canonicalizeModelAlias("anthropic", "haiku")).toBe("claude-haiku-4-5-20251001");
+    expect(canonicalizeModelAlias("anthropic", "opus")).toBe("claude-opus-5-5");
+    expect(canonicalizeModelAlias("anthropic", "sonnet")).toBe("claude-sonnet-5-5");
+    expect(canonicalizeModelAlias("anthropic", "haiku")).toBe("claude-haiku-5-5");
     expect(canonicalizeModelAlias("anthropic", "fable")).toBe("claude-fable-5-1");
   });
 
@@ -85,12 +85,12 @@ describe("canonicalizeModelAlias (M7 model-name shorthand)", () => {
   });
 
   it("is case-insensitive and trims", () => {
-    expect(canonicalizeModelAlias("anthropic", "  OPUS ")).toBe("claude-opus-4-8");
+    expect(canonicalizeModelAlias("anthropic", "  OPUS ")).toBe("claude-opus-5-5");
     expect(canonicalizeModelAlias("openai", "GPT")).toBe("gpt-5.5");
   });
 
   it("passes canonical ids through unchanged", () => {
-    expect(canonicalizeModelAlias("anthropic", "claude-opus-4-8")).toBe("claude-opus-4-8");
+    expect(canonicalizeModelAlias("anthropic", "claude-opus-5-5")).toBe("claude-opus-5-5");
     expect(canonicalizeModelAlias("google", "gemini-2.5-pro")).toBe("gemini-2.5-pro");
   });
 

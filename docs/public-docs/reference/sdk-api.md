@@ -23,8 +23,8 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
 | `Client` | class | A LangGraph-style constructor over one existing connect client; construction sends no request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:43` |
-| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:700` |
-| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:653` |
+| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:701` |
+| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:654` |
 | `FleetClient` | class | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). | `./fleet.js` | `packages/sdk/src/fleet.ts:725` |
 | `FleetClientError` | class | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. | `./fleet.js` | `packages/sdk/src/fleet.ts:559` |
 | `HarnessSdkError` | class | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/errors.ts:67` |
@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6670 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6678 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |

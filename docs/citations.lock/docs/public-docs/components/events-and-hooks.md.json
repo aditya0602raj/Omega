@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/events-and-hooks.md": {
-      "packages/core/src/default-trace-sink.ts:229-270": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "196d7d178d3c" }],
-      "packages/core/src/default-trace-sink.ts:332-341": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "4f0def65af8a" }],
+      "packages/core/src/default-trace-sink.ts:271-312": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "196d7d178d3c" }],
+      "packages/core/src/default-trace-sink.ts:374-383": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "4f0def65af8a" }],
       "packages/core/src/eval-judge-checks.ts:10-38": [{ "text": "/**", "sha": "eb11e45ca84c" }],
       "packages/core/src/file-trace-sink.ts:45-57": [{ "text": "export class FileTraceSink implements TraceStore {", "sha": "681a66c956b7" }],
       "packages/core/src/framework.ts:1889-1896": [{ "text": "(hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));", "sha": "a7fa58b4d73e" }],
@@ -43,8 +43,8 @@
       "packages/core/src/runtime-selected-tool-plan.ts:4-76": [{ "text": "/** The allocator's actual pre-turn state, shared by identity with an approval checkpoint. */", "sha": "2742e16fd608" }],
       "packages/core/src/runtime-tool-journal-checkpoint.ts:173-191": [{ "text": "/** Allocate in array order, before dispatch, even when different indices alias one ToolCall object. */", "sha": "38d7d7b72066" }],
       "packages/core/src/runtime.ts:1062-1316": [{ "text": "* Before each model call, the runtime derives a `DualProcessSignal` for the turn with `deriveSignal`,", "sha": "490c8c4e86c7" }],
-      "packages/core/src/runtime.ts:10777-10784": [{ "text": "properties: {", "sha": "5ee37729efbe" }],
-      "packages/core/src/runtime.ts:10915-10927": [{ "text": "if (typeof rawTarget !== \"string\" || typeof rawReason !== \"string\") throw new TypeError(\"Invalid handoff fields.\");", "sha": "6b2b53bfef80" }],
+      "packages/core/src/runtime.ts:10777-10784": [{ "text": "* Synthetic schema for the reserved L2 goal-stack tool (DynamicContextLayer Stage 2).", "sha": "ff8aa8863fed" }],
+      "packages/core/src/runtime.ts:10915-10927": [{ "text": "/** With any declared schema route, capture ALL native targets before selecting a schema. Otherwise do nothing. */", "sha": "446898d2bcf2" }],
       "packages/core/src/runtime.ts:1213-1240": [{ "text": "}", "sha": "a6a2d9ea2c9a" }],
       "packages/core/src/runtime.ts:1338-1380": [{ "text": "* snapshot of the whole `messages[]` (each assistant message with tool calls comes before its tool", "sha": "6093cd98d5d6" }],
       "packages/core/src/runtime.ts:2251-2254": [{ "text": "", "sha": "23a4cbae2f74" }],

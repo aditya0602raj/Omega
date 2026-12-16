@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { Composer, applyComposerKey, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
+import { Composer, applyComposerKey, composerLineRuns, composerVisualLines, pasteChunkText, type ComposerKey } from "./Composer.js";
 import type { SlashMenuEntry } from "./SlashMenu.js";
-import { defaultTuiTheme } from "../theme.js";
+import { defaultTuiTheme, plainTuiTheme, type TuiTheme } from "../theme.js";
 import type { ChatCompletionListPathEntries } from "../../input-completion.js";
 
 /** Build a fully-populated ComposerKey with everything off, then override the pressed flags. */
@@ -357,9 +357,24 @@ describe("Composer (Ink render states)", () => {
 });
 
 /** Controlled wrapper so stdin keystrokes drive real value state, matching production wiring. */
-function Harness(props: { onSubmit: (v: string) => void; initial?: string }) {
+function Harness(props: {
+  onSubmit: (v: string) => void;
+  initial?: string;
+  commands?: readonly string[];
+  commandEntries?: readonly { readonly name: string; readonly summary: string }[];
+}) {
   const [value, setValue] = useState(props.initial ?? "");
-  return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={props.onSubmit} placeholder="type here" />;
+  return (
+    <Composer
+      theme={defaultTuiTheme}
+      value={value}
+      onChange={setValue}
+      onSubmit={props.onSubmit}
+      placeholder="type here"
+      {...(props.commands !== undefined ? { commands: props.commands } : {})}
+      {...(props.commandEntries !== undefined ? { commandEntries: props.commandEntries } : {})}
+    />
+  );
 }
 
 describe("Composer rendered states", () => {
@@ -501,6 +516,93 @@ describe("Composer type / IME / Enter (rendered)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("omega-shift-b"));
     expect(submitted).toEqual([]);
     expect(lastFrame() ?? "").not.toContain("[13;2u");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["omega-shift-a\nomega-shift-b"]));
+  });
+
+  it("kitty CSI-u Shift+Enter press + release inserts ONE newline (never doubles on key-up)", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("line1");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("line1"));
+    stdin.write("\x1b[13;2:1u");
+    stdin.write("\x1b[13;2:3u");
+    stdin.write("line2");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("line2"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["line1\nline2"]));
+  });
+
+  it("kitty CSI-u Shift+Enter with CapsLock/NumLock modifier bits inserts a newline, while CapsLock+Enter still submits", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("caps");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("caps"));
+    stdin.write("\x1b[13;66u"); // Shift + CapsLock
+    stdin.write("num");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("num"));
+    stdin.write("\x1b[13;130u"); // Shift + NumLock
+    stdin.write("done");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("done"));
+    expect(submitted).toEqual([]);
+    stdin.write("\x1b[13;65u"); // plain Enter + CapsLock only -> submit
+    await vi.waitFor(() => expect(submitted).toEqual(["caps\nnum\ndone"]));
+  });
+
+  it("bare LF (legacy Ctrl+J / Terminal.app Shift+Enter) and Kitty Ctrl+J both insert a newline", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("one");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("one"));
+    stdin.write("\n"); // legacy Ctrl+J / LF
+    stdin.write("two");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("two"));
+    stdin.write("\x1b[106;5u"); // Kitty CSI-u Ctrl+J
+    stdin.write("three");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("three"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["one\ntwo\nthree"]));
+  });
+
+  it("Kitty Super/Cmd chords do not leak characters into the composer, and Kitty Ctrl+Z/Ctrl+_ undo/redo works", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hi");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi"));
+    stdin.write("\x1b[107;9u"); // Super+k (Cmd+K)
+    stdin.write("!");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi!"));
+    expect(lastFrame() ?? "").not.toContain("hik");
+    stdin.write("\x1b[122;5u"); // Kitty Ctrl+Z undo
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("hi!"));
+    stdin.write("\x1b[95;5u"); // Kitty Ctrl+_ redo
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hi!"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["hi!"]));
+  });
+
+  it("Shift+Enter inserts a newline even while the slash menu is open (does not run the command)", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(
+      <Harness
+        onSubmit={(v) => submitted.push(v)}
+        commands={["/help", "/status"]}
+        commandEntries={[
+          { name: "/help", summary: "show commands" },
+          { name: "/status", summary: "show status" },
+        ]}
+      />
+    );
+    stdin.write("/he");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/help"));
+    stdin.write("\x1b[13;2u");
+    stdin.write("next line");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("next line"));
+    expect(submitted).toEqual([]);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["/he\nnext line"]));
   });
 });
 
@@ -1124,12 +1226,12 @@ describe("applyComposerKey — W4-06 kill reporting (feeds the kill ring)", () =
 });
 
 /** Controlled wrapper; `initial` seeds the buffer (cursor parks at end). Optional paste ledger for W1-13. */
-function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; withPasteLedger?: boolean }) {
+function EditHarness(props: { initial?: string; onSubmit?: (v: string) => void; withPasteLedger?: boolean; theme?: TuiTheme }) {
   const [value, setValue] = useState(props.initial ?? "");
   const ledger = useRef<import("../paste-collapse.js").CollapsedPaste[]>([]);
   return (
     <Composer
-      theme={defaultTuiTheme}
+      theme={props.theme ?? defaultTuiTheme}
       value={value}
       onChange={setValue}
       onSubmit={props.onSubmit ?? (() => {})}
@@ -1357,6 +1459,230 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
       view.unmount();
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", () => {
+  it("marks the character under a mid-word cursor without inserting extra characters", () => {
+    const plan = composerLineRuns("do", 1);
+    expect(plan).toEqual({
+      runs: [
+        { text: "d", isToken: false, isCursor: false },
+        { text: "o", isToken: false, isCursor: true }
+      ],
+      trailingCursor: false
+    });
+    expect(plan.runs.map((r) => r.text).join("")).toBe("do");
+  });
+
+  it("marks the first character when cursor is at column 0 of non-empty text", () => {
+    const plan = composerLineRuns("do", 0);
+    expect(plan).toEqual({
+      runs: [
+        { text: "d", isToken: false, isCursor: true },
+        { text: "o", isToken: false, isCursor: false }
+      ],
+      trailingCursor: false
+    });
+  });
+
+  it("uses trailingCursor at end-of-line and on empty lines, and no cursor when absent", () => {
+    expect(composerLineRuns("do", 2)).toEqual({
+      runs: [{ text: "do", isToken: false, isCursor: false }],
+      trailingCursor: true
+    });
+    expect(composerLineRuns("", 0)).toEqual({
+      runs: [],
+      trailingCursor: true
+    });
+    expect(composerLineRuns("do", undefined)).toEqual({
+      runs: [{ text: "do", isToken: false, isCursor: false }],
+      trailingCursor: false
+    });
+  });
+
+  it("highlights whole grapheme clusters for surrogate pairs, ZWJ emoji, combining marks, and CJK", () => {
+    const flag = "🇮🇳";
+    const flagPlan = composerLineRuns(`a${flag}b`, 1);
+    expect(flagPlan.trailingCursor).toBe(false);
+    expect(flagPlan.runs).toEqual([
+      { text: "a", isToken: false, isCursor: false },
+      { text: flag, isToken: false, isCursor: true },
+      { text: "b", isToken: false, isCursor: false }
+    ]);
+    // Even a mid-surrogate offset snaps to the whole grapheme rather than splitting UTF-16 code units.
+    expect(composerLineRuns(`a${flag}b`, 2)).toEqual(flagPlan);
+
+    const family = "👨‍👩‍👧‍👦";
+    const familyPlan = composerLineRuns(`hi${family}!`, 2);
+    expect(familyPlan.runs).toEqual([
+      { text: "hi", isToken: false, isCursor: false },
+      { text: family, isToken: false, isCursor: true },
+      { text: "!", isToken: false, isCursor: false }
+    ]);
+
+    const combining = "e\u0301x";
+    expect(composerLineRuns(combining, 0).runs).toEqual([
+      { text: "e\u0301", isToken: false, isCursor: true },
+      { text: "x", isToken: false, isCursor: false }
+    ]);
+
+    expect(composerLineRuns("你好", 1).runs).toEqual([
+      { text: "你", isToken: false, isCursor: false },
+      { text: "好", isToken: false, isCursor: true }
+    ]);
+
+    expect(composerLineRuns("a\u200bb", 1).runs).toEqual([
+      { text: "a", isToken: false, isCursor: false },
+      { text: "\u200b", isToken: false, isCursor: true },
+      { text: "b", isToken: false, isCursor: false }
+    ]);
+  });
+
+  it("preserves paste-token styling across the entire token when the cursor rests on it", () => {
+    const token = "[pasted 8 lines — sent in full]";
+    const line = `fix ${token} now`;
+    const plan = composerLineRuns(line, 4);
+    expect(plan.trailingCursor).toBe(false);
+    expect(plan.runs).toEqual([
+      { text: "fix ", isToken: false, isCursor: false },
+      { text: "[", isToken: true, isCursor: true },
+      { text: token.slice(1), isToken: true, isCursor: false },
+      { text: " now", isToken: false, isCursor: false }
+    ]);
+    expect(plan.runs.map((r) => r.text).join("")).toBe(line);
+  });
+});
+
+describe("Composer — mid-line cursor fallback when ANSI styling is disabled (OME-2696)", () => {
+  const LEFT = "\x1b[D";
+  const RIGHT = "\x1b[C";
+  const UP = "\x1b[A";
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("keeps a mid-word cursor visibly marked when ANSI inverse is unavailable and never inserts a phantom space on blink-off", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" />);
+      await flush();
+      // Cursor starts at end-of-line: trailing glyph is present on blink-on.
+      expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
+
+      // Move cursor left onto 'o' (mid-word): under chalk level 0 (no SGR 7), fallback glyph keeps
+      // the caret visible before 'o' rather than rendering invisible plain text.
+      stdin.write(LEFT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› d▍o"));
+      const blinkOnLine = promptLine(lastFrame() ?? "");
+      expect(blinkOnLine).not.toContain("d o");
+
+      // Advance one 500ms blink tick to blink-off: caret clears and word stays intact with zero phantom space.
+      vi.advanceTimersByTime(500);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
+      const blinkOffLine = promptLine(lastFrame() ?? "");
+      expect(blinkOffLine).toContain("› do");
+      expect(blinkOffLine).not.toContain("d o");
+
+      // Moving left onto 'd' during a blink-off beat immediately reveals the caret at column 0.
+      stdin.write(LEFT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› ▍do"));
+
+      // Moving right twice back to end-of-line restores the trailing caret cleanly.
+      stdin.write(RIGHT);
+      stdin.write(RIGHT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› do▍"));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps end-of-line and empty-draft cursors intact without shifting text", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const emptyView = render(<EditHarness initial="" />);
+      await flush();
+      expect(promptLine(emptyView.lastFrame() ?? "")).toContain("› ▍type here");
+      emptyView.unmount();
+
+      const view = render(<EditHarness initial="word" />);
+      await flush();
+      expect(promptLine(view.lastFrame() ?? "")).toContain("› word▍");
+      vi.advanceTimersByTime(500); // blink-off at EOL
+      await vi.waitFor(() => expect(promptLine(view.lastFrame() ?? "")).not.toContain("▍"));
+      expect(promptLine(view.lastFrame() ?? "")).toContain("› word");
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("handles multi-line, wide-char CJK, and surrogate-pair emoji mid-line cursors visibly without phantom spaces", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const multi = render(<EditHarness initial={"alpha\nbeta"} />);
+      await flush();
+      multi.stdin.write(LEFT); // cursor onto 'a' of "beta"
+      multi.stdin.write(UP);   // cursor onto 'h' of "alpha"
+      await vi.waitFor(() => expect(multi.lastFrame() ?? "").toContain("alp▍ha"));
+      const onFrame = multi.lastFrame() ?? "";
+      expect(onFrame).toContain("alp▍ha");
+      expect(onFrame).toContain("beta");
+      vi.advanceTimersByTime(500); // blink-off
+      await vi.waitFor(() => expect(multi.lastFrame() ?? "").not.toContain("▍"));
+      const offFrame = multi.lastFrame() ?? "";
+      expect(offFrame).toContain("alpha");
+      expect(offFrame).toContain("beta");
+      expect(offFrame).not.toContain("alp ha");
+      multi.unmount();
+
+      const flag = "🇮🇳";
+      const unicode = render(<EditHarness initial={`你${flag}好`} />);
+      await flush();
+      unicode.stdin.write(LEFT); // onto '好'
+      unicode.stdin.write(LEFT); // onto '🇮🇳'
+      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你▍${flag}好`));
+      vi.advanceTimersByTime(500);
+      await vi.waitFor(() => expect(promptLine(unicode.lastFrame() ?? "")).not.toContain("▍"));
+      expect(promptLine(unicode.lastFrame() ?? "")).toContain(`› 你${flag}好`);
+      unicode.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps mid-line cursor visible under NO_COLOR + plainTuiTheme (and zero-width graphemes) with no phantom space on blink-off", async () => {
+    vi.stubEnv("NO_COLOR", "1");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { stdin, lastFrame, unmount } = render(<EditHarness initial="do" theme={plainTuiTheme} />);
+      await flush();
+      expect(promptLine(lastFrame() ?? "")).toContain("› do▍");
+
+      stdin.write(LEFT);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).toContain("› d▍o"));
+      expect(promptLine(lastFrame() ?? "")).not.toContain("d o");
+
+      vi.advanceTimersByTime(500);
+      await vi.waitFor(() => expect(promptLine(lastFrame() ?? "")).not.toContain("▍"));
+      const offLine = promptLine(lastFrame() ?? "");
+      expect(offLine).toContain("› do");
+      expect(offLine).not.toContain("d o");
+      unmount();
+
+      const zw = render(<EditHarness initial={"a\u200bb"} theme={plainTuiTheme} />);
+      await flush();
+      zw.stdin.write(LEFT); // onto 'b'
+      zw.stdin.write(LEFT); // onto U+200B
+      await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).toContain("› a▍\u200bb"));
+      vi.advanceTimersByTime(500);
+      await vi.waitFor(() => expect(promptLine(zw.lastFrame() ?? "")).not.toContain("▍"));
+      expect(promptLine(zw.lastFrame() ?? "")).toContain("› a\u200bb");
+      expect(promptLine(zw.lastFrame() ?? "")).not.toContain("a \u200bb");
+      zw.unmount();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
     }
   });
 });

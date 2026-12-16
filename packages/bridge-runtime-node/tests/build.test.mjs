@@ -341,9 +341,11 @@ assert.equal(answer, 42);
 test('runtime manifest publishes only dist with preserved package and test metadata', async () => {
   requireBuilder();
   const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
+  const workspace = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'));
   assert.equal(manifest.name, '@omega/bridge-runtime-node');
   assert.equal(manifest.private, true);
-  assert.equal(manifest.version, '0.0.1');
+  // The manifest carries the workspace version: 690e66b2 bumped every workspace manifest to 1.0.1 together.
+  assert.equal(manifest.version, workspace.version);
   assert.equal(manifest.engines?.node, '>=22.18.0');
   assert.equal(manifest.scripts?.test, 'node --test tests/*.test.mjs');
   assert.match(manifest.scripts?.build ?? '', /^node (?:\.\/)?scripts\/build\.mjs$/);

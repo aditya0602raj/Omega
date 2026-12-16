@@ -249,7 +249,7 @@ Then:
 These are settings and registrations only the owner can make. Until each is done, the publish refuses.
 
 1. Create the public repository and set `publish.repository` in `.github/workflow-policy.json` to it.
-2. Confirm the approver login in `publish.approvers` (today `nik13`).
+2. Confirm the approver logins in `publish.approvers` (today `nik13` and `NVJKKartik`).
 3. In the repository's settings, create the environment `npm-publish` with:
    "Allow administrators to bypass" off, and deployment branches and tags = selected, with the tag rule
    `v*` and the branch rule `main` (and no other rule). Required reviewers = the approver (not a team)

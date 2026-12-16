@@ -103,6 +103,8 @@ regexes = [
   '''^\x73k-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A$''',
   # af5f904d46a0 generic-api-key: sequential fixture key in a worker admission test (packages/cli/src/code-worker-admit.deep.test.ts)
   '''^\x73k-live-0123456789abcdef0123456789abcdef$''',
+  # 0fc2eb0071cd generic-api-key: synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued (packages/cli/src/connect/foreign-readers.test.ts)
+  '''^\x6fc-api-secret-1234$''',
   # 0de05e45b9df generic-api-key: synthetic/non-credential fixture: Keyboard-row-plus-digits MY_PASSPHRASE_SECRET fixture in a local test object; used solely to assert environment name classification and exact-value redaction. (packages/cli/src/connect/known-secret-values.test.ts, packages/core/src/secret-redaction.test.ts)
   '''^\x71wertyuiop12$''',
   # e61d106ab66c generic-api-key: synthetic/non-credential fixture: Short patterned PASSPHRASECRET literal in locally constructed environment objects, compared directly with environmentSecretValues output; no process environment, provider or credential store is read for its value. (packages/cli/src/connect/known-secret-values.test.ts, packages/core/src/secret-redaction.test.ts)

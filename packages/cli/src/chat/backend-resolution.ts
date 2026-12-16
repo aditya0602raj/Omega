@@ -24,6 +24,10 @@ import { resolveCustomProviderBackend } from "./custom-providers.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "./gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
 import {
+  CLAUDE_CODE_BACKEND,
+  resolveClaudeCodeChatBackend,
+} from "./claude-code-backend.js";
+import {
   resolveVertexChatBackend,
   vertexCredentialPresent,
 } from "./vertex-backend.js";
@@ -99,8 +103,11 @@ export function formatModelWithoutBackendMessage(model: string): string {
  */
 async function firstStoredVendor(env: NodeJS.ProcessEnv): Promise<ConnectVendor | undefined> {
   try {
-    const { credentials } = await profileConnectStore(env).load();
-    return CONNECT_VENDORS.find((vendor) => credentials[vendor] !== undefined && !isUnusedClaudeToken(vendor, credentials[vendor]?.authMode));
+    const config = await profileConnectStore(env).load();
+    return CONNECT_VENDORS.find((vendor) => {
+      const cred = config.credentials[vendor];
+      return cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);
+    });
   } catch {
     return undefined;
   }
@@ -416,6 +423,17 @@ export async function resolveChatBackend(
       env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+    });
+    return resolution.ok
+      ? { ok: true, provider: resolution.provider, model: resolution.model }
+      : { ok: false, message: resolution.reason };
+  }
+  if (backendId === CLAUDE_CODE_BACKEND) {
+    const resolution = await resolveClaudeCodeChatBackend({
+      env: io.env ?? process.env,
+      cwd: io.workspace ?? process.cwd(),
+      totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      ...(requestedModel !== undefined ? { model: requestedModel } : {})
     });
     return resolution.ok
       ? { ok: true, provider: resolution.provider, model: resolution.model }

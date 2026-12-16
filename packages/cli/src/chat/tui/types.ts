@@ -349,9 +349,9 @@ export interface TuiModelOption {
   /**
    * How this provider authenticates, when that is NOT "paste an API key". `service-account` is the house
    * Vertex model: a Google service-account JSON key FILE, so a row that reads "needs VERTEX key" is
-   * telling the user to go find a thing that does not exist.
+   * telling the user to go find a thing that does not exist. `local-cli` is the local Claude Code CLI.
    */
-  readonly credential?: "service-account";
+  readonly credential?: "service-account" | "local-cli";
   /**
    * A keyless local server (Ollama, LM Studio) after the TUI asked it (TUI-B06): `running · 2 models`, or
    * `not running: start it with \`ollama serve\``. Absent until the server has been asked.
@@ -496,6 +496,8 @@ export interface ChatTuiController {
    * are acknowledged, before the browser opens (X03). `declined` is set when the user went back from the card.
    */
   loginOAuth?(vendor: string, hooks?: TuiOAuthLoginHooks): Promise<{ ok: boolean; vendor?: string; reason?: string; declined?: boolean }>;
+  /** Phase AUTH — verify local Claude Code (`claude auth status --json`) and bind `claude-code` without storing any token. */
+  loginClaudeCode?(): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /** List the connector catalog with live connected status (for onboarding). */
   listConnectors?(): readonly ConnectorStatus[];
   /** Add a connector by id (writes the real MCP config). Returns an honest follow-up note. */

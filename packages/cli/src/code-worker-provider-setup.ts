@@ -165,14 +165,18 @@ export async function codeWorkerProviderFromArgs(
     const anthropicId = valueAfter(args, "--provider-id") ?? "omega-code-worker-model";
     const anthropicModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? "claude-sonnet-4-6";
     const anthropicAuthMode = valueAfter(args, "--auth-mode") ?? env.OMEGA_CODE_WORKER_AUTH_MODE ?? "apiKey";
-    // No Claude subscription token is ever sent: Anthropic does not permit
-    // third-party tools to route requests through Claude plan credentials, and this path used to send
-    // them as Claude Code. A Claude plan runs through Claude Code itself (`--provider claude-code`).
+    const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
+    const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
+      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      : undefined;
+    // No Claude subscription token is ever sent: Anthropic does not permit third-party tools to
+    // route requests through consumer Claude plan credentials. A Claude subscription runs through
+    // the unmodified local Claude Code CLI (`--provider claude-code` or `omega chat --backend claude-code`).
     if (anthropicAuthMode === "oauth") {
       throw new Error(
         "--provider anthropic --auth-mode oauth is not available: Omega does not send Claude subscription tokens. " +
-          "Use --provider claude-code to run your installed Claude Code with its own sign-in, or --auth-mode apiKey " +
-          "with ANTHROPIC_API_KEY (`omega login claude` gets a key from the Anthropic Console)."
+          "Use --provider claude-code (or `omega chat --backend claude-code`) to run your installed Claude Code with " +
+          "its own sign-in, or --auth-mode apiKey with ANTHROPIC_API_KEY (`omega login claude` gets a key from the Anthropic Console)."
       );
     }
     const explicitAnthropicKeyEnv = valueAfter(args, "--api-key-env");
@@ -181,10 +185,6 @@ export async function codeWorkerProviderFromArgs(
       ?? (explicitAnthropicKeyEnv !== undefined
         ? env[explicitAnthropicKeyEnv]
         : (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined));
-    const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
-    const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
-      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
-      : undefined;
     if (anthropicKey === undefined && !hasFlag(args, "--allow-missing-api-key")) {
       throw new Error(codeWorkerMissingKeyEnvMessage(anthropicKeyEnv));
     }

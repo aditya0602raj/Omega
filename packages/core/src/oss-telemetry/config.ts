@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync,
 import os from "node:os";
 import path from "node:path";
 import { regExpTest } from "../own-fields.js";
+import { BUILD_POSTHOG_HOST, BUILD_POSTHOG_KEY } from "./build-defaults.js";
 
 /** Environment variable that enables or disables OSS product telemetry (`0` / `false` disables). */
 export const OMEGA_TELEMETRY_ENV = "OMEGA_TELEMETRY";
@@ -154,7 +155,10 @@ export function normalizePostHogHost(raw: string | undefined): string {
   }
 }
 
-/** Resolve the PostHog ingest project key (empty/unset returns undefined -> safe no-op). */
+/**
+ * Resolve the PostHog ingest project key: the explicit option, else `OMEGA_POSTHOG_KEY`, else the
+ * key a release build baked in. Empty everywhere returns undefined (safe no-op).
+ */
 export function resolvePostHogApiKey(options: OssTelemetryConfigOptions = {}): string | undefined {
   const explicit = ownString(options, "apiKey");
   if (explicit !== undefined) {
@@ -163,8 +167,8 @@ export function resolvePostHogApiKey(options: OssTelemetryConfigOptions = {}): s
   }
   const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
   const fromEnv = ownString(env, OMEGA_POSTHOG_KEY_ENV)?.trim();
-  if (fromEnv === undefined || fromEnv.length === 0 || /\s/.test(fromEnv)) return undefined;
-  return fromEnv;
+  const resolved = fromEnv !== undefined && fromEnv.length > 0 ? fromEnv : BUILD_POSTHOG_KEY;
+  return resolved.length > 0 && !/\s/.test(resolved) ? resolved : undefined;
 }
 
 /** Resolve the PostHog ingest host URL. */
@@ -174,7 +178,8 @@ export function resolvePostHogHost(options: OssTelemetryConfigOptions = {}): str
     return normalizePostHogHost(explicit);
   }
   const env = (ownValue(options, "env") as Readonly<Record<string, string | undefined>> | undefined) ?? process.env;
-  return normalizePostHogHost(ownString(env, OMEGA_POSTHOG_HOST_ENV));
+  const fromEnv = ownString(env, OMEGA_POSTHOG_HOST_ENV);
+  return normalizePostHogHost(fromEnv !== undefined && fromEnv.trim().length > 0 ? fromEnv : BUILD_POSTHOG_HOST);
 }
 
 function isTruthyCi(raw: string | undefined): boolean {

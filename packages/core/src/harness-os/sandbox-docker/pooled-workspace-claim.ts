@@ -33,8 +33,8 @@
 import { ownField, regExpTest } from "../../own-fields.js";
 import type { SandboxPooledClaimOptions } from "../managed-sandbox/adopt.js";
 import type { SandboxWorkspace, SandboxWorkspaceAllocationEntry } from "../sandbox/types.js";
-import { ContainerSandboxProvider } from "./provider.js";
-import { ContainerSandboxError, type ContainerSandboxProviderConfig, type ContainerWorkspaceAllocationCut } from "./types.js";
+import type { ContainerSandboxProvider } from "./provider.js";
+import { ContainerSandboxError, type ContainerWorkspaceAllocationCut } from "./types.js";
 import { ContainerWorkspaceAllocations } from "./workspace-allocation.js";
 import { bindContainerWorkspaceClaimant, inspectContainerWorkspaceOwnership, type ContainerWorkspaceClaimant, type ContainerWorkspaceRegistryRecord, type VerifiedContainerWorkspaceDeletionCapability } from "./workspace-fs.js";
 
@@ -76,20 +76,25 @@ export function isPooledClaimRefusal(error: unknown): boolean {
 export function hasContainerSandboxPool(provider: ContainerSandboxProvider): boolean { return pooledScopes.has(provider); }
 
 /**
- * A container provider that can hand pool workspaces to tenants (`claimPooledWorkspace`). Every other behaviour is
- * exactly {@link ContainerSandboxProvider}'s; a provider made by `createContainerSandboxProvider` refuses every claim.
+ * The checked pool scope of `pool`. `createPooledContainerSandboxProvider` (provider.ts) calls it before it makes the
+ * provider, then {@link recordContainerSandboxPool}. This module makes no provider, so it imports provider.ts for types only.
  */
-export function createPooledContainerSandboxProvider(
-  config: ContainerSandboxProviderConfig,
-  pool: ContainerSandboxPoolConfig
-): ContainerSandboxProvider {
+export function checkedPooledWorkspaceScope(pool: ContainerSandboxPoolConfig): string {
   const scope = ownField(pool, "pooledWorkspaceScope");
-  if (!safe(scope) || !scope.startsWith(POOL_SCOPE_PREFIX) || scope.length === POOL_SCOPE_PREFIX.length) {
+  if (!poolScopeShape(scope)) {
     throw new ContainerSandboxError("invalid_config", `pooledWorkspaceScope must be a scope string that starts with "${POOL_SCOPE_PREFIX}" followed by a name.`);
   }
-  const provider = new ContainerSandboxProvider(config);
+  return scope;
+}
+
+/** Records the provider `createPooledContainerSandboxProvider` has just made as pooled under a scope {@link checkedPooledWorkspaceScope} returned; once per provider. */
+export function recordContainerSandboxPool(provider: ContainerSandboxProvider, scope: string): void {
+  if (!poolScopeShape(scope) || pooledScopes.has(provider)) throw new ContainerSandboxError("invalid_config", "a pool scope is recorded once, for a provider just made, under a checked pool scope.");
   pooledScopes.set(provider, scope);
-  return provider;
+}
+
+function poolScopeShape(scope: unknown): scope is string {
+  return safe(scope) && scope.startsWith(POOL_SCOPE_PREFIX) && scope.length > POOL_SCOPE_PREFIX.length;
 }
 
 export async function claimPooledContainerWorkspace(

@@ -25,6 +25,7 @@ export interface FastAuthVendorStatus {
   readonly source: "store" | "env" | "none";
   readonly credentialSource?: string;
   readonly authMode?: string;
+  readonly quarantined?: boolean;
   readonly preview?: string;
   readonly envVar?: string;
   readonly expiresAt?: string;
@@ -79,7 +80,8 @@ const FAST_VENDORS: ReadonlyArray<readonly [string, string]> = [
   ["telnyx", "TELNYX_API_KEY"],
   ["apertis", "APERTIS_API_KEY"],
   ["doubleword", "DOUBLEWORD_API_KEY"],
-  ["github-copilot", "GITHUB_TOKEN"]
+  ["github-copilot", "GITHUB_TOKEN"],
+  ["opencode", "OPENCODE_API_KEY"]
 ];
 
 const OVERRIDE_KEYS = [
@@ -356,6 +358,7 @@ export function inspectFastAuthStatus(
                 : "";
       if (rawKey.length > 0) {
         const authMode = typeof stored["authMode"] === "string" ? stored["authMode"] : "apiKey";
+        const quarantined = vendor === "anthropic" && authMode === "oauth";
         const storedSource =
           typeof stored["source"] === "string" && stored["source"].trim().length > 0
             ? stored["source"].trim()
@@ -371,10 +374,11 @@ export function inspectFastAuthStatus(
         }
         return {
           vendor,
-          configured: true,
+          configured: !quarantined,
           source: "store",
           ...(storedSource !== undefined ? { credentialSource: storedSource } : {}),
           authMode,
+          ...(quarantined ? { quarantined: true } : {}),
           preview: secretVal.length > 0 ? redactPreview(rawKey, `${vendor}-${authMode}`) : maskSecretPreview(rawKey),
           ...(expiresAt !== undefined ? { expiresAt } : {})
         };
@@ -388,12 +392,15 @@ export function inspectFastAuthStatus(
         ? providerAccount["hint"].trim()
         : undefined;
       const authMethod = typeof providerAccount["authMethod"] === "string" ? providerAccount["authMethod"] : "apiKey";
+      const authMode = authMethod === "oauth" ? "oauth" : "apiKey";
+      const quarantined = vendor === "anthropic" && authMode === "oauth";
       return {
         vendor,
-        configured: true,
+        configured: !quarantined,
         source: "store",
         credentialSource: "providers-v2",
-        authMode: authMethod === "oauth" ? "oauth" : "apiKey",
+        authMode,
+        ...(quarantined ? { quarantined: true } : {}),
         ...(hint !== undefined ? { preview: hint } : {})
       };
     }
@@ -408,12 +415,15 @@ export function inspectFastAuthStatus(
           : "";
       if (rawTok.length > 0) {
         const authMethod = typeof keyringEntry["authMethod"] === "string" ? keyringEntry["authMethod"] : "api_key";
+        const authMode = authMethod.includes("oauth") ? "oauth" : "apiKey";
+        const quarantined = vendor === "anthropic" && authMode === "oauth";
         return {
           vendor,
-          configured: true,
+          configured: !quarantined,
           source: "store",
           credentialSource: "auth-keyring",
-          authMode: authMethod.includes("oauth") ? "oauth" : "apiKey",
+          authMode,
+          ...(quarantined ? { quarantined: true } : {}),
           preview: maskSecretPreview(rawTok)
         };
       }
@@ -496,7 +506,10 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
     if (entry.source === "store") {
       const exp = entry.expiresAt !== undefined ? ` · expires ${entry.expiresAt}` : "";
       const sourceLabel = entry.credentialSource ?? "stored";
-      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}`);
+      const quarantineNote = entry.quarantined === true
+        ? " · not used, kept in quarantine: use `omega login --reuse` (`omega chat --backend claude-code`) for a Claude subscription, `omega login claude` for an API key, or `omega auth logout --claude-token` to remove"
+        : "";
+      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}${quarantineNote}`);
     } else if (entry.source === "env") {
       lines.push(`  ${entry.vendor}: apiKey (env ${entry.envVar}) — not stored; available as a fallback`);
     }

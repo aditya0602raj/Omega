@@ -107,6 +107,9 @@ export function resolveOAuthFlowVariant(
 ): OAuthFlowVariant {
   const headlessMode: OAuthHeadlessMode =
     provider.headlessMode ?? (provider.deviceAuthorizationUrl !== undefined ? "device-code" : "code-paste");
+  if (provider.supportsBrowserPkce === false) {
+    return headlessMode;
+  }
   if (options.forceDevice) {
     return headlessMode;
   }
@@ -219,7 +222,8 @@ export function generatePkce(): PkceMaterial {
 export function buildAuthorizeUrl(
   provider: ConnectOAuthProviderConfig,
   redirectUri: string,
-  pkce: PkceMaterial
+  pkce: PkceMaterial,
+  extraParams?: Readonly<Record<string, string>>
 ): string {
   const url = new URL(provider.authorizeUrl);
   if (provider.redirectParamName === "callback_url") {
@@ -246,6 +250,11 @@ export function buildAuthorizeUrl(
   }
   if (provider.extraAuthorizeParams !== undefined) {
     for (const [k, v] of Object.entries(provider.extraAuthorizeParams)) {
+      url.searchParams.set(k, v);
+    }
+  }
+  if (extraParams !== undefined) {
+    for (const [k, v] of Object.entries(extraParams)) {
       url.searchParams.set(k, v);
     }
   }
@@ -306,15 +315,16 @@ export async function exchangeCodeForTokens(options: {
   let headers: Record<string, string>;
   let body: string;
 
+  const extraHeaders = options.provider.extraHeaders ?? {};
   if (options.provider.vendor === "openrouter") {
-    headers = { "content-type": "application/json", accept: "application/json" };
+    headers = { ...extraHeaders, "content-type": "application/json", accept: "application/json" };
     body = JSON.stringify({
       code: options.code,
       code_verifier: options.verifier,
       code_challenge_method: "S256"
     });
   } else if (useJson) {
-    headers = { "content-type": "application/json", accept: "application/json" };
+    headers = { ...extraHeaders, "content-type": "application/json", accept: "application/json" };
     body = JSON.stringify({
       grant_type: "authorization_code",
       code: options.code,
@@ -324,7 +334,7 @@ export async function exchangeCodeForTokens(options: {
       ...(options.state !== undefined ? { state: options.state } : {})
     });
   } else {
-    headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+    headers = { ...extraHeaders, "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
     body = new URLSearchParams({
       grant_type: "authorization_code",
       code: options.code,
@@ -364,9 +374,10 @@ export async function refreshTokens(options: {
 }): Promise<OAuthTokenResult> {
   options.signal?.throwIfAborted();
   const useJson = options.provider.tokenContentType === "json";
+  const extraHeaders = options.provider.extraHeaders ?? {};
   const headers: Record<string, string> = useJson
-    ? { "content-type": "application/json", accept: "application/json" }
-    : { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+    ? { ...extraHeaders, "content-type": "application/json", accept: "application/json" }
+    : { ...extraHeaders, "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   const body = useJson
     ? JSON.stringify({
         grant_type: "refresh_token",
@@ -421,7 +432,8 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
   const callbackPath = fixed?.pathname ?? "/callback";
   const { server, port } = await startLoopbackServer(bindHost, bindPort);
-  const redirectUri = fixed?.toString() ?? `http://${host}:${port}/callback`;
+  const redirectHost = options.provider.redirectHost ?? host;
+  const redirectUri = fixed?.toString() ?? `http://${redirectHost}:${port}/callback`;
   const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
 
   try {
@@ -457,6 +469,8 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
     });
   } finally {
     server.close();
+    server.closeAllConnections?.();
+    server.unref();
   }
 }
 
@@ -474,14 +488,27 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? (() => undefined);
 
-  const startBody = new URLSearchParams({
-    client_id: options.provider.clientId,
-    ...(options.provider.scopes.length > 0 ? { scope: options.provider.scopes.join(" ") } : {})
-  });
+  const useJson = options.provider.tokenContentType === "json";
+  const extraHeaders = options.provider.extraHeaders ?? {};
+  const requestHeaders: Record<string, string> = {
+    ...extraHeaders,
+    "content-type": useJson ? "application/json" : "application/x-www-form-urlencoded",
+    accept: "application/json"
+  };
+  const scopeStr = options.provider.scopes.length > 0 ? options.provider.scopes.join(" ") : undefined;
+  const startBody = useJson
+    ? JSON.stringify({
+        client_id: options.provider.clientId,
+        ...(scopeStr !== undefined ? { scope: scopeStr } : {})
+      })
+    : new URLSearchParams({
+        client_id: options.provider.clientId,
+        ...(scopeStr !== undefined ? { scope: scopeStr } : {})
+      }).toString();
   const startResp = await fetchImpl(deviceUrl, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: startBody.toString()
+    headers: requestHeaders,
+    body: startBody
   });
   if (!startResp.ok) {
     const detail = await safeText(startResp, []);
@@ -499,14 +526,17 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
         ? started.device_auth_id
         : "";
   const userCode = typeof started.user_code === "string" ? started.user_code : "";
-  const verificationUri =
+  const rawVerificationUri =
     typeof started.verification_uri === "string" && started.verification_uri.length > 0
       ? started.verification_uri
       : options.provider.verificationUri ?? "";
-  const verificationUriComplete =
+  const verificationUri = resolveVerificationUri(rawVerificationUri, deviceUrl);
+  const rawVerificationUriComplete =
     typeof started.verification_uri_complete === "string" && started.verification_uri_complete.length > 0
       ? started.verification_uri_complete
       : undefined;
+  const verificationUriComplete =
+    rawVerificationUriComplete !== undefined ? resolveVerificationUri(rawVerificationUriComplete, deviceUrl) : undefined;
   const expiresIn =
     typeof started.expires_in === "number" && Number.isFinite(started.expires_in) && started.expires_in > 0
       ? started.expires_in
@@ -539,15 +569,21 @@ export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Pr
   const deadline = now() + (options.timeoutMs ?? expiresIn * 1000);
 
   while (now() < deadline) {
-    const pollBody = new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-      device_code: deviceCode,
-      client_id: options.provider.clientId
-    });
+    const pollBody = useJson
+      ? JSON.stringify({
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          device_code: deviceCode,
+          client_id: options.provider.clientId
+        })
+      : new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          device_code: deviceCode,
+          client_id: options.provider.clientId
+        }).toString();
     const pollResp = await fetchImpl(options.provider.tokenUrl, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-      body: pollBody.toString()
+      headers: requestHeaders,
+      body: pollBody
     });
 
     let data: Record<string, unknown> | undefined;
@@ -612,7 +648,12 @@ export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Prom
     options.provider.headlessRedirectUri ??
     options.provider.redirectUri ??
     "http://127.0.0.1:1455/callback";
-  const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
+  const authorizeUrl = buildAuthorizeUrl(
+    options.provider,
+    redirectUri,
+    pkce,
+    options.provider.headlessExtraAuthorizeParams
+  );
 
   log(
     `To sign in with ${options.provider.label ?? options.provider.vendor} (headless / code-paste flow):\n` +
@@ -705,7 +746,10 @@ async function startLoopbackServer(host: string, port = 0): Promise<{ server: Se
 /** Resolve when the browser hits the callback path; reject on timeout. Writes a "close this tab" page. */
 function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback"): Promise<{ code: string; state: string }> {
   return new Promise((resolve, reject) => {
+    let settled = false;
     const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
       reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
     }, timeoutMs);
     // The listener is attached before the browser opens, so a failed open closes the server with this still pending:
@@ -714,28 +758,55 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/cal
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {
-        res.writeHead(404);
+        res.writeHead(404, { connection: "close" });
         res.end();
         return;
       }
+      const settleAfterResponse = (body: string, onDone: () => void): void => {
+        let done = false;
+        const finish = (): void => {
+          if (done) return;
+          done = true;
+          onDone();
+        };
+        if (res.destroyed) {
+          finish();
+          return;
+        }
+        res.once("close", finish);
+        res.once("error", finish);
+        res.end(body, finish);
+      };
       const errParam = url.searchParams.get("error");
       if (errParam) {
-        res.writeHead(400, { "content-type": "text/html" });
-        res.end("<html><body><h3>Authorization cancelled.</h3><p>You can close this tab and return to your terminal.</p></body></html>");
+        res.writeHead(400, { "content-type": "text/html", connection: "close" });
+        const body = "<html><body><h3>Authorization cancelled.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
+        if (settled) {
+          res.end(body);
+          return;
+        }
+        settled = true;
         clearTimeout(timer);
-        reject(new OAuthError(`authorization failed: ${errParam}`, 403));
+        settleAfterResponse(body, () => reject(new OAuthError(`authorization failed: ${errParam}`, 403)));
         return;
       }
       const code = url.searchParams.get("code") ?? "";
       const state = url.searchParams.get("state") ?? "";
-      res.writeHead(200, { "content-type": "text/html" });
-      res.end("<html><body><h3>Omega is connected.</h3><p>You can close this tab and return to your terminal.</p></body></html>");
-      clearTimeout(timer);
-      if (!code) {
-        reject(new OAuthError("callback had no authorization code."));
+      res.writeHead(200, { "content-type": "text/html", connection: "close" });
+      const body = "<html><body><h3>Omega is connected.</h3><p>You can close this tab and return to your terminal.</p></body></html>";
+      if (settled) {
+        res.end(body);
         return;
       }
-      resolve({ code, state });
+      settled = true;
+      clearTimeout(timer);
+      settleAfterResponse(body, () => {
+        if (!code) {
+          reject(new OAuthError("callback had no authorization code."));
+          return;
+        }
+        resolve({ code, state });
+      });
     });
   });
 }
@@ -746,6 +817,17 @@ async function safeText(response: Response, secretValues: readonly string[]): Pr
   // Known values come from this request only (no stored or environment values are read here).
   return await screenedTokenErrorText(
     response, secretValues, 500);
+}
+
+/** Resolve relative device verification URIs (e.g. OpenCode's `/console/device`) against the device endpoint origin. */
+function resolveVerificationUri(raw: string, baseUrl: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return "";
+  try {
+    return new URL(trimmed, baseUrl).href;
+  } catch {
+    return trimmed;
+  }
 }
 
 /** Epoch ms without Date.now in a way that's still injectable in tests (real path uses Date). */

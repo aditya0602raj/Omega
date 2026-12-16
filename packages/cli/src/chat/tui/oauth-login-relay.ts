@@ -43,6 +43,7 @@ export const TERMS_DECLINED_LINE = "Subscription terms not acknowledged; nothing
 /** The io {@link createTuiOAuthLoginIo} builds: the relay, a terms-card prompt, and `isTty: true`. */
 export interface TuiOAuthLoginIo extends OAuthLoginRelayIo {
   readonly isTty: true;
+  readonly supportsCodePastePrompt: false;
   readonly prompt: (question: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
 }
 
@@ -84,6 +85,7 @@ export function createTuiOAuthLoginIo(options: {
     io: {
       ...relay,
       isTty: true,
+      supportsCodePastePrompt: false,
       async prompt(_question, opts) {
         if (opts?.notice === undefined) { return ""; }
         const confirm = options.hooks?.confirmTerms;

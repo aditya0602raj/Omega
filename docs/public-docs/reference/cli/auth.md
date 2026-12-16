@@ -37,13 +37,17 @@ Stores a vendor API key:
 
 #### OAuth / subscription mode (`--oauth`)
 
-Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS`:
+Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS` (for `--anthropic --oauth`, Omega delegates directly to your local unmodified `claude` CLI instead of storing a Claude OAuth token):
 
+- `anthropic` / `claude-code` — delegates to your local Claude Code CLI (`claude auth status --json` / `claude auth login --claudeai`) and configures `omega chat --backend claude-code` without reading or storing any Claude token
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
 - `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option; chat requests use a short-lived Copilot API token that Omega exchanges for the stored GitHub token at `/copilot_internal/v2/token` and renews before it expires
-- `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option); needs your own registered xAI OAuth client: pass `--client-id` or set `OMEGA_OAUTH_XAI_CLIENT_ID`, or sign-in stops with exit code `2` before contacting xAI
-- `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google: browser PKCE against `accounts.google.com` + device-code flow via `oauth2.googleapis.com/device/code`; needs your own registered Google OAuth client: pass `--client-id` or set `OMEGA_OAUTH_GOOGLE_CLIENT_ID`, or sign-in stops with exit code `2` before contacting Google; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
+- `xai` — xAI Grok device-code OAuth (`auth.x.ai/oauth2/device/code` -> `auth.x.ai/oauth2/token`, verification at `accounts.x.ai/oauth2/device`) with automatic token refresh, routing OAuth inference to `https://cli-chat-proxy.grok.com/v1`
+- `opencode` — OpenCode Console JSON device-code OAuth (`opencode.ai/console/auth/device/code`), capturing the user's org ID and routing OAuth inference to `https://opencode.ai/inference/openai/v1`
+- `huggingface` — Hugging Face RFC 8628 device-code OAuth (`huggingface.co/oauth/device`, scope `inference-api`) routing to `https://router.huggingface.co/v1`
+- `moonshot` — Moonshot Kimi Code RFC 8628 device-code OAuth (`auth.kimi.com/api/oauth/device_authorization`) routing to `https://api.kimi.com/coding/v1` (default model `kimi-for-coding`)
 - `openrouter` — OpenRouter OAuth PKCE (`openrouter.ai/auth`) exchanging the code for a user-owned API key
+- `google` — Google Gemini AI Ultra (**pilot**, Sign in with Google: browser PKCE against `accounts.google.com` + device-code flow via `oauth2.googleapis.com/device/code`; needs your own registered Google OAuth client: pass `--client-id` or set `OMEGA_OAUTH_GOOGLE_CLIENT_ID`, or sign-in stops with exit code `2` before contacting Google; displays Google's Unpaid Services Terms warning that prompts/code may be logged for training)
 
 **Validation order (fail-closed):**
 
@@ -58,8 +62,9 @@ Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual cod
 
 #### Reuse mode (`--reuse`)
 
-- `--anthropic --reuse`: verifies that the user's own `claude` binary is on `PATH` and prints the `omega code-worker chat --provider claude-code` route. Reads no Claude credentials and stores nothing.
+- `--anthropic --reuse`: checks `claude auth status --json` on your local `claude` binary, runs `claude auth login --claudeai` interactively when not signed in, and configures `omega chat --backend claude-code` (alongside `omega code-worker chat --provider claude-code`). Reads no Claude credentials and stores no Claude token.
 - `--openai --reuse`: imports an existing local Codex credential read-only into Omega's store (terms-gated; never modifies the source store).
+- `--opencode --reuse`: imports an existing local OpenCode credential (`~/.local/share/opencode/auth.json`) read-only into Omega's store (terms-gated; never modifies the source store).
 
 ### `omega auth status`
 
@@ -116,10 +121,14 @@ omega auth status
 omega auth status --json
 
 # OAuth sign-in for each supported provider
+omega auth login --anthropic --oauth
 omega auth login --openai --oauth
 omega auth login --github-copilot --oauth
 omega auth login --github-copilot --oauth --enterprise-url https://github.acme.example
-omega auth login --xai --oauth --client-id <your-xai-client-id>
+omega auth login --xai --oauth
+omega auth login --opencode --oauth
+omega auth login --huggingface --oauth
+omega auth login --moonshot --oauth
 omega auth login --google --oauth --client-id <your-google-client-id>
 omega auth login --openrouter --oauth
 

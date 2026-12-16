@@ -6,6 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
+import { getTelemetryClient } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -47,6 +48,7 @@ import {
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
+import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
@@ -271,12 +273,11 @@ interface TuiLifecycleProcess {
 }
 
 /**
- * The input modes the live TUI turns on: SGR mouse reporting (pager / pickers, App.tsx) and bracketed
- * paste (the whole session). Their React-effect cleanups never run on a signal or a crash, so the
- * lifecycle restores them too — otherwise the shell prints `[<65;10;5M` per wheel tick and wraps
- * every paste in `[200~`…`[201~` after the TUI is gone.
+ * Input modes the live TUI turns on: SGR mouse reporting, enhanced keyboard reporting (Kitty CSI-u
+ * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
+ * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = "\x1b[?1006l\x1b[?1000l\x1b[?2004l";
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
@@ -384,7 +385,7 @@ export interface TuiLifecycleCleanupOptions {
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
   readonly afterRestore?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
-  readonly restoreInputModes?: boolean;
+  readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
   /** Test seam; production exits after terminal cleanup has completed. */
   readonly terminate?: (code: number) => void;
@@ -442,7 +443,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? TUI_INPUT_MODES_RESTORE : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -563,6 +564,8 @@ export function shouldOnboard(
   // behavior below, preserving the "greet a brand-new project with setup" intent; `/getstarted` and
   // `--onboarding` always reopen it on demand.)
   if (globalCredentialStored) { return false; }
+  // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
+  if (savedRoute?.backend === "claude-code") { return false; }
   if (!setupCompleted) { return true; }
   // A completed keyless local route does not need an environment credential.
   // Startup still resolves the saved route and reports its own connection failures.
@@ -812,7 +815,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,
-    restoreInputModes: out.isTTY === true
+    restoreInputModes: out.isTTY === true,
+    restoreKeyboardEnhance: consumeKeyboardEnhanceRestore
   });
   let exitArmed = false;
   controller.stop = () => {
@@ -831,10 +835,15 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
     createElement(TuiCrashBoundary, {
-      onCrash: () => {
-        // The card is committed by the time this fires; give Ink a tick to flush the frame to the
-        // terminal, then take the bounded-exit path with a failure code.
-        setTimeout(() => lifecycle.exitProcess(1), 0);
+      onCrash: (detail, error) => {
+        // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
+        const telemetry = getTelemetryClient({ env: process.env });
+        telemetry.captureCrash("tui_crash", error ?? new Error(detail), { surface: "tui_render" });
+        void telemetry.flushDetached().finally(() => {
+          // The card is committed by the time this fires; give Ink a tick to flush the frame to the
+          // terminal, then take the bounded-exit path with a failure code.
+          setTimeout(() => lifecycle.exitProcess(1), 0);
+        });
       }
     }, createElement(ChatApp, {
       controller,

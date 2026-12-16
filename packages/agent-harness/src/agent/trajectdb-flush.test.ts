@@ -26,6 +26,12 @@ describe("createHarnessAgent TrajectDB flush & span ingest", () => {
         const raw = Buffer.concat(chunks).toString("utf8").trim();
         if (req.url === "/api/v1/spans" && raw.length > 0) {
           spans.push(JSON.parse(raw) as Record<string, unknown>);
+        } else if (req.url === "/api/v1/spans/batch" && raw.length > 0) {
+          // The remote exporter sends its spans in batches ({ spans: [...] }), as core's trajectdb-runtime-sink test captures them.
+          const batch = (JSON.parse(raw) as { spans?: unknown }).spans;
+          if (Array.isArray(batch)) {
+            for (const span of batch) if (span !== null && typeof span === "object") spans.push(span as Record<string, unknown>);
+          }
         } else if (req.url === "/api/v1/admin/flush") {
           flushCount += 1;
         }

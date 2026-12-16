@@ -155,6 +155,37 @@ describe("TUI provider rebind", () => {
     });
   });
 
+  it("resolves claude-code (and claude-sub alias) through resolveClaudeCodeBackend instead of custom providers", async () => {
+    const provider = new FixtureProvider("claude-code:claude-opus-5-5");
+    const resolveClaudeCodeBackend = vi.fn(async () => ({
+      ok: true as const,
+      provider,
+      model: "claude-opus-5-5",
+      binaryPath: "/usr/local/bin/claude",
+    }));
+
+    const resolved = await resolveTuiProviderRebind({
+      vendor: "claude-sub",
+      model: "claude-opus-5-5",
+      env: {} as NodeJS.ProcessEnv,
+      cwd: "/tmp/ws",
+      resolveClaudeCodeBackend,
+    });
+    expect(resolved).toEqual({
+      ok: true,
+      rebind: {
+        vendor: "claude-code",
+        model: "claude-opus-5-5",
+        providerId: "claude-code:claude-opus-5-5",
+        provider,
+        source: "claude-code",
+      },
+    });
+    expect(resolveClaudeCodeBackend).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "claude-opus-5-5", cwd: "/tmp/ws" })
+    );
+  });
+
   it("applies the provider and rebuilt agent through callbacks", () => {
     const provider = new FixtureProvider("claude-sonnet-4-6");
     const tool: ToolDefinition = {

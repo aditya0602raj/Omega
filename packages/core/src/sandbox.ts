@@ -156,6 +156,7 @@ import {
   type SandboxShellConfinementInput,
   type SandboxShellConfinementMode
 } from "./sandbox-shell-confinement.js";
+import { buildLinuxLandlockCommand } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import { applySandboxNpmCache } from "./sandbox-npm-cache.js";
 import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes } from "./sandbox-output-capture.js";
@@ -793,7 +794,7 @@ export class LocalSandbox implements Sandbox {
         timeoutMs,
         maxOutputBytes, onSpawn: (pid: number) => notifySandboxSpawn(command, { pid }),
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
-        env: { ...(confined.env ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) },
+        env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone.
         ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
@@ -931,15 +932,26 @@ export class LocalSandbox implements Sandbox {
     if (networkRules.length > 0) {
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", seatbeltNetworkOnlyProfile(this.network, proxyPort), command, ...args] };
     }
+    const landlockWrite = shell.active && shell.mechanism === "linux-landlock";
+    const landlockNet = this.network.mechanism === "linux-landlock" && this.network.enforcement === "enforced";
+    const targetCmd = (landlockWrite || landlockNet)
+      ? buildLinuxLandlockCommand({
+          ...(landlockWrite ? { writableRoots: shell.writableRoots } : {}),
+          networkMode: landlockNet ? (this.network.requested === "egress" ? "egress" : "none") : "full",
+          ...(landlockNet && proxyPort !== undefined ? { egressProxyPort: proxyPort } : {}),
+          command,
+          args
+        })
+      : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
     const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0) ? { plan: mount.plan, tools: mount.tools } : undefined;
     if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
-      if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, command, ...args] };
+      if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, targetCmd.command, ...targetCmd.args] };
       if (mountPlan?.plan.groupIsolation === "refused-groups") throw new Error(mountPlan.plan.groupRefusal ?? LINUX_MOUNT_GROUP_REFUSAL);
-      return { ...this.linuxWrapped(namespace, mountPlan, bridge, command, args, env), ...groupExposureWatch(mountPlan?.plan) };
+      return { ...this.linuxWrapped(namespace, mountPlan, bridge, targetCmd.command, targetCmd.args, env), ...groupExposureWatch(mountPlan?.plan) };
     }
     if (mountPlan !== undefined) {
       // No network namespace (network "full"): the command shares the host's abstract Unix sockets, which no mount hides.
@@ -947,7 +959,10 @@ export class LocalSandbox implements Sandbox {
       if (refusal !== undefined) throw new Error(refusal);
       // Without the id-map helpers a group of the caller that can write a host socket keeps it reachable once the host re-creates it.
       if (mountPlan.plan.groupIsolation === "refused-groups") throw new Error(mountPlan.plan.groupRefusal ?? LINUX_MOUNT_GROUP_REFUSAL);
-      return { ...this.linuxWrapped(undefined, mountPlan, undefined, command, args, env), ...groupExposureWatch(mountPlan.plan) };
+      return { ...this.linuxWrapped(undefined, mountPlan, undefined, targetCmd.command, targetCmd.args, env), ...groupExposureWatch(mountPlan?.plan) };
+    }
+    if (landlockWrite || landlockNet) {
+      return targetCmd;
     }
     return applySandboxShellConfinement(shell, command, args);
   }

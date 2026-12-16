@@ -18,6 +18,11 @@ ARG NODE_OPTIONS=--max-old-space-size=6144
 # The same instruction as the root Dockerfile and docker/agent-server.Dockerfile, so one build cache serves all three.
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
+# Telemetry build defines: the release workflow passes them; a local build leaves them empty (no-op).
+# Declared after the shared build step, so that step's cache layer stays the same across the images.
+ARG OMEGA_POSTHOG_KEY=""
+ARG OMEGA_POSTHOG_HOST=""
+RUN node scripts/release/stamp-telemetry-key.mjs
 RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \

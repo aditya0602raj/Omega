@@ -379,12 +379,13 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       readonly preview?: string;
       readonly envVar?: string;
     }> = [];
-    let storedCreds: Partial<Record<string, { readonly authMode: string; readonly secret: { preview(): string } }>> = {};
+    let loadedConnect: Awaited<ReturnType<OmegaConnectStore["load"]>> | undefined;
     try {
-      storedCreds = (await store.load()).credentials;
+      loadedConnect = await store.load();
     } catch {
-      storedCreds = {};
+      loadedConnect = undefined;
     }
+    const storedCreds = loadedConnect?.credentials ?? {};
     const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
       ? new OmegaProviderStore({ env })
       : new OmegaProviderStore({ env, dir: store.dir });

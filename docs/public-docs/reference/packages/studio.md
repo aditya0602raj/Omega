@@ -12,7 +12,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
 | `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 126 |
-| `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 11 |
+| `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
 
 ## `packages/studio/dist/index.js` value exports
 
@@ -159,6 +159,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | `receiptRoutes` | const | — | `packages/studio/src/receipts/routes.ts` |
 | `runtimeKey` | function | — | `packages/studio/src/store/revision-ownership.ts` |
 | `serveChangeStream` | function | — | `packages/studio/src/changes/change-stream.ts` |
+| `setSteerWaitMsForTesting` | function | Internal test seam to shorten the queued timeout without touching production defaults. | `packages/studio/src/runs/steer.ts` |
 | `studioChangeHub` | function | The server's one change hub (a reload swaps the project into the same state object, so it keeps its hub). | `packages/studio/src/changes/change-hub.ts` |
 
 ## Documented in

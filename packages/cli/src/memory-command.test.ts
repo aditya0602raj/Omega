@@ -2559,9 +2559,8 @@ describe("list and search follow --tenancy", () => {
         const query = command === "search" ? ["--query", "aisle seats"] : [];
         for (const [flags, message] of refusals) {
           const args = [command, "--store", storePath, ...query, ...multi, ...flags];
-          if (command === "list" && (flags[flags.length - 1] === "--org-id" || flags.includes(""))) {
-            // list's strict flags refuse --org-id given no value, last or as an empty token, before list reads it: exit 2,
-            // on stderr (strict-flags.ts; R1-cli-B-d, R1-cli-B-e). search reads its own flags and throws.
+          if ((command === "list" || command === "search") && (flags[flags.length - 1] === "--org-id" || flags.includes(""))) {
+            // Both list and search use strict flags: refuse --org-id given no value, last or as an empty token, with exit 2 on stderr.
             let stderr = "";
             const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => ((stderr += String(chunk)), true));
             try {
@@ -2569,7 +2568,7 @@ describe("list and search follow --tenancy", () => {
             } finally {
               spy.mockRestore();
             }
-            expect(stderr, args.join(" ")).toBe("omega memory list: --org-id needs a value.\nNothing was run. `omega memory list --help` lists its options.\n");
+            expect(stderr, args.join(" ")).toBe(`omega memory ${command}: --org-id needs a value.\nNothing was run. \`omega memory ${command} --help\` lists its options.\n`);
             continue;
           }
           await expect(runMemoryCommandText(args), args.join(" ")).rejects.toThrow(message);
@@ -2588,21 +2587,18 @@ describe("list and search follow --tenancy", () => {
         const query = command === "search" ? ["--query", "aisle seats"] : [];
         const run = (flags: string[]) => runMemoryCommandText([command, "--store", storePath, ...query, ...flags, "--owner-id", "ada", "--org-id", "acme"]);
         await expect(run(["--tenancy", "hosted"])).rejects.toThrow(`omega memory ${command}: --tenancy is single-org or multi-tenant, not hosted.`);
-        if (command === "search") await expect(run(["--tenancy=multi-tenant"])).rejects.toThrow(/give --tenancy its value as the next argument/);
-        else expect(await run(["--tenancy=multi-tenant"])).toBe(await run(["--tenancy", "multi-tenant"])); // list's strict flags split it (strict-flags.ts)
+        expect(await run(["--tenancy=multi-tenant"])).toBe(await run(["--tenancy", "multi-tenant"]));
         await expect(run(["--tenancy", "multi-tenant", "--tenancy", "single-org"])).rejects.toThrow(`omega memory ${command} reads one --tenancy: it was given two different values.`);
-        if (command === "search") {
-          await expect(runMemoryCommandText([command, "--store", storePath, ...query, "--tenancy"])).rejects.toThrow(/--tenancy needs a value/);
-        } else {
-          // list's strict flags refuse a value flag given no value before list reads it: exit 2, on stderr (R1-cli-B-d).
+        {
+          // Both list and search use strict flags: refuse a value flag given no value with exit 2 on stderr.
           let stderr = "";
           const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => ((stderr += String(chunk)), true));
           try {
-            expect(await memoryCommand([command, "--store", storePath, "--tenancy"], { stdout: { write: () => undefined }, stdin: emptyStdin() })).toBe(2);
+            expect(await memoryCommand([command, "--store", storePath, ...query, "--tenancy"], { stdout: { write: () => undefined }, stdin: emptyStdin() })).toBe(2);
           } finally {
             spy.mockRestore();
           }
-          expect(stderr).toBe("omega memory list: --tenancy needs a value.\nNothing was run. `omega memory list --help` lists its options.\n");
+          expect(stderr).toBe(`omega memory ${command}: --tenancy needs a value.\nNothing was run. \`omega memory ${command} --help\` lists its options.\n`);
         }
       }
     });

@@ -182,6 +182,8 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           SOURCE_SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           VERSION="${REF_NAME#v}"
@@ -193,6 +195,7 @@ jobs:
           CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           push() {
             local name="$1" dockerfile="$2" context="$3"
+            shift 3
             local tags=(-t "$REGISTRY/$name:$VERSION")
             if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
             docker buildx build \
@@ -205,14 +208,17 @@ jobs:
               --label "org.opencontainers.image.revision=$SOURCE_SHA" \
               --label "org.opencontainers.image.created=$CREATED" \
               --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+              "$@" \
               -f "$dockerfile" \
               "${tags[@]}" \
               "$context"
             echo "- \`$REGISTRY/$name:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
           }
           echo "### Pushed to GHCR" >> "$GITHUB_STEP_SUMMARY"
-          push omega-cli Dockerfile .
-          push omega-server docker/agent-server.Dockerfile .
-          push omega-studio docker/studio.Dockerfile .
+          # The three Node images take the telemetry build defines (docker/*.Dockerfile build stage only).
+          TELEMETRY_ARGS=(--build-arg "OMEGA_POSTHOG_KEY=$OMEGA_POSTHOG_KEY" --build-arg "OMEGA_POSTHOG_HOST=$OMEGA_POSTHOG_HOST")
+          push omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
+          push omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          push omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-sandbox docker/sandbox.Dockerfile .
           push omega-computer docker/computer-use/Dockerfile docker/computer-use
