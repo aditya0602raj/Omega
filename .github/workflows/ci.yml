@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: omega-oss-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }} # a push to main runs to the end; a pull request's newer run replaces its older one
 
 permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
 

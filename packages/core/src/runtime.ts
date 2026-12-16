@@ -2578,21 +2578,21 @@ export class OmegaRuntime {
     runModelSettings(ownField(options, "modelSettings")); readRunContext(options);
     const remote = remoteAgentRunner(agent);
     return withSandboxCommandApprovalGate(undefined, () => withRuntimeAgentMiddleware(this.callControls.middleware, (agentMiddleware) => remote === undefined // a run opens no gate of an outer run's tool call
-      ? withInvocationTools(this.tools, () => this.blockEditors(agent, input), () =>
-          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate))
+      ? ((): Promise<RunOutput> => { let scope: RunScope | undefined; return withInvocationTools(this.tools, () => this.blockEditors(agent, input, () => (scope ??= runScopeChecked(input))), () => // the run's identity is read once: by the editors when they need it, else by runInvocation
+          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, scope)); })()
       : this.runRemote(remote, agent, input, options, agentMiddleware)));
   }
 
-  private blockEditors(agent: AgentSpec, input: RunInput): ToolDefinition[] {
+  private blockEditors(agent: AgentSpec, input: RunInput, runScopeOnce: () => RunScope = () => runScopeChecked(input)): ToolDefinition[] {
     const policy = ownField(agent, "memory");
     const store = this.memory;
     if (!blockMemoryEnabled(policy) || !isMemoryConnector(store)
       || typeof store.updateBlock !== "function" || store instanceof MemorySnapshotBundleStore) return [];
-    const working = effectiveWorkingMemory(policy), orgId = ownField(input, "orgId"); // an editor the tenancy check refuses is not offered
+    const working = effectiveWorkingMemory(policy), runScope = runScopeOnce(), orgId = ownField(runScope, "orgId"); // an editor the tenancy check refuses is not offered
     const editors = [
       // Shared-block editors are an explicit opt-in; `sharedBlockIds` alone grants read access only.
       ...(sharedBlockEditorsEnabled(policy) && blockField<string[]>(policy, "sharedBlockIds")?.length && blockEditsAdmitted(store, orgId, true) ? memoryBlockTools({ store }) : []),
-      ...(working && (working.scope === "session" || ownField(input, "userId")) && blockEditsAdmitted(store, orgId, false) ? [workingMemoryUpdateTool({ store, policy: working })] : [])
+      ...(working && (working.scope === "session" || ownField(runScope, "userId")) && blockEditsAdmitted(store, orgId, false) ? [workingMemoryUpdateTool({ store, policy: working })] : [])
     ];
     const allowed = ownField(agent, "tools"), denied = deniedToolNameSet(agent);
     return editors.filter((tool) => this.tools.get(tool.name) === undefined && !denied.has(tool.name)
@@ -2673,7 +2673,7 @@ export class OmegaRuntime {
 
   private async runInvocation(
     agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions, agentMiddleware: RuntimeCallControls["middleware"],
-    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string
+    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string, checkedRunScope?: RunScope
   ): Promise<RunOutput> {
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
@@ -2802,7 +2802,7 @@ export class OmegaRuntime {
       }
     };
     return runWithActiveEmbeddingRecorder({ record: (event) => activeInputTrace.record(event) }, traceId, runId, async (): Promise<RunOutput> => {
-    const runScope = runScopeChecked(input), explicitSessionId = checkedSessionId, sessionId = explicitSessionId ?? createId("session"); // checked once at the public/internal entry boundary; an id only Object.prototype holds is no id (P-POLL PP-48)
+    const runScope = checkedRunScope ?? runScopeChecked(input), explicitSessionId = checkedSessionId, sessionId = explicitSessionId ?? createId("session"); // checked once at the public/internal entry boundary; an id only Object.prototype holds is no id (P-POLL PP-48)
     const workflowStore = this.workflowStore === undefined ? undefined : bindWorkflowStore(this.workflowStore, runScope);
     const runArtifacts = this.artifactService?.bind({
       appName: this.artifactAppName ?? ownField(agent, "id")!, sessionId,

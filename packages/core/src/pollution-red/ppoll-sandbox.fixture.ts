@@ -380,10 +380,12 @@ export function normaliseText(text: string, fixture: SandboxFixture, extra: read
   for (const [from, to] of [...extra, [fixture.clone, "<clone>"], [fixture.other, "<other>"], [fixture.root, "<root>"], [fixture.providerBase, "<provider>"]] as const) {
     out = out.split(from).join(to);
   }
-  // A private temp directory (tempDirectory: "private") and the local provider's workspace folders are minted.
+  // A private temp directory (tempDirectory: "private") and the local provider's workspace folders are minted, and so is
+  // the reap token each sandbox puts in its commands' environment (SANDBOX_REAP_TOKEN_ENV, one random id per sandbox).
   return out
     .replace(/omega-tmp-[A-Za-z0-9._-]+/gu, "omega-tmp-<minted>")
-    .replace(/(omega-sbx-|inherited-prefix-)[A-Za-z0-9]{6}/gu, "$1<minted>");
+    .replace(/(omega-sbx-|inherited-prefix-)[A-Za-z0-9]{6}/gu, "$1<minted>")
+    .replace(/(_OMEGA_SBX_REAP_ID=)[0-9a-f]{24}/gu, "$1<minted>");
 }
 
 /** {@link normaliseText} applied to every string in a JSON-able observation. */

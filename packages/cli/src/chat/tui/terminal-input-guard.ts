@@ -301,7 +301,7 @@ export function isKittyKeyReleaseEvent(event: string): boolean {
  * when `modifyOtherKeys` is enabled. Pure.
  */
 export function modifyOtherKeysAsKitty(event: string): string | undefined {
-  const match = MODIFY_OTHER_KEYS_EVENT.exec(event);
+  const match = regExpExec(MODIFY_OTHER_KEYS_EVENT, event);
   if (match === null) {
     return undefined;
   }
@@ -328,3 +328,6 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
   }
   return `${ESC}[13${match[1] ?? ""}u`;
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { regExpExec } from "../../own-fields.js";

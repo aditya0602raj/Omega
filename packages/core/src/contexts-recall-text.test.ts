@@ -66,7 +66,8 @@ describe("OME-1351 recallText: recall and the support gate read the bare questio
     const { search, assemble, details } = await fixture();
     const pack = await assemble({ tokenBudget: Infinity });
     // Pinned for the Answer Rules heading fixture after OME-1335 ignored single-word sentence-opening cues.
-    expect(touchedBytes(pack, searchTexts(search))).toBe("057a367d8c31531f9e8b9ac1696ec2312f43e8aa9c34897682c671e7f7af4ade");
+    // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
+    expect(touchedBytes(pack, searchTexts(search))).toBe("a19b56adf9628c96b06f8c57353a78df889ae452e8fbdced315b27a4fc1b0404");
     expect(details).toHaveLength(1);
     expect(details[0]).not.toHaveProperty("recallTextIgnored");
   });

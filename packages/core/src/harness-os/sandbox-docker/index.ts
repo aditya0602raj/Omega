@@ -10,12 +10,12 @@
 export {
   ContainerSandboxProvider,
   createContainerSandboxProvider,
+  createPooledContainerSandboxProvider,
   type BrowserSessionHandle,
   type StartBrowserSessionInput
 } from "./provider.js";
 
 export {
-  createPooledContainerSandboxProvider,
   isPooledClaimRefusal,
   type ContainerSandboxPoolConfig
 } from "./pooled-workspace-claim.js";

@@ -637,15 +637,17 @@ After a restart, `main` is not run again, and no boot-time recovery runs for you
 
 </details>
 
-### A memory_write step's undo restores the whole memory store
+<a id="a-memory_write-steps-undo-restores-the-whole-memory-store"></a>
 
-`createOmegaDurableTaskMemoryWriteCompensator` undoes a `memory_write` step by restoring the memory store as it was before that step. So on a memory store that tenants share, one tenant's compensation of its own epoch removes another tenant's record written after that step, and the other tenant's journal entry still reads as succeeded.
+### A memory_write step with consolidation is undone by restoring the whole memory store
 
-Give each tenant its own memory store (and rollback store) when it compensates `memory_write` steps. Naming `tenancy` on the epoch and on its compensation keeps the journal entries of the tenants apart, not their memory: see [Durable run options](../orchestration/durable-runs-options.md#runomegadurabletaskepochinput) and [Undo: rollbackStore](../orchestration/durable-runs-options.md#undo-rollbackstore).
+`createOmegaDurableTaskMemoryWriteCompensator` undoes a direct `memory_write` step record by record: it puts back the record the step replaced, or deletes the step's own record, and leaves every other record as it is. A step given `consolidation` keeps a snapshot of the whole store instead, and its undo works by restoring the memory store as it was before that step. So on a memory store that tenants share, one tenant's compensation of its own epoch removes another tenant's record written after such a step, and the other tenant's journal entry still reads as succeeded.
+
+Give each tenant its own memory store (and rollback store) when it compensates `memory_write` steps that use `consolidation`, or leave `consolidation` off for a step you may undo on a shared store. Naming `tenancy` on the epoch and on its compensation keeps the journal entries of the tenants apart, not their memory: see [Durable run options](../orchestration/durable-runs-options.md#runomegadurabletaskepochinput) and [Undo: rollbackStore](../orchestration/durable-runs-options.md#undo-rollbackstore).
 
 <details><summary>Source</summary>
 
-The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2100-2125`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
+A direct step's rollback bundle holds only the record it replaces (`packages/core/src/durable-task.ts:1795-1819`), and its undo puts that record back or deletes the step's own record (`packages/core/src/durable-task.ts:2141-2181`). A step with `consolidation` saves a snapshot of the whole store (`packages/core/src/durable-task.ts:1922-1931`), and its undo restores it (`packages/core/src/durable-task.ts:2192-2195`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch of direct steps on a store two tenants share and shows the other tenant's record kept, and `examples/docs/help/known-issues/durable-runs.test.ts:403` does the same with `consolidation` and shows it removed.
 
 </details>
 

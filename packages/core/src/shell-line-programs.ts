@@ -19,7 +19,7 @@ import { checkGitLauncher } from "./shell-line-git.js";
 import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS, argsReadProgramFromStdin, scanShellInvocation, scanWrapper, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -132,7 +132,7 @@ export async function checkShellPrograms(
     const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
     if (SHELL_PROGRAMS.has(name)) { await shell(host, fields, words, i, stdin, fed); return; }
-    if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name)) {
+    if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && readsProgramFromStdin(name, words, i)) {
       host.unresolve("unresolvable_shell_construct", `${name} executes code supplied via stdin`);
     }
     if (name === "eval") { await host.nestedText(words.slice(i + 1), undefined, "eval runs its arguments as a command line"); return; }
@@ -200,6 +200,23 @@ async function envAssignment(host: ShellProgramHost, word: string): Promise<void
   if (name.startsWith("BASH_FUNC_") || value.trimStart().startsWith("()")) {
     await host.nestedText([value.replace(/^\s*\(\)\s*/, "")], undefined, "an exported shell function");
   }
+}
+
+/**
+ * Whether an interpreter fed stdin runs it as its program. Only an interpreter with its own argv grammar (the one the
+ * piped-interpreter check reads) can show that stdin is data: its program on argv (`node -e`, `python3 -c`) or in a
+ * script file. Without a grammar, or with a word decided only when the line runs, stdin counts as its program.
+ */
+function readsProgramFromStdin(name: string, words: readonly (string | undefined)[], at: number): boolean {
+  const grammar = stdinProgramGrammar(name.toLowerCase());
+  if (grammar === undefined) return true;
+  const args: string[] = [];
+  for (let k = at + 1; k < words.length; k += 1) {
+    const word = words[k];
+    if (word === undefined) return true;
+    args.push(word);
+  }
+  return argsReadProgramFromStdin(grammar, args);
 }
 
 async function shell(

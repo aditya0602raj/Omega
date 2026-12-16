@@ -582,9 +582,10 @@ function matchesComposerNewlineCsi(chunk: string): boolean {
 
 /** True when `chunk` is a Kitty keyboard protocol key-release event (`:3` event type). */
 export function isKittyKeyReleaseSequence(chunk: string): boolean {
-  return chunk.length > 0 && KITTY_KEY_RELEASE_CSI.test(chunk);
+  return chunk.length > 0 && regExpTest(KITTY_KEY_RELEASE_CSI, chunk);
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { writeSync } from "node:fs";
 import { isatty } from "node:tty";
+import { regExpTest } from "../../own-fields.js";

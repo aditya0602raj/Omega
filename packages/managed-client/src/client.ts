@@ -2230,7 +2230,12 @@ export const OMEGA_CLIENT_SURFACE = {
     graph: { method: "GET", path: "/os/memory/graph" },
     get: { method: "GET", path: "/os/memory/events/:id" },
     lineage: { method: "GET", path: "/os/memory/events/:id/lineage" },
-    export: { method: "GET", path: "/os/memory/export" }
+    export: { method: "GET", path: "/os/memory/export" },
+    dream: { method: "POST", path: "/os/memory/dream/run" },
+    // Called with no body, `scheduleDream` reads the schedule with GET on this path instead.
+    scheduleDream: { method: "POST", path: "/os/memory/dream/schedule" },
+    dreamHistory: { method: "GET", path: "/os/memory/dream/history" },
+    rollbackDream: { method: "POST", path: "/os/memory/dream/:id/rollback" }
   },
   connectors: {
     list: { method: "GET", path: "/os/connectors" },

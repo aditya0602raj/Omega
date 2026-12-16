@@ -241,7 +241,7 @@ describe.runIf(realProbe?.ok === true)("live network namespace: F1, F4, F6 and t
     const probe = (host: string, hostPort: number): string[] => ["-e", `require('net').connect({ host: '${host}', port: ${hostPort}, timeout: 3000 }).on('connect', () => { process.stdout.write('CONNECTED'); process.exit(0); }).on('error', (e) => { process.stdout.write('BLOCKED ' + e.code); process.exit(0); }).on('timeout', () => { process.stdout.write('BLOCKED timeout'); process.exit(0); })`];
     expect((await none.run({ command: process.execPath, args: probe("1.1.1.1", 443) })).stdout).toMatch(/^BLOCKED /u);
     expect((await none.run({ command: process.execPath, args: probe("127.0.0.1", port) })).stdout).toMatch(/^BLOCKED /u);
-    const egress = await live({ network: "egress", egressAllowlist: ["127.0.0.1/32"] });
+    const egress = await live({ network: "egress", egressAllowlist: ["127.0.0.1/32"], egressAllowedPorts: [80, 443, port] });
     expect((await egress.run({ command: process.execPath, args: proxiedGet(`http://127.0.0.1:${port}/`) })).stdout).toBe("200 reached-host-loopback");
   });
 });

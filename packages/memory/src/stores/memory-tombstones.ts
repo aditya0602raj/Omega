@@ -100,7 +100,7 @@
 import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { types as utilTypes } from "node:util";
-import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
+import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, storeRootPin, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
 import { MemoryFileKeyError, isSealedMemoryFile, memoryFileKeyId, openMemoryTombstoneSidecar, sealMemoryTombstoneSidecar, sealedMemoryFileDocumentId, sealedMemoryFileKeyId } from "./memory-file-encryption.js";
 import { MemoryFileLockError, currentMemoryFileLockKey } from "../memory-file-lock.js";
 import path from "node:path";
@@ -2595,9 +2595,9 @@ function readLogHoldsErasedId(store: StoreInternals, id: string): boolean {
 // ---- r6 P2-c: the clear unlinks only inside the store directories pinned at count time ----
 // Its import is at the file top: a test transform that does not hoist imports would run a module-scope use before it.
 
-/** Pin each store directory (`damagedDirectoriesOf`) by (dev, ino), in the locked step that counts the damaged entries. */
+/** Pin each store directory (`damagedDirectoriesOf`) by (dev, ino): the store root by the pin its construction took (`storeRootPin`), so a root exchanged when the locked step counts is refused rather than pinned; any other directory in the locked step that counts the damaged entries. */
 function pinDamagedDirectories(store: StoreInternals): Map<string, StoreDirectoryPin> {
-  return new Map(damagedDirectoriesOf(store).map((dir) => [dir, new StoreDirectoryPin(dir)] as const));
+  return new Map(damagedDirectoriesOf(store).map((dir) => [dir, storeRootPin(dir) ?? new StoreDirectoryPin(dir)] as const));
 }
 
 /**

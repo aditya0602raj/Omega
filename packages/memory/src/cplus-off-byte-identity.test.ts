@@ -25,16 +25,17 @@ import {
 const PINS: Record<string, string> = {
   storedRecords: "c62598e62e5e932c808999c26c567ca5e30c6353a22be2ad402bd23dbfc90f66",
   fileStoreBytes: "ed80c64d276168598a4cb6958c7ee83a3a7e6f9a2063ba1ad19517f67e8d2ac9",
-  ingestReceipt: "ffd51212286ff1d296d5f960c753352f244e0a857dd9257b45ea0bf2e94cc579",
+  // Re-pinned: every ingest receipt now carries contributingStages; stored records stay byte-identical.
+  ingestReceipt: "11d6c85b38d9ffbb1173a525daff6a7d9f5ca4413c41ac1629c50370f5789002",
   ingestRecords: "250390a006a926c6d9eabc04916b096eb655437bd8b0c2f9120a7f8963a5475f",
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  searchResults: "2643b1990392bdbd2928ceb31c9cfcb5f54175fb4a05436964638c1084697f89",
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  contextPacks: "9b09cda7644ebd0b8aaf7ecf758c414ded355dcee96db55adedd0476e1d48338",
+  // Re-pinned after #9 (7c43bd78): search ranks a plain-language newer fact above the one it supersedes (applyImplicitSupersessionRanking); the seed's "moved to" facts re-rank. Write/ingest pins unchanged.
+  searchResults: "7ab1563160616d6f825a1be919218fbfeb064ef6b3f8f519ecb513238499f2af",
+  // Re-pinned after #9 (7c43bd78): search ranks a plain-language newer fact above the one it supersedes (applyImplicitSupersessionRanking); the seed's "moved to" facts re-rank. Write/ingest pins unchanged.
+  contextPacks: "3baae589dee8447e6cfa11d66782522f7c5dc800c1dbb5c62a26d7aec2125241",
   answerContract: "eaca9a654a6c68e67ca303d6c8fbaf29219255c4b69dfcbe48361ec4f9ff35ae",
   answerBasis: "ac04977fa05b706e471a959bdcf3507677a8a7a07a00d347cb532c96517854e7",
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  planAndExplain: "603e28fdbb9a5e668978b460a25b126c07bcc4419beb71eaf5aabc61a3e8b27b"
+  // Re-pinned after #9 (7c43bd78): search ranks a plain-language newer fact above the one it supersedes (applyImplicitSupersessionRanking); the seed's "moved to" facts re-rank. Its explain rows no longer reconcile (arithmeticReconciled false).
+  planAndExplain: "fa347c6728280939b9f5fd2a9030067c436f2c7cf3dbbfab47453a4d21b03fc1"
 };
 
 const dirs: string[] = [];

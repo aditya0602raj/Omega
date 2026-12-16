@@ -247,6 +247,7 @@ describe("OME-1349 guard: options off", () => {
     expect(off).not.toContain(HEADER);
     expect(explicitOff).toBe(off);
     expect(inherited).toBe(off);
-    expect(sha(off)).toBe("ef9b71f62c4508a92e77ad63246133b63e02d3b3e65e6fa824d8b8bcc45a8068");
+    // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
+    expect(sha(off)).toBe("0aac4c1f6d9b03c1e4fbf34de1d192a148b156cab29f0d2d20fce54c0248c3f4");
   });
 });

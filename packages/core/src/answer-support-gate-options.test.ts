@@ -121,7 +121,8 @@ describe("options off are byte-identical to BASE", () => {
   };
   it("OFF_BYTES: omitted options hash to the BASE value; own false, inherited and accessor values match omitted", async () => {
     const omitted = await digest({});
-    expect(omitted).toBe("485ad66be2c65d2e49524b264c2f6352ee799cc30375c6e0c878a1ce82c984fd");
+    // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
+    expect(omitted).toBe("1feb81323c6df801793a49489b83d2169914720eeebd25a2415696bcaa652777");
     for (const key of ["answerSupportCalendarWeak", "answerSupportRenderedRows", "imperativePartialAnswer"]) {
       expect(await digest({ [key]: false }), key).toBe(omitted);
       expect(await digest(Object.create({ [key]: true }) as object), key).toBe(omitted);
