@@ -18,7 +18,7 @@
  * It also checks the other direction, for `docker-compose.yml`: every host variable compose forwards
  * into a container's environment (`KEY: ${NAME…}`, `- KEY=${NAME…}`, or a bare `- NAME` pass-through,
  * including the shared `x-omega-env` anchor) must be listed in `.env.example`, active or commented
- * (`# NAME=`). Born from OME-2618: compose forwarded `OMEGA_MODEL`, `AGENTCC_BASE_URL` and the Vertex
+ * (`# NAME=`). Compose forwarded `OMEGA_MODEL`, `AGENTCC_BASE_URL` and the Vertex
  * settings into omega-server and omega-studio, and the template a user copies never mentioned them.
  *
  * What a PASS still does not prove: that a name is consumed on the PATH the documentation describes.

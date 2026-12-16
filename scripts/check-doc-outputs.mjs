@@ -17,7 +17,7 @@
  * cannot contain `-->` (it would end the HTML comment). One marker per fence.
  *
  * Host requirement. `requires=mount-namespace` marks output that holds only where chat's own shell
- * gets its Linux mount namespace (OME-1579: without it no command runs unasked, so a low-risk
+ * gets its Linux mount namespace (without it no command runs unasked, so a low-risk
  * command the page shows running on its own is held instead). On a Linux host where the product's
  * probe (scripts/lib/chat-shell-host.mjs) cannot make that namespace, such as Ubuntu 24.04 with
  * `kernel.apparmor_restrict_unprivileged_userns=1`, the block is NOT run: the report lists it as

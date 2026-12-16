@@ -1,6 +1,6 @@
 /**
  * Whether this host gives chat's own shell its Linux mount namespace: the fact the chat approval gate reads
- * (`describeConfinement().shell.mountNamespace.enforced`, OME-1579). Where the namespace cannot be made (unprivileged
+ * (`describeConfinement().shell.mountNamespace.enforced`). Where the namespace cannot be made (unprivileged
  * user namespaces restricted, as on Ubuntu 23.10+ with `kernel.apparmor_restrict_unprivileged_userns=1`, or util-linux
  * tools missing), no shell command runs unasked, so a docs example that shows a low-risk command running on its own
  * cannot print the page's output here.

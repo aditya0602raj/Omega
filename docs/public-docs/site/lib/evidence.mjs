@@ -14,7 +14,7 @@
  *             for that path.
  *   stale     "Passed in CI at 1a2b3c4, not this page's commit" (or "Failed in CI at …"): the
  *             page's repository links pin a commit (`pinned`, a sha) and the evidence was recorded
- *             at another one, so the result is for other code than the page shows (OME-994).
+ *             at another one, so the result is for other code than the page shows.
  *
  * A build keeps one stamp (`createStamp`). Each chip it renders asks `stamp.chip(path)`, which also
  * records what the page showed, so `stamp.releaseProblems()` can fail a `--release` build whose

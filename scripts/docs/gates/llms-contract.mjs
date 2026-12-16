@@ -33,7 +33,6 @@
  *                         A link to the site root (`<base>/#x`, `./#x`) names the home page; a
  *                         bare `#x` names the page whose full-text block holds it.
  *                         The one finding that is an error: it fails the default check too
- *                         (OME-1058)
  *   llms-forbidden-page   a page built from `_templates/`, `_agents/`, an AGENTS.md or a
  *                         CLAUDE.md appears in an llms file
  *   discovery-shape       a discovery file is not the shape A4-CR3.12 pins (skills index,
@@ -201,7 +200,7 @@ function checkLinks(site, file, text, report, anchors, sourceOf) {
       const where = owner?.sourcePath ?? sourceOf(file);
       if (target.path === "" || target.path === ".") {
         // A bare `#x` names the page whose block holds it (an llms-full part's `URL:` line); a link
-        // to the site root (`<base>/#x`, `./#x`) names the home page (OME-1058).
+        // to the site root (`<base>/#x`, `./#x`) names the home page.
         const page = match[1].startsWith("#") ? owner : site.bySlug.get("index");
         if (target.anchor && page && !anchors.get(page.slug)?.has(target.anchor)) {
           report(where, 0, "llms-anchor-unresolved", `${file} links \`${match[1]}\`, and #${target.anchor} is not a heading or anchor on ${page.slug}`, { key: `${file}->${page.slug}.md#${target.anchor}` });
@@ -214,7 +213,7 @@ function checkLinks(site, file, text, report, anchors, sourceOf) {
       }
       const page = site.bySlug.get(target.path.replace(/\.(?:md|html)$/, ""));
       if (target.anchor && page && !anchors.get(page.slug)?.has(target.anchor)) {
-        // An error, not a warning: an agent that follows the link lands on no section (OME-1058).
+        // An error, not a warning: an agent that follows the link lands on no section.
         report(where, 0, "llms-anchor-unresolved", `${file} links \`${match[1]}\`, and #${target.anchor} is not a heading or anchor on ${page.slug}`, { key: `${file}->${target.path}#${target.anchor}` });
       }
     }

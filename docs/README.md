@@ -44,7 +44,7 @@ node docs/public-docs/site/build.mjs --out .omega/docs-site
 - [Decision records](adr/0001-language-and-runtime-backbone.md)
 - [Contributing](../CONTRIBUTING.md)
 - [Security](../SECURITY.md)
-- [Repository migration and history audit](REPOSITORY-MIGRATION.md): what must happen before the repository goes public
+- [Repository split and boundary](REPOSITORY-MIGRATION.md): open-core repository structure and boundary checks
 
 ## Evidence
 
@@ -56,6 +56,6 @@ Nothing in them is a release claim. A benchmark adapter, corpus, fixture or camp
 
 1. Every code block in a user page comes from a file that a test runs, marked with `<!-- include: path#Lx-Ly -->`. A command block names the test that runs it with `<!-- verified-by: path -->`. `node scripts/check-public-docs.mjs` checks both, and every `path/file.ts:line` citation and relative link.
 2. Examples run keyless by default: a scripted model, a local fake or the `echo` model. A live model is opt-in.
-3. State current behaviour, including limits and open defects, and cite the code that implements it. Where a fix changed behaviour, name the fix (`F-nnn`).
+3. State current behaviour, including limits and open defects, and cite the code that implements it. Internal fix identifiers belong in HTML comments or changelogs, never in reader-visible prose.
 4. Mark anything that needs a hosted Omega server as such.
 5. Keep generated output under the git-ignored `.omega/` directory.

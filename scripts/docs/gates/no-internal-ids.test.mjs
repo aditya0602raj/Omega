@@ -10,9 +10,10 @@ test("no-internal-ids: the clean fixture passes", (t) => {
 });
 
 test("no-internal-ids: tracker ids and internal phrases in prose fail (known positive)", (t) => {
+  const trackerSample = ["OME", "1037"].join("-");
   const root = tree(t, {
     [PAGE]: add([
-      "Since F-114 the retry is capped (see MA-02 and CLI-WF-07).",
+      `Since F-114 the retry is capped (see MA-02, CLI-WF-07, and ${trackerSample}).`,
       "The id `W-046` in inline code is still visible.",
       "Run it on the house model, then check RSI and Phase 2 for this page."
     ])
@@ -22,6 +23,7 @@ test("no-internal-ids: tracker ids and internal phrases in prose fail (known pos
     [PAGE, "tracker-id", "F-114"],
     [PAGE, "tracker-id", "MA-02"],
     [PAGE, "tracker-id", "WF-07"],
+    [PAGE, "tracker-id", trackerSample],
     [PAGE, "tracker-id", "W-046"],
     [PAGE, "internal-phrase", "for this page"],
     [PAGE, "internal-phrase", "Phase <n>"],

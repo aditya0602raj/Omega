@@ -62,7 +62,7 @@ if (mode === "erase") {
   const unverified = records.length - verified;
   console.log(`receipts: ${records.length} written, ${verified} verified=true, ${unverified} verified=false`);
   // A receipt reads verified=false while another live record holds the same text (the keyed copy rule,
-  // erasure-known-limits.md). omega chat stores a remembered fact twice (OME-1134), so the first copy erased reads so.
+  // erasure-known-limits.md). omega chat stores a remembered fact twice, so the first copy erased reads so.
   if (unverified > 0) console.log(`${unverified} receipt(s) read verified=false: an identical copy was still stored when that record was erased; run \`erase-user.mjs rerun\` once every copy is gone`);
   process.exitCode = records.length === 0 ? 1 : unverified === 0 ? 0 : 3;
 } else if (mode === "rerun") {

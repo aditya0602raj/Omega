@@ -120,8 +120,8 @@ let currentStep = 0;
 const gap = (text, step = currentStep) => {
   if (!gaps.some((g) => g.step === step && g.text === text)) gaps.push({ step, text });
 };
-// A missing feature: one the journey names that sits on another line (the lv6 recap, the OME-70 blocks and
-// compaction fence, the OME-69 erase receipts, the OME-963 ingest refusal). The driver finds out at run time:
+// A missing feature: one the journey names that sits on another branch (the summary recap, the working-memory blocks and
+// compaction fence, the verifiable erase receipts, the document ingest refusal). The driver finds out at run time:
 // the step shows what this head does, checks what this head can do, and is marked "needs-composed-head" in
 // journey.json in place of failing, so the same file runs on the composed head and the mark goes away there.
 const needs = [];
@@ -328,7 +328,7 @@ try {
     const owned = all.some((record) => record.ownerId === "dana");
     const userScope = all.some((record) => record.scope === "user" && record.ownerId === "dana");
     if (!userFlag) gap(IDENTITY_GAP);
-    if (!userScope) gap("OME-987 user-scope automatic writes: not reached from omega chat on this head; the facts were stored by the remember tool at workspace scope");
+    if (!userScope) gap("user-scope automatic writes: not reached from omega chat on this head; the facts were stored by the remember tool at workspace scope");
     return { ok: written === 3, outcome: `written=${written}/3 scope=${scopes} owner=${owned ? "dana" : "none"} sealed=${sealed()}` };
   });
 
@@ -353,8 +353,8 @@ try {
     const othersStored = stored.every((ok, i) => ok || i === TOKEN_SECTION - 1);
     const refusedRight = refused.length === 1 && refused[0] === TOKEN_SECTION;
     // Chat screens tool results (redactToolResultSecrets), so the token is masked before the model or memory sees it.
-    // The OME-963 refusal is the SDK ingest path (ingestMemoryDocument); chat has no ingest tool, so it is named, not shown.
-    if (!refusedRight && redacted) gap("ingest refusal: chat masks the token in the tool result before the model sees it; the section-level refusal (OME-963) is the SDK ingest path, ingestMemoryDocument");
+    // The document ingest refusal is the SDK path (ingestMemoryDocument); chat has no ingest tool, so it is named, not shown.
+    if (!refusedRight && redacted) gap("ingest refusal: chat masks the token in the tool result before the model sees it; the section-level refusal is the SDK ingest path, ingestMemoryDocument");
     // The store check on screen: the stored staging section, then a count of records holding the token (0), computed
     // here. Neither the search argument nor anything printed holds the token value.
     await quitChat();
@@ -390,7 +390,7 @@ try {
       return { ok: false, outcome: "memory-command=did-not-load" };
     }
     if (!hasBlocks) {
-      need("OME-70 working-memory blocks: this head has no omega memory block command");
+      need("working-memory blocks: this head has no omega memory block command");
       await shell("omega memory --help | grep block", null);
       await stage.say("(no memory block command on this head)\n");
       await sleep(1400);
@@ -421,9 +421,9 @@ try {
     const listed = await shell("omega memory block list", [OMEGA_BIN, "memory", "block", "list", "--store", store]);
     const blocks = listed.out.split("\n").filter((line) => /\/goal\b/.test(line));
     // The CLI keeps the first n characters of an over-limit edit (cli-options: --limit); the size-and-limit refusal is the
-    // agent tool update_working_memory (OME-70), which omega chat does not offer.
+    // agent tool update_working_memory, which omega chat does not offer.
     if (!refusedWithSize && cut) gap("block limit: `omega memory block update` keeps the first n characters; the refusal with size and limit is the agent tool update_working_memory, not offered in omega chat");
-    // The context view: the block in the chat's /context (OME-70 working-memory blocks).
+    // The context view: the block in the chat's /context (working-memory blocks).
     await startChat("dana", "dana-1");
     const context = await slash("/context", /context:/);
     const inContext = /ship the demo/.test(context);
@@ -439,17 +439,17 @@ try {
     await startChat("dana", "dana-1");
     const resumeLine = /↺ resumed[^\n]*/.exec(stage.transcript.slice(-20_000))?.[0] ?? "";
     const turnsWording = /(\d+) turns? restored, (\d+) summarized/.test(resumeLine);
-    if (!turnsWording) gap("OME-1102 TUI resume wording: the resume line counts messages, not \"N turns restored, M summarized\"");
+    if (!turnsWording) gap("TUI resume wording: the resume line counts messages, not \"N turns restored, M summarized\"");
     const history = await slash("/history", /recent history:/);
-    // Rows read "N. user (turn 3): ..." and the summary row reads "N. summary (turns 1–2): ..." (OME-989).
+    // Rows read "N. user (turn 3): ..." and the summary row reads "N. summary (turns 1–2): ...".
     const rowsOf = [...history.matchAll(/^\s*\d+\. (user|assistant|summary)[^(:]*(?:\(turns? (\d+)(?:[–-]\d+)?\))?: (.*)$/gm)].map((m) => ({ role: m[1], turn: m[2] === undefined ? 0 : Number(m[2]), text: m[3] }));
     const summaryRow = rowsOf.some((r) => r.role === "summary" || /conversation summary/i.test(r.text)) || /, \d+ summarized/.test(history);
     const fenced = /reference only|as data|not instructions|untrusted/i.test(history);
     const replies = rowsOf.filter((r) => r.role === "assistant");
     const paired = replies.length > 0 && replies.every((reply) => rowsOf.some((r) => r.role === "user" && r.turn === reply.turn && !/conversation summary/i.test(r.text)));
-    if (!summaryRow) need("lv6 recap (OME-989 S7): /history on this head shows no summary row after /compact");
-    if (!paired) need("lv6 recap (OME-989 S7): /history pairing after /compact; this head lists a reply under a different turn than its question");
-    if (!fenced) need("OME-70 compaction fence: this head does not fence the compaction summary as data in /history");
+    if (!summaryRow) need("summary recap: /history on this head shows no summary row after /compact");
+    if (!paired) need("summary recap: /history pairing after /compact; this head lists a reply under a different turn than its question");
+    if (!fenced) need("compaction fence: this head does not fence the compaction summary as data in /history");
     // /history listing the conversation is this head's part; the summary row and the pairing are the lv6 line's.
     const listed = rowsOf.some((r) => r.role === "user") && replies.length > 0;
     return { ok: didCompact && Boolean(resumeLine) && listed, outcome: `compacted=${didCompact} history-rows=${listed} resume-line=${resumeLine ? (turnsWording ? "turns+summarized" : "messages") : "missing"} summary-row=${summaryRow} fenced=${fenced} paired=${paired}` };
@@ -478,7 +478,7 @@ try {
     await quitChat();
     await stage.clear();
     if (!hasEraseReceipts) {
-      need("OME-69 erase receipts: this head's core has no verifiablyDeleteMemory receipt");
+      need("erase receipts: this head's core has no verifiablyDeleteMemory receipt");
       await shell("omega memory delete --help", null);
       await stage.say("(no verifiable erase receipt on this head)\n");
       await sleep(1400);
@@ -492,7 +492,7 @@ try {
     let rerun = { status: 0, out: "" };
     if (firstUnverified > 0) {
       // Shown, not hidden: the first erase of a fact chat stored twice reads verified=false; the documented re-run verifies.
-      gap("OME-1134: omega chat stores a remembered fact twice, so the first erase of each such fact reads verified=false; the documented re-run reads verified=true");
+      gap("duplicate fact storage: omega chat stores a remembered fact twice, so the first erase of each such fact reads verified=false; the documented re-run reads verified=true");
       await stage.setCaption("Step 7: chat stored each fact twice, so the first erase of a fact reads verified=false while its copy is stored");
       await sleep(3500);
       await stage.setCaption("Step 7: the documented re-run, once every copy is erased, reads verified=true");
@@ -521,10 +521,10 @@ try {
   await step(8, "what was shown, and the known limits", async () => {
     await stage.clear();
     const limits = [
-      "OME-1102: TUI resume wording (messages, not turns) where unfixed",
-      "OME-1109: a missing session can fall back to a new one without saying so",
-      "OME-1094: the browser surface keys its session by sessionId",
-      ...[...new Set([...gaps.map((g) => g.text), ...needs.map((n) => `needs the composed head: ${n.feature}`)])].filter((text) => !/OME-1102/.test(text)),
+      "TUI resume wording (messages, not turns) where unfixed",
+      "missing session: can fall back to a new one without saying so",
+      "browser surface: keys its session by sessionId",
+      ...[...new Set([...gaps.map((g) => g.text), ...needs.map((n) => `needs the composed head: ${n.feature}`)])].filter((text) => !/TUI resume wording/.test(text)),
     ];
     // Owner demo captions carry no ticket ids on screen (DEMO-CAPTIONS rule); the ids stay in journey.json and the README.
     const noIds = (line) => line.replace(/\bOME-\d+\b:?\s*/g, "").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ");
