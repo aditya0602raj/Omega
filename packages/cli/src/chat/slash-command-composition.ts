@@ -82,7 +82,7 @@ import { createExternalPlatformSlashCommands } from "./external-platform-surface
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
 import { createProcessSlashCommand } from "./process-surface.js";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
-import { createRewindSlashCommand } from "./rewind-surface.js";
+import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
@@ -891,6 +891,9 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     ...(rewindCheckpoints !== undefined ? { checkpointStore: rewindCheckpoints } : {}),
+    confirmRestore: (request) => io.confirm !== undefined
+      ? io.confirm(request)
+      : requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFilesRestored: ({ turns, mode }) => {
@@ -992,7 +995,10 @@ export function createChatSlashComposition(
     sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(rewindCheckpoints !== undefined
+      ? { redoRewindRestore: createRewindRedoHandler(rewindCheckpoints) }
+      : {})
   });
   const realtimeSlashCommand = createRealtimeSlashCommand<ChatSlashContext>({
     io: io,
