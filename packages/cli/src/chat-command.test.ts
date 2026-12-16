@@ -9973,7 +9973,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         })
       }
     });
-    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --json.");
+    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json.");
     expect(out.text()).toContain("Extra arguments: nope");
     expect(provider.seenUserCounts).toEqual([1, 2, 2]);
   });

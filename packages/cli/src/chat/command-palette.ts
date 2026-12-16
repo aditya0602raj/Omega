@@ -132,7 +132,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/route", "choose how the next task runs — quick answer or a team of agents"],
   ["/workflow", "show repeatable terminal workflow recipes — /workflow [context-diff|m1|list]"],
   ["/new", "start a fresh chat (memory stays)"],
-  ["/rewind", "rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation|--files|--both] [--dry-run]"],
+  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--dry-run]; file restores ask first, /redo re-applies"],
   ["/retry", "rerun the latest user request as a new model turn"],
   // OMEGA-QA-012 — the durable-task scheduler is a real TUI command (tui/slash.ts routes it to the
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
