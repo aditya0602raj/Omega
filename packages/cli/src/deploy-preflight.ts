@@ -642,12 +642,12 @@ export function interceptFrontierDeployArgs(
     if ((next !== undefined && /^[1-9][0-9]{0,14}$/.test(next)) || hasRevisionFlag || args.includes("--local-docker")) {
       return { kind: "rewrite", rewrittenArgs: ["rollback", ...args.slice(1)] };
     }
-    // Canary rollback without revision flows to `deploy-command.ts` control-plane handler.
+    // A canary rollback (no revision) is refused in `deploy-command.ts`: canary rollouts cannot shift live traffic yet.
     return undefined;
   }
 
   // DJ-001: Restrict early local preflight return STRICTLY to `--dry-run`.
-  // `--canary` and `--promote` without `--dry-run` MUST flow to real control-plane execution!
+  // `--canary` and `--promote` without `--dry-run` are refused in `deploy-command.ts`, never reported as done.
   const hasDryRun = args.includes("--dry-run");
   if (!hasDryRun) {
     return undefined;
