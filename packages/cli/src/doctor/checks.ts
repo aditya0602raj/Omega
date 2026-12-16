@@ -61,7 +61,7 @@ export const DOCTOR_CHECK_IDS = [
   "mcp-command",
   "mcp-placeholder",
   "chat-config",
-  "user-config"
+  "user-config", "browser"
 ] as const;
 
 /** The CURRENT default model for a vendor, derived from `VENDOR_PROFILES` at call time. */
@@ -349,6 +349,8 @@ export interface DoctorContext {
   readonly mcp: DoctorMcpInput;
   readonly commandOnPath: (command: string) => boolean;
   readonly now: number;
+  /** Browser-tools readiness; undefined reports the row as not checked. */
+  readonly browser?: DoctorBrowserProbe;
 }
 
 /** Run every registered check, in `DOCTOR_CHECK_IDS` order. Pure. */
@@ -363,7 +365,8 @@ export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[
     checkMcpCommands(ctx.mcp.entries, ctx.commandOnPath),
     checkMcpPlaceholders(ctx.mcp.entries),
     checkChatConfigFile(ctx.chatConfigFile),
-    checkUserConfigFile(ctx.userConfigFile)
+    checkUserConfigFile(ctx.userConfigFile),
+    checkBrowser(ctx.browser)
   ];
 }
 
@@ -607,4 +610,50 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
     }
   }
   return issues;
+}
+
+// ── browser tools readiness (OME-2602); last in the file so the line numbers the docs cite above stay put ─────
+
+/** The Playwright version the browser tools are built against (packages/browser-tools-provider). */
+export const BROWSER_PLAYWRIGHT_VERSION = "1.65.1";
+
+/** The command that installs the Chromium build the bundled Playwright launches, for any install channel. */
+export const BROWSER_INSTALL_COMMAND = `npx -y playwright@${BROWSER_PLAYWRIGHT_VERSION} install chromium`;
+
+/** What the browser tools found (browserToolsReadiness in packages/browser-tools-provider), injected so the check stays pure. */
+export interface DoctorBrowserProbe {
+  /** The version of the `playwright` package the browser tools load, or undefined when they cannot load it. */
+  readonly playwrightVersion?: string;
+  /** The Chromium executable that Playwright launches, when one exists on disk. */
+  readonly chromiumExecutable?: string;
+  /** A supported system Chrome/Chromium/Edge, when one exists. */
+  readonly systemBrowser?: string;
+}
+
+// Browser tools are optional, so a machine without them is not a warning (the doctor's footer and exit stay as
+// they were); the row states readiness and, when not ready, the step that makes it ready.
+export function checkBrowser(probe: DoctorBrowserProbe | undefined): DoctorCheckResult {
+  const base = {
+    id: "browser",
+    group: "core" as const,
+    label: "browser tools",
+    expected: `optional: the playwright package and its Chromium (${BROWSER_INSTALL_COMMAND}), or a system Chrome/Chromium/Edge`
+  };
+  if (probe === undefined) return { ...base, status: "ok", measured: "not checked" };
+  const executable = probe.chromiumExecutable ?? probe.systemBrowser;
+  if (probe.playwrightVersion === undefined) {
+    return {
+      ...base,
+      status: "ok",
+      measured: `not ready: the browser tools cannot load the playwright package. Reinstall the CLI with its optional dependencies (npm i -g @future-agi/omega) or run npm i -g playwright@${BROWSER_PLAYWRIGHT_VERSION}, then ${BROWSER_INSTALL_COMMAND}`
+    };
+  }
+  if (executable === undefined) {
+    return {
+      ...base,
+      status: "ok",
+      measured: `not ready: playwright ${probe.playwrightVersion} has no Chromium and there is no system Chrome/Chromium/Edge. Run ${BROWSER_INSTALL_COMMAND}`
+    };
+  }
+  return { ...base, status: "ok", measured: `ready: playwright ${probe.playwrightVersion} · ${executable}` };
 }
