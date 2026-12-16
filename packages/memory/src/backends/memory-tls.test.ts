@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import type { AddressInfo, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer as createTcpServer } from "node:net";
 import { createServer as createTlsServer, type Server as TlsServer } from "node:tls";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -15,6 +16,7 @@ import { createBoltQueryClient } from "./memory-memgraph-client.js";
 import { encodeBsonDocument } from "./memory-mongodb-bson.js";
 import { createMongoWireClient } from "./memory-mongodb-client.js";
 import { createRedisRespClient, RespReplyParser } from "./memory-redis-client.js";
+import { resolveMemoryTls } from "./memory-tls.js";
 
 /**
  * End-to-end TLS tests for all five built-in wire-protocol memory backends:
@@ -51,9 +53,9 @@ beforeAll(() => {
       "-subj",
       "/CN=localhost",
       "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1"
+      "subjectAltName=DNS:localhost,IP:127.0.0.1",
     ],
-    { stdio: "ignore" }
+    { stdio: "ignore" },
   );
   keyPem = readFileSync(keyPath, "utf8");
   certPem = readFileSync(certPath, "utf8");
@@ -73,11 +75,13 @@ afterEach(async () => {
     sock.destroy();
   }
   await Promise.all(
-    servers.splice(0).map((srv) => new Promise<void>((resolve) => srv.close(() => resolve())))
+    servers.splice(0).map((srv) => new Promise<void>((resolve) => srv.close(() => resolve()))),
   );
 });
 
-async function startTlsStandIn(session: (socket: Socket) => (chunk: Buffer) => void): Promise<number> {
+async function startTlsStandIn(
+  session: (socket: Socket) => (chunk: Buffer) => void,
+): Promise<number> {
   const server = createTlsServer({ key: keyPem, cert: certPem }, (socket) => {
     sockets.push(socket);
     socket.on("data", session(socket));
@@ -124,21 +128,19 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
 
     // Untrusted self-signed cert must fail closed by default
     const untrusted = createRedisRespClient({ url: `rediss://127.0.0.1:${port}` });
-    await expect(untrusted.send("PING")).rejects.toThrow(/self-signed|certificate|unable to verify/i);
+    await expect(untrusted.send("PING")).rejects.toThrow(
+      /self-signed|certificate|unable to verify/i,
+    );
     await untrusted.close?.();
 
     // Trusted CA via rediss:// URL with user, password, database
     const trusted = createRedisRespClient({
       url: `rediss://alice:s3cr3t@127.0.0.1:${port}/2`,
-      tls: { ca: certPem }
+      tls: { ca: certPem },
     });
     try {
       expect(await trusted.send("PING")).toBe("PONG");
-      expect(received).toEqual([
-        ["AUTH", "alice", "s3cr3t"],
-        ["SELECT", "2"],
-        ["PING"]
-      ]);
+      expect(received).toEqual([["AUTH", "alice", "s3cr3t"], ["SELECT", "2"], ["PING"]]);
     } finally {
       await trusted.close?.();
     }
@@ -162,7 +164,7 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     });
 
     const store = await FalkorDbMemoryStore.open({
-      redis: { url: `rediss://localhost:${port}`, tls: { ca: certPem } }
+      redis: { url: `rediss://localhost:${port}`, tls: { ca: certPem } },
     });
     expect(store.id).toBe("falkordb");
     await store.close();
@@ -194,7 +196,7 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
       expect(name).toBe("_mongodb._tcp.cluster0.example.test");
       return [
         { name: "secondary.local", port: 27017, priority: 20, weight: 5 },
-        { name: "127.0.0.1", port, priority: 10, weight: 10 }
+        { name: "127.0.0.1", port, priority: 10, weight: 10 },
       ];
     };
     const mockTxt = async () => [["authSource=admin"]];
@@ -203,9 +205,11 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     const untrusted = createMongoWireClient({
       url: "mongodb+srv://cluster0.example.test/omega",
       resolveSrv: mockSrv,
-      resolveTxt: mockTxt
+      resolveTxt: mockTxt,
     });
-    await expect(untrusted.command("omega", { ping: 1 })).rejects.toThrow(/self-signed|certificate|unable to verify/i);
+    await expect(untrusted.command("omega", { ping: 1 })).rejects.toThrow(
+      /self-signed|certificate|unable to verify/i,
+    );
     await untrusted.close?.();
 
     // With CA, mongodb+srv:// resolves SRV and completes OP_MSG over TLS
@@ -214,7 +218,7 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
       url: "mongodb+srv://cluster0.example.test/omega",
       tls: { ca: certPem },
       resolveSrv: mockSrv,
-      resolveTxt: mockTxt
+      resolveTxt: mockTxt,
     });
     try {
       const reply = await trusted.command("omega", { ping: 1 });
@@ -243,7 +247,14 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
           buf = buf.subarray(len);
           const reqId = frame.readInt32LE(4);
           secondaryHits += 1;
-          socket.write(encodeMongoReply(reqId, { ok: 1, isWritablePrimary: false, secondary: true, maxWireVersion: 21 }));
+          socket.write(
+            encodeMongoReply(reqId, {
+              ok: 1,
+              isWritablePrimary: false,
+              secondary: true,
+              maxWireVersion: 21,
+            }),
+          );
         }
       };
     });
@@ -263,7 +274,9 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
           if (!didHello) {
             didHello = true;
             primaryHelloHits += 1;
-            socket.write(encodeMongoReply(reqId, { ok: 1, isWritablePrimary: true, maxWireVersion: 21 }));
+            socket.write(
+              encodeMongoReply(reqId, { ok: 1, isWritablePrimary: true, maxWireVersion: 21 }),
+            );
           } else {
             primaryWriteHits += 1;
             socket.write(encodeMongoReply(reqId, { ok: 1, n: 1, node: "primary" }));
@@ -284,13 +297,15 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
           buf = buf.subarray(len);
           const reqId = frame.readInt32LE(4);
           secondaryHits += 1;
-          socket.write(encodeMongoReply(reqId, {
-            ok: 1,
-            isWritablePrimary: false,
-            secondary: true,
-            primary: `127.0.0.1:${primaryPort}`,
-            maxWireVersion: 21
-          }));
+          socket.write(
+            encodeMongoReply(reqId, {
+              ok: 1,
+              isWritablePrimary: false,
+              secondary: true,
+              primary: `127.0.0.1:${primaryPort}`,
+              maxWireVersion: 21,
+            }),
+          );
         }
       };
     });
@@ -302,12 +317,15 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
       resolveSrv: async () => [
         { name: "127.0.0.1", port: secondaryNoHintPort, priority: 1, weight: 10 },
         { name: "127.0.0.1", port: secondaryWithHintPort, priority: 2, weight: 10 },
-        { name: "127.0.0.1", port: primaryPort, priority: 3, weight: 10 }
+        { name: "127.0.0.1", port: primaryPort, priority: 3, weight: 10 },
       ],
-      resolveTxt: async () => []
+      resolveTxt: async () => [],
     });
     try {
-      const writeReply = await client.command("omega", { insert: "memories", documents: [{ _id: "m1" }] });
+      const writeReply = await client.command("omega", {
+        insert: "memories",
+        documents: [{ _id: "m1" }],
+      });
       expect(writeReply.ok).toBe(1);
       expect(writeReply.node).toBe("primary");
       expect(secondaryHits).toBeGreaterThanOrEqual(2);
@@ -333,7 +351,9 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
           const reqId = frame.readInt32LE(4);
           if (!didHello) {
             didHello = true;
-            socket.write(encodeMongoReply(reqId, { ok: 1, isWritablePrimary: true, maxWireVersion: 21 }));
+            socket.write(
+              encodeMongoReply(reqId, { ok: 1, isWritablePrimary: true, maxWireVersion: 21 }),
+            );
           } else {
             newPrimaryWrites += 1;
             socket.write(encodeMongoReply(reqId, { ok: 1, node: "new-primary" }));
@@ -354,15 +374,23 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
           const reqId = frame.readInt32LE(4);
           if (!didHello) {
             didHello = true;
-            socket.write(encodeMongoReply(reqId, {
-              ok: 1,
-              isWritablePrimary: !steppedDown,
-              ...(!steppedDown ? {} : { primary: `127.0.0.1:${newPrimaryPort}` }),
-              maxWireVersion: 21
-            }));
+            socket.write(
+              encodeMongoReply(reqId, {
+                ok: 1,
+                isWritablePrimary: !steppedDown,
+                ...(!steppedDown ? {} : { primary: `127.0.0.1:${newPrimaryPort}` }),
+                maxWireVersion: 21,
+              }),
+            );
           } else {
             steppedDown = true;
-            socket.write(encodeMongoReply(reqId, { ok: 0, codeName: "NotWritablePrimary", errmsg: "not primary" }));
+            socket.write(
+              encodeMongoReply(reqId, {
+                ok: 0,
+                codeName: "NotWritablePrimary",
+                errmsg: "not primary",
+              }),
+            );
           }
         }
       };
@@ -373,12 +401,15 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
       tls: { ca: certPem },
       resolveSrv: async () => [
         { name: "127.0.0.1", port: steppingDownPort, priority: 1, weight: 10 },
-        { name: "127.0.0.1", port: newPrimaryPort, priority: 2, weight: 10 }
+        { name: "127.0.0.1", port: newPrimaryPort, priority: 2, weight: 10 },
       ],
-      resolveTxt: async () => []
+      resolveTxt: async () => [],
     });
     try {
-      const failoverReply = await failoverClient.command("omega", { insert: "memories", documents: [{ _id: "m2" }] });
+      const failoverReply = await failoverClient.command("omega", {
+        insert: "memories",
+        documents: [{ _id: "m2" }],
+      });
       expect(failoverReply.ok).toBe(1);
       expect(failoverReply.node).toBe("new-primary");
       expect(newPrimaryWrites).toBe(1);
@@ -415,12 +446,14 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     });
 
     const untrusted = createCassandraCqlClient({ url: `cassandras://127.0.0.1:${port}` });
-    await expect(untrusted.execute("SELECT now() FROM system.local")).rejects.toThrow(/self-signed|certificate|unable to verify/i);
+    await expect(untrusted.execute("SELECT now() FROM system.local")).rejects.toThrow(
+      /self-signed|certificate|unable to verify/i,
+    );
     await untrusted.close?.();
 
     const trusted = createCassandraCqlClient({
       url: `cassandras://127.0.0.1:${port}`,
-      tls: { ca: certPem }
+      tls: { ca: certPem },
     });
     try {
       const result = await trusted.execute("SELECT now() FROM system.local");
@@ -474,8 +507,8 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
             socket.write(
               Buffer.concat([
                 encodeBoltRequest(BOLT_RESPONSE.RECORD, [[1]]),
-                encodeBoltRequest(BOLT_RESPONSE.SUCCESS, [{}])
-              ])
+                encodeBoltRequest(BOLT_RESPONSE.SUCCESS, [{}]),
+              ]),
             );
           }
         }
@@ -483,12 +516,14 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     });
 
     const untrusted = createBoltQueryClient({ url: `bolt+s://127.0.0.1:${port}` });
-    await expect(untrusted.run("RETURN 1 AS ok")).rejects.toThrow(/self-signed|certificate|unable to verify/i);
+    await expect(untrusted.run("RETURN 1 AS ok")).rejects.toThrow(
+      /self-signed|certificate|unable to verify/i,
+    );
     await untrusted.close?.();
 
     const trusted = createBoltQueryClient({
       url: `bolt+s://127.0.0.1:${port}`,
-      tls: { ca: certPem }
+      tls: { ca: certPem },
     });
     try {
       const result = await trusted.run("RETURN 1 AS ok");
@@ -496,5 +531,75 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     } finally {
       await trusted.close?.();
     }
+  });
+
+  it("supports mutual TLS (client cert + key) and honors explicit tls: false over TLS URLs", async () => {
+    const mtlsServer = createTlsServer(
+      { key: keyPem, cert: certPem, ca: certPem, requestCert: true, rejectUnauthorized: true },
+      (socket) => {
+        sockets.push(socket);
+        const parser = new RespReplyParser();
+        socket.on("data", (chunk) => {
+          for (const _ of parser.push(chunk)) {
+            socket.write("+PONG\r\n");
+          }
+        });
+        socket.on("error", () => undefined);
+      },
+    );
+    mtlsServer.on("tlsClientError", () => undefined);
+    servers.push(mtlsServer);
+    await new Promise<void>((resolve) => mtlsServer.listen(0, "127.0.0.1", resolve));
+    const mtlsPort = (mtlsServer.address() as AddressInfo).port;
+
+    const noClientCert = createRedisRespClient({
+      url: `rediss://127.0.0.1:${mtlsPort}`,
+      tls: { ca: certPem },
+    });
+    await expect(noClientCert.send("PING")).rejects.toThrow();
+    await noClientCert.close?.();
+
+    const withClientCert = createRedisRespClient({
+      url: `rediss://127.0.0.1:${mtlsPort}`,
+      tls: { ca: certPem, cert: certPem, key: keyPem },
+    });
+    try {
+      expect(await withClientCert.send("PING")).toBe("PONG");
+    } finally {
+      await withClientCert.close?.();
+    }
+
+    const tcpServer = createTcpServer((socket) => {
+      sockets.push(socket);
+      const parser = new RespReplyParser();
+      socket.on("data", (chunk) => {
+        for (const _ of parser.push(chunk)) {
+          socket.write("+PONG\r\n");
+        }
+      });
+    });
+    await new Promise<void>((resolve) => tcpServer.listen(0, "127.0.0.1", resolve));
+    const tcpPort = (tcpServer.address() as AddressInfo).port;
+    try {
+      const plainOverride = createRedisRespClient({
+        url: `rediss://127.0.0.1:${tcpPort}`,
+        tls: false,
+      });
+      try {
+        expect(await plainOverride.send("PING")).toBe("PONG");
+      } finally {
+        await plainOverride.close?.();
+      }
+    } finally {
+      tcpServer.closeAllConnections?.();
+      await new Promise<void>((resolve) => tcpServer.close(() => resolve()));
+    }
+
+    expect(resolveMemoryTls(false, true)).toBeUndefined();
+    expect(resolveMemoryTls(undefined, true)).toEqual({ rejectUnauthorized: true });
+    expect(resolveMemoryTls({ ca: "pem", rejectUnauthorized: false }, false)).toMatchObject({
+      ca: "pem",
+      rejectUnauthorized: false,
+    });
   });
 });
