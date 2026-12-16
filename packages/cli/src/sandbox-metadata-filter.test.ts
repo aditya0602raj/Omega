@@ -1,4 +1,4 @@
-// OME-2251 item 5: `omega sandbox list --metadata key=value` (repeatable, all must match) filters by label, and `create --metadata`
+// `omega sandbox list --metadata key=value` (repeatable, all must match) filters by label, and `create --metadata`
 // labels an Omega sandbox. The server filters Omega lists; the CLI re-checks every row so a server or
 // provider that ignores the filter never widens the result.
 import { createServer, type Server } from "node:http";
@@ -100,7 +100,7 @@ async function fixture(options: { serverFilters: boolean }) {
   return { run, seen, base, env };
 }
 
-describe("omega sandbox --metadata (OME-2251)", () => {
+describe("omega sandbox --metadata", () => {
   it("sends the label filter to the Omega server and prints only matching sandboxes", async () => {
     const f = await fixture({ serverFilters: true });
     const r = await f.run(["list", "--provider", "omega", "--metadata", "team=eval", "--json"]);

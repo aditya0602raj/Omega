@@ -1,4 +1,4 @@
-"""OME-2251 item 5: ``Sandbox.list(metadata=...)`` filters by label and ``SandboxInfo.metadata`` carries them."""
+"""``Sandbox.list(metadata=...)`` filters by label and ``SandboxInfo.metadata`` carries them."""
 
 from __future__ import annotations
 

@@ -389,7 +389,7 @@ function owned(value: unknown, provider: Provider): boolean {
     : field(field(value, "labels"), DAYTONA_OWNER_LABEL) === DAYTONA_OWNER_VALUE;
 }
 
-/** A `key=value` label filter or label for `--metadata` (OME-2251). */
+/** A `key=value` label filter or label for `--metadata`. */
 export interface MetadataPair { readonly key: string; readonly value: string }
 
 export function parseMetadataPair(raw: string): MetadataPair {
