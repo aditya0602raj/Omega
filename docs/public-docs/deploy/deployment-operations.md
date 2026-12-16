@@ -81,8 +81,10 @@ On a deployment made with `omega deploy --local-docker`, use the CLI. `stop` nee
 ```sh
 omega deploy stop --local-docker --name <name> --reason "maintenance window" --yes
 omega deploy stop --local-docker --name <name> --emergency --reason "incident" --yes
-omega deploy start --local-docker --name <name>
+omega deploy start --local-docker --name <name> --yes
 ```
+
+`start` needs `--yes` to clear an emergency stop or a stop another actor made; without it the start is refused. A start after a plain stop that `omega deploy` made needs no `--yes`.
 
 Each verb prints its existing line, then one summary line:
 
