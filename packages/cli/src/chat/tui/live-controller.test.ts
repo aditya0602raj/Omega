@@ -9543,6 +9543,66 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.status.some((status) => status.statusLabel === "no backend")).toBe(true);
   }, 30000);
 
+  it.skipIf(process.platform === "win32")(
+    "recovers a [TUI-STARTUP-001] missing-anthropic session in-place via retryStart('claude-code') and completes a live turn",
+    async () => {
+      const home = path.join(workspaceRoot, "claude-recovery-home");
+      const binDir = path.join(workspaceRoot, "claude-recovery-bin");
+      await mkdir(home, { recursive: true });
+      await mkdir(binDir, { recursive: true });
+      const claudeShim = path.join(binDir, "claude");
+      await writeFile(
+        claudeShim,
+        [
+          "#!/usr/bin/env node",
+          'let input = "";',
+          'process.stdin.setEncoding("utf8");',
+          'process.stdin.on("data", (c) => { input += c; });',
+          'process.stdin.on("end", () => {',
+          '  process.stdout.write(JSON.stringify({ type: "system", subtype: "init", session_id: "recover-1" }) + "\\n");',
+          '  process.stdout.write(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Recovered: " + input.trim() } } }) + "\\n");',
+          '  process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Recovered: " + input.trim(), session_id: "recover-1", usage: { input_tokens: 5, output_tokens: 3 } }) + "\\n");',
+          "});"
+        ].join("\n"),
+        "utf8"
+      );
+      await chmod(claudeShim, 0o755);
+
+      const c = collector();
+      const controller = createLiveTuiController({
+        io: {
+          memory: new InMemoryMemoryStore(),
+          workspace: workspaceRoot,
+          env: {
+            ...fileOmegaHome(),
+            OMEGA_HOME: home,
+            PATH: `${binDir}:${process.env.PATH ?? ""}`
+          } as NodeJS.ProcessEnv,
+        },
+        args: ["--backend", "anthropic", "--lean"],
+        workspaceRoot,
+      });
+      try {
+        await controller.start(c.handlers);
+        expect(controller.hasStartupFailure?.()).toBe(true);
+        expect(c.messages.some((m) => m.text.includes("TUI-STARTUP-001"))).toBe(true);
+
+        const recovered = await controller.retryStart!("claude-code");
+        expect(recovered).toEqual({ ok: true });
+        expect(controller.hasStartupFailure?.()).toBe(false);
+        expect(c.status.at(-1)?.vendor).toBe("claude-code");
+
+        await controller.submit("Hi");
+        await vi.waitFor(() =>
+          expect(c.messages.some((m) => m.role === "assistant" && m.text.includes("Recovered: Hi"))).toBe(true)
+        );
+      } finally {
+        await controller.shutdown?.();
+      }
+    },
+    30000
+  );
+
   it("excludes approval wait from a tool's elapsed time (the operator's wait is not tool work)", async () => {
     const provider = new ApprovalWaitToolProvider();
     const c = collector();

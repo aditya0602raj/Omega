@@ -1,10 +1,12 @@
-import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { DEFAULT_MODELS, resolveConnectBackend } from "./connect/backend.js";
+import { saveProviderCredential } from "./auth/keyring.js";
+import { CLAUDE_CODE_DEFAULT_MODEL } from "./chat/claude-code-backend.js";
 import { authCommand, loginCommand, loginViaOAuth, type AuthCommandIo } from "./auth-command.js";
 import { setupCommand } from "./setup-command.js";
 
@@ -191,6 +193,172 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(code2).toBe(0);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.openai?.secret.reveal()).toBe("claude-code");
+  });
+
+  it("login --reuse replaces a quarantined anthropic default, warns on project chat.config.json override, and logout --claude-token repairs config.json", async () => {
+    const isolatedEnv = { OMEGA_HOME: home, HOME: home } as NodeJS.ProcessEnv;
+    const store = new OmegaConnectStore({ dir: home });
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret("test-quarantined-oauth-fixture", "anthropic-oauth"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
+    });
+    writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-proj-override-"));
+    try {
+      mkdirSync(path.join(ws, ".omega"), { recursive: true });
+      writeFileSync(
+        path.join(ws, ".omega", "chat.config.json"),
+        JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }),
+        "utf8"
+      );
+      const out = capture();
+      const code = await loginCommand(["--reuse"], {
+        ...io({ env: isolatedEnv }),
+        stdout: out.stdout,
+        workspaceRoot: ws,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        probeClaudeCodeAuth: async () => ({
+          installed: true,
+          binaryPath: "/usr/local/bin/claude",
+          loggedIn: true,
+          subscriptionType: "max"
+        })
+      });
+      expect(code).toBe(0);
+      const upgradedCfg = JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as { backend?: string; model?: string };
+      expect(upgradedCfg.backend).toBe("claude-code");
+      expect(upgradedCfg.model).toBe(CLAUDE_CODE_DEFAULT_MODEL);
+      expect(out.text()).toContain("chat.config.json");
+      expect(out.text()).toContain("overrides backend to \"anthropic\"");
+
+      // Other sign-in paths (e.g. OpenAI API key) also replace a broken quarantined anthropic default.
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
+      expect(
+        await loginCommand(["openai", "--api-key", "--key", "sk-openai-upgrade-fixture"], {
+          ...io({ env: isolatedEnv }),
+          stdout: capture().stdout
+        })
+      ).toBe(0);
+      const openaiCfg = JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as { backend?: string; model?: string };
+      expect(openaiCfg.backend).toBe("openai");
+      expect(openaiCfg.model).toBe(DEFAULT_MODELS.openai);
+      await store.clearCredential("openai");
+
+      // Also verify `auth logout --claude-token --yes` repairs a stale anthropic default in config.json.
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
+      const outLogout = capture();
+      const logoutCode = await authCommand(["logout", "--claude-token", "--yes"], {
+        ...io({ env: isolatedEnv }),
+        stdout: outLogout.stdout
+      });
+      expect(logoutCode).toBe(0);
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBeUndefined();
+
+      // Positive repair case for `auth logout --anthropic --yes` when only a quarantined token existed.
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "oauth",
+        secret: new RedactedSecret("test-quarantined-anthropic-logout", "anthropic-oauth"),
+        source: "login",
+        meta: { oauthFlow: "anthropic-pkce" }
+      });
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
+      expect(await authCommand(["logout", "--anthropic", "--yes"], { ...io({ env: isolatedEnv }), stdout: capture().stdout })).toBe(0);
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBeUndefined();
+
+      // An env-only or stored API-key anthropic default must NOT be overwritten by login --reuse or logout --claude-token.
+      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
+      const outEnvUser = capture();
+      const envUserCode = await loginCommand(["--reuse"], {
+        ...io({ env: { ...isolatedEnv, ANTHROPIC_API_KEY: "test-env-anthropic-key" } as NodeJS.ProcessEnv }),
+        stdout: outEnvUser.stdout,
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        probeClaudeCodeAuth: async () => ({
+          installed: true,
+          binaryPath: "/usr/local/bin/claude",
+          loggedIn: true,
+          subscriptionType: "max"
+        })
+      });
+      expect(envUserCode).toBe(0);
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "apiKey",
+        secret: new RedactedSecret("test-stored-anthropic-key", "anthropic-apiKey"),
+        source: "manual"
+      });
+      const outNoopLogout = capture();
+      expect(await authCommand(["logout", "--claude-token", "--yes"], { ...io({ env: isolatedEnv }), stdout: outNoopLogout.stdout })).toBe(0);
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+
+      // A stale quarantined token alongside a usable fallback Anthropic credential (env, keyring, or anthropic.key)
+      // must NOT overwrite or clear config.json's `backend: "anthropic"` during login --reuse or logout.
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "oauth",
+        secret: new RedactedSecret("test-quarantined-with-env-fallback", "anthropic-oauth"),
+        source: "login",
+        meta: { oauthFlow: "anthropic-pkce" }
+      });
+      const envFallback = { ...isolatedEnv, ANTHROPIC_API_KEY: "test-env-anthropic-key" } as NodeJS.ProcessEnv;
+      expect(
+        await loginCommand(["--reuse"], {
+          ...io({ env: envFallback }),
+          stdout: capture().stdout,
+          locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+          probeClaudeCodeAuth: async () => ({
+            installed: true,
+            binaryPath: "/usr/local/bin/claude",
+            loggedIn: true,
+            subscriptionType: "max"
+          })
+        })
+      ).toBe(0);
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+      expect(
+        await authCommand(["logout", "--claude-token", "--yes"], { ...io({ env: envFallback }), stdout: capture().stdout })
+      ).toBe(0);
+      expect((await store.load()).credentials.anthropic).toBeUndefined();
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+
+      // Same guard for a keyring-only Anthropic API-key fallback (`auth.json`).
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "oauth",
+        secret: new RedactedSecret("test-quarantined-with-keyring-fallback", "anthropic-oauth"),
+        source: "login",
+        meta: { oauthFlow: "anthropic-pkce" }
+      });
+      saveProviderCredential({ provider: "anthropic", authMethod: "api_key", accessToken: "test-keyring-anthropic-key" }, isolatedEnv);
+      expect(
+        await authCommand(["logout", "--claude-token", "--yes"], { ...io({ env: isolatedEnv }), stdout: capture().stdout })
+      ).toBe(0);
+      expect((await store.load()).credentials.anthropic).toBeUndefined();
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+
+      // Same guard for a key-file fallback (`<home>/anthropic.key`) with `auth logout --anthropic --yes`.
+      rmSync(path.join(home, "auth.json"), { force: true });
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "oauth",
+        secret: new RedactedSecret("test-quarantined-with-keyfile-fallback", "anthropic-oauth"),
+        source: "login",
+        meta: { oauthFlow: "anthropic-pkce" }
+      });
+      writeFileSync(path.join(home, "anthropic.key"), "test-keyfile-anthropic-key\n", "utf8");
+      expect(
+        await authCommand(["logout", "--anthropic", "--yes"], { ...io({ env: isolatedEnv }), stdout: capture().stdout })
+      ).toBe(0);
+      expect((await store.load()).credentials.anthropic).toBeUndefined();
+      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
   it("login --openai --oauth (EXPERIMENTAL): runs the flow, captures the ChatGPT account id from the id_token", async () => {

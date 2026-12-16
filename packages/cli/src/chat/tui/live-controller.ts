@@ -205,6 +205,7 @@ import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, sto
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
+import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo, type TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
@@ -4358,6 +4359,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // This holds the failure so both entry points can tell the truth and repeat the fix. It is set on BOTH
   // failure paths (refusal and thrown exception) because a person at the prompt cannot tell them apart.
   let startupFailure: StartupFailureCard | undefined;
+  let retryInFlight = false;
   let activeBootArgs: readonly string[] = options.args;
   const offlineBridgeControllers = new Set<AbortController>();
   /**
@@ -5698,7 +5700,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         const rt = startup.runtime;
         const tuiLaunchPolicy = evaluateChatManagedLaunchPolicy({
-          args: options.args,
+          args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
           resolvedModel: rt.model,
@@ -13008,11 +13010,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
       }
       const store = new OmegaConnectStore({ env: effectiveEnv });
+      const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, effectiveEnv);
       persistDefaultUserChatBackend(
         store.dir,
         CLAUDE_CODE_BACKEND,
         CLAUDE_CODE_DEFAULT_MODEL,
-        { onlyIfUnset: true }
+        { onlyIfUnset: true, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
       );
       handlers?.onModelOptions(modelOptions());
       return { ok: true, vendor: CLAUDE_CODE_BACKEND };
@@ -13129,6 +13132,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (stopped) {
         return { ok: false, reason: "Session is stopping." };
       }
+      if (retryInFlight) {
+        return { ok: false, reason: "Session startup is already in progress." };
+      }
       if (startupFailure === undefined) {
         return { ok: true };
       }
@@ -13146,29 +13152,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (h === undefined) {
         return { ok: false, reason: "Controller has not been mounted yet." };
       }
-      if (overrideVendor !== undefined && overrideVendor.trim().length > 0) {
-        const cleaned: string[] = [];
-        for (let i = 0; i < activeBootArgs.length; i += 1) {
-          const a = activeBootArgs[i]!;
-          if (a === "--backend" || a === "--model") {
-            i += 1;
-            continue;
+      retryInFlight = true;
+      try {
+        if (overrideVendor !== undefined && overrideVendor.trim().length > 0) {
+          const cleaned: string[] = [];
+          for (let i = 0; i < activeBootArgs.length; i += 1) {
+            const a = activeBootArgs[i]!;
+            if (a === "--backend" || a === "--model") {
+              i += 1;
+              continue;
+            }
+            if (a.startsWith("--backend=") || a.startsWith("--model=")) {
+              continue;
+            }
+            cleaned.push(a);
           }
-          if (a.startsWith("--backend=") || a.startsWith("--model=")) {
-            continue;
-          }
-          cleaned.push(a);
+          activeBootArgs = [...cleaned, "--backend", overrideVendor.trim()];
         }
-        activeBootArgs = [...cleaned, "--backend", overrideVendor.trim()];
+        startupFailure = undefined;
+        await controller.start(h);
+        const nextFailure = (): StartupFailureCard | undefined => startupFailure;
+        const failedAgain = nextFailure();
+        if (failedAgain !== undefined) {
+          return { ok: false, reason: failedAgain.summary };
+        }
+        return { ok: true };
+      } finally {
+        retryInFlight = false;
       }
-      startupFailure = undefined;
-      await controller.start(h);
-      const nextFailure = (): StartupFailureCard | undefined => startupFailure;
-      const failedAgain = nextFailure();
-      if (failedAgain !== undefined) {
-        return { ok: false, reason: failedAgain.summary };
-      }
-      return { ok: true };
     },
 
     syncDisplayPreferences(prefs: TuiDisplayPreferences) {
