@@ -212,7 +212,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/workflow` | `/recipe`, `/first-task`, `/acceptance` | show repeatable terminal workflow recipes — `/workflow [context-diff\|m1\|list]` | instant |
 | `/undo` |  | revert the agent's most recent file edit this session | instant |
 | `/redo` |  | re-apply the most recently undone edit | instant |
-| `/plan` |  | typed, reviewable plan — `/plan <goal>`; executes step-by-step with gates | runs an AI workflow |
+| `/plan` |  | typed, reviewable plan — `/plan <goal>`; executes step-by-step with gates; marks unverified steps | runs an AI workflow |
 
 Run `/workflows` to see `Saved workflows:` or `/workflows help` for how to save, run and fix one. See [Find and run a saved workflow](background-tasks.md#find-and-run-a-saved-workflow) for inventory rows and recovery, or [Save and fix a workflow](background-tasks.md#save-and-fix-a-workflow) for the help text. `/workflows --json` prints the full guide receipt and, when workflows are registered, `workflows.savedWorkflows` with `command`, `workflowId`, `scope` and `summary`. Listing workflows does not run them.
 
