@@ -44,6 +44,13 @@ export const MEASURED_MODELS = [
   "anthropic:claude-sonnet-5-5", "openrouter:google/gemini-3.5-flash" // the routed os serve boot CHANGELOG.md measured
 ] as const;
 
+/**
+ * The current OpenAI model the README's setup steps and its hello-agent, crew and durable-run snippets name.
+ * Newer than the docs' `MODELS.openai` default; the built-in price table knows it
+ * (packages/core/src/model-list-prices.ts).
+ */
+export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
+
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;
 
@@ -149,7 +156,7 @@ export const CLI_CATALOG_MODELS = Object.freeze({
 
 /**
  * The names in the chat setup page's table of model shorthands that read as model ids: the shorthands `gpt-5`, `gpt-4o`
- * and `gemini-flash`, and the ids `claude-haiku-4-5-20251001`, `gpt-4o` and `gemini-2.5-pro` that shorthands stand for
+ * and `gemini-flash`, and the ids `claude-haiku-5-5`, `gpt-4o` and `gemini-2.5-pro` that shorthands stand for
  * (`MODEL_ALIASES`, packages/cli/src/connect/model-aliases.ts). The CLI rewrites a shorthand to its id;
  * `packages/cli/src/connect/model-aliases.test.ts` checks the page's table against `MODEL_ALIASES`. No example runs them.
  */
@@ -157,7 +164,7 @@ export const CLI_MODEL_SHORTHANDS: readonly string[] = Object.freeze([
   "gpt-5",
   "gpt-4o",
   "gemini-flash",
-  "claude-haiku-4-5-20251001",
+  "claude-haiku-5-5",
   "gemini-2.5-pro"
 ]);
 

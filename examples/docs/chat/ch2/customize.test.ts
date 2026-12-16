@@ -141,3 +141,12 @@ test("/terminal-setup reports the terminal and changes nothing", () => {
     ws.cleanup();
   }
 });
+
+test("managed-settings.json example parses and enforces managed policy locks", () => {
+  const raw = readFileSync(new URL("./config/managed-settings.json", import.meta.url), "utf8");
+  const parsed = JSON.parse(raw);
+  assert.equal(parsed.allowManagedHooksOnly, true);
+  assert.equal(parsed.modes.disableBypassMode, true);
+  assert.equal(parsed.telemetry.enabled, false);
+  assert.equal(parsed.permissionProfiles["corp-review"].mode, "plan");
+});

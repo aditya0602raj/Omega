@@ -1,0 +1,40 @@
+{
+  "allowManagedHooksOnly": true,
+  "tools": {
+    "deny": ["terminal_exec:curl*", "terminal_exec:wget*"],
+    "ask": ["web_fetch"]
+  },
+  "mcp": {
+    "allowlist": ["corp-*"],
+    "allowedTransports": ["http"]
+  },
+  "auth": {
+    "allowedLoginMethods": ["gateway", "oauth-browser"],
+    "allowedProviders": ["future-agi", "anthropic"],
+    "allowedOrgIds": ["org-acme"]
+  },
+  "models": {
+    "allowlist": ["anthropic:claude-sonnet-4-6"],
+    "denylist": ["openai:gpt-4o-mini"]
+  },
+  "modes": {
+    "disableBypassMode": true,
+    "allowedModes": ["default", "plan", "auto-edit"]
+  },
+  "sandbox": {
+    "confineShell": "required",
+    "network": "egress",
+    "egressAllowlist": ["api.anthropic.com", "github.com"]
+  },
+  "permissionProfiles": {
+    "corp-review": {
+      "description": "Read-only code review with network disabled",
+      "mode": "plan",
+      "sandboxNetwork": "none",
+      "tools": { "deny": ["terminal_exec"] }
+    }
+  },
+  "telemetry": {
+    "enabled": false
+  }
+}

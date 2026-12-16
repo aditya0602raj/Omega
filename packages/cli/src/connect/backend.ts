@@ -18,10 +18,15 @@ import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
 import { readProviderKeyFile } from "./key-file.js";
-import { CONNECT_OAUTH_PROVIDERS, normalizeEnterpriseHost, resolveOAuthProviderConfig } from "./providers.js";
+import {
+  CONNECT_OAUTH_PROVIDERS,
+  normalizeEnterpriseHost,
+  resolveOAuthInferenceRoute,
+  resolveOAuthProviderConfig
+} from "./providers.js";
 import { refreshTokens } from "./oauth-flow.js";
 import {
-  OmegaConnectStore,
+  OmegaConnectStore, isUnusedClaudeToken,
   type ConnectCredential, type ConnectVendor
 } from "./store.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
@@ -97,7 +102,12 @@ export function isCodexBackend(vendor: ConnectVendor, authMode: ConnectCredentia
  * default read, so what the picker shows can never drift from what actually resolves.
  */
 export function defaultModelForVendor(vendor: ConnectVendor, authMode?: ConnectCredential["authMode"]): string {
-  return isCodexBackend(vendor, authMode) ? CODEX_OAUTH_DEFAULT_MODEL : VENDOR_PROFILES[vendor].defaultModel;
+  if (isCodexBackend(vendor, authMode)) return CODEX_OAUTH_DEFAULT_MODEL;
+  if (authMode === "oauth") {
+    const oauthModel = resolveOAuthInferenceRoute(vendor)?.defaultModel;
+    if (oauthModel !== undefined) return oauthModel;
+  }
+  return VENDOR_PROFILES[vendor].defaultModel;
 }
 
 /**
@@ -812,12 +822,15 @@ export async function resolveConnectBackend(
     store,
     ...(options.env !== undefined ? { env: options.env } : {})
   });
+  const storedQuarantined =
+    stored !== undefined && isUnusedClaudeToken(vendor, stored.authMode);
+  const storedUsable = storedQuarantined ? undefined : stored;
 
   // Codex ChatGPT-account (openai + oauth) rejects the standard `gpt-4o` default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
   // vendor's api-key default. Canonicalize a model-NAME shorthand (M7): `/model opus` →
   // `claude-opus-4-8`; canonical ids and unknown strings pass through untouched.
-  const model = canonicalizeModelAlias(vendor, explicitModel ?? defaultModelForVendor(vendor, stored?.authMode));
+  const model = canonicalizeModelAlias(vendor, explicitModel ?? defaultModelForVendor(vendor, storedUsable?.authMode));
 
   // Connect is the common construction path for bare `--backend`, `/model`, daemon, auth-probe and
   // web-command providers. Stamp the route HERE, once, so none of those callers inherit a transport
@@ -904,11 +917,6 @@ export async function resolveConnectBackend(
     };
   };
 
-  // A Claude subscription token an earlier Omega version stored is never sent:
-  // Anthropic does not permit third-party apps to route requests through Claude plan credentials.
-  // It is skipped here, so an API key from the tiers below still works, and named in the failure.
-  const unusedClaudeToken = vendor === "anthropic" && stored?.authMode === "oauth";
-
   // Tier 1: stored OAUTH (see the precedence note on the docstring above).
   // When an explicit OPENAI_BASE_URL + OPENAI_API_KEY override is active, honor it instead of
   // routing traffic to chatgpt.com/backend-api/codex via stored OAuth.
@@ -916,8 +924,8 @@ export async function resolveConnectBackend(
     vendor === "openai" &&
     Boolean(env.OPENAI_BASE_URL?.trim()) &&
     Boolean(env[API_KEY_ENV[vendor]]?.trim());
-  if (stored !== undefined && stored.authMode === "oauth" && !unusedClaudeToken && !explicitOpenAiBaseUrlOverride) {
-    return credentialResolution(stored, "store");
+  if (storedUsable !== undefined && storedUsable.authMode === "oauth" && !explicitOpenAiBaseUrlOverride) {
+    return credentialResolution(storedUsable, "store");
   }
 
   // Tier 2: a bare API key in the environment (Mode C, no setup needed).
@@ -949,8 +957,8 @@ export async function resolveConnectBackend(
 
   // Tier 4: a stored API KEY. Below env/key-file on purpose: a dead persisted key must not shadow
   // the working runtime-set sources (the audited defect this order fixes).
-  if (stored !== undefined && !unusedClaudeToken) {
-    return credentialResolution(stored, "store");
+  if (storedUsable !== undefined) {
+    return credentialResolution(storedUsable, "store");
   }
 
   // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
@@ -1022,9 +1030,10 @@ export async function resolveConnectBackend(
     return credentialResolution(credential, "local");
   }
 
-  if (unusedClaudeToken) {
+  if (storedQuarantined) {
     return { ok: false, reason: UNUSED_CLAUDE_TOKEN_REASON };
   }
+
   return {
     ok: false,
     reason:
@@ -1041,8 +1050,8 @@ export const UNUSED_CLAUDE_TOKEN_REASON =
   "The stored anthropic credential is a Claude subscription token, which Omega no longer sends: Anthropic does not " +
   "permit third-party applications to route requests through Claude plan credentials. Run `omega login claude` to " +
   "sign in to the Anthropic Console for an API key (metered), or use your Claude plan through Claude Code itself: " +
-  "`omega code-worker chat --provider claude-code`. The token is kept in quarantine; `omega auth logout --claude-token` " +
-  "removes only that token, after asking (or with --yes).";
+  "`omega login --reuse`, then `omega chat --backend claude-code` or `omega code-worker chat --provider claude-code`. " +
+  "The token is kept in quarantine; `omega auth logout --claude-token` removes only that token, after asking (or with --yes).";
 
 const MAX_CONNECT_PRINCIPAL_BYTES = 1_024;
 
@@ -1220,26 +1229,7 @@ function buildProvider(
     // never leak upstream to public https://api.anthropic.com.
     const customAnthropicBaseUrl = anthropicBaseUrlFromEnv(options.env ?? process.env);
     if (credential.authMode === "oauth") {
-      const tokenManager = createOAuthTokenManager(vendor, credential, options);
-      const baseFetch = options.fetch ?? fetch;
-      const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-        await tokenManager.ensureFresh(init?.signal ?? undefined);
-        const headers = new Headers(init?.headers);
-        headers.set("authorization", `Bearer ${tokenManager.getToken()}`);
-        return await baseFetch(input, { ...(init ?? {}), headers });
-      }) as typeof fetch;
-      return new AnthropicMessagesProvider({
-        id: model === "claude-sonnet-5" ? `${vendor}:${model}` : model,
-        model,
-        authMode: "oauth",
-        token: () => tokenManager.getToken(),
-        onUnauthorized: async () => {
-          await tokenManager.refreshOnUnauthorized();
-        },
-        ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
-        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-        fetch: oauthFetch
-      });
+      throw new Error(UNUSED_CLAUDE_TOKEN_REASON);
     }
     const apiKey = credential.secret.reveal();
     return new AnthropicMessagesProvider({
@@ -1493,10 +1483,14 @@ function buildProvider(
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
   }
-  // OpenAI-compatible vendors (Gemini/Groq/OpenRouter/xAI/GitHub Copilot/DeepSeek/Mistral/...):
+  // OpenAI-compatible vendors (Gemini/Groq/OpenRouter/xAI/GitHub Copilot/OpenCode/HuggingFace/Moonshot/...):
   // the chat-completions provider against the vendor's base URL. OAuth credentials get proactive
   // expiry refresh and deduplicated 401 refresh-and-retry, keeping raw tokens off enumerable options.
-  const compatBaseUrl = vendorBaseUrl(vendor, profile, options.env ?? process.env, credential);
+  const effectiveEnv = options.env ?? process.env;
+  const oauthRoute = credential.authMode === "oauth"
+    ? resolveOAuthInferenceRoute(vendor, effectiveEnv, credential.meta)
+    : undefined;
+  const compatBaseUrl = oauthRoute?.baseUrl ?? vendorBaseUrl(vendor, profile, effectiveEnv, credential);
   if (credential.authMode === "oauth") {
     const tokenManager = createOAuthTokenManager(vendor, credential, options);
     const baseFetch = options.fetch ?? fetch;
@@ -1520,10 +1514,11 @@ function buildProvider(
       model,
       baseUrl: compatBaseUrl,
       apiKey: "omega-managed-oauth",
+      ...(oauthRoute?.defaultHeaders !== undefined ? { defaultHeaders: { ...oauthRoute.defaultHeaders } } : {}),
       ...chatCompletionsTransportFlags(routeCapabilities),
       ...vendorToolChoiceNoneOptions(vendor),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-      fetch: vendor === "github-copilot" ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: options.env ?? process.env }) : oauthFetch
+      fetch: vendor === "github-copilot" ? createCopilotOAuthFetch({ tokenManager, baseFetch, compatBaseUrl, enterpriseHost: credential.meta?.enterpriseHost, env: effectiveEnv }) : oauthFetch
     }));
   }
   return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({

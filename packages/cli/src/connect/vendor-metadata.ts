@@ -25,7 +25,7 @@ export interface VendorProfile {
 export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   anthropic: {
     label: "Anthropic (Claude)",
-    defaultModel: "claude-sonnet-4-6",
+    defaultModel: "claude-opus-5-5",
     apiKeyEnv: "ANTHROPIC_API_KEY",
     apiKeyEnvAliases: ["ANTHROPIC_AUTH_TOKEN"],
     modelEnv: "OMEGA_ANTHROPIC_MODEL",
@@ -315,6 +315,14 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     kind: "openai-compatible",
     baseUrl: "https://api.githubcopilot.com",
     aliases: ["copilot", "github"]
+  },
+  opencode: {
+    label: "OpenCode",
+    defaultModel: "big-pickle",
+    apiKeyEnv: "OPENCODE_API_KEY",
+    modelEnv: "OMEGA_OPENCODE_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://opencode.ai/zen/v1"
   }
 };
 

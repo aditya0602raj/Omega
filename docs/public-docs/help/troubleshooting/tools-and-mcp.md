@@ -238,7 +238,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:94-111`, `packages/cli/src/chat/mcp-bridge.ts:209-216`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:115-146`, `packages/cli/src/chat/mcp-bridge.ts:228-245`, `packages/cli/src/chat/mcp-bridge.ts:459-462`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:95-112`, `packages/cli/src/chat/mcp-bridge.ts:210-217`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:116-147`, `packages/cli/src/chat/mcp-bridge.ts:229-246`, `packages/cli/src/chat/mcp-bridge.ts:480-483`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1087-1098`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:930-947`, `packages/cli/src/chat/mcp-bridge.ts:94-111`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1087-1098`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:930-947`, `packages/cli/src/chat/mcp-bridge.ts:95-112`.
 
 </details>
 

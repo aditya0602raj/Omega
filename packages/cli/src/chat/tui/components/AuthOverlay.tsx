@@ -70,12 +70,12 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "apikey",
     label: "Use an API key",
-    hint: "paste a key from any supported model provider — recommended, fully supported"
+    hint: "paste a key from any supported model provider"
   },
   {
     method: "oauth",
     label: "Sign in with a subscription / OAuth",
-    hint: "ChatGPT (OpenAI), GitHub Copilot, xAI, Google Gemini (pilot), OpenRouter"
+    hint: "Claude Code (Pro/Max), ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google"
   },
   {
     method: "browser-anthropic",
@@ -221,9 +221,11 @@ export function AuthOverlay({
   const selected = methods[sel] ?? methods[0]!;
   const selectedVendor = step === "oauth-providers" ? oauthMethodToVendor(selected.method) : undefined;
   const availableMethodsLine =
-    selectedVendor !== undefined
-      ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
-      : undefined;
+    step === "oauth-providers" && selected.method === "claude-code"
+      ? `available for anthropic: ${providerSignInMethods("anthropic").map((m) => m.label).join(" · ")}`
+      : selectedVendor !== undefined
+        ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
+        : undefined;
 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>

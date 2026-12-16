@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
+import { CODE_RUNNING_ENVIRONMENT } from "./sandbox-allowlist-guard.js";
 
 /** Real-process behaviour of LocalSandbox: confinement, limits, cancellation, concurrency. */
 const node = process.execPath;
@@ -98,12 +99,17 @@ describe("LocalSandbox: command limits", () => {
 
   it("with inheritEnv off, host secrets that were not named never reach the child", async () => {
     process.env.OMEGA_SBX_HOST_SECRET = "host-only-value";
+    // The inheritEnv: true probe runs under make()'s commandAllowlist, which refuses an inherited variable that runs code (a CI
+    // runner's LD_LIBRARY_PATH from its Python setup, say); this host's own such variables are set aside for the test.
+    const codeRunning = Object.keys(process.env).filter((name) => !["HOME", "PATH", "ZDOTDIR"].includes(name) && CODE_RUNNING_ENVIRONMENT.test(name));
+    const setAside = Object.fromEntries(codeRunning.map((name) => [name, process.env[name]]));
+    for (const name of codeRunning) delete process.env[name];
     try {
       const r = await make({ inheritEnv: false }).run({ command: node, args: ["-e", "console.log(process.env.OMEGA_SBX_HOST_SECRET ?? 'absent')"] });
       expect(r.stdout.trim()).toBe("absent");
       const leaky = await make({ inheritEnv: true }).run({ command: node, args: ["-e", "console.log(process.env.OMEGA_SBX_HOST_SECRET ?? 'absent')"] });
       expect(leaky.stdout.trim()).toBe("host-only-value"); // proves the probe can see it when inherited
-    } finally { delete process.env.OMEGA_SBX_HOST_SECRET; }
+    } finally { delete process.env.OMEGA_SBX_HOST_SECRET; Object.assign(process.env, setAside); }
   });
 
   it("20 concurrent commands each get their own output with no cross-talk", async () => {

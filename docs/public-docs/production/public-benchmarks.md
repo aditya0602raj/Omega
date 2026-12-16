@@ -871,9 +871,9 @@ pass^k is the chance that k of a task's trials, drawn at random, all succeed, av
 
 ## Run tau2 with Omega
 
-By default a tau-bench plan runs tau2's own `llm_agent`: that measures tau2's baseline agent with your model, **not Omega**. Every plan says which agent runs, on the `Agent:` line of `omega bench tau-plan` and in the manifest's `agentRoute` and `agentLabel` fields (`tau2-builtin`, `tau2 built-in baseline agent (not Omega)`), and a baseline plan prints the flag that runs Omega instead.
+By default a tau-bench plan runs tau2's baseline agent, `llm_agent`, with your model, **not Omega**. Every plan says which agent runs, on the `Agent:` line of `omega bench tau-plan` and in the manifest's `agentRoute` and `agentLabel` fields (`tau2-builtin`, `tau2 built-in baseline agent (not Omega)`), and a baseline plan prints the flag that runs Omega instead.
 
-`omega bench tau-plan --agent omega` plans the Omega route: the Omega CLI drives tau2's own telecom environment, tools and evaluator through the tau2 bridge, with tau2's user simulator on the other side. The route covers the telecom domain and its pinned `base` split only, so it is never a leaderboard candidate. Its runner, `bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs`, is not in the npm package: run it from a git checkout of omega with a source install of tau2-bench at commit `1746a25db265724f6fed2260934bb67f1514fad7`:
+`omega bench tau-plan --agent omega` plans the Omega route: the Omega CLI drives tau2's own telecom environment, tools and evaluator through the tau2 bridge, with tau2's user simulator on the other side. The route covers the telecom domain and its pinned `base` split only, so it is never a leaderboard candidate. Its runner, `bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs`, is not in the npm package: run it from a git checkout of omega with a source install of tau2-bench:
 
 1. Clone `https://github.com/future-agi/omega`, then run `pnpm install --frozen-lockfile` and `pnpm build` in it.
 2. Clone `https://github.com/sierra-research/tau2-bench` into `research/repos/tau2-bench` inside the omega checkout, check out commit `1746a25db265724f6fed2260934bb67f1514fad7`, and run `uv sync` in it.
@@ -946,7 +946,7 @@ Generation 3 ran but wrote no `results.json`, so it counts as executed, not eval
 
 <details><summary>Source</summary>
 
-The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:9855-9858`).
+The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:9922-9925`).
 
 </details>
 
@@ -1015,9 +1015,9 @@ With no Gemini, OpenAI or Anthropic credentials, `omega gaia run` exits 1 before
 
 ### Run GAIA from a public install
 
-`omega gaia` ships in `@future-agi/omega`, so a public install runs GAIA without a checkout of omega. GAIA's questions are not shipped: the dataset is gated on Hugging Face, and you fetch it with your own access.
+A public install of `@future-agi/omega` runs GAIA without a checkout of omega. GAIA's questions are not shipped: the dataset is gated on Hugging Face, and you fetch it with your own access.
 
-1. Sign in to Hugging Face, accept the terms of [gaia-benchmark/GAIA](https://huggingface.co/datasets/gaia-benchmark/GAIA) with your own account, and create a read access token.
+1. Sign in to Hugging Face, accept the terms of [gaia-benchmark/GAIA](https://huggingface.co/datasets/gaia-benchmark/GAIA), and create a read access token.
 2. Export the token as `HF_TOKEN`, or put it in a file you pass with `--env`.
 3. `omega gaia fetch --out gaia-validation.json` writes the validation split's questions and gold answers, leaving out the questions that need an attached file. Keep the file private and out of version control.
 4. `omega gaia run --tasks gaia-validation.json` solves and grades them.
@@ -1116,7 +1116,7 @@ Both receipts say `succeeded` because the runner exited 0. Grading is recorded a
 
 <details><summary>Source</summary>
 
-The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:9876`, `packages/cli/src/cli-main.ts:9878-9879`, `packages/cli/src/cli-main.ts:9897`, `packages/cli/src/cli-main.ts:9904`).
+The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:10009`, `packages/cli/src/cli-main.ts:10011-10012`, `packages/cli/src/cli-main.ts:10030`, `packages/cli/src/cli-main.ts:10037`).
 
 </details>
 
@@ -1167,7 +1167,7 @@ The example's test plans a real 1-trial stage from a manifest and a parity proof
 
 <details><summary>Source</summary>
 
-The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:9872-9874`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
+The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:10005-10007`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
 
 </details>
 
@@ -1196,7 +1196,7 @@ The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/s
 
 <details><summary>Source</summary>
 
-`packages/bench/src/terminal-bench.ts:43-47`, `packages/bench/src/terminal-bench.ts:425-427`, `packages/bench/src/terminal-bench.ts:350-354`, `packages/bench/src/repair-controller.ts:184-222`, `packages/bench/src/repair-controller.ts:265-289`, `packages/bench/src/repair-controller.ts:383-384`, `packages/bench/src/tau-bench.ts:495-498`, `packages/bench/src/tau-bench.ts:548-552`, `packages/bench/src/sia-reference.ts:222-224`, `packages/bench/src/sia-reference.ts:457-459`, `packages/bench/src/sia-reference.ts:818-833`, `packages/bench/src/official-results.ts:360-366`, `packages/bench/src/official-gate.ts:465-501`, `packages/bench/src/official-run-receipt.ts:30`, `packages/bench/src/official-run-receipt.ts:41-43`, `packages/bench/src/official-run-receipt.ts:78-82`, `packages/bench/src/official-campaign-stages.ts:39-41`, `packages/cli/src/gaia-command.ts:275-278`.
+`packages/bench/src/terminal-bench.ts:43-47`, `packages/bench/src/terminal-bench.ts:425-427`, `packages/bench/src/terminal-bench.ts:350-354`, `packages/bench/src/repair-controller.ts:184-222`, `packages/bench/src/repair-controller.ts:265-289`, `packages/bench/src/repair-controller.ts:383-384`, `packages/bench/src/tau-bench.ts:495-498`, `packages/bench/src/tau-bench.ts:548-552`, `packages/bench/src/sia-reference.ts:222-224`, `packages/bench/src/sia-reference.ts:457-459`, `packages/bench/src/sia-reference.ts:818-833`, `packages/bench/src/official-results.ts:360-366`, `packages/bench/src/official-gate.ts:465-501`, `packages/bench/src/official-run-receipt.ts:30`, `packages/bench/src/official-run-receipt.ts:41-43`, `packages/bench/src/official-run-receipt.ts:78-82`, `packages/bench/src/official-campaign-stages.ts:39-41`, `packages/cli/src/gaia-command.ts:276-279`.
 
 </details>
 

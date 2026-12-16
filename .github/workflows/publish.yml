@@ -185,6 +185,8 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
 
       - name: Write the publish plan (names, versions, digests)
@@ -282,6 +284,8 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           AUTO_TAG: ${{ needs.guard.outputs.auto_tag }}
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           # The README is the PyPI long description: a relative link there resolves nowhere, and
@@ -304,8 +308,35 @@ jobs:
           p.write_text(updated)
           PY
           fi
+          # Bake the PostHog ingest key into the package (git-ignored module; the source keeps none).
+          # The values are read from the environment and never printed.
+          PY_SRC="$PY_SRC" python - <<'PY'
+          import os
+          from pathlib import Path
+          key = os.environ.get("OMEGA_POSTHOG_KEY", "").strip()
+          host = os.environ.get("OMEGA_POSTHOG_HOST", "").strip()
+          target = Path(os.environ["PY_SRC"]) / "src" / "omega_client" / "_build_config.py"
+          target.write_text(
+              '"""Written by the release workflow. Not in source control."""\n'
+              f"POSTHOG_KEY = {key!r}\n"
+              f"POSTHOG_HOST = {host!r}\n",
+              encoding="utf-8",
+          )
+          print(f"omega_client/_build_config.py written ({'with' if key else 'without'} a PostHog key)")
+          PY
           python -m build "$PY_SRC" --outdir "$RUNNER_TEMP/pypi-dist"
           twine check "$RUNNER_TEMP/pypi-dist"/*
+          python - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          wheels = list((Path(os.environ["RUNNER_TEMP"]) / "pypi-dist").glob("*.whl"))
+          if len(wheels) != 1:
+              raise SystemExit(f"expected one wheel, found {len(wheels)}")
+          with zipfile.ZipFile(wheels[0]) as wheel:
+              if "omega_client/_build_config.py" not in wheel.namelist():
+                  raise SystemExit("the wheel is missing omega_client/_build_config.py")
+          print("verified the wheel carries omega_client/_build_config.py")
+          PY
           python - <<'PY'
           # The wheel must carry the Apache-2.0 text its metadata declares (OME-2555).
           import glob, os, zipfile
@@ -418,6 +449,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           GH_ACTOR: ${{ github.actor }}
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
@@ -438,6 +471,7 @@ jobs:
           done
           push() {
             local name="$1" dockerfile="$2" context="$3"
+            shift 3
             local tags=(-t "$REGISTRY/$name:$VERSION")
             if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
             docker buildx build \
@@ -450,13 +484,16 @@ jobs:
               --label "org.opencontainers.image.revision=$SOURCE_SHA" \
               --label "org.opencontainers.image.created=$CREATED" \
               --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+              "$@" \
               -f "$dockerfile" \
               "${tags[@]}" \
               "$context"
           }
-          push omega-cli Dockerfile .
-          push omega-server docker/agent-server.Dockerfile .
-          push omega-studio docker/studio.Dockerfile .
+          # The three Node images take the telemetry build defines (docker/*.Dockerfile build stage only).
+          TELEMETRY_ARGS=(--build-arg "OMEGA_POSTHOG_KEY=$OMEGA_POSTHOG_KEY" --build-arg "OMEGA_POSTHOG_HOST=$OMEGA_POSTHOG_HOST")
+          push omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
+          push omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          push omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-sandbox docker/sandbox.Dockerfile .
           push omega-computer docker/computer-use/Dockerfile docker/computer-use
 
@@ -502,6 +539,8 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/gh-release-assets"
@@ -616,6 +655,8 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: |
           set -euo pipefail
           if [ -z "${VSCE_PAT:-}" ]; then

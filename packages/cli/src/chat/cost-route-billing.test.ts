@@ -99,15 +99,16 @@ function scripted(hosts: string[], asked: string[] = []): typeof fetch {
 }
 
 /** A Connect provider signed in with a subscription (OAuth) login: openai is the Codex endpoint, anthropic Claude's. */
-async function subscriptionProvider(vendor: "openai" | "anthropic", model: string, hosts: string[], asked: string[] = []): Promise<ModelProvider> {
+async function subscriptionProvider(vendor: "openai", model: string, hosts: string[], asked: string[] = []): Promise<ModelProvider> {
   const dir = path.join(DIR, `connect-oauth-${vendor}-${model}`);
   const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
+  await store.acknowledgeTos("2026-12-15T00:00:00.000Z", vendor);
   await store.setCredential({
     vendor,
     authMode: "oauth",
     secret: new RedactedSecret(OAUTH, `${vendor}-oauth`),
     source: "login",
-    ...(vendor === "openai" ? { meta: { chatgptAccountId: "acct_fixture" } } : {}),
+    meta: { chatgptAccountId: "acct_fixture" }
   });
   const resolved = await resolveConnectBackend({
     vendor,
@@ -190,7 +191,14 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
     const hosts: string[] = [];
     const dir = path.join(DIR, "connect-oauth-anthropic-claude-opus-4-8");
     const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
-    await store.setCredential({ vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret(OAUTH, "anthropic-oauth"), source: "login" });
+    await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
+    await store.setCredential({
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(OAUTH, "anthropic-oauth"),
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
+    });
     const refused = await resolveConnectBackend({
       vendor: "anthropic",
       model: "claude-opus-4-8",

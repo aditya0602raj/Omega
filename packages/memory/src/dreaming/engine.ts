@@ -1025,7 +1025,7 @@ export class DreamingEngine {
 
         const detectedPairMeta = new Map<string, { readonly subject: string; readonly reason: string; readonly explicitSupersession?: boolean; readonly winnerId?: string; readonly loserId?: string }>();
         await yieldEventLoop();
-        for (const plain of detectPlainLanguageContradictions(activeRecords)) {
+        for (const plain of detectPlainLanguageContradictions(activeRecords, { crossSession: true })) {
           if (totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
             p2Capped = true;
             break;
@@ -1520,22 +1520,75 @@ export class DreamingEngine {
         );
         for (const [topic, rawMembers] of [...byTopic.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
           if (p3Capped) break;
-          // Never promote unresolved contradicting facts into a merged procedural lesson.
-          const members = rawMembers.filter((record) => {
+          // Never promote unresolved contradicting or already-contested facts into a merged procedural lesson.
+          let members = rawMembers.filter((record) => {
             if (contestedRecordIds.has(record.id)) return false;
             try {
               const env = readBitemporalEnvelope(record.metadata);
-              if (env?.supersededBy !== undefined || env?.invalidatedAt !== undefined) return false;
+              if (
+                env?.supersededBy !== undefined ||
+                env?.invalidatedAt !== undefined ||
+                env?.openDecisionId !== undefined
+              ) {
+                return false;
+              }
             } catch {
               // ignore malformed envelope
             }
             return true;
           });
           if (members.length < 2) continue;
-          const plainContradictions = detectPlainLanguageContradictions(members);
-          if (plainContradictions.some((finding) => finding.kind === "contradiction")) {
-            continue;
+          const plainContradictions = detectPlainLanguageContradictions(members, { crossSession: true });
+          if (plainContradictions.length > 0) {
+            const newlyContested = new Set<string>();
+            for (const finding of plainContradictions) {
+              if (finding.kind !== "contradiction") continue;
+              newlyContested.add(finding.older.id);
+              newlyContested.add(finding.newer.id);
+              contestedRecordIds.add(finding.older.id);
+              contestedRecordIds.add(finding.newer.id);
+              const pairKey = [finding.older.id, finding.newer.id].sort().join(":");
+              if (!processedConflictPairs.has(pairKey)) {
+                processedConflictPairs.add(pairKey);
+                const decisionId = idFactory("dream_conflict", flaggedConflicts.length);
+                flaggedConflicts.push({
+                  decisionId,
+                  recordAId: finding.newer.id,
+                  recordBId: finding.older.id,
+                  subject: finding.subject,
+                  reason: `Cross-session contradiction in topic "${topic}" (${finding.reason}); excluded from lesson synthesis and queued for review.`,
+                  recordAContent: finding.newer.content,
+                  recordBContent: finding.older.content,
+                  flaggedAt: startedAt
+                });
+                for (const target of [finding.newer, finding.older]) {
+                  const env = buildContestedEnvelope(target, decisionId);
+                  const nextMeta = withBitemporalEnvelope(target.metadata, env);
+                  await this.persistRecordPatch(
+                    target,
+                    { metadata: nextMeta },
+                    env,
+                    dryRun,
+                    actor,
+                    workingRecords,
+                    updatedRecordIds
+                  );
+                }
+                diff.push({
+                  action: "flagged",
+                  phase: 3,
+                  recordId: finding.older.id,
+                  ...(finding.older.kind !== undefined ? { kind: finding.older.kind } : {}),
+                  scope: finding.older.scope,
+                  summary: `Flagged cross-session contradiction with ${finding.newer.id} in topic "${topic}" (${finding.subject}).`
+                });
+              }
+            }
+            if (newlyContested.size > 0) {
+              members = members.filter((record) => !newlyContested.has(record.id));
+            }
           }
+          if (members.length < 2) continue;
           const distinctSessions = [...new Set(members.map(sessionOfRecord).filter((s): s is string => s !== undefined))].sort();
           if (distinctSessions.length < minSessions) continue;
 

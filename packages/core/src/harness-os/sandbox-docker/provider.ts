@@ -2954,4 +2954,18 @@ function sameBrowserCleanupOwnership(left: BrowserContainerOwnership, right: Bro
 
 // Imported last (imports are hoisted) so every cited line above is unchanged.
 import type { SandboxPooledClaimOptions } from "../managed-sandbox/adopt.js";
-import { claimPooledContainerWorkspace, hasContainerSandboxPool, listClaimedPooledContainerWorkspaces, listPooledContainerWorkspaces, type PooledClaimProviderAccess } from "./pooled-workspace-claim.js";
+import { checkedPooledWorkspaceScope, claimPooledContainerWorkspace, hasContainerSandboxPool, listClaimedPooledContainerWorkspaces, listPooledContainerWorkspaces, recordContainerSandboxPool, type ContainerSandboxPoolConfig, type PooledClaimProviderAccess } from "./pooled-workspace-claim.js";
+
+/**
+ * A container provider that can hand pool workspaces to tenants (`claimPooledWorkspace`). Every other behaviour is
+ * exactly {@link ContainerSandboxProvider}'s; a provider made by `createContainerSandboxProvider` refuses every claim.
+ */
+export function createPooledContainerSandboxProvider(
+  config: ContainerSandboxProviderConfig,
+  pool: ContainerSandboxPoolConfig
+): ContainerSandboxProvider {
+  const scope = checkedPooledWorkspaceScope(pool);
+  const provider = new ContainerSandboxProvider(config);
+  recordContainerSandboxPool(provider, scope);
+  return provider;
+}

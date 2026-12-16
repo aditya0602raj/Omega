@@ -222,6 +222,40 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   },
   {
+    vendor: "OpenRouter",
+    url: "https://openrouter.ai/openai/gpt-6.3-astra",
+    accessedAt: "2026-12-15T13:13:48Z",
+    sha256: "d320255c375e5ee326aba8088806f2a5eaeb7b7d3ade6993c6f0cff6f89e0c09",
+    header: "How much does GPT-6.3 Astra cost?",
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M input tokens" },
+      outputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M output tokens" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "Cache Read at \\$([0-9.]+)/M tokens" },
+      cacheWritePerMillionUsd: { line: 0, pattern: "Cache Write at \\$([0-9.]+)/M tokens" }
+    },
+    rows: [
+      {
+        row: "How much does GPT-6.3 Astra cost? (input, output, Cache Read, Cache Write; below 272,000 prompt tokens)",
+        quote: [
+          "GPT-6.3 Astra costs $8.00/M input tokens and $40.00/M output tokens, with separate rates for Cache Read at $0.40/M tokens, Cache Write at $10.00/M tokens,"
+        ],
+        // The machine-readable list doubles input, cache read and cache write, and sets output to $60, from 272,000
+        // prompt tokens (`overrides[].min_prompt_tokens`); the list carries the base rates only.
+        perToken: {
+          url: "https://openrouter.ai/api/v1/models",
+          sha256: "eef83973c54873bc1c55ae6cc467002388b096d7d28aa82b5d0e669a51d795b3",
+          id: "openai/gpt-6.3-astra",
+          pricing: { prompt: "0.000008", completion: "0.00004", input_cache_read: "0.0000004", input_cache_write: "0.00001" }
+        },
+        ids: ["openrouter:openai/gpt-6.3-astra"],
+        inputPerMillionUsd: 8,
+        outputPerMillionUsd: 40,
+        cacheReadPerMillionUsd: 0.4,
+        cacheWritePerMillionUsd: 10
+      }
+    ]
+  },
+  {
     vendor: "Anthropic",
     url: "https://platform.claude.com/docs/en/about-claude/pricing",
     requestedUrl: "https://docs.claude.com/en/docs/about-claude/pricing",
@@ -367,6 +401,34 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   },
   {
+    vendor: "OpenAI",
+    url: "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+    accessedAt: "2026-12-15T13:13:48Z",
+    // The page's Markdown form, https://developers.openai.com/api/docs/models/gpt-6.3-astra.md. It names the API id
+    // ("Model ID: `gpt-6.3-astra`") and prints one price per line. Above 272,000 input tokens the whole request costs
+    // $16 input, $0.80 cached input and $60 output; the list carries the short-context rates only.
+    sha256: "7589e60720ede6414e2bd41992c65ad3dcaffd1eb187bd08d5818e5c9ae832eb",
+    header: "Text tokens | Metric | Price | Unit",
+    columns: ["Metric", "Price", "Unit"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Price" },
+      cacheReadPerMillionUsd: { line: 1, column: "Price" },
+      cacheWritePerMillionUsd: { line: 2, column: "Price" },
+      outputPerMillionUsd: { line: 3, column: "Price" }
+    },
+    rows: [
+      {
+        row: "Text tokens, up to 272,000 input tokens: Input, Cached input, Cache writes (30 minutes), Output",
+        quote: ["| Input | $8 | 1M tokens |", "| Cached input | $0.4 | 1M tokens |", "| Cache writes | $10 | 1M tokens |", "| Output | $40 | 1M tokens |"],
+        ids: ["openai:gpt-6.3-astra"],
+        inputPerMillionUsd: 8,
+        outputPerMillionUsd: 40,
+        cacheReadPerMillionUsd: 0.4,
+        cacheWritePerMillionUsd: 10
+      }
+    ]
+  },
+  {
     vendor: "Google AI for Developers",
     url: "https://ai.google.dev/gemini-api/docs/pricing",
     accessedAt: "2026-10-24T04:08:55Z",
@@ -476,6 +538,36 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
         inputPerMillionUsd: 2,
         outputPerMillionUsd: 12,
         cacheReadPerMillionUsd: 0.2
+      }
+    ]
+  },
+  {
+    vendor: "DeepSeek",
+    url: "https://api-docs.deepseek.com/quick_start/pricing.md",
+    accessedAt: "2026-12-15T13:46:32Z",
+    // The Markdown form of the Models & Pricing page, read after DeepSeek-V4.1-Flash-1214 replaced the model behind
+    // `deepseek-flash` (api-docs.deepseek.com/updates, 2026-12-14: "pricing remain unchanged"). Off-peak rates are half
+    // the peak ones; the rows below are the peak (weekday) rates.
+    sha256: "e5f18d857630b2fbd0379a2ef805c298bf95f1cdcdaa20d46616a71958022f66",
+    header: "MODEL | MODEL | MODEL | deepseek-flash(1) | deepseek-v4-pro",
+    columns: ["MODEL", "MODEL", "MODEL", "deepseek-flash(1)", "deepseek-v4-pro"],
+    priceCells: {
+      cacheReadPerMillionUsd: { line: 0, column: "deepseek-flash(1)" },
+      inputPerMillionUsd: { line: 1, column: "deepseek-flash(1)" },
+      outputPerMillionUsd: { line: 2, column: "deepseek-flash(1)" }
+    },
+    rows: [
+      {
+        row: "PRICING, PEAK: 1M INPUT TOKENS (CACHE MISS), 1M OUTPUT TOKENS, 1M INPUT TOKENS (CACHE HIT): deepseek-flash",
+        quote: [
+          "| PRICING(2) | 1M INPUT TOKENS / (CACHE HIT) | PEAK | $0.006 | $0.044 |",
+          "| PRICING(2) | 1M INPUT TOKENS / (CACHE MISS) | PEAK | $0.3 | $1.32 |",
+          "| PRICING(2) | 1M OUTPUT TOKENS | PEAK | $1.2 | $3.96 |"
+        ],
+        ids: ["deepseek:deepseek-flash"],
+        inputPerMillionUsd: 0.3,
+        outputPerMillionUsd: 1.2,
+        cacheReadPerMillionUsd: 0.006
       }
     ]
   },

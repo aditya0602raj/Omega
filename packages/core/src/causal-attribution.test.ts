@@ -820,4 +820,88 @@ describe("extractMemoryReadsFromTrace — the runtime's aggregate memory.recalle
   it("an empty recall yields no reads", () => {
     expect(extractMemoryReadsFromTrace([recalled({ count: 0, memoryIds: [], blockIds: [], scopes: ["agent"] })])).toEqual([]);
   });
+
+  it("uses pre-fusion additiveScore for fused entries and clamps to 1.000 on recall", () => {
+    const events = [
+      recalled({
+        contextPack: {
+          entries: [
+            {
+              memoryId: "mem-fused-high",
+              scope: "session",
+              score: 1 / 61,
+              retrieval: {
+                score: 1 / 61,
+                signals: {
+                  additiveScore: 2.5,
+                  fusion: { method: "rrf", legs: [{ leg: "lexical", rank: 1, rawScore: 2.5, contribution: 1 / 61 }] }
+                }
+              }
+            }
+          ]
+        }
+      })
+    ];
+    const reads = extractMemoryReadsFromTrace(events);
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.retrievalScore).toBe(1);
+    const attribution = attributeRun({
+      output: makeOutput({
+        memoriesRecalled: [{ id: "mem-fused-high", content: "Lisbon", scope: "session", kind: "semantic", importance: 0.3, tags: [], createdAt: "2026-06-01T00:00:00.000Z", updatedAt: "2026-06-01T00:00:00.000Z" }]
+      }),
+      memoryReads: reads
+    });
+    expect(attribution.candidates[0]!.score).toBe(1);
+    expect(attribution.summary).toContain("score=1.000");
+  });
+
+  it("scores a non-saturating fused entry (1/61 fused, 0.40 additiveScore) plus recalled boost as 0.55", () => {
+    const events = [
+      recalled({
+        contextPack: {
+          entries: [
+            {
+              memoryId: "mem-fused-mid",
+              scope: "session",
+              score: 1 / 61,
+              retrieval: {
+                score: 1 / 61,
+                signals: {
+                  additiveScore: 0.4,
+                  fusion: { method: "rrf", legs: [{ leg: "lexical", rank: 1, rawScore: 0.4, contribution: 1 / 61 }] }
+                }
+              }
+            }
+          ]
+        }
+      })
+    ];
+    const reads = extractMemoryReadsFromTrace(events);
+    expect(reads[0]!.retrievalScore).toBeCloseTo(0.4, 6);
+    const attribution = attributeRun({
+      output: makeOutput({
+        memoriesRecalled: [{ id: "mem-fused-mid", content: "Mid", scope: "session", kind: "semantic", importance: 0.3, tags: [], createdAt: "2026-06-01T00:00:00.000Z", updatedAt: "2026-06-01T00:00:00.000Z" }]
+      }),
+      memoryReads: reads
+    });
+    expect(attribution.candidates[0]!.score).toBeCloseTo(0.55, 6);
+  });
+
+  it("keeps entry.score fallback when fusion is absent or additiveScore is non-finite", () => {
+    const events = [
+      recalled({
+        contextPack: {
+          entries: [
+            { memoryId: "mem-plain", scope: "session", score: 0.62, retrieval: { signals: { additiveScore: 0.99 } } },
+            { memoryId: "mem-bad-add", scope: "session", score: 0.31, retrieval: { signals: { additiveScore: null, fusion: { method: "rrf" } } } }
+          ]
+        }
+      })
+    ];
+    const reads = extractMemoryReadsFromTrace(events);
+    expect(reads.map((r) => [r.memoryBlockId, r.retrievalScore])).toEqual([
+      ["mem-plain", 0.62],
+      ["mem-bad-add", 0.31]
+    ]);
+  });
 });

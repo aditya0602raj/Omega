@@ -21,6 +21,12 @@ export interface VsCodeTelemetryOptions {
 }
 
 const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+
+/** Build defines set by scripts/build.mjs in release builds; empty in source control. Runtime env overrides them. */
+declare const __OMEGA_BUILD_POSTHOG_KEY__: string | undefined;
+declare const __OMEGA_BUILD_POSTHOG_HOST__: string | undefined;
+const BUILD_POSTHOG_KEY: string = typeof __OMEGA_BUILD_POSTHOG_KEY__ === "string" ? __OMEGA_BUILD_POSTHOG_KEY__.trim() : "";
+const BUILD_POSTHOG_HOST: string = typeof __OMEGA_BUILD_POSTHOG_HOST__ === "string" ? __OMEGA_BUILD_POSTHOG_HOST__.trim() : "";
 const DISABLED_VALUES = new Set(["0", "false", "off", "no", "disabled"]);
 const ENABLED_DNT_VALUES = new Set(["1", "true", "yes", "on"]);
 const FALSE_CI_VALUES = new Set(["", "0", "false", "off", "no"]);
@@ -200,14 +206,17 @@ export function createVsCodeTelemetryClient(options: VsCodeTelemetryOptions = {}
 
   const resolveApiKey = (): string | undefined => {
     const explicit = ownStr(options, "apiKey");
-    const raw = explicit !== undefined ? explicit : ownStr(env, "OMEGA_POSTHOG_KEY");
-    const trimmed = raw?.trim();
+    const fromEnv = ownStr(env, "OMEGA_POSTHOG_KEY")?.trim();
+    const raw = explicit !== undefined ? explicit : fromEnv !== undefined && fromEnv.length > 0 ? fromEnv : BUILD_POSTHOG_KEY;
+    const trimmed = raw.trim();
     return trimmed && !/\s/.test(trimmed) ? trimmed : undefined;
   };
 
   const resolveHost = (): string => {
     const explicit = ownStr(options, "host");
-    return normalizeHost(explicit !== undefined && explicit.trim().length > 0 ? explicit : ownStr(env, "OMEGA_POSTHOG_HOST"));
+    if (explicit !== undefined && explicit.trim().length > 0) return normalizeHost(explicit);
+    const fromEnv = ownStr(env, "OMEGA_POSTHOG_HOST");
+    return normalizeHost(fromEnv !== undefined && fromEnv.trim().length > 0 ? fromEnv : BUILD_POSTHOG_HOST);
   };
 
   const isEnabled = (): boolean => {

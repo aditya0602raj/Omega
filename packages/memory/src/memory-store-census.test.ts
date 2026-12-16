@@ -604,6 +604,9 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   _reconciliation: "a dreaming reconciliation summary envelope; sourceIds is checked only against already-listed in-scope record ids to keep cited records from pruning, never passed to an unchecked store lookup or mutation",
   subjectKey: "a topic/subject grouping label used by dreaming fact-contradiction detection; holds no tenant or record identity",
   subject: "a local detectedPairMeta map's human-readable contradiction topic in dreaming/engine.ts, not memory record metadata",
+  winnerId: "a local detectedPairMeta map's id of the newer record of an explicit supersession in dreaming/engine.ts, taken from the tenant's already-listed records and looked up only in the dream's own workingRecords map; not memory record metadata",
+  loserId: "a local detectedPairMeta map's id of the older record of an explicit supersession in dreaming/engine.ts, taken from the tenant's already-listed records and looked up only in the dream's own workingRecords map; not memory record metadata",
+  explicitSupersession: "a local detectedPairMeta map's boolean in dreaming/engine.ts: the newer record explicitly supersedes the older one; not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
   trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity"
@@ -658,7 +661,10 @@ describe("the metadata census (round 3): every metadata key memory code reads is
     expect(keys.has("supersedes") && keys.has("provenance") && keys.has("migratedRecordId"), "the scan finds the readers").toBe(true);
     const unclassified = [...keys].filter(([key]) => !METADATA_ID_KEYS.has(key) && METADATA_NOT_ID[key] === undefined).map(([key, where]) => `${key} (${where.slice(0, 3).join(", ")})`);
     expect(unclassified).toEqual([]);
-  });
+    // It parses every source file of the package. On a shared CI runner that takes longer than the default 5 s
+    // (main fcd7bef70, run 48538435285: "Test timed out in 5000ms" while every key was classified), so it gets the
+    // whole-package scan budget benchmark-name-lint.test.ts uses.
+  }, 60_000);
 
   it("the store layer checks exactly these record positions, and a link's alsoRejectedRecordId", () => {
     const shipped = (memory as unknown as { MEMORY_RECORD_METADATA_ID_POSITIONS?: ReadonlyArray<{ path: readonly string[]; list?: boolean }> }).MEMORY_RECORD_METADATA_ID_POSITIONS;

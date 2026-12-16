@@ -18,6 +18,7 @@ import {
 import { planLinuxMountConfinement } from "./sandbox-linux-mount-confinement.js";
 import { withSandboxCommandApprovalGate, type SandboxCommandApprovalRequest } from "./sandbox-command-approval-gate.js";
 import { createCorePersonalTools } from "./personal-tools.js";
+import { guardShellCommand } from "./shell-line-guard.js";
 
 const createdDirs: string[] = [];
 
@@ -154,6 +155,32 @@ describe("C0747: terminal_exec & sandbox stdin payload grading and approval gate
     expect(requests).toHaveLength(1);
     expect(requests[0]?.tool.annotations?.risk).toBe("high");
     expect(requests[0]?.arguments["stdin"]).toBe("print('hello-from-stdin')");
+  });
+
+  it("under a command allowlist, stdin fed to an interpreter whose program is on argv or in a script file is data; stdin it reads as its program is refused", async () => {
+    const root = await makeTempDir("omega-c0747-argv-");
+    const node = path.basename(process.execPath);
+    const sandbox = new LocalSandbox({ mode: "local", root, commandAllowlist: [node] });
+    const stdin = "process.exit(0)";
+    // The same grammar as the piped-interpreter check: `node -e` / `--eval` / `-p` carry the program, and a script operand
+    // names it (the task a subagent runner writes to its child's stdin is data then).
+    for (const args of [["-e", "process.stdin.pipe(process.stdout)"], ["--eval", "1"], ["-p", "1"], ["-r", "x", "-e", "1"], ["script.mjs"]]) {
+      const inspection = await sandbox.inspectCommand({ command: process.execPath, args, stdin });
+      expect(inspection.refusal, args.join(" ")).toBeUndefined();
+      expect(inspection.unresolved, args.join(" ")).toEqual([]);
+    }
+    // No program on argv, `-`, or only options before it: node reads its program from stdin, so the line cannot be checked.
+    for (const args of [[], ["-"], ["--", "-"], ["-r", "x"], ["--input-type=module"]]) {
+      const inspection = await sandbox.inspectCommand({ command: process.execPath, args, stdin });
+      expect(inspection.refusal, args.join(" ")).toContain(`${node} executes code supplied via stdin`);
+    }
+    // Empty stdin is not a program.
+    expect((await sandbox.inspectCommand({ command: process.execPath, stdin: "" })).refusal).toBeUndefined();
+    // An interpreter with no argv grammar of its own gets no exemption: `sqlite3 notes.db` and `deno repl` run what stdin holds.
+    for (const argv of [["sqlite3", "notes.db"], ["deno", "repl"], ["bun", "repl"], ["python3", "-I"], ["perl", "-I", "lib"]]) {
+      const verdict = await guardShellCommand(argv, { root, cwd: root, env: {}, deniedProgram: () => false, denylist: [], stdin: ".shell id" });
+      expect(verdict.unresolved.map((entry) => entry.detail), argv.join(" ")).toContain(`${argv[0]} executes code supplied via stdin`);
+    }
   });
 });
 

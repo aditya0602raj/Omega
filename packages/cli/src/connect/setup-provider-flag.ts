@@ -27,6 +27,7 @@ export type SetupProviderFlag =
   | { readonly kind: "none" }
   | { readonly kind: "missing" }
   | { readonly kind: "vendor"; readonly vendor: ConnectVendor }
+  | { readonly kind: "claude-code" }
   | { readonly kind: "unknown"; readonly token: string };
 
 export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {
@@ -35,6 +36,10 @@ export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {
     if (token !== "--provider" && !token.startsWith("--provider=")) continue;
     const value = token === "--provider" ? args[index + 1] : token.slice("--provider=".length);
     if (value === undefined || value.trim() === "" || value.startsWith("-")) return { kind: "missing" };
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "claude-code" || normalized === "claude-sub" || normalized === "claude-subscription") {
+      return { kind: "claude-code" };
+    }
     const vendor = vendorForBackend(value);
     return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
   }
@@ -55,6 +60,10 @@ export function setupProviderRefusal(named: SetupProviderFlag, receiptOrHeadless
   if (named.kind === "missing") {
     return "omega setup: --provider needs a vendor name after it, such as openai, so nothing was run. " +
       "Leave it out to choose one, or run: omega setup --provider <vendor>\n";
+  }
+  if (named.kind === "claude-code" && receiptOrHeadless) {
+    return "omega setup --provider claude-code: --json and headless flags do not run interactive Claude Code setup. " +
+      "Run `omega login --reuse` in a terminal (or `claude auth login --claudeai`), then `omega chat --backend claude-code`.\n";
   }
   if (named.kind !== "vendor" || !receiptOrHeadless) return undefined;
   const { vendor } = named;

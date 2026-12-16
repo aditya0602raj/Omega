@@ -44,7 +44,7 @@ For running `omega` in scripts and CI or talking to an agent with `chat` and `we
 | `omega setup` | A guided first run: finds a credential you already have (a stored one, or a vendor's API-key variable), and otherwise asks for an API key and stores it |
 | `omega login <vendor> --api-key` | Stores an API key for one vendor. Pass the key with `--key <value>`, or run it in a terminal to be prompted (without a TTY and without `--key` it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
 | `omega login claude` | Opens the Anthropic Console's API-keys page in your browser, then stores the key you create there (metered). Without a terminal it stores nothing and names the page |
-| `omega login --reuse` | Checks that Claude Code (`claude`) is installed and names the route that uses your Claude subscription through it, `omega code-worker chat --provider claude-code`. It reads no Claude credential and stores nothing |
+| `omega login --reuse` | Checks that Claude Code (`claude`) is installed and signed in (`claude auth status --json`, launching `claude auth login --claudeai` when interactive) for `omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`. Reads no Claude credential and stores nothing |
 | `omega auth status` | Shows which backends have a credential. It does not print secrets |
 
 Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI's chat and web commands read them. Code that calls `runAgent` does not: it reads the vendor's environment variable, as [First real model](first-real-model.md) shows.
@@ -54,7 +54,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:122-125`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:608-612`, `packages/cli/src/auth-command.ts:773-777`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:50-76`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:82-98`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:123-126`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:627-631`, `packages/cli/src/auth-command.ts:831-835`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:50-76`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:82-98`).
 
 </details>
 
@@ -88,7 +88,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 
 <details><summary>Source</summary>
 
-`omega run` registers only the echo provider, and resolves a real one only with `--backend` (`packages/cli/src/cli-main.ts:1415-1434`). Its flags are checked against `RUN_FLAG_TABLE` (`packages/cli/src/strict-flag-tables.ts:10-36`, `packages/cli/src/run-spec-file.ts:9-19`); the sandbox root is prepared at `packages/cli/src/run-spec-file.ts:102-119`, and tool results are screened at `packages/cli/src/cli-main.ts:1469`.
+`omega run` registers only the echo provider, and resolves a real one only with `--backend` (`packages/cli/src/cli-main.ts:1427-1446`). Its flags are checked against `RUN_FLAG_TABLE` (`packages/cli/src/strict-flag-tables.ts:10-36`, `packages/cli/src/run-spec-file.ts:9-19`); the sandbox root is prepared at `packages/cli/src/run-spec-file.ts:102-119`, and tool results are screened at `packages/cli/src/cli-main.ts:1481`.
 
 </details>
 

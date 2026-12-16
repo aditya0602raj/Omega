@@ -453,6 +453,9 @@
       "@future-agi/omega-studio-ui": [
         "../../packages/studio-ui/dist/index.d.ts"
       ],
+      "@future-agi/omega-studio/module-scope": [
+        "../../packages/studio/dist/module-scope.d.ts"
+      ],
       "@future-agi/omega-studio/testing": [
         "../../packages/studio/dist/testing.d.ts"
       ],
@@ -578,6 +581,9 @@
       ],
       "@omega/studio-ui": [
         "../../packages/studio-ui/dist/index.d.ts"
+      ],
+      "@omega/studio/module-scope": [
+        "../../packages/studio/dist/module-scope.d.ts"
       ],
       "@omega/studio/testing": [
         "../../packages/studio/dist/testing.d.ts"

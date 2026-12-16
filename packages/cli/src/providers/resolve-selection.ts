@@ -42,6 +42,7 @@ import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
+import { resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
@@ -117,6 +118,7 @@ export async function resolveModelSelection(
     route: withOllamaHost(route, env),
     material: binding.material,
     env,
+    ...(binding.account?.meta !== undefined ? { meta: binding.account.meta } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.selection.reasoningEffort !== undefined
@@ -336,6 +338,7 @@ function buildTransport(input: {
   readonly route: ResolvedRoute;
   readonly material: ProviderSecretMaterial;
   readonly env?: NodeJS.ProcessEnv;
+  readonly meta?: Readonly<Record<string, string>>;
   readonly fetch?: typeof fetch;
   readonly reasoningEffort?: string;
   readonly verbosity?: ResponsesTextVerbosity;
@@ -348,14 +351,20 @@ function buildTransport(input: {
   const customOpenAiBase = route.provider.id === "openai" && route.endpoint.id === "api" && env.OPENAI_BASE_URL?.trim()
     ? normalizeOpenAIBaseUrl(env.OPENAI_BASE_URL)
     : undefined;
+  const oauthRoute =
+    material.kind === "oauth" && isConnectVendor(route.provider.id)
+      ? resolveOAuthInferenceRoute(route.provider.id, env, input.meta)
+      : undefined;
+  const mergedDefaultHeaders =
+    route.endpoint.defaultHeaders !== undefined || oauthRoute?.defaultHeaders !== undefined
+      ? { ...(route.endpoint.defaultHeaders ?? {}), ...(oauthRoute?.defaultHeaders ?? {}) }
+      : undefined;
   const common = {
     id,
     model: route.ref.modelId,
-    baseUrl: customOpenAiBase ?? route.endpoint.baseUrl,
+    baseUrl: customOpenAiBase ?? oauthRoute?.baseUrl ?? route.endpoint.baseUrl,
     token,
-    ...(route.endpoint.defaultHeaders !== undefined
-      ? { defaultHeaders: { ...route.endpoint.defaultHeaders } }
-      : {}),
+    ...(mergedDefaultHeaders !== undefined ? { defaultHeaders: mergedDefaultHeaders } : {}),
     ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
   };
 

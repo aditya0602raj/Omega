@@ -21,6 +21,8 @@ import {
   resolveOAuthProviderConfig
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
+import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
+import { getTelemetryClient } from "./telemetry/index.js";
 import {
   OAuthError,
   resolveOAuthFlowVariant,
@@ -29,9 +31,17 @@ import {
   runOAuthLogin,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
-import { readCodexCredential } from "./connect/foreign-readers.js";
+import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
+  CLAUDE_CODE_BACKEND,
+  CLAUDE_CODE_DEFAULT_MODEL,
+  probeClaudeCodeAuthStatus,
+  type ClaudeCodeAuthStatus,
+  type RunClaudeCodeLoginResult
+} from "./chat/claude-code-backend.js";
+import {
+  NO_CLAUDE_BROWSER_LOGIN,
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
@@ -73,11 +83,19 @@ export interface AuthCommandIo {
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
   /** Codex credential reader override (tests inject fixtures instead of the real file). */
   readonly readCodex?: typeof readCodexCredential;
+  /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
+  readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
+  readonly supportsCodePastePrompt?: boolean;
   /**
    * Finds the user's Claude Code binary for the Claude subscription route (tests inject a fixed answer).
    * Omega never reads Claude Code's credentials.
    */
   readonly locateClaudeCode?: () => ClaudeCodeBinaryLookup;
+  /** Probes `claude auth status --json` (tests inject a fixed answer). */
+  readonly probeClaudeCodeAuth?: () => Promise<ClaudeCodeAuthStatus>;
+  /** Launches `claude auth login --claudeai` (tests inject a fixed answer). */
+  readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
 }
 
 const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
@@ -237,7 +255,20 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
       return await authLogout(io, store, env, rest);
     }
     if (sub === "login") {
-      return await authLogin(io, store, env, rest);
+      const code = await authLogin(io, store, env, rest);
+      const vendor = vendorFromArgs(rest);
+      const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+        ? "oauth-device"
+        : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
+          ? "oauth-browser"
+          : "api-key";
+      getTelemetryClient({ env }).capture("tui_login_completed", {
+        ...(vendor !== undefined ? { provider: vendor } : {}),
+        auth_method: method,
+        success: code === 0,
+        surface: "cli"
+      });
+      return code;
     }
     writeErr(io, `Unknown auth subcommand: ${maskEchoedSpan(sub)}\n\n${authHelp()}`);
     return 1;
@@ -255,7 +286,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -272,6 +303,38 @@ const LOGIN_BOOL_FLAGS = new Set([
   "-h"
 ]);
 
+function isClaudeCodeLoginAlias(token: string): boolean {
+  const lower = token.trim().toLowerCase();
+  return lower === "claude-code" || lower === "claude-sub" || lower === "claude-subscription";
+}
+
+function targetsClaudeCodeBackend(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined || arg === "--") break;
+    if (arg.startsWith("-")) {
+      const eq = arg.indexOf("=");
+      const flag = eq > 0 ? arg.slice(0, eq) : arg;
+      if (LOGIN_VALUE_FLAGS.has(flag)) {
+        const val = eq > 0 ? arg.slice(eq + 1) : args[i + 1];
+        if (eq < 0 && args[i + 1] !== undefined) i += 1;
+        if ((flag === "--vendor" || flag === "--provider") && val !== undefined && isClaudeCodeLoginAlias(val)) {
+          return true;
+        }
+        continue;
+      }
+      if (flag.startsWith("--") && eq < 0 && isClaudeCodeLoginAlias(flag.slice(2))) {
+        return true;
+      }
+      continue;
+    }
+    if (isClaudeCodeLoginAlias(arg)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function unknownLoginFlag(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -284,7 +347,7 @@ function unknownLoginFlag(args: readonly string[]): string | undefined {
       continue;
     }
     if (LOGIN_BOOL_FLAGS.has(flag) && eq < 0) continue;
-    if (flag.startsWith("--") && eq < 0 && vendorForBackend(flag.slice(2)) !== undefined) continue;
+    if (flag.startsWith("--") && eq < 0 && (vendorForBackend(flag.slice(2)) !== undefined || isClaudeCodeLoginAlias(flag.slice(2)))) continue;
     return arg;
   }
   return undefined;
@@ -328,6 +391,20 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     return 2;
   }
 
+  // Handle `omega login claude-code` (or `--claude-code` / `claude-sub` / `claude-subscription`) directly as the Claude Code subscription route.
+  if (targetsClaudeCodeBackend(args)) {
+    if (hasFlag(args, "--api-key") || valueAfter(args, "--key") !== undefined) {
+      writeErr(
+        io,
+        "claude-code uses your local Claude Code sign-in and takes no API key. Run `omega login claude-code` for your Claude subscription, or `omega login claude --api-key` for an Anthropic Console API key.\n"
+      );
+      return 2;
+    }
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
+  }
+
   // A token in vendor position that names no vendor is refused HERE, before the method flag can
   // carry it into `auth login` as the default vendor. `omega login invalid-vendor --api-key --key X`
   // used to arrive at `auth login --anthropic --api-key --key X` and overwrite the real credential.
@@ -365,8 +442,8 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
-    const method = explicitMethod ?? (explicitVendor === "github-copilot" ? "--oauth" : "--api-key");
     const keyValue = valueAfter(args, "--key");
+    const method = explicitMethod ?? (keyValue !== undefined ? "--api-key" : (explicitVendor === "github-copilot" || explicitVendor === "opencode") ? "--oauth" : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
     const clientId = valueAfter(args, "--client-id");
     return await authCommand(
@@ -397,33 +474,7 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   }
   const prompt = io.prompt ?? readLine;
   try {
-    writeOut(io, "Connect a model to Omega:\n");
-    writeOut(
-      io,
-      "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker; Omega never handles your Claude sign-in\n"
-    );
-    writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
-    writeOut(io, "  3) OpenAI API key\n");
-    const choice = (await prompt("Choose [1/2/3]: ")).trim();
-    if (choice === "1") {
-      // The Claude subscription is used only through Claude Code itself: no credential is read or
-      // stored, so there is no terms question to ask.
-      return claudeCodeSubscriptionRoute(claudeRouteContext({ ...io, prompt }, io.env ?? process.env));
-    }
-    if (choice === "2") {
-      const env = io.env ?? process.env;
-      const store = io.store ?? new OmegaConnectStore({ env });
-      return await anthropicConsoleLogin({ ...io, prompt }, store, env, undefined, false);
-    }
-    if (choice === "3") {
-      return await authCommand(["login", "--openai", "--api-key"], { ...io, prompt });
-    }
-    if (choice.length > 0) {
-      writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1, 2, or 3.\n`);
-      return 2;
-    }
-    writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
-    return 0;
+    return await runInteractiveLoginPicker(io, prompt);
   } finally {
     if (io.prompt === undefined) {
       closeInteractivePrompt();
@@ -433,15 +484,52 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
 
 /** The seams the Claude routes need, from an auth io. A prompt is passed only when someone can answer. */
 function claudeRouteContext(io: AuthCommandIo, env: NodeJS.ProcessEnv): ClaudeRouteContext {
-  const prompt = io.prompt ?? (io.isTty === true ? readLine : undefined);
+  const effectiveIsTty = io.isTty ?? (io.prompt === undefined ? Boolean(process.stdin.isTTY) : false);
+  const prompt = io.prompt ?? (effectiveIsTty ? readLine : undefined);
   return {
     out: (text) => writeOut(io, text),
     err: (text) => writeErr(io, text),
     env,
+    isTty: effectiveIsTty,
     ...(prompt !== undefined ? { prompt } : {}),
     openBrowser: io.openBrowser ?? defaultOpenBrowser,
-    ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {})
+    ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}),
+    ...(io.probeClaudeCodeAuth !== undefined ? { probeClaudeCodeAuth: io.probeClaudeCodeAuth } : {}),
+    ...(io.runClaudeCodeLogin !== undefined ? { runClaudeCodeLogin: io.runClaudeCodeLogin } : {})
   };
+}
+
+/** Run the Claude Code subscription route and save `claude-code` as default chat backend when unset (or `--default`). */
+async function runClaudeCodeLoginAndPersist(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv,
+  setDefault: boolean,
+  args: readonly string[] = []
+): Promise<number> {
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    writeErr(io, `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`);
+    return 2;
+  }
+  const attemptOrg = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: "oauth-browser",
+    provider: "anthropic",
+    ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+  });
+  if (!managedLoginCheck.allowed) {
+    writeErr(io, `Login blocked by managed settings: ${managedLoginCheck.reason}\n`);
+    return 2;
+  }
+  if (io.prompt === undefined || io.prompt === readLine) {
+    closeInteractivePrompt();
+  }
+  const code = await claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
+  if (code === 0) {
+    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, { onlyIfUnset: !setDefault });
+  }
+  return code;
 }
 
 /**
@@ -478,19 +566,21 @@ function loginHelp(): string {
     "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
-    "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker",
+    "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
+    "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
+    "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
+    "  omega login claude --oauth | omega login --reuse",
+    "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
+    "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
     `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
-    "  omega login --reuse       Claude subscription: check that Claude Code is installed and show the code-worker",
-    "                            route that runs it (`omega code-worker chat --provider claude-code`); reads no",
-    "                            Claude credential and stores nothing",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
@@ -567,7 +657,21 @@ async function authStatus(
       }
     }
   }
-  writeOut(io, claudeCodeStatusLine({ env, ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}) }));
+  const claudeStatus =
+    io.probeClaudeCodeAuth !== undefined
+      ? await io.probeClaudeCodeAuth()
+      : await probeClaudeCodeAuthStatus({
+          env,
+          ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {})
+        });
+  writeOut(
+    io,
+    claudeCodeStatusLine({
+      env,
+      ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}),
+      status: claudeStatus
+    })
+  );
   return 0;
 }
 
@@ -591,8 +695,20 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedFromKeyring = false;
   if (stored !== undefined) {
     if (isUnusedClaudeToken(vendor, stored.authMode)) {
-      // The quarantined Claude subscription token: asked first, exactly as `--claude-token` asks.
-      return confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
+      // Quarantined Claude subscription token: remove only that entry after confirmation or --yes.
+      const code = await confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
+      if (code === 0) {
+        const remaining = await store.load();
+        const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+        repairDefaultUserChatBackendOnLogout(
+          store.dir,
+          vendor,
+          fallbackVendor !== undefined
+            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+            : undefined
+        );
+      }
+      return code;
     }
     await store.clearCredential(vendor);
     removedFromConnect = true;
@@ -659,20 +775,46 @@ async function authLogin(
     writeOut(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "login", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    writeErr(io, `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`);
+    return 2;
+  }
+  const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
+    ? "oauth-device"
+    : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
+      ? "oauth-browser"
+      : "api-key";
+  const attemptOrg = valueAfter(rest, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: attemptMethod,
+    provider: vendor,
+    ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+  });
+  if (!managedLoginCheck.allowed) {
+    writeErr(io, `Login blocked by managed settings: ${managedLoginCheck.reason}\n`);
+    return 2;
+  }
   const prompt = io.prompt ?? readLine;
 
-  // --- Claude Code local binary route (`--anthropic --reuse`): reads no credentials, stores nothing. ---
-  if (vendor === "anthropic" && hasFlag(rest, "--reuse")) {
-    return claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
-  }
-
-  // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
+  // --- Claude subscription routes (`--anthropic --reuse` or `--anthropic --oauth`): use local unmodified `claude` CLI. ---
   const wantsOAuth =
     hasFlag(rest, "--oauth") ||
     hasFlag(rest, "--device") ||
     hasFlag(rest, "--headless") ||
     hasFlag(rest, "--browser") ||
     valueAfter(rest, "--enterprise-url") !== undefined;
+  if (vendor === "anthropic" && (hasFlag(rest, "--reuse") || wantsOAuth)) {
+    return await runClaudeCodeLoginAndPersist(
+      io,
+      store,
+      env,
+      hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
+      rest
+    );
+  }
+
+  // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
   if (wantsOAuth || hasFlag(rest, "--reuse")) {
     if (hasFlag(rest, "--reuse")) {
       return await reuseForeignCredential(io, store, env, vendor, {
@@ -886,8 +1028,11 @@ export async function loginViaOAuth(
   return oauthLogin(io, store, vendor, options);
 }
 
-/** Format the exact refusal line when a vendor does not support OAuth sign-in. */
+/** Format the exact refusal line when a vendor does not support direct Connect OAuth sign-in. */
 export function unsupportedOAuthVendorMessage(vendor: string): string {
+  if (vendor.trim().toLowerCase() === "anthropic") {
+    return NO_CLAUDE_BROWSER_LOGIN;
+  }
   const safe = maskEchoedSpan(vendor);
   return `OAuth sign-in isn't available for ${safe}; use \`omega login ${safe} --api-key\`.\n`;
 }
@@ -918,6 +1063,13 @@ async function oauthLogin(
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
+  if (options.forceBrowser === true && provider.supportsBrowserPkce === false) {
+    writeErr(
+      io,
+      `Browser PKCE OAuth is not supported for ${vendor}; run \`omega login ${vendor} --oauth\` (device-code flow) instead.\n`
+    );
+    return 2;
+  }
 
   // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
   const prompt = io.prompt ?? readLine;
@@ -946,6 +1098,9 @@ async function oauthLogin(
   try {
     let result;
     if (flowVariant === "device-code") {
+      if (io.prompt === undefined || io.prompt === readLine) {
+        closeInteractivePrompt();
+      }
       result = await runDeviceCodeLogin({
         provider,
         log: (line) => writeOut(io, line),
@@ -956,11 +1111,11 @@ async function oauthLogin(
         ...(io.onDevicePrompt !== undefined ? { onDevicePrompt: io.onDevicePrompt } : {})
       });
     } else if (flowVariant === "code-paste") {
-      if (io.prompt === undefined && io.isTty !== true) {
+      if (io.supportsCodePastePrompt === false || (io.prompt === undefined && io.isTty !== true)) {
         writeErr(
           io,
           `Headless code-paste OAuth for ${vendor} needs an interactive terminal to paste the authorization code. ` +
-            `Run in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
+            `Run \`omega login ${vendor} --oauth\` in a terminal, use --browser on a machine with a browser, or use \`omega login ${vendor} --api-key\`.\n`
         );
         return 1;
       }
@@ -972,6 +1127,9 @@ async function oauthLogin(
         ...(io.now !== undefined ? { now: io.now } : {})
       });
     } else {
+      if (io.prompt === undefined || io.prompt === readLine) {
+        closeInteractivePrompt();
+      }
       const openBrowser = io.openBrowser ?? defaultOpenBrowser;
       result = await runOAuthLogin({
         provider,
@@ -1006,7 +1164,24 @@ async function oauthLogin(
       source: "login",
       ...(Object.keys(meta).length > 0 ? { meta } : {})
     };
+    // Persist the completed login first so a slow/failing optional org lookup never loses the credential.
     await store.setCredential(credential);
+    if (vendor === "opencode") {
+      const orgId = await fetchOpenCodeOrgId(result.accessToken.reveal(), io.fetch ?? fetch);
+      if (orgId !== undefined) {
+        await store.compareAndSetOAuthCredential(
+          "opencode",
+          {
+            accessToken: credential.secret,
+            ...(credential.refreshToken !== undefined ? { refreshToken: credential.refreshToken } : {})
+          },
+          (stored) => ({
+            ...stored,
+            meta: { ...(stored.meta ?? {}), opencodeOrgId: orgId }
+          })
+        );
+      }
+    }
     persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), { onlyIfUnset: true });
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
@@ -1029,12 +1204,12 @@ async function oauthLogin(
 async function reuseForeignCredential(
   io: AuthCommandIo,
   store: OmegaConnectStore,
-  _env: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv,
   vendor: ConnectVendor,
   options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined || vendor !== "openai") {
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1048,8 +1223,9 @@ async function reuseForeignCredential(
   ) {
     return 1;
   }
-  const reader = io.readCodex ?? readCodexCredential;
-  const result = await reader({});
+  const result = vendor === "opencode"
+    ? await (io.readOpenCode ?? readOpenCodeCredential)({ env })
+    : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;
@@ -1069,7 +1245,7 @@ function authHelp(): string {
   return [
     "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]",
     "",
-    "  login   --<vendor> --api-key             store a vendor API key (Mode C, the sanctioned default)",
+    "  login   --<vendor> --api-key             store a vendor API key",
     "          --key <value>                    provide the key inline (else a hidden paste prompt)",
     "          --oauth                          OAuth / subscription sign-in for supported vendors:",
     `                                           ${CONNECT_OAUTH_VENDORS.join(", ")}`,
@@ -1080,9 +1256,9 @@ function authHelp(): string {
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",
-    "          --reuse                          --openai: import the local Codex login, READ-ONLY;",
-    "                                           --anthropic: the Claude subscription route through Claude Code",
-    "                                           (reads no Claude credential, stores nothing)",
+    "          --reuse                          --openai / --opencode: import the local CLI login, READ-ONLY;",
+    "                                           --anthropic: connect your local Claude Code CLI (`claude auth status` / `claude auth login`)",
+    "                                           for `omega chat --backend claude-code` (reads and stores no Claude token)",
     "  status  [--json]                         show configured backends without printing secrets",
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
     "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
@@ -1107,6 +1283,122 @@ function claudeTokenContext(io: AuthCommandIo): Pick<ClaudeRouteContext, "out" |
   return { out: (text) => writeOut(io, text), err: (text) => writeErr(io, text), ...(prompt !== undefined ? { prompt } : {}) };
 }
 
+/** Best-effort lookup of the user's primary OpenCode Console organization ID after device OAuth login. */
+async function fetchOpenCodeOrgId(accessToken: string, fetchImpl: typeof fetch): Promise<string | undefined> {
+  try {
+    const resp = await fetchImpl(OPENCODE_CONSOLE_ORGS_URL, {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "user-agent": "opencode/cli",
+        accept: "application/json"
+      },
+      signal: AbortSignal.timeout(5_000)
+    });
+    if (!resp.ok) return undefined;
+    const raw = (await resp.json()) as unknown;
+    const list: unknown[] = Array.isArray(raw)
+      ? raw
+      : raw !== null && typeof raw === "object"
+        ? Array.isArray((raw as Record<string, unknown>).orgs)
+          ? ((raw as Record<string, unknown>).orgs as unknown[])
+          : Array.isArray((raw as Record<string, unknown>).data)
+            ? ((raw as Record<string, unknown>).data as unknown[])
+            : []
+        : [];
+    for (const entry of list) {
+      if (entry !== null && typeof entry === "object" && Object.hasOwn(entry, "id")) {
+        const id = (entry as Record<string, unknown>).id;
+        if (typeof id === "string" && id.trim().length > 0) {
+          return id.trim();
+        }
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Interactive `omega login` picker supporting Claude Code, API keys, and all OAuth/subscription providers. */
+async function runInteractiveLoginPicker(
+  io: AuthCommandIo,
+  prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
+): Promise<number> {
+  writeOut(io, "Connect a model to Omega:\n");
+  writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
+  writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
+  writeOut(io, "  3) OpenAI API key\n");
+  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google\n");
+  writeOut(io, "  5) Other vendor API key — any supported model provider\n");
+  const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
+  if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, false);
+  }
+  if (choice === "2") {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await anthropicConsoleLogin({ ...io, prompt }, store, env, undefined, false);
+  }
+  if (choice === "3") {
+    return await authCommand(["login", "--openai", "--api-key"], { ...io, prompt });
+  }
+  if (choice === "4") {
+    writeOut(io, "Sign in with OAuth / subscription:\n");
+    for (let i = 0; i < CONNECT_OAUTH_VENDORS.length; i += 1) {
+      const v = CONNECT_OAUTH_VENDORS[i]!;
+      const cfg = CONNECT_OAUTH_PROVIDERS[v];
+      writeOut(io, `  ${i + 1}) ${cfg?.label ?? v} (${v})\n`);
+    }
+    const pick = (await prompt(`Choose provider [1-${CONNECT_OAUTH_VENDORS.length}] or name: `)).trim();
+    if (pick.length === 0) {
+      writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
+      return 0;
+    }
+    const idx = Number.parseInt(pick, 10);
+    if (isClaudeCodeLoginAlias(pick) || vendorForBackend(pick) === "anthropic") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
+    const chosenVendor: ConnectVendor | undefined =
+      Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= CONNECT_OAUTH_VENDORS.length
+        ? CONNECT_OAUTH_VENDORS[idx - 1]
+        : vendorForBackend(pick);
+    if (chosenVendor === undefined || CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined) {
+      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${CONNECT_OAUTH_VENDORS.join(", ")}.\n`);
+      return 2;
+    }
+    return await authCommand(["login", `--${chosenVendor}`, "--oauth"], { ...io, prompt });
+  }
+  if (choice === "5") {
+    const rawVendor = (await prompt("Vendor name (e.g. groq, deepseek, mistral, openrouter): ")).trim();
+    if (rawVendor.length === 0) {
+      writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
+      return 0;
+    }
+    const pickedVendor = vendorForBackend(rawVendor);
+    if (pickedVendor === undefined) {
+      writeErr(io, unknownVendorMessage(rawVendor, "login"));
+      return UNKNOWN_VENDOR_EXIT_CODE;
+    }
+    return await authCommand(["login", `--${pickedVendor}`, "--api-key"], { ...io, prompt });
+  }
+  if (choice.length > 0) {
+    const directVendor = vendorForBackend(choice);
+    if (directVendor !== undefined) {
+      const useOAuth = hasUsableOAuthClient(directVendor, { env: io.env ?? process.env });
+      return await authCommand(["login", `--${directVendor}`, useOAuth ? "--oauth" : "--api-key"], { ...io, prompt });
+    }
+    writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1-5 or a supported vendor name.\n`);
+    return 2;
+  }
+  writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
+  return 0;
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
-import { isPlaceholderOAuthClientId, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";

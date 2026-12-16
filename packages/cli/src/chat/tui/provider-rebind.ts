@@ -18,6 +18,12 @@ import {
   type ResolveCustomProviderBackendOptions,
 } from "../custom-providers.js";
 import {
+  CLAUDE_CODE_BACKEND,
+  resolveClaudeCodeChatBackend,
+  type ClaudeCodeChatBackendResolution,
+  type ResolveClaudeCodeChatBackendOptions,
+} from "../claude-code-backend.js";
+import {
   resolveVertexChatBackend,
   type ResolveVertexChatBackendOptions,
   type VertexChatBackendResolution,
@@ -30,7 +36,7 @@ export interface TuiResolvedProviderRebind {
   readonly model: string;
   readonly providerId: string;
   readonly provider: ModelProvider;
-  readonly source: "connect" | "custom" | "vertex" | "builtin";
+  readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
 }
 
 export type TuiProviderRebindResolution =
@@ -46,6 +52,8 @@ export interface ResolveTuiConnectProviderRebindOptions {
   readonly resolveBackend?: (options: ResolveConnectBackendOptions) => Promise<ConnectBackendResolution>;
   readonly resolveCustomBackend?: (options: ResolveCustomProviderBackendOptions) => Promise<CustomProviderBackendResolution>;
   readonly resolveVertexBackend?: (options: ResolveVertexChatBackendOptions) => Promise<VertexChatBackendResolution>;
+  readonly resolveClaudeCodeBackend?: (options: ResolveClaudeCodeChatBackendOptions) => Promise<ClaudeCodeChatBackendResolution>;
+  readonly cwd?: string;
 }
 
 export interface ApplyTuiProviderRebindOptions {
@@ -84,6 +92,11 @@ export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
  */
 export function isTuiVertexBackend(vendor: string): boolean {
   return vendor === "vertex";
+}
+
+export function isTuiClaudeCodeBackend(vendor: string): boolean {
+  const normalized = vendor.trim().toLowerCase();
+  return normalized === CLAUDE_CODE_BACKEND || normalized === "claude-sub" || normalized === "claude-subscription";
 }
 
 export async function resolveTuiConnectProviderRebind(
@@ -141,6 +154,30 @@ export async function resolveTuiVertexProviderRebind(
   };
 }
 
+export async function resolveTuiClaudeCodeProviderRebind(
+  options: ResolveTuiConnectProviderRebindOptions,
+): Promise<TuiProviderRebindResolution> {
+  const resolveClaudeCodeBackend = options.resolveClaudeCodeBackend ?? resolveClaudeCodeChatBackend;
+  const resolved = await resolveClaudeCodeBackend({
+    model: options.model,
+    env: options.env ?? process.env,
+    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
+  }
+  return {
+    ok: true,
+    rebind: {
+      vendor: CLAUDE_CODE_BACKEND,
+      model: resolved.model,
+      providerId: resolved.provider.id,
+      provider: resolved.provider,
+      source: "claude-code",
+    },
+  };
+}
+
 export async function resolveTuiProviderRebind(
   options: ResolveTuiConnectProviderRebindOptions,
 ): Promise<TuiProviderRebindResolution> {
@@ -173,6 +210,9 @@ export async function resolveTuiProviderRebind(
   }
   if (isTuiVertexBackend(options.vendor)) {
     return await resolveTuiVertexProviderRebind(options);
+  }
+  if (isTuiClaudeCodeBackend(options.vendor)) {
+    return await resolveTuiClaudeCodeProviderRebind(options);
   }
   const resolveCustomBackend = options.resolveCustomBackend ?? resolveCustomProviderBackend;
   const resolved = await resolveCustomBackend({

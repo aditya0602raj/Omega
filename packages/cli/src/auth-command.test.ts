@@ -50,19 +50,20 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks a stored Anthropic OAuth token as not used", async () => {
+  it("status redacts every secret and marks any stored Anthropic OAuth token as quarantined", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("sk-ant-oat01-OAUTHaccess7777", "anthropic-oauth"),
-      source: "login"
+      source: "login",
+      meta: { oauthFlow: "anthropic-pkce" }
     });
     const out = capture();
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toMatch(/not used/);
+    expect(out.text()).toContain("not used, kept in quarantine");
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -114,7 +115,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth refuses before any terms prompt, opens no browser, sends nothing, and stores nothing", async () => {
+  it("login --anthropic --oauth connects via the local Claude Code CLI (no browser PKCE, no stored Claude token, saves claude-code default)", async () => {
     const out = capture();
     const err = capture();
     const opened: string[] = [];
@@ -123,18 +124,28 @@ describe("omega auth (Mode C API-key spine)", () => {
       ...io(),
       stdout: out.stdout,
       stderr: err.stdout,
-      prompt: async () => "yes",
       isTty: true,
-      fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/usr/local/bin/claude",
+        loggedIn: true,
+        subscriptionType: "max"
+      }),
+      fetch: (async () => {
+        fetched += 1;
+        throw new Error("no network request");
+      }) as unknown as typeof fetch,
       openBrowser: (url) => { opened.push(url); }
     });
-    expect(code).toBe(2);
+    expect(code).toBe(0);
     expect(opened).toEqual([]);
     expect(fetched).toBe(0);
-    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
+    expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
+    expect(out.text()).toContain("omega chat --backend claude-code");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.tosAcknowledged).toBe(false);
     expect(cfg.credentials.anthropic).toBeUndefined();
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("claude-code");
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
@@ -142,12 +153,44 @@ describe("omega auth (Mode C API-key spine)", () => {
     const code = await authCommand(["login", "--anthropic", "--reuse"], {
       ...io(),
       stdout: out.stdout,
-      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" })
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/usr/local/bin/claude",
+        loggedIn: true,
+        subscriptionType: "pro"
+      })
     });
     expect(code).toBe(0);
     expect(out.text()).toContain("omega code-worker chat --provider claude-code");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.anthropic).toBeUndefined();
+  });
+
+  it("login --claude-code works as a flag and --key claude-code does not hijack openai login", async () => {
+    const out1 = capture();
+    const code1 = await loginCommand(["--claude-code"], {
+      ...io(),
+      stdout: out1.stdout,
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/usr/local/bin/claude",
+        loggedIn: true,
+        subscriptionType: "max"
+      })
+    });
+    expect(code1).toBe(0);
+    expect(out1.text()).toContain("omega chat --backend claude-code");
+
+    const out2 = capture();
+    const code2 = await loginCommand(["openai", "--api-key", "--key", "claude-code"], {
+      ...io(),
+      stdout: out2.stdout
+    });
+    expect(code2).toBe(0);
+    const cfg = await new OmegaConnectStore({ dir: home }).load();
+    expect(cfg.credentials.openai?.secret.reveal()).toBe("claude-code");
   });
 
   it("login --openai --oauth (EXPERIMENTAL): runs the flow, captures the ChatGPT account id from the id_token", async () => {
@@ -392,6 +435,12 @@ describe("omega login (smooth entry point)", () => {
         prompt: async () => answers[i++] ?? "",
         openBrowser: () => undefined,
         locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        probeClaudeCodeAuth: async () => ({
+          installed: true,
+          binaryPath: "/usr/local/bin/claude",
+          loggedIn: true,
+          subscriptionType: "pro"
+        }),
         readClaude: async () => {
           reads += 1;
           return { ok: false, reason: "must not be read" };
@@ -838,8 +887,8 @@ describe("resolveConnectBackend", () => {
     expect(r.ok).toBe(true);
     if (r.ok) {
       // The provider registers under the model name (the agent's routing key), not a vendor label.
-      expect(r.provider.id).toBe("claude-sonnet-4-6");
-      expect(r.model).toBe("claude-sonnet-4-6");
+      expect(r.provider.id).toBe("claude-opus-5-5");
+      expect(r.model).toBe("claude-opus-5-5");
       expect(r.source).toBe("store");
     }
   });

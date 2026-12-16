@@ -480,7 +480,7 @@ With no base deployment or matching environments, status can report `No local Do
 
 <details><summary>Source</summary>
 
-- Grouped and scoped status: `packages/cli/src/deploy-command.ts:532-541`; `packages/cli/src/deploy-command.ts:643-646`; `packages/cli/src/deploy-command.ts:998-1011`.
+- Grouped and scoped status: `packages/cli/src/deploy-command.ts:532-541`; `packages/cli/src/deploy-command.ts:643-646`; `packages/cli/src/deploy-command.ts:999-1012`.
 - Status checks with simulated Docker: `packages/cli/src/deploy-local-environments.test.ts:69-102`.
 
 </details>
@@ -824,7 +824,7 @@ A schedule is five fields or `@hourly`, `@daily`, `@weekly` or `@monthly`, read 
 
 ## omega deploy github rotate-secret
 
-Replaces the GitHub webhook signing secret of a deployment on a control plane and prints the new secret. The old secret stops working at once, so GitHub deliveries fail their signature check from that moment, and the fix is to paste the new secret into the repository's webhook settings (`packages/cli/src/deploy-github-rotate-secret.ts:67-69`). The command sends one `POST` request to the deployment's `source/github/webhook-secret` route with an `Idempotency-Key` header (`packages/cli/src/deploy-github-rotate-secret.ts:1-8`, `packages/agent-server/src/deploy/client.ts:867-874`).
+Replaces the GitHub webhook signing secret of a deployment on a control plane and prints the new secret. The old secret stops working at once, so GitHub deliveries fail their signature check from that moment, and the fix is to paste the new secret into the repository's webhook settings (`packages/cli/src/deploy-github-rotate-secret.ts:67-69`). The command sends one `POST` request to the deployment's `source/github/webhook-secret` route with an `Idempotency-Key` header (`packages/cli/src/deploy-github-rotate-secret.ts:1-8`, `packages/agent-server/src/deploy/client.ts:868-875`).
 
 ### Usage
 
@@ -867,7 +867,7 @@ Profile <profile>, control plane <host>.
 
 ### Confirmation with --yes
 
-Without `--yes`, the command prints a refusal to stderr and exits `2`, before the token is read and before any request is sent (`packages/cli/src/deploy-github-rotate-secret.ts:67-69`, `packages/cli/src/deploy-confirmation.ts:5-6`, `packages/cli/src/deploy-command.ts:851-852`). The message says that the command replaces the deployment's GitHub webhook secret, that the old secret stops working at once and that GitHub deliveries fail their signature check before the new secret is pasted into the repository's webhook settings. On a direct connection it ends with `Repeat with --yes to confirm.`
+Without `--yes`, the command prints a refusal to stderr and exits `2`, before the token is read and before any request is sent (`packages/cli/src/deploy-github-rotate-secret.ts:67-69`, `packages/cli/src/deploy-confirmation.ts:5-6`, `packages/cli/src/deploy-command.ts:852-853`). The message says that the command replaces the deployment's GitHub webhook secret, that the old secret stops working at once and that GitHub deliveries fail their signature check before the new secret is pasted into the repository's webhook settings. On a direct connection it ends with `Repeat with --yes to confirm.`
 
 On a profile connection the message ends with the `Profile <profile>, control plane <host>.` line, so a wrong active profile is visible before anything changes (`packages/cli/src/deploy-profile-connection.ts:57-61`). The refusal comes after the connection and `--name` checks, so a missing `--name` or connection error is reported first (`packages/cli/src/deploy-github-rotate-secret.ts:73-79`).
 
@@ -887,11 +887,11 @@ Idempotency-Key <key>.
 ```
 
 - If the secret holds characters outside printable ASCII (`!` to `~`), the second line is `New webhook secret, shown once as a JSON string because it holds characters outside printable ASCII (paste the text between the quotes, unescaped):` and the secret is printed as a JSON string (`packages/cli/src/deploy-github-rotate-secret.ts:110-115`).
-- If the answer carries no usable webhook URL, the fourth line reads `(Settings > Webhooks > the deployment's webhook > Secret)` in place of `the webhook for <url>` (`packages/cli/src/deploy-github-rotate-secret.ts:116`, `packages/agent-server/src/deploy/client.ts:1731-1737`).
+- If the answer carries no usable webhook URL, the fourth line reads `(Settings > Webhooks > the deployment's webhook > Secret)` in place of `the webhook for <url>` (`packages/cli/src/deploy-github-rotate-secret.ts:116`, `packages/agent-server/src/deploy/client.ts:1732-1738`).
 
 ### Idempotency
 
-The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:1735-1741`, `packages/agent-server/src/deploy/client.ts:423-424`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
+The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:1736-1742`, `packages/agent-server/src/deploy/client.ts:424-425`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
 
 ```text
 That Idempotency-Key (<key>) was already used for <name>, so this is the first rotation's answer: nothing rotated now.
@@ -909,21 +909,21 @@ With `--json` the command prints one JSON object with 2-space indentation (`pack
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `deployment` | object | `id` and `name` of the deployment (`packages/cli/src/deploy-github-rotate-secret.ts:93`). |
-| `url` | string | The webhook URL GitHub delivers to. An empty string when the answer carries no valid URL (`packages/agent-server/src/deploy/client.ts:414-416`, `packages/agent-server/src/deploy/client.ts:1731-1737`). |
-| `secret` | string | The new secret, as given. Present only on the call that rotated (`packages/agent-server/src/deploy/client.ts:417-418`, `packages/agent-server/src/deploy/client.ts:1738`). |
-| `request_id` | string | The control plane's request id. Present when the answer carries a string of at most 64 characters (`packages/agent-server/src/deploy/client.ts:1739`). |
-| `receipt` | object | The answer's `receipt` object, as returned. Present when the answer carries an object (`packages/agent-server/src/deploy/client.ts:1740`). |
-| `created` | boolean | `true` when this call rotated the secret (`packages/agent-server/src/deploy/client.ts:421-422`, `packages/agent-server/src/deploy/client.ts:1741`). |
-| `replayed` | boolean | `true` when the key was used before (`packages/agent-server/src/deploy/client.ts:423-424`, `packages/agent-server/src/deploy/client.ts:1741`). |
-| `idempotencyKey` | string | The key the request was sent with (`packages/agent-server/src/deploy/client.ts:425-426`, `packages/agent-server/src/deploy/client.ts:873`). |
+| `url` | string | The webhook URL GitHub delivers to. An empty string when the answer carries no valid URL (`packages/agent-server/src/deploy/client.ts:415-417`, `packages/agent-server/src/deploy/client.ts:1732-1738`). |
+| `secret` | string | The new secret, as given. Present only on the call that rotated (`packages/agent-server/src/deploy/client.ts:418-419`, `packages/agent-server/src/deploy/client.ts:1739`). |
+| `request_id` | string | The control plane's request id. Present when the answer carries a string of at most 64 characters (`packages/agent-server/src/deploy/client.ts:1740`). |
+| `receipt` | object | The answer's `receipt` object, as returned. Present when the answer carries an object (`packages/agent-server/src/deploy/client.ts:1741`). |
+| `created` | boolean | `true` when this call rotated the secret (`packages/agent-server/src/deploy/client.ts:422-423`, `packages/agent-server/src/deploy/client.ts:1742`). |
+| `replayed` | boolean | `true` when the key was used before (`packages/agent-server/src/deploy/client.ts:424-425`, `packages/agent-server/src/deploy/client.ts:1742`). |
+| `idempotencyKey` | string | The key the request was sent with (`packages/agent-server/src/deploy/client.ts:426-427`, `packages/agent-server/src/deploy/client.ts:874`). |
 
 ### Exit codes
 
 | Code | When |
 | --- | --- |
 | `0` | The secret was rotated, or the key was a replay and nothing was rotated (`packages/cli/src/deploy-github-rotate-secret.ts:93-94`). |
-| `2` | An argument refusal (`packages/cli/src/deploy-github-rotate-secret.ts:36-42`), a connection flag or `--name` error (`packages/cli/src/deploy-github-rotate-secret.ts:75-76`), a profile rule refusal (`packages/cli/src/deploy-command.ts:851-852`), or a missing `--yes` (`packages/cli/src/deploy-github-rotate-secret.ts:77`, `packages/cli/src/deploy-command.ts:851-852`). |
-| `1` | Any other failure, including every control-plane refusal in the next table (`packages/cli/src/deploy-command.ts:851-852`). |
+| `2` | An argument refusal (`packages/cli/src/deploy-github-rotate-secret.ts:36-42`), a connection flag or `--name` error (`packages/cli/src/deploy-github-rotate-secret.ts:75-76`), a profile rule refusal (`packages/cli/src/deploy-command.ts:852-853`), or a missing `--yes` (`packages/cli/src/deploy-github-rotate-secret.ts:77`, `packages/cli/src/deploy-command.ts:852-853`). |
+| `1` | Any other failure, including every control-plane refusal in the next table (`packages/cli/src/deploy-command.ts:852-853`). |
 
 ### Errors
 
@@ -1013,7 +1013,7 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
 - `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
 - `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
-- `packages/studio/src/routes/runs.ts:171-204`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
+- `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
 - `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>
@@ -1026,7 +1026,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9717`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:9849`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1039,7 +1039,7 @@ The usage line is `packages/cli/src/cli-main.ts:9717`. The command reads one pag
 | `--json` | none | Prints the result as JSON instead of text (`packages/cli/src/deploy-list.ts:61-64`). |
 | `--region <name>` | name | Sends the requests to that region's control plane (`packages/cli/src/deploy-list.ts:49-50`). |
 | `--control-plane <url>`, `--token-file <path>` | URL, path | The control plane and its token. Without a token file, `OMEGA_CONTROL_PLANE_TOKEN` is used (`packages/cli/src/deploy-connection-output.ts:6-7`). When no flag selects a control plane, `run-history` falls back to the active profile (`packages/cli/src/deploy-profile-connection.ts:20-23`). |
-| `--timeout <seconds>` | whole number, 1 or more | The request timeout. The default is 30 seconds (`packages/cli/src/deploy-command.ts:1189-1193`, `packages/cli/src/deploy-list.ts:20`, `packages/cli/src/deploy-list.ts:48`). |
+| `--timeout <seconds>` | whole number, 1 or more | The request timeout. The default is 30 seconds (`packages/cli/src/deploy-command.ts:1190-1194`, `packages/cli/src/deploy-list.ts:20`, `packages/cli/src/deploy-list.ts:48`). |
 
 `--cursor` and `--all` are refused on any other command with `--cursor is for omega deploy run-history.` or `--all is for omega deploy run-history.` (`packages/cli/src/deploy-run-history.ts:51-53`).
 
@@ -1095,16 +1095,16 @@ The parser keeps only these fields. A `schemaVersion` other than `omega-workspac
 | Code | When |
 | --- | --- |
 | `0` | The page or pages printed. An empty index also exits 0 (`packages/cli/src/deploy-run-history.ts:103-104`). |
-| `1` | A request failed, a response was invalid, no deployment has that name, `--name` is missing or malformed, or another connection problem that is not a usage error under `2` (`packages/cli/src/deploy-command.ts:279`, `packages/cli/src/deploy-command.ts:851-852`). |
-| `2` | `--limit` or `--cursor` is out of range, `--cursor` or `--all` was used with another command, or `--id` was given; also the region, platform and profile-token-file usage errors. Nothing is sent (`packages/cli/src/deploy-command.ts:851-852`). |
+| `1` | A request failed, a response was invalid, no deployment has that name, `--name` is missing or malformed, or another connection problem that is not a usage error under `2` (`packages/cli/src/deploy-command.ts:279`, `packages/cli/src/deploy-command.ts:852-853`). |
+| `2` | `--limit` or `--cursor` is out of range, `--cursor` or `--all` was used with another command, or `--id` was given; also the region, platform and profile-token-file usage errors. Nothing is sent (`packages/cli/src/deploy-command.ts:852-853`). |
 
 ### Errors
 
 - `--limit must be a whole number from 1 to 200 for omega deploy run-history.` (`packages/cli/src/deploy-run-history.ts:26`).
 - `--cursor must be the cursor a previous page printed: 1 to 512 characters.` (`packages/cli/src/deploy-run-history.ts:34`).
-- `No deployment named <name>.` when the control plane lists no deployment with that name (`packages/agent-server/src/deploy/client.ts:756-759`).
-- `The control plane returned an invalid response to the request to list the deployment's runs.` when a page fails the checks above. No part of that page is shown (`packages/agent-server/src/deploy/client.ts:819-820`, `packages/agent-server/src/deploy/client.ts:1312-1314`).
-- A control plane that has run events off keeps no run index. It answers HTTP 409, and the message ends `run events are off on this control plane, so it keeps no run index.` (`packages/agent-server/src/deploy/client.ts:2033`, `packages/cli/src/deploy-run-history.test.ts:288-300`).
+- `No deployment named <name>.` when the control plane lists no deployment with that name (`packages/agent-server/src/deploy/client.ts:757-760`).
+- `The control plane returned an invalid response to the request to list the deployment's runs.` when a page fails the checks above. No part of that page is shown (`packages/agent-server/src/deploy/client.ts:820-821`, `packages/agent-server/src/deploy/client.ts:1313-1315`).
+- A control plane that has run events off keeps no run index. It answers HTTP 409, and the message ends `run events are off on this control plane, so it keeps no run index.` (`packages/agent-server/src/deploy/client.ts:2034`, `packages/cli/src/deploy-run-history.test.ts:288-300`).
 - A refused token adds `Check --token-file or OMEGA_CONTROL_PLANE_TOKEN and workspace permissions.` (`packages/cli/src/deploy-list.ts:88-94`).
 - With `--all`, a failure on any page fails the whole command: nothing is printed for the pages already read (`packages/cli/src/deploy-run-history.ts:100-102`, `packages/cli/src/deploy-run-history.test.ts:212`).
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9716`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9848`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1184,15 +1184,15 @@ Each event carries `id`, `seq`, `at`, `recordedAt`, `actor`, `actorDisplayName`,
 
 ### Requests
 
-The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes no query. With `--name` it first reads the deployment list to find the id; with `--id` it sends only the events request. It sends no Idempotency-Key and does not retry (`packages/agent-server/src/deploy/client.ts:25`, `packages/agent-server/src/deploy/client.ts:794-800`, `packages/cli/src/deploy-audit-events.ts:73-76`).
+The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes no query. With `--name` it first reads the deployment list to find the id; with `--id` it sends only the events request. It sends no Idempotency-Key and does not retry (`packages/agent-server/src/deploy/client.ts:25`, `packages/agent-server/src/deploy/client.ts:795-801`, `packages/cli/src/deploy-audit-events.ts:73-76`).
 
 ### Exit codes
 
 | Code | When |
 | --- | --- |
 | `0` | The events printed, including an empty trail and a chain that is not verified (`packages/cli/src/deploy-audit-events.ts:80-82`). |
-| `1` | A request failed, the control plane's answer was invalid, no deployment has that name, or neither `--name` nor `--id` was given (`packages/cli/src/deploy-command.ts:279`, `packages/cli/src/deploy-command.ts:851-852`). |
-| `2` | `--id` or `--limit` is malformed, `--name` is combined with `--id`, or `--id` or `--limit` is used on another verb. Nothing was sent (`packages/cli/src/deploy-command.ts:852`, `packages/cli/src/deploy-audit-events.ts:15`). |
+| `1` | A request failed, the control plane's answer was invalid, no deployment has that name, or neither `--name` nor `--id` was given (`packages/cli/src/deploy-command.ts:279`, `packages/cli/src/deploy-command.ts:852-853`). |
+| `2` | `--id` or `--limit` is malformed, `--name` is combined with `--id`, or `--id` or `--limit` is used on another verb. Nothing was sent (`packages/cli/src/deploy-command.ts:853`, `packages/cli/src/deploy-audit-events.ts:15`). |
 
 ### Errors you can act on
 
@@ -1201,9 +1201,9 @@ The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes
 - `--limit must be a whole number from 1 to 9007199254740991.` (`packages/cli/src/deploy-audit-events.ts:26`).
 - `--id is for omega deploy events.` and `--limit is for omega deploy events and run-history.` when the flag is used on another verb (`packages/cli/src/deploy-audit-events.ts:45`, `packages/cli/src/deploy-audit-events.ts:48`).
 - `Remote management needs --name <name>: lowercase letters, digits and dashes, starting with a letter, at most 40 characters.` when neither `--name` nor `--id` is given (`packages/cli/src/deploy-command.ts:279`).
-- `No deployment named <name>.` when the list holds no deployment with that name. Read a deleted deployment with `--id` (`packages/agent-server/src/deploy/client.ts:759`, `packages/cli/src/deploy-audit-events.ts:59`).
-- `More than one deployment named <name>; refusing an ambiguous target.` when the list holds two deployments with that name (`packages/agent-server/src/deploy/client.ts:760`).
-- `The control plane returned an invalid response to the request to read the deployment's events.` when a required field is missing, a value has the wrong type or shape, or the answer is for another deployment id. No part of the page is shown (`packages/agent-server/src/deploy/client.ts:797-798`, `packages/agent-server/src/deploy/client.ts:1312-1314`, `packages/agent-server/src/deploy/deployment-events.ts:5-8`, `packages/agent-server/src/deploy/deployment-events.ts:91-96`).
+- `No deployment named <name>.` when the list holds no deployment with that name. Read a deleted deployment with `--id` (`packages/agent-server/src/deploy/client.ts:760`, `packages/cli/src/deploy-audit-events.ts:59`).
+- `More than one deployment named <name>; refusing an ambiguous target.` when the list holds two deployments with that name (`packages/agent-server/src/deploy/client.ts:761`).
+- `The control plane returned an invalid response to the request to read the deployment's events.` when a required field is missing, a value has the wrong type or shape, or the answer is for another deployment id. No part of the page is shown (`packages/agent-server/src/deploy/client.ts:798-799`, `packages/agent-server/src/deploy/client.ts:1313-1315`, `packages/agent-server/src/deploy/deployment-events.ts:5-8`, `packages/agent-server/src/deploy/deployment-events.ts:91-96`).
 - When the control plane refuses the token or the permission, the message adds `Check --token-file or OMEGA_CONTROL_PLANE_TOKEN and workspace permissions.`, or `Check the profile's controlPlaneTokenFile and workspace permissions.` when the connection came from the active profile (`packages/cli/src/deploy-list.ts:88-93`, `packages/cli/src/deploy-connection-output.ts:37-40`).
 
 ### Example
@@ -1239,6 +1239,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--env <NAME=value>` | deploy, rollback with `--local-docker` | A plain setting for the served project (repeatable). |
 | `--env-file <file>` | deploy and rollback with `--local-docker` | Secret values from a dotenv file; they do not reach an argument list. |
 | `--no-project-env` | deploy | Do not read or send the `langgraph.json` `env` (a dotenv file of secrets, or a map of settings). |
+| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
 | `--secret <NAME>` | deploy, rollback with `--local-docker` | A secret by name (repeatable). With `--local-docker`, a rollback, scale or env set/unset also reads a recorded secret you did not name from the environment when it is set there and not empty. |
 | `--no-studio` | deploy, build, dockerfile | Do not serve the Studio page in the deployment or the image. |
 | `--port <n>` | deploy with `--local-docker` | The `127.0.0.1` port (default: the current one, else a free one). `env set`, `scale` and rollback keep the port and refuse `--port`. |
@@ -1304,7 +1305,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--cursor <cursor>` | run-history | Start at the page a previous run printed after `More runs`: 1 to 512 characters, sent exactly as given. Write `--cursor=<value>` when the value starts with `--` (`packages/cli/src/deploy-run-history.ts:31-37`, `packages/cli/src/deploy-run-history.ts:55`, `packages/cli/src/deploy-command.ts:191`). |
 | `--all` | run-history | Follow the next-page cursors and print every page, stopping after fifty pages or 10000 runs. With `--json` the output is `{ "deployment": { ... }, "pages": [...] }` (`packages/cli/src/deploy-run-history.ts:18-20`, `packages/cli/src/deploy-run-history.ts:56`, `packages/cli/src/deploy-run-history.ts:96-103`). |
 | `--id <dep-id>` | events | The deployment id, `dep-` and 16 lowercase hex digits, in place of `--name`. It reads the events of a deleted deployment, which drops off the list after deletion. Any other verb refuses it (`packages/cli/src/deploy-audit-events.ts:17-21`, `packages/cli/src/deploy-audit-events.ts:48`). |
-| `--idempotency-key <key>` | restart, redeploy, env set and unset, a scale change, github rotate-secret, github connect, github disconnect, previews rm, domains add, alerts create, run-limits set | The Idempotency-Key to send, 1 to 256 printable ASCII characters without spaces at either end; the default is a fresh one per invocation. Repeat a key to retry the same change. For `github rotate-secret`, a used key answers without the new secret, so rotate again with a new key to get one (`packages/cli/src/deploy-command.ts:1338-1344`, `packages/cli/src/deploy-restart.ts:21-27`, `packages/cli/src/deploy-github-rotate-secret.ts:64-66`, `packages/cli/src/deploy-github-rotate-secret.ts:98-104`, `packages/cli/src/deploy-github.ts:24-25`, `packages/cli/src/deploy-domains.ts:95-96`, `packages/cli/src/deploy-alerts.ts:60`, `packages/cli/src/deploy-run-limits.ts:46`). |
+| `--idempotency-key <key>` | restart, redeploy, env set and unset, a scale change, github rotate-secret, github connect, github disconnect, previews rm, domains add, alerts create, run-limits set | The Idempotency-Key to send, 1 to 256 printable ASCII characters without spaces at either end; the default is a fresh one per invocation. Repeat a key to retry the same change. For `github rotate-secret`, a used key answers without the new secret, so rotate again with a new key to get one (`packages/cli/src/deploy-command.ts:1339-1345`, `packages/cli/src/deploy-restart.ts:21-27`, `packages/cli/src/deploy-github-rotate-secret.ts:64-66`, `packages/cli/src/deploy-github-rotate-secret.ts:98-104`, `packages/cli/src/deploy-github.ts:24-25`, `packages/cli/src/deploy-domains.ts:95-96`, `packages/cli/src/deploy-alerts.ts:60`, `packages/cli/src/deploy-run-limits.ts:46`). |
 | `--min <n>` | scale | The fewest replicas, a whole number from 0 to 16 and at most `--max`. |
 | `--size <name>` | scale | A size class, `small`, `medium` or `large`, as `omega deploy sizes` lists them. |
 | `--events` | scale | Print the autoscaler's last decisions instead of changing anything. |
@@ -1331,8 +1332,8 @@ The first command prints the newest ten events of `support-bot`. The second read
 | Code | When |
 | --- | --- |
 | `0` | The command did what it says: a deploy is live, a status check passed, a list or revisions read, a log ended cleanly, a rollback or a teardown was accepted, a token was saved, an image was built and tagged, a Dockerfile was written, metadata was imported, or the framework catalogue was printed. `--help` too. |
-| `1` | A usage error other than those under `2`: an unknown option, a missing or invalid value, a missing target or `--name`, and a missing `--yes` for remote teardown, rollback and rotate-token (also with `--local-docker`), and cron delete. These `omega deploy rollback` refusals exit 1: a missing `--yes`, two different revisions (`omega deploy rollback 3 --revision 4`, which exited 2 before), and a missing or malformed revision. Also: a refused or failed request, a failed or timed-out deploy, a failed status check, no deployment with that `--name`, a log that did not end cleanly, a token that could not be saved, a refused `--tag` or `--out`, a failed image build. The reason is on stderr (`packages/cli/src/deploy-command.ts:179`, `packages/cli/src/deploy-confirmation.ts:14-15`, `packages/cli/src/deploy-confirmation.ts:26-27`, `packages/cli/src/deploy-rotate-token.ts:30-32`, `packages/cli/src/deploy-command.ts:851-852`). |
-| `2` | A usage error caught before any credential is read or request is sent: arguments to `omega deploy frameworks` other than `--help` or `-h` (stdout is empty); a missing `--yes` (and `--keep-data`) for teardown with `--local-docker` in a shell that is not interactive; a missing `--yes` for stop with `--local-docker`, restart, redeploy, env set and unset, a scale change, github disconnect, github rotate-secret, previews rm, domains remove, alerts create and delete, and run-limits set; and the region, platform, log-filter, profile-token-file, build-override, run-store, reset-settings, scale, SBOM, events, run-history, env pull and release-command usage errors, and, with `--local-docker`, a flag that a plain deploy, `env set`, `env unset`, `scale`, `rollback` or `teardown` takes but does not read (`packages/cli/src/deploy-no-effect-flags.ts:47-60`). With `--local-docker`, also a refusal that names a revision the record does not prove this machine's: a rollback or `rotate-token` whose revision's secrets MAC does not verify, a `scale`, `env set` or `env unset` whose live revision is unproven or whose recorded image is not this deployment's own, a deploy whose record-named live container is not this deployment's, a deploy, `scale`, `env set`, `env unset`, rollback or `rotate-token` whose recorded release command is not proven written on this machine for the live revision, and a managed `stop` or `start` whose record-named boot is not this deployment's live boot; each is refused before anything changes. Also with `--local-docker`, a rollback (or `redeploy --revision <n>`) refused before anything changes: a revision whose recorded secrets are missing, and a refused target (live, failed, unknown, or without its image), which exited 1 before. `omega deploy github rotate-secret` returns 2 for each of its own argument errors, with its usage line (except the missing `--yes` refusal, which has none) (`packages/cli/src/deploy-frameworks.ts:29-33`, `packages/cli/src/deploy-confirmation.ts:11-25`, `packages/cli/src/deploy-github.ts:74`, `packages/cli/src/deploy-command.ts:851-852`, `packages/cli/src/deploy-github-rotate-secret.ts:26-42`). |
+| `1` | A usage error other than those under `2`: an unknown option, a missing or invalid value, a missing target or `--name`, and a missing `--yes` for remote teardown, rollback and rotate-token (also with `--local-docker`), and cron delete. These `omega deploy rollback` refusals exit 1: a missing `--yes`, two different revisions (`omega deploy rollback 3 --revision 4`, which exited 2 before), and a missing or malformed revision. Also: a refused or failed request, a failed or timed-out deploy, a failed status check, no deployment with that `--name`, a log that did not end cleanly, a token that could not be saved, a refused `--tag` or `--out`, a failed image build. The reason is on stderr (`packages/cli/src/deploy-command.ts:179`, `packages/cli/src/deploy-confirmation.ts:14-15`, `packages/cli/src/deploy-confirmation.ts:26-27`, `packages/cli/src/deploy-rotate-token.ts:30-32`, `packages/cli/src/deploy-command.ts:852-853`). |
+| `2` | A usage error caught before any credential is read or request is sent: arguments to `omega deploy frameworks` other than `--help` or `-h` (stdout is empty); a missing `--yes` (and `--keep-data`) for teardown with `--local-docker` in a shell that is not interactive; a missing `--yes` for stop with `--local-docker`, restart, redeploy, env set and unset, a scale change, github disconnect, github rotate-secret, previews rm, domains remove, alerts create and delete, and run-limits set; and the region, platform, log-filter, profile-token-file, build-override, run-store, reset-settings, scale, SBOM, events, run-history, env pull and release-command usage errors, and, with `--local-docker`, a flag that a plain deploy, `env set`, `env unset`, `scale`, `rollback` or `teardown` takes but does not read (`packages/cli/src/deploy-no-effect-flags.ts:47-60`). With `--local-docker`, also a refusal that names a revision the record does not prove this machine's: a rollback or `rotate-token` whose revision's secrets MAC does not verify, a `scale`, `env set` or `env unset` whose live revision is unproven or whose recorded image is not this deployment's own, a deploy whose record-named live container is not this deployment's, a deploy, `scale`, `env set`, `env unset`, rollback or `rotate-token` whose recorded release command is not proven written on this machine for the live revision, and a managed `stop` or `start` whose record-named boot is not this deployment's live boot; each is refused before anything changes. Also with `--local-docker`, a rollback (or `redeploy --revision <n>`) refused before anything changes: a revision whose recorded secrets are missing, and a refused target (live, failed, unknown, or without its image), which exited 1 before. `omega deploy github rotate-secret` returns 2 for each of its own argument errors, with its usage line (except the missing `--yes` refusal, which has none) (`packages/cli/src/deploy-frameworks.ts:29-33`, `packages/cli/src/deploy-confirmation.ts:11-25`, `packages/cli/src/deploy-github.ts:74`, `packages/cli/src/deploy-command.ts:852-853`, `packages/cli/src/deploy-github-rotate-secret.ts:26-42`). |
 
 ## Examples
 

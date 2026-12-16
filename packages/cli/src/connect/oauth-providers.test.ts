@@ -33,13 +33,9 @@ import {
 
 const FAKE_GHO_TOKEN = ["gho", "copilotTestTok9876"].join("_");
 const FAKE_GHR_TOKEN = ["ghr", "copilotTestRef5432"].join("_");
-const FAKE_ANTHRO_ACCESS = ["sk", "ant", "oat01", "TESTaccess1234"].join("-");
-const FAKE_ANTHRO_REFRESH = ["sk", "ant", "ort01", "TESTrefresh5678"].join("-");
 const FAKE_OR_KEY_1 = ["sk", "or", "v1", "USERownedKEY9988"].join("-");
 const FAKE_GOOGLE_ACCESS = ["ya29", "googleTestAccess7788"].join(".");
 const FAKE_GOOGLE_REFRESH = ["1//google", "TestRefresh9900"].join("-");
-const FAKE_ANTHRO_LIVE_ACCESS = ["sk", "ant", "oat01", "LIVEoauthSecret4455"].join("-");
-const FAKE_ANTHRO_LIVE_REFRESH = ["sk", "ant", "ort01", "LIVErefreshSecret6677"].join("-");
 const FAKE_GHU_TOKEN = ["ghu", "gheTestAccess1122"].join("_");
 const FAKE_GHR_GHE_TOKEN = ["ghr", "gheTestRefresh3344"].join("_");
 const FAKE_OR_KEY_2 = ["sk", "or", "v1", "PKCEkey5566"].join("-");
@@ -52,14 +48,17 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (5 providers; Anthropic OAuth excluded)", () => {
-  it("registers all 5 approved OAuth providers with PKCE S256 and vendor-specific notices, excluding Anthropic", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (8 direct OAuth providers; Claude runs via local claude CLI)", () => {
+  it("registers all 8 direct OAuth providers with PKCE/Device configs, vendor-specific notices, and zero client secrets", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
       "openai",
       "github-copilot",
       "xai",
-      "google",
-      "openrouter"
+      "opencode",
+      "huggingface",
+      "moonshot",
+      "openrouter",
+      "google"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
     for (const vendor of CONNECT_OAUTH_VENDORS) {
@@ -76,7 +75,7 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (5 providers; Anthropic OAuth excluded
     }
   });
 
-  it("builds valid S256 PKCE authorize URLs for every single one of the 6 providers", () => {
+  it("builds valid S256 PKCE authorize URLs for every registered OAuth provider", () => {
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor]!;
       const pkce = generatePkce();
@@ -101,8 +100,12 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (5 providers; Anthropic OAuth excluded
 
     // Specific pinned endpoints & extra params
     expect(CONNECT_OAUTH_PROVIDERS.openai!.redirectUri).toBe("http://localhost:1455/auth/callback");
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
     expect(CONNECT_OAUTH_PROVIDERS["github-copilot"]!.deviceAuthorizationUrl).toBe("https://github.com/login/device/code");
+    expect(CONNECT_OAUTH_PROVIDERS.xai!.deviceAuthorizationUrl).toBe("https://auth.x.ai/oauth2/device/code");
+    expect(CONNECT_OAUTH_PROVIDERS.xai!.verificationUri).toBe("https://accounts.x.ai/oauth2/device");
+    expect(CONNECT_OAUTH_PROVIDERS.opencode!.deviceAuthorizationUrl).toBe("https://opencode.ai/console/auth/device/code");
+    expect(CONNECT_OAUTH_PROVIDERS.huggingface!.deviceAuthorizationUrl).toBe("https://huggingface.co/oauth/device");
+    expect(CONNECT_OAUTH_PROVIDERS.moonshot!.deviceAuthorizationUrl).toBe("https://auth.kimi.com/api/oauth/device_authorization");
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/Unpaid Services Terms/i);
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/training/i);
     expect(CONNECT_OAUTH_PROVIDERS.google!.planLabel).toMatch(/pilot/i);
@@ -350,8 +353,8 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
     expect(result.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
   });
 
-  it("refreshTokens sends form-urlencoded for GitHub Copilot / xAI / Google / OpenAI", async () => {
-    for (const vendor of ["openai", "github-copilot", "xai", "google"] as const) {
+  it("refreshTokens sends form-urlencoded or JSON matching each provider config", async () => {
+    for (const vendor of ["openai", "github-copilot", "xai", "huggingface", "moonshot", "google"] as const) {
       let contentType = "";
       const rotated = await refreshTokens({
         provider: CONNECT_OAUTH_PROVIDERS[vendor]!,
@@ -371,6 +374,32 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
         }) as unknown as typeof fetch
       });
       expect(contentType).toBe("application/x-www-form-urlencoded");
+      expect(rotated.accessToken.reveal()).toBe(`new-${vendor}-access`);
+    }
+    for (const vendor of ["opencode"] as const) {
+      let contentType = "";
+      let userAgent: string | undefined;
+      const rotated = await refreshTokens({
+        provider: CONNECT_OAUTH_PROVIDERS[vendor]!,
+        refreshToken: `old-${vendor}-refresh`,
+        now: () => 2000,
+        fetch: (async (_url: string, init?: RequestInit) => {
+          const headers = init?.headers as Record<string, string>;
+          contentType = headers["content-type"] ?? "";
+          userAgent = headers["User-Agent"];
+          const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, string>;
+          expect(body.grant_type).toBe("refresh_token");
+          expect(body.refresh_token).toBe(`old-${vendor}-refresh`);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ access_token: `new-${vendor}-access`, expires_in: 1800 }),
+            text: async () => ""
+          } as Response;
+        }) as unknown as typeof fetch
+      });
+      expect(contentType).toBe("application/json");
+      if (vendor === "opencode") expect(userAgent).toBe("opencode/cli");
       expect(rotated.accessToken.reveal()).toBe(`new-${vendor}-access`);
     }
   });
@@ -464,47 +493,68 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(isTosAcknowledgedForVendor(cfg, "openai")).toBe(false);
   });
 
-  it("refuses Anthropic OAuth login before terms, keeps stored Anthropic OAuth quarantined, and allows logout --claude-token", async () => {
+  it("routes `auth login --anthropic --oauth` to local Claude Code CLI instead of direct Anthropic PKCE, and supports logout --claude-token", async () => {
     const out = sink();
     const err = sink();
     const opened: string[] = [];
-    const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth"], {
       stdout: out.stream,
       stderr: err.stream,
       env: {} as NodeJS.ProcessEnv,
       store,
-      isTty: false,
-      openBrowser: (url) => { opened.push(url); }
+      isTty: true,
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/usr/local/bin/claude",
+        loggedIn: true,
+        subscriptionType: "max"
+      }),
+      openBrowser: (url) => { opened.push(url); },
+      fetch: (async () => {
+        throw new Error("no network OAuth call should be made for local Claude Code");
+      }) as unknown as typeof fetch
     });
-    expect(code).toBe(2);
+    expect(code).toBe(0);
     expect(opened).toEqual([]);
-    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
+    expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
+    expect(out.text()).toContain("omega chat --backend claude-code");
     expect((await store.load()).credentials.anthropic).toBeUndefined();
 
-    // Seed a legacy Anthropic OAuth token and verify quarantine
+    // Headless code-paste works via OpenRouter PKCE (accepting code#state and verifying state)
+    let headlessAuthUrl = "";
+    const pastedResult = await runCodePasteLogin({
+      provider: CONNECT_OAUTH_PROVIDERS.openrouter!,
+      log: (line) => {
+        const m = line.match(/https:\/\/openrouter\.ai\/auth\S+/);
+        if (m) headlessAuthUrl = m[0];
+      },
+      prompt: async () => {
+        const cb = new URL(headlessAuthUrl).searchParams.get("callback_url")!;
+        const st = new URL(cb).searchParams.get("state")!;
+        return `or-code-42#${st}`;
+      },
+      fetch: (async (_url: string | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, string>;
+        expect(body.code).toBe("or-code-42");
+        return Response.json({ key: FAKE_OR_KEY_1 });
+      }) as unknown as typeof fetch
+    });
+    expect(pastedResult.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
+
+    // Quarantined Claude token can be inspected (redacted) and removed via --claude-token --yes
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
-      secret: new RedactedSecret(FAKE_ANTHRO_LIVE_ACCESS, "anthropic-oauth"),
-      refreshToken: new RedactedSecret(FAKE_ANTHRO_LIVE_REFRESH, "anthropic-refresh"),
+      secret: new RedactedSecret(["sk", "ant", "oat01", "QUARANTINED4455"].join("-"), "anthropic-oauth"),
       source: "login"
     });
-    const resolved = await resolveConnectBackend({
-      vendor: "anthropic",
-      store,
-      env: {} as NodeJS.ProcessEnv
-    });
-    expect(resolved.ok).toBe(false);
-
-    // Status marks it not used without leaking raw secret
     const statusOut = sink();
-    expect(await authCommand(["status"], { stdout: statusOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
-    expect(statusOut.text()).toMatch(/anthropic: oauth .*not used/);
+    expect(await authCommand(["status"], { stdout: statusOut.stream, env: {} as NodeJS.ProcessEnv, store, locateClaudeCode: () => ({ ok: false, reason: "absent" }) })).toBe(0);
+    expect(statusOut.text()).toContain("not used, kept in quarantine");
     expect(statusOut.text()).toContain("…4455");
-    expect(statusOut.text()).not.toContain("LIVEoauthSecret4455");
-    expect(statusOut.text()).not.toContain("LIVErefreshSecret6677");
+    expect(statusOut.text()).not.toContain("QUARANTINED4455");
 
-    // Logout removes it cleanly with --claude-token --yes
     const logoutOut = sink();
     expect(await authCommand(["logout", "--claude-token", "--yes"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
@@ -620,18 +670,21 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(err.text()).toBe("OAuth sign-in isn't available for groq; use `omega login groq --api-key`.\n");
   });
 
-  it("TUI /login sign-in catalog exposes per-provider methods and vendor-only terms notices", () => {
-    expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual([...CONNECT_OAUTH_VENDORS]);
-    for (const entry of OAUTH_PROVIDER_MENU_ENTRIES) {
-      expect(oauthMethodToVendor(entry.method)).toBe(entry.vendor);
-      expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(entry.vendor));
-      const methods = providerSignInMethods(entry.vendor);
+  it("TUI /login sign-in catalog exposes local Claude Code first plus all 8 direct OAuth vendors with vendor-only terms notices", () => {
+    expect(OAUTH_PROVIDER_MENU_ENTRIES.map((e) => e.vendor)).toEqual(["claude-code", ...CONNECT_OAUTH_VENDORS]);
+    expect(OAUTH_PROVIDER_MENU_ENTRIES[0]!.method).toBe("claude-code");
+    expect(oauthMethodToVendor("claude-code")).toBeUndefined();
+    for (const entry of OAUTH_PROVIDER_MENU_ENTRIES.slice(1)) {
+      const vendor = entry.vendor as ConnectVendor;
+      expect(oauthMethodToVendor(entry.method)).toBe(vendor);
+      expect(entry.termsNotice).toBe(oauthTermsNoticeForVendor(vendor));
+      const methods = providerSignInMethods(vendor);
       expect(methods.some((m) => m.kind === "oauth")).toBe(true);
       expect(methods.some((m) => m.kind === "api-key")).toBe(true);
       expect(methods.some((m) => m.kind === "gateway")).toBe(true);
     }
 
-    // Anthropic offers API key, Console, Claude Code binary, and Gateway — NEVER subscription OAuth
+    // Anthropic offers API key, Console, Claude Code local binary, and Gateway (never direct Anthropic OAuth)
     expect(providerSignInMethods("anthropic").map((m) => m.kind)).toEqual([
       "api-key",
       "console",
@@ -707,25 +760,359 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(updated?.refreshToken?.reveal()).toBe("xai-fresh-refresh-4444");
   });
 
-  it("refuses unregistered placeholder client IDs for google and xai cleanly while allowing openrouter without a client ID", async () => {
-    for (const [vendor, envName] of [["google", "OMEGA_OAUTH_GOOGLE_CLIENT_ID"], ["xai", "OMEGA_OAUTH_XAI_CLIENT_ID"]] as const) {
-      const out = sink();
-      const err = sink();
-      let fetched = 0;
-      const code = await authCommand(["login", `--${vendor}`, "--oauth", "--accept-subscription-terms"], {
-        stdout: out.stream,
-        stderr: err.stream,
+  it("refuses unregistered placeholder client ID for google while allowing verified public clients without --client-id", async () => {
+    const out = sink();
+    const err = sink();
+    let fetched = 0;
+    const code = await authCommand(["login", "--google", "--oauth", "--accept-subscription-terms"], {
+      stdout: out.stream,
+      stderr: err.stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      fetch: (async () => { fetched += 1; throw new Error("must not call upstream with placeholder client_id"); }) as unknown as typeof fetch,
+    });
+    expect(code).toBe(2);
+    expect(fetched).toBe(0);
+    expect(err.text()).toContain("--client-id");
+    expect(err.text()).toContain("OMEGA_OAUTH_GOOGLE_CLIENT_ID");
+    expect(err.text()).toContain("omega login google --api-key");
+  });
+
+  it("runs xAI device-code OAuth against auth.x.ai and routes OAuth inference to cli-chat-proxy.grok.com/v1 with Grok headers", async () => {
+    const out = sink();
+    const code = await loginCommand(["xai", "--oauth", "--accept-subscription-terms"], {
+      stdout: out.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      pollIntervalMs: 5,
+      sleep: async () => undefined,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        if (target === "https://auth.x.ai/oauth2/device/code") {
+          const body = new URLSearchParams(String(init?.body ?? ""));
+          expect(body.get("client_id")).toBe("b1a00492-073a-47ea-816f-4c329264a828");
+          return Response.json({
+            device_code: "xai_dev_1",
+            user_code: "GROK-7788",
+            verification_uri: "https://accounts.x.ai/oauth2/device",
+            expires_in: 600,
+            interval: 1
+          });
+        }
+        expect(target).toBe("https://auth.x.ai/oauth2/token");
+        return Response.json({ access_token: "xai-live-oauth-tok", refresh_token: "xai-live-refresh", expires_in: 3600 });
+      }) as unknown as typeof fetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("https://accounts.x.ai/oauth2/device");
+    expect(out.text()).toContain("GROK-7788");
+
+    let seenUrl = "";
+    let seenHeaders: Headers | undefined;
+    const resolved = await resolveConnectBackend({
+      vendor: "xai",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        seenUrl = String(url);
+        seenHeaders = new Headers(init?.headers);
+        return Response.json({
+          id: "chatcmpl-xai",
+          choices: [{ index: 0, message: { role: "assistant", content: "grok-ok" }, finish_reason: "stop" }]
+        });
+      }) as unknown as typeof fetch
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    await resolved.provider.generate({
+      agent: { id: "a", name: "a", instructions: "Hi", model: resolved.model, sandbox: { mode: "none" } },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+      maxOutputTokens: 32
+    });
+    expect(seenUrl).toBe("https://cli-chat-proxy.grok.com/v1/chat/completions");
+    expect(seenHeaders?.get("authorization")).toBe("Bearer xai-live-oauth-tok");
+    expect(seenHeaders?.get("x-grok-client-identifier")).toBe("grok-shell");
+    expect(seenHeaders?.get("x-xai-token-auth")).toBe("xai-grok-cli");
+    expect(seenHeaders?.get("user-agent")).toMatch(/^xai-grok-workspace\//);
+  });
+
+  it("runs OpenCode JSON device-code OAuth (default for `omega login opencode`), resolves relative verification URI, saves orgId, routes inference, and supports --reuse", async () => {
+    const out = sink();
+    const code = await loginCommand(["opencode", "--accept-subscription-terms"], {
+      stdout: out.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      pollIntervalMs: 5,
+      sleep: async () => undefined,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        const headers = new Headers(init?.headers);
+        expect(headers.get("user-agent")).toBe("opencode/cli");
+        if (target === "https://opencode.ai/console/auth/device/code") {
+          expect(headers.get("content-type")).toBe("application/json");
+          expect(JSON.parse(String(init?.body ?? "{}"))).toEqual({ client_id: "opencode-cli" });
+          return Response.json({
+            device_code: "oc_dev_1",
+            user_code: "CODE-4242",
+            verification_uri: "/console/device",
+            verification_uri_complete: "/console/device?user_code=CODE-4242&client_id=opencode-cli",
+            expires_in: 600,
+            interval: 1
+          });
+        }
+        if (target === "https://opencode.ai/console/auth/device/token") {
+          expect(headers.get("content-type")).toBe("application/json");
+          return Response.json({ access_token: "oc-oauth-tok", refresh_token: "oc-oauth-ref", expires_in: 3600 });
+        }
+        expect(target).toBe("https://opencode.ai/console/api/orgs");
+        expect(headers.get("authorization")).toBe("Bearer oc-oauth-tok");
+        return Response.json([{ id: "org_opencode_99", name: "Default" }]);
+      }) as unknown as typeof fetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("https://opencode.ai/console/device?user_code=CODE-4242&client_id=opencode-cli");
+    const saved = (await store.load()).credentials.opencode;
+    expect(saved?.authMode).toBe("oauth");
+    expect(saved?.meta?.opencodeOrgId).toBe("org_opencode_99");
+
+    // Persist-first safety: if /console/api/orgs fails, the completed OpenCode login is still persisted!
+    const orgFailStore = new OmegaConnectStore({ dir: mkdtempSync(path.join(tmpdir(), "omega-opencode-orgfail-")) });
+    try {
+      const orgFailCode = await loginCommand(["opencode", "--accept-subscription-terms"], {
+        stdout: sink().stream,
+        stderr: sink().stream,
+        env: {} as NodeJS.ProcessEnv,
+        store: orgFailStore,
+        isTty: false,
+        pollIntervalMs: 5,
+        sleep: async () => undefined,
+        fetch: (async (url: string | URL) => {
+          const target = String(url);
+          if (target === "https://opencode.ai/console/auth/device/code") {
+            return Response.json({ device_code: "oc_dev_2", user_code: "CODE-5555", verification_uri: "/console/device", expires_in: 600, interval: 1 });
+          }
+          if (target === "https://opencode.ai/console/auth/device/token") {
+            return Response.json({ access_token: "oc-kept-even-if-orgs-fails", refresh_token: "oc-kept-ref", expires_in: 3600 });
+          }
+          throw new Error("orgs endpoint timed out");
+        }) as unknown as typeof fetch
+      });
+      expect(orgFailCode).toBe(0);
+      expect((await orgFailStore.load()).credentials.opencode?.secret.reveal()).toBe("oc-kept-even-if-orgs-fails");
+    } finally {
+      rmSync(orgFailStore.dir, { recursive: true, force: true });
+    }
+
+    // Device-only vendors (`opencode`, `moonshot`) refuse `--browser` with exit 2 and open no browser
+    for (const deviceOnly of ["opencode", "moonshot"] as const) {
+      const errBuf = sink();
+      let openedBrowser = false;
+      const browserCode = await loginCommand([deviceOnly, "--oauth", "--browser", "--accept-subscription-terms"], {
+        stdout: sink().stream,
+        stderr: errBuf.stream,
         env: {} as NodeJS.ProcessEnv,
         store,
-        isTty: false,
-        fetch: (async () => { fetched += 1; throw new Error("must not call upstream with placeholder client_id"); }) as unknown as typeof fetch,
+        isTty: true,
+        openBrowser: () => { openedBrowser = true; }
       });
-      expect(code).toBe(2);
-      expect(fetched).toBe(0);
-      expect(err.text()).toContain("--client-id");
-      expect(err.text()).toContain(envName);
-      expect(err.text()).toContain(`omega login ${vendor} --api-key`);
+      expect(browserCode).toBe(2);
+      expect(openedBrowser).toBe(false);
+      expect(errBuf.text()).toContain("Browser PKCE OAuth is not supported");
+      expect(errBuf.text()).toContain("device-code");
     }
+
+    let seenUrl = "";
+    let seenHeaders: Headers | undefined;
+    const resolved = await resolveConnectBackend({
+      vendor: "opencode",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        seenUrl = String(url);
+        seenHeaders = new Headers(init?.headers);
+        return Response.json({
+          id: "chatcmpl-oc",
+          choices: [{ index: 0, message: { role: "assistant", content: "oc-ok" }, finish_reason: "stop" }]
+        });
+      }) as unknown as typeof fetch
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.model).toBe("big-pickle");
+    await resolved.provider.generate({
+      agent: { id: "a", name: "a", instructions: "Hi", model: resolved.model, sandbox: { mode: "none" } },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+      maxOutputTokens: 32
+    });
+    expect(seenUrl).toBe("https://opencode.ai/inference/openai/v1/chat/completions");
+    expect(seenHeaders?.get("authorization")).toBe("Bearer oc-oauth-tok");
+    expect(seenHeaders?.get("user-agent")).toBe("opencode/cli");
+    expect(seenHeaders?.get("x-opencode-org-id")).toBe("org_opencode_99");
+
+    // Reuse read-only import from OpenCode auth.json
+    const reuseOut = sink();
+    const reuseCode = await authCommand(["login", "--opencode", "--reuse", "--accept-subscription-terms"], {
+      stdout: reuseOut.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      readOpenCode: async () => ({
+        ok: true,
+        origin: "/tmp/opencode/auth.json",
+        credential: {
+          vendor: "opencode",
+          authMode: "apiKey",
+          secret: new RedactedSecret("oc-reused-api-key", "opencode-apiKey"),
+          source: "reuse"
+        }
+      })
+    });
+    expect(reuseCode).toBe(0);
+    expect((await store.load()).credentials.opencode?.authMode).toBe("apiKey");
+    expect((await store.load()).credentials.opencode?.secret.reveal()).toBe("oc-reused-api-key");
+  });
+
+  it("runs Hugging Face and Moonshot (Kimi) device-code OAuth and routes inference with vendor-specific endpoints/models", async () => {
+    // Hugging Face
+    const hfOut = sink();
+    expect(await loginCommand(["hf", "--oauth", "--accept-subscription-terms"], {
+      stdout: hfOut.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      pollIntervalMs: 5,
+      sleep: async () => undefined,
+      fetch: (async (url: string | URL) => {
+        if (String(url) === "https://huggingface.co/oauth/device") {
+          return Response.json({ device_code: "hf_dev", user_code: "HF-1111", verification_uri: "https://hf.co/oauth/device", expires_in: 600, interval: 1 });
+        }
+        expect(String(url)).toBe("https://huggingface.co/oauth/token");
+        return Response.json({ access_token: "hf_oauth_access", refresh_token: "hf_oauth_ref", expires_in: 3600 });
+      }) as unknown as typeof fetch
+    })).toBe(0);
+    let hfUrl = "";
+    const hfResolved = await resolveConnectBackend({
+      vendor: "huggingface",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL) => {
+        hfUrl = String(url);
+        return Response.json({ id: "hf1", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] });
+      }) as unknown as typeof fetch
+    });
+    expect(hfResolved.ok).toBe(true);
+    if (hfResolved.ok) {
+      await hfResolved.provider.generate({
+        agent: { id: "a", name: "a", instructions: "Hi", model: hfResolved.model, sandbox: { mode: "none" } },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        modalities: ["text"],
+        maxOutputTokens: 32
+      });
+      expect(hfUrl).toBe("https://router.huggingface.co/v1/chat/completions");
+    }
+
+    // Moonshot / Kimi
+    const kimiOut = sink();
+    expect(await loginCommand(["kimi", "--oauth", "--accept-subscription-terms"], {
+      stdout: kimiOut.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      pollIntervalMs: 5,
+      sleep: async () => undefined,
+      fetch: (async (url: string | URL) => {
+        if (String(url) === "https://auth.kimi.com/api/oauth/device_authorization") {
+          return Response.json({ device_code: "km_dev", user_code: "KM-2222", verification_uri: "https://www.kimi.com/code/authorize_device", expires_in: 600, interval: 1 });
+        }
+        expect(String(url)).toBe("https://auth.kimi.com/api/oauth/token");
+        return Response.json({ access_token: "kimi_oauth_access", refresh_token: "kimi_oauth_ref", expires_in: 3600 });
+      }) as unknown as typeof fetch
+    })).toBe(0);
+    let kimiUrl = "";
+    let kimiHeaders: Headers | undefined;
+    const kimiResolved = await resolveConnectBackend({
+      vendor: "moonshot",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        kimiUrl = String(url);
+        kimiHeaders = new Headers(init?.headers);
+        return Response.json({ id: "km1", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] });
+      }) as unknown as typeof fetch
+    });
+    expect(kimiResolved.ok).toBe(true);
+    if (kimiResolved.ok) {
+      expect(kimiResolved.model).toBe("kimi-for-coding");
+      await kimiResolved.provider.generate({
+        agent: { id: "a", name: "a", instructions: "Hi", model: kimiResolved.model, sandbox: { mode: "none" } },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        modalities: ["text"],
+        maxOutputTokens: 32
+      });
+      expect(kimiUrl).toBe("https://api.kimi.com/coding/v1/chat/completions");
+      expect(kimiHeaders?.get("x-msh-platform")).toBe("kimi_cli");
+      expect(kimiHeaders?.get("user-agent")).toBe("KimiCLI/1.0.0");
+    }
+  });
+
+  it("interactive `omega login` picker choice 4 (OAuth) lets a user sign in without memorizing --oauth", async () => {
+    const answers = ["4", "xai", "yes"];
+    const out = sink();
+    const code = await loginCommand([], {
+      stdout: out.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: true,
+      pollIntervalMs: 5,
+      sleep: async () => undefined,
+      prompt: async () => answers.shift() ?? "",
+      fetch: (async (url: string | URL) => {
+        if (String(url).includes("/device/code")) {
+          return Response.json({ device_code: "pick_dev", user_code: "PICK-5555", verification_uri: "https://accounts.x.ai/oauth2/device", expires_in: 600, interval: 1 });
+        }
+        return Response.json({ access_token: "picked-xai-tok", refresh_token: "picked-xai-ref", expires_in: 3600 });
+      }) as unknown as typeof fetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("Sign in with OAuth / subscription");
+    expect((await store.load()).credentials.xai?.secret.reveal()).toBe("picked-xai-tok");
+
+    // Typing "google" directly honors OMEGA_OAUTH_GOOGLE_CLIENT_ID and routes to OAuth instead of API-key mode
+    const googleAnswers = ["google", "yes"];
+    const googleOut = sink();
+    const googleCode = await loginCommand([], {
+      stdout: googleOut.stream,
+      stderr: sink().stream,
+      env: { OMEGA_OAUTH_GOOGLE_CLIENT_ID: "custom-google-client" } as NodeJS.ProcessEnv,
+      store,
+      isTty: true,
+      prompt: async () => googleAnswers.shift() ?? "",
+      openBrowser: async () => undefined,
+      autoCallback: (authorizeUrl) => {
+        const parsed = new URL(authorizeUrl);
+        expect(parsed.searchParams.get("client_id")).toBe("custom-google-client");
+        return { code: "direct-google-code", state: parsed.searchParams.get("state") ?? "" };
+      },
+      fetch: (async () => Response.json({ access_token: "direct-google-tok", refresh_token: "direct-google-ref", expires_in: 3600 })) as unknown as typeof fetch
+    });
+    expect(googleCode, googleOut.text()).toBe(0);
+    expect((await store.load()).credentials.google?.authMode).toBe("oauth");
+    expect((await store.load()).credentials.google?.secret.reveal()).toBe("direct-google-tok");
   });
 
   it("exchanges GitHub OAuth token at /copilot_internal/v2/token before calling api.githubcopilot.com and refreshes on 401", async () => {

@@ -169,6 +169,8 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     confinedDeletePrograms: { poison: () => [PROBE_NAME], setup: policy({ commandDenylist: [PROBE_NAME], confineShell: "auto" }) },
     // SandboxPolicy's since R1-cli-B: DockerSandbox mounts the workspace there; LocalSandbox never reads it.
     containerWorkspaceRoot: { poison: () => "/ppoll-inherited-workspace" },
+    // The egress proxy's port filter: read only when `network: "egress"` is enforced, so a default policy never consults it.
+    egressAllowedPorts: { poison: () => [1] },
     egressAllowlist: { poison: () => ["ppoll.invalid"] },
     env: { poison: () => ({ PPOLL_POLICY_ENV: "inherited" }) },
     // Read when shell confinement is on (`confineShell: "auto"` confines on macOS; elsewhere it is inactive).
@@ -371,6 +373,8 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       timeoutMs: { poison: () => 1 }
     },
     config: {
+      // An inherited profile would add a `--security-opt apparmor=` (or `seccomp=`) word to the runtime's `run`.
+      apparmorProfile: { poison: () => "ppoll-inherited-apparmor" },
       // The caller names no base: the workspace goes under the default base (HOME points at the fixture here).
       baseDir: { poison: () => fixture.other, setup: { config: () => ({ binaryPath: fixture.runtime }) } },
       // The caller names no runtime: the `docker` on PATH is used (the fixture's fake runtime), never an inherited binary.
@@ -385,6 +389,7 @@ const CASES: { readonly [A in AdapterName]: { readonly [G in keyof (typeof ADAPT
       noNewPrivileges: { poison: () => false },
       pidsLimit: { poison: () => 7 },
       readOnlyRootfs: { poison: () => false },
+      seccompProfile: { poison: () => "/ppoll-inherited/seccomp.json" },
       tmpfsSize: { poison: () => "7m" },
       user: { poison: () => "0:0" },
       userNamespace: { poison: () => "host" },

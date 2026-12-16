@@ -29,6 +29,7 @@ interface VimKey {
   readonly escape: boolean;
   readonly ctrl: boolean;
   readonly meta: boolean;
+  readonly shift?: boolean;
 }
 
 export interface VimEdit {
@@ -115,6 +116,9 @@ export function applyVimKey(
     return { kind: "state", vim: VIM_NORMAL }; // clears any pending operator
   }
   if (key.return) {
+    if (key.shift || key.meta) {
+      return { kind: "swallow" };
+    }
     return { kind: "edit", vim: VIM_INSERT, edit: { value: "", cursor: 0, submit: value } };
   }
   if (key.ctrl || key.meta || input.length === 0) {

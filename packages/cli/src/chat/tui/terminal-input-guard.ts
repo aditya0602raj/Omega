@@ -59,7 +59,7 @@ export const PASTE_STALE_MS = 1_000;
 
 /** Ctrl-C as a legacy control byte, and as a kitty-keyboard CSI-u report (`c` = 99, ctrl = 5). */
 const CTRL_C_LEGACY = "\u0003";
-const CTRL_C_KITTY = /^\u001b\[99;5(?::\d+)?u$/;
+const CTRL_C_KITTY = /^\u001b\[99(?::\d*)*;(\d+)(?::(\d+))?(?:;[\d:]*)?u$/;
 
 /** An SGR colour/attribute sequence. The SGR MOUSE report (`ESC[<…m`) is a real input and is kept. */
 const SGR_SEQUENCE = /^\u001b\[[0-9;:]*m$/;
@@ -124,9 +124,9 @@ export function crashesInkKeyParser(sequence: string): boolean {
   return (modifier & 4) !== 0 && !INK_NAMED_CODES.has(code);
 }
 
-/** Is this key event Ctrl-C (legacy byte or kitty report)? Pure. */
+/** Is this key event Ctrl-C (legacy byte or kitty report, ignoring lock keys and key-release)? Pure. */
 export function isCtrlCEvent(event: string): boolean {
-  return event === CTRL_C_LEGACY || CTRL_C_KITTY.test(event);
+  return event === CTRL_C_LEGACY || isKittyCtrlCEvent(event);
 }
 
 export interface TerminalInputGuardOptions {
@@ -191,7 +191,13 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return event.startsWith(ESC) ? undefined : event;
       }
 
-      if (isCtrlCEvent(event)) {
+      if (isKittyKeyReleaseEvent(event)) {
+        return undefined;
+      }
+
+      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKittyKeypadEnter(event) ?? event;
+
+      if (isCtrlCEvent(normalized)) {
         if (lastCtrlCAt !== undefined && at - lastCtrlCAt < options.exitWindowMs) {
           lastCtrlCAt = undefined;
           options.onExit();
@@ -199,16 +205,16 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         }
         lastCtrlCAt = at;
         options.onArmed?.();
-        return event;
+        return normalized;
       }
 
-      if (SGR_MOUSE_EVENT.test(event) && options.onMouse?.(event) === true) {
+      if (SGR_MOUSE_EVENT.test(normalized) && options.onMouse?.(normalized) === true) {
         return undefined;
       }
-      if (crashesInkKeyParser(event) || SGR_SEQUENCE.test(event)) {
+      if (crashesInkKeyParser(normalized) || SGR_SEQUENCE.test(normalized)) {
         return undefined;
       }
-      return metaPunctuationAsKitty(event) ?? event;
+      return metaPunctuationAsKitty(normalized) ?? normalized;
     },
     disarm() {
       lastCtrlCAt = undefined;
@@ -258,3 +264,70 @@ export function installTerminalInputGuard(
     }
   };
 }
+
+// ── Kitty / xterm modifyOtherKeys helpers (below line 260 to keep earlier doc citation anchors) ──
+const KITTY_LOCK_MODIFIER_MASK = 64 | 128; // CapsLock | NumLock
+const KITTY_RELEASE_EVENT = /^\u001b\[\d+(?::\d*)*;\d+:3(?:;[\d:]*)?[A-Za-z~u]$/;
+const MODIFY_OTHER_KEYS_EVENT = /^\u001b\[27;(\d+);(\d+)~$/;
+const KITTY_KP_ENTER_EVENT = /^\u001b\[57414((?:;\d+(?::\d+)?(?:;[\d:]+)?)?)u$/;
+
+function isKittyCtrlCEvent(event: string): boolean {
+  const match = CTRL_C_KITTY.exec(event);
+  if (match === null) {
+    return false;
+  }
+  const modifier = Number(match[1]);
+  const eventType = match[2] !== undefined ? Number(match[2]) : 1;
+  if (!Number.isInteger(modifier) || modifier < 1 || eventType === 3) {
+    return false;
+  }
+  return ((modifier - 1) & ~KITTY_LOCK_MODIFIER_MASK) === 4;
+}
+
+/**
+ * True when `event` is a Kitty keyboard protocol key-release report (`:3` event type). Ink 6.8's
+ * `useInput` does not filter release events, so without dropping them here a terminal with event-type
+ * reporting enabled would double-insert newlines on Shift+Enter release or exit on a single Ctrl-C.
+ */
+export function isKittyKeyReleaseEvent(event: string): boolean {
+  return KITTY_RELEASE_EVENT.test(event);
+}
+
+/**
+ * Rewrite an xterm `modifyOtherKeys` report (`ESC[27;<mod>;<codepoint>~`) into the equivalent Kitty
+ * CSI-u sequence (`ESC[<codepoint>;<mod>u`), which Ink 6.8 parses natively into `return`, `shift`,
+ * `ctrl`, `meta`, `tab`, `delete`, and printable `input`. Prevents modified keys like Shift+Space
+ * (`ESC[27;2;32~`) or Shift+Backspace (`ESC[27;2;127~`) from leaking into the composer as literal text
+ * when `modifyOtherKeys` is enabled. Pure.
+ */
+export function modifyOtherKeysAsKitty(event: string): string | undefined {
+  const match = regExpExec(MODIFY_OTHER_KEYS_EVENT, event);
+  if (match === null) {
+    return undefined;
+  }
+  const modifier = Number(match[1]);
+  const codepoint = Number(match[2]);
+  if (
+    !Number.isInteger(modifier) || modifier < 1
+    || !Number.isInteger(codepoint) || codepoint < 0 || codepoint > 0x10_ffff
+    || (codepoint >= 0xd8_00 && codepoint <= 0xdf_ff)
+  ) {
+    return undefined;
+  }
+  return `${ESC}[${codepoint};${modifier}u`;
+}
+
+/**
+ * Rewrite Kitty keypad Enter (`ESC[57414...u`) into standard Return (`ESC[13...u`), preserving
+ * modifiers and event types so plain Numpad Enter submits and Shift+Numpad Enter inserts a newline.
+ */
+export function normalizeKittyKeypadEnter(event: string): string | undefined {
+  const match = KITTY_KP_ENTER_EVENT.exec(event);
+  if (match === null) {
+    return undefined;
+  }
+  return `${ESC}[13${match[1] ?? ""}u`;
+}
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { regExpExec } from "../../own-fields.js";

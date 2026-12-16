@@ -2730,6 +2730,15 @@
       "tracking": "sdks/python/omega_client/tests/test_tracing.py: build explicit argv without shlex.split or confirm as reviewed false positive",
       "expires": "2027-01-09",
       "accepted": "2026-12-10 triage: test-only code asserting exact docs commands, read in its file; blocks again on expiry"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b3cc1043f5fca4a72ce58898124d7087b6c7f2277d00f030ca64af2abdbbc0cc",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/connect/foreign-readers.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued",
+      "reviewed": "2026-12-15 OME-2694 triage: the match read in its file; synthetic test fixture, not a credential"
     }
   ]
 }

@@ -463,7 +463,9 @@ test("npm publishing refuses a stored token and a job without OIDC", () => {
 test("the build runs only the npm release packaging steps", () => {
   assert.deepEqual(REQUIRED, ["scripts/release/build-release.mjs", "release/distribution.json"]);
   const steps = buildSteps({ version: "1.2.3", out: "/r/release" });
-  assert.deepEqual(steps.map(([, command]) => command), ["pnpm", "node", "node"]);
+  assert.deepEqual(steps.map(([, command]) => command), ["pnpm", "node", "node", "node"]);
+  // The telemetry key is baked into the compiled libraries after they build and before the CLI bundles them.
+  assert.deepEqual(steps.map(([, , args]) => args[0]).slice(1), ["scripts/release/stamp-telemetry-key.mjs", "packages/cli/scripts/bundle.mjs", "scripts/release/build-release.mjs"]);
   assert.ok(steps.every(([, , args]) => !args.some((arg) => /python|pypi|venv/.test(arg))));
 });
 

@@ -88,12 +88,12 @@ describe("resolveSandboxShellConfinement", () => {
     const confinement = resolveSandboxShellConfinement({
       root: "/tmp/ws",
       mode: "auto",
-      platform: "linux",
+      platform: "win32",
       hasExecutable: () => true
     });
     expect(confinement.active).toBe(false);
     expect(confinement.mechanism).toBe("none");
-    expect(confinement.inactiveReason).toContain("linux");
+    expect(confinement.inactiveReason).toContain("win32");
   });
 
   it("refuses to claim confinement when the seatbelt driver is absent", () => {
@@ -242,9 +242,9 @@ describe("describeSandboxConfinement — which layer enforces the protected path
     expect(report.summary).toContain("shell reads: NOT confined beyond those");
   });
 
-  it("with no mechanism (Linux today, or confineShell off), says only the text guard applies", () => {
+  it("with no mechanism (unsupported platform, or confineShell off), says only the text guard applies", () => {
     for (const shell of [
-      resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "linux", hasExecutable: () => true, ...policy }),
+      resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "auto", platform: "win32", hasExecutable: () => true, ...policy }),
       resolveSandboxShellConfinement({ root: "/tmp/ws", mode: "off", ...policy })
     ]) {
       const report = describeSandboxConfinement({

@@ -42,9 +42,11 @@ export async function inspectSetupStoredCredentials(
   }
 
   try {
-    const parsed = JSON.parse(raw, credentialMetadataReviver) as { credentials?: unknown };
+    const parsed = JSON.parse(raw, credentialMetadataReviver) as {
+      credentials?: unknown;
+    };
     const credentials = isRecord(parsed.credentials) ? parsed.credentials : {};
-    // A Claude subscription token an earlier version stored is never sent, so it is not counted.
+    // A quarantined Claude subscription token is never sent, so it is not counted.
     const vendors = CONNECT_VENDORS.filter((vendor) => {
       const credential = credentials[vendor];
       return isRecord(credential) && !isUnusedClaudeToken(vendor, credential.authMode);

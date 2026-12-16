@@ -62,7 +62,7 @@
       "packages/core/src/runtime.ts:2489-2490": [{ "text": "// when the forge can repair (canRepair: selfHeal with a health ledger and a store). Guard duplicate registration", "sha": "e7a2b7f4093e" }],
       "packages/core/src/runtime.ts:2751": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
       "packages/core/src/runtime.ts:2753-2758": [{ "text": "const subagentModelContextField: { readonly subagentModel?: SubagentModelSelection } =", "sha": "2ca81a18661d" }],
-      "packages/core/src/runtime.ts:2789-2813": [{ "text": "const inputHistory = declaredField(input, \"history\");", "sha": "2245be943765" }],
+      "packages/core/src/runtime.ts:2789-2813": [{ "text": "const inputHistory = declaredField(input, \"history\");", "sha": "c108f95f9fd6" }],
       "packages/core/src/runtime.ts:2860-2879": [{ "text": ": earlierCalls;", "sha": "233768f74b20" }],
       "packages/core/src/runtime.ts:2869-2879": [{ "text": "const parallelInputAbort = pendingToolTurn === undefined && hasParallelInputGuardrails(this.guardrailChecks, agent)", "sha": "8fa94046625b" }],
       "packages/core/src/runtime.ts:3041-3043": [{ "text": "} catch { /* Unmeasurable data cannot be retained. */ }", "sha": "efd8241e089b" }],

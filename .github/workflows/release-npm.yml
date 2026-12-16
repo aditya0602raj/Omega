@@ -72,6 +72,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
+          OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
+          OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
 
       - name: Write the publish plan (names, versions, digests)

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CODEX_LAST_REFRESH_META, readCodexCredential } from "./foreign-readers.js";
+import { CODEX_LAST_REFRESH_META, readCodexCredential, readOpenCodeCredential } from "./foreign-readers.js";
 
 describe("readCodexCredential (read-only reuse)", () => {
   let dir: string;
@@ -99,5 +99,107 @@ describe("readCodexCredential (read-only reuse)", () => {
 
     expect(result.ok).toBe(true);
     expect(result.credential?.secret.reveal()).toBe("explicit-home-token");
+  });
+});
+
+describe("readOpenCodeCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-opencode-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reads an OpenCode API key entry without modifying auth.json", async () => {
+    const file = path.join(dir, "auth.json");
+    const before = JSON.stringify({
+      opencode: { type: "api", key: "oc-api-secret-1234" }
+    });
+    writeFileSync(file, before, "utf8");
+    const result = await readOpenCodeCredential({ authPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.vendor).toBe("opencode");
+    expect(result.credential?.authMode).toBe("apiKey");
+    expect(result.credential?.secret.reveal()).toBe("oc-api-secret-1234");
+    expect(result.credential?.source).toBe("reuse");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("reads an OpenCode OAuth entry with refresh token and expiry without exposing secrets in diagnostics", async () => {
+    const file = path.join(dir, "auth.json");
+    const before = JSON.stringify({
+      opencode: {
+        type: "oauth",
+        access: "oc-access-secret",
+        refresh: "oc-refresh-secret",
+        expires: 1_900_000_000_000
+      }
+    });
+    writeFileSync(file, before, "utf8");
+    const result = await readOpenCodeCredential({ authPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.vendor).toBe("opencode");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.secret.reveal()).toBe("oc-access-secret");
+    expect(result.credential?.refreshToken?.reveal()).toBe("oc-refresh-secret");
+    expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+    const diagnostics = `${JSON.stringify(result)}\n${inspect(result)}`;
+    expect(diagnostics).not.toContain("oc-access-secret");
+    expect(diagnostics).not.toContain("oc-refresh-secret");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("uses XDG_DATA_HOME when no explicit home or authPath is given, and explicit home beats ambient XDG_DATA_HOME", async () => {
+    const xdgDir = path.join(dir, "xdg-data");
+    const explicitHome = path.join(dir, "explicit-home");
+    mkdirSync(path.join(xdgDir, "opencode"), { recursive: true });
+    mkdirSync(path.join(explicitHome, ".local", "share", "opencode"), { recursive: true });
+    writeFileSync(
+      path.join(xdgDir, "opencode", "auth.json"),
+      JSON.stringify({ opencode: { type: "api", key: "oc-from-xdg" } }),
+      "utf8"
+    );
+    writeFileSync(
+      path.join(explicitHome, ".local", "share", "opencode", "auth.json"),
+      JSON.stringify({ opencode: { type: "api", key: "oc-from-explicit-home" } }),
+      "utf8"
+    );
+    vi.stubEnv("XDG_DATA_HOME", xdgDir);
+
+    const fromXdg = await readOpenCodeCredential({});
+    expect(fromXdg.ok).toBe(true);
+    expect(fromXdg.credential?.secret.reveal()).toBe("oc-from-xdg");
+
+    const fromExplicit = await readOpenCodeCredential({ home: explicitHome });
+    expect(fromExplicit.ok).toBe(true);
+    expect(fromExplicit.credential?.secret.reveal()).toBe("oc-from-explicit-home");
+  });
+
+  it("returns ok=false when no OpenCode entry exists", async () => {
+    const file = path.join(dir, "auth.json");
+    writeFileSync(file, JSON.stringify({ anthropic: { type: "api", key: "sk-ant-x" } }), "utf8");
+    const result = await readOpenCodeCredential({ authPath: file });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("no `opencode` entry");
+  });
+
+  it("isolates injected env: empty env never reads ambient XDG_DATA_HOME or host HOME, while env.XDG_DATA_HOME/HOME are honored", async () => {
+    const ambientXdg = path.join(dir, "ambient-xdg");
+    const injectedXdg = path.join(dir, "injected-xdg");
+    mkdirSync(path.join(ambientXdg, "opencode"), { recursive: true });
+    mkdirSync(path.join(injectedXdg, "opencode"), { recursive: true });
+    writeFileSync(path.join(ambientXdg, "opencode", "auth.json"), JSON.stringify({ opencode: { type: "api", key: "oc-ambient-leak" } }), "utf8");
+    writeFileSync(path.join(injectedXdg, "opencode", "auth.json"), JSON.stringify({ opencode: { type: "api", key: "oc-injected-ok" } }), "utf8");
+    vi.stubEnv("XDG_DATA_HOME", ambientXdg);
+
+    const isolated = await readOpenCodeCredential({ env: {} as NodeJS.ProcessEnv });
+    expect(isolated.ok).toBe(false);
+    expect(isolated.reason).toContain("No HOME or XDG_DATA_HOME");
+
+    const injected = await readOpenCodeCredential({ env: { XDG_DATA_HOME: injectedXdg } as NodeJS.ProcessEnv });
+    expect(injected.ok).toBe(true);
+    expect(injected.credential?.secret.reveal()).toBe("oc-injected-ok");
   });
 });

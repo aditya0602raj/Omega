@@ -315,4 +315,33 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     expect(out).toContain("chmod 600");
     expect(out).not.toContain(rawSecret);
   });
+
+  it("quarantines stored anthropic OAuth tokens on fast auth status", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-quarantine-"));
+    dirs.push(dir);
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({
+        version: 1,
+        tosAcknowledged: true,
+        credentials: {
+          anthropic: {
+            vendor: "anthropic",
+            authMode: "oauth",
+            secret: "test-anthropic-oauth-fixture-value",
+            source: "manual",
+            meta: { oauthFlow: "anthropic-pkce" }
+          }
+        }
+      }),
+      { encoding: "utf8", mode: 0o600 }
+    );
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    const anthropic = report.vendors.find((v) => v.vendor === "anthropic");
+    expect(anthropic?.configured).toBe(false);
+    expect(anthropic?.quarantined).toBe(true);
+    const text = formatFastAuthStatus(report);
+    expect(text).toContain("kept in quarantine");
+    expect(text).toContain("omega chat --backend claude-code");
+  });
 });
