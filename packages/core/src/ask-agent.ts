@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import { ownField } from "./own-fields.js";
 import { OmegaSpendBudgetExceededError } from "./spend-budget.js";
 import { askRunMade, noteAskRunMade } from "./ask-agent-count.js";
-import { collectedByStore, noteCollected } from "./ask-agent-collected-handles.js";
+import { collectedByStore, hasHandleCapacity, noteCollected } from "./ask-agent-collected-handles.js";
 import { secondsText } from "./ask-agent-trace.js";
 import { askAgentHandleScopesMatch, InMemoryAskAgentHandleStore, type AskAgentHandleRecord, type AskAgentHandleScope, type AskAgentHandleStore } from "./ask-agent-handle-store.js";
 import { askAgentServerScope } from "./ask-agent-handle-scope.js";
@@ -1061,6 +1061,10 @@ export function createAskAgentTools(options: AskAgentToolOptions): ToolDefinitio
       if (read.wait === "handle" && scope === undefined) {
         return resultJson(await finish(caller, refusal(askId, agent, "ask_invalid_request",
           "This run cannot keep an ask handle, so the ask was not sent. Use wait: answer to ask without a handle.")));
+      }
+      if (scope !== undefined && !hasHandleCapacity(handles)) {
+        return resultJson(await finish(caller, refusal(askId, agent, "ask_concurrency_limit",
+          `The ask handle store is at capacity, so this handle ask was not sent. Collect finished answers with ask_agent_result, then ask again.\nDetail: ask_concurrency_limit; handle store capacity reached.`) ));
       }
       const sent = noteAskRunMade(caller.runId);
       const asked: AskStart = { at: new Date().toISOString(), callId: callIdOf(context) };

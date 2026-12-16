@@ -172,11 +172,13 @@ async function sse(response: Response, cors = true) {
     return frames;
   } };
 }
+// The front-wide Studio change feed a task stream opens: a read-only wakeup subscription, never a task read or an execution.
+const changeFeedPath = "/studio/v1/changes/stream";
 function oneExecution(f: Awaited<ReturnType<typeof serve>>) {
   expect(f.seen.filter((request) => request.method === "POST").map((request) => request.path))
     .toEqual(["/studio/v1/threads", "/studio/v1/threads/thread-1/runs"]);
   expect(f.seen.find((request) => request.path === "/studio/v1/threads/thread-1/runs")).toMatchObject({ prefer: "respond-async" });
-  expect(f.seen.some((request) => /\/(cancel|join|resume|continue|stream)$/.test(request.path))).toBe(false);
+  expect(f.seen.some((request) => request.path !== changeFeedPath && /\/(cancel|join|resume|continue|stream)$/.test(request.path))).toBe(false);
 }
 
 describe("deployment A2A v1 stream wire shape", () => {
@@ -392,7 +394,7 @@ describe("deployment A2A send SSE", () => {
       expect(first.result.task?.id ?? first.result.id).toBe("r1");
       await stream.cancel();
     }
-    expect(f.seen.slice(before).map(({ method, path }) => ({ method, path }))).toEqual([
+    expect(f.seen.slice(before).filter(({ path }) => path !== changeFeedPath).map(({ method, path }) => ({ method, path }))).toEqual([
       { method: "GET", path: "/studio/v1/runs/r1" }, { method: "GET", path: "/studio/v1/runs/r1" }
     ]);
     await fault(await f.rpc("ListTasks", {}), 200, -32601);
@@ -532,6 +534,8 @@ describe("deployment A2A send SSE", () => {
       const abort = new AbortController();
       const stream = await sse(await sendStream(f, "SendStreamingMessage", v1Send, 0, abort.signal));
       await stream.next();
+      // The shared change feed opens with the first subscriber; let its request land so the count below is exact.
+      await vi.waitFor(() => expect(f.seen.some((request) => request.path === changeFeedPath)).toBe(true), { timeout: 3000 });
       if (blockedRead) {
         f.state.hang = true;
         await vi.waitFor(() => expect(f.seen.filter((request) => request.path === "/studio/v1/runs/r1")).toHaveLength(2),
@@ -558,7 +562,9 @@ describe("deployment A2A send SSE", () => {
       expect(first.result.task.status.state).toBe(outcome === "running" ? "TASK_STATE_WORKING" : "TASK_STATE_INPUT_REQUIRED");
       expect(spy).toHaveBeenCalledWith(60_000);
       deadline.abort();
-      expect(await stream.rest()).toEqual([]);
+      // The 60 s bound now covers each upstream read, not the stream: an expired read ends the stream with the
+      // masked upstream error (the client resubscribes), never with a terminal task status.
+      expect(await stream.rest()).toEqual([{ jsonrpc: "2.0", id: 0, error: { code: -32603, message: "Upstream operation failed" } }]);
       const reads = f.seen.length;
       await pause(1150);
       expect(f.seen).toHaveLength(reads);
@@ -566,6 +572,25 @@ describe("deployment A2A send SSE", () => {
       oneExecution(f);
       spy.mockRestore();
     }
+  }, 30_000);
+
+  it("stream maximum duration is a transport cutoff not a task terminal status", async () => {
+    vi.stubEnv("OMEGA_A2A_MAX_STREAM_MS", "300");
+    try {
+      for (const outcome of ["running", "waiting"]) {
+        const f = await serve(); f.state.outcome = outcome;
+        const stream = await sse(await sendStream(f));
+        const first = await stream.next();
+        expect(first.result.task.status.state).toBe(outcome === "running" ? "TASK_STATE_WORKING" : "TASK_STATE_INPUT_REQUIRED");
+        expect(await stream.rest()).toEqual([{ jsonrpc: "2.0", id: 0,
+          error: { code: -32000, message: "Stream maximum duration reached; resubscribe to continue" } }]);
+        const reads = f.seen.length;
+        await pause(1150);
+        expect(f.seen).toHaveLength(reads);
+        expect(f.state.outcome).toBe(outcome);
+        oneExecution(f);
+      }
+    } finally { vi.unstubAllEnvs(); }
   }, 30_000);
 
   it("stream backpressure and upstream errors stay bounded and masked", async () => {
@@ -678,7 +703,7 @@ describe("deployment A2A send SSE", () => {
         expect(retainsCloseListener()).toBe(true);
         expect(response!.headersSent).toBe(action === "runs:read");
         expect(asked).toEqual(action === "runs:stream" ? ["getRun", "streamRun"] : ["getRun", "streamRun", "getRun"]);
-        expect(f.seen.map((call) => call.path)).toEqual([
+        expect(f.seen.map((call) => call.path).filter((path) => path !== changeFeedPath)).toEqual([
           "/studio/v1/entries/greet", "/studio/v1/threads", "/studio/v1/threads/thread-1/runs", "/studio/v1/runs/r1"
         ]);
         if (cutoff === "deadline") deadline.abort();
@@ -687,7 +712,8 @@ describe("deployment A2A send SSE", () => {
         await vi.waitFor(() => expect(settled).toBe(true), { timeout: 1000 });
         expect(retainsCloseListener()).toBe(false);
         if (cutoff === "deadline") {
-          if (stream) expect(await stream.rest()).toEqual([]);
+          // An open stream's pending check has its own 60 s bound: it ends with the masked upstream error, not a status.
+          if (stream) expect(await stream.rest()).toEqual([{ jsonrpc: "2.0", id: 0, error: { code: -32603, message: "Upstream operation failed" } }]);
           else {
             const answered = await request;
             if ("error" in answered) throw answered.error;
@@ -769,7 +795,7 @@ describe.each(["SubscribeToTask", "tasks/resubscribe"] as const)("deployment A2A
   const v1 = method === "SubscribeToTask";
   const readPath = "/studio/v1/runs/r1";
   const readsOnly = (f: Awaited<ReturnType<typeof serve>>, count: number) => {
-    expect(f.seen.map(({ method, path }) => ({ method, path }))).toEqual(
+    expect(f.seen.filter(({ path }) => path !== changeFeedPath).map(({ method, path }) => ({ method, path }))).toEqual(
       Array.from({ length: count }, () => ({ method: "GET", path: readPath })));
   };
 

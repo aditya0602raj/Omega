@@ -4,7 +4,11 @@ import { createRemoteA2aOAuth, type RemoteA2aOAuthConfig } from "./remote-a2a-oa
 const rpcKinds = ["task_not_found", "task_not_cancelable", "push_notification_not_supported", "unsupported_operation",
   "content_type_not_supported", "invalid_agent_response", "extended_agent_card_not_configured", "extension_support_required", "version_not_supported"];
 const states = "SUBMITTED WORKING INPUT_REQUIRED AUTH_REQUIRED COMPLETED FAILED CANCELED REJECTED".split(" ").map((state) => `TASK_STATE_${state}`);
-type Slot = { contextId?: string; taskId?: string; state?: string; outcomeUnknown?: boolean; busy?: boolean };
+type Slot = { contextId?: string; taskId?: string; state?: string; outcomeUnknown?: boolean; busy?: boolean; lastUsedAt?: number };
+const PENDING_STATES = new Set(["TASK_STATE_SUBMITTED", "TASK_STATE_WORKING", "TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"]);
+const isProtectedSlot = (slot: Slot): boolean => slot.busy === true || slot.outcomeUnknown === true || PENDING_STATES.has(slot.state ?? "");
+const DEFAULT_MAX_CONCURRENT_CONVERSATIONS = 64;
+const DEFAULT_COMPLETED_SLOT_TTL_MS = 5 * 60_000;
 const capturedHasOwn = Object.hasOwn;
 const capturedPrototypeOf = Object.getPrototypeOf;
 const realmObjectPrototype = Object.prototype;
@@ -110,6 +114,10 @@ export function createRemoteA2aTool(config: Pick<A2AHttpClientOptions, "agentCar
   origin: string;
   /** Opt in to final-only streaming; a card with streaming:false uses SendMessage instead. Default false. */
   stream?: boolean;
+  /** Maximum concurrent active (pending, busy, or outcome_unknown) conversations. Default 64. */
+  maxConcurrentConversations?: number;
+  /** Idle TTL in ms for completed conversation continuation slots before LRU/TTL cleanup. Default 300000 (5 minutes). */
+  completedSlotTtlMs?: number;
   /** Mutually exclusive host-owned auth modes; neither is part of the tool input schema. */
   auth?: { bearerTokenEnv: string; oauth2ClientCredentials?: never } |
     { bearerTokenEnv?: never; oauth2ClientCredentials: RemoteA2aOAuthConfig };
@@ -136,6 +144,33 @@ export function createRemoteA2aSession(
   deps: Parameters<typeof createRemoteA2aTool>[1] = {}
 ): (input: JsonObject, context: Pick<ToolExecutionContext, "agent" | "sessionId" | "orgId" | "userId" | "workspaceId" | "signal" | "deadlineAtMs">) => Promise<JsonObject> {
   const slots = new Map<string, Slot>();
+  const maxConcurrent = typeof config.maxConcurrentConversations === "number" && Number.isSafeInteger(config.maxConcurrentConversations) && config.maxConcurrentConversations > 0
+    ? config.maxConcurrentConversations : DEFAULT_MAX_CONCURRENT_CONVERSATIONS;
+  const completedSlotTtlMs = typeof config.completedSlotTtlMs === "number" && Number.isFinite(config.completedSlotTtlMs) && config.completedSlotTtlMs >= 0
+    ? config.completedSlotTtlMs : DEFAULT_COMPLETED_SLOT_TTL_MS;
+  const pruneCompletedSlots = (now: number): void => {
+    let completedCount = 0;
+    for (const [k, existing] of slots) {
+      if (isProtectedSlot(existing)) continue;
+      if (existing.lastUsedAt !== undefined && now - existing.lastUsedAt > completedSlotTtlMs) {
+        slots.delete(k);
+      } else {
+        completedCount += 1;
+      }
+    }
+    if (completedCount <= maxConcurrent) return;
+    for (const [k, existing] of slots) {
+      if (completedCount <= maxConcurrent) break;
+      if (isProtectedSlot(existing)) continue;
+      slots.delete(k);
+      completedCount -= 1;
+    }
+  };
+  const activeSlotCount = (): number => {
+    let count = 0;
+    for (const existing of slots.values()) if (isProtectedSlot(existing)) count += 1;
+    return count;
+  };
   const oauth = config.auth?.oauth2ClientCredentials ? createRemoteA2aOAuth(config.auth.oauth2ClientCredentials, {
     ...deps, origin: config.origin, maxResponseBytes: config.maxResponseBytes ?? 1_048_576
   }) : undefined;
@@ -159,13 +194,18 @@ export function createRemoteA2aSession(
         if (tenantIds.some((id) => id !== undefined && typeof id !== "string")) throw new TypeError("Invalid tenant identity");
         key = JSON.stringify([config.name, ...tenantIds, context.agent.id, context.sessionId]);
       } catch { throw fail("invalid_input"); }
-      if (!slots.has(key) && (!sending || slots.size >= 64)) throw fail(sending ? "slot_limit" : "no_task");
-      const slot: Slot = slots.get(key) ?? {};
+      const now = Date.now();
+      pruneCompletedSlots(now);
+      const existingSlot = slots.get(key);
+      if (existingSlot === undefined && !sending) throw fail("no_task");
+      if ((existingSlot === undefined || (sending && !isProtectedSlot(existingSlot))) && activeSlotCount() >= maxConcurrent) throw fail("slot_limit");
+      const slot: Slot = existingSlot ?? {};
       if (slot.busy) throw fail("overlap");
       if (sending && slot.outcomeUnknown) throw fail("outcome_unknown");
       if (sending && ["TASK_STATE_SUBMITTED", "TASK_STATE_WORKING"].includes(slot.state ?? "")) throw fail("task_pending");
       if (!sending && !slot.taskId) throw fail("no_task");
-      slots.set(key, Object.assign(slot, { busy: true }));
+      slots.delete(key);
+      slots.set(key, Object.assign(slot, { busy: true, lastUsedAt: now }));
       let received = false;
       const rpcId = createId("a2a_rpc");
       const operation = oauth?.trackRpc(rpcId);
@@ -232,6 +272,15 @@ export function createRemoteA2aSession(
         // Only a known A2A error code is reported: any other numeric code is peer-controlled (it can echo a numeric
         // credential) and numbers are not masked, so it is withheld from both the message and the fields.
         throw fail(kind, rpc !== undefined && rpcKinds[-32001 - rpc] !== undefined ? rpc : undefined);
-      } finally { operation?.finish(); slot.busy = false; }
+      } finally {
+        operation?.finish();
+        slot.busy = false;
+        slot.lastUsedAt = Date.now();
+        if (slot.contextId === undefined && slot.taskId === undefined && !slot.outcomeUnknown) {
+          slots.delete(key);
+        } else if (!isProtectedSlot(slot)) {
+          pruneCompletedSlots(slot.lastUsedAt);
+        }
+      }
   };
 }

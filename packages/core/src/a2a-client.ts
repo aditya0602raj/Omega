@@ -1,3 +1,4 @@
+import { canonicalJson } from "./canonical-json.js";
 import { createHash, createPublicKey, timingSafeEqual } from "node:crypto";
 // Removed imported CryptoJsonWebKey
 import { readBoundedText, withDeadline } from "./http-limits.js";
@@ -909,6 +910,75 @@ function a2aCardCache(response: Response, card: JsonObject, url: string, previou
     ...(lastModified !== undefined ? { lastModified } : {}) };
 }
 
+
+const A2A_TRUST_PROVIDER_MIN_TTL_MS = 5 * 60_000;
+const A2A_TRUST_PROVIDER_STALE_IF_ERROR_MS = 15 * 60_000;
+const A2A_TRUST_PROVIDER_UNKNOWN_KID_REFETCH_MS = 5_000;
+const A2A_SIGNATURE_VERDICT_CACHE_MAX = 512;
+
+interface A2ATrustProviderCacheEntry {
+  readonly jwks: JsonObject;
+  readonly fetchedAt: number;
+  readonly expiresAt: number;
+  readonly staleUntil: number;
+  lastUnknownKidRefetchAt?: number;
+}
+
+type A2ATrustProviderFetchOutcome =
+  | { readonly ok: true; readonly jwks: JsonObject; readonly expiresAt: number; readonly staleUntil: number }
+  | { readonly refused: string }
+  | { readonly status: number }
+  | { readonly error: unknown };
+
+interface A2ATrustProviderCache {
+  readonly keySets: Map<string, A2ATrustProviderCacheEntry>;
+  readonly inFlight: Map<string, Promise<A2ATrustProviderFetchOutcome>>;
+  readonly verdicts: Map<string, { readonly report: A2AAgentCardSignatureVerificationReport; readonly expiresAt: number }>;
+}
+
+function createA2ATrustProviderCache(): A2ATrustProviderCache {
+  return { keySets: new Map(), inFlight: new Map(), verdicts: new Map() };
+}
+
+function parseCacheControlSeconds(header: string | null, directive: string): number | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(",")) {
+    const trimmed = part.trim().toLowerCase();
+    if (!trimmed.startsWith(`${directive}=`)) continue;
+    const raw = regExpReplace(trimmed.slice(directive.length + 1).trim(), /^"(.*)"$/, "$1");
+    if (regExpTest(/^\d+$/, raw)) {
+      const n = Number(raw);
+      if (Number.isSafeInteger(n) && n >= 0) return n;
+    }
+  }
+  return undefined;
+}
+
+function a2aLegacyStreamReachedTerminal(responses: readonly A2AJsonRpcResponse[]): boolean {
+  if (responses.length === 0) return false;
+  const terminalLegacyStates = new Set([
+    "completed", "failed", "canceled", "rejected", "input-required", "auth-required",
+    "TASK_STATE_COMPLETED", "TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED",
+    "TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"
+  ]);
+  for (let i = responses.length - 1; i >= 0; i -= 1) {
+    const response = responses[i]!;
+    if (response.error !== undefined) return true;
+    const result = objectValue(response.result);
+    if (result === undefined) continue;
+    if (result.final === true) return true;
+    const kind = optionalString(result.kind);
+    if (kind === "message" || (optionalString(result.role) !== undefined && Array.isArray(result.parts))) return true;
+    const status = objectValue(ownField(result, "status"));
+    const state = optionalString(status?.state);
+    if (state !== undefined && terminalLegacyStates.has(state)) return true;
+    const nestedTask = objectValue(result.task);
+    const nestedState = optionalString(objectValue(nestedTask === undefined ? undefined : ownField(nestedTask, "status"))?.state);
+    if (nestedState !== undefined && terminalLegacyStates.has(nestedState)) return true;
+  }
+  return false;
+}
+
 export class A2AHttpClient {
   private readonly fetchImpl: typeof fetch;
   // Explicitly supplied and authenticated extended cards are not public discovery cache entries.
@@ -916,6 +986,9 @@ export class A2AHttpClient {
   private endpointValue: AgentEndpoint | undefined;
   private cardCacheValue: A2ACachedAgentCard | undefined;
   private v1CardValue: A2ACachedAgentCard | undefined;
+  private readonly trustProviderCache: A2ATrustProviderCache = createA2ATrustProviderCache();
+  private cardFetchInFlight: { readonly url: string; readonly promise: Promise<{ readonly card: JsonObject; readonly response: Response; readonly url: string }> } | undefined;
+  private v1CardFetchInFlight: { readonly url: string; readonly promise: Promise<{ readonly card: JsonObject; readonly discovered: Response }> } | undefined;
 
   constructor(private readonly options: A2AHttpClientOptions = {}) {
     assertA2AAgentCardConfiguredKeys(options.signaturePolicy);
@@ -977,26 +1050,40 @@ export class A2AHttpClient {
         url = next.href;
       }
     };
-    const fetched = await withA2aDeadline("A2A agent card fetch", this.timeoutMs(), options.signal, async (signal) => {
-      // Rediscover temporary redirect targets; validators and 304 reuse belong only to cached.url.
-      let { response, url } = await fetchCard(cardUrl, signal);
-      // Peers on an A2A version before 0.3 serve the card only at the legacy well-known path.
-      const legacyUrl = legacyAgentCardUrlFor(url);
-      if (response.status === 404 && legacyUrl !== undefined) {
-        await response.body?.cancel().catch(() => undefined);
-        ({ response, url } = await fetchCard(legacyUrl, signal));
+    const runCardFetch = (): Promise<{ readonly card: JsonObject; readonly response: Response; readonly url: string }> => {
+      if (options.signal === undefined && this.cardFetchInFlight?.url === cardUrl) {
+        return this.cardFetchInFlight.promise;
       }
-      if (response.status === 304 && cached !== undefined && ownField(cached, "url") === url) {
-        return { card: ownField(cached, "card")!, response, url };
+      const promise = withA2aDeadline("A2A agent card fetch", this.timeoutMs(), options.signal, async (signal) => {
+        // Rediscover temporary redirect targets; validators and 304 reuse belong only to cached.url.
+        let { response, url } = await fetchCard(cardUrl, signal);
+        // Peers on an A2A version before 0.3 serve the card only at the legacy well-known path.
+        const legacyUrl = legacyAgentCardUrlFor(url);
+        if (response.status === 404 && legacyUrl !== undefined) {
+          await response.body?.cancel().catch(() => undefined);
+          ({ response, url } = await fetchCard(legacyUrl, signal));
+        }
+        if (response.status === 304 && cached !== undefined && ownField(cached, "url") === url) {
+          return { card: ownField(cached, "card")!, response, url };
+        }
+        if (!response.ok) {
+          throw new A2AClientError(`A2A agent card fetch failed with HTTP ${response.status}.`, {
+            status: response.status,
+            body: await this.boundedText(response, "A2A agent card error body")
+          });
+        }
+        return { card: await readJsonObject(response, "A2A agent card", this.maxBytes()), response, url };
+      });
+      if (options.signal === undefined) {
+        const entry = { url: cardUrl, promise };
+        this.cardFetchInFlight = entry;
+        // then(clear, clear) observes the rejection; a bare finally() would spawn an unhandled rejected promise.
+        const clear = () => { if (this.cardFetchInFlight === entry) this.cardFetchInFlight = undefined; };
+        void promise.then(clear, clear);
       }
-      if (!response.ok) {
-        throw new A2AClientError(`A2A agent card fetch failed with HTTP ${response.status}.`, {
-          status: response.status,
-          body: await this.boundedText(response, "A2A agent card error body")
-        });
-      }
-      return { card: await readJsonObject(response, "A2A agent card", this.maxBytes()), response, url };
-    }).catch((error: unknown) => {
+      return promise;
+    };
+    const fetched = await runCardFetch().catch((error: unknown) => {
       // Your own abort stays your abort; any other failure of an endpoint-derived fetch names where the card was looked for.
       throw endpointCardUrl === undefined || options.signal?.aborted === true ? error : a2aEndpointCardFetchError(endpointCardUrl, error);
     });
@@ -1086,6 +1173,9 @@ export class A2AHttpClient {
     const request = this.jsonRpcRequest("message/stream", params, options.rpcId);
     this.warnInspectSent(context, "message/stream", options);
     const responses = await this.streamRpc(request, context, options);
+    if (!a2aLegacyStreamReachedTerminal(responses)) {
+      throw new A2AClientError("A2A stream ended before reaching a terminal or interrupted task state.");
+    }
     return this.exchangeResult(request, responses, context, message, options, authPolicy);
   }
 
@@ -1559,15 +1649,33 @@ export class A2AHttpClient {
     let card = this.agentCardValue ?? (cached !== undefined && (ownField(cached, "expiresAt") ?? 0) > Date.now() ? ownField(cached, "card") : undefined);
     let discovered: Response | undefined;
     if (card === undefined) {
-      for (const [name, value] of Object.entries(a2aCardValidators(cached, discoveryUrl))) cardHeaders.set(name, value);
-      discovered = await this.fetchImpl(discoveryUrl, { method: "GET", headers: cardHeaders, redirect: "manual", signal });
-      card = discovered.status === 304 && !discovered.redirected && cached !== undefined && ownField(cached, "url") === discoveryUrl
-        ? ownField(cached, "card")! : await this.v1Json(discovered, signal);
+      if (this.v1CardFetchInFlight?.url === discoveryUrl && options.signal === undefined) {
+        const shared = await this.v1CardFetchInFlight.promise;
+        card = shared.card;
+        discovered = shared.discovered;
+      } else {
+        for (const [name, value] of Object.entries(a2aCardValidators(cached, discoveryUrl))) cardHeaders.set(name, value);
+        const promise = (async () => {
+          const resp = await this.fetchImpl(discoveryUrl, { method: "GET", headers: cardHeaders, redirect: "manual", signal });
+          const parsed = resp.status === 304 && !resp.redirected && cached !== undefined && ownField(cached, "url") === discoveryUrl
+            ? ownField(cached, "card")! : await this.v1Json(resp, signal);
+          return { card: parsed, discovered: resp };
+        })();
+        if (options.signal === undefined) {
+          const entry = { url: discoveryUrl, promise };
+          this.v1CardFetchInFlight = entry;
+          const clear = () => { if (this.v1CardFetchInFlight === entry) this.v1CardFetchInFlight = undefined; };
+          void promise.then(clear, clear);
+        }
+        const shared = await promise;
+        card = shared.card;
+        discovered = shared.discovered;
+      }
     }
     const signatureFailed = signaturePolicy.mode !== "off" && !ownField(await a2aVerifyAgentCardSignatures(card, {
       ...signaturePolicy, trustProviderFetch: this.fetchImpl, trustProviderTimeoutMs: this.v1Timeout(options),
       trustProviderMaxBytes: this.maxBytes(), trustProviderSignal: signal
-    }, a2aV1AgentCardSignaturePayload(card)), "ok");
+    }, a2aV1AgentCardSignaturePayload(card), this.trustProviderCache), "ok");
     // Fixed text only: the report holds the card and its kids, which the peer controls.
     if (signatureFailed && signaturePolicy.mode === "enforce") throw a2aError("A2A v1 Agent Card signature check failed; request refused.");
     const extensions = ownField(objectValue(ownField(card, "capabilities")) ?? {}, "extensions");
@@ -2024,13 +2132,13 @@ export class A2AHttpClient {
     if (policy.mode === "off") {
       return undefined;
     }
-    const report = await verifyA2AAgentCardSignaturesWithTrustProviders(card, {
+    const report = await a2aVerifyAgentCardSignatures(card, {
       ...policy,
       trustProviderFetch: this.fetchImpl,
       trustProviderTimeoutMs: this.timeoutMs(),
       trustProviderMaxBytes: this.maxBytes(),
       ...(options.signal !== undefined ? { trustProviderSignal: options.signal } : {})
-    });
+    }, undefined, this.trustProviderCache);
     if (policy.mode === "enforce" && !report.ok) {
       throw new A2AClientError(`A2A Agent Card signature policy rejected card: ${a2aAgentCardSignatureReportMessages(report).join("; ")}`, {
         signature: report
@@ -2662,11 +2770,52 @@ export async function verifyA2AAgentCardSignaturesWithTrustProviders(
 async function a2aVerifyAgentCardSignatures(
   card: JsonObject | undefined,
   input: A2AAgentCardSignatureVerificationOptions | A2AAgentCardSignaturePolicyInput,
-  payload?: string
+  payload?: string,
+  cache?: A2ATrustProviderCache
 ): Promise<A2AAgentCardSignatureVerificationReport> {
   assertA2AAgentCardConfiguredKeys(input);
   const policy = normalizeA2AAgentCardSignaturePolicy(input);
-  const trustResolution = await resolveA2AAgentCardTrustProviderKeyStore(card, policy);
+  const now = Date.now();
+  let verdictKey: string | undefined;
+  const canCacheVerdict = cache !== undefined && card !== undefined
+    && policy.trustProviderRotationPolicy === undefined
+    && (policy.keyStore === undefined || policy.keyStore.length === 0)
+    && policy.trustedKeys === undefined;
+  if (canCacheVerdict) {
+    const signatureRefs = a2aAgentCardSignatureHeaderRefs(card);
+    const kids = uniqueStrings(signatureRefs.map((ref) => ref.kid));
+    // Every policy input that can change the verdict is part of the key: whole provider entries (inline jwks,
+    // headers, allowedKids, allowedAlgorithms), shared provider headers and the key cap. The key is a digest only.
+    const providerKeys = (policy.trustProviders ?? []).map((p) => ({
+      id: ownField(p, "id") ?? null,
+      url: ownField(p, "url") ?? null,
+      jwks: ownField(p, "jwks") ?? null,
+      headers: ownField(p, "headers") ?? null,
+      allowedKids: ownField(p, "allowedKids") ?? null,
+      allowedAlgorithms: ownField(p, "allowedAlgorithms") ?? null
+    }));
+    verdictKey = createHash("sha256").update(canonicalJson({
+      card,
+      payload: payload ?? null,
+      kids,
+      mode: policy.mode,
+      requireSignature: policy.requireSignature,
+      allowedAlgorithms: policy.allowedAlgorithms ?? null,
+      providers: providerKeys,
+      allowSignatureJku: policy.allowSignatureJku === true,
+      allowedSignatureJkuOrigins: policy.allowedSignatureJkuOrigins ?? null,
+      trustProviderHeaders: policy.trustProviderHeaders ?? null,
+      maxTrustProviderKeys: policy.maxTrustProviderKeys ?? null,
+      now: policy.now ?? null
+    })).digest("hex");
+    const cachedVerdict = cache.verdicts.get(verdictKey);
+    if (cachedVerdict !== undefined && now < cachedVerdict.expiresAt) {
+      cache.verdicts.delete(verdictKey);
+      cache.verdicts.set(verdictKey, cachedVerdict);
+      return cachedVerdict.report;
+    }
+  }
+  const trustResolution = await resolveA2AAgentCardTrustProviderKeyStore(card, policy, cache);
   const rotation = policy.trustProviderRotationPolicy !== undefined
     ? evaluateA2AAgentCardTrustProviderRotationPolicy(trustResolution.report, policy.trustProviderRotationPolicy)
     : undefined;
@@ -2682,12 +2831,23 @@ async function a2aVerifyAgentCardSignatures(
     ...(keyStore.length > 0 ? { keyStore } : {})
   }, payload);
   const trustReported = trustResolution.report.providerCount > 0 || trustResolution.report.issues.length > 0;
-  return {
+  const finalReport: A2AAgentCardSignatureVerificationReport = {
     ...report,
     ok: report.ok && (rotation?.ok ?? true),
     ...(trustReported ? { trustProvider: trustResolution.report } : {}),
     ...(rotation !== undefined ? { trustProviderRotation: rotation } : {})
   };
+  if (verdictKey !== undefined && cache !== undefined && finalReport.ok) {
+    const expiresAt = trustResolution.minExpiresAt ?? (Date.now() + A2A_TRUST_PROVIDER_MIN_TTL_MS);
+    if (expiresAt > Date.now()) {
+      cache.verdicts.delete(verdictKey);
+      cache.verdicts.set(verdictKey, { report: finalReport, expiresAt });
+      if (cache.verdicts.size > A2A_SIGNATURE_VERDICT_CACHE_MAX) {
+        cache.verdicts.delete(cache.verdicts.keys().next().value!);
+      }
+    }
+  }
+  return finalReport;
 }
 
 export async function resolveA2AAgentCardTrustProviders(
@@ -3852,11 +4012,13 @@ interface A2AAgentCardSignatureHeaderRef {
 interface A2AAgentCardTrustProviderKeyStoreResolution {
   readonly keyStore: readonly A2AAgentCardTrustedKey[];
   readonly report: A2AAgentCardTrustProviderResolutionReport;
+  readonly minExpiresAt?: number;
 }
 
 async function resolveA2AAgentCardTrustProviderKeyStore(
   card: JsonObject | undefined,
-  options: Required<Pick<A2AAgentCardSignaturePolicyOptions, "mode" | "requireSignature">> & A2AAgentCardSignatureVerificationOptions
+  options: Required<Pick<A2AAgentCardSignaturePolicyOptions, "mode" | "requireSignature">> & A2AAgentCardSignatureVerificationOptions,
+  cache?: A2ATrustProviderCache
 ): Promise<A2AAgentCardTrustProviderKeyStoreResolution> {
   const signatureRefs = a2aAgentCardSignatureHeaderRefs(card);
   const requestedKids = uniqueStrings(signatureRefs.map((ref) => ref.kid));
@@ -3882,6 +4044,7 @@ async function resolveA2AAgentCardTrustProviderKeyStore(
   const keyStore: A2AAgentCardTrustedKey[] = [];
   const issues: A2AAgentCardTrustProviderIssue[] = [...jku.refused];
   const maxKeys = positiveIntegerOrDefault(options.maxTrustProviderKeys, 256);
+  let minExpiresAt: number | undefined;
   for (const provider of providers) {
     const providerId = provider.id ?? provider.url ?? "inline-jwks";
     let jwks: JsonObject | undefined = provider.jwks;
@@ -3894,20 +4057,75 @@ async function resolveA2AAgentCardTrustProviderKeyStore(
       continue;
     }
     if (jwks === undefined && provider.url !== undefined) {
-      try {
-        const url = provider.url;
-        const outcome = await withA2aDeadline(`A2A Agent Card trust provider ${providerId}`, options.trustProviderTimeoutMs ?? A2A_DEFAULT_TIMEOUT_MS, options.trustProviderSignal, async (signal) => {
-          const fetched = await fetchA2AKeySet(options.trustProviderFetch ?? fetch, url, {
-            Accept: "application/json",
-            ...(options.trustProviderHeaders ?? {}),
-            ...(provider.headers ?? {})
-          }, signal);
-          if ("refused" in fetched) return fetched;
-          const response = fetched.response;
-          if (!response.ok) return { status: response.status } as const;
-          return { body: await readJsonObject(response, `A2A Agent Card trust provider ${providerId}`, options.trustProviderMaxBytes ?? A2A_DEFAULT_MAX_RESPONSE_BYTES) } as const;
-        });
-        if ("refused" in outcome) {
+      const url = provider.url;
+      const reqHeaders: Record<string, string> = {
+        Accept: "application/json",
+        ...(options.trustProviderHeaders ?? {}),
+        ...(provider.headers ?? {})
+      };
+      const cacheKey = cache === undefined ? undefined
+        : JSON.stringify([url, Object.entries(reqHeaders).sort(([a], [b]) => a.localeCompare(b))]);
+      const now = Date.now();
+      const cached = cacheKey !== undefined ? cache!.keySets.get(cacheKey) : undefined;
+      const cachedHasAllKids = cached !== undefined && requestedKids.every((kid) =>
+        arrayValue(cached.jwks.keys).some((k) => optionalString(objectValue(k)?.kid) === kid)
+      );
+      const unknownKidRefetch = cached !== undefined && requestedKids.length > 0 && !cachedHasAllKids
+        && (cached.lastUnknownKidRefetchAt === undefined || now - cached.lastUnknownKidRefetchAt >= A2A_TRUST_PROVIDER_UNKNOWN_KID_REFETCH_MS);
+
+      if (cached !== undefined && now < cached.expiresAt && !unknownKidRefetch) {
+        jwks = cached.jwks;
+        minExpiresAt = minExpiresAt === undefined ? cached.expiresAt : Math.min(minExpiresAt, cached.expiresAt);
+      } else {
+        if (unknownKidRefetch && cached !== undefined) {
+          cached.lastUnknownKidRefetchAt = now;
+        }
+        const runFetch = async (): Promise<A2ATrustProviderFetchOutcome> => {
+          try {
+            return await withA2aDeadline(`A2A Agent Card trust provider ${providerId}`, options.trustProviderTimeoutMs ?? A2A_DEFAULT_TIMEOUT_MS, cache !== undefined ? undefined : options.trustProviderSignal, async (signal) => {
+              const fetched = await fetchA2AKeySet(options.trustProviderFetch ?? fetch, url, reqHeaders, signal);
+              if ("refused" in fetched) return fetched;
+              const response = fetched.response;
+              if (!response.ok) return { status: response.status } as const;
+              const body = await readJsonObject(response, `A2A Agent Card trust provider ${providerId}`, options.trustProviderMaxBytes ?? A2A_DEFAULT_MAX_RESPONSE_BYTES);
+              const cc = response.headers.get("cache-control");
+              const maxAgeSec = parseCacheControlSeconds(cc, "max-age");
+              const staleSec = parseCacheControlSeconds(cc, "stale-if-error");
+              const fetchedAt = Date.now();
+              const ttlMs = maxAgeSec !== undefined ? Math.max(maxAgeSec * 1000, A2A_TRUST_PROVIDER_MIN_TTL_MS) : A2A_TRUST_PROVIDER_MIN_TTL_MS;
+              const staleMs = staleSec !== undefined ? Math.max(staleSec * 1000, A2A_TRUST_PROVIDER_STALE_IF_ERROR_MS) : A2A_TRUST_PROVIDER_STALE_IF_ERROR_MS;
+              const expiresAt = fetchedAt + ttlMs;
+              const staleUntil = expiresAt + staleMs;
+              if (cacheKey !== undefined && cache !== undefined) {
+                cache.keySets.set(cacheKey, { jwks: body, fetchedAt, expiresAt, staleUntil });
+              }
+              return { ok: true, jwks: body, expiresAt, staleUntil } as const;
+            });
+          } catch (error) {
+            return { error } as const;
+          }
+        };
+
+        let outcomePromise: Promise<A2ATrustProviderFetchOutcome>;
+        if (cacheKey !== undefined && cache !== undefined) {
+          const existing = cache.inFlight.get(cacheKey);
+          if (existing !== undefined) {
+            outcomePromise = existing;
+          } else {
+            outcomePromise = runFetch();
+            cache.inFlight.set(cacheKey, outcomePromise);
+            const clear = () => { if (cache.inFlight.get(cacheKey) === outcomePromise) cache.inFlight.delete(cacheKey); };
+            void outcomePromise.then(clear, clear);
+          }
+        } else {
+          outcomePromise = runFetch();
+        }
+
+        const outcome = await outcomePromise;
+        if ("ok" in outcome && outcome.ok) {
+          jwks = outcome.jwks;
+          minExpiresAt = minExpiresAt === undefined ? outcome.expiresAt : Math.min(minExpiresAt, outcome.expiresAt);
+        } else if ("refused" in outcome) {
           issues.push({
             code: "trust_provider_redirect_refused",
             providerId,
@@ -3915,8 +4133,11 @@ async function resolveA2AAgentCardTrustProviderKeyStore(
             message: `A2A Agent Card trust provider ${providerId} ${outcome.refused}`
           });
           continue;
-        }
-        if ("status" in outcome) {
+        } else if (cached !== undefined && Date.now() <= cached.staleUntil) {
+          // Stale-if-error: serve cached key set within bounded window during transient key-server outages.
+          jwks = cached.jwks;
+          minExpiresAt = minExpiresAt === undefined ? cached.staleUntil : Math.min(minExpiresAt, cached.staleUntil);
+        } else if ("status" in outcome) {
           issues.push({
             code: "trust_provider_fetch_failed",
             providerId,
@@ -3924,16 +4145,16 @@ async function resolveA2AAgentCardTrustProviderKeyStore(
             message: `A2A Agent Card trust provider ${providerId} returned HTTP ${outcome.status}.`
           });
           continue;
+        } else if ("error" in outcome) {
+          const error = outcome.error;
+          issues.push({
+            code: "trust_provider_fetch_failed",
+            providerId,
+            providerUrl: provider.url,
+            message: `A2A Agent Card trust provider ${providerId} could not be fetched: ${error instanceof Error ? error.message : String(error)}`
+          });
+          continue;
         }
-        jwks = outcome.body;
-      } catch (error) {
-        issues.push({
-          code: "trust_provider_fetch_failed",
-          providerId,
-          providerUrl: provider.url,
-          message: `A2A Agent Card trust provider ${providerId} could not be fetched: ${error instanceof Error ? error.message : String(error)}`
-        });
-        continue;
       }
     }
     const keys = arrayValue(jwks?.keys).map(objectValue).filter((value): value is JsonObject => value !== undefined);
@@ -3970,6 +4191,7 @@ async function resolveA2AAgentCardTrustProviderKeyStore(
   const dedupedIssues = dedupeA2AAgentCardTrustProviderIssues(issues);
   return {
     keyStore,
+    ...(minExpiresAt !== undefined ? { minExpiresAt } : {}),
     report: {
       ok: dedupedIssues.length === 0,
       providerCount: providers.length,

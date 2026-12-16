@@ -1437,6 +1437,8 @@ export function createRemoteA2aTool(config: Pick<A2AHttpClientOptions, "agentCar
     name: string;
     origin: string;
     stream?: boolean;
+    maxConcurrentConversations?: number;
+    completedSlotTtlMs?: number;
     auth?: {
         bearerTokenEnv: string;
         oauth2ClientCredentials?: never;

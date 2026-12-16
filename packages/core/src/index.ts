@@ -466,7 +466,7 @@ export * from "./transport-common.js";
 export * from "./portable-trace-replay.js";
 export * from "./runtime-session-communication-evals.js";
 export * from "./a2a-client.js";
-export { remoteA2aAgent, type RemoteA2aAgentClient, type RemoteA2aAgentOptions, type RemoteA2aRunRecord } from "./remote-a2a-agent.js";
+export { remoteA2aAgent, RemoteA2aConversationLimitError, type RemoteA2aAgentClient, type RemoteA2aAgentOptions, type RemoteA2aConversationSlot, type RemoteA2aConversationStore, type RemoteA2aRunRecord } from "./remote-a2a-agent.js";
 export * from "./builder.js";
 export * from "./connectors.js";
 export * from "./runs.js";

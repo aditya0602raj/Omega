@@ -44,7 +44,7 @@ Two `data` fields are read by every command: `parentId` (or `parent_id`) places 
 
 <details><summary>Source</summary>
 
-The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2675-2682`.
+The accepted layouts and the defaults: `packages/cli/src/trace-command.ts:163-196`. The event type: `packages/core/src/types.ts:2676-2683`.
 
 </details>
 

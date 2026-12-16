@@ -80058,13 +80058,47 @@ export interface RemoteA2aAgentOptions {
     readonly client?: RemoteA2aAgentClient;
     // (undocumented)
     readonly clientOptions?: A2AHttpClientOptions;
+    readonly conversationStore?: RemoteA2aConversationStore;
+    readonly conversationTtlMs?: number;
     readonly description?: string;
     readonly followTimeoutMs?: number;
     // (undocumented)
     readonly id: AgentId;
+    readonly maxConversations?: number;
     // (undocumented)
     readonly name?: string;
     readonly requestOptions?: () => A2AClientRequestOptions | Promise<A2AClientRequestOptions>;
+}
+
+// @public
+export class RemoteA2aConversationLimitError extends Error {
+    constructor(agentId: AgentId, maxConversations: number);
+    // (undocumented)
+    readonly agentId: AgentId;
+    // (undocumented)
+    readonly code = "remote_a2a_conversation_limit";
+    // (undocumented)
+    readonly maxConversations: number;
+}
+
+// @public
+export interface RemoteA2aConversationSlot {
+    // (undocumented)
+    readonly contextId?: string;
+    // (undocumented)
+    readonly taskId?: string;
+    // (undocumented)
+    readonly updatedAt?: number;
+}
+
+// @public
+export interface RemoteA2aConversationStore {
+    // (undocumented)
+    delete?(key: string): Promise<void> | void;
+    // (undocumented)
+    get(key: string): Promise<RemoteA2aConversationSlot | undefined> | RemoteA2aConversationSlot | undefined;
+    // (undocumented)
+    set(key: string, slot: RemoteA2aConversationSlot): Promise<void> | void;
 }
 
 // @public
@@ -99266,7 +99300,7 @@ export type TraceEventKind =
 /** A tool-use behavior selected an answer; ordinary final-answer checks still decide acceptance. */
 | "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
 /** A parallel input check passed; data holds guardrailId, stage, severity and reason, not checked text. */
-| "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
+| "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "remote_a2a.conversation_evicted" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
 
 // @public
 export function traceEventSpanId(event: TraceEvent): string;

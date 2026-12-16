@@ -59,7 +59,7 @@ Each row links the Omega page, or the section of this page, that documents the f
 
 <details><summary>Source</summary>
 
-`defineTeam` names its steps `agent_<n>_<id>` and gives each later agent the original request and the previous agent's answer (`packages/core/src/framework.ts:3745-3803`, `packages/core/src/framework.ts:3807-3820`). A node's `reduce` combines the outputs of its matched predecessors in edge order (`packages/core/src/workflow.ts:250-258`, `packages/core/src/workflow.ts:3675-3684`). A loop edge's `until` and `maxPasses`, at most 1000 (`packages/core/src/workflow-loop-graph.ts:12-23`), and `workflowLoopEdge` (`packages/core/src/workflow-loop-graph.ts:72-80`). An agent node's `handoffs: "route"` (`packages/core/src/workflow.ts:236-241`). Shared state channels on the graph (`packages/core/src/workflow.ts:309-320`). `createAgentTool` and its `memoryMode` (`packages/core/src/agent-as-tool.ts:121-146`, `packages/core/src/agent-as-tool.ts:178`). The middleware hooks (`packages/core/src/runtime-middleware.ts:105-224`) and the workflow step hooks (`packages/core/src/workflow-step-hooks.ts:134-150`). `remoteA2aAgent` (`packages/core/src/remote-a2a-agent.ts:64-70`).
+`defineTeam` names its steps `agent_<n>_<id>` and gives each later agent the original request and the previous agent's answer (`packages/core/src/framework.ts:3745-3803`, `packages/core/src/framework.ts:3807-3820`). A node's `reduce` combines the outputs of its matched predecessors in edge order (`packages/core/src/workflow.ts:250-258`, `packages/core/src/workflow.ts:3675-3684`). A loop edge's `until` and `maxPasses`, at most 1000 (`packages/core/src/workflow-loop-graph.ts:12-23`), and `workflowLoopEdge` (`packages/core/src/workflow-loop-graph.ts:72-80`). An agent node's `handoffs: "route"` (`packages/core/src/workflow.ts:236-241`). Shared state channels on the graph (`packages/core/src/workflow.ts:309-320`). `createAgentTool` and its `memoryMode` (`packages/core/src/agent-as-tool.ts:121-146`, `packages/core/src/agent-as-tool.ts:178`). The middleware hooks (`packages/core/src/runtime-middleware.ts:105-224`) and the workflow step hooks (`packages/core/src/workflow-step-hooks.ts:134-150`). `remoteA2aAgent` (`packages/core/src/remote-a2a-agent.ts:115-121`).
 
 </details>
 
@@ -277,7 +277,7 @@ ADK's callbacks run around an agent, a model call or a tool call. Omega's `Runti
 
 <details><summary>Source</summary>
 
-`remoteA2aAgent` needs `client` or `clientOptions`, and keeps the remote `contextId` per agent, session and tenant (`packages/core/src/remote-a2a-agent.ts:13-25`, `packages/core/src/remote-a2a-agent.ts:64-75`). `createSwarm` (`packages/core/src/swarm.ts:72`).
+`remoteA2aAgent` needs `client` or `clientOptions`, and keeps the remote `contextId` per agent, session and tenant (`packages/core/src/remote-a2a-agent.ts:45-57`, `packages/core/src/remote-a2a-agent.ts:115-129`). `createSwarm` (`packages/core/src/swarm.ts:72`).
 
 </details>
 
