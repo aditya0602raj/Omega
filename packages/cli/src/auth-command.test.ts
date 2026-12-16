@@ -202,7 +202,7 @@ describe("omega auth (Mode C API-key spine)", () => {
       vendor: "anthropic",
       authMode: "oauth",
       secret: new RedactedSecret("test-quarantined-oauth-fixture", "anthropic-oauth"),
-      source: "oauth",
+      source: "login",
       meta: { oauthFlow: "anthropic-pkce" }
     });
     writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
@@ -262,7 +262,7 @@ describe("omega auth (Mode C API-key spine)", () => {
         vendor: "anthropic",
         authMode: "oauth",
         secret: new RedactedSecret("test-quarantined-anthropic-logout", "anthropic-oauth"),
-        source: "oauth",
+        source: "login",
         meta: { oauthFlow: "anthropic-pkce" }
       });
       writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
@@ -302,7 +302,7 @@ describe("omega auth (Mode C API-key spine)", () => {
         vendor: "anthropic",
         authMode: "oauth",
         secret: new RedactedSecret("test-quarantined-with-env-fallback", "anthropic-oauth"),
-        source: "oauth",
+        source: "login",
         meta: { oauthFlow: "anthropic-pkce" }
       });
       const envFallback = { ...isolatedEnv, ANTHROPIC_API_KEY: "test-env-anthropic-key" } as NodeJS.ProcessEnv;
@@ -331,7 +331,7 @@ describe("omega auth (Mode C API-key spine)", () => {
         vendor: "anthropic",
         authMode: "oauth",
         secret: new RedactedSecret("test-quarantined-with-keyring-fallback", "anthropic-oauth"),
-        source: "oauth",
+        source: "login",
         meta: { oauthFlow: "anthropic-pkce" }
       });
       saveProviderCredential({ provider: "anthropic", authMethod: "api_key", accessToken: "test-keyring-anthropic-key" }, isolatedEnv);
@@ -347,7 +347,7 @@ describe("omega auth (Mode C API-key spine)", () => {
         vendor: "anthropic",
         authMode: "oauth",
         secret: new RedactedSecret("test-quarantined-with-keyfile-fallback", "anthropic-oauth"),
-        source: "oauth",
+        source: "login",
         meta: { oauthFlow: "anthropic-pkce" }
       });
       writeFileSync(path.join(home, "anthropic.key"), "test-keyfile-anthropic-key\n", "utf8");
