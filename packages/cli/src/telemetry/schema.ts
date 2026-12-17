@@ -232,7 +232,9 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     status === 403 ||
     msg.includes("unauthorized") ||
     msg.includes("invalid api key") ||
-    msg.includes("authentication")
+    msg.includes("authentication") ||
+    msg.includes("unauthenticated") ||
+    msg.includes("permission_denied")
   ) {
     return "auth";
   }
@@ -240,7 +242,8 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     status === 429 ||
     msg.includes("rate limit") ||
     msg.includes("too many requests") ||
-    msg.includes("429")
+    msg.includes("429") ||
+    msg.includes("resource_exhausted")
   ) {
     return "rate_limit";
   }
@@ -254,7 +257,9 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     (status !== undefined && status >= 500 && status < 600) ||
     regExpTest(/\b50[0-4]\b/u, msg) ||
     msg.includes("internal server error") ||
-    msg.includes("service unavailable")
+    msg.includes("service unavailable") ||
+    msg.includes("unavailable") ||
+    msg.includes("deadline_exceeded")
   ) {
     return "5xx";
   }

@@ -116,6 +116,32 @@ describe("AuthOverlay (render + keystrokes)", () => {
     stdin.write("1");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("claude-code"));
   });
+
+  it("routes a provider key that arrives immediately after the OAuth choice", async () => {
+    const onChoose = vi.fn();
+    const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
+    stdin.write("2");
+    stdin.write("2");
+    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-openai"));
+  });
+
+  it("does not quick-pick a digit delivered inside a bracketed paste", async () => {
+    const onChoose = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2"); stdin.write("[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("does not quick-pick when the pasted digit and closing marker share a chunk", async () => {
+    const onChoose = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onChoose).not.toHaveBeenCalled();
+  });
   it("Esc cancels without choosing", async () => {
     const onChoose = vi.fn();
     const onCancel = vi.fn();

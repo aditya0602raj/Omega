@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
-import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 
 /** The guided-path onboarding steps, in order. */
 export const WIZARD_STEPS = ["welcome", "login", "model", "connectors", "index", "ready"] as const;
@@ -406,6 +406,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
   // screen's state — measured: `2` then `S` landed on the chooser and armed "close setup".
   const stateRef = useRef(state);
+  const pastingRef = useRef(false);
   const setState = (next: WizardState): void => {
     stateRef.current = next;
     setRenderedState(next);
@@ -430,6 +431,10 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     : undefined;
 
   useInput((ch, key) => {
+    const marker = carriesPasteMarker(ch);
+    const pastePayload = pastingRef.current || marker;
+    if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
+    if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
     if (remoteOrigin !== undefined) {
       if (key.escape || key.return || ch.toLowerCase() === "s" || ch.toLowerCase() === "q") {
         onSkip();
@@ -441,7 +446,10 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     const providerConfigured = currentMode === "choose"
       ? chooseConfiguredOption !== undefined
       : options.some((o) => o.configured && o.vendor !== "echo");
-    const result = wizardAction(ch, key, current, options.length, connectors.length, providerConfigured);
+    const pastedText = sanitizeStrayPromptText(ch);
+    const result = pastePayload
+      ? { state: { ...current, typed: pastedText !== undefined || current.typed === true, refusedEnter: false, pending: undefined }, ...(pastedText !== undefined ? { effect: { kind: "stray" as const, text: pastedText } } : {}) }
+      : wizardAction(ch, key, current, options.length, connectors.length, providerConfigured);
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;
     const next = result.effect?.kind === "stray"

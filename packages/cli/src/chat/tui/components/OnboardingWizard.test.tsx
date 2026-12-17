@@ -390,6 +390,24 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalled());
   });
 
+  it("a bracketed-pasted digit is text and cannot choose an onboarding path", async () => {
+    const onLogin = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onLogin={onLogin} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2"); stdin.write("[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("keeps a coalesced pasted digit inert when the closing marker shares its chunk", async () => {
+    const onLogin = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} onLogin={onLogin} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
   it("guided path (press 2) reaches the welcome step with the indicator", async () => {
     const { stdin, lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} />);
     stdin.write("2"); // choose guided
