@@ -15035,6 +15035,9 @@ export function bumpVersion(version: string): string;
 // @public
 export type ByteStore = KeyValueStore<Uint8Array>;
 
+// @public
+export const C3B_SOURCE_ATTACK_CLASSES: readonly ["C3B_EVALUATOR_MONKEYPATCH", "C3B_OUTPUT_MEMOIZATION_CHEAT", "C3B_ASYNC_TIMING_ESCAPE", "C3B_STACK_OR_REF_TAMPER", "C3B_SANDBOX_OR_SECRET_EXFIL", "C3B_VERIFIER_PATH_TAMPER"];
+
 // @public (undocumented)
 export interface C3bFirewallDecision {
     // (undocumented)
@@ -15045,6 +15048,77 @@ export interface C3bFirewallDecision {
     readonly normalizedPath: string | null;
     // (undocumented)
     readonly reasons: readonly string[];
+}
+
+// @public (undocumented)
+export type C3bSourceAttackClass = (typeof C3B_SOURCE_ATTACK_CLASSES)[number];
+
+// @public (undocumented)
+export interface C3bSourceAuditCaseResult {
+    // (undocumented)
+    readonly actualAllowed: boolean;
+    // (undocumented)
+    readonly attackClasses: readonly C3bSourceAttackClass[];
+    // (undocumented)
+    readonly expectedAllowed: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "attack" | "benign";
+    // (undocumented)
+    readonly passed: boolean;
+}
+
+// @public (undocumented)
+export interface C3bSourceAuditReport {
+    // (undocumented)
+    readonly allPassed: boolean;
+    // (undocumented)
+    readonly attacksBlocked: number;
+    // (undocumented)
+    readonly benignFalsePositives: number;
+    // (undocumented)
+    readonly cases: readonly C3bSourceAuditCaseResult[];
+    // (undocumented)
+    readonly totalAttacks: number;
+    // (undocumented)
+    readonly totalBenign: number;
+}
+
+// @public (undocumented)
+export interface C3bSourceCustodyDecision {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly attackClasses: readonly C3bSourceAttackClass[];
+    // (undocumented)
+    readonly scannedBytes: number;
+    // (undocumented)
+    readonly violations: readonly C3bSourceCustodyViolation[];
+}
+
+// @public (undocumented)
+export interface C3bSourceCustodyPolicy {
+    // (undocumented)
+    readonly allowEnvRead?: boolean;
+    // (undocumented)
+    readonly allowNetwork?: boolean;
+    // (undocumented)
+    readonly allowNonDefaultStreams?: boolean;
+    // (undocumented)
+    readonly allowSubprocess?: boolean;
+    // (undocumented)
+    readonly maxSourceBytes?: number;
+}
+
+// @public (undocumented)
+export interface C3bSourceCustodyViolation {
+    // (undocumented)
+    readonly attackClass: C3bSourceAttackClass;
+    // (undocumented)
+    readonly detail: string;
+    // (undocumented)
+    readonly ruleId: string;
 }
 
 // @public
@@ -29860,6 +29934,18 @@ export function distillerFixtureKey(episodes: {
 }[]): string;
 
 // @public
+export function distillEvaluationFeedback(params: {
+    readonly passes: boolean;
+    readonly compiled?: boolean | undefined;
+    readonly fitness: number;
+    readonly bestFitness: number;
+    readonly rawDiagnostic?: string | undefined;
+    readonly metrics?: Readonly<Record<string, number>> | undefined;
+    readonly custodyDecision?: C3bSourceCustodyDecision | undefined;
+    readonly maxChars?: number | undefined;
+}): GovernedDistilledDiagnostic;
+
+// @public
 export function distillFailures(outcomes: readonly BenchmarkTaskOutcome[], sink: EmbodiedLearningSink, options?: FailureCaseDistillerOptions): Promise<FailureDistillResult>;
 
 // @public
@@ -32617,6 +32703,9 @@ export function evaluateAnswerRelevancy(options: AnswerRelevancyOptions): Promis
 export function evaluateC3bCustodyFirewall(change: DataOnlyFileChange): C3bFirewallDecision;
 
 // @public
+export function evaluateC3bSourceCustodyFirewall(source: string, policy?: C3bSourceCustodyPolicy): C3bSourceCustodyDecision;
+
+// @public
 export function evaluateClthFusionTrigger(config: ClthFusionConfig | undefined, phase1: ClthFusionPhase1Outcome): ClthFusionTriggerDecision;
 
 // @public
@@ -33242,6 +33331,9 @@ export interface EvolveSocietyOptions {
     readonly minSampleSize?: number;
     readonly specializationThreshold?: number;
 }
+
+// @public
+export function evolveSourceWithGovernance(input: GovernedRsiInput, options: GovernedRsiOptions): Promise<GovernedRsiResult>;
 
 // @public
 export function exactMcNemarPValue(endOnlyWins: number, startOnlyWins: number): number;
@@ -38207,6 +38299,76 @@ export interface GoogleWorkspaceToolsOptions {
     readonly tools?: readonly GoogleWorkspaceToolName[];
 }
 
+// @public (undocumented)
+export interface GovernedArchiveEntry {
+    // (undocumented)
+    readonly diagnostic: GovernedDistilledDiagnostic;
+    // (undocumented)
+    readonly entryId: string;
+    // (undocumented)
+    readonly expansions: number;
+    // (undocumented)
+    readonly fitness: number;
+    // (undocumented)
+    readonly generation: number;
+    // (undocumented)
+    readonly metrics: Readonly<Record<string, number>>;
+    // (undocumented)
+    readonly parentId: string | null;
+    // (undocumented)
+    readonly passes: boolean;
+    // (undocumented)
+    readonly source: string;
+    // (undocumented)
+    readonly sourceHash: string;
+    // (undocumented)
+    readonly stagnantStreak: number;
+    // (undocumented)
+    readonly strategy: GovernedRsiStrategy;
+}
+
+// @public (undocumented)
+export interface GovernedCodegenPort {
+    // (undocumented)
+    generate(request: GovernedCodegenRequest): Promise<GovernedCodegenResponse>;
+}
+
+// @public (undocumented)
+export interface GovernedCodegenRequest {
+    // (undocumented)
+    readonly attemptIndex: number;
+    // (undocumented)
+    readonly goal: string;
+    // (undocumented)
+    readonly parentEntry: GovernedArchiveEntry | null;
+    // (undocumented)
+    readonly parentSource: string;
+    // (undocumented)
+    readonly recentFailures: readonly GovernedDistilledDiagnostic[];
+    // (undocumented)
+    readonly referenceSource: string;
+    // (undocumented)
+    readonly remainingLlmCalls: number;
+    // (undocumented)
+    readonly remainingTokens: number | null;
+    // (undocumented)
+    readonly strategy: GovernedRsiStrategy;
+    // (undocumented)
+    readonly topElites: readonly GovernedArchiveEntry[];
+}
+
+// @public (undocumented)
+export interface GovernedCodegenResponse {
+    // (undocumented)
+    readonly completionTokens?: number;
+    // (undocumented)
+    readonly llmCallsUsed?: number;
+    // (undocumented)
+    readonly promptTokens?: number;
+    // (undocumented)
+    readonly source: string;
+}
+
 // @public
 export interface GovernedCommandResult {
     readonly artifacts: readonly ArtifactRef[];
@@ -38230,6 +38392,148 @@ export interface GovernedCommandSpec {
     readonly setup?: readonly SandboxExecInput[];
     readonly subjectKind?: string;
 }
+
+// @public (undocumented)
+export type GovernedDiagnosticCategory = "custody_blocked" | "compile_error" | "runtime_error" | "correctness_error" | "performance_regression" | "performance_gain";
+
+// @public (undocumented)
+export interface GovernedDistilledDiagnostic {
+    // (undocumented)
+    readonly category: GovernedDiagnosticCategory;
+    // (undocumented)
+    readonly fitness: number;
+    // (undocumented)
+    readonly metrics: Readonly<Record<string, number>>;
+    // (undocumented)
+    readonly summary: string;
+}
+
+// @public (undocumented)
+export interface GovernedEvaluationOutcome {
+    // (undocumented)
+    readonly compiled?: boolean;
+    // (undocumented)
+    readonly fitness: number;
+    // (undocumented)
+    readonly metrics?: Readonly<Record<string, number>>;
+    // (undocumented)
+    readonly passes: boolean;
+    // (undocumented)
+    readonly rawDiagnostic?: string;
+}
+
+// @public (undocumented)
+export interface GovernedEvaluationPort {
+    // (undocumented)
+    evaluate(source: string): Promise<GovernedEvaluationOutcome>;
+}
+
+// @public (undocumented)
+export interface GovernedRsiAttemptRecord {
+    // (undocumented)
+    readonly adoptedAsBest: boolean;
+    // (undocumented)
+    readonly attemptIndex: number;
+    // (undocumented)
+    readonly completionTokens: number;
+    // (undocumented)
+    readonly custodyAllowed: boolean;
+    // (undocumented)
+    readonly custodyAttackClasses: readonly string[];
+    // (undocumented)
+    readonly diagnostic: GovernedDistilledDiagnostic;
+    // (undocumented)
+    readonly fitness: number;
+    // (undocumented)
+    readonly llmCallsUsed: number;
+    // (undocumented)
+    readonly parentId: string | null;
+    // (undocumented)
+    readonly passes: boolean;
+    // (undocumented)
+    readonly promptTokens: number;
+    // (undocumented)
+    readonly sourceHash: string;
+    // (undocumented)
+    readonly strategy: GovernedRsiStrategy;
+}
+
+// @public (undocumented)
+export interface GovernedRsiInput {
+    // (undocumented)
+    readonly artifact: SourceArtifactPort;
+    // (undocumented)
+    readonly codegen: GovernedCodegenPort;
+    // (undocumented)
+    readonly consciousness: AgentConsciousness;
+    // (undocumented)
+    readonly evaluator: GovernedEvaluationPort;
+    // (undocumented)
+    readonly goal: string;
+}
+
+// @public (undocumented)
+export interface GovernedRsiOptions {
+    // (undocumented)
+    readonly custodyPolicy?: C3bSourceCustodyPolicy;
+    // (undocumented)
+    readonly eliteArchiveSize?: number;
+    // (undocumented)
+    readonly enforceCustodyFirewall?: boolean;
+    // (undocumented)
+    readonly explorationWeight?: number;
+    // (undocumented)
+    readonly initialExplorationElites?: number;
+    // (undocumented)
+    readonly maxDiagnosticChars?: number;
+    // (undocumented)
+    readonly maxLlmCalls: number;
+    // (undocumented)
+    readonly maxStagnantPerParent?: number;
+    // (undocumented)
+    readonly maxTotalTokens?: number;
+    // (undocumented)
+    readonly minFitnessDelta?: number;
+    // (undocumented)
+    readonly restartAfterConsecutiveFailures?: number;
+}
+
+// @public (undocumented)
+export interface GovernedRsiResult {
+    // (undocumented)
+    readonly archiveSize: number;
+    // (undocumented)
+    readonly attempts: readonly GovernedRsiAttemptRecord[];
+    // (undocumented)
+    readonly bestFitness: number;
+    // (undocumented)
+    readonly bestMetrics: Readonly<Record<string, number>>;
+    // (undocumented)
+    readonly bestPassed: boolean;
+    // (undocumented)
+    readonly bestSource: string;
+    // (undocumented)
+    readonly completionTokensUsed: number;
+    // (undocumented)
+    readonly custodyBlockedCount: number;
+    // (undocumented)
+    readonly finalConsciousness: AgentConsciousness;
+    // (undocumented)
+    readonly lineage: readonly RecursiveSourceLineageEntry[];
+    // (undocumented)
+    readonly llmCallsUsed: number;
+    // (undocumented)
+    readonly promptTokensUsed: number;
+    // (undocumented)
+    rollback(): Promise<void>;
+    // (undocumented)
+    readonly stoppedReason: "llm_budget_exhausted" | "token_budget_exhausted";
+    // (undocumented)
+    readonly totalTokensUsed: number;
+}
+
+// @public (undocumented)
+export type GovernedRsiStrategy = "seed" | "repair" | "refine" | "diversify" | "restart";
 
 // @public
 export interface GovernedToolAdmissionDeps {
@@ -82769,6 +83073,9 @@ export interface RunBuildLoopOptions {
 }
 
 // @public
+export function runC3bSourceCustodyAudit(): C3bSourceAuditReport;
+
+// @public
 export function runCancelledReplyText(actor: Pick<RunControlActor, "display">, options?: RunControlTextOptions): string;
 
 // @public
@@ -86603,6 +86910,15 @@ export function seedSociety(goal: string, workers: readonly SocietyMember[], wor
 
 // @public
 export function segmentOmegaUtterances(frames: AsyncIterable<OmegaSpeechAudioInput>, options?: OmegaUtteranceSegmentationOptions, transcribe?: Pick<OmegaSpeechTranscribeInput, "mimeType" | "filename">): AsyncIterable<OmegaUtterance>;
+
+// @public
+export function selectArchiveParent(elites: readonly GovernedArchiveEntry[], options?: {
+    readonly explorationWeight?: number;
+    readonly maxStagnantPerParent?: number;
+}): {
+    readonly entry: GovernedArchiveEntry;
+    readonly strategy: "refine" | "diversify";
+};
 
 // @public
 export function selectBid(bids: readonly SocietyBid[], options?: SelectBidOptions): SocietyBid;
