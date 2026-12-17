@@ -289,7 +289,7 @@ If every member fails for `circuitBreakerRounds` rounds in a row (default 3), th
 
 <details><summary>Source</summary>
 
-The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:236-372`. A whitespace output is a failed member: `packages/core/src/elastic-society.ts:314`. The next round's feedback: `packages/core/src/elastic-society.ts:368`.
+The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:241-495`. A whitespace output is a failed member: `packages/core/src/elastic-society.ts:424`. The next round's feedback: `packages/core/src/elastic-society.ts:491`.
 
 </details>
 

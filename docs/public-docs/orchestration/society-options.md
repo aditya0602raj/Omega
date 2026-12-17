@@ -2318,7 +2318,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`selectBid` (`packages/core/src/society-runtime.ts:368-407`).
+`selectBid` (`packages/core/src/society-runtime.ts:369-408`).
 
 </details>
 
@@ -3943,7 +3943,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:236-372`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:540-594`.
+`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:576-635`.
 
 </details>
 
