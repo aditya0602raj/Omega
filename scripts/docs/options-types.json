@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1721,
-    "fields": 13779
+    "types": 1722,
+    "fields": 13787
   },
   "types": [
     {
@@ -8051,7 +8051,7 @@
       "name": "CrewResult",
       "module": "@omega/core",
       "declaredIn": "packages/core/src/crew-tasks.ts",
-      "reachedFrom": "defineCrew().kickoff() result (documented by a fields region)",
+      "reachedFrom": "defineCrew().kickoff() (@omega/core API imported by a docs example) result (documented by a fields region)",
       "fields": [
         "output",
         "tasks"

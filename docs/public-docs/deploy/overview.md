@@ -17,7 +17,7 @@
 
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, also supporting the packaging comparison below. These are source references, not runtime-test results.
 
-- **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:907-954`; `packages/cli/src/dev/dev-command.ts:320-328`.
+- **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:908-955`; `packages/cli/src/dev/dev-command.ts:320-328`.
 - **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1377`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
 - **Image build and export:** `packages/cli/src/deploy-build.ts:124-148`; `packages/cli/src/deploy-dockerfile.ts:19-71`.
 - **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:38-54`; `packages/agent-server/src/deploy/control-plane.ts:191-209`.
@@ -121,7 +121,7 @@ The historical `foreign-sources.ts` references were at `82cc3618627587ca24f202b7
 - **Import command and selected JavaScript graphs:** `packages/cli/src/deploy-import.ts:18-36`; `packages/studio/src/project/manifest.ts:147-157`; `packages/studio/src/project/foreign-sources.ts:119-125`; `packages/studio/src/project/foreign-sources.ts:277-286`; `packages/studio/src/project/foreign-sources.ts:346-388`; `packages/bridge-runtime-node/src/runtime.mjs:23-29`; `packages/bridge-runtime-node/src/registry.mjs:171-203`.
 - **JavaScript state and response:** `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:140-221`; `packages/agent-server/src/serve/langgraph-wire-js-values.test.ts:47-68`.
 - **Selected Python graphs:** `packages/studio/src/project/foreign-sources.ts:146-249`.
-- **Python runtime client:** `sdks/python/omega_client/src/omega_client/__init__.py:3333-3334`; `sdks/python/omega_client/src/omega_client/__init__.py:2308-2316`; the PyPI install and the source install are documented in `docs/public-docs/deploy/connect-from-python.md:4-10`.
+- **Python runtime client:** `sdks/python/omega_client/src/omega_client/__init__.py:3358-3359`; `sdks/python/omega_client/src/omega_client/__init__.py:2333-2341`; the PyPI install and the source install are documented in `docs/public-docs/deploy/connect-from-python.md:4-10`.
 - **Graph-shaped facades:** `packages/sdk/src/remote/graph.ts:263-279`; `sdks/python/omega_client/src/omega_client/_graph.py:304-328`.
 - **Long-term store bounds and authorization:** `packages/agent-server/src/serve/memory-store.ts:96-98`; `packages/agent-server/src/serve/memory-store.ts:356-421`; `packages/agent-server/src/serve/memory-store.ts:38-57`; `packages/agent-server/src/serve/memory-store.ts:487-499`; `packages/agent-server/src/serve/agent-server.ts:139-142`; `packages/agent-server/src/serve/agent-server.ts:516-517`; `packages/agent-server/src/serve/auth/project-auth.ts:109-116`; `packages/agent-server/src/serve/auth/store-policy.ts:22-49`.
 - **Store search and indexing:** `packages/agent-server/src/serve/memory-store.ts:547-598`; `packages/agent-server/src/serve/memory-store-config.ts:8-31`; `packages/agent-server/src/serve/memory-store-index.ts:9-38`.

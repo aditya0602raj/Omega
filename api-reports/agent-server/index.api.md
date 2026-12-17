@@ -2394,6 +2394,8 @@ export interface LocalDockerDeployOptions {
     // (undocumented)
     readonly runtimeImage?: string;
     readonly secrets?: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly signal?: AbortSignal;
     readonly skipReleaseCommand?: boolean;
     readonly studio?: boolean;
     // (undocumented)

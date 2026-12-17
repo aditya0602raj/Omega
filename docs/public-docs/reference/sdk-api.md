@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6694 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6697 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -88,7 +88,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/capability-packs` | No module comment. Values include `FileCapabilityPackInstallStore`, `FileCapabilityPackMutationJournal`, `InMemoryCapabilityPackInstallStore`, `applyCapabilityPackInstall`, `compareSkillVersions` and 16 more. | `packages/core/src/capability-packs.ts` | 21 |
 | `@omega/core/workflow` | No module comment. Values include `AgentWorkflowRunner`, `ReservedSessionIdError`, `WorkflowNodeTimeoutError`, `WorkflowSendLimitError`, `agentWorkflowStreamEventToJson` and 6 more. | `packages/core/src/workflow.ts` | 11 |
 | `@omega/core/workflow-validation` | No module comment. Values include `ReservedSessionIdError`, `WorkflowChildSessionMismatchError`, `assertSerializableWorkflowReducers`, `callerSessionId`, `copyWorkflowOutputValue` and 4 more. | `packages/core/src/workflow-validation.ts` | 9 |
-| `@omega/core/workflow-runs` | No module comment. Values include `FileWorkflowRunStore`, `InMemoryWorkflowRunStore`, `checkedWorkflowPruneKeep`, `checkpointApprovalBindings`, `compareWorkflowRunKeys` and 19 more. | `packages/core/src/workflow-runs.ts` | 24 |
+| `@omega/core/workflow-runs` | No module comment. Values include `FileWorkflowRunStore`, `InMemoryWorkflowRunStore`, `applyCheckpointAppendToRecord`, `checkedWorkflowPruneKeep`, `checkpointApprovalBindings` and 20 more. | `packages/core/src/workflow-runs.ts` | 25 |
 | `@omega/core/agent-communication` | No module comment. Values include `agentCommitmentToJson`, `agentDeliberationContributionToJson`, `agentEndpointToJson`, `agentInteractionEventToJson`, `agentMessageToJson` and 17 more. | `packages/core/src/agent-communication.ts` | 22 |
 | `@omega/core/agent-mailbox` | No module comment. Values include `FileAgentMailboxStore`, `InMemoryAgentMailboxStore`, `OMEGA_AGENT_MAILBOX_DELIVERY_PROTOCOL`, `OMEGA_AGENT_MAILBOX_SESSION_PROTOCOL`, `OMEGA_AGENT_MAILBOX_SNAPSHOT_PROTOCOL` and 18 more. | `packages/core/src/agent-mailbox.ts` | 23 |
 | `@omega/core/agent-orchestration` | No module comment. Values include `OMEGA_AGENT_ORCHESTRATION_PLAN_PROTOCOL`, `OMEGA_AGENT_ORCHESTRATION_RECEIPT_PROTOCOL`, `agentOrchestrationPlanToJson`, `agentOrchestrationReceiptToJson`, `createAgentOrchestrationPlan` and 5 more. | `packages/core/src/agent-orchestration.ts` | 10 |
@@ -129,7 +129,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/harness-os-managed-sandbox` | Managed SANDBOX runtime (Phase 6C). Re-export shim: the implementation lives under `./harness-os/managed-sandbox/` (registry, lifecycle, snapshot, metering). | `packages/core/src/harness-os-managed-sandbox.ts` | 48 |
 | `@omega/core/harness-os-society-scheduler` | Compatibility shim. The society mesh + scheduler module was decomposed into `./harness-os/society/`; this file preserves the original public import path. | `packages/core/src/harness-os-society-scheduler.ts` | 34 |
 | `@omega/core/harness-os-realtime-rooms` | Compatibility shim. The realtime room provider module was decomposed into `./harness-os/realtime/`; this file preserves the original public import path. | `packages/core/src/harness-os-realtime-rooms.ts` | 33 |
-| `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 52 |
+| `@omega/core/harness-os-runtime` | Omega Agent Harness OS - runtime composition root (stable public import path). | `packages/core/src/harness-os-runtime.ts` | 53 |
 | `@omega/core/harness-os-sdk` | Omega Agent Harness OS - SDK (stable public import path). | `packages/core/src/harness-os-sdk.ts` | 18 |
 | `@omega/core/harness-os-managed-agents` | Managed Deployable Agents (Phase 11) — stable public import path. | `packages/core/src/harness-os-managed-agents.ts` | 135 |
 | `@omega/core/harness-os-model-planner` | Model-Driven Planner (Phase 11, executor lane) — stable public import path. | `packages/core/src/harness-os-model-planner.ts` | 9 |

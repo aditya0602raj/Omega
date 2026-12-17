@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/chatbot-with-memory.md": {
-      "packages/core/src/contexts.ts:181-255": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
+      "packages/core/src/contexts.ts:181-255": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "5f0b10111179" }],
       "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
       "packages/core/src/runtime.ts:10041-10060": [{ "text": "}", "sha": "ebaa11d2d002" }],

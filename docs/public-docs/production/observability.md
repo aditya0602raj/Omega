@@ -3,7 +3,7 @@
 
 A trace is the ordered list of events one run records, and a trace sink is where the runtime sends them: memory, a file, the console, or an OpenTelemetry collector over OTLP/HTTP. Read this after [Events and hooks](../components/events-and-hooks.md).
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's traces URL (`http://localhost:4318/tracer/v1/traces` locally, not Django's port 8000) with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
 > Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1566-1575`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2160-2164`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1578-1587`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2172-2176`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -755,7 +755,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 
 <details><summary>Source</summary>
 
-Request timing and refit (`packages/core/src/runtime.ts:5307-5323`, `packages/core/src/runtime.ts:5417-5437`, `packages/core/src/runtime.ts:5879-5883`), output detection (`packages/core/src/runtime.ts:9694-9723`, `packages/core/src/runtime.ts:9804-9815`) and measurement before callbacks (`packages/core/src/runtime.ts:9835-9864`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8676-8705`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
+Request timing and refit (`packages/core/src/runtime.ts:5307-5323`, `packages/core/src/runtime.ts:5417-5437`, `packages/core/src/runtime.ts:5879-5883`), output detection (`packages/core/src/runtime.ts:9694-9723`, `packages/core/src/runtime.ts:9875-9886`) and measurement before callbacks (`packages/core/src/runtime.ts:9906-9935`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8676-8705`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:962-967`).
 
 </details>
 
@@ -933,7 +933,7 @@ Passed rows are manual live Omega runs; other services remain untested. Transpor
 
 ### Future AGI and your own client
 
-Future AGI has its own sink, on by default when `FI_API_KEY` and `FI_SECRET_KEY` are set, and an exporter for one finished run, `FutureAgiTraceExporter`. Both send an OTLP/HTTP request in Future AGI's shape. Their spans keep only the attributes of Omega's span mapping that the allowlist above lets out, and add prompts, answers, tool input and output and other free text, redacted, only when `OMEGA_FI_CAPTURE_CONTENT=true`. [Future AGI tracing](../integrations/observability/futureagi.md) covers both.
+Future AGI has its own sink, on by default when `FI_API_KEY` and `FI_SECRET_KEY` are set, and an exporter for one finished run, `FutureAgiTraceExporter`. Both send an OTLP/HTTP request in Future AGI's shape. Their spans keep only the attributes of Omega's span mapping that the allowlist above lets out, and add prompts, answers, tool input and output and other text, redacted, only when `OMEGA_FI_CAPTURE_CONTENT=true`. [Future AGI tracing](../integrations/observability/futureagi.md) covers both.
 
 `toOpenTelemetryGenAIExport(events)` builds Omega's own `{ resource, scope, spans }` JSON with no network, for your own client. By default it keeps only the event-data keys on the same allowlist, so the recall query, tool arguments and results, and workflow hand-off messages stay in the process. `eventDataAllowlist: "all"` keeps every field; send that only to an endpoint you trust with prompts.
 

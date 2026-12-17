@@ -789,6 +789,10 @@
         "./deploy-client": {
           "tier": "experimental",
           "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./acp": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point: the Agent Client Protocol server over stdio; importability is not a stability or live-provider qualification claim."
         }
       }
     }

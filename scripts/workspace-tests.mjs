@@ -66,6 +66,7 @@ export const SHARDS = {
     "model-response-provider",
     "realtime-adapter",
     "realtime-room-provider",
+    "realtime-soniox-provider",
     "realtime-telephony-provider",
     "realtime-web-provider",
     "robotics-adapter",

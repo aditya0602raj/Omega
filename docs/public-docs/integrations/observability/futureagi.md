@@ -3,7 +3,7 @@
 
 Set `FI_API_KEY` and `FI_SECRET_KEY` to trace `runAgent`, `createOmega` and CLI runs automatically: with both keys it attaches once, beside the default sink and any explicit `trace`; without both it makes no Future AGI requests. Also set `OTEL_EXPORTER_OTLP_ENDPOINT` to export alongside it to another collector ([OTLP](otlp.md)). Both exporters use `OtelEgressSink`.
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's traces URL (`http://localhost:4318/tracer/v1/traces` locally, not Django's port 8000) with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
 > Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >

@@ -1263,7 +1263,7 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/memory-command-ome70-block-label-select.test.ts",
+      "file": "src/memory-command-block-label-select.test.ts",
       "tests": [
         "memory block update by label, and the short block id refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing"
       ],
@@ -1308,7 +1308,7 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/memory-ome1160-search-user-project.test.ts",
+      "file": "src/memory-search-user-project.test.ts",
       "tests": [
         "frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
         "frozen 2: omega memory search and list take --user and --project list [\"--user-id\",\"lee\",\"--user\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
@@ -1955,7 +1955,7 @@
     },
     {
       "package": "packages/core",
-      "file": "src/memory-standing-directives-ome1349.test.ts",
+      "file": "src/memory-standing-directives.test.ts",
       "tests": [
         "guard: options off GUARD-1349-OFF-WRITES: written record fields are byte-identical to BASE"
       ],
@@ -2721,7 +2721,7 @@
     },
     {
       "package": "packages/studio-ui",
-      "file": "src/app/ome925-chat-noun-census.test.ts",
+      "file": "src/app/chat-noun-census.test.ts",
       "tests": [
         "says chat, the rail's noun, in every user-visible string an existing test does not pin"
       ],

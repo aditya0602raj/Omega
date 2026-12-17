@@ -110,8 +110,8 @@
       "sdks/python/omega_bridge/bootstrap.py:409-413": [{ "text": "elif explicit:", "sha": "89d4a2502b41" }],
       "sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/runtime_child_check.py:480-496": [{ "text": "first = start()", "sha": "8b8f13ab775f" }],
       "sdks/python/omega_bridge/fixtures/langgraph-python/tests/test_langgraph.py:638-671": [{ "text": "def case_c1(ctx):", "sha": "27558f8ac9c6" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2308-2316": [{ "text": "with its thread) when the run starts, and it is called from the head while the run goes on, as LangGraph does,", "sha": "b798d0ed2610" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3333-3334": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2333-2341": [{ "text": "with its thread) when the run starts, and it is called from the head while the run goes on, as LangGraph does,", "sha": "b798d0ed2610" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }],
       "sdks/python/omega_client/src/omega_client/_graph.py:304-328": [{ "text": "class RemoteGraph:", "sha": "ab4d77dba747" }]
     }
   }
