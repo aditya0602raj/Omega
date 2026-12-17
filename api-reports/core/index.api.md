@@ -53030,7 +53030,7 @@ export interface ModelStreamInterruptedDetails {
     readonly transportCut?: boolean;
 }
 
-// @public (undocumented)
+// @public
 export class ModelStreamInterruptedError extends Error {
     constructor(providerId: string, api: string, expected: string, message?: string, details?: ModelStreamInterruptedDetails);
     readonly api: string;
@@ -76710,7 +76710,7 @@ export type ReadOnlySqlCheck = {
 // @public
 export function readPromotionRollbackMarker(decision: PromotionDecision): PromotionRollbackMarker | undefined;
 
-// @public (undocumented)
+// @public
 export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
