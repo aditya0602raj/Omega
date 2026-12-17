@@ -259,7 +259,7 @@ The turn's calls are dispatched, then their results applied in call order with `
 
 <details><summary>Source</summary>
 
-The directive and the handler's output type (`packages/core/src/runtime.ts:1213-1240`); how the runtime applies it (`packages/core/src/runtime.ts:7652-7669`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4359-4363`).
+The directive and the handler's output type (`packages/core/src/runtime.ts:1213-1240`); how the runtime applies it (`packages/core/src/runtime.ts:7658-7675`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4359-4363`).
 
 </details>
 
@@ -529,7 +529,7 @@ A handler that throws makes the run return `status: "failed"`, with the handler'
 
 <details><summary>Source</summary>
 
-`onEvent` is awaited (`packages/core/src/workflow.ts:3319-3328`) inside the run's `try`, so a throw becomes a failed run (`packages/core/src/workflow.ts:1440-1442`, `packages/core/src/workflow.ts:2029-2067`); the option's contract (`packages/core/src/workflow.ts:598`).
+`onEvent` is awaited (`packages/core/src/workflow.ts:3329-3338`) inside the run's `try`, so a throw becomes a failed run (`packages/core/src/workflow.ts:1440-1442`, `packages/core/src/workflow.ts:2029-2067`); the option's contract (`packages/core/src/workflow.ts:598`).
 
 </details>
 
@@ -753,7 +753,7 @@ The public package defines `TaskEvent` records with a per-task `seq`. Whether a 
 
 <details><summary>Source</summary>
 
-Drive identity and ordering (`packages/core/src/harness-os/managed/agent-loop/observations.ts:82-106`); host observations take the drive's id as `runId` and `traceId` (`packages/core/src/harness-os/managed/agent-loop/observations.ts:347-353`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:362-381`). The member lifecycle and what it carries (`packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118`). The member's session id and run options, which have no `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2175-2217`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2512-2519`); targets come from the root run's `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2245-2255`). `run.started` carries the session id (`packages/core/src/runtime.ts:2857`). The task log's types (`packages/core/src/harness-os/managed/types.ts:982-1036`); the durable service is private (`packages/core/src/harness-os-managed-agents.ts:1-8`).
+Drive identity and ordering (`packages/core/src/harness-os/managed/agent-loop/observations.ts:82-106`); host observations take the drive's id as `runId` and `traceId` (`packages/core/src/harness-os/managed/agent-loop/observations.ts:347-353`, `packages/core/src/harness-os/managed/agent-loop/observations.ts:362-381`). The member lifecycle and what it carries (`packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:56-118`). The member's session id and run options, which have no `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2181-2223`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2518-2525`); targets come from the root run's `onToolPlan` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2251-2261`). `run.started` carries the session id (`packages/core/src/runtime.ts:2857`). The task log's types (`packages/core/src/harness-os/managed/types.ts:982-1036`); the durable service is private (`packages/core/src/harness-os-managed-agents.ts:1-8`).
 
 </details>
 

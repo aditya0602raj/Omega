@@ -716,7 +716,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:387-407`, `packages/core/src/runtime.ts:2831-2849`, `packages/core/src/runtime.ts:4558-4586`, `packages/core/src/runtime.ts:6169-6178`.
+`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:413-433`, `packages/core/src/runtime.ts:2831-2849`, `packages/core/src/runtime.ts:4558-4586`, `packages/core/src/runtime.ts:6169-6178`.
 
 </details>
 

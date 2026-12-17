@@ -154,7 +154,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2860-2873`, `packages/core/src/runtime-middleware.ts:231-246`, `packages/core/src/runtime-middleware.ts:387-405`, `packages/core/src/runtime.ts:4558-4586`, `packages/core/src/runtime.ts:6036-6088`, `packages/core/src/runtime.ts:6009-6017`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/framework.ts:2860-2873`, `packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-431`, `packages/core/src/runtime.ts:4558-4586`, `packages/core/src/runtime.ts:6036-6088`, `packages/core/src/runtime.ts:6009-6017`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 
@@ -366,7 +366,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:496-499`, `packages/core/src/runtime-middleware.ts:231-246`, `packages/core/src/runtime-middleware.ts:387-405`, `packages/core/src/runtime.ts:6169-6178`, `packages/core/src/runtime.ts:5094-5102`, `packages/core/src/runtime.ts:1916-1924`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/framework.ts:496-499`, `packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-431`, `packages/core/src/runtime.ts:6169-6178`, `packages/core/src/runtime.ts:5094-5102`, `packages/core/src/runtime.ts:1916-1924`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 

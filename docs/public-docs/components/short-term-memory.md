@@ -221,7 +221,7 @@ Inherited option and session forwarding: `packages/core/src/framework.ts:604-621
 
 <details><summary>Source</summary>
 
-Option inheritance and per-call session forwarding: `packages/core/src/framework.ts:604-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:2720-2733`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`. Execution starts after approval and authorization: `packages/core/src/runtime.ts:7459-7471`; validation precedes retry: `packages/core/src/tools.ts:673-691`. Defaults, eligibility, exhaustion and cancellation: `packages/core/src/tool-retry.ts:8-63`, `packages/core/src/tool-retry.ts:93-118`.
+Option inheritance and per-call session forwarding: `packages/core/src/framework.ts:604-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:2720-2733`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`. Execution starts after approval and authorization: `packages/core/src/runtime.ts:7464-7476`; validation precedes retry: `packages/core/src/tools.ts:673-691`. Defaults, eligibility, exhaustion and cancellation: `packages/core/src/tool-retry.ts:8-63`, `packages/core/src/tool-retry.ts:93-118`.
 
 </details>
 

@@ -215,7 +215,7 @@ ask step records: 1
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:4051-4057`, `packages/studio/src/interrupts/decision.ts:61-72`, `packages/studio/src/interrupts/decision.ts:108-115`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:121-128`.
+`packages/core/src/workflow.ts:4061-4067`, `packages/studio/src/interrupts/decision.ts:61-72`, `packages/studio/src/interrupts/decision.ts:108-115`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:121-128`.
 
 </details>
 
@@ -385,7 +385,7 @@ These steps pause a whole workflow. With [`expiresAfterMs`](workflows-options.md
 
 <details><summary>Source</summary>
 
-Both steps and the decision forms: `packages/core/src/workflow.ts:3786-4042`.
+Both steps and the decision forms: `packages/core/src/workflow.ts:3796-4052`.
 
 </details>
 
@@ -574,7 +574,7 @@ Only a failure a retry could see reaches a handler. A cancelled run, a run limit
 
 <details><summary>Source</summary>
 
-Checkpoint phases and fields: `packages/core/src/workflow.ts:452-471`. The `finished` checkpoint after a completed round: `packages/core/src/workflow.ts:1929-1950`. Resume restores state: `packages/core/src/workflow.ts:1006-1055`. Checkpoint references and resume frontier: `packages/core/src/workflow.ts:4303-4364`. Graph check: `assertWorkflowGraphUnchanged` in `packages/core/src/workflow-graph-fingerprint.ts`.
+Checkpoint phases and fields: `packages/core/src/workflow.ts:452-471`. The `finished` checkpoint after a completed round: `packages/core/src/workflow.ts:1929-1950`. Resume restores state: `packages/core/src/workflow.ts:1006-1055`. Checkpoint references and resume frontier: `packages/core/src/workflow.ts:4313-4374`. Graph check: `assertWorkflowGraphUnchanged` in `packages/core/src/workflow-graph-fingerprint.ts`.
 
 </details>
 

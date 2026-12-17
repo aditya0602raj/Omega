@@ -140,7 +140,7 @@ export async function fork(record: WorkflowRunRecord, stepId: string, change: Pa
 
 <details><summary>Source</summary>
 
-The evidence view of checkpoints and resolving one by id: `packages/core/src/workflow-runs.ts:1048-1090`, `packages/core/src/workflow-runs.ts:883-918`, `packages/core/src/workflow-runs.ts:1199-1211`. A resume takes its input from the call and its step outputs from the checkpoint: `packages/core/src/workflow.ts:1048-1050`, `packages/core/src/workflow.ts:4515-4525`. Templates read the current input: `packages/core/src/workflow.ts:4835-4840`, `packages/core/src/workflow.ts:4859-4867`.
+The evidence view of checkpoints and resolving one by id: `packages/core/src/workflow-runs.ts:1048-1090`, `packages/core/src/workflow-runs.ts:883-918`, `packages/core/src/workflow-runs.ts:1199-1211`. A resume takes its input from the call and its step outputs from the checkpoint: `packages/core/src/workflow.ts:1048-1050`, `packages/core/src/workflow.ts:4525-4535`. Templates read the current input: `packages/core/src/workflow.ts:4845-4850`, `packages/core/src/workflow.ts:4869-4877`.
 
 </details>
 
@@ -197,7 +197,7 @@ The order was looked up once. The fork has fewer checkpoints because it starts f
 
 <details><summary>Source</summary>
 
-A resume restores step outputs from `state.nodes` and step records from `state.steps`: `packages/core/src/workflow.ts:4515-4525`, `packages/core/src/workflow.ts:4574-4637`.
+A resume restores step outputs from `state.nodes` and step records from `state.steps`: `packages/core/src/workflow.ts:4525-4535`, `packages/core/src/workflow.ts:4584-4647`.
 
 </details>
 

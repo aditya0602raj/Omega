@@ -699,7 +699,20 @@ export function mergeOmegaDurableTaskJournalRecord(
       );
     }
   }
-  if (isLegalJournalTransition(current.status, next.status) || retryingPreExecutionMediaDenial || isStepClaimTakeover(current, next) || reclaimingToolNodePause) {
+  if (retryingPreExecutionMediaDenial && typeof current.metadata?.journalClaimId === "string" &&
+      next.metadata !== undefined && Object.hasOwn(next.metadata, "journalReclaimOf") &&
+      next.metadata.journalReclaimOf !== current.metadata.journalClaimId) {
+    throw new Error(
+      `Omega durable-task journal transition conflict for ${next.idempotencyKey}: reclaim claim does not match current journalClaimId.`
+    );
+  }
+  const reclaimingJournalClaim =
+    current.status === "started" &&
+    next.status === "started" &&
+    typeof current.metadata?.journalClaimId === "string" &&
+    typeof next.metadata?.journalReclaimOf === "string" &&
+    next.metadata.journalReclaimOf === current.metadata.journalClaimId;
+  if (isLegalJournalTransition(current.status, next.status) || retryingPreExecutionMediaDenial || isStepClaimTakeover(current, next) || reclaimingToolNodePause || reclaimingJournalClaim) {
     return {
       ...next,
       recordId: current.recordId,
@@ -733,7 +746,24 @@ function isStepClaimTakeover(current: OmegaDurableTaskJournalRecord, next: Omega
   const nextClaim = omegaDurableTaskStepClaimOf(next.metadata);
   if (nextClaim === undefined) return false;
   const currentClaim = omegaDurableTaskStepClaimOf(current.metadata);
-  return currentClaim === undefined ? nextClaim.takesOver === undefined : nextClaim.takesOver === currentClaim.id;
+  if (currentClaim !== undefined) {
+    return nextClaim.takesOver === currentClaim.id;
+  }
+  // If the current started record already holds a driver journalClaimId (e.g. a resumed call),
+  // a claim naming nothing (`takesOver === undefined`) cannot overwrite it unless it explicitly
+  // matches `journalReclaimOf` against the record it read.
+  const currentJournalClaimId =
+    current.metadata !== undefined && Object.hasOwn(current.metadata, "journalClaimId")
+      ? current.metadata.journalClaimId
+      : undefined;
+  if (typeof currentJournalClaimId === "string") {
+    const reclaimOf =
+      next.metadata !== undefined && Object.hasOwn(next.metadata, "journalReclaimOf")
+        ? next.metadata.journalReclaimOf
+        : undefined;
+    return typeof reclaimOf === "string" && reclaimOf === currentJournalClaimId;
+  }
+  return nextClaim.takesOver === undefined;
 }
 
 /** A call that paused the run with a ToolSuspension (tool-suspension.ts): its resumed run may claim the step again. */

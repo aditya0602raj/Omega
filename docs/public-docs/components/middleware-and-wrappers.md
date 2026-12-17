@@ -123,7 +123,7 @@ A wrapper you write implements the same interface as what it wraps:
 
 <details><summary>Source</summary>
 
-A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:438-452`). The two symbols (`packages/core/src/types.ts:827-835`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3197-3221`, `packages/core/src/spend-budget.ts:1050-1055`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1061-1078`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1057-1072`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3319-3328`).
+A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:438-452`). The two symbols (`packages/core/src/types.ts:827-835`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3197-3221`, `packages/core/src/spend-budget.ts:1050-1055`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1061-1078`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1057-1072`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3329-3338`).
 
 </details>
 
@@ -173,7 +173,7 @@ Every hook may be async, and returns nothing to leave its subject as it is. Its 
 
 <details><summary>Source</summary>
 
-The hooks and their context (`packages/core/src/runtime-middleware.ts:8-224`). The runtime checks the list when it is built (`packages/core/src/runtime-middleware.ts:335-356`), and a hook that returns the wrong shape raises a `TypeError` that names the middleware (`packages/core/src/runtime-middleware.ts:506-508`).
+The hooks and their context (`packages/core/src/runtime-middleware.ts:8-250`). The runtime checks the list when it is built (`packages/core/src/runtime-middleware.ts:361-382`), and a hook that returns the wrong shape raises a `TypeError` that names the middleware (`packages/core/src/runtime-middleware.ts:534-536`).
 
 </details>
 

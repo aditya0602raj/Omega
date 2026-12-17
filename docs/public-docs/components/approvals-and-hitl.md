@@ -258,7 +258,7 @@ If approval pauses again, save the new payload. It carries [the previous offer l
 
 <details><summary>Source</summary>
 
-Runtime options: `packages/core/src/runtime.ts:1426-1429`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4752-4783`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4888-4892`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7587-7592`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7507-7550`.
+Runtime options: `packages/core/src/runtime.ts:1426-1429`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4752-4783`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4888-4892`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7593-7598`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7512-7555`.
 
 </details>
 

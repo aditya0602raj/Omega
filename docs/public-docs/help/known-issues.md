@@ -568,7 +568,7 @@ By default a join node receives `{ inputs: [...] }` when two or more incoming ed
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:3601-3640`.
+`packages/core/src/workflow.ts:3611-3650`.
 
 </details>
 

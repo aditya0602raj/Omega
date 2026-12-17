@@ -497,7 +497,7 @@ In a workflow the policy applies to every edge from this agent's node to the tar
 
 <details><summary>Source</summary>
 
-`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:1996-1997`, `packages/core/src/framework.ts:2007-2013` and `packages/core/src/framework.ts:8251-8307`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3479-3495`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1658-1664`, `packages/core/src/workflow.ts:3210-3317`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3506-3555`, and the recorded fields at `packages/core/src/workflow.ts:3557-3570`.
+`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:1996-1997`, `packages/core/src/framework.ts:2007-2013` and `packages/core/src/framework.ts:8251-8307`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3489-3505`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1658-1664`, `packages/core/src/workflow.ts:3220-3327`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3516-3565`, and the recorded fields at `packages/core/src/workflow.ts:3567-3580`.
 
 </details>
 
@@ -1013,7 +1013,7 @@ Apart from the one retry of the final-response call, the agent loop retries noth
 
 <details><summary>Source</summary>
 
-`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4914-4928`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2890-2945`).
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4914-4928`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2900-2955`).
 
 </details>
 

@@ -167,7 +167,7 @@ export const startOrder = (order: Order, checkpointFile: string) =>
 
 <details><summary>Source</summary>
 
-Supersteps run their steps together, then take an `after_superstep` checkpoint (`packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`). `emit` awaits `onEvent` (`packages/core/src/workflow.ts:3319-3328`).
+Supersteps run their steps together, then take an `after_superstep` checkpoint (`packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`). `emit` awaits `onEvent` (`packages/core/src/workflow.ts:3329-3338`).
 
 </details>
 
@@ -195,7 +195,7 @@ export async function resumeOrder(checkpointFile: string, storePath = ".omega/wo
 
 <details><summary>Source</summary>
 
-`resume`, its checks and where it starts: `packages/core/src/workflow.ts:1010-1213`, `packages/core/src/workflow.ts:4502-4513`. What a checkpoint's state holds: `packages/core/src/workflow.ts:4835-4857`.
+`resume`, its checks and where it starts: `packages/core/src/workflow.ts:1010-1213`, `packages/core/src/workflow.ts:4512-4523`. What a checkpoint's state holds: `packages/core/src/workflow.ts:4845-4867`.
 
 </details>
 

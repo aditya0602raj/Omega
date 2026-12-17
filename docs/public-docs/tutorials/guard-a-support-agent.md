@@ -524,7 +524,7 @@ The tool result carries the same `argumentsEditedBy` list in its `metadata`, and
 
 <details><summary>Source</summary>
 
-`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7118-7132`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7133-7136`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:415-442`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4579-4586`).
+`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7118-7132`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7133-7136`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:441-468`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4579-4586`).
 
 </details>
 

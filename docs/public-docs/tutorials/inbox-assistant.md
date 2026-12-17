@@ -427,7 +427,7 @@ Why not let a grant cover the next run, as [Keep approvals across restarts](../h
 
 <details><summary>Source</summary>
 
-A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1820-1827`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1090-1099`). Every run gets a new id (`packages/core/src/runtime.ts:2750`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:600`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7669`).
+A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1820-1827`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1090-1099`). Every run gets a new id (`packages/core/src/runtime.ts:2750`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:600`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7675`).
 
 </details>
 
@@ -545,7 +545,7 @@ The test also delivers Ana's reply a second time: it is refused, and afterwards 
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/workflow.ts:3926-3975`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:891-907`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The wait step and its key: `packages/core/src/workflow.ts:3936-3985`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:891-907`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 

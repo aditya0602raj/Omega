@@ -296,7 +296,7 @@ Inherited contract and forwarding: `packages/core/src/framework.ts:600-621`, `pa
 
 <details><summary>Source</summary>
 
-Inherited option and reuse across attempts: `packages/core/src/framework.ts:600-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:688-690`, `packages/core/src/framework.ts:623-632`, `packages/core/src/framework.ts:2188-2216`, `packages/core/src/framework.ts:2217-2254`, `packages/core/src/framework.ts:2283-2312`, `packages/core/src/framework.ts:7808-7839`. Policy contract and registry default: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7459-7471`.
+Inherited option and reuse across attempts: `packages/core/src/framework.ts:600-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:688-690`, `packages/core/src/framework.ts:623-632`, `packages/core/src/framework.ts:2188-2216`, `packages/core/src/framework.ts:2217-2254`, `packages/core/src/framework.ts:2283-2312`, `packages/core/src/framework.ts:7808-7839`. Policy contract and registry default: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7464-7476`.
 
 </details>
 
@@ -304,7 +304,7 @@ Inherited option and reuse across attempts: `packages/core/src/framework.ts:600-
 
 <details><summary>Source</summary>
 
-Forwarding into structured attempts: `packages/core/src/framework.ts:600-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:688-690`, `packages/core/src/framework.ts:623-632`, `packages/core/src/framework.ts:2188-2216`, `packages/core/src/framework.ts:2217-2254`, `packages/core/src/framework.ts:2283-2312`, `packages/core/src/framework.ts:7808-7839`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7459-7471`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
+Forwarding into structured attempts: `packages/core/src/framework.ts:600-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:688-690`, `packages/core/src/framework.ts:623-632`, `packages/core/src/framework.ts:2188-2216`, `packages/core/src/framework.ts:2217-2254`, `packages/core/src/framework.ts:2283-2312`, `packages/core/src/framework.ts:7808-7839`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7464-7476`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
 
 </details>
 

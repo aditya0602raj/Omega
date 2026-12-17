@@ -548,6 +548,8 @@ export {
   type RuntimeMiddlewareOptions,
   type RuntimeMiddlewareResult,
   type RuntimeMiddlewareToolCallEdit,
+  type RuntimeMiddlewareToolCallResult,
+  type RuntimeMiddlewareToolWrapContext,
   type RuntimeMiddlewareModelLimit,
   type RuntimeMiddlewareToolLimit,
   type RuntimeMiddlewareToolExecutionContext,
@@ -1479,3 +1481,25 @@ export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunIn
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 
 export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";
+export {
+  LOAD_SKILL_TOOL_NAME,
+  LEARNED_SKILL_BODY_MAX_CHARS,
+  applyLearnedSkillsToAgentSpec,
+  createLoadSkillTool,
+  emptyLearnedSkillSet,
+  learnedSkillIndexText,
+  loadLearnedSkillSet,
+  type ApplyLearnedSkillsOptions,
+  type LearnedSkillEntry,
+  type LearnedSkillKind,
+  type LearnedSkillSet,
+  type LearnedSkillSkip,
+  type LoadLearnedSkillsOptions,
+  type LoadSkillToolOptions
+} from "./learned-skills-loader.js";
+export {
+  activeSpendBudgetLedger,
+  createScopedSpendBudgetedModelProvider,
+  withSpendBudgetLedger,
+  type ScopedSpendBudgetProviderOptions
+} from "./spend-budget.js";
