@@ -24,7 +24,7 @@
       "packages/core/src/runtime.ts:7581-7585": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
       "packages/core/src/runtime.ts:7667": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/runtime.ts:7707-7755": [{ "text": "journalStepId: existing.stepId,", "sha": "693b49615ac3" }],
-      "packages/core/src/types.ts:1855-1886": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
+      "packages/core/src/types.ts:1863-1894": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }
 }

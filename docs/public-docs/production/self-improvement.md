@@ -370,7 +370,7 @@ promoteAfter 0 in a spec file: $.learning.promoteAfter must be a positive intege
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/types.ts:1261-1299`, `packages/core/src/learning.ts:1588-1596`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1381-1585`). The confidences of tool-result signals (`packages/core/src/learning.ts:1469-1503`). Tags that force review (`packages/core/src/learning.ts:7044-7049`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
+The policy and its defaults (`packages/core/src/types.ts:1269-1307`, `packages/core/src/learning.ts:1588-1596`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1381-1585`). The confidences of tool-result signals (`packages/core/src/learning.ts:1469-1503`). Tags that force review (`packages/core/src/learning.ts:7044-7049`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1217-1225`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1224-1232`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7074-7111`, `packages/cli/src/cli-main.ts:6748-6783`, `packages/cli/src/cli-main.ts:10135-10140`, `packages/cli/src/cli-main.ts:10617-10619`.
+`packages/cli/src/cli-main.ts:7081-7118`, `packages/cli/src/cli-main.ts:6755-6790`, `packages/cli/src/cli-main.ts:10142-10147`, `packages/cli/src/cli-main.ts:10627-10629`.
 
 </details>
 

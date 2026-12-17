@@ -18,7 +18,7 @@
       "packages/core/src/sandbox.ts:758-772": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
       "packages/core/src/sandbox.ts:853": [{ "text": "if (this.shellConfinement.requested === \"required\" && !this.shellConfinement.active) {", "sha": "db5692e72289" }],
       "packages/core/src/sandbox.ts:864": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],
-      "packages/core/src/types.ts:1340": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
+      "packages/core/src/types.ts:1348": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
       "packages/core/src/worker-command-approval.ts:511": [{ "text": "", "sha": "e3b0c44298fc" }]
     }
   }

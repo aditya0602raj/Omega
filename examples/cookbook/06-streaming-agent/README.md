@@ -117,7 +117,7 @@ The event kinds you meet here:
 
 <details><summary>Source</summary>
 
-The `run` option: `packages/core/src/framework.ts:2866-2873`. The handler's context: `packages/core/src/runtime.ts:1099-1108`, with the run's ids from `RuntimeContext` (`packages/core/src/types.ts:1674-1700`). The runtime streams, traces each event and awaits the handler: `packages/core/src/runtime.ts:9863-9870`, and the next event is read only after that (`packages/core/src/streaming.ts:264-266`). The event kinds: `packages/core/src/types.ts:721-745`.
+The `run` option: `packages/core/src/framework.ts:2866-2873`. The handler's context: `packages/core/src/runtime.ts:1099-1108`, with the run's ids from `RuntimeContext` (`packages/core/src/types.ts:1682-1708`). The runtime streams, traces each event and awaits the handler: `packages/core/src/runtime.ts:9863-9870`, and the next event is read only after that (`packages/core/src/streaming.ts:264-266`). The event kinds: `packages/core/src/types.ts:729-753`.
 
 </details>
 

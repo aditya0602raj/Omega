@@ -11,7 +11,7 @@
       "packages/core/src/runtime.ts:10389-10430": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
       "packages/core/src/runtime.ts:4803-4812": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
       "packages/core/src/runtime.ts:8728-8742": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
-      "packages/core/src/types.ts:955-960": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
+      "packages/core/src/types.ts:963-968": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }
 }

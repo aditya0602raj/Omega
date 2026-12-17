@@ -118,7 +118,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2879-2891`, `packages/core/src/models.ts:7043`, `packages/core/src/models.ts:7079`, `packages/core/src/models.ts:7115-7129`.
+`packages/core/src/framework.ts:2879-2891`, `packages/core/src/models.ts:7068`, `packages/core/src/models.ts:7104`, `packages/core/src/models.ts:7140-7154`.
 
 </details>
 
@@ -126,7 +126,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:2270`, `packages/core/src/runtime.ts:9627-9659`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3049-3063`.
+`packages/core/src/runtime.ts:2270`, `packages/core/src/runtime.ts:9627-9659`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3067-3081`.
 
 </details>
 
@@ -1636,7 +1636,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1512-1519`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:10004-10008`, `packages/core/src/contexts.ts:380-391`, `packages/core/src/contexts.ts:597-606`, `packages/core/src/contexts.ts:4941-4969`.
+`packages/core/src/types.ts:1520-1527`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:10004-10008`, `packages/core/src/contexts.ts:380-391`, `packages/core/src/contexts.ts:597-606`, `packages/core/src/contexts.ts:4941-4969`.
 
 </details>
 
@@ -1812,7 +1812,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:643-644`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:5449-5456`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:643-644`, `packages/core/src/types.ts:1477-1483`, `packages/core/src/framework.ts:5449-5456`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -1820,7 +1820,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:604-606`, `packages/core/src/framework.ts:643-644`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4530-4536`, `packages/core/src/runtime.ts:5253`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:5266-5281`, `packages/core/src/models.ts:5036-5041`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:604-606`, `packages/core/src/framework.ts:643-644`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4530-4536`, `packages/core/src/runtime.ts:5253`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:5287-5302`, `packages/core/src/models.ts:5057-5062`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1974,7 +1974,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:604-606`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/framework.ts:600-603`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework.ts:1874-1882`, `packages/core/src/framework.ts:4607-4613`, `packages/core/src/runtime.ts:5253`, `packages/core/src/models.ts:5036-5041`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:604-606`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/framework.ts:600-603`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework.ts:1874-1882`, `packages/core/src/framework.ts:4607-4613`, `packages/core/src/runtime.ts:5253`, `packages/core/src/models.ts:5057-5062`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1982,7 +1982,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:2721-2733`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework.ts:2193-2204`, `packages/core/src/framework.ts:5449-5456`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/types.ts:1477-1483`, `packages/core/src/framework.ts:2721-2733`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework.ts:2193-2204`, `packages/core/src/framework.ts:5449-5456`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -2127,7 +2127,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:227-256`, `packages/core/src/types.ts:1155-1162`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:8744-8772`, `packages/core/src/schema.ts:1424-1445`.
+`packages/core/src/types.ts:227-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:8744-8772`, `packages/core/src/schema.ts:1424-1445`.
 
 </details>
 
@@ -2135,7 +2135,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1124-1128`; marker selection and defaults: `packages/core/src/models.ts:5104`, `packages/core/src/models.ts:5149-5155`, `packages/core/src/models.ts:5356-5365`; retained hints: `packages/core/src/runtime.ts:11854-11873`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5125`, `packages/core/src/models.ts:5170-5176`, `packages/core/src/models.ts:5380-5389`; retained hints: `packages/core/src/runtime.ts:11854-11873`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -2143,7 +2143,7 @@ Declaration: `packages/core/src/types.ts:1124-1128`; marker selection and defaul
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1107-1112`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2618-2623`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:9167-9180`, `packages/core/src/runtime.ts:11849-11860`, `packages/core/src/output-byte-cap.ts:10-21`.
+`packages/core/src/types.ts:1115-1120`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2618-2623`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:9167-9180`, `packages/core/src/runtime.ts:11849-11860`, `packages/core/src/output-byte-cap.ts:10-21`.
 
 </details>
 
@@ -2314,7 +2314,7 @@ A check passed in `guardrailChecks`. It runs for every agent that declares a gua
 
 <details><summary>Source</summary>
 
-`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1087-1255`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:444-454`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1468-1521`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11093-11165`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11194-11204`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:7899-7921`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:13686-13718`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:643-686`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5425-5441`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:4713-4720`), and `app.session()` refuses one (`packages/core/src/framework.ts:8314-8318`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:8685-8715`.
+`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1095-1263`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:444-454`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1476-1529`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11093-11165`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11194-11204`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:7899-7921`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:13686-13718`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:643-686`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5425-5441`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:4713-4720`), and `app.session()` refuses one (`packages/core/src/framework.ts:8314-8318`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:8685-8715`.
 
 </details>
 

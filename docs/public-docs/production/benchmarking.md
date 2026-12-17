@@ -355,7 +355,7 @@ A `PORT` or `OURS` rate is not the benchmark's score. `check` and `run` exit 0 o
 
 <details><summary>Source</summary>
 
-`bench/bench.py:13-16`, `bench/bench.py:178-202`, `bench/bench.py:254-308`, `bench/bench.py:318-386`; the catalog is `bench/suites.json`.
+`bench/bench.py:13-16`, `bench/bench.py:178-202`, `bench/bench.py:261-315`, `bench/bench.py:325-393`; the catalog is `bench/suites.json`.
 
 </details>
 
@@ -377,7 +377,7 @@ A `PORT` or `OURS` rate is not the benchmark's score. `check` and `run` exit 0 o
 
 <details><summary>Source</summary>
 
-The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7578`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
+The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7585`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
 
 </details>
 
@@ -443,7 +443,7 @@ One number per bench: rates over different task sets and graders do not average 
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/bench/runner.ts:126-199`, `bench/bench.py:277-308`. The benchmark agent's failed results: `packages/agent-harness/src/agent/create-harness-agent.ts:311-434`, `packages/agent-harness/src/agent/create-harness-agent.ts:441-477`.
+`packages/agent-harness/src/bench/runner.ts:126-199`, `bench/bench.py:284-315`. The benchmark agent's failed results: `packages/agent-harness/src/agent/create-harness-agent.ts:311-434`, `packages/agent-harness/src/agent/create-harness-agent.ts:441-477`.
 
 </details>
 

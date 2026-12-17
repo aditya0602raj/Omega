@@ -22,7 +22,7 @@
       "packages/core/src/runtime.ts:7707-7755": [{ "text": "journalStepId: existing.stepId,", "sha": "693b49615ac3" }],
       "packages/core/src/runtime.ts:7725": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }],
       "packages/core/src/runtime.ts:7725-7735": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "f2542379bacc" }],
-      "packages/core/src/types.ts:1855-1874": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
+      "packages/core/src/types.ts:1863-1882": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
     }
   }
 }

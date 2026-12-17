@@ -203,7 +203,7 @@ The provider request's schema filter leaves a tool that has annotations but does
 
 <details><summary>Source</summary>
 
-The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7033-7060`), media (`packages/core/src/runtime.ts:7062-7102`), `beforeTool` middleware (`packages/core/src/runtime.ts:7108-7117`), validation (`packages/core/src/runtime.ts:7122-7165`), the repeat policy (`packages/core/src/runtime.ts:7166-7213`), approval (`packages/core/src/runtime.ts:7536-7581`), the pre-action authorizer (`packages/core/src/runtime.ts:7652-7689`), the syscall table (`packages/core/src/runtime.ts:7710-7754`) and `execute` (`packages/core/src/runtime.ts:7444-7456`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8129-8186`).
+The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7048-7075`), media (`packages/core/src/runtime.ts:7077-7117`), `beforeTool` middleware (`packages/core/src/runtime.ts:7123-7132`), validation (`packages/core/src/runtime.ts:7137-7180`), the repeat policy (`packages/core/src/runtime.ts:7181-7228`), approval (`packages/core/src/runtime.ts:7551-7596`), the pre-action authorizer (`packages/core/src/runtime.ts:7667-7704`), the syscall table (`packages/core/src/runtime.ts:7725-7769`) and `execute` (`packages/core/src/runtime.ts:7459-7471`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8144-8201`).
 
 </details>
 

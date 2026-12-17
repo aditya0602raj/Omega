@@ -256,7 +256,7 @@ The skill's body follows the agent's instructions after a blank line, and the fr
 
 <details><summary>Source</summary>
 
-The runtime reads the named skills' instructions (`packages/core/src/runtime.ts:10233`) and joins them to the agent's instructions with a blank line (`packages/core/src/runtime.ts:10294`). An absent `skills` key means every registered skill; `skills: []` means none (`packages/core/src/types.ts:1175-1180`, `packages/core/src/skills.ts:27-38`).
+The runtime reads the named skills' instructions (`packages/core/src/runtime.ts:10233`) and joins them to the agent's instructions with a blank line (`packages/core/src/runtime.ts:10294`). An absent `skills` key means every registered skill; `skills: []` means none (`packages/core/src/types.ts:1183-1188`, `packages/core/src/skills.ts:27-38`).
 
 </details>
 

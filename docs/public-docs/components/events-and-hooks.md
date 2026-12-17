@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2414-2577`); `run.failed` (`packages/core/src/runtime.ts:8687-8691`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:310-324`); the tool context has no event emitter (`packages/core/src/types.ts:1667-1731`).
+The trace kinds (`packages/core/src/types.ts:2422-2585`); `run.failed` (`packages/core/src/runtime.ts:8687-8691`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:310-324`); the tool context has no event emitter (`packages/core/src/types.ts:1675-1739`).
 
 </details>
 

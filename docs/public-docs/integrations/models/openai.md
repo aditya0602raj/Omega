@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3129-3184`. Tool names: `packages/core/src/models.ts:8043-8059`. Tool calls and results as input items: `packages/core/src/models.ts:8072-8150`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:9690`.
+The request body: `packages/core/src/models.ts:3147-3202`. Tool names: `packages/core/src/models.ts:8068-8084`. Tool calls and results as input items: `packages/core/src/models.ts:8097-8175`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:9690`.
 
 </details>
 
@@ -323,7 +323,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2346-2388`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8218-8231`.
+The spend budget's image bound: `packages/core/src/models.ts:2346-2388`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8243-8256`.
 
 </details>
 

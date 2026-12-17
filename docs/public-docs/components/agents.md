@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1155-1162`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:8732-8772`.
+`packages/core/src/framework.ts:353-354`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:8732-8772`.
 
 </details>
 
@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3257-3272`; readers: `packages/core/src/models.ts:5149-5155`, `packages/core/src/models.ts:5356-5365`, `packages/core/src/models.ts:5104`, `packages/core/src/models.ts:5137-5139`, `packages/core/src/models.ts:7112-7132`, `packages/core/src/runtime.ts:11854-11873`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration and copy: `packages/core/src/framework.ts:364-368`, `packages/core/src/framework.ts:3257-3272`; readers: `packages/core/src/models.ts:5170-5176`, `packages/core/src/models.ts:5380-5389`, `packages/core/src/models.ts:5125`, `packages/core/src/models.ts:5158-5160`, `packages/core/src/models.ts:7137-7157`, `packages/core/src/runtime.ts:11854-11873`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -357,7 +357,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1026-1031`, `packages/core/src/runtime.ts:10394`, `packages/core/src/runtime.ts:10420-10425`, `packages/core/src/runtime.ts:10492-10521`.
+`packages/core/src/types.ts:1034-1039`, `packages/core/src/runtime.ts:10394`, `packages/core/src/runtime.ts:10420-10425`, `packages/core/src/runtime.ts:10492-10521`.
 
 </details>
 
@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2835-2854`, `packages/core/src/framework.ts:5071-5076`, `packages/core/src/framework.ts:5112-5135`, `packages/core/src/framework.ts:5138-5172`.
+`packages/core/src/types.ts:2843-2862`, `packages/core/src/framework.ts:5071-5076`, `packages/core/src/framework.ts:5112-5135`, `packages/core/src/framework.ts:5138-5172`.
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1661-1713`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1668-1720`).
 
 </details>
 
