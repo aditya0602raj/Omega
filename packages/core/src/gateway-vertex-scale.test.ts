@@ -14,7 +14,7 @@ const TEST_BASE = "https://scale-gateway.example.invalid/v1";
 function makeCatalogueResponse(ids: readonly string[] = ["groq/llama-3.3-70b"]): Response {
   return new Response(JSON.stringify({ data: ids.map((id) => ({ id })) }), {
     status: 200,
-    headers: { "content-type": "application/json" }
+    headers: { "content-type": "application/json" },
   });
 }
 
@@ -25,9 +25,9 @@ function makeChatResponse(text = "ok"): Response {
       object: "chat.completion",
       model: "groq/llama-3.3-70b",
       choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     }),
-    { status: 200, headers: { "content-type": "application/json" } }
+    { status: 200, headers: { "content-type": "application/json" } },
   );
 }
 
@@ -41,7 +41,8 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
     let catalogueReads = 0;
     let chatCalls = 0;
     const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/models")) {
         catalogueReads += 1;
         await new Promise((r) => setTimeout(r, 20));
@@ -51,7 +52,11 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
       return makeChatResponse();
     };
     const env = { AGENTCC_API_KEY: TEST_KEY, AGENTCC_BASE_URL: TEST_BASE };
-    const provider = createProviderFromModel("groq:llama-3.3-70b", { env, fetch: mockFetch, retry: false });
+    const provider = createProviderFromModel("groq:llama-3.3-70b", {
+      env,
+      fetch: mockFetch,
+      retry: false,
+    });
     const req = { messages: [{ role: "user" as const, content: "hi" }] };
     const results = await Promise.all(Array.from({ length: 2_000 }, () => provider.generate(req)));
     expect(results).toHaveLength(2_000);
@@ -63,13 +68,14 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
     let catalogueReads = 0;
     let chatCalls = 0;
     const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/models")) {
         catalogueReads += 1;
         if (catalogueReads === 1) {
           return new Response(JSON.stringify({ error: { code: "rate_limited" } }), {
             status: 429,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json" },
           });
         }
         return makeCatalogueResponse();
@@ -78,7 +84,11 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
       return makeChatResponse();
     };
     const env = { AGENTCC_API_KEY: TEST_KEY, AGENTCC_BASE_URL: TEST_BASE };
-    const provider = createProviderFromModel("groq:llama-3.3-70b", { env, fetch: mockFetch, retry: false });
+    const provider = createProviderFromModel("groq:llama-3.3-70b", {
+      env,
+      fetch: mockFetch,
+      retry: false,
+    });
     const req = { messages: [{ role: "user" as const, content: "hi" }] };
     const results = await Promise.all(Array.from({ length: 200 }, () => provider.generate(req)));
     expect(results).toHaveLength(200);
@@ -90,11 +100,14 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
     let catalogueReads = 0;
     let releaseRefresh: (() => void) | undefined;
     const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/models")) {
         catalogueReads += 1;
         if (catalogueReads === 2) {
-          await new Promise<void>((r) => { releaseRefresh = r; });
+          await new Promise<void>((r) => {
+            releaseRefresh = r;
+          });
         }
         return makeCatalogueResponse();
       }
@@ -103,7 +116,11 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
     const start = Date.now();
     const now = vi.spyOn(Date, "now").mockReturnValue(start);
     const env = { AGENTCC_API_KEY: TEST_KEY, AGENTCC_BASE_URL: TEST_BASE };
-    const provider = createProviderFromModel("groq:llama-3.3-70b", { env, fetch: mockFetch, retry: false });
+    const provider = createProviderFromModel("groq:llama-3.3-70b", {
+      env,
+      fetch: mockFetch,
+      retry: false,
+    });
     const req = { messages: [{ role: "user" as const, content: "hi" }] };
 
     await provider.generate(req);
@@ -111,7 +128,9 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
 
     now.mockReturnValue(start + ONE_KEY_CATALOGUE_TTL_MS + 10);
     // All 50 callers return immediately using the stale catalogue while refresh #2 is still in flight.
-    const staleResults = await Promise.all(Array.from({ length: 50 }, () => provider.generate(req)));
+    const staleResults = await Promise.all(
+      Array.from({ length: 50 }, () => provider.generate(req)),
+    );
     expect(staleResults).toHaveLength(50);
     expect(catalogueReads).toBe(2);
     expect(releaseRefresh).toBeDefined();
@@ -123,18 +142,28 @@ describe("one-key gateway catalogue single-flight, stale-while-revalidate and re
     let catalogueReads = 0;
     let releaseRead: (() => void) | undefined;
     const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.endsWith("/models")) {
         catalogueReads += 1;
-        await new Promise<void>((r) => { releaseRead = r; });
+        await new Promise<void>((r) => {
+          releaseRead = r;
+        });
         return makeCatalogueResponse();
       }
       return makeChatResponse();
     };
     const env = { AGENTCC_API_KEY: TEST_KEY, AGENTCC_BASE_URL: TEST_BASE };
-    const provider = createProviderFromModel("groq:llama-3.3-70b", { env, fetch: mockFetch, retry: false });
+    const provider = createProviderFromModel("groq:llama-3.3-70b", {
+      env,
+      fetch: mockFetch,
+      retry: false,
+    });
     const ac = new AbortController();
-    const first = provider.generate({ messages: [{ role: "user", content: "a" }], signal: ac.signal });
+    const first = provider.generate({
+      messages: [{ role: "user", content: "a" }],
+      signal: ac.signal,
+    });
     const second = provider.generate({ messages: [{ role: "user", content: "b" }] });
     await new Promise((r) => setTimeout(r, 5));
     ac.abort(new Error("caller-aborted"));
@@ -150,12 +179,12 @@ describe("vertex service-account token single-flight, refresh-ahead and isolatio
   const { privateKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicKeyEncoding: { type: "spki", format: "pem" },
-    privateKeyEncoding: { type: "pkcs8", format: "pem" }
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
   });
   const sa = {
     client_email: "scale-svc@proj.iam.gserviceaccount.com",
     private_key: privateKey,
-    token_uri: "https://oauth2.scale.test/token"
+    token_uri: "https://oauth2.scale.test/token",
   };
 
   it("coalesces 2,000 concurrent cold calls across per-run providers and shared sources into 1 exchange", async () => {
@@ -167,8 +196,12 @@ describe("vertex service-account token single-flight, refresh-ahead and isolatio
         return { ok: true, json: async () => ({ access_token: "tok-cold-1", expires_in: 3600 }) };
       }
       return new Response(
-        "data: " + JSON.stringify({ candidates: [{ content: { parts: [{ text: "hi" }] }, finishReason: "STOP" }] }) + "\n\n",
-        { status: 200, headers: { "content-type": "text/event-stream" } }
+        "data: " +
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "hi" }] }, finishReason: "STOP" }],
+          }) +
+          "\n\n",
+        { status: 200, headers: { "content-type": "text/event-stream" } },
       );
     }) as unknown as typeof fetch;
 
@@ -192,9 +225,14 @@ describe("vertex service-account token single-flight, refresh-ahead and isolatio
     const mockFetch = (async () => {
       exchanges += 1;
       if (exchanges === 2) {
-        await new Promise<void>((r) => { releaseRefresh = r; });
+        await new Promise<void>((r) => {
+          releaseRefresh = r;
+        });
       }
-      return { ok: true, json: async () => ({ access_token: `tok-${exchanges}`, expires_in: 3600 }) };
+      return {
+        ok: true,
+        json: async () => ({ access_token: `tok-${exchanges}`, expires_in: 3600 }),
+      };
     }) as unknown as typeof fetch;
 
     const getToken = createServiceAccountTokenSource(sa, { fetch: mockFetch, now: () => t });
@@ -258,9 +296,17 @@ describe("vertex service-account token single-flight, refresh-ahead and isolatio
     try {
       const credPath = join(dir, "sa.json");
       writeFileSync(credPath, JSON.stringify({ ...sa, project_id: "proj-cache" }), "utf8");
-      const mockFetch = (async () => ({ ok: true, json: async () => ({ access_token: "tok-spec", expires_in: 3600 }) })) as unknown as typeof fetch;
+      const mockFetch = (async () => ({
+        ok: true,
+        json: async () => ({ access_token: "tok-spec", expires_in: 3600 }),
+      })) as unknown as typeof fetch;
       const providers = Array.from({ length: 100 }, () =>
-        createVertexProviderFromModelSpec("vertex:gemini-2.5-flash", "gemini-2.5-flash", { GOOGLE_APPLICATION_CREDENTIALS: credPath }, { fetch: mockFetch })
+        createVertexProviderFromModelSpec(
+          "vertex:gemini-2.5-flash",
+          "gemini-2.5-flash",
+          { GOOGLE_APPLICATION_CREDENTIALS: credPath },
+          { fetch: mockFetch },
+        ),
       );
       expect(providers).toHaveLength(100);
       expect(providers[0]?.id).toBe("vertex:gemini-2.5-flash");

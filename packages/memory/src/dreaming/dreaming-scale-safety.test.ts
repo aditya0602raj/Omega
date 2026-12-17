@@ -4,11 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { FileMemoryStore, InMemoryMemoryStore } from "../stores/memory.js";
 import { MEMORY_RETENTION_CLASS_METADATA_KEY, recordOperationalLesson } from "../index.js";
-import {
-  computeRecordsStateSha256,
-  DreamingEngine,
-  FileDreamReceiptStore
-} from "./engine.js";
+import { computeRecordsStateSha256, DreamingEngine, FileDreamReceiptStore } from "./engine.js";
 import type { DreamReceipt, DreamReceiptStore } from "./types.js";
 
 const tempDirs: string[] = [];
@@ -50,7 +46,7 @@ describe("cross-session dreaming scope resolution (multi-session chat projects)"
       agentId: "chat-agent",
       content: "Team note: the deploy window is Tuesday morning at 09:00 UTC.",
       tags: ["conversation"],
-      importance: 0.6
+      importance: 0.6,
     });
     await store.put({
       scope: "session",
@@ -59,7 +55,7 @@ describe("cross-session dreaming scope resolution (multi-session chat projects)"
       agentId: "chat-agent",
       content: "Team note 2: the deploy window is Wednesday morning at 09:00 UTC.",
       tags: ["conversation"],
-      importance: 0.6
+      importance: 0.6,
     });
     await store.put({
       scope: "session",
@@ -69,7 +65,7 @@ describe("cross-session dreaming scope resolution (multi-session chat projects)"
       kind: "episodic",
       content: "Always run database migration dry-run before applying schema changes.",
       tags: ["db-ops"],
-      importance: 0.7
+      importance: 0.7,
     });
     await store.put({
       scope: "session",
@@ -79,7 +75,7 @@ describe("cross-session dreaming scope resolution (multi-session chat projects)"
       kind: "episodic",
       content: "Verify database migration rollback script before applying schema changes.",
       tags: ["db-ops"],
-      importance: 0.75
+      importance: 0.75,
     });
 
     const engine = new DreamingEngine({ store });
@@ -110,7 +106,7 @@ describe("cross-session dreaming scope resolution (multi-session chat projects)"
       agentId: "agent-1",
       content: "Alice note: prefer compact JSON responses in CLI output.",
       tags: ["conversation"],
-      importance: 0.7
+      importance: 0.7,
     });
     await store.put({
       scope: "session",
@@ -120,7 +116,7 @@ describe("cross-session dreaming scope resolution (multi-session chat projects)"
       agentId: "agent-1",
       content: "Alice note 2: always format CLI output as compact JSON.",
       tags: ["conversation"],
-      importance: 0.75
+      importance: 0.75,
     });
 
     const engine = new DreamingEngine({ store });
@@ -150,7 +146,7 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
       content: "Deploy migration safely with dry run first",
       tags: ["db", "migration"],
       importance: 0.6,
-      sessionId: "s1"
+      sessionId: "s1",
     });
     await store.put({
       scope: "workspace",
@@ -159,7 +155,7 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
       content: "Check migration rollback plan before applying",
       tags: ["db", "migration"],
       importance: 0.7,
-      sessionId: "s2"
+      sessionId: "s2",
     });
     const toEraseLater = await store.put({
       scope: "workspace",
@@ -167,7 +163,7 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
       kind: "semantic",
       content: "CONFIDENTIAL-ERASE-CANARY-991188",
       tags: ["secret-note"],
-      importance: 0.8
+      importance: 0.8,
     });
     const dreamPurged = await recordOperationalLesson(
       store,
@@ -176,15 +172,15 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
         workspaceId: "ws-rb-scale",
         content: "AVOID: expired operational lesson purged by dream",
         tags: ["expired"],
-        importance: 0.5
+        importance: 0.5,
       },
-      { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 }
+      { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
     );
 
     const engine = new DreamingEngine({ store });
     const receipt = await engine.runDreamCycle({
       now: () => dreamIso,
-      decayConfig: { maxUnusedDays: 14 }
+      decayConfig: { maxUnusedDays: 14 },
     });
     expect(receipt.metrics.expiredPurged).toBe(1);
     expect(receipt.lessons.length + receipt.abstractions.length).toBeGreaterThanOrEqual(1);
@@ -197,7 +193,7 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
         workspaceId: "ws-rb-scale",
         content: `Post-dream concurrent write #${i}`,
         tags: ["post-dream"],
-        importance: 0.5
+        importance: 0.5,
       });
       postDreamIds.push(rec.id);
     }
@@ -227,7 +223,11 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
     // The record erased AFTER the dream stayed erased (0 rows, 0 search hits)!
     expect(afterIds.has(toEraseLater.id)).toBe(false);
     expect(afterRb.some((r) => r.content.includes("CONFIDENTIAL-ERASE-CANARY-991188"))).toBe(false);
-    const hits = await store.search({ text: "CONFIDENTIAL-ERASE-CANARY-991188", scopes: ["workspace"], workspaceId: "ws-rb-scale" });
+    const hits = await store.search({
+      text: "CONFIDENTIAL-ERASE-CANARY-991188",
+      scopes: ["workspace"],
+      workspaceId: "ws-rb-scale",
+    });
     expect(hits).toHaveLength(0);
   });
 });
@@ -246,7 +246,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       content: `Keep ${canary} out of plaintext receipts`,
       tags: ["ops-canary"],
       importance: 0.2,
-      metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" }
+      metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" },
     });
 
     const engine = new DreamingEngine({ store, storeFilePath: storeFile });
@@ -284,7 +284,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       content: `Keep ${canary} sealed`,
       tags: ["ops-canary"],
       importance: 0.2,
-      metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" }
+      metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" },
     });
     const engine = new DreamingEngine({ store, storeFilePath: storeFile });
     const dreamIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -295,12 +295,17 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
     expect(files.filter((file) => file.endsWith(".key"))).toEqual([]);
     expect(files.some((file) => file.endsWith(".dreams.json"))).toBe(true);
     expect((await engine.history()).length).toBeGreaterThan(0);
-    for (const file of files) expect((await readFile(file, "utf8")).includes(canary), `plaintext canary in ${file}`).toBe(false);
+    for (const file of files)
+      expect((await readFile(file, "utf8")).includes(canary), `plaintext canary in ${file}`).toBe(
+        false,
+      );
 
     // A fresh store over the same file (the process-wide erasure scrubber) still opens the receipts with the store key.
     const reopened = new FileMemoryStore(storeFile, { encryption: { keyFile } });
     await reopened.delete(rec.id, { redactContent: true });
-    const history = await new DreamingEngine({ store: reopened, storeFilePath: storeFile }).history({ includeUndo: true });
+    const history = await new DreamingEngine({ store: reopened, storeFilePath: storeFile }).history(
+      { includeUndo: true },
+    );
     expect(history.length).toBeGreaterThan(0);
     expect(JSON.stringify(history).includes(canary)).toBe(false);
     expect((await walkFiles(dir)).filter((file) => file.endsWith(".key"))).toEqual([]);
@@ -322,7 +327,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
         tags: [`tag_${i % 50}`],
         importance: 0.5,
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
       });
     }
 
@@ -364,7 +369,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       content: "Run schema migration dry run before production deploy",
       tags: ["db", "migration"],
       importance: 0.7,
-      sessionId: "s1"
+      sessionId: "s1",
     });
     await store.put({
       scope: "workspace",
@@ -373,7 +378,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       content: "Check schema migration rollback script before production deploy",
       tags: ["db", "migration"],
       importance: 0.75,
-      sessionId: "s2"
+      sessionId: "s2",
     });
     const beforeSha = computeRecordsStateSha256(await store.list(undefined, { allTenants: true }));
 
@@ -386,7 +391,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       },
       async list(): Promise<readonly DreamReceipt[]> {
         return [];
-      }
+      },
     };
 
     const engine = new DreamingEngine({ store, receiptStore: failingStore });
@@ -417,32 +422,42 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
         scannedCount: 1,
         abstractions: [],
         lessons: [],
-        diff: [{ action: "update", recordId: "rec_erased_legacy", summary: `Updated ${legacySecret}` }],
+        diff: [
+          { action: "update", recordId: "rec_erased_legacy", summary: `Updated ${legacySecret}` },
+        ],
         undo: {
           priorFileBytesBase64: Buffer.from(legacySecret, "utf8").toString("base64"),
-          priorRecords: [{
-            id: "rec_erased_legacy",
-            scope: "user",
-            ownerId: "alice",
-            content: legacySecret,
-            tags: [],
-            importance: 0.5,
-            createdAt: "2026-01-01T00:00:00.000Z",
-            updatedAt: "2026-01-01T00:00:00.000Z"
-          }],
+          priorRecords: [
+            {
+              id: "rec_erased_legacy",
+              scope: "user",
+              ownerId: "alice",
+              content: legacySecret,
+              tags: [],
+              importance: 0.5,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
           addedRecordIds: [],
           updatedRecordIds: ["rec_erased_legacy"],
           tombstonedRecordIds: [],
-          purgedRecordIds: []
-        }
+          purgedRecordIds: [],
+        },
       };
       // Seed plaintext legacy v1.0.x receipt file containing inline whole-store undo bytes.
       const { writeFile, readFile, stat } = await import("node:fs/promises");
-      await writeFile(receiptFile, JSON.stringify({ protocol: "omega-memory-dreaming/v1", receipts: [legacyReceipt] }), "utf8");
+      await writeFile(
+        receiptFile,
+        JSON.stringify({ protocol: "omega-memory-dreaming/v1", receipts: [legacyReceipt] }),
+        "utf8",
+      );
 
       const receiptStore = new FileDreamReceiptStore(receiptFile);
       const scrubSymbol = Symbol.for("omega.dream.scrubErasedRecord");
-      await (receiptStore as unknown as Record<symbol, (id: string) => Promise<void>>)[scrubSymbol]!("rec_erased_legacy");
+      await (receiptStore as unknown as Record<symbol, (id: string) => Promise<void>>)[
+        scrubSymbol
+      ]!("rec_erased_legacy");
 
       // Sealed with OMEGA_MEMORY_FILE_KEY: no plaintext secret on disk AND no .undo.key beside receipts.
       const rawAfterScrub = await readFile(receiptFile, "utf8");
@@ -482,7 +497,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
         content: "OFFBOX_KEY_CANARY_SECRET_7721",
         tags: ["sec"],
         importance: 0.8,
-        sessionId: "s1"
+        sessionId: "s1",
       });
       await store.put({
         scope: "workspace",
@@ -491,7 +506,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
         content: "OFFBOX_KEY_CANARY_SECRET_7721 companion note",
         tags: ["sec"],
         importance: 0.8,
-        sessionId: "s2"
+        sessionId: "s2",
       });
       const engine = new DreamingEngine({ store });
       const receipt = await engine.runDreamCycle();
