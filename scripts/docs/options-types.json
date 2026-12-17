@@ -4076,7 +4076,8 @@
         "port",
         "username",
         "password",
-        "tls"
+        "tls",
+        "secureConnectBundle"
       ]
     },
     {
