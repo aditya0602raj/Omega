@@ -159,7 +159,7 @@ Some commands separate a usage or input error (2) from a failure (1). This is pe
 
 | Command | Exit | What it printed | Notes |
 | --- | --- | --- | --- |
-| `omega memory block delete --label goal --workspace-id dana --store block-goal.json` | 0 | `erased (workspace/goal) · audit redacted=` | Erased, and the receipt reads verified ✓ (`packages/cli/src/memory-command.ts:3720`). The receipt line holds the short block id, the scope and label, and the number of log entries redacted and not the block text. |
+| `omega memory block delete --label goal --workspace-id dana --store block-goal.json` | 0 | `erased (workspace/goal) · audit redacted=` | Erased, and the receipt reads verified ✓ (`packages/cli/src/memory-command.ts:3719`). The receipt line holds the short block id, the scope and label, and the number of log entries redacted and not the block text. |
 | `omega memory block delete --label goal --workspace-id dana --store block-goal.json` | 1 | `block not erased: no block labelled goal in workspace dana was found.` | Refusal `MEMORY_BLOCK_NOT_FOUND`: the cause, then `Next:`, on stderr. The answer is the same for a block in another workspace and for no block. A label that names several blocks is refused as `MEMORY_BLOCK_LABEL_AMBIGUOUS`, also exit 1. |
 
 ## Known exit-0 results that are not a success
