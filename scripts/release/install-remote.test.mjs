@@ -193,7 +193,7 @@ test("the release build writes the stamped installer from the config, or an unst
     assert.equal(createHash("sha256").update(text).digest("hex"), written.sha256);
     assert.match(text, /^DEFAULT_BASE_URL="https:\/\/releases\.futureagi\.com" /m);
     assert.equal((await stat(path.join(dir, written.file))).mode & 0o111, 0o111);
-    // The shipped config names no release server (OME-2541), so a release build writes the unstamped copy.
+    // The shipped config names no release server, so a release build writes the unstamped copy.
     const unset = loadDistribution();
     const plain = await writeReleaseInstaller(unset, { repoRoot: REPO_ROOT, outDir: path.join(dir, "unset") });
     assert.equal(plain.stamped, false);

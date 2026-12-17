@@ -191,7 +191,7 @@ jobs:
         run: pnpm test:rsi-g1
 
       # Every demo's replay test (each test:demo-* script): recorded model replies, no key and no network. The runner
-      # keeps going past a failed demo and lists each result (OME-2625).
+      # keeps going past a failed demo and lists each result.
       - name: Run the demo replay tests
         run: pnpm test:demos
 

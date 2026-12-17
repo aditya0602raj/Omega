@@ -465,7 +465,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
       dispose();
-      (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // OME-2200: /cd restarts the chat in its new folder
+      (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
@@ -779,7 +779,7 @@ export async function prepareChatTuiLaunch(
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // OME-2200: the live view
+      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -927,7 +927,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   return exitCode;
 }
 
-// OME-2200 (appended so no line above moves): the live session view and the `/cd` relaunch.
+// (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "../live-sessions.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";

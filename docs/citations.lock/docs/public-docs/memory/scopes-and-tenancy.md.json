@@ -57,7 +57,7 @@
       "packages/memory/src/stores/memory.ts:11587-11593": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
       "packages/memory/src/stores/memory.ts:12754-12810": [{ "text": "", "sha": "4f3e4526dcfe" }],
       "packages/memory/src/stores/memory.ts:12964-13010": [{ "text": "): TemporalVisibility {", "sha": "99151d80bead" }],
-      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
+      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
       "packages/memory/src/stores/memory.ts:13074-13077": [{ "text": "return queryIdMatches(record, query, \"workspaceId\");", "sha": "9aec23971e98" }],
       "packages/memory/src/stores/memory.ts:14275-14362": [{ "text": "version: block.version,", "sha": "05922513cf37" }, { "text": "version: block.version,", "sha": "05922513cf37" }],
       "packages/memory/src/stores/memory.ts:14364-14479": [{ "text": "? \"No operation permissions are required by policy.\"", "sha": "9511d1493881" }, { "text": "? \"No operation permissions are required by policy.\"", "sha": "9511d1493881" }],

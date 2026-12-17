@@ -1,4 +1,4 @@
-// OME-1341 guard cells: with no C+ option set, the SQLite write path (schema, user_version, every
+// guard cells: with no C+ option set, the SQLite write path (schema, user_version, every
 // stored row), SQLite search and snapshot output, and assembled context packs are pinned to the
 // bytes the pre-port tree produced on the same synthetic data. Ids and clocks are pinned so the pins
 // are exact. A pin moves only with a quoted reason.

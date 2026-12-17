@@ -20,7 +20,7 @@
       "packages/memory/src/ingest/pipeline.ts:960-967": [{ "text": "//", "sha": "3728b2fc1b8f" }],
       "packages/memory/src/ingest/types.ts:203": [{ "text": "export const DEFAULT_INGEST_IMPORTANCE = 0.6;", "sha": "a3ab2104e162" }],
       "packages/memory/src/memory-deletion.ts:161-177": [{ "text": "* `deletedAt`. Defaults to wall-clock (`new Date().toISOString()`).", "sha": "6354b7e9fab4" }],
-      "packages/memory/src/memory-deletion.ts:184-190": [{ "text": "readonly found: boolean;", "sha": "e1f8b94641e9" }],
+      "packages/memory/src/memory-deletion.ts:184-190": [{ "text": "readonly found: boolean;", "sha": "10dcb753812e" }],
       "packages/memory/src/memory-deletion.ts:207": [{ "text": "* Physical residue prevents verification. */", "sha": "5abe341a43ac" }],
       "packages/memory/src/memory-deletion.ts:215-216": [{ "text": "/** True when a configured remote mirror (e.g. remote Rust TrajectDB) could not confirm 0 residual hits for this record. */", "sha": "d893a3b2a074" }],
       "packages/memory/src/memory-explain-arithmetic.ts:106": [{ "text": "term(\"readmissionDecay\", num(signals.embeddingReadmissionDecay), 1, \"importance+recency restored to a record the embedding leg re-admitted\");", "sha": "06a7eaacc7a1" }],

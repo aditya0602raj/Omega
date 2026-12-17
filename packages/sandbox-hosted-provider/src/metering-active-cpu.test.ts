@@ -5,7 +5,7 @@ import {
   SEALED_SANDBOX_PRICING
 } from "./warm-pool.js";
 
-describe("OME-1612: hosted sandbox metering matches the published price (2 vCPU / 4 GiB active + paused)", () => {
+describe("hosted sandbox metering matches the published price (2 vCPU / 4 GiB active + paused)", () => {
   it("bills 2 vCPU / 4 GiB for 1 active hour at $0.156 (vCPU + RAM) and 1 paused hour at $0.00", () => {
     expect(SEALED_SANDBOX_PRICING.cpuPerVcpuHourUsd).toBe(0.048);
     expect(SEALED_SANDBOX_PRICING.ramPerGibHourUsd).toBe(0.015);

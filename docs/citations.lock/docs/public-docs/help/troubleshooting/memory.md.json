@@ -30,7 +30,7 @@
       "packages/memory/src/read/recall.ts:266-271": [{ "text": "const expansion = await graph.expand(query, {", "sha": "c51d2a82113c" }],
       "packages/memory/src/stores/memory-file-encryption.ts:197-202": [{ "text": "async open(raw: string): Promise<string> {", "sha": "282797385de5" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-43": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "8d05fd6eb1fa" }],
-      "packages/memory/src/stores/memory-tenant-gate.ts:217-223": [{ "text": "if (allTenants !== true && multiTenant) {", "sha": "b58b35f67bd0" }],
+      "packages/memory/src/stores/memory-tenant-gate.ts:217-223": [{ "text": "if (allTenants !== true && multiTenant) {", "sha": "fee58044c2a2" }],
       "packages/memory/src/stores/memory.ts:11029-11036": [{ "text": "*", "sha": "a43e53443e24" }],
       "packages/memory/src/stores/memory.ts:11587-11593": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
       "packages/memory/src/stores/memory.ts:11655-11665": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "3981524c734b" }],

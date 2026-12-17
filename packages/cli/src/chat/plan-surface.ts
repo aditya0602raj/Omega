@@ -37,7 +37,7 @@ export interface PlanSlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** The running command's stop signal (the TUI's Esc); the executor quits the plan when it fires. */
   readonly getSignal?: () => AbortSignal | undefined;
-  /** OME-2200: the live session id and the workspace; with both, every drafted plan is saved as a Markdown file (plan-file.ts). */
+  /** the live session id and the workspace; with both, every drafted plan is saved as a Markdown file (plan-file.ts). */
   readonly getSessionId?: () => string;
   readonly workspaceRoot?: string;
   /** The environment the editor command is read from (`$VISUAL`, `$EDITOR`). */
@@ -246,7 +246,7 @@ function parsePlanCommand(input: Pick<PlanSlashCommandInput, "json">, line: stri
   };
 }
 
-/** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file (OME-2200). */
+/** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file. */
 async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "edit" | "run" | "show", planJson: boolean): Promise<void> {
   const sessionId = input.getSessionId!();
   const workspaceRoot = input.workspaceRoot!;

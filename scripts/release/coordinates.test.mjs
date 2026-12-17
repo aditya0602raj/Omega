@@ -107,7 +107,7 @@ test("only the public repository and its issue tracker may use GitHub; other pub
   const dist = loadDistribution();
   assert.deepEqual(OWNED_ZONES, ["futureagi.com"]);
   assert.equal(docsUrl(dist), "https://docs.futureagi.com/");
-  assert.equal(releaseServerBaseUrl(dist), "", "no release server is configured: no Future AGI host serves releases yet (OME-2541)");
+  assert.equal(releaseServerBaseUrl(dist), "", "no release server is configured: no Future AGI host serves releases yet");
   assert.equal(releaseServerBaseUrl(validateDistribution(withChange((config) => { config.releaseServer.baseUrl = "https://releases.futureagi.com/"; }))), "https://releases.futureagi.com");
   assert.equal(isOwnedHost("docs.futureagi.com"), true);
   assert.equal(isOwnedHost("futureagi.com."), true);

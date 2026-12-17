@@ -1,4 +1,4 @@
-// OME-531: a complete (uncut) text that ends in a 1- or 2-character start of a remembered value keeps those characters.
+// a complete (uncut) text that ends in a 1- or 2-character start of a remembered value keeps those characters.
 // displayText masks a trailing start of a registered or remembered value from DISPLAY_CUT_PREFIX_MIN (3) characters; the
 // output mask stream's end rule (output-mask-stream.ts flush) masks any start after a non-letter, so a deploy token that
 // begins with "a" turned "thread_a" into "thread_[redacted]" (1 random UUID in 16: the intermittent

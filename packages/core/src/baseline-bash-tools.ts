@@ -418,7 +418,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const rgArgs = ripgrepFileListArgs(name, path, search);
         const rgSepIndex = rgArgs.indexOf("--");
         // Exclude `.git` inside rg itself using `[.]git` (no literal `.git` token to trip anti-leak) so
-        // `includeHidden` never traverses or starves `head` on Git internals (OME-1581).
+        // `includeHidden` never traverses or starves `head` on Git internals.
         const safeRgArgs = rgSepIndex >= 0
           ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...rgArgs.slice(rgSepIndex)]
           : rgArgs;
@@ -439,7 +439,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           engine = "find";
           const findTarget = path.replace(/\/+$/u, "") || ".";
           // Unconditionally prune `.git` metadata in every search mode (using `[.]git` so no literal `.git`
-          // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals (OME-1581).
+          // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals.
           const findScript =
             search.includeIgnored === true && search.includeHidden === true
               ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'

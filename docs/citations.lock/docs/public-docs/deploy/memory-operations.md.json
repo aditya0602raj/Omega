@@ -22,7 +22,7 @@
       "packages/memory/src/stores/memory.ts:3408": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/memory/src/stores/memory.ts:3570-3579": [{ "text": "*/", "sha": "6723b14a4bcd" }],
       "packages/memory/src/stores/memory.ts:434-478": [{ "text": "*", "sha": "68097f4b3f54" }],
-      "packages/memory/src/stores/memory.ts:4700-4723": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "6f4b766edbbb" }],
+      "packages/memory/src/stores/memory.ts:4700-4723": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "3ecaeb177f10" }],
       "packages/memory/src/stores/memory.ts:471-487": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }]
     }
   }

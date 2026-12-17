@@ -32,7 +32,7 @@ export interface PreparedAgentServerRevision {
   deploymentStop?(): StudioDeploymentStop;
 }
 
-// A channel mount's own fixed refusal (its fault()), and the admission CAS's own fixed refusals (OME-57: the cause a deploy prints when a
+// A channel mount's own fixed refusal (its fault()), and the admission CAS's own fixed refusals (the cause a deploy prints when a
 // cutover fails): the only startup failures the activation error carries on.
 const CHANNEL_REFUSAL = /^(?:Gmail|Slack|Teams|Telegram|WhatsApp) channel operation failed$/;
 const TICKETS_REFUSAL = "Revision admission refused: tickets";
@@ -79,7 +79,7 @@ export function prepareAgentServerRevision(options: AgentServerOptions): Prepare
   // Reject malformed keys before electing this boot. Serve receives the same private environment snapshot.
   configureDispatch(config.env!);
   const stamp = deploymentStamp(config.env);
-  // OME-57: a candidate booted stopped (a redeploy of a stopped deployment starts it so) carries that stop into its admission, so the
+  // a candidate booted stopped (a redeploy of a stopped deployment starts it so) carries that stop into its admission, so the
   // stop does not refuse its takeover; it serves stopped (startAgentServer reads the same variable) and refuses new runs until a start.
   const bootStopped = config.env!.OMEGA_DEPLOYMENT_STOPPED, carriedStop = bootStopped === "1" || bootStopped === "true";
   // A managed revision on a run store URL shares its deployment's mask set: without the key it refuses before any admission write.
@@ -232,7 +232,7 @@ export function prepareAgentServerRevision(options: AgentServerOptions): Prepare
   const compensate = async (request: RevisionCompensationRequest): Promise<RevisionActivationReceipt> => {
     ensureOpen();
     if (!activated || managed === undefined) throw new Error("Revision has not activated successfully");
-    // OME-57: a boot that serves stopped re-elects stopped, so a stopped deployment's stop does not refuse its compensation.
+    // a boot that serves stopped re-elects stopped, so a stopped deployment's stop does not refuse its compensation.
     const servingStopped = handle !== undefined && servingDeploymentStop(handle)?.state().stopped != null;
     return managed.compensateAsync(request, servingStopped);
   };

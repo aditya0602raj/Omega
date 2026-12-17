@@ -6,7 +6,7 @@
       "packages/core/src/contexts.ts:181-353": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "a27ddd5c8e57" }],
       "packages/core/src/contexts.ts:241-271": [{ "text": "const recallStartedAt = Date.now();", "sha": "eebed8d6376e" }],
       "packages/core/src/framework.ts:2921-2946": [{ "text": "* from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:", "sha": "6662e9cea024" }],
-      "packages/core/src/memory-tools.ts:75-207": [{ "text": "export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolDefinition] {", "sha": "c2877f149e74" }],
+      "packages/core/src/memory-tools.ts:75-207": [{ "text": "export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolDefinition] {", "sha": "becca61df164" }],
       "packages/core/src/otel-genai-spans.ts:92-108": [{ "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "99aeb0f514a5" }],
       "packages/core/src/procedural-instruction-learner.ts:125-127": [{ "text": "} catch {", "sha": "214922aa6ce8" }],
       "packages/core/src/procedural-instruction-learner.ts:130-136": [{ "text": "const queue = own(input, \"queue\") as ProposeProceduralInstructionsInput[\"queue\"];", "sha": "4faec60c5b50" }],
@@ -45,7 +45,7 @@
       "packages/memory/src/stores/memory-write-snapshot.ts:21-62": [{ "text": "export function memoryWriteSnapshot<T extends object>(record: T, content: unknown, change?: { readonly metadata: JsonObject }): T {", "sha": "381ce59efecd" }],
       "packages/memory/src/stores/memory.ts:11528-11535": [{ "text": "...(link.metadata !== undefined ? { metadata: link.metadata } : {})", "sha": "e2fd815a15c7" }],
       "packages/memory/src/stores/memory.ts:5870-5924": [{ "text": "return omitted > 0 ? `\\nOmitted memories due to budget: ${omitted}` : \"\";", "sha": "a0ba12c581bc" }],
-      "packages/memory/src/stores/memory.ts:6139-6197": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "5d211a6aa4e4" }],
+      "packages/memory/src/stores/memory.ts:6139-6197": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "2e8b9a0c1755" }],
       "packages/memory/src/types.ts:167-174": [{ "text": "/** Default-on learned system instructions; still requires host-configured proceduralInstructionApprovals.", "sha": "af14a7a194e5" }],
       "packages/memory/src/types.ts:175-179": [{ "text": "/**", "sha": "db34a606d2f5" }],
       "packages/memory/src/types.ts:208-222": [{ "text": "/**", "sha": "c0fab9d153d1" }]

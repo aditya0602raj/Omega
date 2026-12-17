@@ -502,7 +502,7 @@ export async function resolveChatStartupRuntime(
         projectId,
         config,
         configDiagnostics: configLoad.diagnostics,
-        cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // OME-1160: chat/memory-block-flag.ts
+        cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
         rich,
         usingReadline,
         backend: setupBackend,
@@ -542,7 +542,7 @@ export async function resolveChatStartupRuntime(
       workspaceRoot,
       config,
       configDiagnostics: configLoad.diagnostics,
-      cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // OME-1160: chat/memory-block-flag.ts
+      cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,
       provider,
@@ -761,4 +761,4 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   const name = shownProviderName(backend, chatProviderCatalog().map((entry) => ({ name: entry.backend, aliases: entry.aliases })));
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
-import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // OME-1160 L4k, appended so no line above moves
+import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves

@@ -320,7 +320,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   if (thin.name !== dist.ship.cli) throw new Error(`the bundle is ${thin.name}, expected ${dist.ship.cli}`);
   if (thin.dependencies && Object.keys(thin.dependencies).length > 0) throw new Error("the CLI bundle must have no runtime dependencies");
   // The one optional dependency the CLI may name is Playwright, the browser tools' engine: npm installs it next to
-  // the CLI (it downloads no browser), so the browser tools can load it (OME-2602).
+  // the CLI (it downloads no browser), so the browser tools can load it.
   const optionalDependencies = Object.keys(thin.optionalDependencies ?? {});
   const unexpectedOptional = optionalDependencies.filter((name) => !OPTIONAL_PEERS.includes(name));
   if (unexpectedOptional.length > 0) throw new Error(`the CLI bundle may name only ${OPTIONAL_PEERS.join(", ")} as an optional dependency, not ${unexpectedOptional.join(", ")}`);

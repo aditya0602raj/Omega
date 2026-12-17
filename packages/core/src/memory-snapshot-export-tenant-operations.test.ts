@@ -1,5 +1,5 @@
 /**
- * OME-1065: a snapshot export filtered to one workspace, owner, agent or scope carries only that scope's operation
+ * a snapshot export filtered to one workspace, owner, agent or scope carries only that scope's operation
  * history.
  *
  * At 31df9088 `exportSnapshot` filtered `records` (and `blocks`, `links`) by the export's scope and tenant options,
@@ -86,7 +86,7 @@ const FILTERS: ReadonlyArray<readonly [string, MemorySnapshotExportOptions]> = [
 ];
 
 for (const kind of ["memory", "file", "sqlite"] as const) {
-  describe(`${kind} store: a filtered snapshot export carries only its scope's operations (OME-1065)`, () => {
+  describe(`${kind} store: a filtered snapshot export carries only its scope's operations`, () => {
     for (const [name, filter] of FILTERS) {
       it(`a ${name}-filtered export holds no foreign record id, block id or content, and keeps this scope's history`, async () => {
         const store = await open(kind);
@@ -156,7 +156,7 @@ for (const kind of ["memory", "file", "sqlite"] as const) {
   });
 }
 
-describe("MemorySnapshotBundleStore: a filtered export of a loaded bundle carries only its scope's operations (OME-1065)", () => {
+describe("MemorySnapshotBundleStore: a filtered export of a loaded bundle carries only its scope's operations", () => {
   it("a workspace-filtered export of a bundle store holds no foreign canary", async () => {
     const source = new InMemoryMemoryStore();
     const seeded = await seed(source);

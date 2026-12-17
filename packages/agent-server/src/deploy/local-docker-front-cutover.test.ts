@@ -606,9 +606,9 @@ describe("same-port managed redeploy behind a front", () => {
       // The plain-deploy check that the record-named live container is this deployment's (refuseForeignLiveContainer), before anything is built or stopped.
       ["container", "inspect", "--format", ID_FORMAT, R1],
       ["container", "inspect", "--format", "{{.State.Running}}", R1],
-      // OME-57: the runtime's own stop (a token or Studio stop) is read through the status/start gate, so a redeploy carries it.
+      // the runtime's own stop (a token or Studio stop) is read through the status/start gate, so a redeploy carries it.
       ["container", "inspect", "--format", ID_FORMAT, ID(1)],
-      // OME-1246: once that gate passes (its own reads are answered by loopbackGateFake and not logged), the stop is read first on the
+      // once that gate passes (its own reads are answered by loopbackGateFake and not logged), the stop is read first on the
       // revision control endpoint with the control-only credential, so a project auth policy that refuses a bearer-only serve request does not hide it.
       ["exec", "-i", "-u", "0", ID(1), "node", "-e", expect.any(String), "stop-state", "8791"],
       ["container", "ls", "--all", "--no-trunc", "--filter", `label=${LABELS.prefix}=${PREFIX}`, "--filter", `label=${LABELS.name}=${NAME}`, "--format", "{{.ID}} {{.Names}}"],

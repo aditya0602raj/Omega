@@ -59,7 +59,7 @@ function skill(dir: string, folder: string, text: string | Buffer): string {
   return file;
 }
 
-/** The operator trusted this folder: OME-1015 runs a folder with no decision reduced, and that withholds its project skill folders. */
+/** The operator trusted this folder: runs a folder with no decision reduced, and that withholds its project skill folders. */
 function trusted(box: Sandbox, env: NodeJS.ProcessEnv = box.env): void {
   recordDirectoryTrustDecision({ workspaceRoot: box.project, decision: "trusted", sessionId: "test", env });
 }

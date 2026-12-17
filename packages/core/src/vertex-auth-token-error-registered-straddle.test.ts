@@ -4,7 +4,7 @@ import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import { redactSecretsInText } from "./secret-redaction.js";
 import { createServiceAccountTokenSource, type ServiceAccount } from "./vertex-auth.js";
 
-// OME-952: a refused Vertex service-account token exchange screens its error body through core's shared token-endpoint
+// a refused Vertex service-account token exchange screens its error body through core's shared token-endpoint
 // screen (token-endpoint-error-body.ts), so a credential value the process knows (here a credential-named environment
 // value with no secret shape) that straddles the 500-character display cut shows no start of itself and no 3-character
 // piece of itself in the ModelProviderHttpError message. The request's own secrets (the signed assertion and the
@@ -79,7 +79,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("OME-952: a known value straddling the Vertex token error body's display cut", () => {
+describe("a known value straddling the Vertex token error body's display cut", () => {
   it("OME952-RED-1: the planted value has no secret shape, so only the known-value mask can hide it", () => {
     expect(VALUE).toMatch(/^[A-Z]{20}$/u);
     expect(new Set(VALUE).size).toBe(20);

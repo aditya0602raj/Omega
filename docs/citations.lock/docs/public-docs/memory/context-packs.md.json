@@ -14,7 +14,7 @@
       "packages/core/src/runtime.ts:10363-10366": [{ "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }],
       "packages/core/src/semantic-goal.ts:21-67": [{ "text": "export function projectSemanticGoal(", "sha": "f174adbf75a0" }],
       "packages/core/src/semantic-goal.ts:91-132": [{ "text": "function headTailCollector(requestedMaxCharacters: number): HeadTailCollector {", "sha": "b4f4ae664422" }],
-      "packages/memory/src/memory-record-times.ts:132-167": [{ "text": "/** The first sentence of MEMORY_RECORD_TIMES_LINE, alone: what a pack with record times prints when no fact family among its rows was", "sha": "c028b9cb4909" }],
+      "packages/memory/src/memory-record-times.ts:132-167": [{ "text": "/** The first sentence of MEMORY_RECORD_TIMES_LINE, alone: what a pack with record times prints when no fact family among its rows was", "sha": "e6bbf7bf7849" }],
       "packages/memory/src/memory-record-times.ts:21-22": [{ "text": "export const MEMORY_RECORD_TIMES_LINE = \"t= is each record's own date (its event or source date, else the date it was written). \"", "sha": "53fe5bca0a9b" }],
       "packages/memory/src/memory-record-times.ts:38-60": [{ "text": "export function compactMemoryDate(value: unknown): string | undefined {", "sha": "2094568b862c" }],
       "packages/memory/src/memory-record-times.ts:67-71": [{ "text": "export function memoryRecordTime(record: MemoryRecord, validFrom: string | undefined): string | undefined {", "sha": "d0e7cd754a6e" }],

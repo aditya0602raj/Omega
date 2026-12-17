@@ -56,7 +56,7 @@
       "packages/core/src/evolutionary-round.ts:19-115": [{ "text": "export interface EvolutionaryRoundOptions<G> {", "sha": "a0632eb41ac7" }],
       "packages/core/src/evolutionary-round.ts:52-115": [{ "text": "export async function runEvolutionaryRound<G>(", "sha": "88ec02a80ca1" }],
       "packages/core/src/forge-tool.ts:40-43": [{ "text": "export interface ForgeToolOptions {", "sha": "932bbb223acc" }],
-      "packages/core/src/forge-tool.ts:96-159": [{ "text": "export function createForgeTool(options: ForgeToolOptions): ToolDefinition {", "sha": "e66b6926fac4" }],
+      "packages/core/src/forge-tool.ts:96-159": [{ "text": "export function createForgeTool(options: ForgeToolOptions): ToolDefinition {", "sha": "1577624e2e38" }],
       "packages/core/src/framework.ts:2640-2694": [{ "text": "options: OmegaCommunicationReviewOptions = {}", "sha": "171e964c763e" }],
       "packages/core/src/framework.ts:3109-3145": [{ "text": "if (value !== undefined) {", "sha": "e957b01bb307" }],
       "packages/core/src/framework.ts:3135-3137": [{ "text": "const providedEvents = sourceEvents ?? sourceObject?.events;", "sha": "d8f5ce8e57be" }],

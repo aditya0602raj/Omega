@@ -890,7 +890,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
+  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first. Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
     return;
@@ -12133,7 +12133,7 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
 
 /**
  * `omega <family> ... --help` for a family that needs a Future AGI account or a hosted service (hosted-help.ts): its
- * "(hosted)" lines come first, on every help page of it (OME-2603). A `--json` request is left alone. Defined last so
+ * "(hosted)" lines come first, on every help page of it. A `--json` request is left alone. Defined last so
  * the line numbers above, which the docs cite, are unchanged.
  */
 async function writeHostedHelpBanner(command: string, args: readonly string[]): Promise<void> {

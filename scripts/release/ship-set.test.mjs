@@ -15,7 +15,7 @@ const sorted = (items) => [...items].sort();
 // Held: workspace packages temporarily withheld from publishing (empty: all public OSS packages ship).
 const HELD = new Map();
 
-test('ruling 711 projects names only at the release boundary', () => {
+test('published npm names are projected only at the release boundary', () => {
   assert.equal(publishedNpmName(distribution, '@omega/core'), '@future-agi/omega-core');
   assert.equal(publishedNpmName(distribution, '@omega/cli'), '@future-agi/omega');
   assert.equal(Object.hasOwn(distribution.names, 'pypi'), false);

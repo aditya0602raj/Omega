@@ -3659,7 +3659,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     const shareParsed = JSON.parse(shareLine!) as {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; category: string }> };
     };
-    // OME-2200: /share is its own command (a redacted local page and link); feedback is /feedback.
+    // /share is its own command (a redacted local page and link); feedback is /feedback.
     expect(shareParsed.commands.rows).toEqual([
       expect.objectContaining({ name: "/share", aliases: [], acceptsArgs: true, category: "session" })
     ]);
@@ -5541,9 +5541,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
     const boundaryTrace = vi.spyOn(InMemoryTraceSink.prototype, "record");
     onTestFinished(() => boundaryTrace.mockRestore());
     const automatic = policy === "default" || policy === "short-auto";
-    // Moved 11-29 with OME-1135 compact r2: a manual /compact that would not shorten the transcript keeps the turns (walk-lead memory grade, frozen 5: 'the compaction grew the transcript'); paired RED: compact r2's 'summary is longer, turns kept' cell.
+    // Moved 11-29 with compact r2: a manual /compact that would not shorten the transcript keeps the turns (walk-lead memory grade, frozen 5: 'the compaction grew the transcript'); paired RED: compact r2's 'summary is longer, turns kept' cell.
     const refuse = policy === "short-auto" || policy === "short-manual";
-    // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the short archive
+    // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the short archive
     // turn is past the floor (the summary request's own overhead) and still shorter than the oversized summary.
     const archive = policy.startsWith("short-") ? "onyx ".repeat(160).trimEnd() : "onyx ".repeat(256).trimEnd();
     const store = new InMemoryDurableRunStore();
@@ -5631,7 +5631,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
           yield { kind: "model.stream.completed", response: { content: "ok" } }; // Invalid selection exercises the single bounded retry.
           return;
         }
-        // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): each scripted
+        // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): each scripted
         // turn gets a substantive reply, so the folded turns are past the floor and outweigh the scripted "ok" summary.
         const user = request.messages.filter(m => m.role === "user").at(-1)?.content;
         const reply = typeof user === "string" && /^[a-e]$/.test(user) && !isChatOrganRequest(request)
@@ -5711,7 +5711,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     };
     expect(parsed.compact.status).toBe("planned");
     expect(parsed.compact.request).toEqual({ dryRun: true, keepRecent: 2, instructions: "preserve setup thread" });
-    // OME-1281 brief: "`/compact --keep-recent 2` on a 5-turn history keeps exactly 2 turns" (it kept 2 messages, 1 turn).
+    // brief: "`/compact --keep-recent 2` on a 5-turn history keeps exactly 2 turns" (it kept 2 messages, 1 turn).
     expect(parsed.compact.plan).toEqual(expect.objectContaining({ totalMessages: 10, summarizeMessages: 6, keepMessages: 4, summarizeTurns: 3, keepTurns: 2 }));
     expect(parsed.compact.safety).toEqual(expect.objectContaining({ modelSummaryCall: false, writesTranscript: false }));
     expect(provider.lastUserInput).toBe("e");

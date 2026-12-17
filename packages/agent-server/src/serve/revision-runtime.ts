@@ -145,7 +145,7 @@ export function createRevisionRuntime(
       return { runtime: identity, leaseSequence: sequence, committedAdmissionGeneration: committedGeneration,
         currentIdentity: row?.identity, currentAdmissionGeneration: row?.generation };
     },
-    /** `carriedStop`: this boot serves stopped (OME-57), so a stopped deployment's stop does not refuse its re-election. */
+    /** `carriedStop`: this boot serves stopped, so a stopped deployment's stop does not refuse its re-election. */
     compensate(given: RevisionCompensationRequest, carriedStop = false): RevisionActivationReceipt {
       const request = copyRevisionCompensation(given), key = JSON.stringify(request);
       if (JSON.stringify(request.runtime) !== JSON.stringify(identity)) throw new Error("Revision ownership lost");

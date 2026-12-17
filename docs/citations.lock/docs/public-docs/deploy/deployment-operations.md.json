@@ -14,7 +14,7 @@
       "packages/cli/src/deploy-command.ts:594-597": [{ "text": ": Object.hasOwn(status.record, \"pendingBootstrap\")", "sha": "df1ad9dc5f71" }],
       "packages/studio-ui/src/app/DeployAction.tsx:47-48": [{ "text": "<button ref={stopButton} type=\"button\" className=\"header-nav header-stop\" data-testid=\"header-stop\" data-variant=\"secondary\" disabled={refusedStop !== null} title={refusedStop ?? undefined}", "sha": "18f2799eb001" }],
       "packages/studio-ui/src/app/DeployPanels.tsx:1-3": [{ "text": "// The header's Deploy and Stop or resume sheets (DeployAction.tsx): Deploy reads the project's deployment status, deploys it, shows", "sha": "4f609e48fd59" }],
-      "packages/studio-ui/src/app/DeployPanels.tsx:254-443": [{ "text": "try { new URL(value); return value; } catch { return null; }", "sha": "3a26a04298f8" }],
+      "packages/studio-ui/src/app/DeployPanels.tsx:254-443": [{ "text": "try { new URL(value); return value; } catch { return null; }", "sha": "80f7ff3019b8" }],
       "packages/studio-ui/src/app/DeployPanels.tsx:453-527": [{ "text": "return stopped === null ? false : typeof stopped === \"object\" && !Array.isArray(stopped) ? true : null;", "sha": "7d30423f6ce7" }],
       "packages/studio-ui/src/app/StopAction.tsx:17-29": [{ "text": "export function StopAction(): ReactElement | null {", "sha": "a8501a680c9e" }],
       "packages/studio-ui/src/app/StopControls.tsx:58-179": [{ "text": "export function StopControls({ project, standalone = false, resumeOnly = false, known = null, onMode }: StopControlsProps): ReactElement | null {", "sha": "99fa0c2818f1" }],

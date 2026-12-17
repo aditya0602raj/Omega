@@ -105,7 +105,7 @@ function redactFastStderr(text: string): string {
   return out;
 }
 
-/** A hosted family's help page begins with what it needs (hosted-help.ts, OME-2603); cli-main does the same for the rest. */
+/** A hosted family's help page begins with what it needs (hosted-help.ts); cli-main does the same for the rest. */
 async function writeHostedHelpBanner(command: string, rest: readonly string[]): Promise<void> {
   if (!rest.some((arg) => arg === "--help" || arg === "-h") || rest.includes("--json")) return;
   const { hostedHelpBanner } = await import("./hosted-help.js");

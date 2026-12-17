@@ -148,7 +148,7 @@ export interface MessageLineProps extends WithTheme {
 }
 
 /**
- * OME-85 / OME-1076 — a failed card whose body Omega wrote is prose the operator acts on, so it wraps inside the
+ * a failed card whose body Omega wrote is prose the operator acts on, so it wraps inside the
  * card; cutting it at the edge hid the one step that helps ("Type /trust …"). Two producers write such a body:
  *  - the tool-error path (turn-error-copy.ts `formatTuiToolNotRun`, error-safety.ts `safeTuiError`), whose cards
  *    carry their stable `[TUI-<AREA>-<NNN>]` code on the first line;

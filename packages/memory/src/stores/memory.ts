@@ -15,7 +15,7 @@ import type { ConversationFactValidity } from "../types.js";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
 import {
   MemoryDocumentFormatError,
-  MemorySnapshotFingerprintError, MemorySnapshotOrgRehomeError, MemorySnapshotRestoreConflictError, MemorySnapshotRestoreUnfencedError, /* OME-848: every put screens content and conversation fact metadata */ screenMemoryRecordFactWrite as screenMemoryRecordWrite, refuseBlockedMemoryWrites, type MemoryStoreWriteGateOptions,
+  MemorySnapshotFingerprintError, MemorySnapshotOrgRehomeError, MemorySnapshotRestoreConflictError, MemorySnapshotRestoreUnfencedError, /* every put screens content and conversation fact metadata */ screenMemoryRecordFactWrite as screenMemoryRecordWrite, refuseBlockedMemoryWrites, type MemoryStoreWriteGateOptions,
   assertMemoryQuery,
   canonicalMemoryJson,
   memoryContentSha256,
@@ -3087,16 +3087,16 @@ export function redactMemoryOperationContent<T extends { readonly before?: JsonO
   // Preserve existing content digests and scrubbed actor provenance on every subsequent pass.
   // The v2 chain hashes exactly these digests before AND after erasure.
   const envelope = Object.fromEntries(Object.entries(op).filter(([key]) => (memoryAuditEnvelopeKeys as readonly string[]).includes(key))) as Pick<T, Extract<keyof T, "id" | "kind" | "createdAt" | "memoryId" | "blockId" | "linkId">>;
-  return noteErasureOriginalEntry(op, { ...envelope, metadata }); // OME-69 v3.8 H2 (R-1): the entry it replaces, held in this process for the same-entry check of an embedded copy
+  return noteErasureOriginalEntry(op, { ...envelope, metadata }); // v3.8 H2 (R-1): the entry it replaces, held in this process for the same-entry check of an embedded copy
 }
 
-function redactOperationContent(operations: MemoryOperation[], memoryId: string, includeLinks = false, tombstoneAuditEntryIds: ReadonlySet<string> = new Set(), digester: MemoryErasedDigester = memoryErasedDigester(undefined), mayWrite: (op: MemoryOperation) => boolean = () => true, snapshotWritable: (op: MemoryOperation) => boolean = () => true): number { // OME-69 P1-1: `mayWrite` (an erase's erasureEntryWriteGuard) keeps another tenant's or scope's own entries as they are; OME-69 v3.8b (V5): `snapshotWritable` (erasureSnapshotEntryWritable) keeps a `snapshot.*` entry that holds another holder's copy
+function redactOperationContent(operations: MemoryOperation[], memoryId: string, includeLinks = false, tombstoneAuditEntryIds: ReadonlySet<string> = new Set(), digester: MemoryErasedDigester = memoryErasedDigester(undefined), mayWrite: (op: MemoryOperation) => boolean = () => true, snapshotWritable: (op: MemoryOperation) => boolean = () => true): number { // P1-1: `mayWrite` (an erase's erasureEntryWriteGuard) keeps another tenant's or scope's own entries as they are; v3.8b (V5): `snapshotWritable` (erasureSnapshotEntryWritable) keeps a `snapshot.*` entry that holds another holder's copy
   let redacted = 0;
   for (let i = 0; i < operations.length; i += 1) {
     const op = operations[i]!;
     if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith("snapshot.") || snapshotWritable(op)))) {
       // A snapshot.* entry carries whole bundles with no memoryId; scrub the record's copies inside them.
-      redacted += op.kind.startsWith("snapshot.") && !snapshotWritable(op) ? 0 : scrubErasedRecordFromSnapshotOperation(operations, i, memoryId, digester); if ((op.memoryId === memoryId || (includeLinks && op.memoryId === undefined && op.linkId !== undefined)) && memoryRedactionHoldsUnkeyedDigests(op.metadata, digester) && mayWrite(op)) operations[i] = noteErasureOriginalEntry(op, { ...op, metadata: memoryAuditDigests(op, digester) }); // a stub an earlier delete wrote holds plain digests: they are swapped as the redaction swaps them; OME-69 v3.8 H10 (fi-security H9 ruling 1): the swap writes the entry, so the erase's write guard decides it as it decides a redaction, and the entry it replaces is noted as a redaction's is
+      redacted += op.kind.startsWith("snapshot.") && !snapshotWritable(op) ? 0 : scrubErasedRecordFromSnapshotOperation(operations, i, memoryId, digester); if ((op.memoryId === memoryId || (includeLinks && op.memoryId === undefined && op.linkId !== undefined)) && memoryRedactionHoldsUnkeyedDigests(op.metadata, digester) && mayWrite(op)) operations[i] = noteErasureOriginalEntry(op, { ...op, metadata: memoryAuditDigests(op, digester) }); // a stub an earlier delete wrote holds plain digests: they are swapped as the redaction swaps them; v3.8 H10 (fi-security H9 ruling 1): the swap writes the entry, so the erase's write guard decides it as it decides a redaction, and the entry it replaces is noted as a redaction's is
       continue;
     }
     redacted += 1;
@@ -3250,7 +3250,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
   /** Host-only capability: `search` honors `selection.pickLimit` (see {@link MemoryStore.selectionPickLimit}). */
   readonly selectionPickLimit = true as const;
   private bulkMutationEpoch = 0;
-  private mutationEpoch = {}; private nextIngestSeq = 0; // OME-1341: on this line so no line below it moves
+  private mutationEpoch = {}; private nextIngestSeq = 0; // on this line so no line below it moves
   private records = new Map<string, MemoryRecord>();
   private blocks = new Map<string, MemoryBlock>();
   private links = new Map<string, MemoryLink>();
@@ -3751,11 +3751,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
    */
   async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> {
     this.bulkMutationEpoch += 1;
-    const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); refuseParkedMemoryIds(this, prepared.records.map((record) => record.id), "import"); const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; /* OME-69 v3.8 H5 (review #18486 F-3): an own allowErased only, as restoreSnapshot reads it */ refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), prepared.records.map((record) => record.id), allowErased, "import"); /* OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): the File store's erased-id refusal of an import, before any change; allowErased re-adds */ const stored = scrubErasedIdsFromIncoming(prepared, memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this, this.records), ...memoryHeldErasedIds(this)], ownField(state, "erasedIds"), prepared.records), undefined, erasureIncomingGuard(this, new Map([...this.records, ...prepared.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)); // the copy that is stored is the copy that is screened; an id parked here refuses the whole import, before any change; C4: an id erased here leaves the incoming links and log entries first
+    const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); refuseParkedMemoryIds(this, prepared.records.map((record) => record.id), "import"); const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; /* v3.8 H5 (review #18486 F-3): an own allowErased only, as restoreSnapshot reads it */ refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), prepared.records.map((record) => record.id), allowErased, "import"); /* v3.8 H4 (fi-security 57657cd9 R3(a)): the File store's erased-id refusal of an import, before any change; allowErased re-adds */ const stored = scrubErasedIdsFromIncoming(prepared, memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this, this.records), ...memoryHeldErasedIds(this)], ownField(state, "erasedIds"), prepared.records), undefined, erasureIncomingGuard(this, new Map([...this.records, ...prepared.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)); // the copy that is stored is the copy that is screened; an id parked here refuses the whole import, before any change; C4: an id erased here leaves the incoming links and log entries first
     const heldBefore = this.lexicalRecall === undefined ? undefined : new Map(this.records);
     const priorLog = this.operations.length + this.records.size, appended = appendPortableMemoryState(
       { records: this.records, blocks: this.blocks, links: this.links, operations: this.operations }, stored); markImportedMemoryOperations(rekeyTombstoneAuditEntryIds(appended.operations, heldTombstoneAuditEntryIds(this), () => createId("memop")), priorLog > 0); // an entry reusing a tombstone audit-entry id gets a fresh one
-    this.operationsInMutationOrder = false; if (allowErased) forgetMemoryHeldErasedIds(this, this.erasedPlaces, prepared.records.map((record) => record.id)); // Portable state does not carry an order guarantee. OME-69 v3.8 H4: the re-added ids leave the erased ids, as the file store's import does
+    this.operationsInMutationOrder = false; if (allowErased) forgetMemoryHeldErasedIds(this, this.erasedPlaces, prepared.records.map((record) => record.id)); // Portable state does not carry an order guarantee. v3.8 H4: the re-added ids leave the erased ids, as the file store's import does
     this.mutationEpoch = {};
     for (const record of appended.records) this.embeddingIndex.delete(record.id);
     if (this.lexicalRecall !== undefined) reconcileMemoryLexicalIndex(this.lexicalRecall, this.records, heldBefore);
@@ -3791,7 +3791,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const records = (await this.listUnlogged(ownField(options, "scope"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));
     const blocks = await this.listBlocks(memoryBlockFilterFromProjection(options));
     const links = memoryLinksForSnapshot(await this.listLinks(), records, blocks);
-    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: this.records.keys(), blockIds: this.blocks.keys(), linkIds: this.links.keys() })); // OME-1065: a filtered export carries only its scope's entries
+    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: this.records.keys(), blockIds: this.blocks.keys(), linkIds: this.links.keys() })); // a filtered export carries only its scope's entries
     return createMemorySnapshotBundle({
       snapshot,
       records,
@@ -3809,16 +3809,16 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     // `expectedStateFingerprint` is checked after the last await and before the maps change, so no other write can
     // land in between: a store that no longer holds that state throws MemorySnapshotRestoreConflictError, unchanged.
     const current = { records: this.records.values(), blocks: this.blocks.values(), links: this.links.values() };
-    const entry = assertMemorySnapshotRestoreAllowed(current, unscrubbed, options, { operationLog: true }); refuseBlockedMemoryWrites(this.options, unscrubbed.records, this.records.values()); refuseParkedMemoryIds(this, unscrubbed.records.map((record) => record.id), "restore"); const allowErased = ownField(options, "allowErased") === true; refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), unscrubbed.records.map((record) => record.id), allowErased, "restore"); // and orgs kept; the gate screens what the restore changes, not a record held as given; an id parked here refuses the whole restore, before any change; OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): so does an id this store's erases named (the File and SQLite erased-id refusal), unless the caller re-adds it (allowErased)
+    const entry = assertMemorySnapshotRestoreAllowed(current, unscrubbed, options, { operationLog: true }); refuseBlockedMemoryWrites(this.options, unscrubbed.records, this.records.values()); refuseParkedMemoryIds(this, unscrubbed.records.map((record) => record.id), "restore"); const allowErased = ownField(options, "allowErased") === true; refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), unscrubbed.records.map((record) => record.id), allowErased, "restore"); // and orgs kept; the gate screens what the restore changes, not a record held as given; an id parked here refuses the whole restore, before any change; v3.8 H4 (fi-security 57657cd9 R3(a)): so does an id this store's erases named (the File and SQLite erased-id refusal), unless the caller re-adds it (allowErased)
     const scrubIds = memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this), ...memoryHeldErasedIds(this)], ownField(unscrubbed, "erasedIds"), unscrubbed.records), bundle = scrubErasedIdsFromIncoming(unscrubbed, scrubIds, undefined, erasureIncomingGuard(this, new Map(unscrubbed.records.map((record): [string, MemoryRecord] => [record.id, record])))); const heldBefore = this.records; // C4: an id erased here leaves the stored and the logged links and log entries
-    const relanded = erasureRestoreRelandedIds(this.records, bundle.records), placed = erasureRestorePlaces(this.records, bundle.records, bundle.operations); this.records = new Map(bundle.records.map((record) => [record.id, cloneMemoryRecord(record)])); // OME-69 v3.8 H2 (R-5): the ids whose holder this restore replaces in place
+    const relanded = erasureRestoreRelandedIds(this.records, bundle.records), placed = erasureRestorePlaces(this.records, bundle.records, bundle.operations); this.records = new Map(bundle.records.map((record) => [record.id, cloneMemoryRecord(record)])); // v3.8 H2 (R-5): the ids whose holder this restore replaces in place
     this.mutationEpoch = {}; this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq(this.records.values()));
     reconcileMemoryVectorIndexes(this.embeddingIndex, this.gistEmbeddingIndex, this.records, heldBefore);
     this.blocks = new Map(bundle.blocks.map((block) => [block.id, cloneMemoryBlock(block)]));
     this.links = new Map(bundle.links.map((link) => [link.id, cloneMemoryLink(link)]));
     if (this.lexicalRecall !== undefined) reconcileMemoryLexicalIndex(this.lexicalRecall, this.records, heldBefore);
     if (ownField(options, "replaceOperations") === true) { // the restore's own flag: an inherited one never replaces the log
-      this.operations = markRestoreCarriedEntries(this.operations, rekeyTombstoneAuditEntryIds(stripTombstoneAuditMarks(bundle.operations.map(cloneMemoryOperation)), heldTombstoneAuditEntryIds(this), () => createId("memop")), this.operations.length + heldBefore.size > 0); // OME-69 v3.8f (V4): the store marks the entries it did not write (store-held, not on the bytes)
+      this.operations = markRestoreCarriedEntries(this.operations, rekeyTombstoneAuditEntryIds(stripTombstoneAuditMarks(bundle.operations.map(cloneMemoryOperation)), heldTombstoneAuditEntryIds(this), () => createId("memop")), this.operations.length + heldBefore.size > 0); // v3.8f (V4): the store marks the entries it did not write (store-held, not on the bytes)
       this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.
     }
     // Publish the restored maps and their lineage barrier in one turn: no reader may see only the maps.
@@ -3832,8 +3832,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     this.recordOperation("snapshot.restore", {
       ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
       before: memoryVersionSnapshotToJson(before),
-      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds))), unscrubbed, bundle), // OME-69 v3.8 H3 (item 4/5, fi-security 3a107e45 Q1): the restore row holds each carried entry as the guarded incoming scrub left it; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
-      ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, entry.metadata ?? entry.actor?.metadata), relanded), placed) // multi-tenant: + the global records' ids; OME-69 v3.8 H2 (R-5): + the ids whose holder it replaced
+      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds))), unscrubbed, bundle), // v3.8 H3 (item 4/5, fi-security 3a107e45 Q1): the restore row holds each carried entry as the guarded incoming scrub left it; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
+      ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, entry.metadata ?? entry.actor?.metadata), relanded), placed) // multi-tenant: + the global records' ids; v3.8 H2 (R-5): + the ids whose holder it replaced
     });
     scrubErasedIdsFromLastSnapshotEntry(this.operations, scrubIds, undefined, erasureLastSnapshotScrubbable(this, this.records, this.operations)); if (allowErased) forgetMemoryHeldErasedIds(this, this.erasedPlaces, bundle.records.map((record) => record.id)); return restored; // review SEC-1: the entry's `before` was read before the lock (or an await); an id erased since then leaves it here
   }
@@ -3847,7 +3847,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       readonly linkId?: string;
       readonly before?: JsonObject;
       readonly after?: JsonObject;
-      readonly metadata?: JsonObject; readonly loggedOrg?: string | undefined; // OME-69 v3.8 H10: the organization the store stamps beside the entry (erasure-logged-orgs.ts), not in its bytes
+      readonly metadata?: JsonObject; readonly loggedOrg?: string | undefined; // v3.8 H10: the organization the store stamps beside the entry (erasure-logged-orgs.ts), not in its bytes
     }
   ): void {
     const changed = ownField(input, "memoryId");
@@ -3967,7 +3967,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   readonly restoreChecksExpectedState = true as const;
   /** Host-only capability: `search` honors `selection.pickLimit` (see {@link MemoryStore.selectionPickLimit}). */
   readonly selectionPickLimit = true as const;
-  private loaded = false; private nextIngestSeq = 0; // OME-1341: on this line so no line below it moves
+  private loaded = false; private nextIngestSeq = 0; // on this line so no line below it moves
   private records = new Map<string, MemoryRecord>();
   private blocks = new Map<string, MemoryBlock>();
   private links = new Map<string, MemoryLink>();
@@ -4007,7 +4007,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   // `writtenStamp` is the size:mtime this instance last read or wrote; unchanged bytes need no refresh.
   private writtenStamp: string | undefined;
   /** How many times the maps were replaced by the document on disk (a read, or a flush publishing); `publications` counts only this instance's own published writes (searchFileMemory). */
-  private adoptions = 0; private publications = 0; private bulkMutationEpoch = 0; // OME-2469: only this instance's importPortableState bumps the bulk epoch
+  private adoptions = 0; private publications = 0; private bulkMutationEpoch = 0; // only this instance's importPortableState bumps the bulk epoch
   // Entries the file holds that this store cannot load. Never read, never dropped: each write puts them
   // back so a hand edit or a newer writer's shape is not erased by an unrelated `put`.
   private preservedEntries: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>> = EMPTY_PRESERVED_ENTRIES;
@@ -4018,7 +4018,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
 
   constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
-    const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (OME-1037, end of this file)
+    const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
     Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
@@ -4259,7 +4259,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     return searchFileMemory(this, query, selector, memorySelectionPickQuery(query, selector, selection), caller);
   }
   private async searchAttempt(query: MemoryQuery, selector: MemorySelector | undefined, pickQuery: MemoryQuery, caller?: string): Promise<MemorySearchResult[] | undefined> { const everyRecord = Array.from(this.records.values()); // undefined: fenced (searchFileMemory)
-    const epoch = this.adoptions, published = this.publications, bulkEpoch = this.bulkMutationEpoch, fenced = () => epoch !== this.adoptions && this.publications === published; // OME-2469: only another instance's publication fences; this instance's own writes revalidate per row
+    const epoch = this.adoptions, published = this.publications, bulkEpoch = this.bulkMutationEpoch, fenced = () => epoch !== this.adoptions && this.publications === published; // only another instance's publication fences; this instance's own writes revalidate per row
     const selecting = memorySelectionQueryEnabled(pickQuery, selector);
     const everyAdmitted = admittedMemoryRecords(everyRecord, query);
     const tieOptions = ownDataTrue(ownField(query, "retrieval"), "ingestSeqTieBreak") ? { ingestSeq: true as const } : undefined; const pooled = this.recallPool.pool(everyAdmitted, memoryRecallPoolText(query), this.recallCandidateLimit, this.records, tieOptions), records = pooled ?? everyRecord, admitted = pooled ?? everyAdmitted; // beyond the limit, only the bounded pool is scored
@@ -4454,7 +4454,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     }
     let redacted = 0; const reason = chainReanchorReasonOf(options);
     await this.flush(() => {
-      if ((options as GuardedOptions | undefined)?.[tenantRedactionGuard]?.(this.records.get(memoryId), this.operations) !== false) { redacted = redactAndReanchor(this.operations, () => chainReanchorIds(memoryId, options).reduce((total, id) => total + redactOperationContent(this.operations, id, includeLinks, this.tombstoneAuditIds, memoryErasedDigester(anchorKey), erasureEntryWriteGuard(this, id, this.operations, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options), (op) => erasureSnapshotEntryWritable(this, id, this.operations, op, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options)), 0), (metadata) => this.recordOperation("record.delete", { metadata }), reason, anchorKey); list(); } // OME-69 v3.8 H5 (F-2): listed after the redaction, so the listing changes no write it makes; under the file lock, after merging concurrent restores; the anchor joins the same publish.
+      if ((options as GuardedOptions | undefined)?.[tenantRedactionGuard]?.(this.records.get(memoryId), this.operations) !== false) { redacted = redactAndReanchor(this.operations, () => chainReanchorIds(memoryId, options).reduce((total, id) => total + redactOperationContent(this.operations, id, includeLinks, this.tombstoneAuditIds, memoryErasedDigester(anchorKey), erasureEntryWriteGuard(this, id, this.operations, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options), (op) => erasureSnapshotEntryWritable(this, id, this.operations, op, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options)), 0), (metadata) => this.recordOperation("record.delete", { metadata }), reason, anchorKey); list(); } // v3.8 H5 (F-2): listed after the redaction, so the listing changes no write it makes; under the file lock, after merging concurrent restores; the anchor joins the same publish.
     });
     for (const erasedId of listedHere) await notifyMemoryErasureListeners(this, erasedId, this.filePath, this); return redacted;
   }
@@ -4649,9 +4649,9 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
    * changes are merged into this instance, so the ids are checked against what is on disk and a `put` this
    * instance makes meanwhile is kept. Reloading the file after the write instead lost such a put.
    */
-  async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> { this.bulkMutationEpoch += 1; // OME-2469: a search in flight while this instance imports answers [], as InMemoryMemoryStore's does (memory-lexical-race.test.ts)
+  async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> { this.bulkMutationEpoch += 1; // a search in flight while this instance imports answers [], as InMemoryMemoryStore's does (memory-lexical-race.test.ts)
     const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); const carriedIds = ownField(state, "erasedIds"), stored: MemoryPortableState = carriedIds === undefined ? prepared : { ...prepared, erasedIds: carriedIds }; await this.load(); // the copy that is stored is the copy that is screened; // S4c round 2: the import's boundary and checks run before the file is read (again inside the lock, against the file)
-    const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; // OME-69 v3.8 H5 (review #18486 F-3): an own allowErased only (an Object.create base does not re-add), as restoreSnapshot reads it
+    const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; // v3.8 H5 (review #18486 F-3): an own allowErased only (an Object.create base does not re-add), as restoreSnapshot reads it
     const carried = memoryErasedIdList(ownField(stored, "erasedIds") ?? [], "importPortableState"); await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); // the data key, resolved before the lock: an erased id's entries keep keyed digests, and a store that cannot resolve one keeps none
     await this.flush(() => {
       refuseErasedIds(this.erased, stored.records.map((record) => record.id), allowErased, "import"); refuseParkedMemoryIds(this, stored.records.map((record) => record.id), "import"); // erased first; then an id parked in the sidecar (read here, in the lock) refuses the whole import before any write
@@ -4700,7 +4700,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const records = (await this.listUnlogged(ownField(options, "scope"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));
     const blocks = await this.listBlocks(memoryBlockFilterFromProjection(options));
     const links = memoryLinksForSnapshot(await this.listLinks(), records, blocks);
-    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: this.records.keys(), blockIds: this.blocks.keys(), linkIds: this.links.keys() })); // OME-1065: a filtered export carries only its scope's entries
+    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: this.records.keys(), blockIds: this.blocks.keys(), linkIds: this.links.keys() })); // a filtered export carries only its scope's entries
     return createMemorySnapshotBundle({
       snapshot,
       records,
@@ -4775,11 +4775,11 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const current = { records: this.records.values(), blocks: this.blocks.values(), links: this.links.values() };
     const entry = assertMemorySnapshotRestoreAllowed(current, unscrubbed, options, { operationLog: true }); // and orgs kept
     refuseErasedIds(this.erased, unscrubbed.records.map((record) => record.id), allowErased, "restore"); refuseBlockedMemoryWrites(this.options, unscrubbed.records, this.records.values(), consolidationRollbackBeforeImages(this, unscrubbed)); refuseParkedMemoryIds(this, unscrubbed.records.map((record) => record.id), "restore"); const scrubIds = memoryIncomingScrubIds([...this.erased.keys(), ...memoryParkedScrubIds(this)], ownField(unscrubbed, "erasedIds"), unscrubbed.records), bundle = scrubErasedIdsFromIncoming(unscrubbed, scrubIds, memoryFileCipherDigester(this.cipher), erasureIncomingGuard(this, new Map(unscrubbed.records.map((record): [string, MemoryRecord] => [record.id, record])))); // after the expected-state check, so a concurrent erase retries; the gate screens what the restore changes, in the lock, against the document on disk; an id parked in the sidecar (read in the lock) refuses the whole restore before any write; C4: every id on the erased list (read in the lock) and every id the bundle carries as erased leaves the stored and the logged links and log entries
-    const heldLog = this.operations.length + this.records.size > 0, relanded = erasureRestoreRelandedIds(this.records, bundle.records), placed = erasureRestorePlaces(this.records, bundle.records, bundle.operations); this.records = new Map(bundle.records.map((record) => [record.id, cloneMemoryRecord(record)])); // OME-69 v3.8f (V4): whether the store held a log or a record before the restore
+    const heldLog = this.operations.length + this.records.size > 0, relanded = erasureRestoreRelandedIds(this.records, bundle.records), placed = erasureRestorePlaces(this.records, bundle.records, bundle.operations); this.records = new Map(bundle.records.map((record) => [record.id, cloneMemoryRecord(record)])); // v3.8f (V4): whether the store held a log or a record before the restore
     this.blocks = new Map(bundle.blocks.map((block) => [block.id, cloneMemoryBlock(block)]));
     this.links = new Map(bundle.links.map((link) => [link.id, cloneMemoryLink(link)]));
     if (ownField(options, "replaceOperations") === true) { // the restore's own flag: an inherited one never replaces the log
-      this.operations = markRestoreCarriedEntries(this.operations, rekeyTombstoneAuditEntryIds(stripTombstoneAuditMarks(bundle.operations.map(cloneMemoryOperation)), this.tombstoneAuditIds, () => createId("memop")), heldLog); // OME-69 v3.8f (V4): store-held marks, written with the document
+      this.operations = markRestoreCarriedEntries(this.operations, rekeyTombstoneAuditEntryIds(stripTombstoneAuditMarks(bundle.operations.map(cloneMemoryOperation)), this.tombstoneAuditIds, () => createId("memop")), heldLog); // v3.8f (V4): store-held marks, written with the document
       this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.
     }
     const restored = createMemoryVersionSnapshot({
@@ -4792,7 +4792,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.recordOperation("snapshot.restore", {
       ...(entry.actor !== undefined ? { actor: entry.actor } : {}),
       before: memoryVersionSnapshotToJson(before),
-      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds), memoryFileCipherDigester(this.cipher))), unscrubbed, bundle), // OME-69 v3.8 H3 (item 4/5, 3a107e45 Q1): as the in-memory store; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
+      after: erasureMirrorIncomingScrub(memorySnapshotBundleToJson(scrubErasedIdsFromIncoming(entry.bundle, erasureRestoreEntryScrubIds(this, this.records, this.operations, before, entry.bundle, scrubIds), memoryFileCipherDigester(this.cipher))), unscrubbed, bundle), // v3.8 H3 (item 4/5, 3a107e45 Q1): as the in-memory store; re-sealed when the bundle did not vouch for its records' orgs; C4: scrubbed of erased ids as the stored copy is
       // An operator reading the audit trail must be able to tell a routine restore from one that
       // recovered an unreadable document, because only the second means bytes were lost.
       ...erasureRestorePlacesAudit(erasureRestoreRelandedAudit(memoryAdministratorWriteAudit(bundle.records, this.tenancy, priorDocumentUnreadable || entry.metadata !== undefined
@@ -4802,7 +4802,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
           }
         : entry.actor?.metadata
         // multi-tenant: the entry also names the global records restored (S4b, ruling 58(a))
-      ), relanded), placed) // OME-69 v3.8 H2 (R-5): + the ids whose holder it replaced
+      ), relanded), placed) // v3.8 H2 (R-5): + the ids whose holder it replaced
     });
     scrubErasedIdsFromLastSnapshotEntry(this.operations, scrubIds, memoryFileCipherDigester(this.cipher), erasureLastSnapshotScrubbable(this, this.records, this.operations)); return restored; // review SEC-1: the entry's `before` was read before the lock (or an await); an id erased since then leaves it here
   }
@@ -4937,14 +4937,14 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         // The tombstone list rides with the store; the key is absent until something was erased, so a store that never erased writes the same bytes as before.
         ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged!.erasedPlaces.has(id) ? { place: staged!.erasedPlaces.get(id) } : {}), ...(staged!.erasedCounted.has(id) ? { counted: true } : {}), ...((staged!.erasedCounts.get(id) ?? 1) > 1 ? { count: staged!.erasedCounts.get(id) } : {}), ...(staged!.dreamErased.has(id) ? { dream: true } : {}) })) } : {})
       };
-      const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; // OME-69 v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
+      const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; // v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
       serialized = this.cipher.enabled ? await this.cipher.seal(clear) : clear; // sealed at rest unless the store opted out
       return serialized;
     }, Object.freeze(ownCopy({
       ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { timeoutMs: lockTimeoutMs }), pinnedRoot: true
     })));
-    this.adoptFileState(staged!); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering [] (OME-2469)
+    this.adoptFileState(staged!); this.publications += 1; // this instance's own write: a search in flight revalidates its rows against it instead of answering []
     const adoptions = this.adoptions;
     // Direct stat inside the lease binds our bytes; a post-lease same-sized external write cannot.
     const observed = await this.fileStamp();
@@ -5056,7 +5056,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       readonly linkId?: string;
       readonly before?: JsonObject;
       readonly after?: JsonObject;
-      readonly metadata?: JsonObject; readonly loggedOrg?: string | undefined; // OME-69 v3.8 H10: the organization the store stamps beside the entry (erasure-logged-orgs.ts), not in its bytes
+      readonly metadata?: JsonObject; readonly loggedOrg?: string | undefined; // v3.8 H10: the organization the store stamps beside the entry (erasure-logged-orgs.ts), not in its bytes
     }
   ): void {
     const changed = ownField(input, "memoryId");
@@ -5205,7 +5205,7 @@ export class MemorySnapshotBundleStore implements MemoryConnector {
     options = memoryAdministratorFilter(options, "exportSnapshot"); refuseUnappliedExportFilter(options); const records = (await this.list(ownField(options, "scope"))).filter((record) => matchesProjectionRecord(record, options));  // S4c repair: its scope and tenant ids through the one boundary, before the store is read
     const blocks = await this.listBlocks(memoryBlockFilterFromProjection(options));
     const links = memoryLinksForSnapshot(await this.listLinks(), records, blocks);
-    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: this.records.keys(), blockIds: this.blocks.keys(), linkIds: this.links.keys() })); // OME-1065: a filtered export carries only its scope's entries
+    const operations = ownField(options, "includeOperations") === false ? [] : memoryOperationsForExport(options, await this.listOperations(), { records, blocks, links }, () => ({ recordIds: this.records.keys(), blockIds: this.blocks.keys(), linkIds: this.links.keys() })); // a filtered export carries only its scope's entries
     return createMemorySnapshotBundle({
       snapshot: await this.snapshot(options),
       records,
@@ -6148,7 +6148,7 @@ function renderContextContent(pack: Pick<ContextPack, "entries" | "blocks" | "an
   if (pack.entries.length === 0 && pack.blocks.length === 0 && answerPolicy === undefined && standingDirectives === undefined && resolvedFacts === undefined && omitted === "") return "";
   const blocks = renderBlockSection(pack.blocks, renderContextBlock);
   const times = ownDataTrue(pack, "recordTimes"), forms = contextPackForms(pack, memorySessionGroupedContextEnabled(pack)), showSeq = resolvedFacts !== undefined, row = (entry: ContextPackEntry, label?: string) => renderLabelledContextMemory(entry, label, times, forms, showSeq), ordered = { conflict: false };
-  // OME-1126: the "oldest to newest" hint prints only when a fact family among the ordered rows was reordered; otherwise only the t= sentence.
+  // the "oldest to newest" hint prints only when a fact family among the ordered rows was reordered; otherwise only the t= sentence.
   const rows = pack.entries.length === 0 ? [] : memorySessionGroupedContextEnabled(pack)
     ? (times ? renderSessionGroupedRows(pack.entries, row, (items: readonly ContextPackEntry[]) => trackRecordTimeOrder(items, ordered), forms) : renderSessionGroupedRows(pack.entries, row, undefined, forms))
     : (times ? trackRecordTimeOrder(pack.entries, ordered) : pack.entries).map((entry) => row(entry));
@@ -10926,7 +10926,7 @@ function memoryRecordWithUpdate(
   const hasExpiry = Object.hasOwn(fields, "expiresAt");
   const expiresAt = ownField(fields, "expiresAt");
   Reflect.deleteProperty(fields, "expiresAt");
-  const input = { ...existing, ...fields }; automaticWriteMarkKeptOnUpdate(existing, input); // OME-987 r2: an update keeps the automatic-write mark
+  const input = { ...existing, ...fields }; automaticWriteMarkKeptOnUpdate(existing, input); // r2: an update keeps the automatic-write mark
   if (hasExpiry) {
     if (typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt))) {
       throw new TypeError("A memory record update expiresAt must be a valid timestamp string.");
@@ -11622,7 +11622,7 @@ export function admittedMemoryRecords(
 }
 
 /** Pin an opted-in search to one clock before admission, async retrieval and scoring. */
-function withMemoryRetrievalClock(query: MemoryQuery): MemoryQuery { return memoryCallerQueryCopy(query, pinnedMemoryRetrievalClock(query)); } function pinnedMemoryRetrievalClock(query: MemoryQuery): MemoryQuery { // OME-989 round 2: a pinned copy keeps the checked query's recap tenancy
+function withMemoryRetrievalClock(query: MemoryQuery): MemoryQuery { return memoryCallerQueryCopy(query, pinnedMemoryRetrievalClock(query)); } function pinnedMemoryRetrievalClock(query: MemoryQuery): MemoryQuery { // round 2: a pinned copy keeps the checked query's recap tenancy
   const policy = query.retrieval ?? {};
   if (!ownDataTrue(policy, "answerFromRecalledEvidence")) return query;
   const variants = Object.getOwnPropertyDescriptor(policy, "boundedQueryVariants")?.value ?? "fast";
@@ -11705,9 +11705,9 @@ function searchMemoryRecordsWithSidecars(
   callerLimit?: number,
   factKey?: MemoryGistSearchOptions,
   certified?: MemoryCertifiedWindowReport,
-  summaryLimit?: number, tenancy?: MemoryTenancy // OME-989: the searching store's tenancy, when it states it (memoryRecapTenancy)
+  summaryLimit?: number, tenancy?: MemoryTenancy // the searching store's tenancy, when it states it (memoryRecapTenancy)
 ): MemorySearchResult[] {
-  tenancy = memoryRecapTenancyOf(query, tenancy); query = withMemoryRetrievalClock(memoryCallerQuery(query)); assertMemoryQuery(query); // S4c round 2: its scopes and ids through the one boundary (a custom store's search may call this directly); OME-989 round 2: a tenant view's stricter tenancy, from the query it checked
+  tenancy = memoryRecapTenancyOf(query, tenancy); query = withMemoryRetrievalClock(memoryCallerQuery(query)); assertMemoryQuery(query); // S4c round 2: its scopes and ids through the one boundary (a custom store's search may call this directly); round 2: a tenant view's stricter tenancy, from the query it checked
   // Recency is measured from the query's instant for the whole (synchronous) scoring pass, so a query
   // that pins `now` ranks identically whenever it runs. Restored in `finally` so a later call never
   // inherits it.
@@ -11822,7 +11822,7 @@ function scoreAndOrderBaseMemoryRecords(
   // The initial plan's own inputs: the caller's policy, with the strategy's classification only when
   // the strategy plan produced the candidates. A caller-bound re-plan must read exactly these.
   const variantShape = plan?.candidates === undefined ? undefined : plan.classification;
-  let candidatePlan = followMemoryQueryLimit(plan?.candidates ?? planMemoryQueryVariants(query.text, query.retrieval ?? {}, undefined, clock), query.retrieval, callerLimit ?? query.limit); // OME-1347: variantPoolFollowsLimit
+  let candidatePlan = followMemoryQueryLimit(plan?.candidates ?? planMemoryQueryVariants(query.text, query.retrieval ?? {}, undefined, clock), query.retrieval, callerLimit ?? query.limit); // variantPoolFollowsLimit
   const variantVisible: MemorySearchResult[] = [];
   // Mutable only so a caller-binding decline can be appended to the one stamp every result shares.
   const explanation: { -readonly [K in keyof MemoryRetrievalStrategyExplanation]: MemoryRetrievalStrategyExplanation[K] } | undefined = plan === undefined
@@ -11982,13 +11982,13 @@ function scoreAndOrderBaseMemoryRecords(
   // The proof of a bounded vector window (`ann/certified-window.ts`): the largest full-scan upper bound over admitted
   // records the source returned no vector for. Tracked only when a source stated a bound for this pass.
   const certifiedBound = certified !== undefined && mode !== "exact" ? embedding?.unreturnedCosineBound : undefined;
-  let leftOutUpper: number | undefined; const previousSeqRecencyModel = beginMemoryIngestSeqRecency(records, query, withheld, mode); // OME-1341: restored after the loop, and by the pass on a throw
+  let leftOutUpper: number | undefined; const previousSeqRecencyModel = beginMemoryIngestSeqRecency(records, query, withheld, mode); // restored after the loop, and by the pass on a throw
   for (const record of records) {
     if (!matchesMemoryQuery(record, query) || withheld?.has(record.id) === true) {
       continue;
     }
 
-    if (summary !== undefined && memoryRecapRowProven(record, query, memoryRecapTenancy)) summary.add(record); // OME-989
+    if (summary !== undefined && memoryRecapRowProven(record, query, memoryRecapTenancy)) summary.add(record);
     const lexicalScore = mode === "exact"
       ? scoreExactMemoryRecord(record, query.text, retrieval)
       : mode === "hybrid"
@@ -12935,7 +12935,7 @@ export function memoryRecordWithConsolidation(existing: MemoryRecord, proposed: 
     ...kept,
     ...(proposed.kind !== undefined ? { kind: proposed.kind } : {}),
     tags: [...proposed.tags],
-    ...automaticWriteMarkKept(existing, proposed.metadata), // OME-987 r2: a consolidation keeps the automatic-write mark of the record it re-writes
+    ...automaticWriteMarkKept(existing, proposed.metadata), // r2: a consolidation keeps the automatic-write mark of the record it re-writes
     updatedAt: nowIso()
   });
 }
@@ -13015,13 +13015,13 @@ export interface MemoryScopeIdentity {
  * `matchesScopedIdentity` (a tenant-bound record surfaces only when the matching id is supplied) and the
  * owner/workspace/agent/session mismatch checks. Use this to fail-close any `list()`-based transparency
  * or admin read, so a raw list never surfaces a record a search would withhold from this identity.
- * It takes `(record, identity)` only and grants no visibility across organizations: it reads no third argument (OME-174).
+ * It takes `(record, identity)` only and grants no visibility across organizations: it reads no third argument.
  * The administrator's absent-org filter is the tenant gate's alone, through an internal variant that no package entry point
  * exports (`../internal/scope-visibility-across-tenants.ts`); explicit org filters, scope bindings and secondary checks apply.
  */
 export function memoryRecordVisibleToScopeIdentity(record: MemoryRecord, identity: MemoryScopeIdentity): boolean {
   const query = memoryScopeIdentityQuery(record, identity); // the identity's own ids only (P-POLL B2), built at the end of this file
-  // OME-174 (security-0219). fi-security ruling 12-01: "add an internal (not exported from the package entry points)
+  // (security-0219). fi-security ruling 12-01: "add an internal (not exported from the package entry points)
   // 3-argument variant that keeps administratorAcrossTenants, used by the tenant gate where the flag is needed; the public
   // export takes (record, identity) only". This export declares no third parameter and passes `false` to both gates, so a
   // caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their
@@ -13047,7 +13047,7 @@ function memorySecondaryIdentityMismatch(record: MemoryRecord, query: MemoryScop
     ["agentId", "agent_mismatch"],
     ["sessionId", "session_mismatch"]
   ] as const;
-  for (const [field, gate] of fields) { if (field === "ownerId" && !administratorAcrossTenants && automaticRecordOwnerWithheld(record, ids.ownerId)) return AUTOMATIC_OWNER_WITHHELD; // OME-987 r2; the query's and the record's own ids: one only a prototype holds is absent (P-POLL B2)
+  for (const [field, gate] of fields) { if (field === "ownerId" && !administratorAcrossTenants && automaticRecordOwnerWithheld(record, ids.ownerId)) return AUTOMATIC_OWNER_WITHHELD; // r2; the query's and the record's own ids: one only a prototype holds is absent (P-POLL B2)
     if (namedIdsDiffer(record, ids[field], field)) { // each read once (B2 close-out verify repair, H2)
       return { admitted: false, gate, detail: `record ${field} differs from the query ${field}` };
     }
@@ -13058,7 +13058,7 @@ function memorySecondaryIdentityMismatch(record: MemoryRecord, query: MemoryScop
 function matchesScopedIdentity(record: MemoryRecord, query: MemoryQuery, administratorAcrossTenants = false): boolean {
   // The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,
   // agent or session id, so a record that names one organization never reaches a caller naming another.
-  // Global records are shared by design and are exempt, except a marked automatic one (OME-987 r3). Every id below is the record's or the query's own (P-POLL B2).
+  // Global records are shared by design and are exempt, except a marked automatic one (r3). Every id below is the record's or the query's own (P-POLL B2).
   if (memoryRecordHoldsNonPrimitiveTenantId(record) || ((record.scope !== "global" || automaticWriteMarked(record)) && orgIdsDiffer(record, query, administratorAcrossTenants)) || (isMultiTenantMemorySearch(query) && memoryOrgLessRecordWithheld(record, admissionQueryId(query, "orgId"), memoryStrictOrgLessSearch(query) ? undefined : admissionQueryId(query, "ownerId")))) { // each read once (B2 close-out verify repair, H2); S4c round 2: a held scope or tenant id that is not a primitive: no one's
     return false;
   }
@@ -15002,7 +15002,7 @@ function memoryUsageDecayTerm(record: MemoryRecord, policy: MemoryRetrievalPolic
   return weight === 0 ? 0 : weight * memoryUsageDecayRaw(record);
 }
 
-function memoryRecencyScore(record: MemoryRecord): number { if (memoryRecencyAnchorState !== undefined) return anchoredMemoryRecencyScore(record, memoryRecencyAnchorState); return withIngestSeqRecency(record, memoryRecordAgeDays(record)); } function memoryRecordAgeDays(record: MemoryRecord): number | undefined { // OME-1341: the age read is shared with the opt-in ingestSeq recency (end of file)
+function memoryRecencyScore(record: MemoryRecord): number { if (memoryRecencyAnchorState !== undefined) return anchoredMemoryRecencyScore(record, memoryRecencyAnchorState); return withIngestSeqRecency(record, memoryRecordAgeDays(record)); } function memoryRecordAgeDays(record: MemoryRecord): number | undefined { // the age read is shared with the opt-in ingestSeq recency (end of file)
   let updatedAt = Date.parse(record.updatedAt);
   if (memoryRecencyFromValidTime) {
     try {
@@ -16505,7 +16505,7 @@ function captureConsolidationInsertData(value: unknown): unknown {
  * recalled facts and cautions. This starts the search again from the document the fence adopted: the answer a search
  * started just after that publication gives.
  *
- * Not a fence (OME-2469): a write this instance published meanwhile; the attempt keeps each row whose record is still the
+ * Not a fence: a write this instance published meanwhile; the attempt keeps each row whose record is still the
  * same object and drops only rows that write changed or deleted. Still `[]`: a support removed by such a write, a fence
  * while answer-time selection ran (another attempt would dispatch the selector again), and a fourth fenced attempt in a
  * row, so a writer that never pauses ends fail-closed. Each attempt embeds the query again; bracket access reads privates.
@@ -17116,7 +17116,7 @@ function memoryRedactedRecordIds(operations: readonly MemoryOperation[], live: R
  * Records and blocks pass through (an erased id among the records is refused before this runs). Returns `incoming` itself when
  * no id in `ids` appears in its links or log entries.
  */
-function scrubErasedIdsFromIncoming<T extends { readonly links?: readonly MemoryLink[]; readonly operations?: readonly MemoryOperation[] }>(incoming: T, ids: ReadonlySet<string>, digester?: MemoryErasedDigester, guard?: ErasureIncomingGuard): T { // OME-69 v3.8g (0537f419 V5): `guard` (erasureIncomingGuard) gives each id's write guards over the log the entries join
+function scrubErasedIdsFromIncoming<T extends { readonly links?: readonly MemoryLink[]; readonly operations?: readonly MemoryOperation[] }>(incoming: T, ids: ReadonlySet<string>, digester?: MemoryErasedDigester, guard?: ErasureIncomingGuard): T { // v3.8g (0537f419 V5): `guard` (erasureIncomingGuard) gives each id's write guards over the log the entries join
   if (ids.size === 0) return incoming;
   const held = new Set<string>();
   const pending: unknown[] = [incoming.links, incoming.operations];
@@ -17128,7 +17128,7 @@ function scrubErasedIdsFromIncoming<T extends { readonly links?: readonly Memory
   const reached = new Set([...ids].filter((id) => held.has(id)));
   if (reached.size === 0) return incoming;
   const operations = (incoming.operations ?? []).map(cloneMemoryOperation);
-  for (const id of reached) { const [mayWrite, snapshotWritable] = guard?.(id, operations) ?? []; redactOperationContent(operations, id, true, undefined, digester, mayWrite, snapshotWritable); } // OME-69 v3.8g (0537f419 V5): an entry the guards refuse is left as it came and counted
+  for (const id of reached) { const [mayWrite, snapshotWritable] = guard?.(id, operations) ?? []; redactOperationContent(operations, id, true, undefined, digester, mayWrite, snapshotWritable); } // v3.8g (0537f419 V5): an entry the guards refuse is left as it came and counted
   const links = (incoming.links ?? []).filter((link) => !reached.has(link.sourceId) && !reached.has(link.targetId));
   return { ...incoming, ...(incoming.links !== undefined ? { links } : {}), ...(incoming.operations !== undefined ? { operations } : {}) };
 }
@@ -17138,7 +17138,7 @@ function scrubErasedIdsFromIncoming<T extends { readonly links?: readonly Memory
  * out as an erase scrubs a `snapshot.*` entry (each copy keeps `{ id, redacted: true }`). Its `before` snapshot is read before the
  * file lock (or across an await), so a record erased in between is scrubbed here, in the same synchronous write.
  */
-function scrubErasedIdsFromLastSnapshotEntry(operations: MemoryOperation[], ids: ReadonlySet<string>, digester?: MemoryErasedDigester, mayScrub: (id: string) => boolean = () => true): void { // OME-69 v3.8g (0537f419 V5): `mayScrub` (erasureLastSnapshotScrubbable) leaves an entry another holder's copy is in
+function scrubErasedIdsFromLastSnapshotEntry(operations: MemoryOperation[], ids: ReadonlySet<string>, digester?: MemoryErasedDigester, mayScrub: (id: string) => boolean = () => true): void { // v3.8g (0537f419 V5): `mayScrub` (erasureLastSnapshotScrubbable) leaves an entry another holder's copy is in
   const index = operations.length - 1;
   if (index < 0 || ids.size === 0 || !operations[index]!.kind.startsWith("snapshot.")) return;
   const held = new Set<string>();
@@ -17205,7 +17205,7 @@ import { isDeepStrictEqual } from "node:util"; import { randomBytes } from "node
 function redactOperationContentAt(operations: MemoryOperation[], index: number, memoryId: string, tombstoneAuditEntryIds: ReadonlySet<string>, digester: MemoryErasedDigester): number {
   const op = operations[index]!;
   if (!(op.memoryId === memoryId && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds))) {
-    const scrubbed = op.kind.startsWith("snapshot.") && (!erasureHookPlaced(operations, memoryId) || !erasureSnapshotEntryWritable(erasureLogStoreOf(operations), memoryId, operations, op, (key) => erasureHeldRecordOf(erasureLogStoreOf(operations), key), () => erasureHeldRecordsOf(erasureLogStoreOf(operations)))) ? 0 : scrubErasedRecordFromSnapshotOperation(operations, index, memoryId, digester); // OME-69 v3.8b (V5): when the store whose log this is places the id, a copy it does not place in that place is left and counted; an id the hook cannot place is scrubbed as before (an open residual, see the changeset)
+    const scrubbed = op.kind.startsWith("snapshot.") && (!erasureHookPlaced(operations, memoryId) || !erasureSnapshotEntryWritable(erasureLogStoreOf(operations), memoryId, operations, op, (key) => erasureHeldRecordOf(erasureLogStoreOf(operations), key), () => erasureHeldRecordsOf(erasureLogStoreOf(operations)))) ? 0 : scrubErasedRecordFromSnapshotOperation(operations, index, memoryId, digester); // v3.8b (V5): when the store whose log this is places the id, a copy it does not place in that place is left and counted; an id the hook cannot place is scrubbed as before (an open residual, see the changeset)
     if (!(op.memoryId === memoryId && memoryRedactionHoldsUnkeyedDigests(op.metadata, digester))) return scrubbed;
     operations[index] = { ...op, metadata: memoryAuditDigests(op, digester) }; // a stub a plain delete wrote holds plain digests: swapped for the keyed ones, or dropped when the store has no key
     return scrubbed; // a swap replaces the entry and counts none, as `redactOperationContent` counts it; the caller sees the replaced entry
@@ -17241,7 +17241,7 @@ import { erasureCopyMac, erasureEntryWriteGuard, markImportedMemoryOperations, M
 
 /**
  * The session the legacy reply pairing compares: the record's own `sessionId`, else the `metadata.sessionId` an automatic
- * conversation write at `user`, `agent` or a wider scope keeps (OME-987), so two conversations' turns do not pair as a
+ * conversation write at `user`, `agent` or a wider scope keeps, so two conversations' turns do not pair as a
  * question and its reply. A record that names neither pairs as it did before.
  */
 function replyPairingSession(record: MemoryRecord): string | undefined {
@@ -17252,7 +17252,7 @@ function replyPairingSession(record: MemoryRecord): string | undefined {
 }
 
 /**
- * OME-987 round 2. The automatic-write mark: `metadata.omegaAutomaticWrite: true`, which Core's runtime sets on the
+ * round 2. The automatic-write mark: `metadata.omegaAutomaticWrite: true`, which Core's runtime sets on the
  * automatic conversation records of a run that names its user, at every scope but `session` (and on the conversation
  * facts derived from them). Such a record that names an owner is admitted only to a query naming the same owner: a query
  * that names no owner, or another owner, is withheld at gate `owner_mismatch`, at `agent`, `workspace`, `org` and
@@ -17271,7 +17271,7 @@ function automaticRecordOwnerWithheld(record: MemoryRecord, asked: string | unde
   return typeof owner !== "string" || owner.length === 0 || asked !== owner;
 }
 /**
- * The record carries the automatic-write mark as its own `metadata` data property, `=== true` (OME-987). Round 3: a marked
+ * The record carries the automatic-write mark as its own `metadata` data property, `=== true`. Round 3: a marked
  * `global` record that names an organization is admitted only to a query naming the same organization (gate
  * `tenant_identity`, the organization boundary every other tenant-bound scope applies), so the owner's automatic global
  * records do not cross into the owner's runs in another organization or in none. A marked global record that names no
@@ -17287,13 +17287,13 @@ const AUTOMATIC_OWNER_WITHHELD: MemoryAdmissionVerdict = Object.freeze({
   detail: "automatic record names an owner; it is admitted only to a query that names the same ownerId"
 });
 
-/** The metadata a consolidation writes: the proposed metadata, with the automatic-write mark of a marked record kept (OME-987 r2). */
+/** The metadata a consolidation writes: the proposed metadata, with the automatic-write mark of a marked record kept (r2). */
 function automaticWriteMarkKept(existing: MemoryRecord, metadata: MemoryRecord["metadata"]): { readonly metadata?: NonNullable<MemoryRecord["metadata"]> } {
   if (ownDataValue(ownDataValue(existing, "metadata"), AUTOMATIC_WRITE_MARK) !== true) return metadata !== undefined ? { metadata } : {};
   return { metadata: { ...(metadata ?? {}), [AUTOMATIC_WRITE_MARK]: true } };
 }
 
-/** An update of a marked record keeps the automatic-write mark, whatever metadata the patch names (OME-987 r2). */
+/** An update of a marked record keeps the automatic-write mark, whatever metadata the patch names (r2). */
 function automaticWriteMarkKeptOnUpdate(existing: MemoryRecord, input: { metadata?: MemoryRecord["metadata"] }): void {
   if (ownDataValue(ownDataValue(existing, "metadata"), AUTOMATIC_WRITE_MARK) !== true) return;
   input.metadata = { ...ownCopy(ownField(input, "metadata")), [AUTOMATIC_WRITE_MARK]: true };
@@ -17402,11 +17402,11 @@ function withContextPackRecordTimes(times: boolean, pack: ContextPack): ContextP
   return { ...augmented, version: createContextPackVersion(augmented) };
 }
 
-// OME-989: the searching store's tenancy for one synchronous scoring pass, set and restored by searchMemoryRecordsWithSidecars
+// the searching store's tenancy for one synchronous scoring pass, set and restored by searchMemoryRecordsWithSidecars
 // as the recency reference is; undefined when the store does not state it. At the end, so that no line above moves.
 let memoryRecapTenancy: MemoryTenancy | undefined;
 /**
- * OME-989 (fi-security F2): the rule a session-summary row is held to on top of the admission law it has passed; every
+ * (fi-security F2): the rule a session-summary row is held to on top of the admission law it has passed; every
  * other row keeps that law (`orgIdsDiffer`, `namedIdsDiffer`). The org is PROVEN: the record's own `orgId` equals the
  * caller's, both present; or the record names none on a store that states it is `"single-org"`. Round 2: the stricter of
  * the store's tenancy and a tenant view's over it holds (`memoryRecapTenancyOf`), and a search whose tenancy no store
@@ -17425,11 +17425,11 @@ function memoryRecapRowProven(record: MemoryRecord, query: MemoryScopeIdentity, 
 function presentMemoryId(id: unknown): string | undefined {
   return typeof id === "string" && id !== "" ? id : undefined;
 }
-// OME-1045: a multi-tenant search withholds an org-less record from a caller naming an organization (`memory-org-less-records.ts`). At the end, so that no line above moves.
+// a multi-tenant search withholds an org-less record from a caller naming an organization (`memory-org-less-records.ts`). At the end, so that no line above moves.
 import { isMultiTenantMemorySearch, memoryOrgLessRecordWithheld, memoryStrictOrgLessSearch } from "./memory-org-less-records.js";
 
 /**
- * OME-1065: an `exportSnapshot` given `orgId` or `sessionId` is refused, before the store is read or logged. The export
+ * an `exportSnapshot` given `orgId` or `sessionId` is refused, before the store is read or logged. The export
  * filters records by `scope`, `agentId`, `ownerId` and `workspaceId` only, so such a bundle would carry every
  * organization's (or session's) records and log under the one it names.
  */
@@ -17447,7 +17447,7 @@ function memoryExportIsFiltered(options: MemoryProjectionOptions): boolean {
 }
 
 /**
- * OME-1065: the log entries an `exportSnapshot` carries. With no filter that is the store's whole log, as given. With a
+ * the log entries an `exportSnapshot` carries. With no filter that is the store's whole log, as given. With a
  * filter, an entry is carried only when it belongs to the exported scope, by the records' own admission
  * (`matchesProjectionRecord`, blocks by the block filter):
  * - each record, block or link id it names is one the bundle carries, or one the store does not hold (deleted) whose
@@ -17503,7 +17503,7 @@ function memoryOperationsForExport(
 }
 
 
-/** OME-69 v3 F2: the places (ids and a scope, no content) of the erased ids a document lists, tolerant of absence and of malformed entries (those place nothing). */
+/** v3 F2: the places (ids and a scope, no content) of the erased ids a document lists, tolerant of absence and of malformed entries (those place nothing). */
 function readErasedPlaces(raw: unknown): Map<string, ErasureIdentity> {
   const places = new Map<string, ErasureIdentity>();
   const list = raw !== null && typeof raw === "object" ? ownField(raw, "erased") : undefined;
@@ -17511,12 +17511,12 @@ function readErasedPlaces(raw: unknown): Map<string, ErasureIdentity> {
   for (const entry of list) {
     if (entry === null || typeof entry !== "object") continue;
     const id = ownField(entry, "id"), place: unknown = ownField(entry, "place");
-    if (typeof id === "string" && id !== "" && Array.isArray(place) && (place.length === 6 || place.length === 7) && place.every((part) => typeof part === "string") && place[0] !== "") places.set(id, (place.length === 7 && !/^[0-9a-f]{64}$/.test(place[6] as string) ? place.slice(0, 6) : [...place]) as unknown as ErasureIdentity); // a 7th part: the keyed MAC of the erased content (OME-69 v3.5), kept only in its shape
+    if (typeof id === "string" && id !== "" && Array.isArray(place) && (place.length === 6 || place.length === 7) && place.every((part) => typeof part === "string") && place[0] !== "") places.set(id, (place.length === 7 && !/^[0-9a-f]{64}$/.test(place[6] as string) ? place.slice(0, 6) : [...place]) as unknown as ErasureIdentity); // a 7th part: the keyed MAC of the erased content (v3.5), kept only in its shape
   }
   return places;
 }
 
-// ---- OME-69 v3.8b (V5; fi-security delta read 0537f419, ruling 7d30adbf (3) amended to P1): what an erase may write of a `snapshot.*` entry ----
+// ---- v3.8b (V5; fi-security delta read 0537f419, ruling 7d30adbf (3) amended to P1): what an erase may write of a `snapshot.*` entry ----
 
 /**
  * Whether an erase of `erasedId` by `store` may write the copies of the id that the `snapshot.*` entry `entry` of `operations` holds. The entry
@@ -17532,7 +17532,7 @@ function readErasedPlaces(raw: unknown): Map<string, ErasureIdentity> {
  */
 export function erasureSnapshotEntryWritable(store: object | undefined, erasedId: string, operations: readonly unknown[], entry: unknown, liveOf: (id: string) => unknown, heldRecords?: () => Iterable<unknown>, call?: unknown): boolean {
   try {
-    const live = erasureIdentityOf(liveOf(erasedId)), erased = live ?? (store === undefined ? undefined : erasureDurablePlace(store, erasedId)) ?? erasureIdentityOf([...(heldRecords?.() ?? [])].find((record) => record !== null && typeof record === "object" && ownField(record, "id") === erasedId)) ?? erasureOwnDeletePlace(store, erasedId, operations, heldRecords, call); // OME-69 v3.8 H2 (lead steer A): a plainly deleted id, placed by its own delete under the single-organization gate // a parked record the store holds places its id too
+    const live = erasureIdentityOf(liveOf(erasedId)), erased = live ?? (store === undefined ? undefined : erasureDurablePlace(store, erasedId)) ?? erasureIdentityOf([...(heldRecords?.() ?? [])].find((record) => record !== null && typeof record === "object" && ownField(record, "id") === erasedId)) ?? erasureOwnDeletePlace(store, erasedId, operations, heldRecords, call); // v3.8 H2 (lead steer A): a plainly deleted id, placed by its own delete under the single-organization gate // a parked record the store holds places its id too
     if (store === undefined || erased === undefined || entry === null || typeof entry !== "object" || !erasureOwnEntryWritable(entry, erasedId, operations as readonly object[], live === undefined, erased, true, undefined, undefined, erasureCloseAudit(store, erased, operations, heldRecords, call))) return false;
     let copy: unknown; const copyId = "\u0000omega.erasure.snapshot-copy", guard = erasureEntryPlacementGuard(store, erasedId, operations as readonly object[], (key) => key === copyId ? copy : liveOf(key), heldRecords, call, true); // the copy stands as a record under an id no log entry names
     const pending: unknown[] = [entry], seen = new Set<object>();
@@ -17541,7 +17541,7 @@ export function erasureSnapshotEntryWritable(store: object | undefined, erasedId
       if (value === null || typeof value !== "object" || seen.has(value)) continue;
       seen.add(value);
       if (Array.isArray(value)) { pending.push(...value); continue; }
-      if (value !== entry && ownField(value, "memoryId") === erasedId && typeof ownField(value, "kind") === "string") { if (!erasureEmbeddedEntryProven(value, erased, store, () => heldRecords?.() ?? [], operations, call, guard)) return false; continue; } // an embedded log entry of the id: its own snapshots carry no organization, so it is proven only under the single-organization gate (OME-69 v3.8 H2, R-1)
+      if (value !== entry && ownField(value, "memoryId") === erasedId && typeof ownField(value, "kind") === "string") { if (!erasureEmbeddedEntryProven(value, erased, store, () => heldRecords?.() ?? [], operations, call, guard)) return false; continue; } // an embedded log entry of the id: its own snapshots carry no organization, so it is proven only under the single-organization gate (v3.8 H2, R-1)
       if (ownField(value, "id") === erasedId && !(Object.keys(value).length === 2 && ownField(value, "redacted") === true) && erasureIdentityOf(value) !== undefined) { copy = value; if (!guard({ memoryId: copyId })) return false; } // a whole copy; a version ref (no scope of its own) and a copy scrubbed earlier place nothing
       pending.push(...Object.values(value));
     }
@@ -17588,14 +17588,14 @@ function erasureHookPlaced(operations: object, id: string): boolean {
   }
 }
 
-// ---- OME-69 v3.8g (fi-security 0537f419 V5 on the memory-side restore and import paths; the fold's E(b1) C4 cells) ----
+// ---- v3.8g (fi-security 0537f419 V5 on the memory-side restore and import paths; the fold's E(b1) C4 cells) ----
 
 /** One erased id's write guards over the log incoming entries join: the erase guard for its log entries, the snapshot guard for `snapshot.*` entries. */
 type ErasureIncomingGuard = (id: string, operations: MemoryOperation[]) => readonly [(op: MemoryOperation) => boolean, (op: MemoryOperation) => boolean];
 
 /**
  * The guards a restore's or an import's scrub of an erased id (`scrubErasedIdsFromIncoming`) writes through, as an erase writes the store's own log, so
- * the restore path matches the SQLite store's (the OME-69 v3.8 fold): an incoming entry of the id, or one that cites it, is written only when
+ * the restore path matches the SQLite store's (the v3.8 fold): an incoming entry of the id, or one that cites it, is written only when
  * {@link erasureEntryWriteGuard} passes, and a `snapshot.*` entry only when {@link erasureSnapshotEntryWritable} passes. They read `prefix` (the log the
  * entries are appended to; none when they replace it) followed by the incoming entries, and `live`, the records the store holds once they land.
  * An entry they refuse is stored as it came, and the verify counts it.
@@ -17644,7 +17644,7 @@ function noteMemoryHeldErasedIds(store: object, ids: Iterable<string>): void {
   for (const id of ids) held.add(id);
 }
 
-/** OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): take `ids` off `store`'s erased ids and `places` (its place book): the explicit re-add (`allowErased`), as the file store's restore does. */
+/** v3.8 H4 (fi-security 57657cd9 R3(a)): take `ids` off `store`'s erased ids and `places` (its place book): the explicit re-add (`allowErased`), as the file store's restore does. */
 function forgetMemoryHeldErasedIds(store: object, places: Map<string, unknown>, ids: Iterable<string>): void {
   const held = memoryHeldErased.get(store), counts = memoryHeldErasureCounts.get(store);
   for (const id of ids) { held?.delete(id); places.delete(id); counts?.delete(id); }
@@ -17655,7 +17655,7 @@ function memoryHeldErasedIds(store: object): string[] {
   return [...(memoryHeldErased.get(store) ?? [])];
 }
 
-// ---- OME-69 v3.8 H2 (review #18314 R-5; fi-security c88774ea): a restore that replaces an id's holder in place is a boundary ----
+// ---- v3.8 H2 (review #18314 R-5; fi-security c88774ea): a restore that replaces an id's holder in place is a boundary ----
 
 /** The restore entry's audit metadata, plus the ids whose holder the restore replaced in place (`MEMORY_RESTORE_RELANDED_KEY`); unchanged when there are none. */
 function erasureRestoreRelandedAudit(audit: { readonly metadata?: JsonObject }, relanded: readonly string[]): { readonly metadata?: JsonObject } {
@@ -17663,7 +17663,7 @@ function erasureRestoreRelandedAudit(audit: { readonly metadata?: JsonObject }, 
 }
 
 /**
- * OME-69 v3.8 H3 (items 4 and 5, fi-security 3a107e45 Q1): the restore's own `snapshot.restore` row (`after`, the bundle as JSON) with each embedded
+ * v3.8 H3 (items 4 and 5, fi-security 3a107e45 Q1): the restore's own `snapshot.restore` row (`after`, the bundle as JSON) with each embedded
  * log entry that the restore's GUARDED incoming scrub rewrote (`unscrubbed` -> `scrubbed`, matched by entry id and by bytes: the row's copy must equal the
  * incoming entry as given) replaced by the scrubbed entry. The row then holds the erased record's own proven-place copies exactly as the stored log does
  * (scrubbed), and every entry the guard left (another organization's, an unproven one) byte-identical, as given. No entry is rewritten here that the
@@ -17683,7 +17683,7 @@ function erasureMirrorIncomingScrub<T>(after: T, unscrubbed: { readonly operatio
   }
 }
 
-/** OME-69 v3.8 H6 (review #18593 N-1): the erased ids a document marks `counted` (listed by a tenant view's erase; no scrub writes their entries), tolerant of absence and of malformed entries (those mark nothing). */
+/** v3.8 H6 (review #18593 N-1): the erased ids a document marks `counted` (listed by a tenant view's erase; no scrub writes their entries), tolerant of absence and of malformed entries (those mark nothing). */
 function readErasedCounted(raw: unknown): Set<string> {
   const counted = new Set<string>();
   const list = raw !== null && typeof raw === "object" ? ownField(raw, "erased") : undefined;
@@ -17695,17 +17695,17 @@ function readErasedCounted(raw: unknown): Set<string> {
   }
   return counted;
 }
-import { erasureEntryPlacementGuard } from "./memory-audit-erasure-copy.js"; // OME-69 v3.8 H9: at the end so that no line above moves
-import { erasureRestorePlaces, erasureRestorePlacesAudit } from "./memory-audit-erasure-copy.js"; export { erasureRestorePlaces, erasureRestorePlacesAudit, MEMORY_RESTORE_PLACES_KEY } from "./memory-audit-erasure-copy.js"; // OME-69 v3.8 H10 (fi-security H9 rulings 1 and 2): a restore's own stamp of the places it lands; at the end so that no line above moves
-import { adoptLoggedEntryOrgs, loggedOrgsDocumentField, markLoggedEntryOrg } from "../internal/erasure-logged-orgs.js"; export { markLoggedRowOrg } from "../internal/erasure-logged-orgs.js"; // OME-69 v3.8 H10 (fi-security H9 ruling 3): the store-side organization of each record entry it logs; at the end so that no line above moves
-/** OME-69 v3.8 H10 (fi-security H9 ruling 3): the organization the store stamps beside a `record.*` entry it logs: the `orgId` the logged records share, or `undefined` when one has none or they differ. */
+import { erasureEntryPlacementGuard } from "./memory-audit-erasure-copy.js"; // v3.8 H9: at the end so that no line above moves
+import { erasureRestorePlaces, erasureRestorePlacesAudit } from "./memory-audit-erasure-copy.js"; export { erasureRestorePlaces, erasureRestorePlacesAudit, MEMORY_RESTORE_PLACES_KEY } from "./memory-audit-erasure-copy.js"; // v3.8 H10 (fi-security H9 rulings 1 and 2): a restore's own stamp of the places it lands; at the end so that no line above moves
+import { adoptLoggedEntryOrgs, loggedOrgsDocumentField, markLoggedEntryOrg } from "../internal/erasure-logged-orgs.js"; export { markLoggedRowOrg } from "../internal/erasure-logged-orgs.js"; // v3.8 H10 (fi-security H9 ruling 3): the store-side organization of each record entry it logs; at the end so that no line above moves
+/** v3.8 H10 (fi-security H9 ruling 3): the organization the store stamps beside a `record.*` entry it logs: the `orgId` the logged records share, or `undefined` when one has none or they differ. */
 function memoryLoggedOrg(...records: readonly (MemoryRecord | undefined)[]): string | undefined {
   const orgs = new Set(records.filter((record): record is MemoryRecord => record !== undefined).map((record) => ownField(record, "orgId")));
   const [org] = orgs;
   return orgs.size === 1 && typeof org === "string" && org !== "" ? org : undefined;
 }
 
-/** At the end so no cited line moves (OME-1126). Orders the rows as orderContextRowsByRecordTime does, and records in `state` whether a
+/** At the end so no cited line moves. Orders the rows as orderContextRowsByRecordTime does, and records in `state` whether a
  * fact family among them gives two or more values (the only case the order changes), so the pack claims the oldest-to-newest order only then. */
 function trackRecordTimeOrder(rows: readonly ContextPackEntry[], state: { conflict: boolean }): ContextPackEntry[] {
   if (memoryRowsHaveFactConflict(rows)) state.conflict = true;
@@ -17740,7 +17740,7 @@ export function contextPackRowText(record: MemoryRecord): string {
 }
 
 /**
- * OME-1347: an option of the two local stores, `InMemoryMemoryStore` and `FileMemoryStore`, the stores
+ * an option of the two local stores, `InMemoryMemoryStore` and `FileMemoryStore`, the stores
  * that read `lexical`.
  */
 export interface MemoryLocalLexicalOptions {
@@ -17772,7 +17772,7 @@ function lexicalWhenNoEmbedderRequest(options: MemoryStoreEmbeddingOptions & Mem
   return undefined;
 }
 
-// OME-1346: the two opt-in pack forms (`sessionGroupFallback: "utc-day"`, `relativeTimeForms: "extended"`), at the end so no cited line moves.
+// the two opt-in pack forms (`sessionGroupFallback: "utc-day"`, `relativeTimeForms: "extended"`), at the end so no cited line moves.
 /** The pack's opt-in forms, each present only when set: the day-session fallback only on a session-grouped pack. */
 type ContextPackForms = Pick<ContextPack, "sessionGroupFallback" | "relativeTimeForms">;
 
@@ -17789,7 +17789,7 @@ function contextPackDatesNote(text: string, anchor: string | undefined, forms: C
   return forms.relativeTimeForms === "extended" ? renderEventTimeAnnotation(resolveEventTimesExtended(text, anchor)) : eventTimeAnnotationFor(text, anchor);
 }
 
-/** OME-1346: the pack's opt-in form markers. Declared at the end so no cited line moves; merges into {@link ContextPack} above. */
+/** the pack's opt-in form markers. Declared at the end so no cited line moves; merges into {@link ContextPack} above. */
 export interface ContextPack {
   /** Present only on a session-grouped pack built with `sessionGroupFallback: "utc-day"` (see `ContextPackOptions.sessionGroupFallback`). */
   readonly sessionGroupFallback?: "utc-day";
@@ -17797,7 +17797,7 @@ export interface ContextPack {
   readonly relativeTimeForms?: "extended";
 }
 
-/** OME-1346: the two opt-in pack forms. Declared at the end so no cited line moves; merges into {@link ContextPackOptions} above. */
+/** the two opt-in pack forms. Declared at the end so no cited line moves; merges into {@link ContextPackOptions} above. */
 export interface ContextPackOptions {
   /**
    * Opt-in day sessions for session-grouped rendering; only own DATA `"utc-day"` enables it, and only with `sessionGroupedContext`. A raw turn
@@ -17816,7 +17816,7 @@ export interface ContextPackOptions {
   readonly relativeTimeForms?: "extended";
 }
 
-// OME-1348: session digests and coverage session diversity, after every cited line.
+// session digests and coverage session diversity, after every cited line.
 import { memorySourcePosition as coverageSourcePosition } from "../internal/source-position.js";
 import type { MemoryCoveragePlan } from "../strategy/types.js";
 
@@ -17854,7 +17854,7 @@ function coverageSessionField(plan: MemoryCoveragePlan | undefined, record: Memo
 }
 
 // ---------------------------------------------------------------------------
-// OME-1350: the opt-in recency anchor (`retrieval.recencyAnchor: "newest-admitted"`)
+// the opt-in recency anchor (`retrieval.recencyAnchor: "newest-admitted"`)
 // ---------------------------------------------------------------------------
 
 /** The anchor of the running scoring pass: off (undefined), or the anchor instant and the pass's valid-time switch. */
@@ -17925,7 +17925,7 @@ function anchoredMemoryRecencyScore(record: MemoryRecord, state: { readonly anch
   return Math.pow(2, -ageDays / MEMORY_RECENCY_ANCHOR_HALFLIFE_DAYS);
 }
 
-// ---- OME-1341: C+ memory (ingest sequence, ingestSeq recency, resolved facts), opt-in and off by default ----
+// ---- C+ memory (ingest sequence, ingestSeq recency, resolved facts), opt-in and off by default ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 
 import { classifyFactResolutionIntent } from "../memory-fact-resolve.js";
@@ -18082,13 +18082,13 @@ function withContextPackResolvedFacts(options: ContextPackOptions, pack: Context
   return { ...augmented, version: createContextPackVersion(augmented) };
 }
 
-// CONTEXT_PACK_MEMORY_HEADER_RESOLVED, research ruling (OME-1338): on the C+ path, meaning fact resolution is on
+// CONTEXT_PACK_MEMORY_HEADER_RESOLVED, research ruling: on the C+ path, meaning fact resolution is on
 // (assembly factResolve) or the pack carries resolvedFacts, the memory header reads "same-source updates: newest is
-// current; across sources a conflict is flagged"; ruling (OME-1337): it adds that "a multi-valued fact keeps every
+// current; across sources a conflict is flagged"; ruling: it adds that "a multi-valued fact keeps every
 // listed value". That header renders only when the pack carries resolvedFacts; a pack without them keeps
 // CONTEXT_PACK_MEMORY_HEADER and renders byte-identical to a pack built without the C+ options.
 
-// ---- OME-1339: resolved facts kept under a token budget, declared at the end so that no line above moves ----
+// ---- resolved facts kept under a token budget, declared at the end so that no line above moves ----
 
 export interface ContextPack {
   /**
@@ -18098,7 +18098,7 @@ export interface ContextPack {
   readonly resolvedFactsTrimmed?: number;
 }
 
-// OME-174 (security-0219): the identity's own ids as the query recall's gates read, and the tenant gate's three-argument
+// (security-0219): the identity's own ids as the query recall's gates read, and the tenant gate's three-argument
 // predicate, installed once into the internal module the gate imports. At the end, so no cited line moves.
 import { installMemoryRecordVisibleAcrossTenants } from "../internal/scope-visibility-across-tenants.js";
 function memoryScopeIdentityQuery(record: MemoryRecord, identity: MemoryScopeIdentity) {
@@ -18118,11 +18118,11 @@ installMemoryRecordVisibleAcrossTenants((record, identity, administratorAcrossTe
 });
 
 /**
- * OME-1037 interim, at the end so that no cited line above moves. fi-security ruling (12-01), quoted with two words
+ * interim, at the end so that no cited line above moves. fi-security ruling (12-01), quoted with two words
  * replaced in brackets: "Take (b) [today] as the interim: on an encrypted store the read log is OFF by default; an explicit
  * opt-in on an encrypted store is REFUSED with a clear message [before] sealing lands (no clear text with a warning). Add the
  * test that an encrypted store writes no .reads.jsonl and the TSDoc fix at memory.ts:16603-16604. Sealing with the store key
- * plus the OME-1070 r2 fixes goes to the hardening backlog for the public cut."
+ * plus the r2 fixes goes to the hardening backlog for the public cut."
  *
  * A `FileMemoryStore` is encrypted unless its options hold `encryption: false` as own data (`memoryFileEncryptionOption`,
  * the value `MemoryFileCipher.enabled` is built from). The read-log sidecar `<file>.reads.jsonl` is written as clear JSON
@@ -18147,7 +18147,7 @@ const MEMORY_READ_LOG_ENCRYPTED_STORE_MESSAGE =
   "to keep a read log.";
 
 /**
- * OME-1067: Untrusted memory row fencing (at the end of memory.ts so no cited line above moves).
+ * Untrusted memory row fencing (at the end of memory.ts so no cited line above moves).
  * Escapes closing XML/HTML tags, model control markers, newlines, bidi/format controls, and quote
  * lookalikes so recalled memory content cannot break out of its data fence or forge system/section lines.
  */

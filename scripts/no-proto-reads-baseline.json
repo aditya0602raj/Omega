@@ -3942,7 +3942,7 @@
       "field": "identifier",
       "site": "CREDENTIAL_ENV_NAME_RE.test(v)",
       "inventory": null,
-      "reason": "outside the gate files (recorded with OME-2610): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
+      "reason": "outside the gate files: R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/cli/src/chat/deferred-tools-provider.ts",

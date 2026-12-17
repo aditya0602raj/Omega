@@ -28,7 +28,7 @@
       "packages/cli/src/chat/learning-workflow.ts:26-29": [{ "text": "export function resolveLearningEnabled(args: readonly string[]): boolean {", "sha": "b2774a39f4df" }],
       "packages/cli/src/chat/learning-workflow.ts:46": [{ "text": "const leadIn = /^(always|from now on|going forward|remember|in this project)\\b[:,]?\\s*(.+)$/i.exec(line);", "sha": "5273beaccfee" }],
       "packages/cli/src/chat/learning-workflow.ts:57-84": [{ "text": "export async function learnConvention(input: LearnConventionInput): Promise<ChatLearnedRecord | undefined> {", "sha": "c90f40db47d7" }],
-      "packages/cli/src/chat/memory-tools.ts:179-217": [{ "text": "return [", "sha": "4b3c52d04f81" }],
+      "packages/cli/src/chat/memory-tools.ts:179-217": [{ "text": "return [", "sha": "b3f5555b513e" }],
       "packages/cli/src/chat/memory-tools.ts:456-481": [{ "text": "async function ownReplacedFacts(deps: ChatMemoryToolsDeps, input: unknown): Promise<string[] | undefined> {", "sha": "151cefbfc87a" }],
       "packages/cli/src/chat/operator-state.ts:80-83": [{ "text": "case \"default\": return \"default (ask) — high-risk actions prompt, except read-only browser steps (/browser) and approvals you already granted\";", "sha": "f654894d0e26" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],

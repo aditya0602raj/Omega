@@ -58,7 +58,7 @@ export interface TuiMessage {
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
   /**
-   * A restored `/compact` summary row (OME-1102): its label (`summary (turns 1–2)`) and the summary
+   * A restored `/compact` summary row: its label (`summary (turns 1–2)`) and the summary
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
    */
   readonly compactionSummary?: TuiCompactionSummary;
@@ -579,7 +579,7 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
-  /** OME-2200: the id of the session this controller runs now (local controllers), for the live session view. */
+  /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;

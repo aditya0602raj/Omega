@@ -41,7 +41,7 @@ export function shouldRouteToChatTui(
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
-  "--worktree", // OME-2200: start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
+  "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
@@ -59,7 +59,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // Runtime organ posture accepts both `--organs lean` and `--organs=lean`; keep the TUI's
   // fail-closed launch validator aligned with the resolver it fronts.
   "--organs", "--context-repair-policy-record-store", "--context-store", // the last two: run-context-repair-policies.ts
-  // OME-1160: the chat's user inside the project (chat/chat-user-id.ts).
+  // the chat's user inside the project (chat/chat-user-id.ts).
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
 ];
@@ -243,7 +243,7 @@ export function chatLaunchError(
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }
-  // OME-1160: a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
+  // a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
   const userRefusal = unknownChatTuiFlags(args, env).length === 0 ? chatUserIdLaunchRefusal(args) : undefined;
   if (userRefusal !== undefined) {
     return { message: formatChatRefusal(userRefusal, json), exitCode: 2, refusal: userRefusal, ...(json ? { stdout: true as const } : {}) };

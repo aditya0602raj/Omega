@@ -53,7 +53,7 @@ async function setup(prefix: string, answer: (r: ScriptedRequest) => ScriptedRep
   return { root, model, omegaHome };
 }
 
-/** The operator trusted this folder: OME-1015 runs a folder with no decision reduced, and that withholds its project skill folders. */
+/** The operator trusted this folder: runs a folder with no decision reduced, and that withholds its project skill folders. */
 function trusted(root: ChatForgeSandboxRoot): void {
   recordDirectoryTrustDecision({ workspaceRoot: root.project, decision: "trusted", sessionId: "test", env: root.env });
 }

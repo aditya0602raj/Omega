@@ -6,7 +6,7 @@
 // decisions.jsonl sha256 bdf47aa5430743f628a622c60466850db8d67646038f7eecca2221cd0b4954c9.
 // Unit chat-claims-usage-001 (full-screen /correct and /learn usage) added by VERIFIED_DENIALS amend-usage-001;
 // decisions.jsonl sha256 62b28a19840868b22410926ccc9cb21dccc499706982ab4d83e98e0ad65d28b9.
-// Units 030, 032 and 036 amended by OME-589 (census diagnosis rd589, section 3.4): the SKILL.md split (learned-skills-loader.ts splitSet)
+// Units 030, 032 and 036 amended by (census diagnosis rd589, section 3.4): the SKILL.md split (learned-skills-loader.ts splitSet)
 // counts and names split.stored, and 036 reads `${what}`, whose wording is pinned by chat-claims-036-what below.
 // The denied strings below are test data, not product copy.
 import { readFileSync } from "node:fs";
@@ -535,7 +535,7 @@ describe("claims gate CHAT-LEARNED: in-product copy", () => {
   }
 });
 
-// OME-589: chat-claims-036's load_skill description reads `${what}`, so the wording `what` can take is pinned here, found
+// chat-claims-036's load_skill description reads `${what}`, so the wording `what` can take is pinned here, found
 // by its declaration in createLoadSkillTool: a stored skill, runbook or skill file, and not "a learned skill".
 describe("claims gate CHAT-LEARNED: the load_skill description's subject", () => {
   it("chat-claims-036-what learned-skills-loader.ts", () => {

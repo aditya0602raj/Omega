@@ -161,7 +161,7 @@ export * from "./tool-suspension.js";
 export * from "./agent-as-tool.js";
 export * from "./judge-council.js";
 export * from "./tool-forge.js";
-export * from "./forge-tool.js"; export * from "./forge-tool-name.js"; // OME-1236: the forge's one tool-name rule
+export * from "./forge-tool.js"; export * from "./forge-tool-name.js"; // the forge's one tool-name rule
 export * from "./tool-self-extension.js";
 export * from "./tool-composition.js";
 export * from "./compose-tool.js";

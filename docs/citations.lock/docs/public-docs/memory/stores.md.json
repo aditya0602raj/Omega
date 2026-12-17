@@ -54,7 +54,7 @@
       "packages/memory/src/stores/memory.ts:228-247": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "ce61ae8eacc2" }],
       "packages/memory/src/stores/memory.ts:265-288": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "bd1e47cf9df4" }],
       "packages/memory/src/stores/memory.ts:2992-3037": [{ "text": "export interface MemoryConnector extends MemoryStore {", "sha": "0fe6e4331d6e" }],
-      "packages/memory/src/stores/memory.ts:3081-3091": [{ "text": "/**", "sha": "6fd69a96272b" }],
+      "packages/memory/src/stores/memory.ts:3081-3091": [{ "text": "/**", "sha": "7be5ebf13617" }],
       "packages/memory/src/stores/memory.ts:310-399": [{ "text": "", "sha": "893bc9323772" }],
       "packages/memory/src/stores/memory.ts:317-323": [{ "text": "/**", "sha": "270e42ddf06f" }, { "text": "/**", "sha": "270e42ddf06f" }],
       "packages/memory/src/stores/memory.ts:3296-3330": [{ "text": "constructor(private readonly options: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options);", "sha": "712bee5d5080" }],

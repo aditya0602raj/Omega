@@ -197,7 +197,7 @@ export interface ChatSlashCompositionInput {
   readonly inputLayer?: ChatTerminalInputLayer;
   /**
    * The commands the calling surface runs itself (the full-screen TUI passes its own commands), so
-   * `/help all` lists them and `/help <name>` describes them in that surface's words (OME-2202).
+   * `/help all` lists them and `/help <name>` describes them in that surface's words.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
   readonly rich: boolean;
@@ -589,7 +589,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });
-  // OME-2200: `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
+  // `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
   const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
     io,
     promptIo: input.promptIo,
@@ -1260,7 +1260,7 @@ export function createChatSlashComposition(
         const choice = answer?.trim().toLowerCase() ?? "";
         if (cancelled() || /^(q|quit)$/.test(choice)) return "aborted";
         if (/^(a|approve)$/.test(choice)) return "approved";
-        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // OME-2613: approval text never passes the receipt filter
+        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // approval text never passes the receipt filter
       }
       return "skipped";
     },
@@ -1268,7 +1268,7 @@ export function createChatSlashComposition(
       await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
-    // OME-2200: every drafted plan is saved as a Markdown file; `/plan edit` opens it in $EDITOR in line mode.
+    // every drafted plan is saved as a Markdown file; `/plan edit` opens it in $EDITOR in line mode.
     getSessionId: liveSessionId,
     workspaceRoot: input.workspaceRoot,
     ...(io.env !== undefined ? { env: io.env } : {}),

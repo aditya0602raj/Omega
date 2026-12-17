@@ -21,7 +21,7 @@ const ON_KEYS = ["answerFromRecalledEvidence", "derivedNotes", "preferenceProfil
 const ASSEMBLY_ONLY = ["derivedNotes", "preferenceProfile", "jointAnswerSupport", "preferenceAnswerContract", "budgetFirstRecall", "sessionGroupedContext"] as const;
 // conversationFactValidity "auto" is ON with the profile; the other rows stay held off.
 const HELD = { conversationFactValidity: "auto", selectionRerank: "off", includeDiagnostics: false } as const;
-// OME-1336 brief: "In RUNTIME_DEFAULT_RECALL set joinCompletion: false and lexicalAssociation: false (in place)"; paired RED: contexts-default-profile-ome1336.test.ts PROFILE_JOIN_LEXICAL_OFF.
+// brief: "In RUNTIME_DEFAULT_RECALL set joinCompletion: false and lexicalAssociation: false (in place)"; paired RED: contexts-default-profile.test.ts PROFILE_JOIN_LEXICAL_OFF.
 const MEASURED_OFF = { joinCompletion: false, lexicalAssociation: false } as const;
 const ON_PROFILE = {
   mode: "hybrid", gistRescue: true,

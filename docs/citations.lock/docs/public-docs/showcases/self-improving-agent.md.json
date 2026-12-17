@@ -18,7 +18,7 @@
       "packages/core/src/metacognition-gate.ts:48-52": [{ "text": "export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy> = {", "sha": "b7fb91cfd5f7" }],
       "packages/core/src/metacognition-port.ts:245": [{ "text": "response = await generateViaStream(reviewProvider, request);", "sha": "0df3bd35f6e5" }],
       "packages/core/src/runtime-tool-forge.ts:1015-1026": [{ "text": "if (this.store !== undefined) {", "sha": "2cff3c0c751b" }],
-      "packages/core/src/runtime-tool-forge.ts:1126-1136": [{ "text": "// BUDGET — a runaway loop cannot burn unbounded codegen calls in one task.", "sha": "f6402a1f587e" }],
+      "packages/core/src/runtime-tool-forge.ts:1126-1136": [{ "text": "// BUDGET — a runaway loop cannot burn unbounded codegen calls in one task.", "sha": "4324accdafc0" }],
       "packages/core/src/runtime-tool-forge.ts:1259-1307": [{ "text": "private async governAdoption(args: {", "sha": "2a7f32162313" }],
       "packages/core/src/runtime-tool-forge.ts:1339-1346": [{ "text": "async runHealthPass(): Promise<{ readonly repaired: string[]; readonly retired: string[]; readonly skipped: string[]; readonly failed: { readonly name: string; readonly reason: string }[] }> {", "sha": "5114ed40e89b" }],
       "packages/core/src/runtime-tool-forge.ts:138-163": [{ "text": "/**", "sha": "a182e445bd38" }],

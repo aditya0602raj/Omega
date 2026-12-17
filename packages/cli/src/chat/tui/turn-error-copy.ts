@@ -323,7 +323,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       "Nothing failed and nothing was changed. Press Shift+Tab or type /mode default to let Omega act (it will ask first)."
     ].join("\n");
   }
-  // OME-85 S6 — `load_skill` refused a project skill because this directory runs reduced. The tool did what directory
+  // S6 — `load_skill` refused a project skill because this directory runs reduced. The tool did what directory
   // trust asks of it; the step that helps is trusting the folder. Its code, cause and next are line mode's (load-skill-trust-refusal.ts).
   const trustRefusal = loadSkillTrustRefusal(toolName, error, "tui"); if (trustRefusal !== undefined) {
     return [
@@ -370,7 +370,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       "Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run, or /sandbox-add-read-dir <path> to grant a directory it may read."
     ].join("\n");
   }
-  // OME-74 — the approval gate refused an orchestration script before or instead of its card (script_too_large,
+  // the approval gate refused an orchestration script before or instead of its card (script_too_large,
   // run_not_found, …). The connection is fine; the gate's own code and whole reason carry what happened and the next
   // step, so the reason is redacted but not cut.
   const scriptRefusal = orchestrationScriptGateRefusal(toolName, content);

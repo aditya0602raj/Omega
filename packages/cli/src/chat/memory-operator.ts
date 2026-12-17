@@ -19,7 +19,7 @@ export interface MemoryProjectScope {
   readonly projectId: string;
   readonly sessionId: string;
   readonly agentId: string;
-  /** OME-1160 — the chat's `--user`; facts go to scope "user" with this owner. Absent: no user. */
+  /** the chat's `--user`; facts go to scope "user" with this owner. Absent: no user. */
   readonly userId?: string;
 }
 
@@ -255,7 +255,7 @@ export const FORGET_PARAPHRASE_TERM_OVERLAP = 0.75;
 const FORGET_PARAPHRASE_MIN_TERMS = 3;
 
 /**
- * OME-2172 — does a derived record (a /dream or /evolve lesson, a consolidation) still carry an erased
+ * does a derived record (a /dream or /evolve lesson, a consolidation) still carry an erased
  * fact's content? A model-written lesson rarely repeats the fact verbatim, so besides the verbatim text
  * this also counts a distinctive identifier from the fact (a token with a digit, such as `ZK-4127` or
  * `5439`) or a paraphrase that repeats most of the fact's content terms. Callers additionally require
@@ -468,12 +468,12 @@ function oneLine(text: string, maxChars = MEMORY_BOARD_PREVIEW_MAX_CHARS): strin
   return `${cut.trimEnd()}…`;
 }
 
-/** OME-1160 — a session record admits only the same owner, no owner counting as equal (memory.ts:12976-12979). */
+/** a session record admits only the same owner, no owner counting as equal (memory.ts:12976-12979). */
 function ownerMatches(record: MemoryRecord, ctx: MemoryProjectScope): boolean {
   return (record.ownerId ?? undefined) === (ctx.userId ?? undefined);
 }
 
-/** OME-1160 — query scopes plus "user" and the owner when the chat names a user; absent: the scopes as given. */
+/** query scopes plus "user" and the owner when the chat names a user; absent: the scopes as given. */
 export function userScopedQuery<S extends string>(
   scopes: readonly S[],
   ctx: { readonly userId?: string }

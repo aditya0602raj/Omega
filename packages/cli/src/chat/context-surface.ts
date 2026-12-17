@@ -140,11 +140,11 @@ export interface ContextSlashCommandsInput {
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /**
-   * OME-70 (b): the project's memory blocks for the default `/context` view. `undefined` from the call means the
+   * (b): the project's memory blocks for the default `/context` view. `undefined` from the call means the
    * memory store has no `listBlocks`, so its blocks are not readable; with no reader, `/context` prints no memory line.
    */
   readonly listMemoryBlocks?: () => Promise<readonly MemoryBlock[] | undefined>;
-  /** OME-1160: whether each turn sends the project blocks to the model, and the per-turn cap; absent reads as not sent. */
+  /** whether each turn sends the project blocks to the model, and the per-turn cap; absent reads as not sent. */
   readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting;
 }
 

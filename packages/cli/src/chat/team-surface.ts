@@ -94,7 +94,7 @@ export interface TeamSlashCommandInput {
   readonly buildAgentInventory?: () => ChatAgentFileInventory;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** Delegable subagents: the built-ins plus admitted workspace specs (default: the built-ins). */
-  readonly subagents?: readonly ChatSubAgentDescriptor[]; /** The chat's `--user`: recorded as the author of the turn `/delegate` adds (OME-1300). */ readonly userId?: string;
+  readonly subagents?: readonly ChatSubAgentDescriptor[]; /** The chat's `--user`: recorded as the author of the turn `/delegate` adds. */ readonly userId?: string;
 }
 
 interface ParsedDelegateArgs {
@@ -1615,5 +1615,5 @@ function formatDelegateMissingArgumentError(
   ].join("\n");
 }
 
-// ---- OME-1300 (creation-time turn author): appended so no line above moves ----
+// ---- (creation-time turn author): appended so no line above moves ----
 import { withChatTurnAuthor } from "./session-controls.js";

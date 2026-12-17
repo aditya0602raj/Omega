@@ -1276,7 +1276,7 @@ describe("external platform slash commands", () => {
       expect(externalPlatform.boundary).toEqual(expect.objectContaining({ modelTurn: false }));
       expect(externalPlatform.capability.localAvailable).toBe(true);
     }
-    // OME-2200: /cd is a real command now (cd-surface.ts), so /chrome leads the posture receipts.
+    // /cd is a real command now (cd-surface.ts), so /chrome leads the posture receipts.
     expect(receipts[0]!.externalPlatform.capability).toEqual(expect.objectContaining({
       status: "external-action-required",
       externalActionRequired: true,

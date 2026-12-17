@@ -225,7 +225,7 @@ describe("omega sandbox", () => {
     const r = await f.run(["list"]); expect(r.code).toBe(1); expect(r.text).not.toContain("box-1");
   });
 
-  it("OME-1708: surfaces structured server refusal code/message on 409/503/404 and lists processes via GET /processes", async () => {
+  it("surfaces structured server refusal code/message on 409/503/404 and lists processes via GET /processes", async () => {
     const sbxId = "sbx_000000000000000000000001";
     const omegaEnv = { FUTUREAGI_OMEGA_API_KEY: "fixture-omega-key" };
     const f = await fixture((url) => {

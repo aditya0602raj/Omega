@@ -5,7 +5,7 @@ import { FileMemoryStore, type MemoryRecord } from "@omega/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-// OME-1160 S8: the erase dry run says how many ids it did not print, and `omega memory erase --verify-receipts` re-checks a
+// S8: the erase dry run says how many ids it did not print, and `omega memory erase --verify-receipts` re-checks a
 // receipt folder against the store as a later process reads it (each run opens the store file afresh, as after a restart).
 // Evidence class: deterministic fixtures through the public CLI entry (memoryCommand) on the default sealed FileMemoryStore
 // (its data key, so the re-check compares keyed digests). No network, no live provider. Synthetic data only.
@@ -62,7 +62,7 @@ async function erasedFolder(): Promise<{ readonly file: string; readonly receipt
   return { file, receipts, dana, ezra };
 }
 
-describe("OME-1160 S8 omega memory erase: the dry run counts the ids it does not print, and --verify-receipts re-checks a receipt folder", () => {
+describe("S8 omega memory erase: the dry run counts the ids it does not print, and --verify-receipts re-checks a receipt folder", () => {
   it("(a) a dry run over 27 matches prints the first 3 ids, then '… 24 more (all with --verbose)'; --verbose prints all 27", { timeout: 120_000 }, async () => {
     const { file, receipts } = await scratch();
     const store = new FileMemoryStore(file);

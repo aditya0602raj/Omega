@@ -83,7 +83,7 @@ export type TaskTreeReceiptPersistStatus = "stored" | "stale-origin" | "rejected
 interface PersistedTranscriptMessage {
   readonly role: MessageRole;
   readonly content: string;
-  /** On a `/compact` summary row: the number of turns it folded (OME-989 S7). */
+  /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
 }
 
@@ -316,7 +316,7 @@ export interface TranscriptPersistResult {
   readonly warning?: string;
 }
 
-/** A lock or contention failure of the session store, which a short retry can get past (OME-2446). */
+/** A lock or contention failure of the session store, which a short retry can get past. */
 function isTransientTranscriptStoreError(error: unknown): boolean {
   if (error && typeof error === "object") {
     const code = Object.getOwnPropertyDescriptor(error, "code")?.value;
@@ -642,7 +642,7 @@ export async function persistPinnedContexts(
 
 /**
  * Turns as the user sees them: each question asked, with the turns a `/compact` summary records it
- * folded counted in place of the summary row; a controller steering row is not a turn (OME-989 S7).
+ * folded counted in place of the summary row; a controller steering row is not a turn (S7).
  */
 export function countTurns(history: readonly Message[]): number {
   const count = countTranscriptTurns(history);
@@ -816,9 +816,9 @@ export function chatSessionSummaries(
         ? transcript.filter((entry): entry is JsonObject => entry !== null && typeof entry === "object" && !Array.isArray(entry) &&
             (entry as Record<string, unknown>).role === "user")
         : [];
-      const turns = countTurns(restoreTranscript(record)); // the resume count: a /compact summary counts its turns (OME-989)
+      const turns = countTurns(restoreTranscript(record)); // the resume count: a /compact summary counts its turns
       const title = restoreSessionTitle(record);
-      // OME-1102 — the label is the first question asked: a `/compact` summary row or a steering row is not one.
+      // the label is the first question asked: a `/compact` summary row or a steering row is not one.
       const questions = userEntries.filter((entry) => typeof entry["content"] === "string" && opensTranscriptTurn({ role: "user", content: entry["content"] }));
       const firstMessage = firstUserMessageLine(questions);
       return {
@@ -863,7 +863,7 @@ export function formatSessionList(
     readonly workflow?: ChatWorkflowCockpitSummary;
     /** Cap the HUMAN list at this many newest sessions (QA #18); `--all` passes undefined. JSON stays full. */
     readonly limit?: number;
-    /** The chat's user (OME-1160): only that user's sessions are listed. */
+    /** The chat's user: only that user's sessions are listed. */
     readonly userId?: string;
   } = {}
 ): string {
@@ -1683,7 +1683,7 @@ function oneJsonString(text: string): string | undefined {
   try { const value: unknown = JSON.parse(text); return typeof value === "string" ? value : undefined; } catch { return undefined; }
 }
 
-/** OME-1160: a saved session is admitted only to a chat naming the same user (both absent counting as equal). */
+/** a saved session is admitted only to a chat naming the same user (both absent counting as equal). */
 function sessionRecordBelongsToUser(record: DurableRunRecord, userId: string | undefined): boolean {
   return sessionUserMatches(metadataString(record.metadata, CHAT_SESSION_USER_METADATA_KEY), userId);
 }
@@ -1693,9 +1693,9 @@ function sessionUserMetadata(userId: string | undefined): JsonObject {
   return userId !== undefined && userId.length > 0 ? { [CHAT_SESSION_USER_METADATA_KEY]: userId } : {};
 }
 
-// ---- OME-1300 (creation-time turn author): appended so no line above moves ----
+// ---- (creation-time turn author): appended so no line above moves ----
 
-/** Message-metadata key holding the user id that created a chat user turn (OME-1300). */
+/** Message-metadata key holding the user id that created a chat user turn. */
 export const CHAT_TURN_AUTHOR_METADATA_KEY = "omegaTurnAuthor";
 
 /** Stamp the chat's user id on a newly created USER message; leave assistant messages and userless chats untouched. */

@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
       "packages/memory/src/stores/memory.ts:11974-11980": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "c05c48579e90" }],
       "packages/memory/src/stores/memory.ts:12025": [{ "text": ": combineWithLexicalScore(associated, record, lexical, retrieval);", "sha": "6e3b6da49393" }],
-      "packages/memory/src/stores/memory.ts:13012-13025": [{ "text": "", "sha": "898747b770ed" }],
+      "packages/memory/src/stores/memory.ts:13012-13025": [{ "text": "", "sha": "48f1a37fc3f3" }],
       "packages/memory/src/stores/memory.ts:13040-13041": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
       "packages/memory/src/stores/memory.ts:13044-13049": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
       "packages/memory/src/stores/memory.ts:13171-13192": [{ "text": "function isMemoryConsolidationRollbackApplyResult(value: unknown): value is MemoryConsolidationRollbackApplyResult {", "sha": "42501ff6d1c5" }],

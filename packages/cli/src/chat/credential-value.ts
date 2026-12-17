@@ -72,7 +72,7 @@ const REDACTION_MARKER_RE = /^\[redacted[\w-]*\]$/iu;
 const STRUCTURAL_RE = /^[[\]{}(),;:]+$/u;
 
 /**
- * OME-2610 — an environment-variable NAME for a credential (`OPENROUTER_API_KEY`, `GITHUB_TOKEN`) is a
+ * an environment-variable NAME for a credential (`OPENROUTER_API_KEY`, `GITHUB_TOKEN`) is a
  * pointer to the secret, not the secret. Code such as `api_key_set = 'OPENROUTER_API_KEY' in os.environ`
  * must reach the approval card intact. Only upper-snake names ending in a credential word qualify.
  */
@@ -80,7 +80,7 @@ const CREDENTIAL_ENV_NAME_RE =
   /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:API_?KEYS?|KEYS?|TOKENS?|SECRETS?|PASSWORDS?|PASS(?:PHRASE)?|PWD|CREDENTIALS?|AUTH)$/u;
 
 /**
- * OME-2610 — a code expression that READS a credential from the environment (`os.environ[`,
+ * a code expression that READS a credential from the environment (`os.environ[`,
  * `len(os.environ[`, `os.getenv(`, `process.env.OPENAI_API_KEY`, `os.Getenv(`, `ENV[`). It names where the
  * secret lives; it is not key material. The whole value must be the lookup: after it only an optionally
  * quoted variable name and closing brackets may follow, so a fallback secret (`process.env.T||<secret>`,

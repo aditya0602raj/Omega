@@ -31,7 +31,7 @@
       "packages/memory/src/stores/memory.ts:12600-12626": [{ "text": "*", "sha": "fbe61f1566e6" }],
       "packages/memory/src/stores/memory.ts:12763-12765": [{ "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }],
       "packages/memory/src/stores/memory.ts:3040-3047": [{ "text": "export interface MemoryOperationActor {", "sha": "1acf347ad56e" }],
-      "packages/memory/src/stores/memory.ts:3846-3852": [{ "text": "readonly blockId?: string;", "sha": "7d6f57e91522" }],
+      "packages/memory/src/stores/memory.ts:3846-3852": [{ "text": "readonly blockId?: string;", "sha": "9dde079008ef" }],
       "packages/memory/src/stores/memory.ts:6131-6137": [{ "text": "const lines: string[] = [];", "sha": "e570706533d4" }]
     }
   }

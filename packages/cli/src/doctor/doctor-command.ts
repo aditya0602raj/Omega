@@ -510,7 +510,7 @@ function collectMachineDoctorChecks(
 }
 
 /**
- * The browser tools row's readiness (OME-2602), asked of the browser tools themselves (browserToolsReadiness), so the
+ * The browser tools row's readiness, asked of the browser tools themselves (browserToolsReadiness), so the
  * doctor finds playwright where they load it from. OMEGA_DOCTOR_BROWSER_PROBE=off skips the probe and the row reads
  * "not checked" (deterministic output in tests). Never throws.
  */

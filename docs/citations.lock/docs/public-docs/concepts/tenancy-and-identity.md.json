@@ -29,7 +29,7 @@
       "packages/gateway/src/session-key.ts:1-25": [{ "text": "/**", "sha": "800fa228fec1" }],
       "packages/memory/src/stores/memory.ts:12795-12805": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "b90e90963c4a" }],
       "packages/memory/src/stores/memory.ts:13004-13010": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
-      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
+      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
       "packages/memory/src/stores/memory.ts:277-281": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
       "packages/memory/src/types.ts:1071-1096": [{ "text": "/**", "sha": "b640e9f7cbdc" }]
     }

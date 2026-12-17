@@ -61,7 +61,7 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
 }
 
 /**
- * OME-2198 — the rows a model-list filter keeps: a case-insensitive substring match on the model id.
+ * the rows a model-list filter keeps: a case-insensitive substring match on the model id.
  * The custom-id row always stays, so an id the catalog lacks can still be typed. No filter = every row.
  */
 export function filterModelRows<T extends { readonly id: string; readonly custom?: boolean }>(rows: readonly T[], filter: string | undefined): readonly T[] {
@@ -187,7 +187,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
-  // OME-2198 — `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
+  // `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
   // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
 

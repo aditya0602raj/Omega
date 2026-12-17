@@ -1,4 +1,4 @@
-// OME-1237, fi-security's relaxed condition 3 for the stream-cut resend grant (`resendStreamCutBeforeOutput`):
+// fi-security's relaxed condition 3 for the stream-cut resend grant (`resendStreamCutBeforeOutput`):
 // - up to 3 resends per call chain, inside `maxRetries` and `totalRetryBudgetMs` (the lower limit wins), and only while
 //   the call has produced no model output: once any output arrives, the call gets no more resends;
 // - each resend waits the retry wrapper's backoff for that attempt, with jitter;
@@ -89,7 +89,7 @@ async function drain(stream: AsyncIterable<ModelStreamEvent>): Promise<{ events:
 const resendEvents = (events: readonly ModelStreamEvent[]): ModelStreamEvent[] =>
   events.filter((event) => event.metadata?.resent_after_cut === true);
 
-describe("stream-cut resend: up to 3 resends per call chain (OME-1237 fi-sec condition 3)", () => {
+describe("stream-cut resend: up to 3 resends per call chain (fi-sec condition 3)", () => {
   it("three resends, then a fourth cut gives up with the original error", async () => {
     const transport = scripted(cut(heartbeat, reset), cut(""), cut(heartbeat, reset), cut("", reset), sse(okStream));
     const log = newLog();

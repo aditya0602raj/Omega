@@ -728,7 +728,7 @@ export interface AgentServerOptions {
   /** Mount /v1/memories over this trusted store; stable ids/history share storePath. Caller owns store lifecycle. */
   readonly omegaMemoryStore?: MemoryStore | undefined;
   /**
-   * OME-1160 (`omega serve --memory-store <path>`): the FileMemoryStore file `omega chat --memory-store <path>` writes (sealed with
+   * (`omega serve --memory-store <path>`): the FileMemoryStore file `omega chat --memory-store <path>` writes (sealed with
    * the keyfile beside it, or OMEGA_MEMORY_FILE_KEY). Studio's GET /studio/v1/memory/records and /blocks read it and POST
    * /studio/v1/memory/erase erases from it, for the deployment's operator only. Unset, those routes answer 404
    * memory_store_not_configured. The path is the operator's, read once at start; no request names a store.

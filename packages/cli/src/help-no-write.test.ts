@@ -230,7 +230,7 @@ function asTyped(page: string, canonical: readonly string[], typed: readonly str
   if (!body.startsWith(head)) return page;
   return banner + `omega ${typed.join(" ")}\n${body.slice(head.length)}`.replace(`documents "${canonical.join(" ")}"`, `documents "${typed.join(" ")}"`);
 }
-/** The "(hosted)" lines a hosted family's help page begins with (hosted-help.ts, OME-2603): they name the canonical family. */
+/** The "(hosted)" lines a hosted family's help page begins with (hosted-help.ts): they name the canonical family. */
 const hostedBanner = (page: string): string => /^\(hosted\) [^\n]*\n[^\n]*\n\n/u.exec(page)?.[0] ?? "";
 const FOOTER = "Every public command: omega help --all";
 

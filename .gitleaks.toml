@@ -95,7 +95,7 @@ regexes = [
   '''^\x73k-live12345678901234567890$''',
   # ac29b358a656 generic-api-key: fixture Future AGI keys in a privacy test (packages/cli/src/chat/privacy-surface.test.ts)
   '''^\x66i-secret-5678$''',
-  # 20f8ef6d3320 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/chat/rl1906-chat-regexp-boundaries.test.ts, packages/cli/src/rl1906-regexp-boundaries.test.ts)
+  # 20f8ef6d3320 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/chat/chat-regexp-boundaries.test.ts, packages/cli/src/regexp-boundaries.test.ts)
   '''^\x52L1906_API_KEY$''',
   # 25f94a2a5c7f generic-api-key: fixture token in session-store and brain-store redaction tests (packages/cli/src/chat/session-store-v2.test.ts, packages/cli/src/society/brain-store.test.ts)
   '''^\x61bcdefgh12345678$''',
@@ -181,7 +181,7 @@ regexes = [
   '''^\x73k-LEAKCANARY-api-9f2c1a4b7e33d0$''',
   # 775c61668e75 generic-api-key: self-marked canary (RESOLVECANARY) (packages/cli/src/providers/resolve-selection.test.ts)
   '''^\x73k-RESOLVECANARY-4a17c9b2$''',
-  # 2f641efb79f8 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/rl1906-regexp-boundaries.test.ts)
+  # 2f641efb79f8 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/regexp-boundaries.test.ts)
   '''^\x4frchid7Meadow8Fern9$''',
   # 600b914e7736 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/runs-compare.test.ts)
   '''^\x53YNTHETICcompare0000TEST$''',

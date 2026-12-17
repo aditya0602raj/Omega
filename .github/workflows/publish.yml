@@ -359,7 +359,7 @@ jobs:
           print("verified the wheel carries omega_client/_build_config.py")
           PY
           python - <<'PY'
-          # The wheel must carry the Apache-2.0 text its metadata declares (OME-2555).
+          # The wheel must carry the Apache-2.0 text its metadata declares.
           import glob, os, zipfile
           wheels = glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "pypi-dist", "*.whl"))
           if not wheels:

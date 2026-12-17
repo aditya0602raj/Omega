@@ -104,7 +104,7 @@ export interface ChatConfig {
   readonly backend?: string;
   readonly maxRetries?: number;
   readonly plain?: boolean;
-  readonly learning?: boolean; /** OME-1160: false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
   /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
@@ -297,7 +297,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
     out.maxRetries = Math.floor(chat.maxRetries);
   }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
-  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // OME-1160; verifyGate: chat/headless-verify-gate.ts
+  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
     out.verifyMode = chat.verifyMode;
   }
@@ -773,7 +773,7 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   }
   if (config.learning === false && !hasFlag(args, "--no-learning") && valueAfter(args, "--learning") === undefined) {
     out.push("--no-learning");
-  } // OME-1160: "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
+  } // "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
   if (config.preactionDeny === true && !hasFlag(args, "--preaction-deny")) {
     out.push("--preaction-deny");
   }

@@ -644,7 +644,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/cancel":
       return { kind: "interrupt" };
     case "/sessions": {
-      // OME-2200: `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
       const words = slashArgWords(trimmed);
       return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
@@ -1404,7 +1404,7 @@ function addNativeAliasEntries(entries: Map<string, TuiSlashCommandInfo>, entry:
 }
 
 /**
- * The full-screen TUI's own commands as the backend `/help` lists them (OME-2202). Fullscreen `/help all`
+ * The full-screen TUI's own commands as the backend `/help` lists them. Fullscreen `/help all`
  * and `/help <name>` run in the backend registry, which only knew the line-mode catalog: `/help /skin`
  * said "no commands matched" and `/help /stop` gave the line-mode usage. Each entry carries the usage,
  * category and effect this view uses, and its aliases.

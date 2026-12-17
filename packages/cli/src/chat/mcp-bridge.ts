@@ -144,7 +144,7 @@ function reportMcpTransportError(serverName: string, error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
   if (!isMcpTransportError(message)) return;
   // JSON parser diagnostics can quote raw stdout; keep it out of supervisor status. An HTTP transport error also
-  // names its server origin and allow-listed socket cause (OME-2443).
+  // names its server origin and allow-listed socket cause.
   sink(serverName, MCP_STDIO_JSON_PARSE_ERROR.test(message) ? "Invalid MCP JSON-RPC message." : describeMcpError(error));
 }
 
@@ -480,7 +480,7 @@ export async function loadChatMcpTools(
         throw error;
       }
       const raw = error instanceof Error ? error.message : String(error);
-      // Classify on the message; show the server origin and socket cause an HTTP transport error carries (OME-2443).
+      // Classify on the message; show the server origin and socket cause an HTTP transport error carries.
       const shown = describeMcpError(error);
       const detail = shown.slice(0, 120);
       // W3-03 — a failed spawn/probe is a supervisor strike (backoff on the way to the 3-strike breaker).

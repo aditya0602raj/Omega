@@ -1,4 +1,4 @@
-// OME-57 lane cause (C3): a candidate whose activate reply is 409 activation_conflict with a fixed refusal cause makes the
+// lane cause (C3): a candidate whose activate reply is 409 activation_conflict with a fixed refusal cause makes the
 // managed deploy's reconciliation error name that refusal. Evidence class: Scripted Docker simulation, NOT live Docker proof.
 // Real deployLocalDocker orchestration and record files; Docker, the control exec reply (testing/control-exec-fake.ts) and HTTP
 // health are simulated. Harness copied from ome57-cause-activation-failure-restores.test.ts.

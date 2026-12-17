@@ -86,7 +86,7 @@ function envKey(phase: ModelStreamStallPhase): string {
 }
 
 /**
- * A provider id safe to print: no URL credentials or query, registered values masked whole BEFORE the cut (OME-589), at
+ * A provider id safe to print: no URL credentials or query, registered values masked whole BEFORE the cut, at
  * most 200 characters. When the mask refuses (a registered value collides with the placeholder), the fixed "unknown"
  * stands in: the raw id is never returned, so neither the envelope's unscrubbed fallback nor a retry listener sees it.
  */

@@ -130,7 +130,7 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     expect(context.connection.api.send).toHaveBeenCalledWith("POST", "/studio/v1/deployments/order-support/resume", {});
   });
 
-  it("reflects stopped/gone state even when the local deployment URL is null, and shows the local Docker secrets notice (OME-1570 / C1283)", async () => {
+  it("reflects stopped/gone state even when the local deployment URL is null, and shows the local Docker secrets notice (/ C1283)", async () => {
     const connection = createDevConnection("stopped");
     connection.api.listLocalDeployments = vi.fn(async () => [{
       ...makeDeployment("stopped"),
@@ -166,7 +166,7 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     expect(goneDialog.textContent).not.toContain(">Deployed.<");
   });
 
-  it("names the project's actual required model key in the pre-deploy secret notice when model-need reports an unrecorded key (OME-1570 AC2/AC3)", async () => {
+  it("names the project's actual required model key in the pre-deploy secret notice when model-need reports an unrecorded key (AC2/AC3)", async () => {
     const connection = createDevConnection("live");
     const origSend = connection.api.send;
     connection.api.send = vi.fn(async (method: string, route: string) => {

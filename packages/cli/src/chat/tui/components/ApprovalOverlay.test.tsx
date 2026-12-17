@@ -1617,7 +1617,7 @@ describe("ApprovalOverlay · tiered default (Enter picks once on a workspace edi
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("that key was not used"));
     stdin.write(DOWN);
     // Wait for the frame that shows the moved highlight, as the handover notice above does: a constant 50 ms sleep raced
-    // Ink's repaint of the ↓ under full-suite load (OME-1162).
+    // Ink's repaint of the ↓ under full-suite load.
     await vi.waitFor(() => expect(flat(lastFrame() ?? "")).toContain("⏎ once"));
     stdin.write(ENTER);
     await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith("once"));

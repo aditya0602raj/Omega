@@ -267,7 +267,7 @@ function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefin
 }
 
 /**
- * OME-74 — the orchestration-script card. The card text (orchestration-script-card.ts) holds the whole script, each
+ * the orchestration-script card. The card text (orchestration-script-card.ts) holds the whole script, each
  * line numbered and every hidden or reordering character escaped, so the operator reads the bytes that run. A script
  * the card cannot show whole (over the 32 KiB display cap, a lone surrogate, args over the cap, bad lane options or
  * operator limits) is denied without a card, with the reason code. A `runId` that matches no run of this workspace
@@ -601,7 +601,7 @@ function makeChatApproveToolBase(
   orchestrationRequested?: () => boolean,
   /** The live roster offered on orchestration-script approval cards. */
   getOrchestrationRoster: () => readonly ChatSubAgentDescriptor[] = () => CHAT_SUBAGENTS,
-  /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (OME-1577 AC3). */
+  /** Optional observer invoked whenever `web_fetch` / `web_fetch_many` contacts or grants an egress host (AC3). */
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void
 ) {
   // "session" on an orchestration card: stop asking about task-tree orchestration for this handler's
@@ -781,7 +781,7 @@ function makeChatApproveToolBase(
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : approveFileEdit(request, io, isTty, sandbox);
     }
-    // OME-74 — `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
+    // `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
     // sha256 and offers once or deny only. The tool carries no built-in identity, so this keys on its name and its
     // provenance source; a tool that copies both gets this stricter card, which grants it nothing more.
     if (isOrchestrationScriptRequest(request)) {
@@ -1056,7 +1056,7 @@ async function approveTerminalCommand(
   directoryTrustAllowsAutoApprovals?: () => boolean,
   options: TerminalCommandApprovalOptions = {}
 ): Promise<ToolApprovalDecision> {
-  // OME-1579: where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
+  // where this host cannot confine chat's shell (no Linux mount namespace), the session is REDUCED
   // for commands: nothing runs unasked, and remembered grants re-prompt, whatever the directory's trust.
   const shellUnconfined = directoryTrustAllowsAutoApprovals?.() === true && chatShellUnconfined(sandbox);
   const trustAllowsAutoApprovals = shellUnconfined ? () => false : directoryTrustAllowsAutoApprovals;
@@ -1190,7 +1190,7 @@ async function approveTerminalCommand(
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
     // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
-    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). OME-1579: so is a
+    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003). so is a
     // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
     ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated || shellUnconfined ? { grants: [] } : {})
   };
@@ -1602,7 +1602,7 @@ const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|
 const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|tsx|ts-node|sh|bash|zsh|dash|fish|ksh|ash|csh|tcsh|ruby|perl|php|pwsh|powershell|lua|Rscript|awk|gawk|mawk|nawk|source|exec|eval|env|chmod|xargs)\b|(?:^|[;&|]\s*)\.\s+[^\s]*\.omega-artifacts|(?:^|[;&|]\s*)\.?\/?[^\s"'`]*\.omega-artifacts\//i;
 
 /**
- * OME-1957: executing or interpreting a downloaded runtime artifact under `.omega-artifacts/`
+ * executing or interpreting a downloaded runtime artifact under `.omega-artifacts/`
  * (e.g. `python3 .omega-artifacts/web-fetch/<sha>.txt` or `node .omega-artifacts/...`) must
  * NEVER auto-run in a trusted directory without explicit interactive approval.
  */
@@ -2613,7 +2613,7 @@ export function chatApprovalRequirement(
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
 const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
-/** OME-1579: a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
+/** a low-risk command asked only because this host gives chat's shell no filesystem isolation. */
 const UNCONFINED_SHELL_COMMAND_FACTOR = "unconfined_shell";
 
 

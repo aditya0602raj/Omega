@@ -12,7 +12,7 @@
       "packages/cli/src/chat/background-continue-tool.ts:49-56": [{ "text": "if (insideBackgroundLane()) {", "sha": "02c1b6573ba0" }],
       "packages/cli/src/chat/background-lane-gate.ts:38-94": [{ "text": "export function createBackgroundLaneGate(): BackgroundLaneGate {", "sha": "9fe2432424fc" }],
       "packages/cli/src/chat/background-lane-surface.ts:163-174": [{ "text": "if (\"prompt\" in routed) {", "sha": "2af92d16d0cf" }],
-      "packages/cli/src/chat/background-lane-surface.ts:291-328": [{ "text": "/** OME-74 — the `/continue-task` receipt: `{\"continueTask\":{protocol, ok, id, mode?, reason?, status?, attempt?, worktree?}}`. */", "sha": "ac03649b5052" }],
+      "packages/cli/src/chat/background-lane-surface.ts:291-328": [{ "text": "/** the `/continue-task` receipt: `{\"continueTask\":{protocol, ok, id, mode?, reason?, status?, attempt?, worktree?}}`. */", "sha": "2ed6f6215a5a" }],
       "packages/cli/src/chat/background-merge-review.ts:13-33": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "f051c1564e60" }],
       "packages/cli/src/chat/background-runtime.ts:1151-1160": [{ "text": "// F-TREE-08 — a lane whose node depends on lanes that changed files starts from their work, never", "sha": "ff2df8dfa1ca" }],
       "packages/cli/src/chat/background-runtime.ts:1397-1430": [{ "text": "const continueBackgroundTask = async (request: ChatBackgroundContinueRequest): Promise<ChatBackgroundContinueResult> => {", "sha": "d2b2d83f0b85" }],

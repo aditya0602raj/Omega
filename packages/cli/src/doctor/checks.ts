@@ -612,7 +612,7 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
   return issues;
 }
 
-// ── browser tools readiness (OME-2602); last in the file so the line numbers the docs cite above stay put ─────
+// ── browser tools readiness; last in the file so the line numbers the docs cite above stay put ─────
 
 /** The Playwright version the browser tools are built against (packages/browser-tools-provider). */
 export const BROWSER_PLAYWRIGHT_VERSION = "1.65.1";

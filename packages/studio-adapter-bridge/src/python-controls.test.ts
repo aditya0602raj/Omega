@@ -325,7 +325,7 @@ describe("Python cooperative controls", () => {
     }
   });
 
-  it("OME-1554: surfaces exception class and masked message in error frame and stderr without leaking secrets", async () => {
+  it("surfaces exception class and masked message in error frame and stderr without leaking secrets", async () => {
     const envFixtureVal = ["fixture", "bridge", "canary", "1554"].join("-");
     const boomAdapter = ADAPTER.replace(
       'async def run(agent, input, state):',

@@ -263,7 +263,7 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
   const root = useRef<HTMLDivElement>(null), closeButton = useRef<HTMLButtonElement>(null);
   useModalFocus(root, close);
   useEffect(() => { if (ownsModalFocus(root.current)) closeButton.current?.focus(); }, []);
-  // OME-57: Deployments… opens the project's local deployments over this sheet (its own chunk and its own place in the modal stack).
+  // Deployments… opens the project's local deployments over this sheet (its own chunk and its own place in the modal stack).
   const [listing, setListing] = useState(false);
   const [listSlot] = useState(newModalSlot);
   const listButton = useRef<HTMLButtonElement>(null);

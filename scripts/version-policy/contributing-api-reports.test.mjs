@@ -1,4 +1,4 @@
-// OME-2624: CONTRIBUTING's setup is enough for the API report checks, and it names the packages
+// CONTRIBUTING's setup is enough for the API report checks, and it names the packages
 // the API report rule covers by pointing at the files that list them, which agree with each other.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";

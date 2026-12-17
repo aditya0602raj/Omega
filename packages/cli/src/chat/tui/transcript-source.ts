@@ -93,7 +93,7 @@ export function buildTranscriptEntries(
   live: readonly TuiMessage[],
   durable: readonly TuiMessage[] | undefined
 ): TranscriptSource {
-  // OME-1102 — a restored `/compact` summary row is part of the record but not a turn: it takes no
+  // a restored `/compact` summary row is part of the record but not a turn: it takes no
   // part in the turn alignment and is listed under its own label with the stored summary text.
   const durableRows = (durable ?? []).filter((m) => m.compactionSummary !== undefined || m.role === "user" || m.role === "assistant");
   const recordTurns = durableRows.filter((m) => m.compactionSummary === undefined);

@@ -2279,7 +2279,7 @@ export class OmegaRuntime {
   readonly proceduralInstructionApprovals: OmegaRuntimeOptions["proceduralInstructionApprovals"];
   readonly conversationFactWriter: ConversationFactWriter | undefined;
   readonly conversationFactTimeoutMs: number;
-  readonly conversationParticipants: readonly ConversationParticipant[]; private readonly conversationProvenance: boolean; private provenanceTurn: { readonly sessionId: string; readonly next: number } | undefined; // OME-1346: own data `true` only; the last session's next turn index
+  readonly conversationParticipants: readonly ConversationParticipant[]; private readonly conversationProvenance: boolean; private provenanceTurn: { readonly sessionId: string; readonly next: number } | undefined; // own data `true` only; the last session's next turn index
   private conversationTurnIndex = 0;
   /** The resolved `learning` option; see {@link OmegaRuntimeOptions.learning}. */
   readonly learning: LearningStore;
@@ -2333,7 +2333,7 @@ export class OmegaRuntime {
   /** The resolved `unannotatedTools` option; see {@link OmegaRuntimeOptions.unannotatedTools}. */
   readonly unannotatedTools: "allow" | "ask";
   /** The resolved `redactToolResultSecrets` option; see {@link OmegaRuntimeOptions.redactToolResultSecrets}. */
-  readonly redactToolResultSecrets: boolean; /** OME-1160: per call, the note {@link maskedSecretModelNote} for its tool message, with the value the screen read and the value it returned. */ private readonly maskedSecretNotes: MaskedSecretNotes = new WeakMap();
+  readonly redactToolResultSecrets: boolean; /** per call, the note {@link maskedSecretModelNote} for its tool message, with the value the screen read and the value it returned. */ private readonly maskedSecretNotes: MaskedSecretNotes = new WeakMap();
   /** The resolved `screenUntrustedToolResults` option; see {@link OmegaRuntimeOptions.screenUntrustedToolResults}. */
   readonly screenUntrustedToolResults: boolean;
   /** The resolved `memoryWriteGate` option; see {@link OmegaRuntimeOptions.memoryWriteGate}. */
@@ -2419,7 +2419,7 @@ export class OmegaRuntime {
     this.conversationFactWriter = ownField(options, "conversationFactWriter"); RUNTIME_STANDING_DIRECTIVES.set(this, { tag: ownDataTrueOption(options, "standingDirectives"), section: ownDataTrueOption(options, "standingDirectivesSection") });
     this.conversationFactTimeoutMs = conversationFactTimeout(ownField(options, "conversationFactTimeoutMs"));
     this.conversationParticipants = ownField(options, "conversationParticipants")?.map((p) => ({ id: p.id, name: p.name })) ?? []; this.conversationProvenance = runtimeOwnDataTrue(options, "conversationProvenance");
-    this.learning = options.learning ?? new InMemoryLearningStore(); rememberRuntimeMemoryModel(this, options); // OME-1339
+    this.learning = options.learning ?? new InMemoryLearningStore(); rememberRuntimeMemoryModel(this, options);
     // Preserve the legacy environment-configured tracing default, while allowing local application
     // facades to opt out so a bundled harness never sends host-configured telemetry implicitly.
     const localTrace = options.trace ?? (options.autoTracing === false
@@ -2452,7 +2452,7 @@ export class OmegaRuntime {
     this.approvalRequired = runtimeGateOption(options, "approvalRequired");
     this.unannotatedTools = runtimeGateOption(options, "unannotatedTools") ?? "allow";
     this.redactToolResultSecrets = toolResultScreenOption(ownField(options, "redactToolResultSecrets")); // the caller's own boolean only: absent, results are screened
-    this.screenUntrustedToolResults = toolResultScreenOption(ownField(options, "screenUntrustedToolResults"), "screenUntrustedToolResults"); // the caller's own boolean only: absent, results are screened and a flagged one escalates the run (OME-151)
+    this.screenUntrustedToolResults = toolResultScreenOption(ownField(options, "screenUntrustedToolResults"), "screenUntrustedToolResults"); // the caller's own boolean only: absent, results are screened and a flagged one escalates the run
     this.memoryWriteGate = resolveRuntimeMemoryWriteGate(options.memoryWriteGate); registerRuntimeMemoryMaintenance(this, options); registerRuntimeSessionDigests(this, options);
     this.contractPolicy = options.contractPolicy;
     this.knownAgents = options.knownAgents;
@@ -2677,7 +2677,7 @@ export class OmegaRuntime {
   ): Promise<RunOutput> {
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
-    const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"); // OME-1368: read before any copy of the options can turn an accessor into data
+    const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"); // read before any copy of the options can turn an accessor into data
     const toolErrors = ownField(options, "toolErrors");
     const toolRetry = ownField(options, "toolRetry");
     const onModelRefusal = ownField(options, "onModelRefusal");
@@ -2929,7 +2929,7 @@ export class OmegaRuntime {
       ...(ownField(runScope, "workspaceId") !== undefined ? { workspaceId: ownField(runScope, "workspaceId")! } : {}),
       ...(metadata !== undefined ? { metadata } : {})
     };
-    // OME-151: a run started inside another run's tool call (an agent-as-tool child) shares that run's taint, and a run
+    // a run started inside another run's tool call (an agent-as-tool child) shares that run's taint, and a run
     // whose transcript (a resumed tool turn, or the caller's history) holds a flagged result starts tainted.
     const injectionParent = executingRunInjectionParent();
     if (injectionParent !== undefined) linkRunInjectionTaint(context, injectionParent);
@@ -3960,7 +3960,7 @@ export class OmegaRuntime {
         const messages: Message[] = pendingToolTurn === undefined
           ? await this.transcribeAudioInput([...initial.messages], runSignal)
           : [...pendingToolTurn.messages.slice(0, -1)];
-        throwIfRuntimeAborted(runSignal); if (this.screenUntrustedToolResults && pendingToolTurn === undefined) noteRunInjectionFromMessages(context, messages); // OME-151: a flagged result in the caller's history taints the run
+        throwIfRuntimeAborted(runSignal); if (this.screenUntrustedToolResults && pendingToolTurn === undefined) noteRunInjectionFromMessages(context, messages); // a flagged result in the caller's history taints the run
         const latestUserContent = [...messages].reverse().find((message) => message.role === "user")?.content; rememberConversationUserTurns(messages, pendingToolTurn === undefined);
         const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input);
         const pendingAssistant = pendingToolTurn?.messages.at(-1);
@@ -7801,7 +7801,7 @@ export class OmegaRuntime {
                   // checkpointed stays gated when a reviewer's edit would fall outside the policy.
                   resumeReason = (reviewed === undefined ? undefined : this.toolApprovalPolicy(toolDefinition, { ...call, arguments: reviewed })) ??
                     this.toolApprovalPolicy(toolDefinition, call);
-                  resumeGated = resumeReason !== undefined || this.runInjectionEscalation(context, toolDefinition) !== undefined; // a tainted run's resume is gated (OME-151); resolveToolApproval adds its reason once
+                  resumeGated = resumeReason !== undefined || this.runInjectionEscalation(context, toolDefinition) !== undefined; // a tainted run's resume is gated; resolveToolApproval adds its reason once
                   if (resumeGated || reviewed === undefined || canonicalJson(reviewed) === canonicalJson(call.arguments)) {
                     resumedSuspension = existing.metadata!.toolSuspension as JsonObject;
                     resumedArguments = reviewed;
@@ -7872,7 +7872,7 @@ export class OmegaRuntime {
                     handleEpochs: Object.fromEntries(pythonHandleEpochs),
                     ...(verifyGate !== undefined ? { gateNeeded: verifyGateNeeded, gateNudges: verifyGateNudges } : {})
                   } : undefined
-                )), // OME-151: the run's taint rides in the checkpoint, so the resumed run starts tainted
+                )), // the run's taint rides in the checkpoint, so the resumed run starts tainted
                 receiptCarry: receiptCarry.snapshot()
               },
               context
@@ -8338,7 +8338,7 @@ export class OmegaRuntime {
             const onRetryAttempt = (attempt: JsonObject) => { retryAttempts.push(attempt); };
             // `attemptErrors` is set for one toolRetry attempt the runtime runs itself (see executeToolChecked): the registry
             // then runs the body once, with that attempt's error capture, and does not retry.
-            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint (OME-151)
+            const registryExecute = (runArguments: JsonObject, attemptErrors?: ToolErrorPolicy) => withModelStreamForward(nestedModelStreamForward(ownField(options, "onModelStreamEvent") as RuntimeModelStreamEventHandler | undefined, context), () => withRunInjectionParent(context, () => this.tools.execute( // a run this call starts (an agent-as-tool child) shares this run's taint
                 call.name,
                 { ...runArguments, callId: call.id },
                 toolContext,
@@ -8761,7 +8761,7 @@ export class OmegaRuntime {
               OMEGA_TOOL_EXECUTION_ORDER_SERIAL) ||
             toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) !== undefined ||
             this.approvalRequired?.(tool, call) !== undefined ||
-            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn (OME-151)
+            (this.screenUntrustedToolResults && runInjectionEscalationOrdersSerially(tool)) // a read-only call a flagged result would escalate by its declared risk, flags or URL-fetcher identity is serial, tainted or not, so it is checked after every earlier call of its turn
           );
         };
 
@@ -9687,7 +9687,7 @@ export class OmegaRuntime {
 
       const acceptedConversationSources: MemoryRecord[] = [];
       const gatedPut = async (candidate: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, role: "user" | "assistant"): Promise<void> => {
-        // Only the host-enabled fact branch (a fact writer, or OME-1346 `conversationProvenance`) adds source-order metadata. An inability to read
+        // Only the host-enabled fact branch (a fact writer, or `conversationProvenance`) adds source-order metadata. An inability to read
         // source order disables enrichment, not raw capture. No unaccepted history is copied into this window.
         const producedAtMs = sourceTimestamps
           ? role === "assistant" ? finalResponseProducedAtMs : inputAcceptedAtMs
@@ -9695,7 +9695,7 @@ export class OmegaRuntime {
         if ((this.conversationFactWriter !== undefined || this.conversationProvenance) && producedAtMs !== undefined) {
           try {
             const prior = (await this.memory.list(candidate.scope, { identity: candidate })).filter((r) => sameTenancy(r, candidate));
-            let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // OME-1346: without a fact writer the index is per session
+            let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // without a fact writer the index is per session
             for (const raw of prior) {
               const source = conversationSource(raw);
               if (source?.conversationId === sessionId) nextIndex = Math.max(nextIndex, source.turnIndex + 1);
@@ -9716,7 +9716,7 @@ export class OmegaRuntime {
         // An automatic write the screen refuses is skipped (traced), never failing a completed run.
         let record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
         try {
-          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // OME-1349: the screened user turn only; OME-1134: no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
+          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
         } catch {
           return;
         }
@@ -9762,7 +9762,7 @@ export class OmegaRuntime {
       // `enabled` gates the automatic writes as well as recall: a policy that says memory is off
       // stores nothing, whatever its write flags say.
       const automaticMemoryWrites = agent.memory?.enabled === true;
-      const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownField(ownField(agent.memory, "retrieval") ?? {}, "echoDemotion") === false ? {} : { turnRole: role }; // OME-987: a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); OME-143: echo demotion reads it (own data echoDemotion: false writes none)
+      const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownField(ownField(agent.memory, "retrieval") ?? {}, "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
       if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
         await gatedPut({
           scope: automaticWriteScope,
@@ -9813,7 +9813,7 @@ export class OmegaRuntime {
           metadata: { runId, ...(automaticSessionBound ? {} : { sessionId, omegaAutomaticWrite: true }), ...automaticTurnRole("assistant"), ...(sourceTimestamps && finalResponseProducedAtMs !== undefined ? { source: { timestamp: new Date(finalResponseProducedAtMs).toISOString() } } : {}) }
         }, "assistant");
       }
-      if (this.conversationFactWriter !== undefined) useConversationFactWriteGate(acceptedConversationSources, this.memoryWriteGate ?? false); // OME-848: derived facts are screened with this runtime's own write gate before put (the call below passes writeGate: false; screenMemoryWrite still masks content)
+      if (this.conversationFactWriter !== undefined) useConversationFactWriteGate(acceptedConversationSources, this.memoryWriteGate ?? false); // derived facts are screened with this runtime's own write gate before put (the call below passes writeGate: false; screenMemoryWrite still masks content)
       if (this.conversationFactWriter !== undefined && acceptedConversationSources.some((r) => conversationSource(r)?.role === "user")) {
         const factStore: MemoryConversationStore = this.memory;
         const derived = await writeAcceptedConversationFacts(acceptedConversationSources, {
@@ -9846,7 +9846,7 @@ export class OmegaRuntime {
         memoriesWritten.push(...derived);
       }
       if (automaticMemoryWrites) await runRuntimeSessionDigests(this, this.memory, memoriesWritten, sessionId, this.trace, traceId, runId, async (record) => (await this.screenMemoryWrite(record, traceId, runId)).record); if (automaticMemoryWrites) await runAutomaticMemoryMaintenance(this, this.memory, this.trace, traceId, runId); // the once-per-interval sweep; see the end of this file
-      const factScreen = conversationFactScreenCounts(acceptedConversationSources); if (factScreen !== undefined) await recordConversationFactScreen(this.trace, traceId, runId, acceptedConversationSources[0]!.scope, factScreen); // OME-848 (end of file). Only the accepted final response qualifies the answer. An earlier cut tool turn that was
+      const factScreen = conversationFactScreenCounts(acceptedConversationSources); if (factScreen !== undefined) await recordConversationFactScreen(this.trace, traceId, runId, acceptedConversationSources[0]!.scope, factScreen); // (end of file). Only the accepted final response qualifies the answer. An earlier cut tool turn that was
       // recovered must not mark a later complete answer as truncated. Keep the partial content intact.
       const outputTruncation = finalResponse === undefined ? undefined : responseOutputTruncation(finalResponse, modelResponseOutputTruncation(finalResponse));
       // Materialize the same field the native-handoff validator reads, never Object.prototype's.
@@ -10455,7 +10455,7 @@ export class OmegaRuntime {
     }
     const untrusted = projection.untrustedContent;
     if (untrusted?.taint === true) {
-      // OME-151: from here on, this run's high-risk calls need approval (runInjectionEscalationReason). Labels only, no text.
+      // from here on, this run's high-risk calls need approval (runInjectionEscalationReason). Labels only, no text.
       noteRunInjection(context, untrusted);
       await this.trace.record(traceEvent(traceId, runId, "tool.result.injection_flagged", {
         name: call.name,
@@ -10469,7 +10469,7 @@ export class OmegaRuntime {
     return this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projection, call, true, traceId, runId), call, traceId, runId, true);
   }
 
-  /** Applies `redactToolResultSecrets` to a model-bound value and traces `tool.result.redacted`; `noteForModel` (a tool's result) adds {@link maskedSecretModelNote} by the masked content (OME-1160). */
+  /** Applies `redactToolResultSecrets` to a model-bound value and traces `tool.result.redacted`; `noteForModel` (a tool's result) adds {@link maskedSecretModelNote} by the masked content. */
   private async screenModelBoundToolResult(value: JsonValue, call: ToolCall, traceId: string, runId: string, noteForModel = false): Promise<JsonValue> {
     if (!this.redactToolResultSecrets) {
       return value;
@@ -10479,7 +10479,7 @@ export class OmegaRuntime {
       await this.trace.record(traceEvent(traceId, runId, "tool.result.redacted", {
         name: call.name,
         callId: call.id,
-        redactions: screen.redactions, spans: screen.spans, detectors: [...screen.detectors], fields: screen.fields // counts and detector ids, no value (OME-1160)
+        redactions: screen.redactions, spans: screen.spans, detectors: [...screen.detectors], fields: screen.fields // counts and detector ids, no value
       }));
     }
     if (noteForModel) noteMaskedSecrets(this.maskedSecretNotes, call, value, screen); return screen.value;
@@ -10492,7 +10492,7 @@ export class OmegaRuntime {
 
   /**
    * Why a call of `tool` needs approval because this run read a result the untrusted-result screen flagged
-   * (OME-151, run-injection-taint.ts), or undefined. Off with `screenUntrustedToolResults: false`.
+   * (run-injection-taint.ts), or undefined. Off with `screenUntrustedToolResults: false`.
    */
   private runInjectionEscalation(context: RuntimeContext, tool: ToolDefinition | undefined): string | undefined {
     return this.screenUntrustedToolResults ? runInjectionEscalationReason(context, tool) : undefined;
@@ -10507,7 +10507,7 @@ export class OmegaRuntime {
     policy?: { readonly reason: ReturnType<OmegaRuntime["toolApprovalPolicy"]> }
   ): Promise<ToolApprovalDecision> {
     const policyReason = policy === undefined ? this.toolApprovalPolicy(tool, call) : policy.reason;
-    // OME-151: after a flagged result, the escalation asks even where the policy would not ("never" included). With a
+    // after a flagged result, the escalation asks even where the policy would not ("never" included). With a
     // policy reason it is added to that reason, so the approver sees both.
     const escalation = this.runInjectionEscalation(context, tool);
     const approvalReason = escalation === undefined ? policyReason
@@ -10521,7 +10521,7 @@ export class OmegaRuntime {
     const returned: unknown = approvalReason;
     if (typeof returned !== "string") {
       return {
-        approved: false, ...(escalation === undefined ? {} : { metadata: { code: "injection_content_refused" } }), // OME-151: keep the escalation's code and reason
+        approved: false, ...(escalation === undefined ? {} : { metadata: { code: "injection_content_refused" } }), // keep the escalation's code and reason
         reason: `${escalation === undefined ? "" : `${escalation} `}approvalRequired returned ${returned === null ? "null" : typeof returned}; return a string reason or undefined.`
       };
     }
@@ -10554,7 +10554,7 @@ export class OmegaRuntime {
         return { approved: false, reason: "the server, tool or arguments cannot be shown to approveTool" };
       }
       const call: ToolCall = { id: ask.id, name: toolName, arguments: parsed as JsonObject };
-      const policy: unknown = this.approvalRequired?.(undefined, call); const escalation = this.screenUntrustedToolResults ? runInjectionRemoteEscalationReason(context, toolName) : undefined; // OME-151
+      const policy: unknown = this.approvalRequired?.(undefined, call); const escalation = this.screenUntrustedToolResults ? runInjectionRemoteEscalationReason(context, toolName) : undefined;
       if (policy !== undefined && typeof policy !== "string") {
         return { approved: false, reason: "approvalRequired returned a value that is not a string; return a string reason or undefined" };
       }
@@ -10595,7 +10595,7 @@ export class OmegaRuntime {
     options: {
       readonly ignoreEdits?: boolean;
       readonly readAsked?: (asked: ToolApprovalDecision) => void;
-      /** The run-injection escalation reason (OME-151), when it is why or part of why this call asks. */
+      /** The run-injection escalation reason, when it is why or part of why this call asks. */
       readonly escalation?: string;
     } = {}
   ): Promise<ToolApprovalDecision> {
@@ -10612,7 +10612,7 @@ export class OmegaRuntime {
         )
       : options.escalation !== undefined
         ? {
-            // OME-151: fail closed, with a refusal the app and the model can name.
+            // fail closed, with a refusal the app and the model can name.
             approved: false,
             reason: `${options.escalation} The call is refused: no approval handler is configured.`,
             metadata: { code: "injection_content_refused" }
@@ -10689,9 +10689,9 @@ export class OmegaRuntime {
       screenMemoryBlockWrite: (content, scope) => this.screenBlock(content, scope, context),
       onBlockRefreshReady: (refresh) => { refreshBlocks = refresh; },
       memory: this.memory,
-      agent, ...runtimeFactResolveModels(this, agent), // OME-1339: with factResolve on in the agent spec, the models fact resolution may use
+      agent, ...runtimeFactResolveModels(this, agent), // with factResolve on in the agent spec, the models fact resolution may use
       input,
-      context, ...(currentDate === undefined && recallTextDescriptor === undefined && RUNTIME_STANDING_DIRECTIVES.get(this)?.section !== true ? {} : { options: runAssemblyOptions(currentDate, recallTextDescriptor, RUNTIME_STANDING_DIRECTIVES.get(this)?.section === true) }), // the answer date line only; absent keeps the wall clock (OME-1349: plus the opt-in standing-directives section)
+      context, ...(currentDate === undefined && recallTextDescriptor === undefined && RUNTIME_STANDING_DIRECTIVES.get(this)?.section !== true ? {} : { options: runAssemblyOptions(currentDate, recallTextDescriptor, RUNTIME_STANDING_DIRECTIVES.get(this)?.section === true) }), // the answer date line only; absent keeps the wall clock (plus the opt-in standing-directives section)
       recallMemory: async (store, query) => {
         queryCount += 1;
         recallStartedAt ??= new Date().toISOString();
@@ -12563,13 +12563,13 @@ export interface OmegaRuntimeRunOptions {
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { defineRunTranscript, readRunContext, runContextField, runTranscriptSnapshot } from "./runtime-run-context.js";
 
-/** OME-987 round 3: an automatic conversation write is owner-bound only for a run whose `userId` is a non-empty string; `""` names no user, so the write stays session-bound. */
+/** round 3: an automatic conversation write is owner-bound only for a run whose `userId` is a non-empty string; `""` names no user, so the write stays session-bound. */
 function automaticWriteNamesUser(userId: unknown): userId is string {
   return typeof userId === "string" && userId.length > 0;
 }
 
 /**
- * OME-1134: whether an automatic conversation write would add a second live record of text the store holds for this session.
+ * whether an automatic conversation write would add a second live record of text the store holds for this session.
  * A copy is a record `list` returns that has not expired, whose `sessionId` (own, or in `metadata` for a record bound to its owner) is the run's, and either
  * (b) sits in the write's own tenancy and scope with byte-identical content, or, for the user turn only (`sameRunSinceMs` set),
  * (a) was written during this run in any scope (the chat `remember` tool's workspace record), for the same workspace, organization and agent and no other owner,
@@ -12664,7 +12664,7 @@ import { askAgentCountCheckpointMessages, closeAskRunCount, seedAskRunCount } fr
 import { bindAskedAgentRun } from "./asked-agent-run-observer.js";
 
 /**
- * OME-1351 + OME-1349: the per-run assembly options — the answer date line, `RunInput.recallText`, and the opt-in
+ * the per-run assembly options — the answer date line, `RunInput.recallText`, and the opt-in
  * standing-directives section. The recallText key is copied as its own property descriptor, so an accessor is not
  * invoked here; assembly ignores it and reports `recallTextIgnored`.
  */
@@ -12680,13 +12680,13 @@ function runAssemblyOptions(
   return options;
 }
 
-/** OME-1346: an own DATA `true` on the runtime options; an accessor is not invoked and an inherited value is OFF. At the end so no cited line moves. */
+/** an own DATA `true` on the runtime options; an accessor is not invoked and an inherited value is OFF. At the end so no cited line moves. */
 function runtimeOwnDataTrue(options: object, key: string): boolean {
   const descriptor = Object.getOwnPropertyDescriptor(options, key);
   return descriptor !== undefined && Object.hasOwn(descriptor, "value") && descriptor.value === true;
 }
 
-/** OME-1346: turn provenance on the automatic conversation writes. Declared at the end so no cited line moves; merges into {@link OmegaRuntimeOptions} above. */
+/** turn provenance on the automatic conversation writes. Declared at the end so no cited line moves; merges into {@link OmegaRuntimeOptions} above. */
 export interface OmegaRuntimeOptions {
   /**
    * Opt-in turn provenance on the automatic conversation writes; only own DATA `true` enables it. Each automatic user and assistant turn write
@@ -12733,11 +12733,11 @@ export interface OmegaRuntimeRunOptions {
 import { identicalMutationKey } from "./tool-guards.js";
 
 // ---------------------------------------------------------------------------
-// OME-1349: the opt-in standing-directive options of a runtime (`standingDirectives`, `standingDirectivesSection`)
+// the opt-in standing-directive options of a runtime (`standingDirectives`, `standingDirectivesSection`)
 // ---------------------------------------------------------------------------
 import { markStandingDirective } from "./standing-directives.js";
 
-/** The runtime's standing-directive options (OME-1349). Both default off. */
+/** The runtime's standing-directive options. Both default off. */
 export interface StandingDirectiveRuntimeOptions {
   /**
    * Tag a user turn that states a standing rule or preference with `standing-directive`.
@@ -12772,7 +12772,7 @@ function ownDataTrueOption(options: unknown, key: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// OME-1368: the gates on standing-directive tagging (`inputAuthoredByOwner`)
+// the gates on standing-directive tagging (`inputAuthoredByOwner`)
 // ---------------------------------------------------------------------------
 import { runInjectionTaint } from "./run-injection-taint.js";
 
@@ -12792,7 +12792,7 @@ export interface OmegaRuntimeRunOptions {
 }
 
 /**
- * OME-1368: whether a user turn of this run may be tagged as a standing directive: the host marked the input as typed
+ * whether a user turn of this run may be tagged as a standing directive: the host marked the input as typed
  * by the run owner (`inputAuthoredByOwner`, an own data true read where the run starts), the run was started outside any other run's tool call or
  * app handoff chain (`executingRunInjectionParent()` gave no parent) and the run carries no injection taint
  * (`runInjectionTaint(context)`, read when the turn is written, so a flagged result read during the run counts).
@@ -12801,7 +12801,7 @@ function standingDirectiveTurnAdmitted(inputAuthoredByOwner: boolean, context: o
   return inputAuthoredByOwner && injectionParent === undefined && runInjectionTaint(context) === undefined;
 }
 
-// OME-1348: opt-in session digests after a run's automatic conversation writes, after every line the docs cite.
+// opt-in session digests after a run's automatic conversation writes, after every line the docs cite.
 import { writeSessionDigests, type SessionDigester } from "@omega/memory";
 
 export interface OmegaRuntimeOptions {
@@ -12861,7 +12861,7 @@ async function runRuntimeSessionDigests(runtime: object, memory: MemoryStore, wr
   }
 }
 
-// ---- OME-1339: the runtime hands fact resolution its models, declared at the end so that no line above moves ----
+// ---- the runtime hands fact resolution its models, declared at the end so that no line above moves ----
 
 export interface OmegaRuntimeOptions {
   /**
@@ -12899,7 +12899,7 @@ function runtimeFactResolveModels(runtime: OmegaRuntime, agent: AgentSpec): { re
   return { ...(memoryModel === undefined ? {} : { memoryModel }), ...(agentModel === undefined ? {} : { agentModel }) };
 }
 
-// OME-848: the value-free trace of the conversation fact screen. At the end, so that no line above it moves (the docs cite
+// the value-free trace of the conversation fact screen. At the end, so that no line above it moves (the docs cite
 // this file by line number).
 /** Records, as `memory.write.rejected`, how many derived facts the fact screen did not store: counts only, without a value. */
 async function recordConversationFactScreen(trace: TraceSink, traceId: string, runId: string, scope: MemoryRecord["scope"], counts: MemoryConversationFactScreenCounts): Promise<void> {

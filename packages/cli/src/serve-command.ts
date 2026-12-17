@@ -29,7 +29,7 @@ export interface ServeArgs extends ServeChannelsConfig {
   readonly studio?: boolean;
   readonly allowOrigins: readonly string[];
   readonly publicOrigin?: string;
-  /** `--memory-store`: the FileMemoryStore file `omega chat --memory-store` writes, served by the project memory routes (OME-1160). */
+  /** `--memory-store`: the FileMemoryStore file `omega chat --memory-store` writes, served by the project memory routes. */
   readonly memoryStorePath?: string;
   readonly graceMs: number; /** Promoted context repair policies the project's runs consult, and the context records they prefer. */ readonly contextRepairPolicyRecordStore?: string; readonly contextStore?: string;
 }
@@ -401,7 +401,7 @@ function serveNextLines(handle: AgentServerHandle, token: ServeToken): string[] 
 /**
  * The input the Next line sends: "hello" for an entry that declares no object input, else an object that fills each
  * required property of the entry's inputSchema (its first example, default or enum value; "hello" for a string, its
- * minimum or 1 for a number, false for a boolean), so a workflow that reads `input.message` gets a message (OME-2619).
+ * minimum or 1 for a number, false for a boolean), so a workflow that reads `input.message` gets a message.
  * The schema is the project's JSON: own fields only. "hello" when a required property has none of these.
  */
 export function serveNextInput(schema: unknown): unknown {

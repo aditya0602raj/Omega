@@ -104,7 +104,7 @@ jobs:
           token=$(docker compose -f docker-compose.yml -f docker-compose.build.yml exec -T omega-studio cat /data/serve-token)
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:4110/studio/v1/threads)" = "200"
 
-      # OME-2619: the "Next:" line omega-server prints, run as printed (inside the container, where `omega` is the CLI
+      # the "Next:" line omega-server prints, run as printed (inside the container, where `omega` is the CLI
       # entrypoint), must start a run the bundled support sample accepts. CI has no model key, so the run may fail at
       # the model call; it must never fail on its input ("Invalid input for lookup_order").
       - name: omega-server's printed Next line starts a run its sample accepts

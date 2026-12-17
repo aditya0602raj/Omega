@@ -87,7 +87,7 @@ export interface ElectionRequest {
   readonly ticket?: string;
   readonly binding?: string;
   /**
-   * OME-57: the candidate booted stopped (it carries the deployment's stop), so a stopped deployment's cutover may admit it: it takes
+   * the candidate booted stopped (it carries the deployment's stop), so a stopped deployment's cutover may admit it: it takes
    * over stopped, and new runs stay refused until a start. Lifts only the stop refusal; every other admission precondition holds.
    */
   readonly carriedStop?: true;

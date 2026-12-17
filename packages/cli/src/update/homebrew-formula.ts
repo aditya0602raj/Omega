@@ -1,5 +1,5 @@
 /**
- * Homebrew tap formula URL resolution and Ruby formula version parsing (`OME-2359`).
+ * Homebrew tap formula URL resolution and Ruby formula version parsing (``).
  */
 
 export const HOMEBREW_FORMULA = "future-agi/tap/omega";

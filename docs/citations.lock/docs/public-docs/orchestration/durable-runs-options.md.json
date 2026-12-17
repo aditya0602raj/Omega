@@ -51,7 +51,7 @@
       "packages/core/src/runs.ts:441-463": [{ "text": "export interface DurableRunRecoveryActionResolverContext {", "sha": "a11fcff564cd" }],
       "packages/core/src/runs.ts:791-1321": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "150adc2efb64" }],
       "packages/memory/src/stores/memory.ts:11406-11450": [{ "text": "});", "sha": "240959e9b0ea" }],
-      "packages/memory/src/stores/memory.ts:3796-3829": [{ "text": "snapshot,", "sha": "8cc79a66c2c8" }],
+      "packages/memory/src/stores/memory.ts:3796-3829": [{ "text": "snapshot,", "sha": "a2d0f9c8f852" }],
       "packages/memory/src/stores/memory.ts:7041-7056": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
       "packages/memory/src/types.ts:238-273": [{ "text": "export interface MemoryRecord {", "sha": "5f4d124d304e" }]
     }

@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-// OME-1012: `omega run --backend vertex`, with and without --debug, against the built CLI. A stand-in token endpoint on
+// `omega run --backend vertex`, with and without --debug, against the built CLI. A stand-in token endpoint on
 // 127.0.0.1 refuses the key and quotes its private_key_id, as a refusal for a disabled key can. The key is a throwaway
 // RSA key made for this run, and every other value is synthetic: nothing leaves the machine.
 

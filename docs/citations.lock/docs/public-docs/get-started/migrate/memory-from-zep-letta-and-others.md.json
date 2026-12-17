@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/memory-from-zep-letta-and-others.md": {
       "packages/memory/src/stores/memory.ts:1000-1007": [{ "text": "return takeMemoryDialogueGroups([...rows.filter(check), ...ranked.filter((row) => !seen.has(row.record.id) && check(row))], widenedLimit);", "sha": "86d47605edf7" }],
-      "packages/memory/src/stores/memory.ts:5057-5083": [{ "text": "readonly before?: JsonObject;", "sha": "a7768eb1c207" }]
+      "packages/memory/src/stores/memory.ts:5057-5083": [{ "text": "readonly before?: JsonObject;", "sha": "ea007a664ae7" }]
     }
   }
 }

@@ -93,7 +93,7 @@ test("the staged CLI carries the release identity and one Node requirement in it
     assert.match(readme, /Package-specific CLI instructions/);
     assert.equal(readme.split(HELD_NAME_WARNING).length, 2, "the README carries the one warning about held names");
     assert.deepEqual(await lintStagedText(result.stageDir, { workspace: "@omega/cli", owed: [] }), []);
-    // Playwright reaches the published manifest as an optional dependency, so npm installs it next to the CLI (OME-2602).
+    // Playwright reaches the published manifest as an optional dependency, so npm installs it next to the CLI.
     assert.deepEqual(manifest.optionalDependencies, { playwright: "1.65.1" });
     assert.equal(manifest.peerDependencies, undefined);
     // Any other optional dependency is refused: the CLI inlines everything else.

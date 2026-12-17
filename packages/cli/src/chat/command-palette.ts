@@ -354,7 +354,7 @@ export interface ChatCommandPaletteRenderOptions {
   /**
    * Commands the calling surface runs itself (the full-screen TUI's own commands). They are listed and
    * looked up like the built-ins, and a surface command replaces a built-in of the same name, because on
-   * that surface the typed name runs the surface's handler, not the line-mode one (OME-2202).
+   * that surface the typed name runs the surface's handler, not the line-mode one.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
 }
@@ -3174,7 +3174,7 @@ function surfaceCommandRecord(command: ChatSurfaceCommand): ChatCommandPaletteRe
 
 /**
  * The surface's own commands first (so an exact lookup of a name or alias the surface owns finds the
- * surface's entry), then every built-in the surface does not replace (OME-2202).
+ * surface's entry), then every built-in the surface does not replace.
  */
 function withSurfaceCommandRecords(
   records: readonly ChatCommandPaletteRecord[],
@@ -3541,7 +3541,7 @@ export function renderCommandPalette(
   // An outcome keyword (e.g. "route") deliberately outranks the same-named command so the query
   // groups related commands; a query that is ONLY a command name still resolves exactly below.
   // A surface command replaces the built-in of the same name, but the built-in's other aliases still run
-  // (`/reset`, `/backend`, `/recipe`), so a token no listed command owns falls back to that built-in (OME-2202).
+  // (`/reset`, `/backend`, `/recipe`), so a token no listed command owns falls back to that built-in.
   const exact = outcome === undefined && options.category === undefined && options.turnEffect === undefined && query !== undefined && query.length > 0
     ? findCommandRecordByToken(all, query) ?? findCommandRecordByToken(builtins, query)
     : undefined;

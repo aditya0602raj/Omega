@@ -358,7 +358,7 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
     expect(await fleetCommand(["approvals", "list", "--conversation", "conv_ws", ...conn, "--json"], apNestedList.io)).toBe(0);
     expect(JSON.parse(apNestedList.stdout())[0].id).toBe("ap_42");
 
-    // OME-1575 AC1/AC3: nested `omega fleet approvals approve|reject|deny <id>`, bogus actions, and
+    // AC1/AC3: nested `omega fleet approvals approve|reject|deny <id>`, bogus actions, and
     // extra positionals on `fleet list` exit 2 with a usage hint and send ZERO HTTP requests.
     const hitsBeforeBadForms = hits.length;
     const nestedApproved = captureIo();

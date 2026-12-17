@@ -1945,7 +1945,7 @@ function handoffControlOutput(output: RunOutput): RunOutput {
 
 /** Keep a valid draft while retaining every completed side effect/receipt from an empty correction. */
 /**
- * OME-2320 — shown under a coding turn's answer that is already on screen when Omega's completion audit keeps
+ * shown under a coding turn's answer that is already on screen when Omega's completion audit keeps
  * working after it, so an interim "Fixed" reads as progress and the final answer as the result.
  */
 export const AUTOMATIC_CONTINUATION_PROGRESS_LABEL =
@@ -4571,7 +4571,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // capture io; each runs inside its own async scope, so its writes, its cancel signal (handed to it
   // by the composition's `getSignal`) and the model turn it asks for are its own, and a finished
   // command's scope is closed.
-  const commandScopes = createCommandScopes({ clean: (raw) => stripDebugReceiptLinesUnless(cleanSlashOutput(raw), { verbose: displayPreferences?.verbose === true, env: options.io.env ?? process.env }) }); // OME-2613
+  const commandScopes = createCommandScopes({ clean: (raw) => stripDebugReceiptLinesUnless(cleanSlashOutput(raw), { verbose: displayPreferences?.verbose === true, env: options.io.env ?? process.env }) });
   // Unscoped callers get a throwaway buffer: nothing reads it, so nothing may accumulate in it.
   const currentCommandOutput = (): string[] => commandScopes.current()?.output ?? [];
   const writeCommandOutput = (value: string): void => { commandScopes.write(value); };
@@ -4798,7 +4798,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       && (options.io.env ?? process.env)["OMEGA_NO_SLEEP_INHIBITOR"] !== "1"
       && !options.args.includes("--no-sleep-inhibitor"),
     // Shown once in the status line, never as a chat line: the transcript holds only the conversation
-    // (OME-2555). The next HUD update replaces it.
+    //. The next HUD update replaces it.
     onUnavailable: (text) => { handlers?.onStatus({ statusLabel: text }); },
   });
   // Reconcile the hold against LIVE work: a turn in flight, or any running background lane. Called at
@@ -4820,9 +4820,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
   let turnAcc = "";
-  // OME-2320 — turnAcc length up to which on-screen answer text was already labelled as progress.
+  // turnAcc length up to which on-screen answer text was already labelled as progress.
   let progressLabelledLen = 0;
-  // OME-2320 — files written by shell commands carry no diff, so neither undo stack holds them. Each turn that
+  // files written by shell commands carry no diff, so neither undo stack holds them. Each turn that
   // wrote files through the shell is remembered with the structured-stack depth at its start and end, so /undo
   // can tell that the latest turn is one it cannot revert instead of silently reverting an older turn.
   let turnStructuredEditStart = 0;
@@ -7708,7 +7708,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // OMEGA-QA-042 — readline is not in play, but Ink's raw-mode reader is: name the layer
           // so /terminal-setup reports the capability this session actually has.
           usingReadline: false, inputLayer: "ink" as const, rich: true, activityIndicatorEnabled: false,
-          // OME-2202 — `/help all` and `/help <name>` list this view's own commands, in this view's words.
+          // `/help all` and `/help <name>` list this view's own commands, in this view's words.
           surfaceCommands: tuiNativeHelpCommands(),
           workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
           ...(userId !== undefined ? { userId } : {}),
@@ -10493,7 +10493,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             readonly candidateResolutionPhase?: CandidateResolutionAuditPhase;
             readonly reserveFutureCandidateAudit?: boolean;
             /**
-             * OME-2320 — the answer already on screen is a coding turn's interim result ("Fixed … all tests pass"):
+             * the answer already on screen is a coding turn's interim result ("Fixed … all tests pass"):
              * settle it and label it as progress. Off for gates whose draft the host may still withhold (an exact
              * answer without executor evidence), which must never settle (turn-failure-disposition.ts).
              */
@@ -10576,7 +10576,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             h.onStatus({ statusLabel: options.statusLabel });
             h.onMessage({ id: `${options.id}-${turn}-${createIdentifierSuffix()}`, role: "system", text: options.visibleReceipt, verboseOnly: true });
-            // OME-2320 — an answer already on screen ("Fixed … all tests pass") is not the turn's result once the
+            // an answer already on screen ("Fixed … all tests pass") is not the turn's result once the
             // completion audit runs after it: settle it as its own block and label it as progress, so the final
             // answer and its verdict read as the result.
             const pendingAnswer = turnAcc.slice(uiSettledLen);
@@ -12556,7 +12556,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // lands; beside another command or the fold, the HUD goes back to that owner's label —
           // `/cost` finishing beside a running `/delegate` must not declare the session ready and
           // drain the queue into a turn under it.
-          const outcome = emitOwnerFinished(h, { workflowReceipt: lastWorkflowReceipt }); if (pendingChatRelaunch() !== undefined) { controller.stop(); return; } // OME-2200: /cd restarts the chat in its new folder
+          const outcome = emitOwnerFinished(h, { workflowReceipt: lastWorkflowReceipt }); if (pendingChatRelaunch() !== undefined) { controller.stop(); return; } // /cd restarts the chat in its new folder
           if (pendingTurnInput !== undefined && pendingTurnInput.trim().length === 0) {
             // `/load` of an empty file (or any command that produced an empty prompt): a blank model
             // turn is never what was meant — say so instead of sending nothing to the model.
@@ -13323,7 +13323,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     undoEdits() {
       const id = `undo-${createIdentifierSuffix()}`;
-      // OME-2320 — the latest turn that wrote files through the shell is newer than every edit /undo can revert:
+      // the latest turn that wrote files through the shell is newer than every edit /undo can revert:
       // say so and revert nothing, never an older turn under "the last turn". A second /undo moves past it.
       const shellTurn = shellWriteTurns[shellWriteTurns.length - 1];
       let shellNote = "";
@@ -13939,7 +13939,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     async listSessions() {
       return listSessionsFn();
     },
-    currentSessionId: () => currentSessionId(), // OME-2200: the live view (`omega sessions --live`) names the session
+    currentSessionId: () => currentSessionId(), // the live view (`omega sessions --live`) names the session
 
     async loadSessionTranscript(id: string) {
       return loadTranscriptFn(id);
@@ -14275,7 +14275,7 @@ async function gitCheckIgnoredPaths(
   });
 }
 
-// OME-2200 (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
+// (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
 import { pendingChatRelaunch } from "../chat-relaunch.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import type { OAuthLoginFailure } from "../../auth-command.js";

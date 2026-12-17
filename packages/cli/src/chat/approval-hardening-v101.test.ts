@@ -239,7 +239,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     }
   });
 
-  it("OME-1542: gates terminal_exec stdin for ruby/awk/lua/Rscript/tclsh and shell heredoc python3 with opaque_or_egress_shape", async () => {
+  it("gates terminal_exec stdin for ruby/awk/lua/Rscript/tclsh and shell heredoc python3 with opaque_or_egress_shape", async () => {
     const prompts: ChatConfirmRequest[] = [];
     const ws = makeTempDir("omega-ome1542-");
     const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
@@ -280,7 +280,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     expect(prompts[0]?.detail).toContain("stdin:\nputs `id`");
   });
 
-  it("OME-1542: saved durable rule for python3 still asks when stdin is present, exposes stdin in card detail, and forwards stdin through sandboxSpawnForRequest", async () => {
+  it("saved durable rule for python3 still asks when stdin is present, exposes stdin in card detail, and forwards stdin through sandboxSpawnForRequest", async () => {
     const ws = makeTempDir("omega-ome1542-durable-");
     const fakeOmegaHome = makeTempDir("omega-ome1542-home-");
     const prevOmegaHome = process.env["OMEGA_HOME"];
@@ -331,7 +331,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     }
   });
 
-  it("OME-1545: CLI path census covers every CLI credential/key/state path function under default HOME and custom OMEGA_HOME/XDG_CONFIG_HOME", async () => {
+  it("CLI path census covers every CLI credential/key/state path function under default HOME and custom OMEGA_HOME/XDG_CONFIG_HOME", async () => {
     const ws = makeTempDir("omega-ome1545-ws-");
     const fakeHome = makeTempDir("omega-ome1545-home-");
     const customOmegaHome = makeTempDir("omega-ome1545-custom-omega-");
@@ -418,7 +418,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     await checkScenario("custom-OMEGA_HOME+XDG", { ...process.env, HOME: fakeHome, OMEGA_HOME: customOmegaHome, XDG_CONFIG_HOME: customXdgConfig });
   });
 
-  it("OME-1577 AC3: /permissions labels each host by source, excludes once-approved and unused allowlist hosts from Allowed without asking, and records hosts in full-access", async () => {
+  it("AC3: /permissions labels each host by source, excludes once-approved and unused allowlist hosts from Allowed without asking, and records hosts in full-access", async () => {
     const ws = makeTempDir("omega-ome1577-ws-");
     const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
     const hostSources = new Map<string, Set<EgressHostSource>>();

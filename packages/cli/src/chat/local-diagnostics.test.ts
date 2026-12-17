@@ -68,7 +68,7 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted]");
   });
 
-  it("OME-2610: keeps code that reads a credential env var, still masks a real key value", () => {
+  it("keeps code that reads a credential env var, still masks a real key value", () => {
     const code = [
       "api_key_set = 'OPENROUTER_API_KEY' in os.environ",
       "api_key_length = len(os.environ['OPENROUTER_API_KEY']) if api_key_set else 0",
@@ -88,7 +88,7 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted");
   });
 
-  it("OME-2610: an env lookup does not vouch for a fallback secret written after it", () => {
+  it("an env lookup does not vouch for a fallback secret written after it", () => {
     for (const [line, secret] of [
       ["TOKEN=process.env.T||Ab3dEf9hJk2LmN0pQr5StUv", "Ab3dEf9hJk2LmN0pQr5StUv"],
       ["password=ENV[x]||hunter2", "hunter2"],

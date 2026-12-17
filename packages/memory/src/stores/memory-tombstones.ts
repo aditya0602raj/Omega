@@ -1302,7 +1302,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       const entries = layer.entries();
       const due = dueOf(entries);
       if (due.length === 0) return;
-      for (const e of due) { noteErasedRecordPlace(this, e.record); entries.delete(e.record.id); } // OME-69 v3.8g (a4898037 (v)): the parked record's place, held by the store, places the id for the purge's redaction
+      for (const e of due) { noteErasedRecordPlace(this, e.record); entries.delete(e.record.id); } // v3.8g (a4898037 (v)): the parked record's place, held by the store, places the id for the purge's redaction
       layer.save(entries);
       purged = due;
     });
@@ -1839,7 +1839,7 @@ function operationScanState(store: object): OperationScanState {
 /** The ids whose operation-log text must be gone: on the erased list or parked, and holding no live record (a live record keeps its own history). */
 function redactionTargets(store: StoreInternals, parkedIds: Iterable<string>, held: ReadonlySet<string>): Set<string> {
   const out = new Set<string>();
-  const erased = (store as { erased?: unknown }).erased, counted = (store as { erasedCounted?: unknown }).erasedCounted; // OME-69 v3.8 H6 (review #18593 N-1): an id a tenant view's erase listed is not a scrub target: the view's call counted its entries, and no scrub of the store writes them
+  const erased = (store as { erased?: unknown }).erased, counted = (store as { erasedCounted?: unknown }).erasedCounted; // v3.8 H6 (review #18593 N-1): an id a tenant view's erase listed is not a scrub target: the view's call counted its entries, and no scrub of the store writes them
   if (erased instanceof Map) for (const id of erased.keys() as Iterable<string>) if (!store.records.has(id) && !held.has(id) && !(counted instanceof Set && counted.has(id))) out.add(id);
   for (const id of parkedIds) if (!store.records.has(id) && !held.has(id)) out.add(id);
   return out;
@@ -1889,7 +1889,7 @@ function scanOperationLog(
   for (let index = 0; index < operations.length; index += 1) {
     if (!full && state.clean.has(operations[index]!)) continue;
     for (const id of memoryOperationMentionedIds(operations[index] as unknown as Parameters<typeof memoryOperationMentionedIds>[0], targets)) {
-      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // OME-69 v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; OME-69 v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
+      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
       const count = redactAt(operations, index, id, audit, digester);
       if (count > 0 || operations[index] !== prior) changed = true; // a swap of plain digests for keyed ones replaces the entry and counts none
       if (count > 0) { redacted?.add(id); const sink = scrubCountSinks.get(store); if (sink !== undefined) sink.set(id, (sink.get(id) ?? 0) + count); }
@@ -2709,7 +2709,7 @@ function namedReadLogHoldsErasedId(store: StoreInternals, id: string): boolean {
 }
 
 /**
- * @internal OME-69 v3.1: the records parked in `store`'s tombstone layer, read as held at this call (see {@link memoryParkedIds}). The
+ * @internal v3.1: the records parked in `store`'s tombstone layer, read as held at this call (see {@link memoryParkedIds}). The
  * erase's single-organization test reads them: a parked record that carries an `orgId` makes the store match on known organizations only.
  * A layer that cannot be read throws, and that test then does not hold.
  */

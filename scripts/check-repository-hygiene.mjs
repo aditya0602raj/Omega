@@ -165,6 +165,7 @@ export const PUBLIC_PROGRAM_FILES = new Set([
 ]);
 
 const RUN_EVIDENCE_PATH_PATTERN = /(?:^|\/)pty-harness\/evidence\//;
+const INTERNAL_TRACKER_PATH_PATTERN = new RegExp("(?:^|[/_.-])(?:" + "ome|rl)[-_]?[0-9]{2,}", "i");
 
 /**
  * Where a tracked path sits relative to the public boundary. Separate from `classifyTrackedPath`,
@@ -206,6 +207,13 @@ export function classifyPublicTreePath(repositoryPath, { publicProgramFiles = PU
       "internal-material",
       "dated status and audit notes do not belong in the public tree; only " +
         `${[...PUBLIC_DOCS_ROOT_FILES].map((file) => file.slice("docs/".length)).join(", ")} live directly under docs/`,
+    );
+  }
+  if (INTERNAL_TRACKER_PATH_PATTERN.test(path)) {
+    return violation(
+      path,
+      "internal-tracker-path",
+      "tracked file and directory names must describe behavior rather than cite an internal tracker id",
     );
   }
   return null;
@@ -689,14 +697,17 @@ const INTERNAL_IDENTIFIER_REMEDY =
   "internal workspace links, cloud account and project ids and public host addresses do not belong in the " +
   "public tree; use a placeholder (123456789012, my-project, 203.0.113.10, https://example.com/...)";
 /**
- * Internal decision and tracker references: the owner's rulings log, an owner ruling by number, the
- * connector program's tracker ids (CN<n>-pre and its IR-/RV- review items, OM<n>-<n> lanes) and an
- * integration round. They mean nothing to a reader of the public tree and point at records that are
- * not in it. Assembled by concatenation so this file does not match its own rule.
+ * Internal decision and tracker references: internal rulings logs, numbered decision notes,
+ * linear-style issue ids, connector program tracker ids (CN<n>-pre, IR-/RV- review items,
+ * OM<n>-<n> lanes), and integration rounds. They mean nothing to a reader of the public tree and
+ * point at records that are not in it. Assembled by concatenation so this file does not match its
+ * own rule.
  */
 const PROGRAM_RULING_REFERENCE = [
   "OWNER-" + "RULINGS",
-  "[Oo]wner " + "ruling \\d",
+  "[Oo]wner " + "rulings?\\b",
+  "\\bRL(?:'s)?(?:\\s+[A-Za-z0-9]+)?\\s+" + "rulings?\\b",
+  "\\bOME-" + "\\d{2,}\\b",
   "\\b(?:IR|RV)-" + "CN\\d",
   "\\bCN\\d+-?" + "pre\\b",
   "\\bOM\\d+-" + "\\d+\\b",
@@ -871,7 +882,7 @@ export const PUBLIC_CONTENT_RULES = Object.freeze([
   {
     id: "program-ruling-id",
     category: "internal-identifier",
-    pattern: "an internal decision or tracker reference (the owner's rulings log, an owner ruling number, a connector tracker id, an integration round)",
+    pattern: "an internal decision or tracker reference (internal rulings log, tracker issue id, connector tracker id, integration round)",
     regex: new RegExp(PROGRAM_RULING_REFERENCE, "g"),
     remedy: PROGRAM_RULING_REMEDY,
   },

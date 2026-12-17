@@ -29,7 +29,7 @@ function walkTsFiles(dir: string): string[] {
   return out;
 }
 
-describe("OME-1576: published Omega CLI docs URLs", () => {
+describe("published Omega CLI docs URLs", () => {
   it("builds canonical extensionless /docs/omega URLs without .html", () => {
     expect(omegaDocsUrl()).toBe("https://docs.futureagi.com/docs/omega");
     expect(omegaDocsUrl("help/known-issues.html#studio")).toBe("https://docs.futureagi.com/docs/omega/help/known-issues#studio");
