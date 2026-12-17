@@ -159,7 +159,7 @@ On each search, the store reads the listed records by id, keeps the ones the que
 
 <details><summary>Source</summary>
 
-The datapoint ids are `packages/core/src/memory-vertex-vector-search.ts:146-148`, the unit vector and the restricts are `packages/core/src/memory-vertex-vector-search.ts:238-250`, and the manifest is read and written at `packages/core/src/memory-vertex-vector-search.ts:252-285`. The retrying by-id read is `packages/core/src/memory-vertex-vector-search.ts:301-325`. `putExact` is `packages/core/src/memory-vertex-vector-search.ts:351-364`, `search` is `packages/core/src/memory-vertex-vector-search.ts:387-405`, and `loadAll` reads the listed records at `packages/core/src/memory-vertex-vector-search.ts:407-434`. The sign-in and its cached token are `packages/core/src/vertex-auth.ts:74-107`.
+The datapoint ids are `packages/core/src/memory-vertex-vector-search.ts:146-148`, the unit vector and the restricts are `packages/core/src/memory-vertex-vector-search.ts:238-250`, and the manifest is read and written at `packages/core/src/memory-vertex-vector-search.ts:252-285`. The retrying by-id read is `packages/core/src/memory-vertex-vector-search.ts:301-325`. `putExact` is `packages/core/src/memory-vertex-vector-search.ts:351-364`, `search` is `packages/core/src/memory-vertex-vector-search.ts:387-405`, and `loadAll` reads the listed records at `packages/core/src/memory-vertex-vector-search.ts:407-434`. The sign-in and its cached token are `packages/core/src/vertex-auth.ts:89-167`.
 
 </details>
 

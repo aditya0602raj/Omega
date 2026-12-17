@@ -920,7 +920,7 @@ export async function main(getAccessToken: () => Promise<string>) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/vertex-auth.ts:18-231`.
+`packages/core/src/vertex-auth.ts:18-291`.
 
 </details>
 
@@ -989,7 +989,7 @@ export async function main(serviceAccount: ServiceAccount, fetchThroughProxy: ty
 
 <details><summary>Source</summary>
 
-`packages/core/src/vertex-auth.ts:46-107`, `packages/core/src/vertex-auth.ts:189-195`.
+`packages/core/src/vertex-auth.ts:46-167`, `packages/core/src/vertex-auth.ts:249-255`.
 
 </details>
 

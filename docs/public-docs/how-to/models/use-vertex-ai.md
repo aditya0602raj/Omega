@@ -161,7 +161,7 @@ model request 2: POST https://aiplatform.googleapis.com/v1/projects/my-project/l
 
 <details><summary>Source</summary>
 
-The token request, its JWT-bearer grant and the cache: `packages/core/src/vertex-auth.ts:74-107`. The endpoint, the `google/` model name, the id and the `high` default: `packages/core/src/vertex-auth.ts:197-211`. The key-file lookup: `packages/core/src/vertex-credentials.ts:3-36`. The built-in prices: `packages/core/src/spend-budget.ts:109-127`.
+The token request, its JWT-bearer grant and the cache: `packages/core/src/vertex-auth.ts:89-167`. The endpoint, the `google/` model name, the id and the `high` default: `packages/core/src/vertex-auth.ts:257-271`. The key-file lookup: `packages/core/src/vertex-credentials.ts:3-36`. The built-in prices: `packages/core/src/spend-budget.ts:109-127`.
 
 </details>
 

@@ -769,7 +769,7 @@ Thinking is on at `"high"` unless you set `reasoningEffort`. `createVertexGemini
 
 <details><summary>Source</summary>
 
-`packages/core/src/vertex-auth.ts:24-44`, `packages/core/src/vertex-auth.ts:188-231`, `packages/core/src/vertex-credentials.ts:3-36`.
+`packages/core/src/vertex-auth.ts:24-44`, `packages/core/src/vertex-auth.ts:248-291`, `packages/core/src/vertex-credentials.ts:3-36`.
 
 </details>
 
