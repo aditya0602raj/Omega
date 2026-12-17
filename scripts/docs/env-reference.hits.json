@@ -9349,6 +9349,18 @@
         "packages/core/src/testing/live-matrix-vendors.ts:163"
       ]
     },
+    "SONIOX_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "packages/realtime-soniox-provider"
+      ],
+      "reads": [],
+      "named": [
+        "packages/realtime-soniox-provider/src/index.ts:54"
+      ],
+      "literals": []
+    },
     "SPIDER_CLOUD_API_KEY": {
       "group": "Integrations",
       "documented": true,

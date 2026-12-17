@@ -223,6 +223,11 @@
       "include": "^packages/realtime-room-provider/src/"
     },
     {
+      "name": "@omega/realtime-soniox-provider",
+      "tsconfig": "packages/realtime-soniox-provider/tsconfig.json",
+      "include": "^packages/realtime-soniox-provider/src/"
+    },
+    {
       "name": "@omega/realtime-telephony-provider",
       "tsconfig": "packages/realtime-telephony-provider/tsconfig.json",
       "include": "^packages/realtime-telephony-provider/src/"

@@ -408,6 +408,9 @@
       "@future-agi/omega-realtime-room-provider": [
         "../../packages/realtime-room-provider/dist/index.d.ts"
       ],
+      "@future-agi/omega-realtime-soniox-provider": [
+        "../../packages/realtime-soniox-provider/dist/index.d.ts"
+      ],
       "@future-agi/omega-realtime-telephony-provider": [
         "../../packages/realtime-telephony-provider/dist/index.d.ts"
       ],
@@ -527,6 +530,9 @@
       ],
       "@omega/model-response-provider": [
         "../../packages/model-response-provider/dist/index.d.ts"
+      ],
+      "@omega/realtime-soniox-provider": [
+        "../../packages/realtime-soniox-provider/dist/index.d.ts"
       ],
       "@omega/realtime-telephony-provider": [
         "../../packages/realtime-telephony-provider/dist/index.d.ts"

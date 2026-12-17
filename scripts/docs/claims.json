@@ -27,7 +27,7 @@
       "from": "packages/core/package.json exports"
     },
     "integration-pages": {
-      "value": "191",
+      "value": "192",
       "noun": "pages",
       "from": "docs/public-docs/**/*.md with type=integration"
     },
@@ -50,7 +50,7 @@
       "from": ".github/workflows/*.yml node-version"
     },
     "packages": {
-      "value": "32",
+      "value": "33",
       "noun": "packages",
       "from": "packages/*/package.json with a name"
     },
@@ -144,6 +144,10 @@
     "version:@omega/realtime-room-provider": {
       "value": "1.4.1",
       "from": "@omega/realtime-room-provider package.json version"
+    },
+    "version:@omega/realtime-soniox-provider": {
+      "value": "1.0.1",
+      "from": "@omega/realtime-soniox-provider package.json version"
     },
     "version:@omega/realtime-telephony-provider": {
       "value": "1.4.1",

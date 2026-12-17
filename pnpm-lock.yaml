@@ -375,6 +375,15 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
 
+  packages/realtime-soniox-provider:
+    dependencies:
+      '@omega/core':
+        specifier: workspace:*
+        version: link:../core
+      '@omega/realtime-adapter':
+        specifier: workspace:*
+        version: link:../realtime-adapter
+
   packages/realtime-telephony-provider:
     dependencies:
       '@omega/core':

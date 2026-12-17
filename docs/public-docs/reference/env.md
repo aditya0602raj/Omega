@@ -765,6 +765,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_WORKSPACE_ID` | `packages/sandbox-hosted-provider/src/omega.ts:526`; named at `packages/cli/src/sandbox-command.ts:817` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_XAI_CLIENT_VERSION` | `packages/cli/src/connect/providers.ts:429` | `@omega/cli` |
 | `OPENCODE_API_KEY` | named only: `packages/cli/src/connect/vendor-metadata.ts:322`, `packages/core/src/model-registry/builtin-providers.ts:343` | `@omega/cli`, `@omega/core` |
+| `SONIOX_API_KEY` | named only: `packages/realtime-soniox-provider/src/index.ts:54` | `packages/realtime-soniox-provider` |
 | `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
 
 ## Described but not found

@@ -155,6 +155,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | Smartsheet | [Smartsheet](tools/smartsheet.md): `createSmartsheetTools` | Tools | `examples/docs/integrations/tools/smartsheet.ts` | Not run live; in CI (replayed model turns, stand-in for the Smartsheet API) |
 | Telnyx | [Telnyx Inference](models/models-dev.md#vendors-in-omegas-own-table): `telnyx:` | Models | `packages/core/src/model-registry/registry-vendor-routes.test.ts` | Key pending |
 | Voyage AI | [Voyage embedder](../memory/embedders/voyage.md) | Memory | `examples/docs/memory/embedders/voyage.ts` | CI stand-in; live key pending |
+| Soniox | [Soniox Omnio](realtime/soniox-omnio.md): talk to a running run or crew and steer it | Voice and realtime | `examples/docs/integrations/realtime/soniox-omnio.ts` | Key pending |
 | Snowflake | [Snowflake Cortex](models/snowflake-cortex.md) | Models | `examples/docs/integrations/models/live/snowflake-cortex.ts` | Experimental: unverified (key pending) |
 | speaches | [speaches](realtime/speaches.md): local speech-to-text and text-to-speech | Voice and realtime | `examples/docs/integrations/realtime/speaches/local-speech.ts` | Live (speaches 0.9 in Docker) |
 | SQLite | [SQLite + vector](memory/sqlite-vector.md) | Memory | `examples/docs/integrations/memory/m06/sqlite-vector.ts` | Live, in CI (node:sqlite) |

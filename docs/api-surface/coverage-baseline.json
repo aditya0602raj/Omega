@@ -28,6 +28,7 @@
     "typescript:omega-model-response-provider": 7,
     "typescript:omega-realtime-adapter": 47,
     "typescript:omega-realtime-room-provider": 18,
+    "typescript:omega-realtime-soniox-provider": 0,
     "typescript:omega-realtime-telephony-provider": 12,
     "typescript:omega-realtime-web-provider": 18,
     "typescript:omega-robotics-adapter": 32,
