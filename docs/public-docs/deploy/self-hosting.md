@@ -187,7 +187,7 @@ See [Network](self-hosting-check-and-network.md#network-what-omega-contacts-on-i
 | What you see | Why | Do this |
 | --- | --- | --- |
 | `omega serve needs a bearer token. …`, exit 1 | It does not start without one | Pass `--token-file <path> --create-token-file` |
-| A worker run fails with `Agent contract blocked: $.model: No provider is registered for model '…'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`, exit 2 | The spec's `model` is not the worker's provider id | Pass `--provider-id` equal to the spec's `model` |
+| A worker run fails with `Agent contract blocked: $.model: No provider is registered for model '…'. Pass --provider-id … on omega worker, or queue the run with --backend <vendor> --model ….`, exit 2 | The spec's `model` is not the worker's provider id | Pass `--provider-id` equal to the spec's `model`, or queue with `--backend <vendor> --model …` |
 | `Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.`, exit 1 | The worker has no endpoint | Set `OMEGA_MODEL_BASE_URL`, or pass `--base-url` |
 | `Refusing without acknowledgment. …`, exit 1 | A subscription login with no terminal | Use `omega login <vendor> --api-key`, or the vendor's key variable |
 

@@ -21,7 +21,7 @@
       "packages/core/src/models.ts:7034-7047": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
       "packages/core/src/runs.ts:1180-1226": [{ "text": "return written.record;", "sha": "eac8998aef98" }],
       "packages/core/src/runs.ts:1323-1377": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],
-      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "e474b7ed4f75" }],
+      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],

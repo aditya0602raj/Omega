@@ -202,7 +202,7 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 ## If something goes wrong
 
-- **A run is `failed` with `Agent contract blocked:` and `$.model: No provider is registered for model '<id>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`** The worker's runtime cannot serve the agent's model. Register that provider in the worker's `createOmega`.
+- **A run is `failed` with `Agent contract blocked:` and `$.model: No provider is registered for model '<id>'. Pass --provider-id <id> on omega worker, or queue the run with --backend <vendor> --model <model>.`** The worker's runtime cannot serve the agent's model. Register that provider in the worker's `createOmega`; the `--provider-id`, `--backend` and `--model` flags in the message are for `omega worker` and `omega run`.
 - **The worker stops at once, having run nothing.** Nothing was `queued` in the store it opened: check that producer and worker use the same path. From the CLI this is [`Exit 0: No run was available to drain.`](../../help/troubleshooting/running-agents.md#omega-worker-exits-straight-away-exit-0-no-run-was-available-to-drain)
 - **A run stays `running` after its worker was killed.** No worker takes a running run back unless it recovers stale runs: see [Scale out workers](scale-out-workers.md).
 

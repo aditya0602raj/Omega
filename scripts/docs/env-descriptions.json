@@ -2045,7 +2045,7 @@
     },
     "OMEGA_PLATFORM_FA_URL": {
       "group": "Integrations",
-      "description": "Sets the required Future AGI origin for `omega deploy --platform` session exchange and the default deploy base at `/omega/api`; use an HTTPS origin, or HTTP on loopback, without credentials, path, query or fragment (`packages/cli/src/deploy-platform.ts:190`)."
+      "description": "Overrides the default Future AGI origin (`https://app.futureagi.com`) for `omega deploy --platform` session exchange and the deploy base at `/omega/api`; use an HTTPS origin, or HTTP on loopback, without credentials, path, query or fragment (`packages/cli/src/deploy-platform.ts:190`)."
     },
     "OMEGA_PLATFORM_URL": {
       "group": "Integrations",
