@@ -1,6 +1,6 @@
 {
   "name": "@future-agi/omega-workspace",
-  "version": "1.0.1",
+  "version": "1.4.1",
   "private": true,
   "description": "Open agent runtime, Society, RSI, harness, benchmarks, providers, SDK, and TUI for Omega.",
   "type": "module",
@@ -44,7 +44,7 @@
     "pollution:sweep": "node scripts/pollution-sweep.mjs",
     "check:env-contract": "node --test scripts/check-env-contract.test.mjs && node scripts/check-env-contract.mjs",
     "test:version-policy": "node --test \"scripts/version-policy/*.test.mjs\" \"scripts/version-policy/lib/*.test.mjs\"",
-    "check:version-policy": "node scripts/version-policy/check-export-stability.mjs && node scripts/version-policy/check-support-matrix.mjs",
+    "check:version-policy": "node scripts/version-policy/check-export-stability.mjs && node scripts/version-policy/check-support-matrix.mjs && node scripts/version-policy/check-source-version.mjs",
     "api:reports": "node scripts/version-policy/api-reports.mjs --update",
     "check:api-reports": "node scripts/version-policy/api-reports.mjs --check",
     "release:plan": "node scripts/version-policy/release-plan.mjs",

@@ -4499,7 +4499,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1420",
-        "packages/cli/src/chat/approval-gate.ts:1644",
+        "packages/cli/src/chat/approval-gate.ts:1659",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:168",

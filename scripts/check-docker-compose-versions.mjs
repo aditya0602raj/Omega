@@ -36,6 +36,7 @@ const RELEASE_DOCKERFILES = [
   "docker/agent-server.Dockerfile",
   "docker/studio.Dockerfile",
   "docker/computer-use/Dockerfile",
+  "docker/sandbox.Dockerfile",
 ];
 
 function stripTagPrefix(raw) {

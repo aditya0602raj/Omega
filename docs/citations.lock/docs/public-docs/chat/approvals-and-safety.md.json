@@ -10,7 +10,7 @@
       "packages/cli/src/chat/approval-edit-preview.ts:36-42": [{ "text": "function capLines(lines: readonly string[], maxLines: number): string {", "sha": "fb359adb3fbe" }],
       "packages/cli/src/chat/approval-gate.ts:128": [{ "text": "let cause: ChatConfirmDeclineCause | undefined;", "sha": "1924cde210e5" }],
       "packages/cli/src/chat/approval-gate.ts:206": [{ "text": "request: ToolApprovalRequest,", "sha": "219fae04df0b" }],
-      "packages/cli/src/chat/approval-gate.ts:2236-2252": [{ "text": "if (io.oneShot === true || io.stdinIsTty === false) return false;", "sha": "6e63a9e76d3b" }],
+      "packages/cli/src/chat/approval-gate.ts:2251-2267": [{ "text": "if (io.oneShot === true || io.stdinIsTty === false) return false;", "sha": "6e63a9e76d3b" }],
       "packages/cli/src/chat/approval-gate.ts:234-283": [{ "text": "`the edit to ${pathArg || \"(unknown path)\"}`,", "sha": "baa8b2d8b587" }],
       "packages/cli/src/chat/approval-gate.ts:246": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/chat/approval-gate.ts:2471-2495": [{ "text": "/**", "sha": "0256a90cc946" }],

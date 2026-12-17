@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.4.1 (2026-12-16)
+
+- **Hardening and local Claude Code subscription chat.** Omega 1.4.1 adds `omega chat --backend claude-code`, pins `FileMemoryStore` sidecar cleanup to the store root, spawns sandbox commands with prototype-free environments, and closes OAuth loopback sockets on exit. See the [Omega 1.4.1 release notes](docs/public-docs/releases/1.4.1.md).
+
 ### v1.0.1 (2026-12-11)
 
 - **Same install everywhere.** Omega 1.0.1 is published on npm (`@future-agi/omega` and its libraries), PyPI (`omega-client`), Homebrew (`future-agi/tap/omega`), GitHub Container Registry (`ghcr.io/future-agi/omega-*`) and as a SHA-256-verified GitHub Releases installer. See the [Omega 1.0.1 release notes](docs/public-docs/releases/1.0.1.md).
@@ -60,7 +64,7 @@ omega provider catalog --json
 
 ## v1.4.1 (2026-12-16)
 
-A hardening and chat backend release on the `1.x` line with no breaking changes to stable exports.
+A hardening and chat backend release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.4.1 release notes](docs/public-docs/releases/1.4.1.md).
 
 ### Security
 

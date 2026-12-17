@@ -1571,16 +1571,31 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
 // candidates: core's classifier confirms the word is the subcommand (`bun test src/x.test.ts`, `npm run exec-tests` and
 // `npm install exec-sh` are not), via its remote_code_execution factor.
 const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
-  /\bnpm\b[^\n|;&]*\b(?:exec|x)\b/i,
+  /\bnpm\b[^\n|;&]*\b(?:exec|exe|x)\b/i,
   /\bbun\b[^\n|;&]*\bx\b/i,
   /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i
 ];
 
+const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
+  "env_command_injection",
+  "rg_command_exec",
+  "git_command_hook",
+  "credential_access",
+  "file_write",
+  "arbitrary_command_exec"
+]);
+
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)
-    || (PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
-      && classifyHardenedCommandRisk({ command }).factors.includes("remote_code_execution"));
+  if (OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)) {
+    return true;
+  }
+  const hardened = classifyHardenedCommandRisk({ command });
+  if (hardened.factors.some((factor) => HARDENED_APPROVAL_GATE_FACTORS.has(factor))) {
+    return true;
+  }
+  return PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
+    && hardened.factors.includes("remote_code_execution");
 }
 
 const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;

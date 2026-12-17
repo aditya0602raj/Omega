@@ -14,6 +14,7 @@ import {
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SCRIPT = join(REPO_ROOT, "scripts", "check-docker-compose-versions.mjs");
+const REPO_VERSION = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
 
 test("repository docker-compose.yml, docker-compose.build.yml, .env.example, and release Dockerfiles match policy", () => {
   const errors = checkRepoDockerComposeVersions(REPO_ROOT, { env: {} });
@@ -26,8 +27,8 @@ test("resolveDockerComposeVersion resolves git tags on tag builds and falls back
     env: { GITHUB_REF: "refs/heads/main" },
   });
   assert.deepEqual(fromBranch, {
-    version: "1.0.1",
-    fallbackVersion: "1.0.1",
+    version: REPO_VERSION,
+    fallbackVersion: REPO_VERSION,
     source: "package.json",
   });
 
@@ -37,7 +38,7 @@ test("resolveDockerComposeVersion resolves git tags on tag builds and falls back
   });
   assert.deepEqual(fromTagRef, {
     version: "1.4.2",
-    fallbackVersion: "1.0.1",
+    fallbackVersion: REPO_VERSION,
     source: "tag",
   });
 
@@ -47,7 +48,7 @@ test("resolveDockerComposeVersion resolves git tags on tag builds and falls back
   });
   assert.deepEqual(fromRefType, {
     version: "1.4.2",
-    fallbackVersion: "1.0.1",
+    fallbackVersion: REPO_VERSION,
     source: "tag",
   });
 
@@ -58,7 +59,7 @@ test("resolveDockerComposeVersion resolves git tags on tag builds and falls back
   });
   assert.deepEqual(fromExplicitTag, {
     version: "1.5.0-rc.1",
-    fallbackVersion: "1.0.1",
+    fallbackVersion: REPO_VERSION,
     source: "tag",
   });
 
@@ -158,7 +159,7 @@ test("CLI --print-version and repo validation honor GITHUB_REF tag builds", () =
     env: { ...process.env, GITHUB_REF: "refs/heads/main" },
     encoding: "utf8",
   }).trim();
-  assert.equal(branchOut, "1.0.1");
+  assert.equal(branchOut, REPO_VERSION);
 
   const checkOut = execFileSync(process.execPath, [SCRIPT], {
     cwd: REPO_ROOT,

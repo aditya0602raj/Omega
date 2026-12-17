@@ -5931,6 +5931,7 @@
         "readOmegaSchemaArtifactKind",
         "readOmegaSchemaVersion",
         "readOneKeyGatewayEvidence",
+        "readOnlyBinaryWriteTargets",
         "readPdfObjects",
         "readPromotionRollbackMarker",
         "readRecordSourceUnit",

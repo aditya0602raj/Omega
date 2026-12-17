@@ -162,6 +162,10 @@ in `pnpm docs:generated-check`, fails until it has run).
 3. After the publish, in one commit:
    - append `{ "version", "date", "commit" }` to `releases` in `release/version-policy.json` (the
      full id of the commit the release was built from);
+   - bump the root `package.json` and every `packages/*/package.json` manifest to that release
+     version, and add matching release notes (`docs/public-docs/releases/<version>.md` linked from
+     `docs/public-docs/site/nav/help.mjs` and `CHANGELOG.md` Highlights), checked by
+     `scripts/version-policy/check-source-version.mjs` and `scripts/release/release-notes.test.mjs`;
    - delete the `.changeset/*.md` files the release shipped: only those that commit holds with the
      same text;
    - move the `## Unreleased` entries of CHANGELOG.md under a heading for the version (otherwise the
