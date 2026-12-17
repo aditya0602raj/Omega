@@ -45,6 +45,7 @@ import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-forma
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
+import { runFeaturesCommand } from "../features/feature-slash.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
 import type { ChatSurfaceCommand } from "./command-palette.js";
@@ -1965,7 +1966,30 @@ export function createChatSlashComposition(
     privacy: privacySlashCommand,
     // QA #11 parity — `/mode` works in line mode too (same permission posture the TUI switches):
     // it mutates the SAME operatorState.permissionMode the approval gate reads, so the switch is real.
-    operatorControls: [...operatorControlSlashCommands, sideQuestionSlashCommand, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }), cdSlashCommand, shareSlashCommand],
+    operatorControls: [
+      ...operatorControlSlashCommands,
+      sideQuestionSlashCommand,
+      createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
+      createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
+      cdSlashCommand,
+      shareSlashCommand,
+      {
+        name: "/features",
+        aliases: ["/feature"],
+        summary: "list or toggle Omega features — /features [list|show|set|reset]",
+        acceptsArgs: true,
+        source: "builtin",
+        run: async (line) => {
+          const argv = line.trim().split(/\s+/).slice(1);
+          const effective = input.json && !argv.includes("--json") ? [...argv, "--json"] : argv;
+          const res = runFeaturesCommand(effective, {
+            ...(io.env !== undefined ? { env: io.env } : {}),
+            workspaceRoot: input.workspaceRoot,
+          });
+          writeOut(io, res.output);
+        },
+      },
+    ],
     sessionLifecycle: sessionLifecycleSlashCommands,
     terminalPreferences: terminalPreferenceSlashCommands,
     agentControl: agentControlSlashCommand,

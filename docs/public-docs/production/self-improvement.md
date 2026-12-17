@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1224-1232`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1236-1244`.
 
 </details>
 

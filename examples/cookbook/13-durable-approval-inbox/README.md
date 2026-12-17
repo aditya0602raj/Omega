@@ -289,7 +289,7 @@ These `omega permissions` commands work on the file directly and need no server.
 
 <details><summary>Source</summary>
 
-The command lines: `packages/cli/src/family-command-lines.ts:80`. The controller's decision methods: `packages/core/src/permissions.ts:581`.
+The command lines: `packages/cli/src/family-command-lines.ts:82`. The controller's decision methods: `packages/core/src/permissions.ts:581`.
 
 </details>
 

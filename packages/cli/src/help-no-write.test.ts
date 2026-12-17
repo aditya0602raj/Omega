@@ -248,7 +248,7 @@ describe("every family alias is one the help layer knows", () => {
     expect(familyAliases.get("prompts")).toEqual({ family: "prompt", isPublic: true });
     expect(familyAliases.get("delegated")).toEqual({ family: "delegated-work", isPublic: true });
     expect(familyAliases.has("learn")).toBe(false);
-    expect([...familyAliases].filter(([, entry]) => entry.isPublic)).toHaveLength(37);
+    expect([...familyAliases].filter(([, entry]) => entry.isPublic)).toHaveLength(38);
     expect([...familyAliases].filter(([, entry]) => !entry.isPublic)).toHaveLength(0);
   });
 

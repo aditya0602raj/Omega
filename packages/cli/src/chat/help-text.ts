@@ -1,5 +1,5 @@
 import { localServerNote } from "../connect/vendor-argument.js";
-import { chatProviderBackendChoices } from "./provider-catalog.js";
+import { chatProviderBackendChoices } from "./provider-catalog-data.js";
 
 /**
  * `omega chat --help`: the usage, where to start, every flag, and how the model is chosen.

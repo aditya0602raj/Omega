@@ -26,6 +26,7 @@ import {
   type CodeBlock
 } from "../code-blocks.js";
 import type { TuiMessage, TuiRole } from "./types.js";
+import { summarizeToolProgressGroup } from "./tool-progress.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -65,7 +66,8 @@ function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
 /** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */
 function toolTitle(message: TuiMessage): string {
   if (message.toolGroup !== undefined && message.toolGroup.length > 0) {
-    return `tool ✓ Explored · ${message.toolGroup.length} tools`;
+    const grp = summarizeToolProgressGroup(message.toolGroup);
+    return `tool ✓ ${grp.title} · ${message.toolGroup.length} tools`;
   }
   const tool = message.tool;
   if (tool === undefined) {

@@ -1,4 +1,6 @@
+import { memo } from "react";
 import { Box, Text } from "ink";
+import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
 import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
@@ -10,6 +12,7 @@ import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js
 import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
+import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -140,6 +143,8 @@ export interface MessageLineProps extends WithTheme {
   readonly plain?: boolean;
   /** Inside --fullscreen (overflow="hidden"), wrap tool JSON/receipts instead of single-line clipping. */
   readonly fullscreen?: boolean;
+  /** Group consecutive read/search/edit/command tool calls cleanly (Ctrl+O / /verbose expands). */
+  readonly progressGrouping?: boolean;
 }
 
 /**
@@ -266,7 +271,7 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
-export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false }: MessageLineProps) {
+export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, fullscreen = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
     return (
@@ -306,7 +311,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       const state = deriveTuiToolState(tool);
       return state === tool.state ? tool : { ...tool, state };
     });
-    if (outputMax > TOOL_OUTPUT_MAX || group.some((tool) => tool.state !== "ok")) {
+    if (!progressGrouping || outputMax > TOOL_OUTPUT_MAX || group.some((tool) => tool.state !== "ok")) {
       return (
         <Box flexDirection="column">
           {group.map((tool, index) => (
@@ -323,19 +328,22 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       );
     }
 
-    const totalMs = group.reduce((sum, tool) => sum + (tool.elapsedMs ?? 0), 0);
+    const grp = summarizeToolProgressGroup(group);
+    const totalMs = grp.totalMs;
     const elapsed = totalMs > 0 ? fmtElapsed(totalMs) : undefined;
-    const summary = summarizeToolRun(group);
+    const summary = grp.summary;
     // Always name the members (path + one-line summary). Hiding them behind a bare
     // "Explored 3 reads" made a basic "what's in these files" turn look empty.
     // Full output bodies still live on standalone cards / `/verbose`.
+    const hasDetails = group.some((t) => (t.output !== undefined && t.output.length > 0) || (t.raw !== undefined && t.raw.length > 0));
     return (
       <Box flexDirection="column" marginLeft={BODY_INDENT}>
         <Text wrap="truncate-end">
           <Text color={theme.success} bold>{"✓ "}</Text>
-          <Text color={theme.accent}>{"Explored"}</Text>
+          <Text color={theme.accent}>{grp.title}</Text>
           <Text color={theme.muted}>{` ${summary}`}</Text>
           {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
+          {hasDetails ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
         </Text>
         {group.map((tool, index) => {
           const detail = displayToolDetail(tool.name, tool.detail);
@@ -511,10 +519,9 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
   return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
-}
+});
 
 // OME-74 sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
-import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
 const isNetworkOffAdvice = (line: string): boolean => line === ORCHESTRATION_NETWORK_DISABLED_MESSAGE;
 const isOrchestrationOutcomeTool = (name: string | undefined): boolean => name === ORCHESTRATION_OUTCOME_TOOL_NAME;
 const GATE_REFUSAL_HEADLINE_RE = /^Tool \S+ was refused and did not run\. \[[a-z][a-z0-9]*(?:_[a-z0-9]+)+\]$/u;

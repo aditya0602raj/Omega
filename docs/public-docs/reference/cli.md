@@ -22,6 +22,7 @@ The 95 families `omega help --all` lists, in the order of the sections below.
 | [`omega login`](#omega-login) |  | Getting started | No | No |
 | [`omega logout`](#omega-logout) |  | Getting started | No | No |
 | [`omega theme`](#omega-theme) |  | Getting started | No | No |
+| [`omega features`](#omega-features) | `feature` | Getting started | No | No |
 | [`omega migrate`](#omega-migrate) |  | Getting started | No | No |
 | [`omega profiles`](#omega-profiles) |  | Getting started | No | No |
 | [`omega auth`](#omega-auth) |  | Getting started | No | No |
@@ -195,6 +196,21 @@ Lists or switches Omega's Designer TUI TrueColor theme in `~/.omega/config.json`
 
 ```text
 omega theme [list|set <name>|reset] [--json]
+```
+
+Source: `omega help --all`.
+
+### `omega features`
+
+Inspects and toggles user-facing Omega features and defaults without editing JSON.
+
+Aliases: `omega feature`.
+
+```text
+omega features list [--json]
+omega features show <key> [--json]
+omega features set <key> <on|off|value> [--global|--project] [--json]
+omega features reset <key> [--global|--project] [--json]
 ```
 
 Source: `omega help --all`.

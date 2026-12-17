@@ -747,6 +747,11 @@ async function runChatCommand(
   if (activeProfileCache !== undefined) {
     operatorState.permissionProfile = activeProfileCache.name;
     operatorState.permissionMode = activeProfileCache.mode;
+  } else if (config.permissionMode !== undefined) {
+    operatorState.permissionMode = config.permissionMode;
+  }
+  if (config.thinking === "low" || config.thinking === "medium" || config.thinking === "high" || config.thinking === "xhigh") {
+    operatorState.effort = config.thinking;
   }
   let turnApprovalsAsked = 0;
   let turnApprovalsGranted = 0;
@@ -796,6 +801,8 @@ async function runChatCommand(
       } else {
         return emitManagedStartupRefusal(initialModeCheck.reason);
       }
+    } else if (operatorState.permissionMode === "full-access" && !json) {
+      writeOut(io, "⚠ FULL-ACCESS mode: every tool call is auto-approved (from chat config). Use only for trusted, sandboxed, or supervised runs.\n");
     }
   }
   let hardBudget: ChatHardBudgetController | undefined;

@@ -5714,7 +5714,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
     switchOptions.afterApply?.(); if (switchOptions.automatic !== true) requestedModel = chatRequestedModel(switchOptions.requestedName, resolved.rebind.model);
+    contextLedger.setModel(resolved.rebind.model, liveProvider);
+    const swSnap = contextLedger.snapshot();
     handlers?.onStatus({
+      contextUsed: swSnap.used,
+      contextMax: swSnap.max,
+      contextSegments: swSnap.composition,
       model: resolved.rebind.model, requestedModel,
       providerId: resolved.rebind.providerId,
       vendor: resolved.rebind.vendor,
@@ -6179,6 +6184,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (activeTuiProfileCache !== undefined) {
           operatorState.permissionProfile = activeTuiProfileCache.name;
           operatorState.permissionMode = activeTuiProfileCache.mode;
+        } else if (rt.config.permissionMode !== undefined) {
+          operatorState.permissionMode = rt.config.permissionMode;
+        }
+        if (rt.config.thinking !== undefined && !options.args.includes("--effort")) {
+          const mappedThinking = rt.config.thinking === "off" ? "low" : rt.config.thinking;
+          writeEffortPosture(operatorState, applyExplicitEffortPosture(mappedThinking));
+        }
+        if (
+          rt.config.societyAuto !== undefined &&
+          !options.args.includes("--society-auto") &&
+          !options.args.includes("--no-society-auto") &&
+          (options.io.env ?? process.env).OMEGA_SOCIETY_AUTO === undefined
+        ) {
+          societyAutoMode = rt.config.societyAuto;
         }
         liftDeclinedWritesFn = () => { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); };
         // HUD mode tag (Phase Y) = the named permission posture. Source of truth is operatorState.permissionMode
@@ -12970,6 +12989,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     // TUI-B06 (FR-02): the App asks when /model or the first-run chooser opens.
     refreshModelOptions(): void {
+      handlers?.onModelOptions(modelOptions());
       void refreshLocalServerOptions();
     },
 

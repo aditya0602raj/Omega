@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { ensurePrivateOmegaDir } from "../config.js";
+import { ensurePrivateOmegaDir } from "../omega-dir.js";
 import os from "node:os";
 import path from "node:path";
 import type { TuiTheme } from "./theme.js";

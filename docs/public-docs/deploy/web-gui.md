@@ -237,7 +237,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:829-843`, `packages/cli/src/cli-main.ts:1209-1210`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:830-844`, `packages/cli/src/cli-main.ts:1221-1222`.
 
 </details>
 

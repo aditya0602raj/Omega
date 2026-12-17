@@ -6,7 +6,7 @@
     "families": 95,
     "publicFamilies": 95,
     "internalFamilies": 0,
-    "familiesWithAliases": 30,
+    "familiesWithAliases": 31,
     "eeLabelledFamilies": 9,
     "eeWholeFamilies": 4,
     "interactiveListedNotRun": 2,
@@ -641,6 +641,18 @@
     },
     {
       "family": "migrate",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "features",
       "executed": false,
       "status": 0,
       "signal": null,

@@ -186,7 +186,7 @@ TEAM_VLLM_KEY=... omega code-worker chat --base-url http://127.0.0.1:8000/v1 --a
 
 <details><summary>Source</summary>
 
-The vendors, their aliases, key and model variables, default models and wire formats are `VENDOR_PROFILES`, `packages/cli/src/connect/backend.ts:77-369`. The built-in `echo`, `gateway` and `vertex` backends are `packages/cli/src/chat/provider-catalog.ts:36-78`. The catalog check on `--model`, with `openrouter` exempt, is `packages/cli/src/chat/backend-resolution.ts:281-313`. The saved-model rule is `packages/cli/src/chat/config.ts:714-734`. The Vertex AI model variables are `packages/cli/src/chat/vertex-backend.ts:35-38`. The credential variables and their precedence are `VERTEX_CREDENTIAL_ENV_KEYS` and `resolveVertexCredentialsPath`, `packages/core/src/vertex-credentials.ts:3-18`; the backend uses the resolver at `packages/cli/src/chat/vertex-backend.ts:69-81`. A providers-file entry of another `kind` is dropped without a warning at `packages/cli/src/chat/custom-providers/normalize.ts:21-24`. The code worker’s endpoint, key variable and model with no `--provider`: `packages/cli/src/code-worker-provider-setup.ts:211-214`; the names its `--provider` takes: `packages/cli/src/code-worker-provider-names.ts:16-17`. `omega setup --provider`: what it names and each refusal, `packages/cli/src/connect/setup-provider-flag.ts:33-120`, checked as setup starts at `packages/cli/src/setup-command.ts:104-106`; the vendor’s readiness `:95`, its key prompt `:166-169`, and no terminal `:147`.
+The vendors, their aliases, key and model variables, default models and wire formats are `VENDOR_PROFILES`, `packages/cli/src/connect/backend.ts:77-369`. The built-in `echo`, `gateway` and `vertex` backends are `packages/cli/src/chat/provider-catalog-data.ts:30-80`. The catalog check on `--model`, with `openrouter` exempt, is `packages/cli/src/chat/backend-resolution.ts:281-313`. The saved-model rule is `packages/cli/src/chat/config.ts:747-767`. The Vertex AI model variables are `packages/cli/src/chat/vertex-backend.ts:35-38`. The credential variables and their precedence are `VERTEX_CREDENTIAL_ENV_KEYS` and `resolveVertexCredentialsPath`, `packages/core/src/vertex-credentials.ts:3-18`; the backend uses the resolver at `packages/cli/src/chat/vertex-backend.ts:69-81`. A providers-file entry of another `kind` is dropped without a warning at `packages/cli/src/chat/custom-providers/normalize.ts:21-24`. The code worker’s endpoint, key variable and model with no `--provider`: `packages/cli/src/code-worker-provider-setup.ts:211-214`; the names its `--provider` takes: `packages/cli/src/code-worker-provider-names.ts:16-17`. `omega setup --provider`: what it names and each refusal, `packages/cli/src/connect/setup-provider-flag.ts:33-120`, checked as setup starts at `packages/cli/src/setup-command.ts:104-106`; the vendor’s readiness `:95`, its key prompt `:166-169`, and no terminal `:147`.
 
 </details>
 
@@ -474,7 +474,7 @@ First full-screen launch in an unconfigured project opens six steps: welcome, si
 
 <details><summary>Source</summary>
 
-`omega setup` and its headless flags: `packages/cli/src/setup-command.ts:77-91`. When the wizard opens: `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:545-575`, with the stored credential checked at `packages/cli/src/chat/tui/entry.tsx:616-635` and `packages/cli/src/connect/store.ts:560-565`. Its steps: `packages/cli/src/chat/onboarding-steps.ts:24-32`.
+`omega setup` and its headless flags: `packages/cli/src/setup-command.ts:77-91`. When the wizard opens: `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:545-575`, with the stored credential checked at `packages/cli/src/chat/tui/entry.tsx:637-656` and `packages/cli/src/connect/store.ts:560-565`. Its steps: `packages/cli/src/chat/onboarding-steps.ts:24-32`.
 
 </details>
 
@@ -501,7 +501,7 @@ omega: no --backend given, so chat is using Vertex AI (gemini-3.5-flash) because
 
 <details><summary>Source</summary>
 
-The notice is `vertexHouseDefaultNotice`, `packages/cli/src/chat/backend-resolution.ts:164-178`, written when the implicit route resolves at `:262-291`. An unreadable key falls through to the other backends rather than failing (`:285-290`). Verification and setup smoke credential checks use the shared resolver in `packages/cli/src/chat/provider-catalog.ts:181-192`.
+The notice is `vertexHouseDefaultNotice`, `packages/cli/src/chat/backend-resolution.ts:164-178`, written when the implicit route resolves at `:262-291`. An unreadable key falls through to the other backends rather than failing (`:285-290`). Verification and setup smoke credential checks use the shared resolver in `packages/cli/src/chat/provider-catalog.ts:62-73`.
 
 </details>
 

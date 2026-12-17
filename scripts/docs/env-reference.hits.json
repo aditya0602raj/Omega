@@ -1837,6 +1837,7 @@
         "packages/bench/src/memory-eval-embedder.ts:123",
         "packages/cli/src/chat/connector-recipes.generated.ts:558",
         "packages/cli/src/chat/onboarding-wizard.ts:92",
+        "packages/cli/src/chat/provider-catalog-data.ts:10",
         "packages/cli/src/chat/vertex-backend.ts:41",
         "packages/cli/src/model-resolver.ts:278",
         "packages/core/src/vertex-credentials.ts:6"
@@ -2579,6 +2580,7 @@
       ],
       "reads": [],
       "named": [
+        "packages/cli/src/chat/provider-catalog-data.ts:9",
         "packages/cli/src/chat/vertex-backend.ts:38",
         "packages/core/src/model-registry/builtin-providers.ts:473"
       ],
@@ -2634,8 +2636,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/index.ts:147",
-        "packages/cli/src/index.ts:162",
+        "packages/cli/src/index.ts:152",
+        "packages/cli/src/index.ts:167",
         "packages/core/src/harden-entry-point.ts:59"
       ],
       "named": [
@@ -4395,8 +4397,8 @@
         "packages/cli/src/auth-command.ts:658",
         "packages/cli/src/auth-command.ts:659",
         "packages/cli/src/chat/backend-resolution.ts:206",
-        "packages/cli/src/chat/provider-catalog.ts:207",
-        "packages/cli/src/chat/provider-catalog.ts:208",
+        "packages/cli/src/chat/provider-catalog.ts:88",
+        "packages/cli/src/chat/provider-catalog.ts:89",
         "packages/cli/src/gateway-cli-commands.ts:75",
         "packages/cli/src/gateway-cli-commands.ts:119",
         "packages/cli/src/gateway-cli-commands.ts:477",
@@ -4927,7 +4929,9 @@
         "packages/cli/src/user-data-migration.ts:233",
         "packages/cli/src/user-data-migration.ts:462"
       ],
-      "named": [],
+      "named": [
+        "packages/cli/src/user-data-migration-probe.ts:54"
+      ],
       "literals": []
     },
     "OMEGA_MEMORY_FILE_KEY": {
@@ -5025,7 +5029,7 @@
         "packages/studio/src/keys/routes.ts:111"
       ],
       "named": [
-        "packages/cli/src/chat/provider-catalog.ts:52"
+        "packages/cli/src/chat/provider-catalog-data.ts:46"
       ],
       "literals": []
     },

@@ -65,6 +65,7 @@ import {
   MEMORY_COMMANDS,
   RUNTIME_ADAPTER_COMMANDS,
   RELEASE_COMMANDS,
+  FEATURES_COMMANDS,
   MODEL_COMMANDS,
   WORKFLOW_COMMANDS,
   DELEGATED_WORK_COMMANDS,
@@ -924,10 +925,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "mcp" ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
-    const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");
+    const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
     await ensureOmegaUserDataMigrated({
       env: process.env,
-      workspaceRoot: process.cwd(),
+      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(),
       notice: (line) => {
         process.stderr.write(`${line}\n`);
       }
@@ -1179,6 +1180,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "migrate") {
     const { migrateCommand } = await import("./migrate/index.js");
     process.exitCode = await migrateCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return;
+  }
+
+  if (command === "features" || command === "feature") {
+    const { featuresCommand } = await import("./features-command.js");
+    process.exitCode = await featuresCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
@@ -10247,6 +10259,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega credits [--json]
   omega subscribe [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
+${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
   omega telemetry [status|on|off] [--json]
