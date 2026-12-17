@@ -745,12 +745,12 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/access":
     case "/accessibility": {
-      // The whole point is a one-word CALM switch, so bare `/access` (and `/access on`) turns it ON;
-      // `/access off` restores the defaults. `status` (or a bare `--json`) only reads — it used to fall
-      // through to ON, as did every word it did not know.
+      // Bare `/access` shows current accessibility status + `/access on | off` usage without
+      // silently stripping UI colors. Explicit `/access on` enables the calm monochrome profile;
+      // `/access off` restores previous colors/motion.
       const mode = parseSwitchArgument(trimmed);
-      if (mode === "status") return { kind: "accessStatus" };
-      if (mode === "on" || mode === "toggle") return { kind: "access", on: true };
+      if (mode === "status" || mode === "toggle") return { kind: "accessStatus" };
+      if (mode === "on") return { kind: "access", on: true };
       if (mode === "off") return { kind: "access", on: false };
       return usageAction("/access", trimmed);
     }
@@ -1587,14 +1587,14 @@ export function renderTuiHelp(extra: readonly TuiSlashCommandInfo[] = []): strin
   void extra;
   const nameWidth = Math.max(...TUI_HELP_SECTIONS.flatMap((section) => section.commands.map((command) => command.name.length)));
   return [
-    "Omega — chat that can read files, run code, and work in the background.",
-    "Just type what you want. Commands are optional shortcuts.",
+    "Omega — AI assistant. Just type what you want. Commands are optional shortcuts.",
     "",
     ...TUI_HELP_SECTIONS.flatMap((section) => [
       section.title,
       ...section.commands.map((command) => `  ${command.name.padEnd(nameWidth)}  ${command.hint}`),
     ]),
     "",
+    "Note: file edits, /diff, /undo, and /agents require a tool-capable backend (/login or omega code-worker).",
     "More: /help all shows every command · /help <word> searches (e.g. /help git)",
   ].join("\n");
 }

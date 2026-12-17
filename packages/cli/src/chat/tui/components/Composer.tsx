@@ -1,7 +1,8 @@
-import { Box, Text, renderToString, useInput, useStdout, type DOMElement } from "ink";
+import { Box, Text, renderToString, useInput, useStdin, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
+import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
@@ -349,6 +350,10 @@ export interface ComposerProps extends WithTheme {
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
   readonly placeholder?: string;
   readonly busy?: boolean;
+  /** W2-12 — motion level; `off` disables cursor blinking, `reduced` slows it. Default: full. */
+  readonly motion?: MotionLevel;
+  /** Suppress the redundant busy footer hint when WorkingIndicator is already showing above the composer. */
+  readonly suppressBusyHint?: boolean;
   /**
    * OMEGA-QA-003 — whether a MODEL turn is in flight, i.e. whether ⌃S would register a steer. Defaults
    * to true so a surface that does not know keeps the historical wording.
@@ -575,6 +580,8 @@ export interface ComposerKey {
   readonly super?: boolean;
   /** Kitty protocol Hyper modifier (must never fall through to printable text insertion). */
   readonly hyper?: boolean;
+  /** True when the raw terminal input was a Forward Delete sequence (`\x1b[3~` or Kitty CSI-u). */
+  readonly forwardDelete?: boolean;
   /** Kitty protocol key event type (`release` events must never fire edits or submits). */
   readonly eventType?: "press" | "repeat" | "release";
 }
@@ -806,12 +813,20 @@ function applyComposerKeyStep(
     return { value: "", historyIndex: 0, cursor: 0, submit: value };
   }
 
+  // True Forward Delete (`\x1b[3~` / Kitty CSI-u) deletes the grapheme (or paste token) AT/AFTER the cursor.
+  if (key.forwardDelete) {
+    if (cursor >= value.length) { return keep; }
+    const tokenSpan = placeholderSpanAfter(value, cursor);
+    if (tokenSpan !== undefined) {
+      return { value: value.slice(0, tokenSpan.start) + value.slice(tokenSpan.end), historyIndex: 0, cursor: tokenSpan.start };
+    }
+    const end = graphemeAfter(value, cursor);
+    return { value: value.slice(0, cursor) + value.slice(end), historyIndex: 0, cursor };
+  }
+
   // Erase the char BEFORE the cursor. Both `backspace` AND `delete` map here on purpose: Ink 6 reports the
   // physical Backspace key (which sends DEL / `\x7f` on macOS + most terminals) as `key.delete`, and only
-  // ctrl-h (`\x08`) as `key.backspace` — and it gives a TRUE forward-delete key (`\x1b[3~`) the identical
-  // `key.delete` with no distinguishing `input`, so the two cannot be told apart. The erase key working is
-  // non-negotiable; forward-delete-at-cursor is the rare loss. (Still cursor-aware: deletes wherever the
-  // cursor sits, not just the last char.)
+  // ctrl-h (`\x08`) as `key.backspace`. True forward-delete (`\x1b[3~`) is distinguished above via `forwardDelete`.
   if (key.backspace || key.delete) {
     if (cursor === 0) { return keep; }
     // W1-13 — a paste token deletes as ONE unit (its payload text was never in the draft).
@@ -912,6 +927,8 @@ export function Composer({
   onSubmit,
   placeholder = "",
   busy = false,
+  motion = DEFAULT_MOTION_LEVEL,
+  suppressBusyHint = false,
   modelTurnSteerable = true,
   answeringQuestion = false,
   history = NO_HISTORY,
@@ -1127,27 +1144,8 @@ export function Composer({
   // after {@link COMPOSER_BLINK_REST_AFTER_MS} without an edit and the caret holds VISIBLE (never
   // hidden — a resting caret must not read as lost focus). Keying this effect on `value` re-arms
   // the window on every keystroke, so the blink never freezes mid-composition, only mid-abandonment.
-  const blinking = value.length > 0;
-  useEffect(() => {
-    if (!blinking) {
-      setCursorOn(true); // rest VISIBLE — an empty prompt must never look like it lost focus
-      return;
-    }
-    setCursorOn(true); // edits and cursor moves reveal the caret immediately rather than waiting out a blink-off beat
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-      if (ticks * 500 >= COMPOSER_BLINK_REST_AFTER_MS) {
-        clearInterval(timer);
-        setCursorOn(true); // rest VISIBLE — same steady block the empty composer holds
-        return;
-      }
-      setCursorOn((on) => !on);
-    }, 500);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [blinking, value, curCursor]);
+  // Moved below slashOpen/slashArgOpen/mentionOpen so the blink timer pauses (keeping `▍` steady)
+  // whenever a dropdown menu is open or `/motion off` is active.
 
   // F15 — every name and alias the composer knows, alias stubs included (the menu never lists those), and the
   // registered names no list offers (`unlistedCommandTokens`, OT-FIX-TUI-1-d).
@@ -1228,6 +1226,32 @@ export function Composer({
   // `@` mention menu → none. These are naturally near-exclusive (command menu needs no space; arg needs one;
   // mention needs no leading `/`), but the explicit ordering guarantees exactly one owner.
   const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
+  // Keep cursor steadily visible (no blink) when empty, when a menu is open (e.g. `/`), or under `/motion off`.
+  const blinking = value.length > 0 && !slashOpen && !slashArgOpen && !mentionOpen && motion !== "off";
+  useEffect(() => {
+    if (!blinking) {
+      setCursorOn(true); // rest VISIBLE — an empty prompt, open menu, or motion=off must never hide the caret
+      return;
+    }
+    setCursorOn(true); // edits and cursor moves reveal the caret immediately rather than waiting out a blink-off beat
+    const startedAt = Date.now();
+    let stop: (() => void) | undefined;
+    stop = subscribeMotion({
+      level: motion,
+      baseMs: 500,
+      onTick: () => {
+        if (Date.now() - startedAt >= COMPOSER_BLINK_REST_AFTER_MS) {
+          stop?.();
+          setCursorOn(true); // rest VISIBLE — same steady block the empty composer holds
+          return;
+        }
+        setCursorOn((on) => !on);
+      },
+    });
+    return () => {
+      stop?.();
+    };
+  }, [blinking, motion, value, curCursor]);
   const slashHintEntry = !menuDismissed && !slashArgDismissed && !slashOpen && !slashArgOpen && !mentionOpen
     ? activeSlashCommandHint(value, commandEntries)
     : undefined;
@@ -1805,8 +1829,38 @@ export function Composer({
   // and cursor are remembered with it: in vim INSERT the ESC half has already switched to NORMAL, where
   // Return SUBMITS — so without undoing that, ⌥⏎ sent the draft instead of breaking the line.
   const pendingAltEnter = useRef<{ readonly at: number; readonly vim: VimState; readonly cursor: number } | undefined>(undefined);
+  // Capture raw stdin chunks before Ink's useInput maps both macOS Backspace (`\x7f`) and Forward
+  // Delete (`\x1b[3~`) to `key.delete === true, input === ""`, so Forward Delete erases at/after cursor.
+  const { internal_eventEmitter: stdinEmitter } = useStdin();
+  const lastRawInputRef = useRef("");
+  useEffect(() => {
+    if (stdinEmitter === undefined) return;
+    const onRawInput = (chunk: unknown): void => {
+      lastRawInputRef.current = typeof chunk === "string" ? chunk : "";
+    };
+    const emitter = stdinEmitter as {
+      prependListener?: (event: string, listener: (chunk: unknown) => void) => void;
+      on?: (event: string, listener: (chunk: unknown) => void) => void;
+      off?: (event: string, listener: (chunk: unknown) => void) => void;
+      removeListener?: (event: string, listener: (chunk: unknown) => void) => void;
+    };
+    if (typeof emitter.prependListener === "function") {
+      emitter.prependListener("input", onRawInput);
+    } else {
+      emitter.on?.("input", onRawInput);
+    }
+    return () => {
+      if (typeof emitter.off === "function") {
+        emitter.off("input", onRawInput);
+      } else {
+        emitter.removeListener?.("input", onRawInput);
+      }
+    };
+  }, [stdinEmitter]);
 
   useInput((input, key) => {
+    const rawChunk = lastRawInputRef.current;
+    lastRawInputRef.current = "";
     if (key.eventType === "release") {
       return;
     }
@@ -1840,7 +1894,9 @@ export function Composer({
       return;
     }
     const events = decoder.current.push(input);
-    applyEvents(pasteRecoveryActive() ? keepPasteTailInDraft(events, input) : events, input, key);
+    const isForwardDelete = key.delete === true && input === "" && isForwardDeleteSequence(rawChunk);
+    const effectiveKey = isForwardDelete ? { ...key, forwardDelete: true } : key;
+    applyEvents(pasteRecoveryActive() ? keepPasteTailInDraft(events, input) : events, input, effectiveKey);
     // A terminal that opens a paste and never closes it must not swallow the user's typing forever:
     // arm a short timer that flushes whatever was buffered as a paste.
     if (decoder.current.isPasting()) {
@@ -1995,8 +2051,10 @@ export function Composer({
           if (empty && isFirst) {
             return (
               <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
-                <Text color={theme.userPrefix}>{prefix}</Text>
-                <Text>
+                <Box flexShrink={0}>
+                  <Text color={theme.userPrefix}>{prefix}</Text>
+                </Box>
+                <Text wrap="truncate-end">
                   <Text color={blockColor}>{cursorGlyph}</Text>
                   <Text color={theme.muted}>{placeholder}</Text>
                 </Text>
@@ -2006,7 +2064,9 @@ export function Composer({
           const { runs, trailingCursor } = composerLineRuns(vline.text, vline.cursorCol);
           return (
             <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
-              <Text color={theme.userPrefix}>{prefix}</Text>
+              <Box flexShrink={0}>
+                <Text color={theme.userPrefix}>{prefix}</Text>
+              </Box>
               <Text>
                 {runs.map(renderLineRun)}
                 {trailingCursor ? <Text color={blockColor}>{cursorGlyph}</Text> : null}
@@ -2044,19 +2104,18 @@ export function Composer({
                     : "⌫ edit · /commands search · esc dismiss"
                 : vimEnabled
                 ? `${vimModeHint(vim)} · h l w b 0 $ · x D dd dw · i a A I o O · ⏎ send`
-                : answeringQuestion
-                  ? slashQuestionHint()
-                : busy
-                  // T6 — Enter while busy STEERS the running turn; ⇥ is what queues a follow-up.
-                  // OMEGA-QA-003 — the ⌃S half of this line is no longer a constant promise: while a
-                  // shell or slash command holds the HUD there is no model turn to steer, and the
-                  // shared policy says so here in the same words the key handler acts on.
-                  ? busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false })
-                  // ⇧⏎ is NOT advertised: without a keyboard protocol most terminals send it as a plain
-                  // CR, which SENDS the half-written draft. ⌃J is a distinct byte everywhere.
-                  : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
+              : answeringQuestion
+                ? slashQuestionHint()
+              : busy
+                ? (suppressBusyHint ? "" : busyComposerHint({ busy, modelTurnSteerable: modelTurnSteerable !== false }))
+                : `⏎ send · / commands${attachmentsEnabled ? " · @ files" : ""} · ⌃J/⌥⏎ newline · ↑/⌃R history · ⌃C stop`}
         </Text>
       </Box>
     </Box>
   );
+}
+
+/** True when the raw terminal bytes represent a Forward Delete key (`\x1b[3~` or Kitty CSI-u). */
+function isForwardDeleteSequence(raw: string): boolean {
+  return raw === "\x1b[3~" || raw === "\x1b[3u" || /^\x1b\[3;1(?::[12])?u$/.test(raw);
 }

@@ -51,6 +51,7 @@ export function AuthProvidersOverlay({
     providers.findIndex((p) => p.provider === activeProvider)
   );
   const [selectedIdx, setSelectedIdx] = useState(initialIdx);
+  const [confirmRemove, setConfirmRemove] = useState<AuthProviderId | undefined>(undefined);
   const tokens = asDesignerThemeTokens(theme);
   const clampedIdx = providers.length === 0 ? 0 : Math.min(selectedIdx, providers.length - 1);
   const selected = providers[clampedIdx];
@@ -58,7 +59,24 @@ export function AuthProvidersOverlay({
   useInput(
     (ch, key) => {
       if (key.escape || (key.ctrl && ch === "c")) {
+        if (confirmRemove !== undefined) {
+          setConfirmRemove(undefined);
+          return;
+        }
         onClose?.();
+        return;
+      }
+      if (key.ctrl || key.meta) {
+        return;
+      }
+      if (confirmRemove !== undefined) {
+        if (ch === "y" || ch === "Y") {
+          const target = confirmRemove;
+          setConfirmRemove(undefined);
+          onRemove?.(target);
+          return;
+        }
+        setConfirmRemove(undefined);
         return;
       }
       if (key.upArrow || ch === "k") {
@@ -78,7 +96,7 @@ export function AuthProvidersOverlay({
         return;
       }
       if ((ch === "d" || ch === "D") && selected) {
-        onRemove?.(selected.provider);
+        setConfirmRemove(selected.provider);
       }
     },
     { isActive: onSwitch !== undefined || onRefresh !== undefined || onRemove !== undefined || onClose !== undefined }
@@ -138,7 +156,13 @@ export function AuthProvidersOverlay({
         })}
       </Box>
 
-      {statusMessage ? (
+      {confirmRemove !== undefined ? (
+        <Box marginTop={1}>
+          <Text color={tokens.warn} bold wrap="truncate-end">
+            {`Remove stored credentials for ${confirmRemove}? [y] confirm · [n/Esc] cancel`}
+          </Text>
+        </Box>
+      ) : statusMessage ? (
         <Box marginTop={1}>
           <Text color={tokens.accentBright} bold wrap="truncate-end">
             {statusMessage}
@@ -147,7 +171,7 @@ export function AuthProvidersOverlay({
       ) : null}
 
       <Box marginTop={1}>
-        <Text color={tokens.dim}>
+        <Text color={tokens.dim} wrap="truncate-end">
           {"↑/↓ select · [Enter/s] active · [r] refresh OAuth · [d] remove · [Esc] close · 0 raw secrets"}
         </Text>
       </Box>

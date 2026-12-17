@@ -228,13 +228,21 @@ async function submitSlash(session: TerminalSession, line: string): Promise<void
 }
 
 /** The picker's highlighted row: `▸`, the row's status dot when it has one, and its number. */
-const HIGHLIGHTED = /▸ +(?:[●○] +)?(\d+)\. /u;
+const HIGHLIGHTED_PROVIDER = /▸ +(?:[●○] +)?(\d+)\. /u;
+/** The login row carries no number once the list is windowed; it counts as the last row. */
+const HIGHLIGHTED_LOGIN = /▸ +\+ +Log in \/ add a provider/u;
+const LOGIN_ROW = 10_000;
+const HIGHLIGHTED = { test: (line: string): boolean => HIGHLIGHTED_PROVIDER.test(line) || HIGHLIGHTED_LOGIN.test(line) };
+function highlightedNumber(line: string): number {
+  const m = HIGHLIGHTED_PROVIDER.exec(line);
+  return m ? Number(m[1]) : LOGIN_ROW;
+}
 
 /** The highlighted row's number when the picker is drawn whole on `screen` (header, login row, key line, one `▸`). */
 function highlightedRow(screen: string): number | undefined {
   const pointers = screen.split("\n").filter((line) => HIGHLIGHTED.test(line));
-  const whole = ["select model", "＋ connect", "esc cancel"].every((part) => screen.includes(part));
-  return whole && pointers.length === 1 ? Number(HIGHLIGHTED.exec(pointers[0]!)![1]) : undefined;
+  const whole = ["select model", "connect", "esc cancel"].every((part) => screen.includes(part));
+  return whole && pointers.length === 1 ? highlightedNumber(pointers[0]!) : undefined;
 }
 
 /**
@@ -258,7 +266,7 @@ async function openPickerOn(session: TerminalSession, label: string): Promise<st
   for (let step = 0; step <= 60; step += 1) {
     const row = [...(await session.rowsWithHistory())].reverse().find((line) => HIGHLIGHTED.test(line));
     if (row?.includes(label)) return row;
-    await movePicker(session, DOWN, row === undefined ? undefined : Number(HIGHLIGHTED.exec(row)![1]));
+    await movePicker(session, DOWN, row === undefined ? undefined : highlightedNumber(row));
   }
   throw new Error(`the picker never highlighted ${label}; the screen:\n${await session.viewport()}`);
 }
@@ -458,12 +466,25 @@ describe.skipIf(process.platform === "win32")("ModelPicker fits the terminal", (
         expect(screen).toContain("esc cancel");
         const pointers = screen.split("\n").filter((line) => HIGHLIGHTED.test(line));
         expect(pointers, screen).toHaveLength(1);
-        return Number(HIGHLIGHTED.exec(pointers[0]!)![1]);
+        return highlightedNumber(pointers[0]!);
       };
       const initial = await session.untilScreen((screen) => highlightedRow(screen) !== undefined, "the picker drawn whole");
-      const login = Number(/(\d+)\. ＋ connect/.exec(initial)![1]);
-      expect(login).toBeGreaterThan(30);
+
       expect(selected(initial)).toBe(1);
+      // Walk down until the highlight lands on the (unnumbered, once windowed) login row; its index is the provider count + 1.
+      let current = 1;
+      let providers = 1;
+      for (let guard = 0; current !== LOGIN_ROW && guard < 80; guard += 1) {
+        const screen = await movePicker(session, DOWN, current);
+        current = selected(screen);
+        if (current !== LOGIN_ROW) {
+          providers += 1;
+          expect(current).toBe(providers);
+        }
+      }
+      const login = providers + 1;
+      expect(current).toBe(LOGIN_ROW);
+      expect(login).toBeGreaterThan(30);
       if (rows === 60) {
         // The original tall rendering carries every row; no window markers or omissions at this size.
         expect(initial).not.toMatch(/select model · \d+/u);
@@ -471,12 +492,8 @@ describe.skipIf(process.platform === "win32")("ModelPicker fits the terminal", (
         for (let i = 1; i < login - 1; i += 1) expect(initial).toMatch(new RegExp(`[●○] ${i}\\. `, "u"));
         expect(initial).toContain(`${login - 1}. ↻ refresh model list`);
       }
-      for (let i = 2; i <= login; i += 1) {
-        const screen = await movePicker(session, DOWN, i - 1);
-        expect(selected(screen)).toBe(i);
-      }
       for (let i = login - 1; i >= 1; i -= 1) {
-        const screen = await movePicker(session, "\u001b[A", i + 1);
+        const screen = await movePicker(session, "\u001b[A", i + 1 === login ? LOGIN_ROW : i + 1);
         expect(selected(screen)).toBe(i);
       }
       await session.send(ESC);

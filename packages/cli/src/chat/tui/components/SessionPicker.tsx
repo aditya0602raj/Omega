@@ -112,6 +112,12 @@ export function filterChunkText(chunk: string): string | undefined {
   return text.trim().length > 0 ? text : undefined;
 }
 
+/** Standard readline Ctrl-W: remove trailing whitespace and the preceding non-whitespace word. */
+export function deleteLastWord(value: string): string {
+  const trimmed = value.replace(/\s+$/u, "");
+  return trimmed.replace(/\S+$/u, "");
+}
+
 /** One key an input chunk stands for, replayed in order by the picker ({@link splitPickerChunk}). */
 export type SessionPickerChunkStep =
   | { readonly kind: "text"; readonly text: string }
@@ -253,6 +259,8 @@ export interface SessionPickerProps extends WithTheme {
   readonly now?: number;
   /** Terminal width; defaults to the live stdout columns. */
   readonly columns?: number;
+  /** Terminal height; defaults to the live stdout rows. */
+  readonly rows?: number;
   readonly onResume: (id: string) => void;
   readonly onCancel: () => void;
   /**
@@ -290,7 +298,7 @@ const PASTE_END_INPUT = "[201~";
  * those keys (an Enter inside a bracketed paste is text). Single `useInput` owner, reusing the model
  * picker's pure key machine for select/move/cancel.
  */
-export function SessionPicker({ theme, sessions, now, columns, onResume, onCancel, loadPeek }: SessionPickerProps) {
+export function SessionPicker({ theme, sessions, now, columns, rows, onResume, onCancel, loadPeek }: SessionPickerProps) {
   const [sel, setSelState] = useState(0);
   const [query, setQueryState] = useState("");
   const [peek, setPeekState] = useState<PeekState | undefined>(undefined);
@@ -320,13 +328,21 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
   const { stdout } = useStdout();
   const clock = now ?? Date.now();
   const cols = columns ?? stdout?.columns ?? 80;
+  const termRows = rows ?? stdout?.rows;
+  const peekRows = peek !== undefined ? (peek.lines.length > 0 ? peek.lines.length + 2 : 3) : 0;
+  const chromeRows = 7 + (query.length > 0 ? 1 : 0) + peekRows;
+  const maxVisible = termRows !== undefined && Number.isFinite(termRows) && termRows > 0
+    ? Math.min(SESSION_PICKER_MAX_VISIBLE, Math.max(3, termRows - chromeRows))
+    : SESSION_PICKER_MAX_VISIBLE;
 
   const listed = orderResumableSessions(sessions);
   // The list as of the latest render, for keys handled before the next one.
   const listedRef = useRef(listed);
   listedRef.current = listed;
+  const maxVisibleRef = useRef(maxVisible);
+  maxVisibleRef.current = maxVisible;
   const filtered = filterSessions(listed, query);
-  const visible = filtered.slice(0, SESSION_PICKER_MAX_VISIBLE);
+  const visible = filtered.slice(0, maxVisible);
   // Labels are computed across the VISIBLE set, so two rows on screen can never read alike.
   const visibleLabels = sessionIdLabels(visible.map((s) => s.id));
   const rowTexts = sessionPickerRowTexts(visible, visibleLabels, cols, clock);
@@ -334,7 +350,7 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
 
   /** The rows on screen once every key so far has applied (the filter as of the last key). */
   const liveVisible = (): readonly ChatSessionSummary[] =>
-    filterSessions(listedRef.current, live.current.query).slice(0, SESSION_PICKER_MAX_VISIBLE);
+    filterSessions(listedRef.current, live.current.query).slice(0, maxVisibleRef.current);
   const resume = (index: number): boolean => {
     const picked = liveVisible()[index];
     if (picked === undefined) {
@@ -390,6 +406,20 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
             ? { id: target.id, lines: [], loading: false }
             : prev);
         });
+      return false;
+    }
+    if (key.ctrl === true && ch === "u") {
+      if (live.current.query.length > 0) {
+        setQuery(() => "");
+        setSel(() => 0);
+      }
+      return false;
+    }
+    if (key.ctrl === true && ch === "w") {
+      if (live.current.query.length > 0) {
+        setQuery((q) => deleteLastWord(q));
+        setSel(() => 0);
+      }
       return false;
     }
     if (key.backspace === true || key.delete === true) {
@@ -464,21 +494,21 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{"resume a session"}</Text>
+      <Text bold color={theme.accent} wrap="truncate-end">{"resume a session"}</Text>
       {query.length > 0 ? (
-        <Text color={theme.muted}>{`filter: ${query} · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}</Text>
+        <Text color={theme.muted} wrap="truncate-end">{`filter: ${query} · ${filtered.length} match${filtered.length === 1 ? "" : "es"}`}</Text>
       ) : null}
       <Box flexDirection="column" marginTop={1}>
         {listed.length === 0 ? (
-          <Text color={theme.muted}>{"no past sessions yet — they're saved as you chat."}</Text>
+          <Text color={theme.muted} wrap="truncate-end">{"no past sessions yet — they're saved as you chat."}</Text>
         ) : visible.length === 0 ? (
-          <Text color={theme.muted}>{"no sessions match — backspace to clear the filter."}</Text>
+          <Text color={theme.muted} wrap="truncate-end">{"no sessions match — backspace to clear the filter."}</Text>
         ) : (
           visible.map((s, i) => {
             const active = sel === i;
             const row = rowTexts[i];
             return (
-              <Text key={s.id}>
+              <Text key={s.id} wrap="truncate-end">
                 <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
                 <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
                   {/* S15: pad the index so 1-9 and 10+ share a column (every column stays aligned). */}
@@ -495,22 +525,22 @@ export function SessionPicker({ theme, sessions, now, columns, onResume, onCance
         )}
       </Box>
       {hiddenCount > 0 ? (
-        <Text color={theme.muted}>{`showing ${visible.length} of ${filtered.length} — type to filter`}</Text>
+        <Text color={theme.muted} wrap="truncate-end">{`showing ${visible.length} of ${filtered.length} — type to filter`}</Text>
       ) : null}
       {peek !== undefined ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={theme.muted}>{`peek · ${shortSessionId(peek.id)} — last ${SESSION_PEEK_LINES} lines`}</Text>
+          <Text color={theme.muted} wrap="truncate-end">{`peek · ${shortSessionId(peek.id)} — last ${SESSION_PEEK_LINES} lines`}</Text>
           {peek.loading ? (
             <Text color={theme.dim}>{"loading…"}</Text>
           ) : peek.lines.length === 0 ? (
             <Text color={theme.dim}>{"empty transcript — nothing saved yet."}</Text>
           ) : (
-            peek.lines.map((line, i) => <Text key={`peek-${i}`} color={theme.dim}>{`  ${line}`}</Text>)
+            peek.lines.map((line, i) => <Text key={`peek-${i}`} color={theme.dim} wrap="truncate-end">{`  ${line}`}</Text>)
           )}
         </Box>
       ) : null}
       <Box marginTop={1}>
-        <Text color={theme.dim}>
+        <Text color={theme.dim} wrap="truncate-end">
           {`↑/↓ select · type to filter · enter resume${loadPeek !== undefined ? " · ctrl+e peek" : ""} · esc ${peek !== undefined ? "close peek" : "cancel"}`}
         </Text>
       </Box>

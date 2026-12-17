@@ -64,7 +64,8 @@ describe("access-profile (W2-12)", () => {
     expect(on).toContain("accessibility on");
     expect(on).toContain("motion off");
     expect(on).toContain("focus-only");
-    expect(on.endsWith(" (saved)")).toBe(true);
+    expect(on).toContain(" (saved)");
+    expect(on).toContain("Run /access off to restore colors");
 
     const off = accessProfileReceipt(false, "");
     expect(off).toContain("accessibility off");
@@ -79,7 +80,7 @@ describe("accessProfileStatusLine", () => {
   it("reports on only when the live knobs match the calm profile, and never changes anything", () => {
     expect(accessProfileStatusLine({ motion: "off", theme: "plain", skin: "mono" })).toContain("accessibility profile: on");
     expect(accessProfileStatusLine({ motion: "full", theme: "color", skin: "default" })).toContain("accessibility profile: off");
-    expect(accessProfileStatusLine({ motion: "off", theme: "color", skin: "mono" })).toContain("/access on turns it on");
+    expect(accessProfileStatusLine({ motion: "off", theme: "color", skin: "mono" })).toContain("/access on");
   });
 
   it("offers linear mode and names the hardware cursor in the receipt and the status line", () => {

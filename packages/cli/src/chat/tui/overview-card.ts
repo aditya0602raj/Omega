@@ -1,3 +1,4 @@
+import { isClaudeCodeRoute } from "../claude-code-tool-markup.js";
 import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
 import { BILL_SETTLES_FRAGMENT, INTERNAL_RATE_SUFFIX } from "../../spend-labels.js";
 import { fmtCost, fmtTokens } from "./components/StatusBar.js";
@@ -37,15 +38,16 @@ export function renderTuiOverviewCard(input: TuiOverviewCardInput): string {
       ? [`${fmtCost(status.costUsd)} this session${managedMeter ? ` ${INTERNAL_RATE_SUFFIX}` : ""}`]
       : []),
   ];
+  const chatOnly = isClaudeCodeRoute(status.providerId);
   return [
-    "⟢ Omega — session at a glance",
+    "◇ Omega — session at a glance",
     `  model      ${modelParts.join(" · ")}`,
     ...(managedMeter && status.costPriced ? [`             ${BILL_SETTLES_FRAGMENT}`] : []),
-    ...contextCompositionRows(status),
+    ...contextCompositionRows(status, chatOnly),
     `  routing    ${overviewRoutingLine(input)}   (/workflow)`,
     `  memory     ${input.memoryFactCount === undefined ? "—" : `${input.memoryFactCount} fact${input.memoryFactCount === 1 ? "" : "s"} remembered`}   (/memory)`,
     `  skills     ${input.forgedSkillCount} custom tool${input.forgedSkillCount === 1 ? "" : "s"} created   (/skills)`,
-    `  agents     ${overviewAgentsLine(input.society)}   (/agents · /society-config)`,
+    `  agents     ${overviewAgentsLine(input.society, chatOnly)}   (/agents · /society-config)`,
     `  tasks      ${input.taskCount} running/scheduled   (/processes)`,
   ].join("\n");
 }
@@ -56,7 +58,7 @@ export function renderTuiOverviewCard(input: TuiOverviewCardInput): string {
  * they are chars/4 estimates; the `~` drops once provider-reported usage confirms the ledger.
  * Rows render only when the live controller has fed contextUsed/contextMax.
  */
-function contextCompositionRows(status: TuiStatus): readonly string[] {
+function contextCompositionRows(status: TuiStatus, chatOnly: boolean): readonly string[] {
   if (status.contextMax === undefined || status.contextMax <= 0 || status.contextUsed === undefined) {
     return [];
   }
@@ -69,8 +71,9 @@ function contextCompositionRows(status: TuiStatus): readonly string[] {
     `  context    ${pct}% used — ${tok(status.contextUsed)} of ${fmtTokens(status.contextMax)} tokens   (/compact folds older turns)`,
   ];
   if (seg !== undefined) {
+    const toolsPart = chatOnly ? "tools: chat-only (disabled)" : `tool schemas ${tok(seg.toolSchemas)}`;
     rows.push(
-      `             system ${tok(seg.system)} · pinned files ${tok(seg.pins)} · history ${tok(seg.history)} · tool schemas ${tok(seg.toolSchemas)}`
+      `             system ${tok(seg.system)} · pinned files ${tok(seg.pins)} · history ${tok(seg.history)} · ${toolsPart}`
     );
   }
   return rows;
@@ -104,7 +107,10 @@ function displayWorkflowMode(mode: string): string {
   }
 }
 
-function overviewAgentsLine(society: TuiOverviewCardInput["society"]): string {
+function overviewAgentsLine(society: TuiOverviewCardInput["society"], chatOnly: boolean): string {
+  if (chatOnly) {
+    return "disabled (chat-only)";
+  }
   return [
     displaySocietyMode(society.mode),
     ...(society.depth !== undefined ? [`depth ${society.depth}`] : []),

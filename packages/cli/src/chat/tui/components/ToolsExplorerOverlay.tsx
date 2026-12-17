@@ -1,7 +1,10 @@
 import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { GatewayCatalogTool } from "../../../gateway-client.js";
+import { parseMouseEvent } from "../mouse.js";
+import { PASTE_STALE_MS } from "../terminal-input-guard.js";
 import type { WithTheme } from "../types.js";
+import { deleteLastWord, filterChunkText } from "./SessionPicker.js";
 
 export interface ToolsExplorerOverlayProps extends WithTheme {
   readonly tools: readonly GatewayCatalogTool[];
@@ -47,9 +50,55 @@ export function ToolsExplorerOverlay({
   const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
   const visible = filtered.slice(windowStart, windowStart + maxVisible);
 
+  const pasteEventAt = useRef<number | undefined>(undefined);
+
   useInput((ch, key) => {
-    if (key.escape || (key.ctrl && ch === "c")) {
+    const input = ch ?? "";
+    const at = Date.now();
+    if (input === "[200~") { pasteEventAt.current = at; return; }
+    if (input === "[201~") { pasteEventAt.current = undefined; return; }
+    if (parseMouseEvent(input) !== undefined) { return; }
+    const pasting = pasteEventAt.current !== undefined && at - pasteEventAt.current <= PASTE_STALE_MS;
+    pasteEventAt.current = pasting ? at : undefined;
+    if (pasting) {
+      if (key.return) { return; }
+      const text = !key.ctrl && !key.meta && !key.escape ? filterChunkText(input) : undefined;
+      if (text !== undefined) {
+        const next = query + text;
+        setQuery(next);
+        setSelectedIdx(0);
+        onQueryChange?.(next);
+      }
+      return;
+    }
+    if (key.ctrl && input === "c") {
       onClose?.();
+      return;
+    }
+    if (key.escape) {
+      if (query.length > 0) {
+        setQuery("");
+        setSelectedIdx(0);
+        onQueryChange?.("");
+      } else {
+        onClose?.();
+      }
+      return;
+    }
+    if (key.ctrl && input === "u") {
+      setQuery("");
+      setSelectedIdx(0);
+      onQueryChange?.("");
+      return;
+    }
+    if (key.ctrl && input === "w") {
+      const next = deleteLastWord(query);
+      setQuery(next);
+      setSelectedIdx(0);
+      onQueryChange?.(next);
+      return;
+    }
+    if (key.ctrl || key.meta) {
       return;
     }
     if (key.return) {
@@ -73,8 +122,9 @@ export function ToolsExplorerOverlay({
       onQueryChange?.(next);
       return;
     }
-    if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      const next = query + ch;
+    const text = filterChunkText(input);
+    if (text !== undefined) {
+      const next = query + text;
       setQuery(next);
       setSelectedIdx(0);
       onQueryChange?.(next);
@@ -100,9 +150,17 @@ export function ToolsExplorerOverlay({
       </Box>
       <Box marginTop={1}>
         <Text color={theme.accent} bold>{"Search ▸ "}</Text>
-        <Text color={query ? theme.text : theme.dim}>
-          {query || "search github, stripe, slack, jira, postgres, linear…"}
-        </Text>
+        {query ? (
+          <Text wrap="truncate-end">
+            <Text color={theme.text}>{query}</Text>
+            <Text color={theme.accent}>{"▍"}</Text>
+          </Text>
+        ) : (
+          <Text wrap="truncate-end">
+            <Text color={theme.accent}>{"▍"}</Text>
+            <Text color={theme.dim}>{"search github, stripe, slack, jira, postgres, linear…"}</Text>
+          </Text>
+        )}
       </Box>
 
       <Box marginTop={1} flexDirection="column">
@@ -129,7 +187,11 @@ export function ToolsExplorerOverlay({
       </Box>
 
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"Type to search 2,000+ tools · ↑/↓ navigate · Enter inspect · Esc close"}</Text>
+        <Text color={theme.dim} wrap="truncate-end">
+          {query.length > 0
+            ? "Type to search · Ctrl-U/W clear · ↑/↓ navigate · Enter inspect · Esc clear filter"
+            : "Type to search 2,000+ tools · ↑/↓ navigate · Enter inspect · Esc close"}
+        </Text>
       </Box>
     </Box>
   );

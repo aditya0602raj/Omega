@@ -10,7 +10,7 @@ import { reasoningStatusPhrase } from "../reasoning-status.js";
 import { isIncompleteJsonDocument, splitStreamForRender } from "../stream-format.js";
 import { classifyJsonDocumentPrefix } from "../json-document-prefix.js";
 import { advanceReveal } from "../stream-reveal.js";
-import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
+import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { salientToolDetail, toolDisplayName } from "../tool-format.js";
 import { fitLiveBody, planLiveBlock, tailWrappedRows, textRowCount } from "../live-viewport.js";
 
@@ -20,11 +20,16 @@ import { fitLiveBody, planLiveBlock, tailWrappedRows, textRowCount } from "../li
  */
 function BlinkingCursor({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly motion?: MotionLevel }) {
   const [on, setOn] = useState(true);
-  useEffect(() => {
-    if (motion === "off") return;
-    const id = setInterval(() => setOn((v) => !v), 420);
-    return () => clearInterval(id);
-  }, [motion]);
+  useEffect(
+    () => {
+      if (motion === "off") {
+        setOn(true);
+        return;
+      }
+      return subscribeMotion({ level: motion, baseMs: 420, onTick: () => setOn((v) => !v) });
+    },
+    [motion],
+  );
   return <Text color={color}>{on ? "▍" : " "}</Text>;
 }
 
@@ -236,7 +241,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
       ))}
 
       {body.stable.length > 0 ? (
-        <Markdown theme={theme} text={body.stable} columns={terminalColumns} />
+        <Markdown theme={theme} text={body.stable} columns={bodyWidth} />
       ) : null}
 
       {body.pending.length > 0 ? (
@@ -250,7 +255,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
       ) : showWritingLine ? (
         <Text wrap="wrap">
           <Text color={theme.text}>{writingTail.text}</Text>
-          <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : DEFAULT_MOTION_LEVEL} />
+          <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : motion} />
         </Text>
       ) : null}
     </>

@@ -28,41 +28,41 @@ const WORKFLOW_MODE_GUIDE: Readonly<Record<ChatWorkflowRouteOverride, TuiWorkflo
     mode: "auto",
     command: "/workflow auto",
     label: "smart default",
-    useWhen: "default for mixed work; every turn answers directly unless it asks for the task tree or the team",
-    runs: "direct answer; say \"use the task tree\" or \"use the team\" to distribute one task (OMEGA_CHAT_ORGANISM_AUTO=1 routes complex work automatically)",
-    inspect: "/now · /route last --json",
+    useWhen: "everyday questions and mixed work",
+    runs: "answers directly; uses a task plan or team only when asked",
+    inspect: "/now · /route last",
   },
   direct: {
     mode: "direct",
     command: "/workflow direct",
-    label: "just answer",
-    useWhen: "narrow questions, tiny edits, or status replies where decomposition would slow the turn down",
-    runs: "single coordinator answer; no task-tree distribution and no society fan-out",
-    inspect: "/route last --json",
+    label: "direct answer",
+    useWhen: "quick questions or small edits",
+    runs: "single coordinator reply with no multi-agent fan-out",
+    inspect: "/route last",
   },
   organism: {
     mode: "organism",
     command: "/workflow organism",
-    label: "full Omega task tree",
-    useWhen: "multi-file, roadmap, memory/tool/framework, or frontier chat-OS work that needs all lanes",
-    runs: "run_task_tree first, then background/coder, direct coordinator, society steps as an elastic team, and merge gates",
-    inspect: "/task-tree --json · /tasks --json · /route last --json",
+    label: "task plan",
+    useWhen: "multi-file or multi-step work across lanes",
+    runs: "plans steps, delegates to workers, and reviews changes",
+    inspect: "/tasks · /route last",
   },
   society: {
     mode: "society",
     command: "/workflow society",
-    label: "fixed society",
-    useWhen: "team synthesis, review, debate, or proving fixed-society evidence",
-    runs: "full-organism turns enter task-tree route society; simple turns use the live fixed society lane",
-    inspect: "/society --json · /agents --json · /route last --json",
+    label: "fixed team",
+    useWhen: "review, debate, or multi-perspective synthesis",
+    runs: "runs a fixed team of specialists and merges one answer",
+    inspect: "/agents · /route last",
   },
   elastic: {
     mode: "elastic",
     command: "/workflow elastic",
-    label: "elastic society",
-    useWhen: "large or unknown-scope work where Omega should size the team to the decomposition",
-    runs: "run_task_tree with elastic society routing, parallel workers, and one merged answer",
-    inspect: "/task-tree --json · /society --json · /route last --json",
+    label: "adaptive team",
+    useWhen: "large or open-ended work needing parallel workers",
+    runs: "sizes the team to the task and merges one answer",
+    inspect: "/agents · /route last",
   },
 };
 
@@ -76,29 +76,25 @@ export function workflowModeOptionsLine(): string {
 
 function workflowModeCurrentLine(current: ChatWorkflowRouteOverride | undefined): string {
   if (current === undefined) {
-    return "current: auto (default)";
+    return "current: auto (smart default)";
   }
-  return `current: ${describeChatWorkflowRouteOverride(current)}`;
+  return `current: ${current} (${WORKFLOW_ROUTE_PLAIN_LABELS[current]})`;
 }
 
 function workflowModeGuideLines(selected?: ChatWorkflowRouteOverride): readonly string[] {
   return workflowModeGuideItems().map((item) => {
-    const marker = item.mode === selected ? "*" : "-";
-    return `${marker} ${item.mode.padEnd(8)} ${item.label} | use: ${item.useWhen} | next task: ${item.runs} | inspect: ${item.inspect}`;
+    const marker = item.mode === selected ? "●" : "·";
+    return `${marker} ${item.mode.padEnd(9)} ${item.label.padEnd(15)} ${item.useWhen}`;
   });
 }
 
 export function renderWorkflowModeInspect(current: ChatWorkflowRouteOverride | undefined): string {
   return [
-    "workflow routing — how the next task runs",
+    "workflow — how the next task runs",
     `  ${workflowModeCurrentLine(current)}`,
-    `  options: ${workflowModeOptionsLine()}`,
-    "  default: answers directly; the task tree or team runs only when you ask for it",
-    "  full Omega: /workflow organism for governed task distribution, /workflow elastic for adaptive parallel society",
-    "  modes:",
     ...workflowModeGuideLines(current).map((line) => `  ${line}`),
-    "  continue parked work: /task-tree drive --route elastic",
-    "  change: /workflow <mode> · inspect: /now · /route last --json",
+    "  Switch: /workflow <mode>  ·  Inspect: /now · /route last",
+    "  Note: multi-agent tool runs require a tool-capable backend (/login or omega code-worker).",
   ].join("\n");
 }
 
@@ -106,14 +102,8 @@ export function renderWorkflowModeSetReceipt(mode: ChatWorkflowRouteOverride): s
   const item = WORKFLOW_MODE_GUIDE[mode];
   return [
     `workflow -> ${describeChatWorkflowRouteOverride(mode)}`,
-    `selected: ${item.command} (${item.label})`,
-    `use when: ${item.useWhen}`,
-    `next task: ${item.runs}`,
-    `inspect after: ${item.inspect}`,
-    ...(mode === "organism" || mode === "society" || mode === "elastic"
-      ? ["parked work: /task-tree drive --route elastic · proof: /home --json"]
-      : []),
-    `switch modes: ${workflowModeOptionsLine()}`,
+    `  ${item.label}: ${item.runs}`,
+    `  Switch: /workflow <mode>  ·  Reset: /workflow auto`,
   ].join("\n");
 }
 

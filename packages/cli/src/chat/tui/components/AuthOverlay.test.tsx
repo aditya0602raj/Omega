@@ -48,6 +48,29 @@ describe("a typed line must not pick an auth method", () => {
 
   it("navigation still works after typing (it re-arms the keys)", () => {
     expect(authOverlayAction("", { downArrow: true }, 0, 4, AUTH_METHODS, true)).toEqual({ kind: "move", delta: 1 });
+    // Up at row 0 and Down at last row still disarm the typing barrier instead of trapping the user.
+    expect(authOverlayAction("", { upArrow: true }, 0, 4, AUTH_METHODS, true)).toEqual({ kind: "disarm" });
+    expect(authOverlayAction("", { downArrow: true }, 3, 4, AUTH_METHODS, true)).toEqual({ kind: "disarm" });
+    expect(authOverlayAction("", { tab: true }, 0, 4, AUTH_METHODS, true)).toEqual({ kind: "disarm" });
+  });
+
+  it("multi-char pasted strings starting with a digit do not quick-pick", () => {
+    expect(authOverlayAction("12345", {}, 0, 4, AUTH_METHODS, false)).toEqual({ kind: "stray", text: "12345" });
+    expect(authOverlayAction("1. hello", {}, 0, 4, AUTH_METHODS, false)).toEqual({ kind: "stray", text: "1. hello" });
+  });
+
+  it("fits within 40x17 and 60x17 terminals without losing borders or options 1-4", () => {
+    for (const [columns, rows] of [[40, 17], [60, 17]] as const) {
+      const { lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} columns={columns} rows={rows} />);
+      const frame = lastFrame() ?? "";
+      const lines = frame.split("\n");
+      expect(lines.length).toBeLessThanOrEqual(rows);
+      expect(frame).toContain("log in / add a provider");
+      expect(frame).toContain("1. Use an API key");
+      expect(frame).toContain("4. Future AGI");
+      expect(lines[0]).toMatch(/^╭─+╮$/);
+      expect(lines[lines.length - 1]).toMatch(/^╰─+╯$/);
+    }
   });
 });
 
@@ -85,9 +108,9 @@ describe("AuthOverlay (render + keystrokes)", () => {
     expect(frame).toContain("Future AGI AI Gateway");
     expect(frame).toContain("paste a key from any supported model provider");
     expect(frame).toMatch(/▸ {2}1\. Use an API key /);
-    expect(frame).toContain("connect.json");
-    expect(frame).toContain("omega account login");
-    expect(frame).toContain("email code");
+    expect(frame).toContain("saved locally · /logout removes it · CLI: omega login");
+    expect(frame).not.toContain("connect.json");
+    expect(frame).not.toContain("0600");
   });
   it("choosing 2 opens the 9-entry Subscription/OAuth sub-picker leading with local Claude Code plus 8 direct OAuth vendors", async () => {
     const onChoose = vi.fn();

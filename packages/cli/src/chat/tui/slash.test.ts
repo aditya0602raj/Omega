@@ -58,8 +58,8 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/animation full")).toEqual({ kind: "motion", level: "full" });
   });
 
-  it("maps /access (W2-12) — bare/on turns the accessibility profile ON, off turns it off", () => {
-    expect(resolveTuiSlash("/access")).toEqual({ kind: "access", on: true });
+  it("maps /access (W2-12) — bare shows status, on/off switches the accessibility profile", () => {
+    expect(resolveTuiSlash("/access")).toEqual({ kind: "accessStatus" });
     expect(resolveTuiSlash("/access on")).toEqual({ kind: "access", on: true });
     expect(resolveTuiSlash("/access OFF")).toEqual({ kind: "access", on: false });
     expect(resolveTuiSlash("/access disable")).toEqual({ kind: "access", on: false });
@@ -475,8 +475,8 @@ describe("routeChatSubmit", () => {
     expect(wired.calls.access).toEqual([true]);
     expect(routeChatSubmit("/access off", withAccess)).toBe("access");
     expect(wired.calls.access).toEqual([false]);
-    // Optional like skin/vim: a host that omits the handler still routes without throwing.
-    expect(routeChatSubmit("/access", spyHandlers())).toBe("access");
+    // Bare /access reports status safely without mutating colors.
+    expect(routeChatSubmit("/access", spyHandlers())).toBe("accessStatus");
   });
   it("routes a backend slash command to backendSlash with the full command", () => {
     const h = spyHandlers();

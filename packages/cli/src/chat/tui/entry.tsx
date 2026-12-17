@@ -48,7 +48,13 @@ import {
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground } from "./theme.js";
-import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
+import {
+  BRACKETED_PASTE_ENABLE,
+  consumeKeyboardEnhanceRestore,
+  enableKeyboardEnhance,
+  KEYBOARD_ENHANCE_DISABLE,
+  writeTtyControlSequence,
+} from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
 import { TERMINAL_BENCH_RELEASE_GATE_ENV } from "../../terminal-bench-release-policy.js";
@@ -277,7 +283,7 @@ interface TuiLifecycleProcess {
  * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
  * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l\x1b[?25h`;
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
@@ -443,7 +449,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
+    const restore = `${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l\x1b[?25h") : ""}${options.alternateScreen ? "\x1b[?1049l" : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -780,7 +786,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     const resolved = await resolveTerminalBackground({
       env,
       ...(preferences.backgrounds !== undefined ? { profiles: preferences.backgrounds } : {}),
-      ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout) } : {}),
+      ...(wantsOsc11 ? { io: { ...nodeTerminalBackgroundIo(process.stdin, process.stdout), write: (data: string) => writeTtyControlSequence(process.stdout, data) } } : {}),
     });
     setAutoThemeBackground(registeredTerminalBackground(resolved));
     if (resolved.source === "osc11") {
@@ -800,7 +806,17 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const plain = args.includes("--plain");
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
-  if (altScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  // GATE-CT-004 — stop the startup spinner before writing terminal mode sequences or painting the
+  // first frame so no elapsed line or SGR sequence can race with our control writes.
+  stopStartupProgress();
+  // Emit alt-screen, bracketed-paste, and enhanced keyboard sequences synchronously BEFORE
+  // switching stdout to non-blocking mode and starting Ink's render(), so they never interleave
+  // mid-SGR or mid-UTF-8 with Ink's first frame (and bypass OutputMaskStream).
+  if (altScreen) { writeTtyControlSequence(out, "\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  if (out.isTTY === true) {
+    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE);
+    enableKeyboardEnhance(out);
+  }
   setTuiStdoutNonBlocking(out);
   // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
   // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.

@@ -118,19 +118,21 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     const onSubmit = vi.fn();
     const { lastFrame, stdin } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
     const first = lastFrame() ?? "";
-    expect(first).toContain("↓ 25 more");
+    const more = API_KEY_OVERLAY_VENDORS.length - API_KEY_OVERLAY_VISIBLE_VENDORS;
+    const lastVendor = API_KEY_OVERLAY_VENDORS[API_KEY_OVERLAY_VENDORS.length - 1]!;
+    expect(first).toContain(`↓ ${more} more`);
     expect(first).not.toMatch(/↑ \d+ more/);
     expect(first).toContain("↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel");
-    for (let i = 0; i < 30; i += 1) { stdin.write("\x1b[B"); }
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(" Doubleword "));
+    for (let i = 0; i < API_KEY_OVERLAY_VENDORS.length; i += 1) { stdin.write("\x1b[B"); }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(` ${lastVendor.label} `));
     const last = lastFrame() ?? "";
-    expect(last).toContain("↑ 25 more");
+    expect(last).toContain(`↑ ${more} more`);
     expect(last).not.toMatch(/↓ \d+ more/);
     expect(last.split("\n").length).toBeLessThanOrEqual(first.split("\n").length);
     stdin.write(testKey);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("doubleword", testKey));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith(lastVendor.id, testKey));
   });
 
   it("opened for one vendor: names it and the model, shows no list, and a leading digit is part of the key", async () => {
@@ -167,5 +169,11 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("paste or type an API key before pressing Enter"));
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("supports Shift+Tab, Ctrl-U clear, and Ctrl-W delete word", () => {
+    expect(apiKeyOverlayAction("", { tab: true, shift: true })).toEqual({ kind: "moveVendor", delta: -1 });
+    expect(apiKeyOverlayAction("u", { ctrl: true })).toEqual({ kind: "clear" });
+    expect(apiKeyOverlayAction("w", { ctrl: true })).toEqual({ kind: "deleteWord" });
   });
 });

@@ -220,6 +220,7 @@ import { formatMcpReauthNote } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
 import { formatMcpAddProbeNote, probeMcpServer, type McpAddProbeOutcome } from "../mcp-probe.js";
 import { computeReviewDiff, parseReviewScope } from "../git-diff.js";
+import { isClaudeCodeRoute } from "../claude-code-tool-markup.js";
 import { formatReviewDiffFailure } from "../git-diff-failure.js";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -9085,7 +9086,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // entirely when the store reported no law, so the line never over-claims.
                   const law = memoryResultStrategyName((hits as unknown[])[0]);
                   const via = law === undefined ? "" : ` · ranked as ${memoryRankingShape(law)}`; // user terms, not the strategy name
-                  h.onMessage({ id: `mem-${turn}`, role: "system", text: `💭 recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
+                  h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
               if (caution.length > 0) modelInput = caution + modelInput;
@@ -13023,7 +13024,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { text: formatWorldImportUndo(await undoWorldImport(id, buildIo())) };
       }
       if (head !== "hermes" && head !== "openclaw") {
-        return { text: "import from which tool? /import hermes · /import openclaw · then /import <tool> apply to land it · /import undo <id> to reverse · /import <tool> keys copies provider API keys. Chat history from other coding-agent CLIs: omega sessions import --from claude-code|codex." };
+        return { text: "Import from: /import hermes · /import openclaw · or run /migrate for Claude Code / Codex / Cursor settings · chat history: omega sessions import --from claude-code|codex.\n  Apply with /import <tool> apply · undo with /import undo <id>." };
       }
       const tool: ImportToolId = head;
       const io = buildIo();
@@ -13114,7 +13115,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (!result.ok) {
           // OMEGA-QA-008 — "not a git repository" is not a connection/configuration problem, and the
           // generic TUI-FILE-002 tail never mentioned git. git-diff-failure.ts names the actual cause.
-          handlers?.onMessage({ id, role: "system", text: formatReviewDiffFailure(result, options.workspaceRoot) });
+          handlers?.onMessage({ id, role: "system", text: formatReviewDiffFailure(result, options.workspaceRoot, { chatOnly: isClaudeCodeRoute(activeProviderId) }) });
           return;
         }
         const diff = result.diff ?? "";
@@ -13173,7 +13174,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       const entry = undoStack.pop();
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
-      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
+      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo", "", { chatOnly: isClaudeCodeRoute(activeProviderId) }) }); return; }
       const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
       if (r.applied > 0) {
         redoStack.push(entry);
@@ -13200,7 +13201,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       const entry = redoStack.pop();
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
-      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
+      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo", "", { chatOnly: isClaudeCodeRoute(activeProviderId) }) }); return; }
       const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
       if (r.applied > 0) {
         undoStack.push(entry);
@@ -13514,7 +13515,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     async inspectProjectMemory(): Promise<string> {
-      if (memoryStore === undefined) return "💭 memory isn't available in this session.";
+      if (memoryStore === undefined) return "◇ memory isn't available in this session.";
       try {
         const records = await listProjectMemoryRecords(memoryStore, {
           projectId: workspaceId,
@@ -13526,15 +13527,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(liveLivingMemory !== undefined ? { livingMemory: liveLivingMemory.telemetry() } : {})
         });
       } catch {
-        return "💭 couldn't read memory just now.";
+        return "◇ couldn't read memory just now.";
       }
     },
 
     async searchProjectMemory(query: string): Promise<string> {
-      if (memoryStore === undefined) return "💭 memory isn't available in this session.";
+      if (memoryStore === undefined) return "◇ memory isn't available in this session.";
       const needle = query.trim();
       if (needle.length === 0) {
-        return "💭 /recall <query> searches project memory. Example: /recall payment";
+        return "◇ /recall <query> searches project memory. Example: /recall payment";
       }
       try {
         const hits = await searchProjectMemoryRecords(memoryStore, needle, {
@@ -13545,7 +13546,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         return formatTuiMemorySearch(needle, hits);
       } catch {
-        return "💭 couldn't search memory just now.";
+        return "◇ couldn't search memory just now.";
       }
     },
 

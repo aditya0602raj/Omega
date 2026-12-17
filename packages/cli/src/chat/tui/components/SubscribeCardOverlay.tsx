@@ -1,4 +1,4 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import {
   CANONICAL_COMPUTE_PRICING,
   formatUsdBalance,
@@ -31,11 +31,15 @@ export function SubscribeCardOverlay({
   onClose
 }: SubscribeCardOverlayProps) {
   const tokens = asDesignerThemeTokens(theme);
+  const { stdout } = useStdout();
 
   useInput(
     (ch, key) => {
       if (key.escape || key.return || (key.ctrl && ch === "c")) {
         onClose?.();
+        return;
+      }
+      if (key.ctrl || key.meta) {
         return;
       }
       if (ch === "r" || ch === "R") {
@@ -47,8 +51,15 @@ export function SubscribeCardOverlay({
 
   const safeSubUrl = sanitizeLinkUrl(data.subscribeUrl);
   const safeTopUpUrl = sanitizeLinkUrl(data.topUpUrl);
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const cols = columns ?? stdout?.columns ?? 110;
+  const width = cols > 20 ? Math.min(cols, 114) : undefined;
+  const innerWidth = Math.max(40, (width ?? cols) - 4);
   const activeLc = normalizeFutureAgiPlanId(data.activePlan);
+  const planColWidth = Math.max(4, ...FUTURE_AGI_PLANS.map((p) => p.name.length));
+  const priceColWidth = Math.max(5, ...FUTURE_AGI_PLANS.map((p) => p.priceLabel.length));
+  const includedWidth = Math.max(12, innerWidth - (2 + planColWidth + 3 + priceColWidth + 3));
+  const headerLine = `  ${"PLAN".padEnd(planColWidth)} │ ${"PRICE".padEnd(priceColWidth)} │ INCLUDED`;
+  const dividerLine = `  ${"─".repeat(planColWidth)}─┼─${"─".repeat(priceColWidth)}─┼─${"─".repeat(includedWidth)}`;
 
   return (
     <Box
@@ -56,12 +67,12 @@ export function SubscribeCardOverlay({
       borderStyle="round"
       borderColor={tokens.modalBorder}
       backgroundColor={tokens.modalBg}
-      paddingX={2}
+      paddingX={1}
       paddingY={1}
       {...(width !== undefined ? { width } : {})}
     >
       <Box>
-        <Text color={tokens.highlight} bold>{"Ω Future AGI Subscription & Transparent Compute (Pricing V2)"}</Text>
+        <Text color={tokens.highlight} bold wrap="truncate-end">{"Ω Future AGI Subscription & Transparent Compute"}</Text>
         <Text color={tokens.activeBadge} bold>{`  [${activeLc.toUpperCase()}]`}</Text>
       </Box>
 
@@ -76,7 +87,7 @@ export function SubscribeCardOverlay({
               <Text color={tokens.success} bold>{`${formatUsdBalance(data.balanceUsd)} USD`}</Text>
             </>
           ) : (
-            <Text color={tokens.warn}>{"Guest — run /login or `omega login --api-key <sk-agentcc-...>`"}</Text>
+            <Text color={tokens.warn}>{"Guest — run /login or omega login to sign in"}</Text>
           )}
         </Text>
         <Text wrap="truncate-end">
@@ -91,25 +102,23 @@ export function SubscribeCardOverlay({
 
       <Box marginTop={1} flexDirection="column">
         <Text color={tokens.accent} bold wrap="truncate-end">
-          {"  PLAN         │ PRICE    │ MARKUP     │ INCLUDED"}
+          {headerLine}
         </Text>
         <Text color={tokens.border} wrap="truncate-end">
-          {"  ─────────────┼──────────┼────────────┼────────────────────────────────────────────────────"}
+          {dividerLine}
         </Text>
         {FUTURE_AGI_PLANS.map((plan) => {
           const current = plan.id === activeLc;
           return (
             <Text key={plan.id} wrap="truncate-end">
               <Text color={current ? tokens.activeBadge : tokens.dim} bold={current}>
-                {current ? "  ● " : "  ○ "}
+                {current ? "● " : "○ "}
               </Text>
               <Text color={current ? tokens.accentBright : tokens.text} bold={current || plan.highlight === true}>
-                {plan.name.padEnd(10)}
+                {plan.name.padEnd(planColWidth)}
               </Text>
               <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{plan.priceLabel.padEnd(8)}</Text>
-              <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{"0% markup "}</Text>
+              <Text color={tokens.success}>{plan.priceLabel.padEnd(priceColWidth)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
               <Text color={current ? tokens.text : tokens.muted}>{plan.includedSummary}</Text>
             </Text>

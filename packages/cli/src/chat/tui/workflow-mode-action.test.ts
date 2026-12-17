@@ -8,22 +8,18 @@ import {
 
 describe("workflow mode TUI action helpers", () => {
   it("renders inspect and set receipts", () => {
-    expect(renderWorkflowModeInspect("auto")).toContain("current: auto");
-    expect(renderWorkflowModeInspect("auto")).toContain("options: elastic (elastic society) · auto (smart default) · direct (direct answer) · organism (full Omega task tree) · society (fixed society)");
-    // The guide says what `auto` does: the explicit-only default, same as its route description.
-    expect(renderWorkflowModeInspect("auto")).toContain("default: answers directly; the task tree or team runs only when you ask for it");
-    expect(renderWorkflowModeInspect("auto")).toContain("say \"use the task tree\" or \"use the team\"");
-    expect(renderWorkflowModeInspect("auto")).not.toMatch(/complex work uses (?:run_task_tree|task-tree distribution)/);
-    expect(renderWorkflowModeSetReceipt("auto")).toContain("workflow -> auto - answers directly");
-    expect(renderWorkflowModeSetReceipt("auto")).not.toMatch(/elastic society unless/);
-    expect(renderWorkflowModeInspect(undefined)).toContain("current: auto (default)"); // honest default, not "unavailable"
-    expect(renderWorkflowModeInspect("organism")).toContain("* organism full Omega task tree");
-    expect(renderWorkflowModeInspect("organism")).toContain("continue parked work: /task-tree drive --route elastic");
-    expect(renderWorkflowModeSetReceipt("organism")).toContain("selected: /workflow organism (full Omega task tree)");
-    expect(renderWorkflowModeSetReceipt("organism")).toContain("next task: run_task_tree first");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("selected: /workflow elastic (elastic society)");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("next task: run_task_tree with elastic society routing");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("parked work: /task-tree drive --route elastic");
+    const inspectAuto = renderWorkflowModeInspect("auto");
+    expect(inspectAuto).toContain("current: auto (smart default)");
+    expect(inspectAuto).toContain("● auto");
+    expect(inspectAuto).not.toContain("OMEGA_CHAT_ORGANISM_AUTO");
+    expect(inspectAuto).not.toContain("run_task_tree");
+    expect(inspectAuto).not.toContain("--json");
+    expect(inspectAuto.split("\n").length).toBeLessThanOrEqual(14);
+    expect(renderWorkflowModeSetReceipt("auto")).toContain("workflow -> auto");
+    expect(renderWorkflowModeInspect(undefined)).toContain("current: auto (smart default)");
+    expect(renderWorkflowModeInspect("organism")).toContain("● organism");
+    expect(renderWorkflowModeSetReceipt("organism")).toContain("task plan");
+    expect(renderWorkflowModeSetReceipt("elastic")).toContain("adaptive team");
   });
 
   it("keeps every workflow guide mode actionable", () => {

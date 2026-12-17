@@ -37,7 +37,7 @@ Choosing **reduced** withholds nine things in that directory, and a directory wi
 | Workspace agents | AgentSpec files under `.omega/agents` do not join the roster. |
 | Project setup | The `setup` block of the project file `.omega/chat.config.json` (`setup.projectInstructions`, `setup.sandboxRoots`, `setup.commands`, `setup.completedAt` and the rest) is not used; yours in `~/.omega/config.json` is. A config warning names the fields without their values, and `/instructions` lists the project's setup text as withheld, with no characters of it. |
 
-A session that starts in a reduced directory says so in one line, which names the command that trusts it. Line mode and `omega web` and `omega code-worker` write it to stderr, and the full-screen interface shows it as a message:
+A session that starts in a reduced directory says so in one line, which names the command that trusts it. Line mode and `omega web` and `omega code-worker` write it to stderr, and the full-screen interface shows it as a message. The full-screen interface leaves it out right after you answer the launch trust card, because the card's own note (`Running reduced for this session (nothing saved). Commands and network tools ask before they run. …`) has just said it:
 
 | Where | The line (*directory* is the one trust is keyed to) |
 | --- | --- |

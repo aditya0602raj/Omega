@@ -299,7 +299,7 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
         })
       ).lastFrame() ?? ""
     );
-    expect(frame).toContain("1-Command Zero-Friction Migration Wizard");
+    expect(frame).toContain("Migrate settings");
     expect(frame).toContain("READ-ONLY source files");
     expect(frame).toContain("OMEGA.md");
     expect(frame).toContain(".omega/mcp.json");

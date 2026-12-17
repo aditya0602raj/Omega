@@ -1,7 +1,9 @@
 import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { parseMouseEvent, WHEEL_LINE_STEP } from "../mouse.js";
+import { PASTE_STALE_MS } from "../terminal-input-guard.js";
+import { deleteLastWord, filterChunkText } from "./SessionPicker.js";
 import {
   centerOn,
   clampTop,
@@ -55,16 +57,25 @@ export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw
     }
   };
 
+  const pasteEventAt = useRef<number | undefined>(undefined);
+
   useInput((ch, key) => {
+    const input = ch ?? "";
+    const at = Date.now();
+    if (input === "[200~") { pasteEventAt.current = at; return; }
+    if (input === "[201~") { pasteEventAt.current = undefined; return; }
+    const pasting = pasteEventAt.current !== undefined && at - pasteEventAt.current <= PASTE_STALE_MS;
+    pasteEventAt.current = pasting ? at : undefined;
+
     // Ctrl-C closes the pager from anywhere, the / search included (Ink: `c` + ctrl).
-    if (key.ctrl && ch === "c") {
+    if (key.ctrl && input === "c") {
       onClose();
       return;
     }
     // W4-03 — wheel scrolls the line window a few lines at a time. Handled FIRST (even mid-search) so
     // the raw SGR sequence can never fall through into the search-draft buffer as typed text; clicks
     // have no meaningful target in a scrolling pager, so they are consumed (never leaked) but ignored.
-    const mouse = parseMouseEvent(ch);
+    const mouse = parseMouseEvent(input);
     if (mouse !== undefined) {
       if (mouse.kind === "wheel-up") {
         setTopState((t) => clampTop(t - WHEEL_LINE_STEP, lines.length, viewport));
@@ -74,6 +85,14 @@ export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw
       return;
     }
     if (searchDraft !== undefined) {
+      if (pasting) {
+        if (key.return) { return; }
+        const text = !key.ctrl && !key.meta && !key.escape ? filterChunkText(input) : undefined;
+        if (text !== undefined) {
+          setSearchDraft((draft) => (draft ?? "") + text);
+        }
+        return;
+      }
       if (key.return) {
         const q = searchDraft;
         setSearchDraft(undefined);
@@ -90,53 +109,75 @@ export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw
         setSearchDraft(undefined);
         return;
       }
+      if (key.ctrl && input === "u") {
+        setSearchDraft("");
+        return;
+      }
+      if (key.ctrl && input === "w") {
+        setSearchDraft((draft) => deleteLastWord(draft ?? ""));
+        return;
+      }
+      if (key.ctrl || key.meta) {
+        return;
+      }
       if (key.backspace || key.delete) {
         setSearchDraft((draft) => (draft ?? "").slice(0, -1));
         return;
       }
-      if (ch !== undefined && ch.length > 0 && !key.ctrl && !key.meta && ch >= " ") {
-        setSearchDraft((draft) => (draft ?? "") + ch);
+      const text = filterChunkText(input);
+      if (text !== undefined) {
+        setSearchDraft((draft) => (draft ?? "") + text);
       }
       return;
     }
-    if (key.escape || ch === "q" || (key.ctrl && ch === "t")) {
+    if (pasting) {
+      return;
+    }
+    if (key.escape || (key.ctrl && input === "t")) {
       onClose();
       return;
     }
-    if (ch === "/") {
+    if (key.ctrl || key.meta) {
+      return;
+    }
+    if (input === "q") {
+      onClose();
+      return;
+    }
+    if (input === "/") {
       setSearchDraft("");
       return;
     }
-    if (ch === "r") {
+    if (input === "r") {
       onToggleRaw();
       return;
     }
-    if (ch === "g") {
+    if (input === "g") {
       setTopState(0);
       return;
     }
-    if (ch === "G") {
+    if (input === "G") {
       setTopState(clampTop(lines.length, lines.length, viewport));
       return;
     }
-    if (ch === "j" || key.downArrow) {
+    if (input === "j" || key.downArrow) {
       setTopState((t) => clampTop(t + 1, lines.length, viewport));
       return;
     }
-    if (ch === "k" || key.upArrow) {
+    if (input === "k" || key.upArrow) {
       setTopState((t) => clampTop(t - 1, lines.length, viewport));
       return;
     }
-    if (key.pageDown || ch === " " || ch === "f") {
+    if (key.pageDown || input === " " || input === "f") {
       setTopState((t) => clampTop(t + Math.max(1, viewport - 1), lines.length, viewport));
       return;
     }
-    if (key.pageUp || ch === "b") {
+    if (key.pageUp || input === "b") {
       setTopState((t) => clampTop(t - Math.max(1, viewport - 1), lines.length, viewport));
       return;
     }
-    if ((ch === "n" || ch === "N") && matches.length > 0) {
-      jumpToMatch(stepMatch(matches, matchIdx, ch === "n" ? 1 : -1));
+    if ((input === "n" || input === "N") && matches.length > 0) {
+      jumpToMatch(stepMatch(matches, matchIdx, input === "n" ? 1 : -1));
     }
   });
 
@@ -163,11 +204,11 @@ export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw
 
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{pagerHeaderLine(source, raw)}</Text>
+      <Text bold color={theme.accent} wrap="truncate-end">{pagerHeaderLine(source, raw)}</Text>
       {searchDraft !== undefined ? (
-        <Text color={theme.accentBright}>{`/${searchDraft}▌  (enter jumps · esc cancels)`}</Text>
+        <Text color={theme.accentBright} wrap="truncate-end">{`/${searchDraft}▌  (enter jumps · esc cancels)`}</Text>
       ) : query.length > 0 ? (
-        <Text color={theme.muted}>
+        <Text color={theme.muted} wrap="truncate-end">
           {`/${query} · ${matches.length} match${matches.length === 1 ? "" : "es"}${
             matchIdx !== undefined && matches.length > 0 ? ` · ${matchIdx + 1}/${matches.length}` : ""
           }`}
@@ -195,7 +236,7 @@ export function TranscriptPager({ theme, source, raw, rows, onClose, onToggleRaw
         )}
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{`${pagerPositionLine(top, viewport, lines.length)} · ${pagerFooterHint()}`}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{`${pagerPositionLine(top, viewport, lines.length)} · ${pagerFooterHint()}`}</Text>
       </Box>
     </Box>
   );

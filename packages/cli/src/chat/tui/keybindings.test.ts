@@ -28,8 +28,7 @@ describe("keybindings reference (K1a)", () => {
     expect(card).toContain("⌃R"); // reverse history search (I7)
     expect(card).toContain("⌃V"); // clipboard paste / image attach (I6)
     expect(card).not.toMatch(/\bo s a d\b/); // T4: letters never decide; advertising them is a lie
-    expect(card).toMatch(/approval: confirm/i);
-    expect(card).toMatch(/second Enter/i);
+    expect(card).toContain("approval: 1 once · 2 session · 3 always");
     expect(card.toLowerCase()).toContain("deny");
     expect(card).toContain("history");
   });

@@ -470,6 +470,9 @@ export const KEYBOARD_ENHANCE_ENABLE = "\x1b[>4;1m\x1b[>1u";
  * {@link consumeKeyboardEnhanceRestore} so each push produces at most one pop.
  */
 export const KEYBOARD_ENHANCE_DISABLE = "\x1b[<u\x1b[>4;0m";
+/** Enable/disable DECSET 2004 bracketed paste mode. */
+export const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
+export const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
 
 export interface TtyControlStream {
   readonly fd?: number;

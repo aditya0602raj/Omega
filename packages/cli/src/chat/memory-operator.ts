@@ -5,7 +5,7 @@
  */
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
-import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
+import type { LivingMemoryTelemetry } from "./living-memory-bridge.js";
 import { ownField } from "../own-fields.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
@@ -412,27 +412,35 @@ export function formatTuiMemoryBoard(
 ): string {
   const facts = records.filter(isUserFactRecord);
   const rest = records.filter((record) => !isUserFactRecord(record));
-  const lines: string[] = [`💭 project memory (${records.length})`];
-  if (facts.length === 0) {
-    lines.push("saved facts: none yet. /remember <fact> stores one.");
+  const lines: string[] = [`◇ project memory (${records.length})`];
+  if (facts.length === 0 && rest.length === 0) {
+    lines.push("  No saved memories yet. Use /remember <fact> to store one.");
   } else {
-    lines.push(`saved facts (${facts.length}):`);
-    for (const fact of facts) {
-      lines.push(`  • ${oneLine(fact.content, MEMORY_FACT_PREVIEW_MAX_CHARS)}`);
+    if (facts.length === 0) {
+      lines.push("  saved facts: none yet (/remember <fact> stores one).");
+    } else {
+      lines.push(`  saved facts (${facts.length}):`);
+      for (const fact of facts) {
+        lines.push(`    • ${oneLine(fact.content, MEMORY_FACT_PREVIEW_MAX_CHARS)}`);
+      }
+    }
+    if (rest.length > 0) {
+      lines.push(`  also in this project (${rest.length}):`);
+      for (const record of rest) {
+        lines.push(`    • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
+      }
     }
   }
-  if (rest.length > 0) {
-    lines.push(`also in this project (${rest.length}):`);
-    for (const record of rest) {
-      lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
-    }
-  } else if (facts.length === 0) {
-    lines.push("nothing else stored for this project yet.");
+  if (options.livingMemory !== undefined && (options.livingMemory.recallCount > 0 || options.livingMemory.episodesSinceLastDream > 0)) {
+    const parts = [
+      `${options.livingMemory.recallCount} recalled this session`,
+      ...(options.livingMemory.episodesSinceLastDream > 0
+        ? [`${options.livingMemory.episodesSinceLastDream} new task note${options.livingMemory.episodesSinceLastDream === 1 ? "" : "s"}`]
+        : []),
+    ];
+    lines.push(`  ${parts.join(" · ")}`);
   }
-  if (options.livingMemory !== undefined) {
-    lines.push(formatLivingMemoryStatusLine(options.livingMemory));
-  }
-  lines.push("/memory search <q>  ·  /forget <what>  ·  /learned");
+  lines.push("  /memory search <q>  ·  /forget <what>  ·  /learned");
   if (options.jsonRequested === true) {
     lines.push(TUI_MEMORY_JSON_UNSUPPORTED);
   }
@@ -445,14 +453,14 @@ export function formatTuiMemorySearch(
   options: { readonly jsonRequested?: boolean } = {}
 ): string {
   if (records.length === 0) {
-    const empty = `💭 no memory matched "${query}". /memory lists everything in this project.`;
+    const empty = `◇ no memory matched "${query}". Run /memory to see what is stored.`;
     return options.jsonRequested === true ? `${empty}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : empty;
   }
-  const lines = [`💭 ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
+  const lines = [`◇ ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
   for (const record of records) {
     lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
   }
-  lines.push("/memory lists the full project table.");
+  lines.push("  /memory lists the full project table.");
   if (options.jsonRequested === true) {
     lines.push(TUI_MEMORY_JSON_UNSUPPORTED);
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModelPicker, filterModelRows } from "./ModelPicker.js";
+import { ModelPicker, filterModelRows, filterProviderOptions, sanitizePickerFilterChunk } from "./ModelPicker.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import { CUSTOM_MODEL_ENTRY } from "../model-catalog.js";
@@ -135,7 +135,7 @@ describe("ModelPicker model-list filter with cost-aware picking (OME-2198)", () 
       />
     );
     stdin.write("\r"); // open Google's model list
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     const paint = stdout.write;
     let typed = false;
     stdout.write = (frame: string) => {
@@ -150,5 +150,187 @@ describe("ModelPicker model-list filter with cost-aware picking (OME-2198)", () 
     expect(typed).toBe(true);
     expect(lastFrame() ?? "").not.toContain("confirm model switch");
     expect(onSelectModel).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-U clears the model-list filter and bracketed paste markers do not leak into it", async () => {
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="anthropic" currentModel="claude-opus-4-8" onSelect={() => {}} onSelectModel={() => {}} />
+    );
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("\x1b[200~sonnet\x1b[201~");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("filter: sonnet▏");
+      expect(f).not.toContain("200~");
+      expect(f).not.toContain("201~");
+    });
+    stdin.write("\u0015"); // Ctrl-U clears the filter query
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+  });
+});
+
+describe("filterProviderOptions & sanitizePickerFilterChunk", () => {
+  const providerList: readonly TuiModelOption[] = [
+    { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" },
+    { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "env" },
+    { vendor: "claude-code", label: "Claude Code (Claude subscription)", defaultModel: "claude-opus-5-5", configured: true, via: "local", credential: "local-cli" },
+    { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }
+  ];
+
+  it("returns every provider when filter is empty or undefined", () => {
+    expect(filterProviderOptions(providerList, undefined)).toEqual(providerList);
+    expect(filterProviderOptions(providerList, "   ")).toEqual(providerList);
+  });
+
+  it("matches label, vendor id, or default model case-insensitively", () => {
+    expect(filterProviderOptions(providerList, "CLAUDE").map((o) => o.vendor)).toEqual(["anthropic", "claude-code"]);
+    expect(filterProviderOptions(providerList, "claude-code").map((o) => o.vendor)).toEqual(["claude-code"]);
+    expect(filterProviderOptions(providerList, "gpt-5").map((o) => o.vendor)).toEqual(["openai"]);
+    expect(filterProviderOptions(providerList, "no-such-provider")).toEqual([]);
+  });
+
+  it("strips bracketed paste markers, unnamed CSI sequences, and lone control characters", () => {
+    expect(sanitizePickerFilterChunk("[200~")).toBe("");
+    expect(sanitizePickerFilterChunk("[201~")).toBe("");
+    expect(sanitizePickerFilterChunk("\x1b[200~claude\x1b[201~")).toBe("claude");
+    expect(sanitizePickerFilterChunk("[200~claude[201~")).toBe("claude");
+    expect(sanitizePickerFilterChunk("\u0007")).toBe("");
+    expect(sanitizePickerFilterChunk(" ")).toBe(" ");
+  });
+});
+
+describe("ModelPicker provider-list filter & sequential numbering", () => {
+  const manyProviders: readonly TuiModelOption[] = [
+    ...Array.from({ length: 36 }, (_, i) => ({
+      vendor: `provider-${i + 1}`,
+      label: `Provider ${i + 1}`,
+      defaultModel: `model-${i + 1}`,
+      configured: false,
+      via: "none" as const
+    })),
+    { vendor: "claude-code", label: "Claude Code (Claude subscription)", defaultModel: "claude-opus-5-5", configured: true, via: "local", credential: "local-cli" },
+    { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }
+  ];
+
+  it("shows sequential numbering (no skipped index on the pinned login row) and ASCII '+' on a 38-provider windowed list", async () => {
+    const onLogin = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={manyProviders}
+        currentVendor="claude-code"
+        currentModel="sonnet"
+        maxRows={20}
+        onSelect={() => {}}
+        onSelectModel={() => {}}
+        onLogin={onLogin}
+      />
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("of 38");
+    expect(frame).toContain("37. Claude Code (Claude subscription)");
+    expect(frame).toContain("+ connect another provider");
+    expect(frame).not.toContain("39.");
+    expect(frame).not.toContain("＋");
+    expect(frame).toContain("/ filter");
+
+    // Pressing Down once lands on 38. echo; pressing Down again highlights + connect another provider.
+    stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("38. echo"));
+    stdin.write("\u001b[B");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toMatch(/▸ \+ connect another provider/);
+    });
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onLogin).toHaveBeenCalledOnce());
+  });
+
+  it("filters the provider list on '/', clears with Ctrl-U and Esc before closing, and resists bracketed paste markers", async () => {
+    const onSelect = vi.fn();
+    const onCancel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={manyProviders}
+        currentVendor="provider-1"
+        maxRows={20}
+        onSelect={onSelect}
+        onLogin={() => {}}
+        onCancel={onCancel}
+      />
+    );
+    expect(lastFrame() ?? "").toContain("/ filter");
+
+    // Enter filter mode with '/' and type 'claude'
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("claude");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("filter: claude▏");
+      expect(f).toContain("showing 1 of 38");
+      expect(f).toContain("1. Claude Code (Claude subscription)");
+      expect(f).not.toContain("Provider 1");
+    });
+
+    // Ctrl-U clears the filter query while keeping filter mode open
+    stdin.write("\u0015");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+
+    // Split bracketed paste markers do not leak into the filter
+    stdin.write("\x1b[200~");
+    stdin.write("claude");
+    stdin.write("\x1b[201~");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain("filter: claude▏");
+      expect(f).not.toContain("200~");
+      expect(f).not.toContain("201~");
+    });
+
+    // First Esc exits filter mode without closing the picker
+    stdin.write("\u001b");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).not.toContain("filter: ");
+      expect(f).toContain("Provider 1");
+    });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    // Filter again and press Enter to select Claude Code directly
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("claude");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("1. Claude Code (Claude subscription)"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("claude-code"));
+  });
+
+  it("second Esc after clearing provider filter closes the picker, and 1-9 quick-pick still works when not filtering", async () => {
+    const onSelect = vi.fn();
+    const onCancel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={manyProviders}
+        currentVendor="provider-1"
+        maxRows={20}
+        onSelect={onSelect}
+        onCancel={onCancel}
+      />
+    );
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("\u001b"); // clears filter
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("filter: "));
+    expect(onCancel).not.toHaveBeenCalled();
+    stdin.write("2"); // 1-9 quick-pick still works when not filtering
+    await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("provider-2"));
+    stdin.write("\u001b"); // second Esc closes picker
+    await vi.waitFor(() => expect(onCancel).toHaveBeenCalledOnce());
   });
 });

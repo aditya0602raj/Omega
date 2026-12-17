@@ -1,8 +1,9 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
+import { deleteLastWord } from "./SessionPicker.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
@@ -23,6 +24,7 @@ interface ApiKeyKey {
   readonly upArrow?: boolean;
   readonly downArrow?: boolean;
   readonly tab?: boolean;
+  readonly shift?: boolean;
   readonly return?: boolean;
   readonly escape?: boolean;
   readonly backspace?: boolean;
@@ -36,6 +38,8 @@ export type ApiKeyOverlayAction =
   | { readonly kind: "moveVendor"; readonly delta: -1 | 1 }
   | { readonly kind: "pickVendor"; readonly index: number }
   | { readonly kind: "backspace" }
+  | { readonly kind: "clear" }
+  | { readonly kind: "deleteWord" }
   | { readonly kind: "append"; readonly ch: string }
   | { readonly kind: "cancel" }
   | { readonly kind: "noop" };
@@ -64,8 +68,10 @@ export function secretInputText(ch: string): string | undefined {
 export function apiKeyOverlayAction(ch: string, key: ApiKeyKey, _keyEmpty = false): ApiKeyOverlayAction {
   // Ctrl-C is the universal way out; it is never a character of the key.
   if (key.escape || (key.ctrl === true && ch === "c")) { return { kind: "cancel" }; }
+  if (key.ctrl === true && ch === "u") { return { kind: "clear" }; }
+  if (key.ctrl === true && ch === "w") { return { kind: "deleteWord" }; }
   if (key.return) { return { kind: "submit" }; }
-  if (key.upArrow) { return { kind: "moveVendor", delta: -1 }; }
+  if (key.upArrow || (key.tab === true && key.shift === true)) { return { kind: "moveVendor", delta: -1 }; }
   if (key.downArrow || key.tab) { return { kind: "moveVendor", delta: 1 }; }
   if (key.backspace || key.delete) { return { kind: "backspace" }; }
   if (!key.ctrl && !key.meta && ch.length > 0) {
@@ -85,6 +91,9 @@ export interface ApiKeyOverlayProps extends WithTheme {
   readonly vendor?: string;
   /** With `vendor`: the model the switch goes to once the key is saved (shown, so the user knows what Enter does). */
   readonly switchTo?: string;
+  /** Optional viewport dimensions (falls back to `useStdout()`). */
+  readonly columns?: number;
+  readonly rows?: number;
 }
 
 /**
@@ -92,7 +101,11 @@ export interface ApiKeyOverlayProps extends WithTheme {
  * echoed to the screen/scrollback), Enter to store it. The key never appears in the transcript. With
  * `vendor`, the field is for that vendor alone.
  */
-export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: ApiKeyOverlayProps) {
+export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, columns, rows }: ApiKeyOverlayProps) {
+  const { stdout } = useStdout();
+  const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
+  const termRows = rows ?? stdout?.rows;
+  const compact = termRows !== undefined && termRows <= 20;
   const vendors = API_KEY_OVERLAY_VENDORS;
   const lockedIndex = vendor !== undefined ? vendors.findIndex((v) => v.id === vendor) : -1;
   const locked = lockedIndex >= 0 ? vendors[lockedIndex] : undefined;
@@ -125,6 +138,10 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
       if (action.index < vendors.length) { setVendorSel(action.index); }
     } else if (action.kind === "backspace") {
       setKey(keyRef.current.slice(0, -1));
+    } else if (action.kind === "clear") {
+      setKey("");
+    } else if (action.kind === "deleteWord") {
+      setKey(deleteLastWord(keyRef.current));
     } else if (action.kind === "append") {
       setKey(keyRef.current + action.ch);
     } else if (action.kind === "cancel") {
@@ -132,48 +149,67 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
     }
   });
 
-  const masked = key.length > 0 ? "•".repeat(Math.min(key.length, 40)) : "";
-  const start = apiKeyVendorWindowStart(vendorSel, vendors.length);
-  const shown = vendors.slice(start, start + API_KEY_OVERLAY_VISIBLE_VENDORS);
+  const maxBullets = Math.max(8, Math.min(40, cols - 14));
+  const masked = key.length > 0 ? "•".repeat(Math.min(key.length, maxBullets)) : "";
+  const countBadge = key.length > maxBullets ? ` (${key.length} chars)` : "";
+  const visibleVendors = termRows !== undefined && termRows <= 17
+    ? 3
+    : compact
+      ? 4
+      : API_KEY_OVERLAY_VISIBLE_VENDORS;
+  const start = apiKeyVendorWindowStart(vendorSel, vendors.length, visibleVendors);
+  const shown = vendors.slice(start, start + visibleVendors);
   const below = vendors.length - start - shown.length;
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{locked !== undefined ? `${locked.label} needs an API key` : "enter an API key"}</Text>
+    <Box
+      borderStyle="round"
+      borderColor={theme.glow}
+      backgroundColor={theme.panel}
+      flexDirection="column"
+      paddingX={1}
+      width={Math.min(cols, 100)}
+    >
+      <Text bold color={theme.accent} wrap="truncate-end">{locked !== undefined ? `${locked.label} needs an API key` : "enter an API key"}</Text>
       {locked !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={theme.muted}>{`paste it to switch to ${switchTo ?? locked.label}`}</Text>
+        <Box marginTop={compact ? 0 : 1}>
+          <Text color={theme.muted} wrap="truncate-end">{`paste it to switch to ${switchTo ?? locked.label}`}</Text>
         </Box>
       ) : (
-        <Box flexDirection="column" marginTop={1}>
-          {start > 0 ? <Text color={theme.dim}>{`  ↑ ${start} more`}</Text> : null}
+        <Box flexDirection="column" marginTop={compact ? 0 : 1}>
+          {start > 0 ? <Text color={theme.dim} wrap="truncate-end">{`  ↑ ${start} more`}</Text> : null}
           {shown.map((v, offset) => {
             const i = start + offset;
             return (
-              <Text key={v.id}>
+              <Text key={v.id} wrap="truncate-end">
                 <Text color={i === vendorSel ? theme.accentBright : theme.dim}>{i === vendorSel ? "▸ " : "  "}</Text>
                 <Text color={i === vendorSel ? theme.accentBright : theme.text} bold={i === vendorSel} inverse={i === vendorSel}>{` ${v.label} `}</Text>
               </Text>
             );
           })}
-          {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
+          {below > 0 ? <Text color={theme.dim} wrap="truncate-end">{`  ↓ ${below} more`}</Text> : null}
         </Box>
       )}
-      <Box marginTop={1}>
-        <Text color={theme.muted}>{"key: "}</Text>
-        {/* S19: the placeholder is DIM (not `text`) so it doesn't read like already-entered input. */}
-        <Text color={masked.length > 0 ? theme.text : theme.dim}>{masked.length > 0 ? masked : "(paste your key)"}</Text>
-        <Text color={theme.accent}>{"▍"}</Text>
+      <Box marginTop={compact ? 0 : 1}>
+        <Text wrap="truncate-end">
+          <Text color={theme.muted}>{"key: "}</Text>
+          {/* S19: the placeholder is DIM (not `text`) so it doesn't read like already-entered input. */}
+          <Text color={masked.length > 0 ? theme.text : theme.dim}>{masked.length > 0 ? masked : "(paste your key)"}</Text>
+          <Text color={theme.accent}>{"▍"}</Text>
+          {countBadge.length > 0 ? <Text color={theme.dim}>{countBadge}</Text> : null}
+        </Text>
       </Box>
       {emptyNotice ? (
-        <Box marginTop={1}>
-          <Text color={theme.warn}>{"paste or type an API key before pressing Enter (esc cancels)"}</Text>
+        <Box marginTop={compact ? 0 : 1}>
+          <Text color={theme.warn} wrap="truncate-end">{"paste or type an API key before pressing Enter (esc cancels)"}</Text>
         </Box>
       ) : null}
       {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
-      <Box marginTop={1}>
-        <Text color={theme.dim}>{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
-      </Box>
-      <Box marginTop={1}>
+      {!compact ? (
+        <Box marginTop={1}>
+          <Text color={theme.dim} wrap="truncate-end">{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
+        </Box>
+      ) : null}
+      <Box marginTop={compact ? 0 : 1}>
         <Text color={theme.dim}>{locked !== undefined
           ? "paste key (hidden) · enter save and switch · esc or ctrl-c cancel"
           : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>

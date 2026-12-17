@@ -125,17 +125,17 @@ export async function testForgedTools(sandbox: ForgeSandbox, tools: readonly For
 /** The transcript line for the tools a turn saved. */
 export function forgedToolsSavedNotice(saved: readonly { readonly name: string; readonly tests: number }[]): string {
   const list = saved.map((s) => `${s.name} (${s.tests} test${s.tests === 1 ? "" : "s"})`).join(", ");
-  return `🔧 forged + saved ${saved.length} tool(s) whose tests passed in the sandbox: ${list} — available next start (sandboxed, approval-gated).`;
+  return `◇ forged + saved ${saved.length} tool(s) whose tests passed in the sandbox: ${list} — available next start (sandboxed, approval-gated).`;
 }
 
 /** The transcript message for the tools a turn's gate refused. */
 export function forgedToolsRefusedNotice(refused: readonly ForgedToolRefusal[]): string {
-  return `🔧 forged tool(s) refused, nothing saved for them:\n${refused.map((r) => `- ${r.name}: ${r.reason}`).join("\n")}`;
+  return `◇ forged tool(s) refused, nothing saved for them:\n${refused.map((r) => `- ${r.name}: ${r.reason}`).join("\n")}`;
 }
 
 /** The transcript message, at start, for saved records that are not attached, each with its reason (`forgedToolRecordProblem`). */
 export function forgedToolsNotAttachedNotice(records: readonly ForgedToolRefusal[]): string {
-  return `🔧 forged tool(s) not attached; they stay in .omega/forged-tools.json:\n${records.map((r) => `- ${r.name}: ${r.reason}`).join("\n")}\n` +
+  return `◇ forged tool(s) not attached; they stay in .omega/forged-tools.json:\n${records.map((r) => `- ${r.name}: ${r.reason}`).join("\n")}\n` +
     "A team-written tool is attached only while the test-result digest saved when its tests passed matches the record; its tests are not run again at start.";
 }
 

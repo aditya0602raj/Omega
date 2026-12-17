@@ -568,7 +568,8 @@ describe("connection surface", () => {
 
     expect(human.text()).not.toContain("preflight blocker");
     expect(human.text()).not.toContain("organism");
-    expect(human.text()).toContain("Nothing was changed by this command. Details: /connect --json");
+    expect(human.text()).not.toContain("--json");
+    expect(human.text()).toContain("  Connections");
   });
 
   it("classifies setup, apps, notifications, remote, and overview targets", () => {
@@ -626,8 +627,8 @@ describe("connection surface", () => {
     const text = out.text();
     expect(text).toContain("  Connections");
     expect(text).toContain("Notifications: not checked yet — /notifications shows how Omega can alert you");
-    expect(text).toContain("Next: /realtime notifications --once --json");
-    expect(text).toContain("Nothing was changed by this command. Details: /connect --json");
+    expect(text).toContain("Next: /realtime notifications --once");
+    expect(text).not.toContain("--json");
     // release-audit vocabulary never reaches the human card
     expect(text).not.toContain("boundary");
     expect(text).not.toContain("audit");
@@ -645,7 +646,7 @@ describe("connection surface", () => {
     await expect(registry.dispatch("/connect", undefined)).resolves.toBe(true);
 
     const text = out.text();
-    expect(text).toContain("Setup: ready to check — /setup verify --json confirms it");
+    expect(text).toContain("Setup: ready to check — /setup verify confirms it");
     expect(text).toContain("Apps & tools: see what's installed with /apps");
     expect(text).toContain("Messaging apps: not set up — /copy-context prepares text you can paste anywhere");
     expect(text).toContain("Remote & mobile: not set up — /remote-control explains the options");

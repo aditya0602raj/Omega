@@ -94,13 +94,13 @@ export function formatRemoteManagedReceipt(surface: RemoteManagedSurface, json: 
   return [
     "",
     `  ${surface.name} — not available in a local session`,
-    `    What it does: ${surface.what}.`,
-    `    Reach it: start chat against the workspace — ${WORKSPACE_COMMAND}`,
+    `  What it does: ${surface.what}.`,
+    "  Connect to a workspace daemon:",
+    `    ${WORKSPACE_COMMAND}`,
     ...(surface.alsoReachableBy.length > 0
-      ? [`    From a terminal: ${surface.alsoReachableBy.join("  ·  ")}`]
+      ? [`  From a terminal: ${surface.alsoReachableBy.join("  ·  ")}`]
       : []),
-    "    Nothing local was read or changed.",
-    `    Details: ${surface.name} --json`,
+    "  Nothing local was read or changed.",
     ""
   ].join("\n");
 }

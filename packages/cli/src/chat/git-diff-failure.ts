@@ -44,23 +44,41 @@ export async function classifyGitRunFailure(workspaceRoot: string, run: GitRunne
   return "git-failed";
 }
 
+function formatDisplayWorkspacePath(workspaceRoot: string): string {
+  if (workspaceRoot.length <= 56) return workspaceRoot;
+  const parts = workspaceRoot.split("/").filter((part) => part.length > 0);
+  if (parts.length <= 2) return workspaceRoot;
+  return `…/${parts.slice(-2).join("/")}`;
+}
+
 /**
  * The transcript message for a failed `/diff`. `workspaceRoot` is named only for the not-a-repository
  * case, where seeing which directory was checked is the whole point.
  */
-export function formatReviewDiffFailure(result: ReviewDiffResult, workspaceRoot: string): string {
+export function formatReviewDiffFailure(
+  result: ReviewDiffResult,
+  workspaceRoot: string,
+  options: { readonly chatOnly?: boolean } = {}
+): string {
+  const editNote = options.chatOnly === true
+    ? "  Note: file edits and /undo require a tool-capable backend (/login or omega code-worker)."
+    : "  Edits Omega made this session are still revertable with /undo.";
   switch (result.cause) {
     case "not-a-repository":
       return [
         "/diff needs a git repository — this folder is not one.",
-        `  Checked: ${workspaceRoot}`,
+        `  Checked: ${formatDisplayWorkspacePath(workspaceRoot)}`,
         "  Start one here with `git init`, or run chat inside a repo (`omega chat --workspace <path>`).",
-        "  /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
+        options.chatOnly === true
+          ? editNote
+          : "  /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
       ].join("\n");
     case "git-unavailable":
       return [
         "/diff needs git, which is not available on this machine.",
-        "  Install git. /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
+        options.chatOnly === true
+          ? "  Install git to inspect diffs. File edits and /undo require a tool-capable backend (/login)."
+          : "  Install git. /undo reverts edits Omega made with its file tools this session; files written by shell commands need /rewind --files."
       ].join("\n");
     case "unresolved-base":
       return [

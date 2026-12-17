@@ -6,7 +6,6 @@ import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
-  formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -46,7 +45,8 @@ export function runBrowserStatus(
   workflow?: ChatWorkflowCockpitSummary,
   takeover?: ChatBrowserTakeover,
   toolNames?: ReadonlySet<string>,
-  originPolicy?: ChatBrowserOriginPolicy
+  originPolicy?: ChatBrowserOriginPolicy,
+  chatOnly?: boolean
 ): void {
   const wantsJson = json || /(^|\s)--json(\s|$)/.test(line);
   const driver = browserDriverStatus({
@@ -65,6 +65,7 @@ export function runBrowserStatus(
         governed: `${BROWSER_APPROVAL_INVARIANT}; fail-closed when non-interactive`,
         pageChangingTools: [...BROWSER_PAGE_CHANGING_TOOLS],
         visible: takeover?.visible ?? false,
+        ...(chatOnly === true ? { chatOnly: true } : {}),
         ...(originPolicy !== undefined ? {
           originPolicy: {
             allowedOrigins: originPolicy.allowedOrigins === null ? null : [...originPolicy.allowedOrigins],
@@ -80,30 +81,40 @@ export function runBrowserStatus(
     })}\n`);
     return;
   }
+  if (chatOnly === true) {
+    writeOut(io, [
+      "",
+      "  Browser: disabled (chat-only backend)",
+      "  Claude Code (your subscription) is chat-only here — the agent cannot drive a browser.",
+      "  To browse with tools:",
+      "    • /login — connect an API key (Anthropic, OpenAI, Gemini, etc.)",
+      "    • omega code-worker chat --provider claude-code --task \"<your task>\"",
+      ""
+    ].join("\n"));
+    return;
+  }
   const presentTools = driver.presentTools as string[];
   const missingTools = driver.missingTools as string[];
   writeOut(io, [
     "",
-    `  Browser: ${driver.available === true ? "available" : driver.partial === true ? "partial" : "unavailable"}`,
-    ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
+    `  Browser: ${driver.available === true ? "available" : driver.partial === true ? "partial" : "unavailable"} (${takeover?.visible === true ? "visible" : "headless"} Chromium · ${presentTools.length} tools)`,
+    ...(workflow?.blocker !== undefined ? [`  Workflow: ${workflow.blocker}`] : []),
     ...(driver.available === true ? [
-      `  The agent can drive a real ${takeover?.visible === true ? "VISIBLE" : "headless"} browser when you ask it to:`,
-      "    browser_open      open a URL and return bounded page evidence (title/text/screenshot)",
-      "    browser_click     click by accessibility ref/selector/text/role/coords",
-      "    browser_type      type into a field by exact ref or semantic target",
-      "    browser_fill_form fill and verify multiple controls, then optionally submit",
-      "    browser_snapshot  capture accessibility refs, controls, tables, text, and media",
-      "    browser_dom_query query visible repeated DOM rows/cards and safe link paths",
-      "    browser_table_aggregate  aggregate one complete table or all pagination pages",
-      "    browser_scroll    scroll pages or bring an element into view",
-      "    browser_press_key press keys such as Enter, Tab, Escape, or shortcuts",
-      "    browser_hover     hover elements to reveal menus/tooltips",
-      "    browser_drag      drag one element onto another (sortable lists, kanban cards, drop zones)",
-      "    browser_select    choose select/dropdown options",
-      "    browser_close_tab close a tab you no longer need (never the last one)",
-      "    browser_wait      wait for elements or bounded time",
-      "    browser_navigate  go back, forward, or reload",
-      `  Engine: ${takeover?.visible === true ? "visible" : "headless"} Chromium (Playwright), launched lazily on first use.`,
+      "    browser_open             open a URL and return page evidence",
+      "    browser_click            click by ref, selector, text, role, or coords",
+      "    browser_type             type into a field by ref or target",
+      "    browser_fill_form        fill and verify multiple form controls",
+      "    browser_snapshot         capture refs, controls, tables, and text",
+      "    browser_dom_query        query repeated DOM rows/cards and links",
+      "    browser_table_aggregate  aggregate a table across pagination",
+      "    browser_scroll           scroll pages or bring an element into view",
+      "    browser_press_key        press keys (Enter, Tab, Escape, shortcuts)",
+      "    browser_hover            hover elements to reveal menus/tooltips",
+      "    browser_drag             drag an element onto another target",
+      "    browser_select           choose select/dropdown options",
+      "    browser_close_tab        close a tab (never the last one)",
+      "    browser_wait             wait for elements or bounded time",
+      "    browser_navigate         go back, forward, or reload",
     ] : [
       `  Present driver tools: ${presentTools.length > 0 ? presentTools.join(", ") : "none"}.`,
       `  Missing driver tools: ${missingTools.join(", ")}.`,
@@ -111,15 +122,11 @@ export function runBrowserStatus(
     ]),
     ...(takeover !== undefined
       ? [
-        `  Control: ${takeover.held() ? "YOU have it (the agent is paused)" : "the agent has it"}.`,
-        "    /browser take    pause the agent and drive the window yourself",
-        "    /browser give    hand control back to the agent",
-        "    /browser close   close the browser",
+        `  Control: ${takeover.held() ? "YOU have it (agent paused)" : "the agent has it"} · /browser take | give | close`,
       ]
       : driver.available === true
-        ? ["  Window: none — set OMEGA_BROWSER_HEADFUL=1 (or run in a terminal) for a browser you can see."] : []),
+        ? ["  Window: none — set OMEGA_BROWSER_HEADFUL=1 for a visible browser."] : []),
     ...(originPolicy !== undefined ? describeBrowserOriginPolicy(originPolicy) : []),
-    `  Driver tools: ${presentTools.length} model-callable browser_* tools.`,
     `  Governed: ${BROWSER_APPROVAL_INVARIANT}.`,
     ...(driver.available === true ? ["  Try: ask \"open example.com and summarize the page\"."] : []),
     ""
@@ -136,6 +143,8 @@ export function createBrowserSlashCommands<Ctx>(input: {
   readonly getToolNames?: () => ReadonlySet<string>;
   /** The browser policy of this session (allowed, denied, IP literals), from the chat config. */
   readonly getOriginPolicy?: () => ChatBrowserOriginPolicy | undefined;
+  /** True when the active backend is chat-only (e.g. claude-code) and cannot run browser tools. */
+  readonly isChatOnly?: () => boolean;
 }): readonly ChatSlashCommand<Ctx>[] {
   return [
     {
@@ -174,7 +183,8 @@ export function createBrowserSlashCommands<Ctx>(input: {
             : undefined,
           takeover,
           input.getToolNames?.(),
-          input.getOriginPolicy?.()
+          input.getOriginPolicy?.(),
+          input.isChatOnly?.()
         );
       }
     }

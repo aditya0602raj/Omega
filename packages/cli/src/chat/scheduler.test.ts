@@ -60,7 +60,7 @@ describe("parseScheduleCommand", () => {
     expect(parseScheduleCommand(["cancel"], T0)).toMatchObject({ kind: "error" });
     expect(parseScheduleCommand(["in", "5q", "x"], T0)).toMatchObject({ kind: "error" }); // bad dur
     expect(parseScheduleCommand(["in", "5m"], T0)).toMatchObject({ kind: "error" }); // no prompt
-    expect(parseScheduleCommand([], T0)).toMatchObject({ kind: "error" });
+    expect(parseScheduleCommand([], T0)).toEqual({ kind: "list" });
     expect(parseScheduleCommand(["wat"], T0)).toMatchObject({ kind: "error" });
   });
 });

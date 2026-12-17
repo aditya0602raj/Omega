@@ -34,6 +34,9 @@ export function InsufficientCreditsCard({
       onDismiss?.();
       return;
     }
+    if (key.ctrl || key.meta) {
+      return;
+    }
     if (ch === "r" || ch === "R") {
       onRefreshCredits?.();
       return;
@@ -80,7 +83,7 @@ export function InsufficientCreditsCard({
         </Text>
         <Text wrap="wrap">
           <Text color={theme.muted}>{"BYOK fallback    : "}</Text>
-          <Text color={theme.text}>{"run /login (or `omega login openai --api-key`) to use your own provider key"}</Text>
+          <Text color={theme.text}>{"run /login (or `omega login`) to use your own provider key"}</Text>
         </Text>
       </Box>
       <Box marginTop={1}>

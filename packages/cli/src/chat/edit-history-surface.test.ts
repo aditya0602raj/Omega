@@ -156,8 +156,8 @@ describe("line-mode empty edit-history guidance", () => {
     const why = command === "undo" ? "Nothing to undo (no edits applied this session)." : "Nothing to redo.";
     expect(out.text()).toContain(`\n  ${why}\n`);
     expect(out.text()).toContain(command === "undo"
-      ? "  next: /diff -> /redo -> Ask: make a file change -> /undo\n"
-      : "  next: /diff -> /undo -> /redo\n");
+      ? "  Next: /diff to check workspace changes · ask Omega to edit a file\n"
+      : "  Next: /diff to check workspace changes · /undo after an edit\n");
     if (workflow) {
       expect(out.text()).toContain("Workflow: needs setup: next action Inspect /undo --json and /redo --json before claiming edit recovery readiness.");
       expect(out.text()).toContain("inspect=/route last --json");

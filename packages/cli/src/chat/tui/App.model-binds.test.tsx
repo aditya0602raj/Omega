@@ -220,7 +220,7 @@ describe("closing setup with a key in the environment says it is not in use (FR-
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("quick setup"));
     await settle();
     stdin.write(String.fromCharCode(27));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("setup closed — /getstarted reopens setup anytime. OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it."));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("setup closed — /onboard reopens setup anytime. OpenAI key found (OPENAI_API_KEY), not in use — /model openai to use it."));
     expect(flat(lastFrame())).not.toContain("OpenAI is ready.");
   });
 });

@@ -23,41 +23,35 @@ export interface ChatEmptyStateReceipt {
 }
 
 export const CHAT_EMPTY_STATE_RECEIPTS: Readonly<Record<ChatEmptyStateControl, ChatEmptyStateReceipt>> = {
-  // An empty undo stack has TWO causes and the receipt cannot tell them apart: no turn has applied a
-  // file edit yet, or every edit was already undone (live-controller.ts `undoEdits` MOVES the entry
-  // to the redo stack on success, emptying this one). So the `why` stays the bare, always-true line
-  // and the chain covers both: /diff shows whether anything changed, /redo puts back an edit that was
-  // already undone, and asking for a change is the route when there is genuinely nothing there.
   undo: {
-    why: "nothing to undo",
-    next: ["/diff", "/redo", "Ask: make a file change", "/undo"]
+    why: "nothing to undo (no edits applied this session).",
+    next: ["/diff to check workspace changes", "ask Omega to edit a file"]
   },
-  // Mirror image: the redo stack is filled ONLY by a successful /undo and is emptied by a successful
-  // /redo, so "nothing to redo" is likewise the only claim that holds in both states, and the route
-  // back runs through /undo either way.
   redo: {
-    why: "nothing to redo",
-    next: ["/diff", "/undo", "/redo"]
+    why: "nothing to redo (no undone edits this session).",
+    next: ["/diff to check workspace changes", "/undo after an edit"]
   },
-  // Bare /side lists notes; /side <note> adds one; /side clear empties the list (operator-state.ts).
   side: {
     why: "No side-channel notes are active.",
-    next: ["/side <note>", "/side", "/side clear"]
+    next: ["/side <note> to add one", "/side clear to reset"]
   },
-  // /stop only stops the foreground turn. Background lanes keep running — /tasks is what shows them —
-  // and /continue is what resumes a turn that was already cancelled.
   stop: {
     why: "no active turn to stop.",
-    next: ["/tasks", "/continue", "Ask: send a task, then /stop"]
+    next: ["/tasks to check background work", "/continue to resume a session"]
   }
 } as const;
 
-/**
- * `why`, then the ordered chain on the next line — the flat `label: value` block /verify's plan
- * receipt renders (verification-surface.ts `formatChatVerificationPlanReceipt`). `indent` is the
- * leading space each call site already puts on its own receipt lines; the TUI adds its own.
- */
-export function formatChatEmptyStateReceipt(control: ChatEmptyStateControl, indent = ""): string {
+export function formatChatEmptyStateReceipt(
+  control: ChatEmptyStateControl,
+  indent = "",
+  options: { readonly chatOnly?: boolean } = {}
+): string {
   const receipt = CHAT_EMPTY_STATE_RECEIPTS[control];
-  return `${indent}${receipt.why}\n${indent}next: ${receipt.next.join(" -> ")}`;
+  if (options.chatOnly === true && (control === "undo" || control === "redo")) {
+    return [
+      `${indent}${receipt.why}`,
+      `${indent}Note: file edits and /${control} require a tool-capable backend (/login or omega code-worker).`
+    ].join("\n");
+  }
+  return `${indent}${receipt.why}\n${indent}next: ${receipt.next.join(" · ")}`;
 }

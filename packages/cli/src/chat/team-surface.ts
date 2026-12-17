@@ -95,6 +95,8 @@ export interface TeamSlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** Delegable subagents: the built-ins plus admitted workspace specs (default: the built-ins). */
   readonly subagents?: readonly ChatSubAgentDescriptor[]; /** The chat's `--user`: recorded as the author of the turn `/delegate` adds (OME-1300). */ readonly userId?: string;
+  /** True when the active backend is chat-only (e.g. claude-code) and cannot run agent tools. */
+  readonly isChatOnly?: () => boolean;
 }
 
 interface ParsedDelegateArgs {
@@ -152,6 +154,7 @@ export function createTeamSlashCommands<Ctx>(
         mainAgentId: input.mainAgentId,
         model: input.getModel(),
         delegateToolEnabled: input.tools.some((tool) => tool.name === "delegate_to_society"),
+        ...(input.isChatOnly !== undefined ? { chatOnly: input.isChatOnly() } : {}),
         manualSubagents: roster,
         backgroundTasks: input.getBackgroundTasks(),
         fileInventory: input.buildAgentInventory?.() ?? discoverAgentFileInventory(input.workspaceRoot, { env: input.io.env ?? process.env }),

@@ -23,60 +23,42 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   {
     title: "composer",
     bindings: [
-      { keys: "⏎", action: "send (queues while a turn is running)" },
-      { keys: "⌃S", action: "steer now while a turn is running" },
-      // ⇧⏎ only where the terminal reports it (kitty/CSI-u); elsewhere it is a plain ⏎ and SENDS.
-      { keys: "⌃J · ⌥⏎ · \\⏎", action: "newline (⇧⏎ too, on terminals that report it)" },
-      { keys: "⇥", action: "complete / apply slash item" },
-      { keys: "↑ ↓", action: "history (or move in the slash menu)" },
-      // W1-03 pop-to-edit (finding 34): the App's global handler claims alt+↑ while items are queued.
-      { keys: "⌥↑", action: "edit the newest queued item (pops it into the composer)" },
-      { keys: "⌃A · ⌃E · Home · End", action: "line start · line end (⌃Home · ⌃End: whole draft)" },
-      { keys: "⌃← ⌃→ · ⌥← ⌥→", action: "move by word" },
-      { keys: "⌃W · ⌥⌫", action: "delete word before cursor" },
-      { keys: "⌃K", action: "delete to end of line" },
-      { keys: "⌃U", action: "delete to start of line" },
-      // W4-06 — Emacs kill ring + composer undo/redo (real handled composer keys).
-      { keys: "⌃Y", action: "yank the last ⌃K/⌃U/⌃W cut (survives submit)" },
-      { keys: "⌃Z · ⌃_", action: "undo · redo the draft (up to 200 steps)" },
+      { keys: "⏎ · ⌃S", action: "send (queues while busy) · steer now" },
+      { keys: "⌃J · ⌥⏎ · \\⏎", action: "newline (⇧⏎ where supported)" },
+      { keys: "⇥ · ↑ ↓", action: "complete slash item · history / menu navigation" },
+      { keys: "⌥↑", action: "edit newest queued item" },
+      { keys: "⌃A · ⌃E · ⌥← ⌥→", action: "line start / end · move by word" },
+      { keys: "⌃W · ⌃U · ⌃K · ⌃Y", action: "delete word / line start / line end · yank" },
+      { keys: "⌃Z · ⌃_", action: "undo · redo draft" },
       { keys: "⌃R", action: "reverse history search", rebind: "history-search" },
-      { keys: "⌃V", action: "paste clipboard (text · image attaches as @file)", rebind: "clipboard-paste" },
+      { keys: "⌃V", action: "paste clipboard (text or image)", rebind: "clipboard-paste" },
       { keys: "⌃G", action: "edit draft in $EDITOR", rebind: "editor" }
     ]
   },
   {
     title: "global",
     bindings: [
-      { keys: "⌃C", action: "interrupt the turn · clear the draft · exit when idle (press twice)" },
+      { keys: "⌃C", action: "interrupt turn · clear draft · exit (press twice)" },
       { keys: "⌃P", action: "command palette", rebind: "palette" },
-      // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).
-      { keys: "⌃T", action: "transcript pager — full tool output · /copy · /raw" },
+      { keys: "⌃T", action: "transcript pager (full output · /copy · /raw)" },
       { keys: "⌃X", action: "switch session (resume picker)", rebind: "sessions" },
-      // CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.
-      { keys: "⌃A", action: "watch the society — per-member activity (while a society runs)" },
-      // W2-18 — the App's global handler steps reasoning effort down/up (routes through /effort).
+      { keys: "⌃A", action: "team activity view (while a team runs)" },
       { keys: "⌥, · ⌥.", action: "reasoning effort — lower · deeper" }
     ]
   },
   {
-    title: "overlays (model · session · approval · onboarding)",
+    title: "overlays & approvals",
     bindings: [
-      { keys: "↑ ↓", action: "move" },
-      { keys: "1–9", action: "quick-pick in pickers; at an armed approval: 1 once · 2 session · 3 always (when offered)" },
-      { keys: "⏎", action: "choose" },
-      { keys: "↑ ↓ ⇥", action: "approval: move (workspace edits open on once; commands/hidden diffs open on deny)" },
+      { keys: "↑ ↓ · ⏎ · 1–9", action: "move · choose · quick-pick (approval: 1 once · 2 session · 3 always)" },
       { keys: "⏎", action: "approval: confirm highlighted option (`always` needs a second Enter)" },
-      { keys: "v · ⌃O", action: "approval: view full hidden diff or command" },
-      { keys: "esc", action: "back / cancel / approval deny (while submitting: stop waiting)" },
-      { keys: "⌃C", action: "approval: deny and stop the turn" }
+      { keys: "v · ⌃O", action: "view full diff or command in approval" },
+      { keys: "esc · ⌃C", action: "back / cancel / deny (⌃C also stops turn)" }
     ]
   },
   {
     title: "prefixes",
     bindings: [
-      { keys: "/", action: "slash command" },
-      { keys: "!", action: "shell command" },
-      { keys: "@", action: "file mention" }
+      { keys: "/ · ! · @", action: "slash command · shell command · file mention" }
     ]
   }
 ];

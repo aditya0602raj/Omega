@@ -63,7 +63,7 @@ const SUM = "function run(input){ return input.a + input.b; }";
 const ADDS = { name: "adds 2 and 3", input: { a: 2, b: 3 }, expected: 5 };
 const marker = (fields: Record<string, unknown>): string => `FORGED_TOOL: ${JSON.stringify({ name: "sum2", description: "adds a and b", code: SUM, ...fields })}`;
 const NO_TEST = 'it has no test: a FORGED_TOOL marker needs "tests", at least one {"name", "input", "expected"}';
-const forgeNotices = (messages: readonly TuiMessage[]): string[] => messages.filter((m) => m.role === "system" && m.text.startsWith("🔧")).map((m) => m.text);
+const forgeNotices = (messages: readonly TuiMessage[]): string[] => messages.filter((m) => m.role === "system" && m.text.startsWith("◇")).map((m) => m.text);
 
 describe("the full-screen terminal: a society FORGED_TOOL marker needs a test that runs and passes", () => {
   let ws: string;
@@ -121,7 +121,7 @@ describe("the full-screen terminal: a society FORGED_TOOL marker needs a test th
     first.controller.submit("write a sum tool");
     await settle(first.status, floor);
     await vi.waitFor(() => expect(forgeNotices(first.messages)).toEqual([
-      "🔧 forged + saved 1 tool(s) whose tests passed in the sandbox: sum2 (1 test) — available next start (sandboxed, approval-gated)."
+      "◇ forged + saved 1 tool(s) whose tests passed in the sandbox: sum2 (1 test) — available next start (sandboxed, approval-gated)."
     ]), { timeout: 30_000 });
     const tool = { name: "sum2", description: "adds a and b", code: SUM, tests: [ADDS] };
     expect(new ForgedToolStore(resolveForgedToolStorePath(ws)).load()).toEqual([{ ...tool, testResultDigest: forgedToolTestDigest(tool) }]);
@@ -144,7 +144,7 @@ describe("the full-screen terminal: a society FORGED_TOOL marker needs a test th
     const floor = run.status.length;
     run.controller.submit("write a sum tool");
     await settle(run.status, floor);
-    await vi.waitFor(() => expect(forgeNotices(run.messages)).toEqual([`🔧 forged tool(s) refused, nothing saved for them:\n- sum2: ${reason}`]), { timeout: 30_000 });
+    await vi.waitFor(() => expect(forgeNotices(run.messages)).toEqual([`◇ forged tool(s) refused, nothing saved for them:\n- sum2: ${reason}`]), { timeout: 30_000 });
     expect(run.stages("forge.tests")).toEqual([`forge.tests.refused sum2: ${reason}`]);
     expect(run.approvals).toHaveLength(approval === "headless" ? 0 : 1);
     expect(new ForgedToolStore(resolveForgedToolStorePath(ws)).load()).toEqual([]);
@@ -159,7 +159,7 @@ describe("the full-screen terminal: a society FORGED_TOOL marker needs a test th
     let floor = run.status.length;
     run.controller.submit("write a sum tool");
     await settle(run.status, floor);
-    await vi.waitFor(() => expect(forgeNotices(run.messages)).toEqual([`🔧 forged tool(s) refused, nothing saved for them:\n- sum2: ${reason}`]), { timeout: 30_000 });
+    await vi.waitFor(() => expect(forgeNotices(run.messages)).toEqual([`◇ forged tool(s) refused, nothing saved for them:\n- sum2: ${reason}`]), { timeout: 30_000 });
     expect(new ForgedToolStore(resolveForgedToolStorePath(ws)).load()).toEqual([]);
     expect(run.controller.listForgedSkills?.()).toEqual([]);
 
@@ -193,7 +193,7 @@ describe("the full-screen terminal: a society FORGED_TOOL marker needs a test th
     const run = await start(new ScriptedSocietyProvider(["ok"]), false);
     expect(run.controller.listForgedSkills?.().map((t) => t.name)).toEqual(["good_sum"]);
     expect(forgeNotices(run.messages)).toEqual([[
-      "🔧 forged tool(s) not attached; they stay in .omega/forged-tools.json:",
+      "◇ forged tool(s) not attached; they stay in .omega/forged-tools.json:",
       "- edited_sum: digest mismatch (the record changed after its tests passed: edited, or drifted)",
       "- legacy_sum: no test",
       '- malformed_test: malformed test (test 1 needs a "name", an "input" and an "expected")',

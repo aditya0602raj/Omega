@@ -54,9 +54,41 @@ describe("Configurator (render)", () => {
     expect(frame).toContain("nebula");
     expect(frame).toContain("matrix");
     expect(frame).toContain("dusk ember"); // detail
+    expect(frame).toContain("warm amber on charcoal"); // normalized matrix detail
     expect(frame).toContain("⠋ ⠙ ⠹"); // static spinner-style sample
     expect(frame).toContain("● current");
+    expect(frame).toContain("1-3 quick");
     expect(frame).toContain("esc restore");
+  });
+
+  it("aligns swatches vertically across designer and standard themes and resolves (default) vs ● current", () => {
+    const themeOptions: readonly ConfiguratorOption[] = [
+      { name: "future-agi", label: "future-agi", detail: "deep navy (default)", swatches: ["#0b0f17", "#121826", "#3b82f6", "#60a5fa", "#10b981"] },
+      { name: "auto", label: "auto", detail: "follows terminal background" },
+      { name: "matrix", label: "matrix", detail: "ember on coal" },
+    ];
+    const { lastFrame } = render(
+      <Configurator
+        theme={defaultTuiTheme}
+        title="theme — live preview"
+        options={themeOptions}
+        currentName="auto"
+        onPreview={() => {}}
+        onCommit={() => {}}
+        onCancel={() => {}}
+        columns={100}
+      />,
+    );
+    const frame = (lastFrame() ?? "").replace(/\x1b\[[0-9;]*m/g, "");
+    expect(frame).not.toContain("(default)");
+    expect(frame).toContain("● current");
+    expect(frame).toContain("warm amber on charcoal");
+    const swatchCols = frame
+      .split("\n")
+      .filter((line) => line.includes("██████████"))
+      .map((line) => line.indexOf("██████████"));
+    expect(swatchCols).toHaveLength(3);
+    expect(new Set(swatchCols).size).toBe(1);
   });
 });
 

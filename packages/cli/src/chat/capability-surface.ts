@@ -39,6 +39,7 @@ import {
   type ChatToolInventoryFilter,
   type ChatSubAgentStatusDescriptor
 } from "./status-formatters.js";
+import { isClaudeCodeRoute } from "./claude-code-tool-markup.js";
 import { chatOutputColumns } from "./terminal-io.js";
 import { chatStyle, resolveChatColor, sectionRule, type ChatStyle } from "./theme.js";
 import type { ChatCommandIo } from "./types.js";
@@ -258,6 +259,7 @@ export function createCapabilitySlashCommands<Ctx>(
           writeOut(input.io, formatToolsInventory(input.tools, input.mcpToolNames, parsed.json, parsed.filter, {
             color: resolveChatColor(input.io),
             mcpOutages: liveMcpOutages(input, mcpDiagnosticsField(input).mcpDiagnostics),
+            chatOnly: isClaudeCodeRoute(input.getProviderId()),
             ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {}),
             ...(chatOutputColumns(input.io) !== undefined ? { width: chatOutputColumns(input.io)! - 4 } : {})
           }));

@@ -2,6 +2,7 @@ import { Box, Text, useInput } from "ink";
 import { useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { deleteLastWord } from "./SessionPicker.js";
 import {
   validateElicitationValues,
   type ElicitationField,
@@ -46,6 +47,8 @@ export type ElicitationFormAction =
   | { readonly kind: "moveField"; readonly delta: -1 | 1 }
   | { readonly kind: "append"; readonly ch: string }
   | { readonly kind: "backspace" }
+  | { readonly kind: "clear" }
+  | { readonly kind: "deleteWord" }
   | { readonly kind: "toggleBool" }
   | { readonly kind: "cycleEnum"; readonly delta: -1 | 1 }
   | { readonly kind: "submit" }
@@ -57,6 +60,8 @@ export type ElicitationFormAction =
   | { readonly kind: "refuse" }
   /** Disarmed only: the user is still writing their message — hand the text back to the draft. */
   | { readonly kind: "stray"; readonly text: string }
+  /** Disarmed only: Backspace/Delete trims one char from the stray draft. */
+  | { readonly kind: "erase" }
   | { readonly kind: "noop" };
 
 /** Text may enter a string field when it holds no control byte (Ink delivers a paste as one chunk);
@@ -79,6 +84,7 @@ export function elicitationFormAction(
   if (key.ctrl && ch.toLowerCase() === "d") return { kind: "decline" };
   if (!armed) {
     if (key.return) return { kind: "refuse" };
+    if (key.backspace || key.delete) return { kind: "erase" };
     if (key.upArrow || key.downArrow || key.tab || key.leftArrow || key.rightArrow) return { kind: "arm" };
     if (key.ctrl || key.meta) return { kind: "noop" };
     const spoken = sanitizeStrayPromptText(ch);
@@ -97,6 +103,8 @@ export function elicitationFormAction(
     return { kind: "noop" };
   }
   if (activeKind === undefined) return { kind: "noop" }; // zero-field confirm: nothing to type
+  if (key.ctrl && ch === "u") return { kind: "clear" };
+  if (key.ctrl && ch === "w") return { kind: "deleteWord" };
   if (key.backspace || key.delete) return { kind: "backspace" };
   if (!key.ctrl && !key.meta && ch.length > 0) {
     // A paste arrives with its bracketed-paste markers as separate printable chunks and may carry
@@ -143,6 +151,8 @@ export interface ElicitationFormProps extends WithTheme {
   readonly onCancel: () => void;
   /** Text typed before the form had the keys — handed back to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace/Delete while disarmed — trims one char from the composer draft. */
+  readonly onStrayBackspace?: () => void;
   /** Further elicitations queued behind this one (shown so none is a surprise). */
   readonly waitingCount?: number;
   readonly columns?: number;
@@ -171,11 +181,25 @@ function displayValue(field: ElicitationField, value: string | boolean): string 
 }
 
 /** The MCP elicitation form. Thin shell: all keystroke/validation logic is the pure exports above. */
-export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel, onStrayInput, waitingCount = 0, columns = 80 }: ElicitationFormProps) {
+export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel, onStrayInput, onStrayBackspace, waitingCount = 0, columns = 80 }: ElicitationFormProps) {
   const { fields, serverName, message } = request;
-  const [values, setValues] = useState<Record<string, string | boolean>>(() => initialElicitationValues(fields));
-  const [active, setActive] = useState(0);
+  const [values, setValuesState] = useState<Record<string, string | boolean>>(() => initialElicitationValues(fields));
+  const [active, setActiveState] = useState(0);
   const [errors, setErrors] = useState<readonly ElicitationValidationError[]>([]);
+  // Refs keep fast-typed edits + Enter consistent within one commit and prevent double-submit.
+  const valuesRef = useRef(values);
+  const activeRef = useRef(active);
+  const submittedRef = useRef(false);
+  const setValues = (updater: (v: Record<string, string | boolean>) => Record<string, string | boolean>): void => {
+    const next = updater(valuesRef.current);
+    valuesRef.current = next;
+    setValuesState(next);
+  };
+  const setActive = (updater: (s: number) => number): void => {
+    const next = updater(activeRef.current);
+    activeRef.current = next;
+    setActiveState(next);
+  };
   // A ref, not state: an arming Tab and the Enter right behind it can land inside one commit.
   const armedRef = useRef(false);
   const [armed, setArmed] = useState(false);
@@ -186,7 +210,8 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
   const errorFor = (name: string): string | undefined => errors.find((error) => error.field === name)?.message;
 
   useInput((ch, key) => {
-    const field = fields[active];
+    if (submittedRef.current) return;
+    const field = fields[activeRef.current];
     const action = elicitationFormAction(ch, key, field?.kind, armedRef.current);
     switch (action.kind) {
       case "arm":
@@ -200,15 +225,21 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
       case "stray":
         onStrayInput?.(action.text);
         return;
+      case "erase":
+        onStrayBackspace?.();
+        return;
       case "cancel":
+        submittedRef.current = true;
         onCancel();
         return;
       case "decline":
+        submittedRef.current = true;
         onDecline();
         return;
       case "submit": {
-        const validation = validateElicitationValues(fields, values as ElicitationRawValues);
+        const validation = validateElicitationValues(fields, valuesRef.current as ElicitationRawValues);
         if (validation.ok) {
+          submittedRef.current = true;
           onSubmit(validation.content);
         } else {
           setErrors(validation.errors);
@@ -229,6 +260,12 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
         return;
       case "backspace":
         if (field !== undefined) setValues((v) => ({ ...v, [field.name]: String(v[field.name] ?? "").slice(0, -1) }));
+        return;
+      case "clear":
+        if (field !== undefined) setValues((v) => ({ ...v, [field.name]: "" }));
+        return;
+      case "deleteWord":
+        if (field !== undefined) setValues((v) => ({ ...v, [field.name]: deleteLastWord(String(v[field.name] ?? "")) }));
         return;
       default:
         return;

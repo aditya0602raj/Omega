@@ -137,11 +137,11 @@ describe("ForgedToolStore saves only tools whose tests passed, and loads only te
 describe("the notices give the real reason", () => {
   it("saved, refused, not attached, and the feedback the next turn's members read", () => {
     expect(forgedToolsSavedNotice([{ name: "sum2", tests: 1 }, { name: "sum3", tests: 2 }]))
-      .toBe("🔧 forged + saved 2 tool(s) whose tests passed in the sandbox: sum2 (1 test), sum3 (2 tests) — available next start (sandboxed, approval-gated).");
+      .toBe("◇ forged + saved 2 tool(s) whose tests passed in the sandbox: sum2 (1 test), sum3 (2 tests) — available next start (sandboxed, approval-gated).");
     expect(forgedToolsRefusedNotice([{ name: "sum2", reason: NO_TEST }, { name: "sum3", reason: 'test "t" failed: expected 6, got 5' }]))
-      .toBe(`🔧 forged tool(s) refused, nothing saved for them:\n- sum2: ${NO_TEST}\n- sum3: test "t" failed: expected 6, got 5`);
+      .toBe(`◇ forged tool(s) refused, nothing saved for them:\n- sum2: ${NO_TEST}\n- sum3: test "t" failed: expected 6, got 5`);
     expect(forgedToolsNotAttachedNotice([{ name: "legacy_sum", reason: "no test" }]))
-      .toBe("🔧 forged tool(s) not attached; they stay in .omega/forged-tools.json:\n- legacy_sum: no test\nA team-written tool is attached only while the test-result digest saved when its tests passed matches the record; its tests are not run again at start.");
+      .toBe("◇ forged tool(s) not attached; they stay in .omega/forged-tools.json:\n- legacy_sum: no test\nA team-written tool is attached only while the test-result digest saved when its tests passed matches the record; its tests are not run again at start.");
     expect(forgedToolRefusalFeedback([{ name: "sum2", reason: NO_TEST }]))
       .toBe(`Your team's last FORGED_TOOL marker(s) were refused, and nothing was saved for them:\n- sum2: ${NO_TEST}\nA refused tool may be offered again in a later turn, with tests that pass.`);
   });

@@ -4,7 +4,8 @@ import type { WithTheme } from "../types.js";
 import type { TuiSlashCommandInfo } from "../slash.js";
 import { searchCommands } from "../command-search.js";
 import { PASTE_STALE_MS } from "../terminal-input-guard.js";
-import { filterChunkText } from "./SessionPicker.js";
+import { parseMouseEvent } from "../mouse.js";
+import { deleteLastWord, filterChunkText } from "./SessionPicker.js";
 import {
   buildSlashCommandPreview,
   slashCommandOpensArgumentComposer,
@@ -116,6 +117,7 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
     const at = Date.now();
     if (input === "[200~") { pasteEventAt.current = at; return; }
     if (input === "[201~") { pasteEventAt.current = undefined; return; }
+    if (parseMouseEvent(input) !== undefined) { return; }
     const pasting = pasteEventAt.current !== undefined && at - pasteEventAt.current <= PASTE_STALE_MS;
     pasteEventAt.current = pasting ? at : undefined;
     if (pasting) {
@@ -130,6 +132,19 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
     const { allResults, categoryIds, activePaletteCategory, results, clamped, selected } = live.current;
     // Ctrl-C closes like Esc (Ink reports it as `c` + ctrl; exitOnCtrlC is off app-wide).
     if (key.escape || (key.ctrl && input === "c")) { onCancel(); return; }
+    if (key.ctrl && input === "u") {
+      setQuery("");
+      setActiveCategory(undefined);
+      setSel(0);
+      return;
+    }
+    if (key.ctrl && input === "w") {
+      setQuery((q) => deleteLastWord(q));
+      setActiveCategory(undefined);
+      setSel(0);
+      return;
+    }
+    if (key.ctrl || key.meta) { return; }
     if ((key.leftArrow || key.rightArrow) && categoryIds.length > 1) {
       const currentCategory = activePaletteCategory
         ?? (selected !== undefined ? slashMenuEntryTabId(selected, allResults) : undefined);
@@ -148,15 +163,16 @@ export function CommandPalette({ theme, commands, onSelect, onCancel, columns, r
       return;
     }
     if (key.upArrow) { setSel((s) => Math.max(0, s - 1)); return; }
-    if (key.downArrow) { setSel((s) => Math.min(results.length - 1, s + 1)); return; }
+    if (key.downArrow) { setSel((s) => Math.min(Math.max(0, results.length - 1), s + 1)); return; }
     if (key.backspace || key.delete) {
       setQuery((q) => q.slice(0, -1));
       setActiveCategory(undefined);
       setSel(0);
       return;
     }
-    if (!key.ctrl && !key.meta && input.length > 0 && !/[\r\n\t]/.test(input)) {
-      setQuery((q) => q + input);
+    const text = filterChunkText(input);
+    if (text !== undefined) {
+      setQuery((q) => q + text);
       setActiveCategory(undefined);
       setSel(0);
     }

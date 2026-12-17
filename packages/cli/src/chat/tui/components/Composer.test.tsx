@@ -1682,3 +1682,34 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled (O
     }
   });
 });
+
+describe("Composer Forward Delete vs macOS Backspace", () => {
+  it("distinguishes Forward Delete (\\x1b[3~) from macOS Backspace (\\x7f)", async () => {
+    function Harness() {
+      const [val, setVal] = useState("hel");
+      return <Composer theme={defaultTuiTheme} value={val} onChange={setVal} onSubmit={() => {}} columns={60} />;
+    }
+    const { stdin, lastFrame, unmount } = render(<Harness />);
+    await new Promise((r) => setTimeout(r, 15));
+    // Move left twice so cursor is between 'h' and 'e'
+    stdin.write("\x1b[D");
+    await new Promise((r) => setTimeout(r, 10));
+    stdin.write("\x1b[D");
+    await new Promise((r) => setTimeout(r, 10));
+    // Forward Delete should erase 'e' (after cursor), yielding "hl"
+    stdin.write("\x1b[3~");
+    await vi.waitFor(() => {
+      const line = (lastFrame() ?? "").split("\n").find((l) => l.includes("›")) ?? "";
+      expect(line).toContain("hl");
+      expect(line).not.toContain("el");
+    });
+    // Backspace should erase 'h' (before cursor), yielding "l"
+    stdin.write("\x7f");
+    await vi.waitFor(() => {
+      const line = (lastFrame() ?? "").split("\n").find((l) => l.includes("›")) ?? "";
+      expect(line).not.toContain("hl");
+      expect(line).toContain("l");
+    });
+    unmount();
+  });
+});

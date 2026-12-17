@@ -8,7 +8,7 @@ const VIA_LABEL: Record<NonNullable<TuiModelOption["via"]>, string> = {
 export function modelPickerDetail(option: TuiModelOption): string {
   const via = option.serverStatus ?? (option.via ? VIA_LABEL[option.via] : "");
   if (option.credential === "local-cli") {
-    return option.serverStatus ?? `${option.defaultModel} · local claude CLI (Claude subscription)`;
+    return option.serverStatus ?? `${option.defaultModel} · local claude CLI`;
   }
   if (option.configured) return [option.defaultModel, via].filter((s) => s.length > 0).join(" · ");
   if (option.via === "local") return option.serverStatus ?? `${option.defaultModel} · no key needed · needs the server running`;
@@ -31,7 +31,9 @@ export function modelPickerRowBudget(rows: number | undefined): number {
  * Preserve the old rendering when its physical (including wrapped) rows fit; otherwise entries use one row.
  */
 export function modelPickerWindow(total: number, selected: number, budget: number, fixedRows: number, naturalRows = total) {
-  const count = Math.min(total, Math.max(1, Math.floor(budget) - fixedRows));
-  const start = Math.min(Math.max(0, selected - count + 1), Math.max(0, total - count));
+  // Always keep at least 3 rows visible (when there are that many), even on 17-row terminals.
+  const count = Math.min(total, Math.max(3, Math.floor(budget) - fixedRows));
+  // Keep the highlight roughly centered so the list never opens with the active row pinned to the bottom edge.
+  const start = Math.min(Math.max(0, selected - Math.floor(count / 2)), Math.max(0, total - count));
   return { start, count, windowed: naturalRows + fixedRows > budget };
 }

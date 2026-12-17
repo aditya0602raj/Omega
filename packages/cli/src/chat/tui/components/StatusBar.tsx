@@ -154,7 +154,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           society line already own the ONE animated working signal — a status-bar spinner made "thinking"
           appear twice. The status line stays quiet info; only a terminal non-ready idle state
           (interrupted/error) surfaces, and that is not the animated working state. */}
-      {showSettle ? null : !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
+      {showSettle ? null : !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" && !(status.keylessFallback === true && status.statusLabel === "no model — /login") ? (
         <>
           <Text color={theme.muted}>{status.statusLabel}</Text>
           <Sep color={theme.muted} />

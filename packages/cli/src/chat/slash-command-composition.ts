@@ -1,3 +1,4 @@
+import { isClaudeCodeRoute } from "./claude-code-tool-markup.js";
 import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
 import { ownField } from "../own-fields.js";
@@ -748,6 +749,7 @@ export function createChatSlashComposition(
     getToolNames: () => new Set(input.tools.map((tool) => tool.name)),
     getOriginPolicy: () => input.browserOriginPolicy,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    isChatOnly: () => isClaudeCodeRoute(input.getActiveProviderId()) || isClaudeCodeRoute(liveRouteBackend()),
     ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {})
   });
   const recordFileUndo = (delta: ChatEditDelta): void => {
@@ -1161,7 +1163,8 @@ export function createChatSlashComposition(
     persistTranscript: async (nextHistory) => {
       await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
     },
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    isChatOnly: () => isClaudeCodeRoute(input.getActiveProviderId()) || isClaudeCodeRoute(liveRouteBackend())
   });
   const backgroundLaneSlashCommands = createBackgroundLaneSlashCommands<ChatSlashContext>({
     io: io, workspaceRoot: input.workspaceRoot,

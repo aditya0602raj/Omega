@@ -1,10 +1,13 @@
 import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.js";
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
+import { parseMouseEvent } from "../mouse.js";
+import { PASTE_STALE_MS } from "../terminal-input-guard.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { deleteLastWord, filterChunkText } from "./SessionPicker.js";
 
 export interface GatewayModelPickerProps extends WithTheme {
   readonly models: readonly GatewayCatalogModel[];
@@ -66,9 +69,49 @@ export function GatewayModelPicker({
   const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
   const visible = filtered.slice(windowStart, windowStart + maxVisible);
 
+  const pasteEventAt = useRef<number | undefined>(undefined);
+
   useInput((ch, key) => {
-    if (key.escape || (key.ctrl && ch === "c")) {
+    const input = ch ?? "";
+    const at = Date.now();
+    if (input === "[200~") { pasteEventAt.current = at; return; }
+    if (input === "[201~") { pasteEventAt.current = undefined; return; }
+    if (parseMouseEvent(input) !== undefined) { return; }
+    const pasting = pasteEventAt.current !== undefined && at - pasteEventAt.current <= PASTE_STALE_MS;
+    pasteEventAt.current = pasting ? at : undefined;
+    if (pasting) {
+      if (key.return) { return; }
+      const text = !key.ctrl && !key.meta && !key.escape ? filterChunkText(input) : undefined;
+      if (text !== undefined) {
+        setQuery((prev) => prev + text);
+        setSelectedIdx(0);
+      }
+      return;
+    }
+    if (key.ctrl && input === "c") {
       onCancel?.();
+      return;
+    }
+    if (key.escape) {
+      if (query.length > 0) {
+        setQuery("");
+        setSelectedIdx(0);
+      } else {
+        onCancel?.();
+      }
+      return;
+    }
+    if (key.ctrl && input === "u") {
+      setQuery("");
+      setSelectedIdx(0);
+      return;
+    }
+    if (key.ctrl && input === "w") {
+      setQuery((prev) => deleteLastWord(prev));
+      setSelectedIdx(0);
+      return;
+    }
+    if (key.ctrl || key.meta) {
       return;
     }
     if (key.return) {
@@ -89,8 +132,9 @@ export function GatewayModelPicker({
       setSelectedIdx(0);
       return;
     }
-    if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      setQuery((prev) => prev + ch);
+    const text = filterChunkText(input);
+    if (text !== undefined) {
+      setQuery((prev) => prev + text);
       setSelectedIdx(0);
     }
   }, { isActive: true });
@@ -113,9 +157,17 @@ export function GatewayModelPicker({
       </Box>
       <Box marginTop={1}>
         <Text color={theme.accent} bold>{"Search ▸ "}</Text>
-        <Text color={query ? theme.text : theme.dim}>
-          {query || "type provider or model (openai, claude, gemini, deepseek, grok, qwen…)"}
-        </Text>
+        {query ? (
+          <Text wrap="truncate-end">
+            <Text color={theme.text}>{query}</Text>
+            <Text color={theme.accent}>{"▍"}</Text>
+          </Text>
+        ) : (
+          <Text wrap="truncate-end">
+            <Text color={theme.accent}>{"▍"}</Text>
+            <Text color={theme.dim}>{"type provider or model (openai, claude, gemini, deepseek, grok, qwen…)"}</Text>
+          </Text>
+        )}
       </Box>
 
       <Box marginTop={1} flexDirection="column">
@@ -168,7 +220,11 @@ export function GatewayModelPicker({
       </Box>
 
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"Type to filter · ↑/↓ navigate · Enter switch model · Esc close"}</Text>
+        <Text color={theme.dim} wrap="truncate-end">
+          {query.length > 0
+            ? "Type to filter · Ctrl-U/W clear · ↑/↓ navigate · Enter switch · Esc clear filter"
+            : "Type to filter · ↑/↓ navigate · Enter switch model · Esc close"}
+        </Text>
       </Box>
     </Box>
   );

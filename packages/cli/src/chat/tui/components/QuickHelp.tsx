@@ -1,4 +1,4 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import { useRef } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
@@ -206,6 +206,8 @@ export interface QuickHelpProps extends WithTheme {
   readonly commands: readonly QuickHelpCommand[];
   /** Terminal width — caps the card so it doesn't stretch into a full-width empty band. */
   readonly columns?: number;
+  /** Terminal height — compacts the card on short terminals (e.g. 17 rows). */
+  readonly rows?: number;
   /** Test seam: override the curated high-value catalog. */
   readonly highValueNames?: readonly string[];
   /** The ACTIVE keymap, so a rebound chord shows as rebound (App passes its resolved keymap). */
@@ -264,11 +266,16 @@ export function quickHelpKeyAction(input: string, key: QuickHelpKey, openForMs: 
  * (Esc / `?` toggle / Enter) while mounted — App stands its global handler down for the duration,
  * exactly like every other overlay.
  */
-export function QuickHelp({ theme, mode, history, commands, columns, highValueNames, keymap, onClose, onType }: QuickHelpProps) {
+export function QuickHelp({ theme, mode, history, commands, columns, rows, highValueNames, keymap, onClose, onType }: QuickHelpProps) {
+  const { stdout } = useStdout();
+  const termRows = rows ?? stdout?.rows;
+  const compact = termRows !== undefined && termRows <= 20;
+  const commandLimit = termRows !== undefined && termRows <= 17 ? 1 : compact ? 2 : 3;
   const sheet = buildQuickHelp({
     mode,
     history,
     commands,
+    commandLimit,
     ...(highValueNames !== undefined ? { highValueNames } : {}),
     ...(keymap !== undefined ? { keymap } : {}),
   });
@@ -279,7 +286,8 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
     if (action.kind === "type") { onType?.(action.text); }
   });
 
-  const width = columns !== undefined ? Math.min(columns, 88) : undefined;
+  const cols = columns ?? stdout?.columns;
+  const width = cols !== undefined ? Math.min(cols, 88) : undefined;
   const keyWidth = Math.min(Math.max(...sheet.keys.map((row) => row.keys.length), 6), 12);
   const nameWidth = sheet.commands.length > 0
     ? Math.min(Math.max(...sheet.commands.map((command) => command.name.length), 6), 16)
@@ -294,41 +302,45 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
       {...(theme.panel !== undefined ? { backgroundColor: theme.panel } : {})}
       {...(width !== undefined ? { width } : {})}
     >
-      <Box>
+      <Text wrap="truncate-end">
         <Text color={theme.accent} bold>{"? "}</Text>
         <Text color={theme.text} bold>quick help</Text>
         <Text color={theme.muted}>{`   ${sheet.stateLabel}`}</Text>
-      </Box>
+      </Text>
 
-      <Box marginTop={1} flexDirection="column">
+      <Box marginTop={compact ? 0 : 1} flexDirection="column">
         {sheet.keys.map((row) => (
-          <Box key={row.keys}>
+          <Text key={row.keys} wrap="truncate-end">
             <Text color={theme.accent}>{row.keys.padEnd(keyWidth)}</Text>
             <Text color={theme.text}>{`  ${row.label}`}</Text>
-          </Box>
+          </Text>
         ))}
       </Box>
 
       {sheet.note !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={theme.muted}>{`▸ ${sheet.note}`}</Text>
+        <Box marginTop={compact ? 0 : 1}>
+          <Text color={theme.muted} wrap="truncate-end">{`▸ ${sheet.note}`}</Text>
         </Box>
       ) : null}
 
       {sheet.commands.length > 0 ? (
-        <Box marginTop={1} flexDirection="column">
-          <Text color={theme.highlight} bold>you haven't tried these yet</Text>
+        <Box marginTop={compact ? 0 : 1} flexDirection="column">
+          <Text color={theme.highlight} bold wrap="truncate-end">you haven't tried these yet</Text>
           {sheet.commands.map((command) => (
-            <Box key={command.name}>
+            <Text key={command.name} wrap="truncate-end">
               <Text color={theme.accentBright}>{command.name.padEnd(nameWidth)}</Text>
               <Text color={theme.muted}>{`  ${command.summary}`}</Text>
-            </Box>
+            </Text>
           ))}
         </Box>
       ) : null}
 
-      <Box marginTop={1}>
-        <Text color={theme.muted}>{"keys act at the prompt — any key closes this  ·  keep typing, it goes to your message  ·  / browse commands"}</Text>
+      <Box marginTop={compact ? 0 : 1}>
+        <Text color={theme.muted} wrap="truncate-end">
+          {compact
+            ? "any key closes · keep typing for your message · / commands"
+            : "keys act at the prompt — any key closes this  ·  keep typing, it goes to your message  ·  / browse commands"}
+        </Text>
       </Box>
     </Box>
   );

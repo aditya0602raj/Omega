@@ -395,8 +395,7 @@ export function formatChatConnectionGuideReceipt(
     "",
     "  Connections",
     ...rowLines,
-    `    Next: ${receipt.nextBestAction.command}`,
-    "    Nothing was changed by this command. Details: /connect --json",
+    `    Next: ${receipt.nextBestAction.command.replace(/\s+--json\b/g, "")}`,
     ""
   ].join("\n");
 }
@@ -405,7 +404,7 @@ export function formatChatConnectionGuideReceipt(
 function connectionRouteHumanLine(route: ChatConnectionGuideRoute): string {
   switch (route.id) {
     case "setup":
-      return "Setup: ready to check — /setup verify --json confirms it";
+      return "Setup: ready to check — /setup verify confirms it";
     case "apps":
       return "Apps & tools: see what's installed with /apps";
     case "messaging":

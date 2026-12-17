@@ -34,10 +34,12 @@ describe("ModelPicker viewport", () => {
       expect(frame.split("\n")[0]!.length).toBe(80);
       expect(frame.split("\n").length).toBeLessThanOrEqual(rows - 6);
       expect(frame).toContain("select model");
-      expect(frame).toContain("＋ connect another provider");
+      expect(frame).toContain("+ connect another provider");
       expect(frame).toContain("esc cancel");
       expect(pointer(frame)).toHaveLength(1);
-      expect(pointer(frame)[0]).toContain(index === 35 ? "36. ＋ connect" : `${index + 1}. Provider ${index + 1} `);
+      expect(pointer(frame)[0]).toContain(index === 35 ? "+ connect" : `${index + 1}. Provider ${index + 1} `);
+      expect(frame).not.toContain("36. ");
+      expect(frame).not.toContain("＋");
     };
     await vi.waitFor(() => visible(0));
     for (let i = 1; i <= 35; i += 1) {
@@ -73,7 +75,9 @@ describe("ModelPicker viewport", () => {
     expect((bounded.lastFrame() ?? "").split("\n")[0]!.length).toBe(80);
     expect(bounded.lastFrame()).toBe(unbounded.lastFrame());
     for (let i = 1; i <= 35; i += 1) expect(bounded.lastFrame()).toContain(`${i}. Provider ${i} `);
-    expect(bounded.lastFrame()).toContain("36. ＋ connect another provider");
+    expect(bounded.lastFrame()).toContain("+ connect another provider");
+    expect(bounded.lastFrame()).not.toContain("＋");
+    expect(bounded.lastFrame()).not.toContain("36. ");
   });
 
   it("the model sub-list windows around its current model and keeps absolute indices on down/up", async () => {

@@ -138,7 +138,16 @@ describe("/browser status", () => {
     runBrowserStatus(human.io, "/browser", false, workflow);
 
     expect(human.text()).toContain("Workflow: needs setup: next action Inspect /browser --json before claiming browser driver integration.");
-    expect(human.text()).toContain("inspect=/route last --json");
+    expect(human.text()).not.toContain("inspect=/route last --json");
+  });
+
+  it("shows chat-only disabled message when backend cannot run tools", () => {
+    const human = capture();
+    runBrowserStatus(human.io, "/browser", false, undefined, undefined, undefined, undefined, true);
+    expect(human.text()).toContain("Browser: disabled (chat-only backend)");
+    expect(human.text()).toContain("/login");
+    expect(human.text()).toContain("omega code-worker chat --provider claude-code");
+    expect(human.text()).not.toContain("Control: the agent has it");
   });
 });
 

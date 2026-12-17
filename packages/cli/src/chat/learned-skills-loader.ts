@@ -475,21 +475,21 @@ function splitSet(set: LearnedSkillSet) {
 /** The `/skills` rows of the full-screen terminal: each entry marked learned, with its source and admission. */
 export function learnedSkillRows(set: LearnedSkillSet | undefined): readonly string[] {
   if (set === undefined) return [];
-  if (set.withheld !== undefined) return [`📘 Stored skills: none loaded; ${set.withheld}.`, ...withheldFileRows(set)];
+  if (set.withheld !== undefined) return [`◇ Stored skills: none loaded; ${set.withheld}.`, ...withheldFileRows(set)];
   const split = splitSet(set);
   const rows: string[] = [];
   if (set.projectWithheld !== undefined) {
-    rows.push(`📘 Stored skills: none loaded; ${set.projectWithheld}.`);
+    rows.push(`◇ Stored skills: none loaded; ${set.projectWithheld}.`);
   } else if (split.stored.length > 0 || split.storedSkips.length > 0) {
     rows.push(
-      `📘 Stored skills loaded this session (${split.stored.length}; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
+      `◇ Stored skills loaded this session (${split.stored.length}; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
       ...split.stored.map((entry) => `  • ${entry.name} — ${entry.description}  [source category: ${entry.kind} · ${entry.admission} · ${entry.source}]`),
       ...split.storedSkips.map((skip) => `  ✗ ${skip.name || "(unnamed)"} — not loaded: ${skip.reason}  [${skip.kind} · ${skip.source}]`)
     );
   }
   if (split.files.length > 0 || split.fileSkips.length > 0) {
     rows.push(
-      `📄 Skill files loaded this session (${split.files.length}; SKILL.md folders, guidance only; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
+      `◇ Skill files loaded this session (${split.files.length}; SKILL.md folders, guidance only; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`,
       ...split.files.map((entry) => {
         const ignored = entry.ignoredKeys !== undefined && entry.ignoredKeys.length > 0 ? ` · ignored keys: ${entry.ignoredKeys.join(", ")}` : "";
         return `  • ${entry.name} — ${entry.description}  [${scopeOf(entry) ?? "project"} skill file · ${entry.source}${ignored}]`;
@@ -506,7 +506,7 @@ function withheldFileRows(set: LearnedSkillSet): readonly string[] {
   const files = set.withheldFiles ?? [];
   if (files.length === 0) return [];
   return [
-    `📄 Skill files withheld this session (${files.length}; project SKILL.md folders in a directory that is not trusted; the model does not see them):`,
+    `◇ Skill files withheld this session (${files.length}; project SKILL.md folders in a directory that is not trusted; the model does not see them):`,
     ...files.map((file) => `  ✗ ${file.name || "(unnamed)"} — withheld, not loaded: ${file.reason}  [project skill file · ${file.source}]`)
   ];
 }

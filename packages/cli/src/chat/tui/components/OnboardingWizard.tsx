@@ -45,8 +45,12 @@ interface WizardKey {
   readonly rightArrow?: boolean;
   readonly upArrow?: boolean;
   readonly downArrow?: boolean;
+  readonly tab?: boolean;
+  readonly shift?: boolean;
   readonly return?: boolean;
   readonly escape?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
   /** Ink reports Ctrl-C as `c` with `ctrl`; a chord is never text and never a step key. */
   readonly ctrl?: boolean;
   readonly meta?: boolean;
@@ -103,6 +107,8 @@ export type WizardEffect =
    * whose hint promises "your typing is kept for your next message"); this is the same contract.
    */
   | { readonly kind: "stray"; readonly text: string }
+  /** Backspace/Delete while typing on the wizard — trims strayLine and the composer draft. */
+  | { readonly kind: "erase" }
   | { readonly kind: "skip" };
 
 export interface WizardResult {
@@ -148,10 +154,23 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   if (key.ctrl === true || key.meta === true) {
     return { state: input };
   }
-  // An arrow is an unambiguous act of navigating. The FIRST one after typing only lifts the barrier
+  if ((key.backspace === true || key.delete === true) && input.typed === true) {
+    const remaining = Array.from(input.strayLine ?? "").slice(0, -1).join("");
+    return {
+      state: {
+        ...input,
+        strayLine: remaining,
+        typed: remaining.length > 0,
+        refusedEnter: false,
+        pending: undefined
+      },
+      effect: { kind: "erase" }
+    };
+  }
+  // An arrow or Tab is an unambiguous act of navigating. The FIRST one after typing only lifts the barrier
   // and moves nothing (consent-gesture rule 6 — `→` on the chooser or the model step would otherwise
   // decide something); otherwise it cancels a pending letter and does its normal job below.
-  const navigating = key.upArrow === true || key.downArrow === true || key.leftArrow === true || key.rightArrow === true;
+  const navigating = key.upArrow === true || key.downArrow === true || key.leftArrow === true || key.rightArrow === true || key.tab === true;
   if (navigating && (input.typed === true || input.refusedEnter === true)) {
     return { state: { ...input, typed: false, refusedEnter: false, pending: undefined } };
   }
@@ -187,7 +206,8 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   // `S` skips the CURRENT step (on the chooser it exits, on the last step it finishes); `L` opens the
   // login menu from anywhere. UPPERCASE ONLY, and each only ARMS: lowercase letters are text (a bare
   // `l` in "fi[l]es" used to open a browser), and a capital is the first letter of a sentence.
-  if (!typed && (ch === "S" || ch === "L")) {
+  // When a pending letter is already armed, any other key (including S/L) cancels it.
+  if (!typed && state.pending === undefined && (ch === "S" || ch === "L")) {
     return { state: { ...state, pending: ch === "S" ? "skip" : "login" } };
   }
 
@@ -204,6 +224,9 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
     }
     if (key.downArrow && modeSel < 1) {
       return { state: { ...state, modeSel: modeSel + 1 } };
+    }
+    if (key.tab) {
+      return { state: { ...state, modeSel: modeSel === 0 ? 1 : 0 } };
     }
     // `1` highlights the first row (its action — a login or a model switch — waits for Enter); `2`
     // only navigates, so it still enters the guided path at once.
@@ -264,7 +287,7 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   }
 
   // Index step: `i` ARMS /init; the Enter right after it runs it and moves on.
-  if (stepName === "index" && ch.toLowerCase() === "i" && !typed) {
+  if (stepName === "index" && state.pending === undefined && ch.toLowerCase() === "i" && !typed) {
     return { state: { ...state, pending: "init" } };
   }
 
@@ -349,6 +372,8 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onSkip: () => void;
   /** Text typed at the chooser that this overlay does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace/Delete while typing on this wizard — trims one char from the composer draft. */
+  readonly onStrayBackspace?: () => void;
   readonly onCommand?: (line: string) => void;
   readonly initialState?: WizardState;
   readonly onStateChange?: (state: WizardState) => void;
@@ -379,9 +404,10 @@ export function onboardingModelStepWindow(
 ): { readonly start: number; readonly count: number; readonly windowed: boolean } {
   if (total <= 0) return { start: 0, count: 0, windowed: false };
   // StepIndicator + rounded box borders/padding + title + subtitle + hints + status bar + spare row.
-  const FIXED_CHROME_ROWS = 17;
+  // Compact terminals (<= 20 rows) drop vertical padding and margins so 3+ model rows still fit cleanly.
   if (rows !== undefined && Number.isFinite(rows) && rows > 0) {
-    const maxRows = Math.max(4, Math.floor(rows) - FIXED_CHROME_ROWS);
+    const FIXED_CHROME_ROWS = rows <= 20 ? 11 : 17;
+    const maxRows = Math.max(3, Math.floor(rows) - FIXED_CHROME_ROWS);
     if (total <= maxRows) return { start: 0, count: total, windowed: false };
     const count = Math.max(3, maxRows - 2);
     const start = Math.min(Math.max(0, sel - Math.floor(count / 2)), Math.max(0, total - count));
@@ -400,7 +426,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onStrayBackspace, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState ?? { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -486,6 +512,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       onSkip();
     } else if (effect.kind === "stray") {
       onStrayInput?.(effect.text);
+    } else if (effect.kind === "erase") {
+      onStrayBackspace?.();
     }
   });
 
@@ -495,6 +523,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     return <RemoteManagedOnboardingNotice theme={theme} origin={remoteOrigin} />;
   }
 
+  const compact = cols <= 60 || (effectiveRows !== undefined && effectiveRows <= 20);
   const barrier = wizardBarrierLine(state);
   if (mode === "choose") {
     return (
@@ -504,6 +533,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
         configured={chooseConfiguredOption}
         {...(asyncLocalDetected !== undefined ? { asyncLocalDetected } : {})}
         columns={cols}
+        {...(effectiveRows !== undefined ? { rows: effectiveRows } : {})}
         {...(barrier !== undefined ? { barrier } : {})}
       />
     );
@@ -517,39 +547,39 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   return (
     <Box flexDirection="column">
       {notice !== undefined && notice.length > 0 ? (
-        <Box marginBottom={1}>
-          <Text color={theme.muted}>{notice}</Text>
+        <Box marginBottom={compact ? 0 : 1}>
+          <Text color={theme.muted} wrap="truncate-end">{notice}</Text>
         </Box>
       ) : null}
-      <Box marginBottom={1}>
+      <Box marginBottom={compact ? 0 : 1}>
         <StepIndicator theme={theme} step={state.step} />
       </Box>
 
-      <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={2} paddingY={1}>
-        <Text bold color={theme.accent}>{stepTitle}</Text>
-        <Box marginTop={1} flexDirection="column">
+      <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={compact ? 1 : 2} paddingY={compact ? 0 : 1} {...(cols < 98 ? { width: cols } : {})}>
+        <Text bold color={theme.accent} wrap="truncate-end">{stepTitle}</Text>
+        <Box marginTop={compact ? 0 : 1} flexDirection="column">
           {stepName === "welcome" ? <WelcomeStep theme={theme} /> : null}
           {stepName === "login" ? <LoginStep theme={theme} options={options} /> : null}
           {stepName === "model" ? <ModelStep theme={theme} options={options} sel={state.modelSel} rows={effectiveRows} /> : null}
-          {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} /> : null}
+          {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} columns={cols} rows={effectiveRows} /> : null}
           {stepName === "index" ? <IndexStep theme={theme} /> : null}
           {stepName === "ready" ? <ReadyStep theme={theme} options={options} /> : null}
         </Box>
       </Box>
 
       {barrier !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={state.refusedEnter === true ? theme.warn : theme.muted}>{barrier}</Text>
+        <Box marginTop={compact ? 0 : 1}>
+          <Text color={state.refusedEnter === true ? theme.warn : theme.muted} wrap="truncate-end">{barrier}</Text>
         </Box>
       ) : null}
-      <Box marginTop={1}>
-        <Text color={theme.dim}>
+      <Box marginTop={compact ? 0 : 1}>
+        <Text color={theme.dim} wrap="truncate-end">
           {state.step >= WIZARD_STEP_COUNT - 1 ? "enter finish" : "enter next"}
           {" · ← back"}
           {" · L log in"}
           {state.step >= WIZARD_STEP_COUNT - 1 ? "" : " · S skip step"}
           {/* W1-11 — honest exit copy: closing persists the decline, so setup won't auto-open again. */}
-          {" · esc close — won't auto-open"}
+          {" · esc close — won't auto-open (/onboard)"}
         </Text>
       </Box>
     </Box>
@@ -579,11 +609,12 @@ function RemoteManagedOnboardingNotice({ theme, origin }: WithTheme & { readonly
  * promises "use <model>" when a configured model actually exists; otherwise the first option is
  * the one real action — connect a model (opens login).
  */
-function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly configured: TuiModelOption | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
+function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns = 80, rows, barrier }: WithTheme & { readonly sel: number; readonly configured: TuiModelOption | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly rows?: number; readonly barrier?: string }) {
   // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
   // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
   // the description cleanly on its own indented line so columns never wrap and collide.
   const narrow = columns < 98;
+  const compact = columns <= 60 || (rows !== undefined && rows <= 20);
   const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = configured !== undefined
     ? [
         { key: "quick", title: "quick setup", desc: `use ${configured.label} and jump straight into chat` },
@@ -599,31 +630,31 @@ function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns 
         <Text bold color={theme.brand}>{"▌ omega"}</Text>
         <Text color={theme.muted}>{"   how do you want to start?"}</Text>
       </Box>
-      <Box marginTop={1} borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={2} paddingY={1} {...(narrow ? { width: columns } : {})}>
+      <Box marginTop={compact ? 0 : 1} borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={compact ? 1 : 2} paddingY={compact ? 0 : 1} {...(narrow ? { width: columns } : {})}>
         {paths.map((p, i) => (
-          <Box key={p.key} marginTop={i === 0 ? 0 : 1} flexDirection={narrow ? "column" : "row"}>
+          <Box key={p.key} marginTop={i === 0 ? 0 : (compact ? 0 : 1)} flexDirection={narrow ? "column" : "row"}>
             <Box>
               <Text color={i === sel ? theme.accentBright : theme.dim}>{i === sel ? "▸ " : "  "}</Text>
               <Text bold color={i === sel ? theme.accent : theme.text}>{`${i + 1}. ${p.title}`}</Text>
             </Box>
             {narrow
-              ? <Box marginLeft={5}><Text color={theme.muted}>{p.desc}</Text></Box>
+              ? <Box marginLeft={compact ? 3 : 5}><Text color={theme.muted} wrap={compact ? "truncate-end" : "wrap"}>{p.desc}</Text></Box>
               : <Text color={theme.muted}>{`  — ${p.desc}`}</Text>}
           </Box>
         ))}
         {asyncLocalDetected !== undefined ? (
-          <Box marginTop={1}>
-            <Text color={theme.dim}>{`ℹ ${asyncLocalDetected.label} (${asyncLocalDetected.defaultModel}) detected locally — pick it in option 2 or /model ${asyncLocalDetected.vendor}`}</Text>
+          <Box marginTop={compact ? 0 : 1}>
+            <Text color={theme.dim} wrap="truncate-end">{`ℹ ${asyncLocalDetected.label} (${asyncLocalDetected.defaultModel}) detected locally — pick it in option 2 or /model ${asyncLocalDetected.vendor}`}</Text>
           </Box>
         ) : null}
       </Box>
       {barrier !== undefined ? (
-        <Box marginTop={1}>
-          <Text color={theme.muted}>{barrier}</Text>
+        <Box marginTop={compact ? 0 : 1}>
+          <Text color={theme.muted} wrap="truncate-end">{barrier}</Text>
         </Box>
       ) : null}
-      <Box marginTop={1}>
-        <Text color={theme.dim}>{narrow
+      <Box marginTop={compact ? 0 : 1}>
+        <Text color={theme.dim} wrap="truncate-end">{narrow
           ? "↑/↓ · 1-2 pick · enter choose · L log in · esc"
           : "↑/↓ select · 1-2 quick-pick · enter choose · L log in · esc close"}</Text>
       </Box>
@@ -719,44 +750,65 @@ const CONNECTOR_NAME_WIDTH = 20;
  * Fit a connector name to its column: clamp when too long, pad when too short, and ALWAYS leave a
  * trailing space so the summary beside it can never touch the name.
  */
-function fitConnectorName(label: string): string {
-  return label.length > CONNECTOR_NAME_WIDTH
-    ? `${label.slice(0, CONNECTOR_NAME_WIDTH - 1)}…`
+function fitConnectorName(label: string, maxWidth = CONNECTOR_NAME_WIDTH): string {
+  return label.length > maxWidth
+    ? `${label.slice(0, Math.max(1, maxWidth - 1))}…`
     : label;
 }
 
 /** Connect tools (MCP servers): the connector catalog's recipes (`listConnectors`), during onboarding. */
-function ConnectorsStep({ theme, connectors, sel }: WithTheme & { readonly connectors: readonly WizardConnectorOption[]; readonly sel: number }) {
+function ConnectorsStep({ theme, connectors, sel, columns = 80, rows }: WithTheme & { readonly connectors: readonly WizardConnectorOption[]; readonly sel: number; readonly columns?: number; readonly rows?: number }) {
   const authHint = (auth: string): string =>
     auth === "none" ? "ready" : auth === "oauth" ? "needs an OAuth app" : auth === "local-setup" ? "needs local setup" : "needs a key";
+  const compactWidth = columns < 56;
+  const nameColWidth = compactWidth
+    ? Math.max(10, Math.min(CONNECTOR_NAME_WIDTH, columns - 22))
+    : CONNECTOR_NAME_WIDTH;
+  const win = onboardingModelStepWindow(connectors.length, sel, rows);
+  const shown = connectors.slice(win.start, win.start + win.count);
+  const below = connectors.length - win.start - shown.length;
   return (
     <Box flexDirection="column">
-      <Text color={theme.muted}>{"connect your tools — they become agent capabilities via MCP."}</Text>
+      <Text color={theme.muted} wrap="truncate-end">{"connect your tools — they become agent capabilities via MCP."}</Text>
       <Box marginTop={1} flexDirection="column">
         {connectors.length === 0 ? (
           <Text color={theme.muted}>{"No connectors yet — you can add app integrations later with /mcp. Press Enter to continue."}</Text>
         ) : (
-          connectors.map((c, i) => (
-            <Box key={c.id}>
-              <Box flexShrink={0}>
-                <Text color={i === sel ? theme.accentBright : theme.dim}>{i === sel ? "▸ " : "  "}</Text>
-                <Text color={c.connected ? theme.success : theme.dim}>{c.connected ? "● " : "○ "}</Text>
-              </Box>
-              <Box width={CONNECTOR_NAME_WIDTH + 2} flexShrink={0}>
-                <Text bold color={i === sel ? theme.accent : theme.text}>{fitConnectorName(c.label)}</Text>
-              </Box>
-              <Box flexGrow={1} flexShrink={1}>
-                <Text color={theme.muted} wrap="truncate-end">{c.summary}</Text>
-              </Box>
-              <Box flexShrink={0}>
-                <Text color={theme.dim}>{c.connected ? "  · connected" : `  · ${authHint(c.auth)}`}</Text>
-              </Box>
-            </Box>
-          ))
+          <>
+            {win.start > 0 ? <Text color={theme.dim} wrap="truncate-end">{`  ↑ ${win.start} more`}</Text> : null}
+            {shown.map((c, offset) => {
+              const i = win.start + offset;
+              return compactWidth ? (
+                <Text key={c.id} wrap="truncate-end">
+                  <Text color={i === sel ? theme.accentBright : theme.dim}>{i === sel ? "▸ " : "  "}</Text>
+                  <Text color={c.connected ? theme.success : theme.dim}>{c.connected ? "● " : "○ "}</Text>
+                  <Text bold color={i === sel ? theme.accent : theme.text}>{fitConnectorName(c.label, nameColWidth)}</Text>
+                  <Text color={theme.dim}>{c.connected ? " · connected" : ` · ${authHint(c.auth)}`}</Text>
+                </Text>
+              ) : (
+                <Box key={c.id}>
+                  <Box flexShrink={0}>
+                    <Text color={i === sel ? theme.accentBright : theme.dim}>{i === sel ? "▸ " : "  "}</Text>
+                    <Text color={c.connected ? theme.success : theme.dim}>{c.connected ? "● " : "○ "}</Text>
+                  </Box>
+                  <Box width={nameColWidth + 2} flexShrink={0}>
+                    <Text bold color={i === sel ? theme.accent : theme.text}>{fitConnectorName(c.label, nameColWidth)}</Text>
+                  </Box>
+                  <Box flexGrow={1} flexShrink={1}>
+                    <Text color={theme.muted} wrap="truncate-end">{c.summary}</Text>
+                  </Box>
+                  <Box flexShrink={0}>
+                    <Text color={theme.dim}>{c.connected ? "  · connected" : `  · ${authHint(c.auth)}`}</Text>
+                  </Box>
+                </Box>
+              );
+            })}
+            {below > 0 ? <Text color={theme.dim} wrap="truncate-end">{`  ↓ ${below} more`}</Text> : null}
+          </>
         )}
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"↑/↓ select · space connect · enter continue · ● connected ○ available"}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{"↑/↓ select · space connect · enter continue · ● connected ○ available"}</Text>
       </Box>
     </Box>
   );

@@ -247,6 +247,18 @@ describe("context figure labelling (WOW-4)", () => {
     expect(frame).toContain("no model — /login");
     expect(frame).not.toContain("ctx");
   });
+
+  it("deduplicates 'no model — /login' when both keylessFallback and statusLabel carry it", () => {
+    const { lastFrame } = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={100}
+        status={baseStatus({ model: "echo", keylessFallback: true, statusLabel: "no model — /login" })}
+      />
+    );
+    const frame = plain(lastFrame() ?? "");
+    expect(frame.split("no model — /login").length - 1).toBe(1);
+  });
 });
 
 describe("StatusBar — /statusline off (OMEGA-QA-020)", () => {

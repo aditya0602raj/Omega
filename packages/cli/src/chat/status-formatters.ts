@@ -149,7 +149,7 @@ export function formatToolsInventory(
   mcpNames: ReadonlySet<string>,
   json: boolean,
   filter: ChatToolInventoryFilter = {},
-  options: { readonly color?: boolean; readonly width?: number; readonly workflow?: ChatWorkflowCockpitSummary; readonly mcpOutages?: readonly ChatMcpToolOutage[] } = {}
+  options: { readonly color?: boolean; readonly width?: number; readonly workflow?: ChatWorkflowCockpitSummary; readonly mcpOutages?: readonly ChatMcpToolOutage[]; readonly chatOnly?: boolean } = {}
 ): string {
   const outages = options.mcpOutages ?? [];
   const withheld = new Set(outages.flatMap(({ withheldTools }) => withheldTools));
@@ -181,6 +181,7 @@ export function formatToolsInventory(
 	      total: rows.length,
 	      available: allRows.length,
 	      viaMcp,
+	      ...(options.chatOnly === true ? { chatOnly: true } : {}),
 	      ...(outages.length > 0 ? { mcpOutages: outages } : {}),
 	      ...(query !== undefined ? { query } : {}),
 	      ...(options.workflow !== undefined ? { workflow: options.workflow } : {}),
@@ -204,6 +205,18 @@ export function formatToolsInventory(
 	      ]
 	    })}\n`;
 	  }
+  const s = chatStyle(options.color === true);
+  if (options.chatOnly === true) {
+    return [
+      "",
+      `  ${sectionRule("tools · disabled (chat-only backend)", Math.min(options.width ?? 60, 60), s)}`,
+      "  Claude Code (your subscription) is chat-only here — tools cannot run on this backend.",
+      `  ${s.muted("To run with tools:")}`,
+      `    ${s.accent("/login")}  ${s.muted("connect an API key (Anthropic, OpenAI, Gemini, etc.)")}`,
+      `    ${s.accent("omega code-worker chat --provider claude-code --task \"<your task>\"")}`,
+      ""
+    ].join("\n");
+  }
   const filterSummary = renderToolFilterSummary(filter);
   if (rows.length === 0) {
     const empty = filterSummary.length > 0
@@ -211,28 +224,40 @@ export function formatToolsInventory(
       : "\n  No tools available to this agent.\n";
     return outageLines.length === 0 ? empty : `${empty}${outageLines.join("\n")}\n`;
   }
-  const s = chatStyle(options.color === true);
-  const width = Math.min(options.width ?? 60, 60);
-  const nameWidth = Math.min(Math.max(...rows.map((row) => row.name.length)), 22);
-  const body = rows
+  const totalWidth = Math.max(options.width ?? 96, 60);
+  const ruleWidth = Math.min(totalWidth, 60);
+  const maxVisibleRows = options.width === undefined ? Number.POSITIVE_INFINITY : filterSummary.length > 0 ? 22 : 16;
+  const visibleRows = rows.slice(0, maxVisibleRows);
+  const hiddenCount = rows.length - visibleRows.length;
+  const nameWidth = Math.min(Math.max(...visibleRows.map((row) => row.name.length), 8), 22);
+  const descBudget = Math.max(16, totalWidth - (nameWidth + 34));
+  const body = visibleRows
     .map((row) => {
       const dot = row.source === "mcp" ? s.accent("●") : s.muted("·");
       const mode = row.readOnly ? s.success("read-only") : row.destructive ? s.warn("writes/acts") : s.muted("—");
-      const desc = row.description.length > 56 ? `${row.description.slice(0, 55)}…` : row.description;
+      const displayName = row.name.length > nameWidth ? `${row.name.slice(0, nameWidth - 1)}…` : row.name;
+      const cleanDesc = row.description
+        .replace(/\s+/g, " ")
+        .replace(/framework\/runtime-organ posture/gi, "framework status")
+        .replace(/full Omega organism integration posture/gi, "multi-agent status")
+        .replace(/organism integration/gi, "multi-agent status")
+        .trim();
+      const desc = cleanDesc.length > descBudget ? `${cleanDesc.slice(0, descBudget - 1)}…` : cleanDesc;
       // pad the styled mode by its visible (unstyled) length so columns stay aligned with color on
       const modePad = " ".repeat(Math.max(0, 11 - (row.readOnly ? 9 : row.destructive ? 11 : 1)));
-      return `   ${dot} ${s.accent(row.name.padEnd(nameWidth))}  ${s.muted(String(row.risk).padEnd(11))} ${mode}${modePad} ${s.muted(desc)}`;
+      return `   ${dot} ${s.accent(displayName.padEnd(nameWidth))}  ${s.muted(String(row.risk).padEnd(11))} ${mode}${modePad} ${s.muted(desc)}`;
     })
     .join("\n");
   const mcpNote = viaMcp > 0 ? ` · ${viaMcp} via MCP` : "";
   const matched = filterSummary.length > 0 ? ` · ${rows.length}/${allRows.length} by ${filterSummary}` : "";
   return [
     "",
-    `  ${sectionRule(`tools · ${rows.length}${mcpNote}${matched}`, width, s)}`,
+    `  ${sectionRule(`tools · ${rows.length}${mcpNote}${matched}`, ruleWidth, s)}`,
     body,
+    ...(hiddenCount > 0 ? [`  ${s.muted(`… and ${hiddenCount} more — filter with /tools <query>, /tools --mcp, or /tools --read-only`)}`] : []),
     ...outageLines,
     "",
-    ...(options.workflow !== undefined ? [`  ${s.muted(`workflow ${formatWorkflowCockpitSummary(options.workflow)}`)}`] : []),
+    ...(options.workflow?.blocker !== undefined ? [`  ${s.muted(`workflow ${options.workflow.blocker}`)}`] : []),
     `  ${s.muted("/tools --mcp  ·  /tools --risk low --read-only  ·  /capabilities  ·  /mcp")}`,
     ""
   ].join("\n");
@@ -2213,23 +2238,26 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     input.config.setup?.completedAt !== undefined ? `    config setup       : completed ${input.config.setup.completedAt}` : undefined,
     input.mcpServerCount > 0 ? `    config MCP servers : ${input.mcpServerCount}` : undefined
   ].filter((line): line is string => line !== undefined);
+  const workspaceDisplay = input.workspaceRoot.length > 52
+    ? `…/${input.workspaceRoot.split("/").filter((part) => part.length > 0).slice(-2).join("/")}`
+    : input.workspaceRoot;
   return [
     "",
     "  config:",
     `    model/provider     : ${input.model} / ${input.providerId}`,
     `    backend            : ${input.backend}`,
-    `    project/workspace  : ${input.projectId} / ${input.workspaceRoot}`,
+    `    project/workspace  : ${input.projectId} / ${workspaceDisplay}`,
     `    render/retry       : ${input.rich ? "rich" : "plain"} / maxRetries=${input.maxRetries}`,
     `    memory/learning    : project memory on / learning=${input.learningEnabled ? "on" : "off"}`,
     `    operator           : ${formatOperatorOneLine(input.operator)}`,
     `    MCP                : ${input.mcpServerCount} server(s), ${input.mcpToolCount} bridged tool(s)`,
-    ...(input.workflow !== undefined ? [`    workflow           : ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
     `    safety             : preaction-deny=${input.preactionDeny ? "on" : "off"} · secrets never read from config`,
     input.sentinelTokenBudget !== undefined || input.sentinelCostBudgetUsd !== undefined
       ? `    budgets            : ${input.sentinelTokenBudget !== undefined ? `${input.sentinelTokenBudget} tokens` : "no token budget"} · ${input.sentinelCostBudgetUsd !== undefined ? `$${input.sentinelCostBudgetUsd}` : "no USD budget"}`
       : "    budgets            : none configured",
     ...(input.modelRegistry !== undefined ? formatModelRegistryConfigLines(input.modelRegistry) : []),
-    ...(configuredLines.length > 0 ? ["    configured defaults:", ...configuredLines] : ["    configured defaults: none"]),
+    ...(configuredLines.length > 0 ? ["    saved defaults     :", ...configuredLines] : ["    saved defaults     : none"]),
+    "    edit               : /model · /mode · /theme · /motion · /mcp",
     ""
   ].join("\n");
 }
@@ -3902,6 +3930,7 @@ export interface ChatAgentsStatusInput {
   readonly commandReference?: ChatTeamCommandReference;
   readonly fileInventory?: ChatAgentFileInventory;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  readonly chatOnly?: boolean;
 }
 
 export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
@@ -3918,6 +3947,7 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
       agents: {
         model: input.model,
         autonomousSocietyTool: input.delegateToolEnabled,
+        ...(input.chatOnly === true ? { chatOnly: true } : {}),
         roster: agents,
         background,
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
@@ -3926,22 +3956,38 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
       }
     })}\n`;
   }
+  const idWidth = Math.max(12, ...agents.map((agent) => agent.id.length + 1));
+  const scopeWidth = Math.max(10, ...agents.map((agent) => agent.scope.length + 1));
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => `      ${agent.id.padEnd(idWidth)} ${agent.scope.padEnd(scopeWidth)} ${agent.name} · ${agent.route}`)
     .join("\n");
+  const delegationStatus = input.chatOnly === true
+    ? "disabled (chat-only backend)"
+    : input.delegateToolEnabled
+      ? "enabled"
+      : "disabled";
+  const customReady = input.fileInventory !== undefined
+    ? input.fileInventory.rows.filter((row) => row.launchable).length
+    : 0;
   return [
     "",
     "  agents:",
     `    main            ${input.mainAgentId} · model ${input.model}`,
-    `    autonomous      ${input.delegateToolEnabled ? "delegate_to_society enabled" : "disabled"}`,
-    ...(input.workflow !== undefined ? [`    workflow        ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
-    "    manual lanes:",
-    roster,
-    `    background      /background [agent] <task> · /cancel-task <id> · ${background.running} running, ${background.cancelled} cancelled, ${input.backgroundTasks.length} total`,
-    ...(input.fileInventory !== undefined
-      ? [`    file inventory  ${input.fileInventory.counts.accepted} spec(s), ${input.fileInventory.counts.markdownOnly} markdown-only, launchable=${input.fileInventory.rows.filter((row) => row.launchable).length}`]
+    `    delegation      ${delegationStatus}`,
+    ...(input.workflow?.blocker !== undefined ? [`    workflow        ${input.workflow.blocker}`] : []),
+    ...(input.chatOnly === true
+      ? [
+        "    note            Claude Code (your subscription) is chat-only — subagent tools cannot run here.",
+        "                    Switch via /login (API key) or run: omega code-worker chat --provider claude-code --task \"<task>\"",
+      ]
       : []),
-    ...(input.commandReference !== undefined ? [`    safe next       ${input.commandReference.safeNextCommands.join(" | ")}`] : []),
+    "    subagents:",
+    roster,
+    `    background      ${background.running} running, ${background.cancelled} cancelled, ${input.backgroundTasks.length} total (/background <agent> <task> · /cancel-task <id>)`,
+    ...(input.fileInventory !== undefined && (input.fileInventory.counts.accepted > 0 || customReady > 0)
+      ? [`    custom specs    ${input.fileInventory.counts.accepted} loaded (${customReady} ready)`]
+      : []),
+    `    next            /delegate <agent> <task> · /background <agent> <task> · /workflow`,
     ""
   ].join("\n");
 }

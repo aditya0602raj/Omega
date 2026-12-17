@@ -7,7 +7,7 @@
  * Management (kill/cancel) is the integrator's job: `onCancel` is declared and a hint row surfaces it, but
  * this component never invokes it — the live controller wires the real interrupt to the selected row.
  */
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import type { WithTheme } from "../types.js";
 import { processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
 import { parseMouseEvent } from "../mouse.js";
@@ -114,6 +114,9 @@ export interface ProcessPanelProps extends WithTheme {
    * picker on top, a `k` typed into its filter also killed a process.
    */
   readonly onKey?: (action: Exclude<ProcessPanelKeyAction, { readonly kind: "noop" }>) => void;
+  /** Optional viewport width/height (falls back to `useStdout()`). */
+  readonly columns?: number;
+  readonly rows?: number;
 }
 
 /**
@@ -121,37 +124,64 @@ export interface ProcessPanelProps extends WithTheme {
  * fixed-width kind tag, the label, and an optional detail. Empty list → a single muted line. The kill hint
  * appears only when `onCancel` is wired (the integrator owns the actual interrupt).
  */
-export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: ProcessPanelProps) {
+export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey, columns, rows }: ProcessPanelProps) {
+  const { stdout } = useStdout();
+  const termRows = rows ?? stdout?.rows;
+  const cols = columns ?? stdout?.columns;
   const summary = summarizeProcesses(processes);
   useInput((input, key) => {
     const action = processPanelKeyAction(input, key);
     if (action.kind !== "noop") { onKey?.(action); }
   }, { isActive: onKey !== undefined });
 
+  const maxVisible = termRows !== undefined && Number.isFinite(termRows) && termRows > 0
+    ? Math.max(3, termRows - 8)
+    : processes.length;
+  const selectedIndex = selectedId !== undefined
+    ? Math.max(0, processes.findIndex((p) => p.id === selectedId))
+    : 0;
+  const start = processes.length > maxVisible
+    ? Math.min(Math.max(0, selectedIndex - Math.floor(maxVisible / 2)), processes.length - maxVisible)
+    : 0;
+  const visible = processes.slice(start, start + maxVisible);
+  const below = Math.max(0, processes.length - (start + visible.length));
+  const width = cols !== undefined && cols > 20 ? Math.min(cols, 110) : undefined;
+
   return (
     // S27: a bordered overlay to match its peers (SessionPicker / ModelPicker render in the same App ternary,
     // both bordered). S29-rule: `◇ processes` not `▌ processes` — the `▌` gutter is reserved for speakers.
-    <Box flexDirection="column" borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} paddingX={1}>
-      <Box>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={theme.glow}
+      backgroundColor={theme.panel}
+      paddingX={1}
+      {...(width !== undefined ? { width } : {})}
+    >
+      <Text wrap="truncate-end">
         <Text color={theme.accent} bold>{"◇ running work"}</Text>
         <Text color={theme.dim}>{`  ${summary.running} active · ${summary.total} total`}</Text>
-      </Box>
+      </Text>
       <Box flexDirection="column" marginTop={1}>
         {processes.length === 0 ? (
-          <Text color={theme.muted}>{"nothing running right now"}</Text>
+          <Text color={theme.muted} wrap="truncate-end">{"nothing running right now"}</Text>
         ) : (
-          processes.map((proc) => (
-            <ProcessRow key={proc.id} theme={theme} proc={proc} selected={proc.id === selectedId} />
-          ))
+          <>
+            {start > 0 ? <Text color={theme.dim} wrap="truncate-end">{`  ↑ ${start} more`}</Text> : null}
+            {visible.map((proc) => (
+              <ProcessRow key={proc.id} theme={theme} proc={proc} selected={proc.id === selectedId} />
+            ))}
+            {below > 0 ? <Text color={theme.dim} wrap="truncate-end">{`  ↓ ${below} more`}</Text> : null}
+          </>
         )}
       </Box>
       {processes.length > 0 && onCancel !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.dim}>{"↑/↓ select · k cancel · esc close"}</Text>
+          <Text color={theme.dim} wrap="truncate-end">{"↑/↓ select · k cancel · esc close"}</Text>
         </Box>
       ) : onKey !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.dim}>{"esc close"}</Text>
+          <Text color={theme.dim} wrap="truncate-end">{"esc close"}</Text>
         </Box>
       ) : null}
     </Box>

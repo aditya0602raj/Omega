@@ -287,8 +287,6 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       <Box flexDirection="column" marginTop={1}>
         <SpeakerHeader theme={theme} color={theme.brand} name="omega" />
         <Box paddingLeft={BODY_INDENT} flexDirection="column">
-          {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
-            ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
             <Text wrap="wrap">{message.text}</Text>
           ) : (

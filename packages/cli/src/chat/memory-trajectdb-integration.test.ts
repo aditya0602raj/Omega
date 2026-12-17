@@ -126,7 +126,7 @@ describe("Living Memory + Dreaming + TrajectDB end-to-end synergy", () => {
     // Recall counts update and surface cleanly in /memory board and transparency command
     coordinator.recordRecall(2);
     const board = formatTuiMemoryBoard(storedAll, { livingMemory: coordinator.telemetry() });
-    expect(board).toContain("living memory: 2 recalled · 4 new episodes · 0 dreams · ready for /dream");
+    expect(board).toContain("2 recalled this session · 4 new task notes");
 
     const memOut = captureIo();
     const memRegistry = new ChatSlashRegistry<undefined>();

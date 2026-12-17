@@ -1,4 +1,4 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, useStdout } from "ink";
 import type { MigrationPlan } from "../../../migrate/types.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
@@ -36,11 +36,15 @@ export function MigrateWizardOverlay({
   onClose
 }: MigrateWizardOverlayProps) {
   const tokens = asDesignerThemeTokens(theme);
+  const { stdout } = useStdout();
 
   useInput(
     (ch, key) => {
       if (key.escape || (key.ctrl && ch === "c")) {
         onClose?.();
+        return;
+      }
+      if (key.ctrl || key.meta) {
         return;
       }
       if (key.return || ch === "a" || ch === "A") {
@@ -58,7 +62,38 @@ export function MigrateWizardOverlay({
     { isActive: onApply !== undefined || onDryRun !== undefined || onRollback !== undefined || onClose !== undefined }
   );
 
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const cols = columns ?? stdout?.columns ?? 110;
+  const width = cols > 20 ? Math.min(cols, 114) : undefined;
+  const innerWidth = Math.max(48, (width ?? cols) - 4);
+  const visibleRows = plan.rows.slice(0, 10);
+  const sourceW = Math.min(14, Math.max(6, ...visibleRows.map((r) => r.sourceLabel.length)));
+  const remaining = Math.max(24, innerWidth - sourceW - 9);
+  const maxFrom = Math.max(11, ...visibleRows.map((r) => r.fromDisplay.length));
+  const maxTo = Math.max(12, ...visibleRows.map((r) => r.toTarget.length));
+  const maxDetail = Math.max(6, ...visibleRows.map((r) => r.detail.length));
+
+  let fromW: number;
+  let toW: number;
+  let detailW: number;
+  if (maxFrom + maxTo + maxDetail <= remaining) {
+    fromW = maxFrom;
+    toW = maxTo;
+    detailW = Math.max(maxDetail, remaining - fromW - toW);
+  } else {
+    fromW = Math.min(maxFrom, Math.max(12, Math.floor(remaining * 0.34)));
+    toW = Math.min(maxTo, Math.max(12, Math.floor(remaining * 0.34)));
+    detailW = Math.max(8, remaining - fromW - toW);
+    if (fromW < maxFrom && detailW > maxDetail) {
+      const give = Math.min(maxFrom - fromW, detailW - maxDetail);
+      fromW += give;
+      detailW -= give;
+    }
+    if (toW < maxTo && detailW > maxDetail) {
+      const give = Math.min(maxTo - toW, detailW - maxDetail);
+      toW += give;
+      detailW -= give;
+    }
+  }
 
   return (
     <Box
@@ -66,12 +101,12 @@ export function MigrateWizardOverlay({
       borderStyle="round"
       borderColor={tokens.modalBorder}
       backgroundColor={tokens.modalBg}
-      paddingX={2}
+      paddingX={1}
       paddingY={1}
       {...(width !== undefined ? { width } : {})}
     >
       <Box>
-        <Text color={tokens.highlight} bold>{"Ω 1-Command Zero-Friction Migration Wizard"}</Text>
+        <Text color={tokens.highlight} bold wrap="truncate-end">{"Migrate settings"}</Text>
         <Text color={tokens.muted}>{`  (${plan.selectedSources.length} source${plan.selectedSources.length === 1 ? "" : "s"} · ${plan.rows.length} item${plan.rows.length === 1 ? "" : "s"})`}</Text>
       </Box>
 
@@ -91,21 +126,21 @@ export function MigrateWizardOverlay({
         </Text>
       </Box>
 
-      {plan.rows.length > 0 ? (
+      {visibleRows.length > 0 ? (
         <Box marginTop={1} flexDirection="column">
           <Text color={tokens.accent} bold wrap="truncate-end">
-            {`${clip("SOURCE", 13)} │ ${clip("IMPORT ITEM", 24)} → ${clip("OMEGA TARGET", 24)} │ DETAIL`}
+            {`${clip("SOURCE", sourceW)} │ ${clip("IMPORT ITEM", fromW)} → ${clip("OMEGA TARGET", toW)} │ DETAIL`}
           </Text>
           <Text color={tokens.border} wrap="truncate-end">
-            {`${"─".repeat(13)}─┼─${"─".repeat(24)}───${"─".repeat(24)}─┼─${"─".repeat(28)}`}
+            {`${"─".repeat(sourceW)}─┼─${"─".repeat(fromW)}───${"─".repeat(toW)}─┼─${"─".repeat(detailW)}`}
           </Text>
-          {plan.rows.slice(0, 10).map((row, idx) => (
+          {visibleRows.map((row, idx) => (
             <Text key={`${row.sourceId}-${row.fromDisplay}-${idx}`} wrap="truncate-end">
-              <Text color={tokens.accentBright}>{clip(row.sourceLabel, 13)}</Text>
+              <Text color={tokens.accentBright}>{clip(row.sourceLabel, sourceW)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.text}>{clip(row.fromDisplay, 24)}</Text>
+              <Text color={tokens.text}>{clip(row.fromDisplay, fromW)}</Text>
               <Text color={tokens.highlight}>{" → "}</Text>
-              <Text color={tokens.success} bold>{clip(row.toTarget, 24)}</Text>
+              <Text color={tokens.success} bold>{clip(row.toTarget, toW)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
               <Text color={tokens.muted}>{row.detail}</Text>
             </Text>

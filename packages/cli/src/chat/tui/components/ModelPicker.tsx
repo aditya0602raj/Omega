@@ -7,6 +7,7 @@ import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
 import { textRowCount } from "../live-viewport.js";
+import { replaceControlCharsWithSpaces } from "../../terminal-text-sanitizer.js";
 import { modelPickerDetail, modelPickerRowBudget, modelPickerWindow } from "./model-picker-window.js";
 
 interface PickerKey {
@@ -70,6 +71,43 @@ export function filterModelRows<T extends { readonly id: string; readonly custom
   return rows.filter((row) => row.custom === true || row.id.toLowerCase().includes(needle));
 }
 
+/**
+ * Filter provider rows on level 1: case-insensitive substring match against label, vendor id, or default model.
+ * No filter = every provider.
+ */
+export function filterProviderOptions(options: readonly TuiModelOption[], filter: string | undefined): readonly TuiModelOption[] {
+  const needle = (filter ?? "").trim().toLowerCase();
+  if (needle.length === 0) return options;
+  return options.filter((o) =>
+    o.label.toLowerCase().includes(needle) ||
+    o.vendor.toLowerCase().includes(needle) ||
+    o.defaultModel.toLowerCase().includes(needle)
+  );
+}
+
+/** A CSI sequence whose ESC Ink already stripped (`[200~`, `[1;5P`): a key Ink did not name, not text. */
+const STRIPPED_CSI_SEQUENCE = /^\[[0-?]*[ -/]*[@-~]$/u;
+/** Bracketed-paste markers (with or without leading ESC). */
+const PASTE_MARKER = /\x1b?\[20[01]~/gu;
+
+/**
+ * Sanitize an input chunk before appending it to a picker filter so bracketed-paste markers
+ * (`[200~`/`[201~`), unnamed CSI sequences, and raw control characters never leak into the query.
+ */
+export function sanitizePickerFilterChunk(chunk: string): string {
+  if (chunk.length === 0 || STRIPPED_CSI_SEQUENCE.test(chunk)) {
+    return "";
+  }
+  const stripped = chunk.replace(PASTE_MARKER, "");
+  if (stripped.length === 0) {
+    return "";
+  }
+  if (Array.from(stripped).length === 1) {
+    return replaceControlCharsWithSpaces(stripped) === stripped ? stripped : "";
+  }
+  return replaceControlCharsWithSpaces(stripped).replace(/[\r\n]+/gu, " ");
+}
+
 export interface ModelPickerRowProps extends WithTheme {
   readonly option: TuiModelOption;
   readonly index: number;
@@ -124,7 +162,7 @@ export interface ModelPickerProps extends WithTheme {
    */
   readonly onSelectModel?: (vendor: string, modelId: string) => void;
   /**
-   * When provided, the picker shows a final "＋ connect another provider" row (Hermes-style): selecting it opens
+   * When provided, the picker shows a final "+ connect another provider" row (Hermes-style): selecting it opens
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
    */
   readonly onLogin?: () => void;
@@ -175,10 +213,15 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const isCurrentModel = (vendor: string, modelId: string): boolean =>
     currentModel !== undefined && modelId === currentModel && (!currentVendorKnown || vendor === currentVendor);
   const [sel, setSel] = useState(initial);
-  // The refresh row (when present) sits right AFTER the vendor list, then the login row.
-  const refreshIndex = onRefresh !== undefined ? options.length : -1;
-  const loginIndex = onLogin !== undefined ? options.length + (onRefresh !== undefined ? 1 : 0) : -1;
-  const level1Count = options.length + (onRefresh !== undefined ? 1 : 0) + (onLogin !== undefined ? 1 : 0);
+  // `/` opens a type-to-filter over the provider list (undefined = not filtering) so large
+  // provider catalogs stay reachable without pressing Down 37 times.
+  const [providerFilter, setProviderFilter] = useState<string | undefined>(undefined);
+  const filteredOptions = filterProviderOptions(options, providerFilter);
+  // The refresh row (when present) sits right AFTER the visible vendor list, then the login row.
+  const refreshIndex = onRefresh !== undefined ? filteredOptions.length : -1;
+  const loginIndex = onLogin !== undefined ? filteredOptions.length + (onRefresh !== undefined ? 1 : 0) : -1;
+  const level1Count = filteredOptions.length + (onRefresh !== undefined ? 1 : 0) + (onLogin !== undefined ? 1 : 0);
+  const clampedSel = level1Count > 0 ? Math.min(sel, level1Count - 1) : 0;
   // The refresh row's state: undefined until used, then "refreshing…" and the outcome's first line.
   const [refreshNote, setRefreshNote] = useState<string | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
@@ -187,7 +230,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
   // OME-2198 — `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
   // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
-  const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
+  const [modelFilter, setModelFilterState] = useState<string | undefined>(undefined);
+  const modelFilterRef = useRef<string | undefined>(undefined);
+  const setModelFilter = (next: string | undefined): void => {
+    modelFilterRef.current = next;
+    setModelFilterState(next);
+  };
 
   const allModelRows = vendorForModels !== undefined
     ? modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode)
@@ -199,11 +247,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const anyProvisional = modelRows.some((r) => r.cost?.provisional === true);
   // Borders (2), heading (1), gaps (2), keys (1), plus pinned login / cost note.
   const width = Math.max(1, (stdout?.columns ?? 80) - 4); // borders and horizontal padding
-  const vendorRows = options.reduce((sum, option, i) =>
+  const vendorRows = filteredOptions.reduce((sum, option, i) =>
     sum + textRowCount(`  ${option.configured ? "●" : "○"} ${i + 1}. ${option.label}  ${modelPickerDetail(option)}`, width), 0);
   const naturalModelRows = modelRows.reduce((sum, row, i) => sum + textRowCount(
     `    ${i + 1}. ${row.id}${row.cost ? `  ${row.cost.label}` : ""}${modelRowNote(row, usageVolume !== undefined)}${vendorForModels && isCurrentModel(vendorForModels.vendor, row.id) ? "  ● current" : ""}`, width), 0);
-  const vendors = modelPickerWindow(options.length, sel, budget, 6 + (onLogin ? 1 : 0) + (onRefresh ? 1 : 0) + (refreshNote !== undefined ? 1 : 0), vendorRows);
+  const vendors = modelPickerWindow(filteredOptions.length, clampedSel, budget, 6 + (onLogin ? 1 : 0) + (onRefresh ? 1 : 0) + (refreshNote !== undefined ? 1 : 0), vendorRows);
   const modelWindow = modelPickerWindow(models.length, modelSel, budget, 6 + (anyProvisional ? 1 : 0), naturalModelRows);
 
   /**
@@ -278,12 +326,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
         if (vendorForModels !== undefined) {
           const picked = models[modelSel];
           if (picked !== undefined) { pickModel(vendorForModels.vendor, picked); }
-        } else if (sel === loginIndex) {
+        } else if (clampedSel === loginIndex) {
           onLogin?.();
         } else if (sel === refreshIndex) {
           runRefresh();
         } else {
-          const picked = options[sel];
+          const picked = filteredOptions[clampedSel];
           if (picked) {
             if (onSelectModel !== undefined) { openVendor(picked); }
             else { onSelect(picked.vendor); }
@@ -309,14 +357,19 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
     }
     if (vendorForModels !== undefined) {
       // Level 2 — model list for the chosen vendor.
-      if (modelFilter !== undefined) {
+      const activeModelFilter = modelFilterRef.current;
+      if (activeModelFilter !== undefined) {
         // Filter mode: printable characters edit the query; arrows / Enter still drive the list;
-        // Esc clears the filter (a second Esc backs out to the vendor list).
+        // Ctrl-U clears the query; Esc exits filter mode (a second Esc backs out to the vendor list).
         if (key.escape) { setModelFilter(undefined); setModelSel(0); return; }
-        if (key.backspace || key.delete) { setModelFilter(modelFilter.slice(0, -1)); setModelSel(0); return; }
+        if (key.ctrl && ch === "u") { setModelFilter(""); setModelSel(0); return; }
+        if (key.backspace || key.delete) { setModelFilter(activeModelFilter.slice(0, -1)); setModelSel(0); return; }
         if (!key.return && !key.upArrow && !key.downArrow && !key.ctrl && !key.meta && !key.tab && ch.length > 0) {
-          setModelFilter(modelFilter + ch);
-          setModelSel(0);
+          const text = sanitizePickerFilterChunk(ch);
+          if (text.length > 0) {
+            setModelFilter(activeModelFilter + text);
+            setModelSel(0);
+          }
           return;
         }
         if (key.return) {
@@ -341,17 +394,49 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       return;
     }
     // Level 1 — vendor list (+ optional trailing login row).
-    const action = modelPickerAction(ch, key, sel, level1Count);
+    if (providerFilter !== undefined) {
+      // Filter mode: printable characters edit the query; arrows / Enter still drive the list;
+      // Ctrl-U clears the query; Esc exits filter mode (a second Esc closes the picker).
+      if (key.escape) { setProviderFilter(undefined); setSel(0); return; }
+      if (key.ctrl && ch === "u") { setProviderFilter(""); setSel(0); return; }
+      if (key.backspace || key.delete) { setProviderFilter(providerFilter.slice(0, -1)); setSel(0); return; }
+      if (!key.return && !key.upArrow && !key.downArrow && !key.ctrl && !key.meta && !key.tab && ch.length > 0) {
+        const text = sanitizePickerFilterChunk(ch);
+        if (text.length > 0) {
+          setProviderFilter(providerFilter + text);
+          setSel(0);
+        }
+        return;
+      }
+      if (key.return) {
+        if (clampedSel === loginIndex) { onLogin?.(); return; }
+        const picked = filteredOptions[clampedSel];
+        if (picked) {
+          if (onSelectModel !== undefined) { openVendor(picked); }
+          else { onSelect(picked.vendor); }
+        }
+        return;
+      }
+      if (key.upArrow) { setSel((s) => Math.max(0, Math.min(s, level1Count - 1) - 1)); return; }
+      if (key.downArrow) { setSel((s) => Math.min(Math.max(0, level1Count - 1), s + 1)); return; }
+      return;
+    }
+    if (ch === "/" && !key.ctrl && !key.meta && options.length > 0) {
+      setProviderFilter("");
+      setSel(0);
+      return;
+    }
+    const action = modelPickerAction(ch, key, clampedSel, level1Count);
     if (action.kind === "select") {
       if (action.index === loginIndex) { onLogin?.(); return; }
       if (action.index === refreshIndex) { runRefresh(); return; }
-      const picked = options[action.index];
+      const picked = filteredOptions[action.index];
       if (picked) {
         if (onSelectModel !== undefined) { openVendor(picked); }
         else { onSelect(picked.vendor); }
       }
     } else if (action.kind === "move") {
-      setSel((s) => Math.min(Math.max(0, s + action.delta), level1Count - 1));
+      setSel((s) => Math.min(Math.max(0, Math.min(s, level1Count - 1) + action.delta), level1Count - 1));
     } else if (action.kind === "cancel") {
       onCancel?.();
     }
@@ -421,19 +506,30 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   }
 
   const activeBadge = currentModel !== undefined && currentModel.length > 0 ? ` · active: ${currentModel}` : "";
+  // Show a quick-pick number on the pinned login row only when the full list fits unwindowed and
+  // the row is actually reachable by digits 1-9 (and not in filter mode). When windowed, omitting
+  // a number avoids jumping from e.g. `37.` straight to `39.` below a `17–37 of 38` header.
+  const showLoginNumber = !vendors.windowed && providerFilter === undefined && filteredOptions.length < 9;
+  const level1Header = providerFilter !== undefined
+    ? vendors.windowed
+      ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${filteredOptions.length} (${options.length} total)`
+      : `select model${activeBadge} · showing ${filteredOptions.length} of ${options.length}`
+    : vendors.windowed
+      ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${filteredOptions.length}`
+      : `select model${activeBadge}`;
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
-        {vendors.windowed
-          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length}`
-          : `select model${activeBadge}`}
+        {level1Header}
       </Text>
       <Box flexDirection="column" marginTop={1}>
         {options.length === 0 ? (
           <Text color={theme.muted}>{"no models available"}</Text>
+        ) : filteredOptions.length === 0 ? (
+          <Text color={theme.muted}>{`no providers matching "${(providerFilter ?? "").trim()}"`}</Text>
         ) : (
-          options.slice(vendors.start, vendors.start + vendors.count).map((option, offset) => (
-            <ModelPickerRow key={option.vendor} theme={theme} option={option} index={vendors.start + offset} active={sel === vendors.start + offset} singleLine={vendors.windowed} />
+          filteredOptions.slice(vendors.start, vendors.start + vendors.count).map((option, offset) => (
+            <ModelPickerRow key={option.vendor} theme={theme} option={option} index={vendors.start + offset} active={clampedSel === vendors.start + offset} singleLine={vendors.windowed} />
           ))
         )}
         {onRefresh !== undefined ? (
@@ -446,11 +542,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
         ) : null}
         {onLogin !== undefined ? (
           <Text key="__login__" wrap={vendors.windowed ? "truncate-end" : "wrap"}>
-            <Text color={sel === loginIndex ? theme.accentBright : theme.dim}>{sel === loginIndex ? "▸ " : "  "}</Text>
-            <Text color={sel === loginIndex ? theme.accentBright : theme.success} bold={sel === loginIndex} inverse={sel === loginIndex}>
-              {/* S11: number the login row to match the vendor rows (the footer advertises "1-9 quick" + this row IS
-                  quick-pickable at digit options.length+1). The ＋ + success color keep it visually distinct. */}
-              {`${loginIndex + 1}. ＋ ${connectProviderRowLabel(options)}`}
+            <Text color={clampedSel === loginIndex ? theme.accentBright : theme.dim}>{clampedSel === loginIndex ? "▸ " : "  "}</Text>
+            <Text color={clampedSel === loginIndex ? theme.accentBright : theme.success}>{"+ "}</Text>
+            <Text color={clampedSel === loginIndex ? theme.accentBright : theme.success} bold={clampedSel === loginIndex} inverse={clampedSel === loginIndex}>
+              {showLoginNumber ? `${loginIndex + 1}. ${connectProviderRowLabel(options)}` : connectProviderRowLabel(options)}
             </Text>
           </Text>
         ) : null}
@@ -460,7 +555,11 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       ) : null}
       <Box marginTop={1}>
         {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick · esc cancel" : "↑/↓ select · enter switch · 1-9 quick · esc cancel"}</Text>
+        {providerFilter !== undefined ? (
+          <Text color={theme.dim}>{`filter: ${providerFilter}▏ · ↑/↓ select · enter ${onSelectModel !== undefined ? "▶ models" : "switch"} · esc clear filter`}</Text>
+        ) : (
+          <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick · / filter · esc cancel" : "↑/↓ select · enter switch · 1-9 quick · / filter · esc cancel"}</Text>
+        )}
       </Box>
     </Box>
   );

@@ -76,7 +76,7 @@ export type ScheduleCommand =
   | { readonly kind: "error"; readonly message: string };
 
 const USAGE =
-  "usage: /schedule in <dur> <prompt> | at <iso> <prompt> | every <dur> <prompt> | when-file <path> <prompt> | when <cmd…> then <prompt…> | when-url <url> <prompt> | on-event <name> <prompt> | fire-event <name> | list | cancel <id>   (dur = 30s/5m/2h/1d)";
+  "Usage: /schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>";
 
 /** Parse a duration like `30s` `5m` `2h` `1d` → milliseconds, or undefined if malformed. */
 export function parseDurationMs(text: string): number | undefined {
@@ -91,7 +91,7 @@ export function parseDurationMs(text: string): number | undefined {
 /** Parse the tokens after `/schedule`. `now` is injected so `in <dur>` is deterministic. */
 export function parseScheduleCommand(argv: readonly string[], now: number): ScheduleCommand {
   const sub = argv[0]?.toLowerCase();
-  if (sub === undefined) return { kind: "error", message: USAGE };
+  if (sub === undefined) return { kind: "list" };
   if (sub === "list" || sub === "ls") return { kind: "list" };
   if (sub === "cancel" || sub === "rm" || sub === "delete") {
     const id = argv[1]?.trim();

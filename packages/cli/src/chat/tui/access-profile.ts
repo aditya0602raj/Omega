@@ -82,14 +82,13 @@ export function accessNotifyToggles(on: boolean): NotifyEventToggles {
  */
 export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
   return on
-    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · hardware cursor at the input · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
+    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · hardware cursor at the input · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}\n  Run /access off to restore colors and motion.`
     : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · hardware cursor · notifications${savedSuffix}`;
 }
 
 /**
- * `/access status` (or a bare `/access --json`) — is the calm profile in effect right now? Read off the
+ * `/access` or `/access status` — is the calm profile in effect right now? Read off the
  * live appearance knobs the profile sets, so the answer describes the screen, not a remembered flag.
- * Before this, both forms fell through to `/access` and turned the profile ON.
  */
 export function accessProfileStatusLine(current: {
   readonly motion: string;
@@ -103,6 +102,6 @@ export function accessProfileStatusLine(current: {
     current.skin === ACCESS_ON_APPEARANCE.skin;
   const cursor = current.hardwareCursor === undefined ? "" : ` · hardware cursor ${current.hardwareCursor ? "on" : "off"}`;
   return on
-    ? `accessibility profile: on (motion off · plain theme · mono skin${cursor}) — /access off restores your previous settings · for linear screen-reader output, run \`omega chat --no-tui --plain\``
-    : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin${cursor}) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\``;
+    ? `accessibility profile: on (motion off · plain theme · mono skin${cursor}) — /access off restores your previous settings · for linear screen-reader output, run \`omega chat --no-tui --plain\`\n  Usage: /access on | off`
+    : `accessibility profile: off (motion ${current.motion} · ${current.theme} theme · ${current.skin} skin${cursor}) — /access on turns it on · for linear output, run \`omega chat --no-tui --plain\`\n  Usage: /access on | off`;
 }

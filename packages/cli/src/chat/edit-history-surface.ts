@@ -134,7 +134,7 @@ function formatEditHistoryNothingReceipt(
   json: boolean,
   workflow?: ChatWorkflowCockpitSummary
 ): string {
-  const next = `  next: ${CHAT_EMPTY_STATE_RECEIPTS[command].next.join(" -> ")}`;
+  const next = `  Next: ${CHAT_EMPTY_STATE_RECEIPTS[command].next.join(" · ")}`;
   if (workflow === undefined) {
     return json
       ? `${JSON.stringify({

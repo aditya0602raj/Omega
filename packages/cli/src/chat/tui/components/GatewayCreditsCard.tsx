@@ -40,6 +40,9 @@ export function GatewayCreditsCard({
       onClose?.();
       return;
     }
+    if (key.ctrl || key.meta) {
+      return;
+    }
     if (ch === "r" || ch === "R") {
       onRefresh?.();
     }

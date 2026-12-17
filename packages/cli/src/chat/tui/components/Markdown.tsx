@@ -60,7 +60,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
       );
     } else if (m[4] !== undefined) {
       parts.push(
-        <Text key={parts.length} bold>
+        <Text key={parts.length} bold color={theme.highlight}>
           {m[4]}
         </Text>
       );
@@ -196,9 +196,10 @@ const BOX_DRAWING_RE = /[─-▟]/u;
  */
 export function Markdown({ theme, text, columns }: MarkdownProps) {
   const { stdout } = useStdout();
-  // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
+  // Width for responsive tables and code blocks (W2-14). Callers (MessageLine, StreamingAssistant)
+  // already pass the body width (minus gutter indent), so do not subtract 2 a second time.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
-  const blockWidth = Math.max(24, cols - 2);
+  const blockWidth = Math.max(1, cols);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
   const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
   const rows: ReactNode[] = [];
@@ -313,7 +314,7 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
       rows.push(
         <Box key={`row-${rows.length}`} flexDirection="column">
           {laid.lines.map((ln, li) => (
-            <Text key={li}>
+            <Text key={li} wrap="truncate-end">
               {ln.segments.map((s, si) => (
                 <Text key={si} bold={s.kind === "header"} color={segColor(s.kind)}>
                   {s.kind === "border" ? s.text : renderInlineMath(theme, s.text)}

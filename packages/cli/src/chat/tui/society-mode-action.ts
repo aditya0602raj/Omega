@@ -12,12 +12,14 @@ export interface TuiSocietyRoutingReceiptInput {
 
 export function renderSocietyModeSetReceipt(mode: TuiSocietyModeReceiptMode): string {
   const summary = societyModeSummary(mode);
+  const toggleHint = mode === "off"
+    ? "Enable with /society-mode on | elastic | auto"
+    : "Turn off with /society-mode off  ·  Configure: /society-config";
   return [
     `society mode -> ${summary.mode}`,
-    `live lane: ${summary.liveLane}`,
-    `full organism: ${summary.fullOrganism}`,
-    "task distribution: /task-tree run <task> --route elastic | /task-tree drive --route elastic",
-    "inspect: /society --json | /agents --json | /route last --json",
+    `  ${summary.liveLane}`,
+    `  ${toggleHint}`,
+    "  Note: multi-agent tool runs require a tool-capable backend (/login or omega code-worker).",
   ].join("\n");
 }
 
@@ -28,10 +30,8 @@ export function renderSocietyConfigInspect(input: TuiSocietyRoutingReceiptInput)
     `  depth: ${input.depth ?? "engine default"}${input.depth !== undefined ? " recursion levels" : ""}`,
     `  agents: ${input.maxAgents !== undefined ? `up to ${input.maxAgents}` : "engine default"}`,
     ...(input.memberCopies === true ? ["  member copies: on (members work in their own copies; one approval card before the workspace changes)"] : []),
-    "  full organism routes: /workflow elastic | /workflow society",
-    "  task distribution: /task-tree run <task> --route elastic | /task-tree drive --route elastic",
-    "  inspect: /society --json | /agents --json | /route last --json",
-    "  change: /society-config depth <0-4> | /society-config agents <n>",
+    "  change: /society-config depth <0-4> · /society-config agents <n> · /society-mode off",
+    "  inspect: /agents · /workflow",
   ].join("\n");
 }
 
@@ -45,9 +45,7 @@ export function renderSocietyConfigSetReceipt(input: {
     : `up to ${input.value} agents`;
   return [
     `${label} -> ${value}`,
-    "applies to the next fixed or elastic society turn",
-    "full organism routes: /workflow elastic | /workflow society",
-    "inspect: /society --json | /agents --json",
+    "  applies to the next team turn · inspect: /society-config · /agents",
   ].join("\n");
 }
 
@@ -60,26 +58,26 @@ function societyModeSummary(mode: TuiSocietyModeReceiptMode): {
     case "on":
       return {
         mode: "ON",
-        liveLane: "fixed society team for direct team turns; one input, one merged answer",
-        fullOrganism: "/workflow society proves the fixed-society task-tree lane",
+        liveLane: "Fixed team of specialists collaborates on each turn and merges one answer.",
+        fullOrganism: "Use /workflow society for multi-step team plans.",
       };
     case "off":
       return {
         mode: "OFF",
-        liveLane: "direct single-coordinator turns unless /workflow selects organism or society",
-        fullOrganism: "/workflow elastic or /workflow organism still starts task distribution when needed",
+        liveLane: "Single-agent replies unless /workflow selects a team mode.",
+        fullOrganism: "Use /workflow elastic or /workflow organism for multi-agent work.",
       };
     case "auto":
       return {
         mode: "AUTO",
-        liveLane: "gate chooses direct, fixed society, or elastic society per turn",
-        fullOrganism: "/workflow elastic uses adaptive task distribution; /workflow society forces fixed-society task distribution",
+        liveLane: "Automatically chooses direct, fixed team, or adaptive team per turn.",
+        fullOrganism: "Use /workflow elastic for adaptive team plans.",
       };
     case "elastic":
       return {
         mode: "ELASTIC",
-        liveLane: "adaptive fork-join society for direct team turns; one merged answer",
-        fullOrganism: "/workflow elastic routes complex work through run_task_tree with elastic society",
+        liveLane: "Adaptive team sized to each task, merging parallel work into one answer.",
+        fullOrganism: "Use /workflow elastic for complex multi-step work.",
       };
   }
 }
