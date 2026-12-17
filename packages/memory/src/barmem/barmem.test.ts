@@ -11,6 +11,7 @@ import {
   exactDaysBetween,
   formatCalendarDelta,
   InMemoryMemoryStore,
+  buildReferenceCalendarAnchors,
   resolveDeterministicValidDates,
   resolveExtractedFactClaims,
   resolveMultiHopFacts,
@@ -535,5 +536,56 @@ describe("BAR-Mem LSM Canonical Multi-Hop Upgrade", () => {
     expect(mh.steps.length).toBe(2);
     expect(mh.resolved?.text).toContain("Veridian Studio");
     expect(mh.resolved?.text).toContain("Zurich");
+  });
+});
+
+describe("BAR-Mem zero-LLM-call L1 synthesis & same-weekday bitemporal anchoring", () => {
+  it("resolves bare 'on <Weekday>' to the same day when uttered on that weekday and precomputes UTC calendar anchors", () => {
+    const sameDay = resolveDeterministicValidDates("I went hiking on Saturday morning.", "2026-03-14");
+    expect(sameDay.some((d) => d.phrase.toLowerCase() === "on saturday" && d.iso === "2026-03-14")).toBe(true);
+    const lastSat = resolveDeterministicValidDates("I went hiking last Saturday.", "2026-03-14");
+    expect(lastSat.some((d) => d.phrase.toLowerCase() === "last saturday" && d.iso === "2026-03-07")).toBe(true);
+    const anchors = buildReferenceCalendarAnchors("2026-03-10");
+    expect(anchors).toContain("Yesterday: 2026-03-09 (Mon)");
+    expect(anchors).toContain("Previous Mon-Sun week: 2026-03-02 to 2026-03-08");
+    expect(anchors).toContain("Previous calendar month: 2026-02");
+  });
+
+  it("synthesizes L1 chronological observations from raw turns with zero pre-built digests so Stage-1 Scout runs", async () => {
+    const rawTurns = [
+      {
+        id: "r1", scope: "session" as const, ownerId: "u1", agentId: "a1", sessionId: "t1",
+        kind: "episodic" as const, content: "I bought a Fuji X-T5 camera for my trip.", tags: [], importance: 0.4,
+        createdAt: "2026-01-10T10:00:00.000Z", updatedAt: "2026-01-10T10:00:00.000Z",
+        metadata: { turnRole: "user", source: { sessionId: "s1", role: "user", timestamp: "2026-01-10T10:00:00.000Z", index: 1 } }
+      },
+      {
+        id: "r2", scope: "session" as const, ownerId: "u1", agentId: "a1", sessionId: "t1",
+        kind: "episodic" as const, content: "Great choice! Consider packing **extra batteries** and a **23mm prime lens**.", tags: [], importance: 0.4,
+        createdAt: "2026-01-10T10:01:00.000Z", updatedAt: "2026-01-10T10:01:00.000Z",
+        metadata: { turnRole: "assistant", source: { sessionId: "s1", role: "assistant", timestamp: "2026-01-10T10:01:00.000Z", index: 2 } }
+      }
+    ];
+    const index = buildBarMemPostingIndex(rawTurns);
+    expect(index.observations.length).toBe(2);
+    expect(index.observations[0]?.sourceId).toBe("r1");
+    expect(index.observations[1]?.text).toContain("extra batteries");
+    let scoutCalled = false;
+    const buf = await runBarMemReconstructiveRetrieval({
+      query: "What camera did I buy?",
+      admittedRecords: rawTurns,
+      tokenBudget: 8000,
+      options: {
+        enabled: true,
+        currentDate: "2026-02-01",
+        scoutComplete: (prompt) => {
+          scoutCalled = true;
+          expect(prompt).toContain("Fuji X-T5");
+          return JSON.stringify({ intent: "fact", evidenceStatus: "found", candidateRefs: [1], searchTerms: ["Fuji X-T5"], entities: ["Fuji X-T5"] });
+        }
+      }
+    });
+    expect(scoutCalled).toBe(true);
+    expect(buf?.text).toContain("Fuji X-T5");
   });
 });

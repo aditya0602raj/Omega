@@ -209,6 +209,16 @@ export function resolveDeterministicValidDates(text: string, txDate: string): re
       const shifted = shiftDays(anchor, delta);
       push(m[0], formatIsoDate(shifted), "day");
     }
+    const bareWdPattern = /\bon\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/giu;
+    for (const m of text.matchAll(bareWdPattern)) {
+      const wdName = m[1];
+      if (wdName === undefined) continue;
+      const targetWd = WEEKDAY_INDEX.get(wdName.toLowerCase());
+      if (targetWd === undefined) continue;
+      const diff = (anchorWd - targetWd + 7) % 7;
+      const shifted = shiftDays(anchor, -diff);
+      push(m[0], formatIsoDate(shifted), "day");
+    }
   }
 
   return out;
@@ -489,4 +499,39 @@ export function buildVerifiedBitemporalTable(input: {
     intervals,
     text: lines.join("\n")
   };
+}
+
+/**
+ * Precompute exact UTC calendar window anchors relative to `currentDate` (`YYYY-MM-DD`)
+ * so downstream reasoning does not rely on mental calendar arithmetic.
+ */
+export function buildReferenceCalendarAnchors(currentDate: string | undefined): string | undefined {
+  if (currentDate === undefined) return undefined;
+  const anchor = parseCalendarDate(currentDate);
+  if (anchor === undefined) return undefined;
+  const anchorIso = formatIsoDate(anchor);
+  const anchorDayNum = isoToUtcDayNumber(anchorIso);
+  if (anchorDayNum === undefined) return undefined;
+
+  const wd = new Date(anchorDayNum * MS_PER_DAY).getUTCDay();
+  const monOffset = (wd + 6) % 7;
+  const lastMon = formatIsoDate(shiftDays(anchor, -monOffset - 7));
+  const lastSun = formatIsoDate(shiftDays(anchor, -monOffset - 1));
+  const yesterday = formatIsoWithWeekday(formatIsoDate(shiftDays(anchor, -1)));
+  const rolling7 = formatIsoDate(shiftDays(anchor, -7));
+  const rolling14 = formatIsoDate(shiftDays(anchor, -14));
+  const rolling30 = formatIsoDate(shiftDays(anchor, -30));
+  const rolling90 = formatIsoDate(shiftDays(anchor, -90));
+  const prevMonthTotal = anchor.year * 12 + (anchor.month - 1) - 1;
+  const prevMonthYear = Math.floor(prevMonthTotal / 12);
+  const prevMonthNum = (prevMonthTotal % 12) + 1;
+
+  return [
+    `Reference Calendar Anchors (exact UTC math from Current Date = ${formatIsoWithWeekday(anchorIso)}):`,
+    `- Yesterday: ${yesterday}`,
+    `- Rolling past 7 days: ${rolling7} to ${anchorIso} | Previous Mon-Sun week: ${lastMon} to ${lastSun}`,
+    `- Past two weeks (14 days): ${rolling14} to ${anchorIso}`,
+    `- Past month (~30 days): ${rolling30} to ${anchorIso} | Previous calendar month: ${prevMonthYear}-${pad2(prevMonthNum)}`,
+    `- Past three months (~90 days): ${rolling90} to ${anchorIso}`
+  ].join("\n");
 }

@@ -361,6 +361,97 @@ export function buildBarMemPostingIndex(
     }
   }
 
+  // Deterministic zero-LLM-call L1 chronological observation synthesis when no pre-built digests exist.
+  // Preserves compact head+tail user turns and assistant topic/title signatures linked directly to L0 `sourceId`.
+  if (observations.length === 0 && rawTurns.length > 0) {
+    const compactRawUser = (content: string, maxChars = 300): string => {
+      const clean = content.replace(/\s+/gu, " ").trim();
+      if (clean.length <= maxChars) return clean;
+      const head = clean.slice(0, Math.floor(maxChars * 0.62)).trim();
+      const tail = clean.slice(-Math.floor(maxChars * 0.34)).trim();
+      return `${head} [...] ${tail}`;
+    };
+    const compactRawAssistant = (content: string, maxChars = 130): string => {
+      const clean = content.replace(/\s+/gu, " ").trim();
+      if (clean.length === 0) return "";
+      const firstPart = clean.length > 100 ? clean.slice(0, 100).replace(/\s+\S*$/u, "") : clean;
+      const bolds: string[] = [];
+      for (const m of content.matchAll(/\*\*([^*\n]{2,55})\*\*/gu)) {
+        const item = m[1]?.trim() ?? "";
+        if (item.length >= 2) bolds.push(item);
+        if (bolds.length >= 4) break;
+      }
+      const sig = bolds.length > 0 ? `${firstPart} | items: ${bolds.join(", ")}` : firstPart;
+      return sig.length > maxChars ? `${sig.slice(0, maxChars - 3)}...` : sig;
+    };
+    const turnRoleOf = (rec: MemoryRecord): "user" | "assistant" => {
+      const meta = ownData(rec, "metadata");
+      const src = ownData(meta, "source");
+      const rawRole = ownData(src, "role") ?? ownData(meta, "turnRole");
+      return rawRole === "assistant" ? "assistant" : "user";
+    };
+
+    const orderedSessions = [...sessionTurnsMut.entries()].sort((a, b) => {
+      const aFirst = a[1][0];
+      const bFirst = b[1][0];
+      if (aFirst === undefined || bFirst === undefined) return 0;
+      const aTime = memorySourceTime(aFirst) ?? Date.parse(aFirst.createdAt) ?? 0;
+      const bTime = memorySourceTime(bFirst) ?? Date.parse(bFirst.createdAt) ?? 0;
+      if (aTime !== bTime) return aTime - bTime;
+      const aSeq = recordIngestSeq(aFirst) ?? -1;
+      const bSeq = recordIngestSeq(bFirst) ?? -1;
+      if (aSeq !== bSeq) return aSeq - bSeq;
+      return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
+    });
+
+    for (let sIdx = 0; sIdx < orderedSessions.length; sIdx += 1) {
+      const entry = orderedSessions[sIdx];
+      if (entry === undefined) continue;
+      const [sid, list] = entry;
+      const sTag = `S${String(sIdx).padStart(2, "0")}`;
+      let assistantIncluded = 0;
+      for (const rec of list) {
+        const role = turnRoleOf(rec);
+        let summaryText: string;
+        if (role === "assistant") {
+          if (assistantIncluded >= 4) continue;
+          const sig = compactRawAssistant(rec.content);
+          if (sig.length === 0) continue;
+          assistantIncluded += 1;
+          summaryText = `[${sTag} | Assistant] ${sig}`;
+        } else {
+          const compact = compactRawUser(rec.content);
+          if (compact.length === 0) continue;
+          summaryText = `[${sTag} | User] ${compact}`;
+        }
+        refSeq += 1;
+        const txDate = recordTxDate(rec);
+        const stemmedTerms = extractPostingTerms(rec.content);
+        const validSet = new Set<string>(rawTurnDates.get(rec.id) ?? []);
+        const obs: IndexedDigestObservation = {
+          ref: refSeq,
+          digestRecordId: `l1:${sid}`,
+          sessionId: sid,
+          date: txDate,
+          sourceId: rec.id,
+          text: summaryText,
+          validDates: [...validSet].sort(),
+          stemmedTerms
+        };
+        observations.push(obs);
+        observationsByRef.set(refSeq, obs);
+        for (const term of stemmedTerms) {
+          let bucket = obsTermPostings.get(term);
+          if (bucket === undefined) {
+            bucket = new Set<number>();
+            obsTermPostings.set(term, bucket);
+          }
+          bucket.add(refSeq);
+        }
+      }
+    }
+  }
+
   // Pre-sort raw turns newest ingestSeq DESC for deterministic entity lookups.
   const rawTurnsNewestFirst = [...rawTurns].sort((a, b) => {
     const aSeq = recordIngestSeq(a) ?? -1;

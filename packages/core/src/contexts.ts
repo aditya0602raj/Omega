@@ -5334,12 +5334,12 @@ function sessionDigestAlwaysOn(options: ContextAssemblyOptions | undefined): boo
 
 /** The own data `sessionDigestShare` of the assembly options, clamped to 0.25 (or 0.50 when `sessionDigestMode: "always"`); `undefined` when off. */
 function sessionDigestShareOf(request: ContextAssemblyRequest): number | undefined {
-  if (sessionDigestInnerRequests.has(request) || request.options === undefined) return undefined;
-  const descriptor = Object.getOwnPropertyDescriptor(request.options, "sessionDigestShare");
-  if (descriptor === undefined || !Object.hasOwn(descriptor, "value")) return undefined;
+  if (sessionDigestInnerRequests.has(request)) return undefined;
+  const descriptor = request.options === undefined ? undefined : Object.getOwnPropertyDescriptor(request.options, "sessionDigestShare");
+  if (descriptor === undefined || !Object.hasOwn(descriptor, "value")) return shouldAttemptDefaultReconstructivePack(request) ? 0 : undefined;
   const share: unknown = descriptor.value;
   const maxShare = sessionDigestAlwaysOn(request.options) ? SESSION_DIGEST_ALWAYS_MAX_SHARE : SESSION_DIGEST_MAX_SHARE;
-  return typeof share === "number" && Number.isFinite(share) && share > 0 ? Math.min(maxShare, share) : undefined;
+  return typeof share === "number" && Number.isFinite(share) && share > 0 ? Math.min(maxShare, share) : (shouldAttemptDefaultReconstructivePack(request) ? 0 : undefined);
 }
 
 /** A copy of the request (own descriptors, accessors not invoked) marked as an inner build, optionally with overrides. */
@@ -5405,7 +5405,7 @@ function resolveBarMemAssemblyOptions(request: ContextAssemblyRequest): BarMemAs
 }
 
 async function assembleWithSessionDigests(request: ContextAssemblyRequest, share: number): Promise<ContextPack> {
-  const plain = () => assembleContextPack(sessionDigestInnerRequest(request));
+  const plain = () => assembleContextPack(sessionDigestInnerRequest(request)); if (share === 0) return (await maybeAssembleDefaultReconstructivePack(request)) ?? plain();
   const memoryPolicy = request.agent.memory;
   if (memoryPolicy === undefined || !memoryPolicy.enabled || memoryPolicy.scopes.length === 0) return plain();
   const alwaysAttach = sessionDigestAlwaysOn(request.options);
@@ -5633,7 +5633,7 @@ function withUpdateWording(request: ContextAssemblyRequest, pack: ContextPack): 
 // ---- OME-1341: assembly-time fact resolution, opt-in and off by default ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 
-import { factResolveExtractorFromProvider } from "./memory-extraction-provider.js";
+import { factResolveExtractorFromProvider, memoryExtractionCompletionFromProvider } from "./memory-extraction-provider.js";
 import type { ModelProvider } from "./types.js";
 
 export interface ContextAssemblyOptions {
@@ -6793,4 +6793,144 @@ function shouldSkipOpenBookNoSupportContract(
     || ownDataBoolean(ownDataRetrieval(request.agent.memory), "answerFromRecalledEvidence") === true;
   if (explicitAnswerArm) return false;
   return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
+}
+
+const DEFAULT_RECONSTRUCTIVE_MIN_RECORDS = 4;
+
+/**
+ * Default-ON active reconstructive memory assembly when a caller supplies `memoryModel` or `agentModel`
+ * (as `AgentRuntime` does by default) and has not explicitly opted out with `reconstructive: false`.
+ * Works with zero ingestion LLM calls via deterministic L1 chronological observation synthesis over
+ * already-admitted tenant-scoped records; fails open to standard `assembleContextPack` on any error.
+ */
+function shouldAttemptDefaultReconstructivePack(request: ContextAssemblyRequest): boolean {
+  if (sessionDigestInnerRequests.has(request)) return false;
+  const memoryPolicy = request.agent.memory;
+  if (memoryPolicy === undefined || !memoryPolicy.enabled || memoryPolicy.scopes.length === 0) return false;
+  const rawOpt = request.options === undefined ? undefined : ownDataValue(request.options, "reconstructive");
+  if (rawOpt === false) return false;
+  return resolveBarMemAssemblyOptions(request) !== undefined || factResolveModelFor(request) !== undefined;
+}
+
+async function maybeAssembleDefaultReconstructivePack(request: ContextAssemblyRequest): Promise<ContextPack | undefined> {
+  if (sessionDigestInnerRequests.has(request)) return undefined;
+  const memoryPolicy = request.agent.memory;
+  if (memoryPolicy === undefined || !memoryPolicy.enabled || memoryPolicy.scopes.length === 0) return undefined;
+  const rawOpt = request.options === undefined ? undefined : ownDataValue(request.options, "reconstructive");
+  if (rawOpt === false) return undefined;
+  const explicitOpts = resolveBarMemAssemblyOptions(request);
+  const model = factResolveModelFor(request);
+  if (explicitOpts === undefined && model === undefined) return undefined;
+
+  const kinds = (request.options === undefined ? undefined : ownField(request.options, "kinds")) ?? memoryPolicy.kinds;
+  if (kinds !== undefined && !kinds.includes("episodic")) return undefined;
+
+  const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);
+  if (query.trim().length === 0) return undefined;
+
+  const ownerId = ownField(request.input, "userId");
+  const orgId = ownField(request.input, "orgId");
+  const workspaceId = ownField(request.input, "workspaceId");
+  const identity = {
+    ...(ownerId !== undefined ? { ownerId } : {}),
+    ...(orgId !== undefined ? { orgId } : {}),
+    ...(workspaceId !== undefined ? { workspaceId } : {}),
+    agentId: request.agent.id,
+    sessionId: request.context.sessionId
+  };
+
+  let listed: MemoryRecord[];
+  try {
+    listed = await request.memory.list(undefined, { identity });
+  } catch {
+    return undefined;
+  }
+  const visible = listed.filter(
+    (record) =>
+      memoryPolicy.scopes.includes(record.scope)
+      && (ownField(record, "ownerId") ?? null) === (ownerId ?? null)
+      && (orgId === undefined || ownField(record, "orgId") === orgId)
+      && (workspaceId === undefined || ownField(record, "workspaceId") === workspaceId)
+  );
+  if (visible.length === 0) return undefined;
+  if (explicitOpts === undefined && visible.length < DEFAULT_RECONSTRUCTIVE_MIN_RECORDS) return undefined;
+
+  const descriptor = request.options === undefined ? undefined : Object.getOwnPropertyDescriptor(request.options, "tokenBudget");
+  const ownBudget = descriptor !== undefined && Object.hasOwn(descriptor, "value") && typeof descriptor.value === "number"
+    ? descriptor.value
+    : undefined;
+  const fullBudget = ownBudget ?? memoryPolicy.contextBudget ?? 16_000;
+  const bufferBudget = Number.isFinite(fullBudget)
+    ? Math.max(2000, Math.floor(fullBudget * 0.88))
+    : 24_000;
+  const reqCurrentDate = request.options !== undefined && typeof ownDataValue(request.options, "currentDate") === "string"
+    ? (ownDataValue(request.options, "currentDate") as string)
+    : undefined;
+  const reqSignal = ownField(request.input, "signal");
+
+  const modelComplete = model !== undefined
+    ? (prompt: string, signal?: AbortSignal) =>
+        memoryExtractionCompletionFromProvider(model, {
+          instructions: "Return ONLY valid JSON matching the requested schema.",
+          maxOutputTokens: 3072,
+          temperature: 0,
+          ...(signal === undefined ? {} : { signal })
+        })(prompt)
+    : undefined;
+
+  const effectiveOpts: BarMemAssemblyOptions = {
+    enabled: true,
+    verifyEvidence: explicitOpts?.verifyEvidence ?? (modelComplete !== undefined),
+    maxFollowUpHops: explicitOpts?.maxFollowUpHops ?? 1,
+    focusedDigests: explicitOpts?.focusedDigests ?? false,
+    scoutTimeoutMs: explicitOpts?.scoutTimeoutMs ?? 45_000,
+    ...(explicitOpts ?? {}),
+    ...(explicitOpts?.scoutComplete === undefined && modelComplete !== undefined ? { scoutComplete: modelComplete } : {}),
+    ...(explicitOpts?.verifierComplete === undefined && modelComplete !== undefined ? { verifierComplete: modelComplete } : {}),
+    ...(explicitOpts?.currentDate === undefined && reqCurrentDate !== undefined ? { currentDate: reqCurrentDate } : {})
+  };
+
+  let barMemBuffer: Awaited<ReturnType<typeof runBarMemReconstructiveRetrieval>> | undefined;
+  try {
+    barMemBuffer = await runBarMemReconstructiveRetrieval({
+      query,
+      admittedRecords: visible,
+      tokenBudget: bufferBudget,
+      options: effectiveOpts,
+      ...(reqSignal !== undefined ? { signal: reqSignal } : {})
+    });
+  } catch {
+    return undefined;
+  }
+  if (barMemBuffer === undefined) return undefined;
+
+  const sectionTokens = barMemBuffer.estimatedTokens;
+  const remainingBudget = Number.isFinite(fullBudget) ? Math.max(0, fullBudget - sectionTokens) : undefined;
+  const innerBudget = remainingBudget !== undefined ? Math.min(remainingBudget, 1200) : 1200;
+  const inner = sessionDigestInnerRequest(request, innerBudget, {
+    maxEntries: barMemBuffer.zoomedRecordIds.length > 0 ? 2 : 6
+  });
+  const pack = await assembleContextPack(inner);
+  const { version: _version, ...rest } = pack;
+  const baseAnswerPolicy = typeof pack.answerPolicy === "string"
+    ? pack.answerPolicy
+        .replace(`\n${MEMORY_PARTIAL_ANSWER_LINE}`, "")
+        .replace("\nIf the memories do not contain the answer, say exactly: not in memory.", "")
+    : "";
+  const clockNote = reqCurrentDate !== undefined
+    ? `\nTreat Current Date (${reqCurrentDate}) as the sole authoritative date for all relative time and duration calculations.`
+    : "";
+  const policyAddendum = `${barMemBuffer.gate.policyAddendum}${clockNote}`;
+  const answerPolicy = baseAnswerPolicy.length > 0 ? `${baseAnswerPolicy}\n${policyAddendum}` : policyAddendum;
+  const deltaPolicyTokens = Math.ceil(Math.max(0, answerPolicy.length - (pack.answerPolicy?.length ?? 0)) / 4);
+  const totalEstimatedTokens = pack.totalEstimatedTokens + sectionTokens + deltaPolicyTokens;
+  const augmented = {
+    ...rest,
+    answerPolicy,
+    sessionDigests: barMemBuffer.text,
+    tokenBudget: fullBudget,
+    totalEstimatedTokens,
+    ...(pack.overflowTokens === undefined ? {} : { overflowTokens: Number.isFinite(fullBudget) ? Math.max(0, totalEstimatedTokens - fullBudget) : 0 })
+  };
+  return { ...augmented, version: createContextPackVersion(augmented) };
 }

@@ -12818,8 +12818,8 @@ function rememberRuntimeMemoryModel(runtime: OmegaRuntime, options: OmegaRuntime
 function runtimeFactResolveModels(runtime: OmegaRuntime, agent: AgentSpec): { readonly memoryModel?: ModelProvider; readonly agentModel?: ModelProvider } {
   const memory = Object.getOwnPropertyDescriptor(agent, "memory")?.value as unknown;
   const retrieval = memory !== null && typeof memory === "object" ? Object.getOwnPropertyDescriptor(memory, "retrieval")?.value as unknown : undefined;
-  const factResolve = retrieval !== null && typeof retrieval === "object" ? Object.getOwnPropertyDescriptor(retrieval, "factResolve") : undefined;
-  if (factResolve === undefined || !Object.hasOwn(factResolve, "value") || factResolve.value !== true) return {};
+  const memEnabled = memory !== null && typeof memory === "object" && Object.getOwnPropertyDescriptor(memory, "enabled")?.value === true;
+  if (!memEnabled && !(retrieval !== null && typeof retrieval === "object" && Object.getOwnPropertyDescriptor(retrieval, "factResolve")?.value === true)) return {};
   const registered = (id: string | undefined): ModelProvider | undefined => id !== undefined && runtime.providers.has(id) ? runtime.providers.get(id) : undefined;
   const extractionModelDesc = memory !== null && typeof memory === "object" ? Object.getOwnPropertyDescriptor(memory, "extractionModel") : undefined;
   const extractionModelId = extractionModelDesc !== undefined && Object.hasOwn(extractionModelDesc, "value") && typeof extractionModelDesc.value === "string" ? extractionModelDesc.value : undefined;
