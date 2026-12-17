@@ -3,7 +3,7 @@
 
 A trace is the ordered list of events one run records, and a trace sink is where the runtime sends them: memory, a file, the console, or an OpenTelemetry collector over OTLP/HTTP. Read this after [Events and hooks](../components/events-and-hooks.md).
 
-> **Self-hosted tracing:** Set `FI_TRACES_URL` to your collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
 > Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >

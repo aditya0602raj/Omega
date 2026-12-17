@@ -473,11 +473,11 @@
     },
     "FI_BASE_URL": {
       "group": "Tracing",
-      "description": "Future AGI API address. Omega appends `/tracer/v1/traces` for trace export when `FI_TRACES_URL` is unset; the default is `https://api.futureagi.com`. Do not point it at a self-hosted collector (use `FI_TRACES_URL` for that), or the Future AGI SDKs' API calls in the same shell go to the collector."
+      "description": "Future AGI API address, such as `http://localhost:8000` on the Compose host. Omega appends `/tracer/v1/traces` for trace export when `FI_TRACES_URL` is unset; the default is `https://api.futureagi.com`. A self-hosted install sets `FI_TRACES_URL` to the collector and leaves this variable as the API address, or the Future AGI SDKs' API calls in the same shell go to the collector."
     },
     "FI_TRACES_URL": {
       "group": "Tracing",
-      "description": "A full Future AGI traces URL, such as `https://api.futureagi.com/tracer/v1/traces`. Set and not blank, it takes precedence over `FI_BASE_URL`, as in the Future AGI SDKs; Omega appends `/tracer/v1/traces` only when the URL lacks that path. The environment's `FI_API_KEY` and `FI_SECRET_KEY` go to this URL."
+      "description": "A full Future AGI traces URL, such as `https://api.futureagi.com/tracer/v1/traces`. Set and not blank, it takes precedence over `FI_BASE_URL`, as in the Future AGI SDKs; Omega appends `/tracer/v1/traces` only when the URL lacks that path. On the Compose host, use the collector at `http://localhost:4318`, not Django's port 8000. The environment's `FI_API_KEY` and `FI_SECRET_KEY` go to this URL."
     },
     "FI_PROJECT_NAME": {
       "group": "Tracing",
