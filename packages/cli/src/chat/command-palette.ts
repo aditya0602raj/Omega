@@ -65,7 +65,8 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/activity", "show loading states, active-turn queue behavior, and interrupt commands"],
   ["/queue", "show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft)"],
   ["/actions", "show after-turn copy, review, verify, and handoff shortcuts"],
-  ["/sessions", "list this project's resumable sessions (newest first)"],
+  ["/sessions", "list this project's resumable sessions (newest first) — /sessions live lists the chats running on this machine"],
+  ["/cd", "move this chat to another folder — /cd <dir>; asks for trust there and keeps the history"],
   ["/history", "search or inspect the current transcript — /history [query] · --all <query> searches every saved session"],
   ["/usage", "token, cost, turn, context, and background-task usage"],
   ["/tokens", "token/cost usage alias with context and task counts"],
@@ -162,6 +163,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
+  ["/share", "share this chat as a read-only, redacted local page and link — /share · /share list · /share revoke <id>"],
   ["/bug", "record a local bug report — /bug <summary>"],
   ["/raw", "toggle raw text formatting (not answer-check timing) — /raw [on|off]"],
   ["/verbose", "toggle expanded tool/detail rendering - /verbose [on|off]"],
@@ -213,7 +215,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
-  ["/plan", "typed, reviewable plan — /plan <goal>; executes step-by-step with gates; marks unverified steps"],
+  ["/plan", "typed, reviewable plan — /plan <goal> [--draft]; executes step-by-step with gates; marks unverified steps; saved as a file: /plan edit · /plan run · /plan show"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
   ["/learned", "saved project conventions, with provenance"],
   ["/correct", "submit a convention to the model"],
@@ -2059,6 +2061,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       ],
       nextSteps: [
         "Use /import status --json to inspect Claude/Codex/AGENTS import setup without reading file contents.",
+        "Their chat history comes in from the shell: omega sessions import --from claude-code|codex (then /sessions and /resume <n>).",
         "Use JSON mode to preview the file-to-prompt handoff without starting the imported prompt.",
         "Use /mention when the file should be read-only context instead of the next prompt."
       ],
@@ -2238,8 +2241,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
     "/feedback": {
       examples: [
         "/feedback useful shortcut",
-        "/feedback --json missing keybinding",
-        "/share looks good --json"
+        "/feedback --json missing keybinding"
       ],
       safeNext: [
         "/feedback <note>",
@@ -2505,6 +2507,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/title": "session",
 
   "/feedback": "operator",
+  "/share": "session",
   "/bug": "operator",
   "/raw": "operator",
   "/verbose": "operator",
@@ -2676,7 +2679,8 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/rollback": "/rollback <id> --dry-run [--json] | /rollback <id> [--json]",
   "/correct": "/correct <convention> | /learn <convention>",
   "/why": "/why [--json] | /blame [--json]",
-  "/feedback": "/feedback <note> [--json] | /share <note> [--json]",
+  "/feedback": "/feedback <note> [--json]",
+  "/share": "/share [list | revoke <id>] [--json]",
   "/bug": "/bug <summary> [--json] | /report-bug <summary> [--json]",
   "/output-style": "/output-style <style|default> [--json] | /style <style|default> [--json]",
   "/side": "/side <note> [--json] | /btw <note> [--json]"
@@ -2713,7 +2717,6 @@ const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly strin
   "/memory": ["/memories"],
   "/side": ["/btw"],
   "/bug": ["/report-bug"],
-  "/feedback": ["/share"],
   "/output-style": ["/style"],
   "/verbose": ["/details"],
   "/handoff": ["/handover"],
@@ -2847,6 +2850,7 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/recap": true,
   "/handoff": true,
   "/feedback": true,
+  "/share": true,
   "/bug": true,
   "/output-style": true,
   "/logout": true,

@@ -12306,7 +12306,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // lands; beside another command or the fold, the HUD goes back to that owner's label —
           // `/cost` finishing beside a running `/delegate` must not declare the session ready and
           // drain the queue into a turn under it.
-          const outcome = emitOwnerFinished(h, { workflowReceipt: lastWorkflowReceipt });
+          const outcome = emitOwnerFinished(h, { workflowReceipt: lastWorkflowReceipt }); if (pendingChatRelaunch() !== undefined) { controller.stop(); return; } // OME-2200: /cd restarts the chat in its new folder
           if (pendingTurnInput !== undefined && pendingTurnInput.trim().length === 0) {
             // `/load` of an empty file (or any command that produced an empty prompt): a blank model
             // turn is never what was meant — say so instead of sending nothing to the model.
@@ -12949,7 +12949,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { text: formatWorldImportUndo(await undoWorldImport(id, buildIo())) };
       }
       if (head !== "hermes" && head !== "openclaw") {
-        return { text: "import from which tool? /import hermes · /import openclaw · then /import <tool> apply to land it · /import undo <id> to reverse · /import <tool> keys copies provider API keys." };
+        return { text: "import from which tool? /import hermes · /import openclaw · then /import <tool> apply to land it · /import undo <id> to reverse · /import <tool> keys copies provider API keys. Chat history from other coding-agent CLIs: omega sessions import --from claude-code|codex." };
       }
       const tool: ImportToolId = head;
       const io = buildIo();
@@ -13629,6 +13629,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     async listSessions() {
       return listSessionsFn();
     },
+    currentSessionId: () => currentSessionId(), // OME-2200: the live view (`omega sessions --live`) names the session
 
     async loadSessionTranscript(id: string) {
       return loadTranscriptFn(id);
@@ -13959,3 +13960,6 @@ async function gitCheckIgnoredPaths(
     }
   });
 }
+
+// OME-2200 (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
+import { pendingChatRelaunch } from "../chat-relaunch.js";

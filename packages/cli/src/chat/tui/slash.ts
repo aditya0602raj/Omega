@@ -123,7 +123,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/verbose", summary: "show more or less detail in replies (also /details)", aliases: ["/details", "/verbosity"] },
   { name: "/resume", summary: "pick up a past conversation" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
-  { name: "/sessions", summary: "browse and resume past conversations" },
+  { name: "/sessions", summary: "browse and resume past conversations — /sessions live lists the chats running on this machine" },
   { name: "/stop", summary: "stop the current response", aliases: ["/cancel"] },
   { name: "/theme", summary: `switch theme — ${TUI_THEME_NAMES.join(" · ")}` },
   { name: "/skin", summary: `branding skin — /skin ${SKIN_NAMES.join("|")}` },
@@ -638,8 +638,11 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/stop":
     case "/cancel":
       return { kind: "interrupt" };
-    case "/sessions":
-      return { kind: "sessions" };
+    case "/sessions": {
+      // OME-2200: `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      const words = slashArgWords(trimmed);
+      return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
+    }
     case "/resume":
     case "/continue": {
       // Finding 25 — the advertised `/resume <n|session-id>` form must work here too. It used to pass

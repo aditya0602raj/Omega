@@ -170,6 +170,8 @@ import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
+import { createCdSlashCommand } from "./cd-surface.js";
+import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
@@ -535,7 +537,31 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(io.env !== undefined ? { env: io.env } : {})
+  });
+  // OME-2200: `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
+  const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
+    io,
+    promptIo: input.promptIo,
+    json: input.json,
+    isTty: input.isTty,
+    ...(input.inputLayer !== undefined ? { inputLayer: input.inputLayer } : {}),
+    workspaceRoot: input.workspaceRoot,
+    launchArgs: input.args,
+    getSessionId: liveSessionId,
+    getHistory: () => input.history,
+    getAgentSpec: () => input.getAgent().spec,
+    persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
+    ...(io.env !== undefined ? { env: io.env } : {}),
+    ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
+  });
+  const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    workspaceRoot: input.workspaceRoot,
+    getSessionId: liveSessionId,
+    getHistory: () => input.history
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (): Promise<NewChatResetTarget> => {
@@ -1167,7 +1193,28 @@ export function createChatSlashComposition(
     persistTranscript: async (nextHistory) => {
       await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
     },
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    // OME-2200: every drafted plan is saved as a Markdown file; `/plan edit` opens it in $EDITOR in line mode.
+    getSessionId: liveSessionId,
+    workspaceRoot: input.workspaceRoot,
+    ...(io.env !== undefined ? { env: io.env } : {}),
+    editorAvailable: () => !input.json && input.isTty && input.inputLayer !== "ink" && process.stdin.isTTY === true,
+    confirmPlanRun: async (plan, planJson) => {
+      const signal = input.getSignal?.();
+      if (input.promptIo.confirm !== undefined) {
+        return confirmAddressed(input.promptIo, {
+          command: `run the edited plan: ${plan.goal} (${plan.steps.length} step${plan.steps.length === 1 ? "" : "s"})`,
+          risk: "moderate",
+          ...(signal !== undefined ? { signal } : {})
+        }).catch(() => false);
+      }
+      if (planJson || !hasInteractiveApprovalInput(input.promptIo, input.isTty) || input.inputLayer === "ink") return false;
+      // The chat's own control-prompt channel only (no standalone stdin reader is opened here).
+      const answer = await withControlPrompt(input.promptIo, { ...(signal !== undefined ? { signal } : {}) }, (session) => session.readLine(() => {
+        writeOut(io, "  Run the edited plan now? Steps that need approval still ask one by one. [y/N] \u203a ");
+      })).catch(() => undefined);
+      return /^(y|yes)$/i.test(answer?.trim() ?? "");
+    }
   });
   const whySlashCommand = createWhySlashCommand<ChatSlashContext>({
     io: io,
@@ -1841,7 +1888,7 @@ export function createChatSlashComposition(
     privacy: privacySlashCommand,
     // QA #11 parity — `/mode` works in line mode too (same permission posture the TUI switches):
     // it mutates the SAME operatorState.permissionMode the approval gate reads, so the switch is real.
-    operatorControls: [...operatorControlSlashCommands, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) })],
+    operatorControls: [...operatorControlSlashCommands, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }), cdSlashCommand, shareSlashCommand],
     sessionLifecycle: sessionLifecycleSlashCommands,
     terminalPreferences: terminalPreferenceSlashCommands,
     agentControl: agentControlSlashCommand,

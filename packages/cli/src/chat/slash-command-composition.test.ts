@@ -228,7 +228,7 @@ describe("catalog and registry agree (GATE-TUI-001..004)", () => {
     const runtime = createChatSlashComposition(fixtureInput({ out }));
     const paletteNames = new Set(runtime.registry.palette().map((entry) => entry.name));
     const completion = new Set(runtime.registry.completionNames());
-    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump", "/cd", "/voice"]) {
+    for (const command of ["/yolo", "/stickers", "/tui", "/experimental", "/claude-api", "/setup-bedrock", "/upgrade", "/heapdump", "/voice"]) {
       expect(paletteNames.has(command), `${command} in the registry palette`).toBe(false);
       expect(completion.has(command), `${command} completes`).toBe(false);
       const before = out.text().length;
@@ -332,7 +332,7 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/background")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(1);
     expect(receipt.equivalents).toEqual([{ externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" }]);
-    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([66, 108, 41]);
+    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 40]); // OME-2200: /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
@@ -340,10 +340,10 @@ describe("true status: chat surfaces state their true status", () => {
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
-    expect(text).toContain(`    coverage    : 66/108 covered · ${equivalent} · missing=41 (27 guidance-only, 14 not available in this release) · visible=`);
-    expect(text).toContain(`    parity      : Claude Code Commands 66/108 covered · ${equivalent} · missing=41 (27 guidance-only, 14 not available in this release)\n`);
+    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release) · visible=`);
+    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=40 (26 guidance-only, 14 not available in this release)\n`);
     expect(text).not.toContain("workflow-equivalent=");
-    expect(text).not.toContain("67/108 covered");
+    expect(text).not.toContain("68/108 covered"); // the workflow-equivalent row is never counted as covered
   });
 
   it("a token nothing registers says it is not available in this release, never coming soon, and does not run", () => {
@@ -946,7 +946,7 @@ describe("chat slash-command composition", () => {
     expect(palette.find((entry) => entry.name === "/cancel-task")?.aliases).toEqual(["/stop-task"]);
     expect(palette.find((entry) => entry.name === "/model")?.aliases).toEqual(["/backend"]);
     expect(palette.find((entry) => entry.name === "/memory")?.aliases).toEqual(["/memories", "/learned", "/audit", "/rollback", "/remember", "/recall", "/forget"]);
-	    expect(palette.find((entry) => entry.name === "/feedback")?.aliases).toEqual(["/share"]);
+	    expect(palette.find((entry) => entry.name === "/feedback")?.aliases).toEqual([]); // OME-2200: /share is its own command
 	    expect(palette.find((entry) => entry.name === "/rewind")?.aliases).toEqual(["/checkpoint"]);
 		    expect(palette.find((entry) => entry.name === "/retry")?.aliases).toEqual(["/again", "/rerun", "/regenerate"]);
 	    expect(palette.find((entry) => entry.name === "/last")?.aliases).toEqual(["/last-reply", "/response", "/answer"]);
@@ -975,7 +975,7 @@ describe("chat slash-command composition", () => {
     expect(palette.find((entry) => entry.name === "/usage-credits")).toBeUndefined();
     expect(palette.find((entry) => entry.name === "/sandbox-add-read-dir")?.aliases).toEqual(["/add-dir"]);
     expect(palette.find((entry) => entry.name === "/sandbox-add-read-dir")?.acceptsArgs).toBe(true);
-    expect(palette.find((entry) => entry.name === "/cd")).toBeUndefined();
+    expect(palette.find((entry) => entry.name === "/cd")).toBeDefined(); // OME-2200: /cd moves the chat (cd-surface.ts)
     expect(palette.find((entry) => entry.name === "/plugin")).toBeUndefined();
     expect(runtime.registry.resolve("/cd ..")?.command.name).toBe("/cd");
     // OMEGA-QA-012 — `/schedule` used to sit here with the hosted-posture names because line mode
@@ -1057,7 +1057,7 @@ describe("chat slash-command composition", () => {
       "/bug",
 	      "/report-bug"
 	    ]));
-    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/cd", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
+    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/focus", "/scroll-speed"]) {
       expect(runtime.completionNames, `${retired} completes`).not.toContain(retired);
     }
     // TUI-B09 (X19): a maintainer command, and each alias of one, completes only for OMEGA_MAINTAINER=1; typed, it runs.
@@ -1093,7 +1093,8 @@ describe("chat slash-command composition", () => {
     expect(runtime.registry.resolve("/bg researcher inspect docs")?.command.name).toBe("/background");
     expect(runtime.registry.resolve("/bashes --json")?.command.name).toBe("/tasks");
     expect(runtime.registry.resolve("/memories --json")?.command.name).toBe("/memory");
-    expect(runtime.registry.resolve("/share looks useful --json")?.command.name).toBe("/feedback");
+    expect(runtime.registry.resolve("/feedback looks useful --json")?.command.name).toBe("/feedback");
+    expect(runtime.registry.resolve("/share list --json")?.command.name).toBe("/share");
 	    expect(runtime.registry.resolve("/checkpoint 1 --json")?.command.name).toBe("/rewind");
 	    expect(runtime.registry.resolve("/again --json")?.command.name).toBe("/retry");
 	    expect(runtime.registry.resolve("/regenerate --json")?.command.name).toBe("/retry");

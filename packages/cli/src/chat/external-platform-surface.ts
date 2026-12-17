@@ -884,16 +884,6 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     next: ["/context --json", "/add <path>", "/handoff --json"]
   },
   {
-    name: "/cd",
-    summary: "workspace relocation posture - /cd <path>",
-    category: "terminal",
-    argumentMode: { kind: "required-freeform" },
-    purpose: "Explain how to move workspaces without silently changing this running chat's root.",
-    external: ["start a new terminal chat in the target working directory"],
-    local: ["omega chat --workspace <path>", "/handoff --json", "/sessions --json"],
-    next: ["/handoff --json", "omega chat --workspace <path>"]
-  },
-  {
     name: "/chrome",
     summary: "browser integration posture",
     category: "integration",
@@ -1299,7 +1289,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/batch", omegaCommand: "/agents --json | /background coder <task> | /tasks --json", coverage: "posture", note: "not available in this release: no hosted batch orchestration; /background and /tasks run here" },
   { externalCommand: "/branch", omegaCommand: "/branch <name>", coverage: "native", note: "branch workflow is a governed model-backed prompt" },
   { externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias", note: "quick aside is carried as side-channel operator context" },
-  { externalCommand: "/cd", omegaCommand: "/cd <path>", coverage: "posture", note: "workspace relocation intent is guidance-only; start a new chat at the target root" },
+  { externalCommand: "/cd", omegaCommand: "/cd <path>", coverage: "native", note: "moves the chat to another folder after a directory-trust check and keeps its history (the chat restarts there)" },
   { externalCommand: "/chrome", omegaCommand: "/chrome", coverage: "posture", note: "browser integration setup is inspected without launching Chrome" },
   { externalCommand: "/claude-api", omegaCommand: "/claude-api", coverage: "posture", note: "provider API helper intent maps to local model, MCP, resource, prompt, and skill inspection" },
   { externalCommand: "/clear", omegaCommand: "/clear [chat|context|screen]", coverage: "native", note: "fresh chat/context clearing is native; /cls keeps the screen-only terminal clear" },

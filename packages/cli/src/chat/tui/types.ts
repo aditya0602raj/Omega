@@ -552,6 +552,8 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** OME-2200: the id of the session this controller runs now (local controllers), for the live session view. */
+  currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;
   /** Attach this controller to an existing remote session and replay its governed event stream. */

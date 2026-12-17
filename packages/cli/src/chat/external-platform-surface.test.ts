@@ -1236,7 +1236,6 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     for (const line of [
-      "/cd ../next-workspace --json",
       "/chrome --json",
       "/plugin install local-tools --json",
       "/tui fullscreen --json",
@@ -1266,7 +1265,6 @@ describe("external platform slash commands", () => {
       };
     }>;
     expect(receipts.map((entry) => entry.externalPlatform)).toEqual([
-      expect.objectContaining({ command: "/cd", category: "terminal", requestedArgs: ["../next-workspace"] }),
       expect.objectContaining({ command: "/chrome", category: "integration", requestedArgs: [] }),
       expect.objectContaining({ command: "/plugin", category: "integration", requestedArgs: ["install", "local-tools"] }),
       expect.objectContaining({ command: "/tui", category: "terminal", requestedArgs: ["fullscreen"] }),
@@ -1280,12 +1278,8 @@ describe("external platform slash commands", () => {
       expect(externalPlatform.boundary).toEqual(expect.objectContaining({ modelTurn: false }));
       expect(externalPlatform.capability.localAvailable).toBe(true);
     }
+    // OME-2200: /cd is a real command now (cd-surface.ts), so /chrome leads the posture receipts.
     expect(receipts[0]!.externalPlatform.capability).toEqual(expect.objectContaining({
-      status: "local-alternative-available",
-      externalActionRequired: false,
-      futureIntegration: false
-    }));
-    expect(receipts[1]!.externalPlatform.capability).toEqual(expect.objectContaining({
       status: "external-action-required",
       externalActionRequired: true,
       futureIntegration: false,
@@ -1372,7 +1366,7 @@ describe("external platform slash commands", () => {
 
   it("CHAT-LINE-007 bare retired aliases return replacement guidance without arguments", async () => {
     const surface = createSurface();
-    const names = ["/cd", "/enable", "/disable", "/profile", "/image"];
+    const names = ["/enable", "/disable", "/profile", "/image"];
     for (const name of names) await expect(surface.registry.dispatch(`${name} --json`, undefined)).resolves.toBe(true);
     expect(jsonLines(surface.out.text())).toEqual(names.map((command) => ({
       externalPlatform: expect.objectContaining({

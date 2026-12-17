@@ -3656,12 +3656,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect.objectContaining({ name: "/login", aliases: ["/signin", "/auth"], acceptsArgs: true, category: "setup" })
     ]);
     const shareLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/share\""));
-    expect(shareLine, "a /commands JSON line matching the feedback alias was emitted").toBeDefined();
+    expect(shareLine, "a /commands JSON line for /share was emitted").toBeDefined();
     const shareParsed = JSON.parse(shareLine!) as {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; category: string }> };
     };
+    // OME-2200: /share is its own command (a redacted local page and link); feedback is /feedback.
     expect(shareParsed.commands.rows).toEqual([
-      expect.objectContaining({ name: "/feedback", aliases: ["/share"], acceptsArgs: true, category: "operator" })
+      expect.objectContaining({ name: "/share", aliases: [], acceptsArgs: true, category: "session" })
     ]);
     const reportBugLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/report-bug\""));
     expect(reportBugLine, "a /commands JSON line matching the bug alias was emitted").toBeDefined();
@@ -11292,7 +11293,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       sessionStore: new InMemoryDurableRunStore(),
       stdin: scriptedLines([
         "/feedback this needs --json preserved --json",
-        "/share share alias keeps --json literal --json",
+        "/feedback second note keeps --json literal --json",
         "/feedback --json",
         "/exit"
       ])
@@ -11319,7 +11320,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       ok: true,
       item: {
         id: "fb-2",
-        text: "share alias keeps --json literal"
+        text: "second note keeps --json literal"
       }
     });
     expect(parsed[2]?.feedback).toMatchObject({
@@ -11330,7 +11331,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         },
         {
           id: "fb-2",
-          text: "share alias keeps --json literal"
+          text: "second note keeps --json literal"
         }
       ]
     });
@@ -13124,7 +13125,7 @@ describe("chatCommand /plan surface", () => {
           token: "/plan",
           reason: "missing-arguments",
           detail: "missing plan goal",
-          valid: ["/plan <goal>", "/plan <goal> --json"]
+          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"]
         })
       },
       {
@@ -13615,7 +13616,7 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
     expect(parsed.sessions.some((s) => s.id === "json-sess" && s.current)).toBe(true);
     expect(parsed.next.resume).toBe("omega chat --session <id>");
     expect(parsed.next.handoff).toBe("/handoff --json");
-    expect(text).toContain("Command not run: /sessions only accepts --json and --all.");
+    expect(text).toContain("Command not run: /sessions only accepts --json, --all and live.");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /sessions invalid-args JSON line was emitted").toBeDefined();
@@ -13626,8 +13627,8 @@ describe("chatCommand (X18 /sessions — resumable session picker)", () => {
         token: "/sessions",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json", "--all"],
-        examples: ["/sessions --json", "/sessions --all"]
+        valid: ["--json", "--all", "live"],
+        examples: ["/sessions --json", "/sessions --all", "/sessions live"]
       })
     });
     expect(provider.lastUserInput).toBe("");

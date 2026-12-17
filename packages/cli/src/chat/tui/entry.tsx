@@ -465,7 +465,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
       dispose();
-      (options.terminate ?? ((exitCode: number) => process.exit(exitCode)))(code);
+      (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // OME-2200: /cd restarts the chat in its new folder
     });
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
@@ -758,7 +758,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      });
+      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // OME-2200: the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -876,6 +876,72 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     lifecycle.exitProcess(exitCode);
   }
   return exitCode;
+}
+
+// OME-2200 (appended so no line above moves): the live session view and the `/cd` relaunch.
+import { registerLiveSession } from "../live-sessions.js";
+import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { commandOwnsProcess } from "../../bin-process.js";
+
+/** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
+let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;
+
+/** After a clean exit that `/cd` asked for, run the chat again in its new folder (only when this process owns the terminal). */
+function relaunchChatAfterTuiExit(): number | undefined {
+  const request = takeChatRelaunch();
+  if (request === undefined || !commandOwnsProcess()) return undefined;
+  tuiLiveSession?.close();
+  return runChatRelaunchSync(request);
+}
+
+/**
+ * Keep this chat's live entry (`omega sessions --live`, `/sessions live`) current from what the controller already
+ * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
+ */
+export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env });
+  tuiLiveSession = live;
+  const pending = new Set<string>();
+  const sessionId = (): { readonly sessionId?: string } => {
+    const id = controller.currentSessionId?.();
+    return id !== undefined && id.length > 0 ? { sessionId: id } : {};
+  };
+  if (typeof controller.start !== "function") return;
+  const start = controller.start.bind(controller);
+  controller.start = (handlers) => start({
+    ...handlers,
+    onStatus: (status) => {
+      handlers.onStatus(status);
+      live.update({
+        ...sessionId(),
+        ...(status.busy !== undefined ? { state: status.busy ? "working" as const : "idle" as const } : {}),
+        ...(typeof status.costUsd === "number" ? { costUsd: status.costUsd } : {}),
+        ...(typeof status.costPriced === "boolean" ? { costPriced: status.costPriced } : {}),
+        ...(typeof status.model === "string" && status.model.length > 0 ? { model: status.model } : {})
+      });
+    },
+    onApproval: (request) => {
+      handlers.onApproval(request);
+      pending.add(request.id);
+      live.update({ ...sessionId(), pendingApprovals: pending.size });
+    },
+    ...(handlers.onApprovalResolved !== undefined ? {
+      onApprovalResolved: (id: string) => {
+        handlers.onApprovalResolved?.(id);
+        pending.delete(id);
+        live.update({ pendingApprovals: pending.size });
+      }
+    } : {})
+  });
+  if (typeof controller.resolveApproval === "function") {
+    const resolveApproval = controller.resolveApproval.bind(controller);
+    controller.resolveApproval = (id, decision, cause) => {
+      pending.delete(id);
+      live.update({ pendingApprovals: pending.size });
+      return resolveApproval(id, decision, cause);
+    };
+  }
+  process.once("exit", () => live.close());
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.

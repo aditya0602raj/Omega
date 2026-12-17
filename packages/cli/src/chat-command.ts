@@ -466,11 +466,11 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  try {
-    return await runChatCommand(args, io, setup);
+  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // OME-2200: --worktree <name>
+    exitCode = await runChatCommand(launch.args, launch.io, setup);
   } finally {
     await setup.release?.();
-  }
+  } return finishChatRelaunch(io, exitCode); // OME-2200: /cd restarts the chat in its new folder
 }
 
 interface ChatSetupRelease {
@@ -1669,7 +1669,7 @@ async function runChatCommand(
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
-  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] };
+  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // OME-2200: the live view (`omega sessions --live`)
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -2203,7 +2203,7 @@ async function runChatCommand(
       } finally {
         restoreTaskTreePlan();
       }
-      if (endsOnReducedStop(line)) break; if (slashHandled) { // a stop its nested run threw or caught ends chat here
+      if (endsOnReducedStop(line) || pendingChatRelaunch() !== undefined) break; if (slashHandled) { // OME-2200: /cd ends this chat so it restarts in the new folder // a stop its nested run threw or caught ends chat here
         if (slashCtx.pendingTurnInput === undefined) {
           if (armsHomeShortcut) {
             homeShortcutArmed = true;
@@ -3176,7 +3176,7 @@ async function runChatCommand(
     }
     throw error;
   } finally {
-    inputCoordinator.close();
+    inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
     // settled turn, and this line-mode exit never closed the runtime — an in-flight lane request
@@ -3308,4 +3308,44 @@ function createCapturingTraceSink(
       getBuffer()?.push(event);
     }
   };
+}
+
+// OME-2200 (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
+import { registerLiveSession } from "./chat/live-sessions.js";
+import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
+import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
+
+/**
+ * After a chat ended for `/cd`: when this process owns the terminal (the bin, no injected io), run the chat again in
+ * the new folder and return its exit code; an in-process caller is told the command instead, and nothing is spawned.
+ */
+function finishChatRelaunch(io: ChatCommandIo, exitCode: number): number {
+  const relaunch = takeChatRelaunch();
+  if (relaunch === undefined) return exitCode;
+  if (!(commandOwnsProcess() && io.stdin === undefined && io.stdout === undefined)) {
+    writeOut(io, `Continue in ${relaunch.cwd} with: omega chat ${relaunch.args.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : JSON.stringify(arg))).join(" ")}\n`);
+    return exitCode;
+  }
+  return runChatRelaunchSync(relaunch, { env: io.env ?? process.env });
+}
+
+/** `--worktree <name>`: make or reopen the worktree, then launch as `--workspace <worktree>`. Help passes through untouched. */
+async function applyChatWorktreeLaunch(
+  args: readonly string[],
+  io: ChatCommandIo
+): Promise<{ readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode?: number }> {
+  const flag = chatWorktreeArg(args);
+  if (!flag.present || chatHelpRequested(args)) return { args, io };
+  const json = hasFlag(args, "--json");
+  const fail = (message: string): { readonly args: readonly string[]; readonly io: ChatCommandIo; readonly exitCode: number } => {
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: message })}\n`);
+    else process.stderr.write(`omega chat did not start: ${message}\n`);
+    return { args, io, exitCode: 2 };
+  };
+  if (flag.value === undefined) return fail("--worktree needs a name, for example omega chat --worktree fix-login");
+  const base = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  const prepared = await prepareChatWorktree({ workspaceRoot: base, name: flag.value });
+  if (!prepared.ok) return fail(prepared.reason);
+  if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
+  return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
 }

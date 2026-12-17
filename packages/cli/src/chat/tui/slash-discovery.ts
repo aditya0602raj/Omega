@@ -281,7 +281,7 @@ const SLASH_MENU_GROUP_BY_TOKEN: Readonly<Record<string, SlashMenuGroupId>> = {
   "/capabilities": "apps", "/resources": "apps", "/prompts": "apps", "/apps": "apps", "/plugins": "apps",
   "/plugin": "apps", "/skills": "apps", "/browser": "apps", "/chrome": "apps", "/import": "apps",
   "/platforms": "apps", "/realtime": "apps",
-  "/sessions": "session", "/history": "session", "/compact": "session", "/export": "session",
+  "/sessions": "session", "/share": "session", "/history": "session", "/compact": "session", "/export": "session",
   "/fork": "session", "/archive": "session", "/title": "session", "/rewind": "session", "/retry": "session",
   "/usage": "session", "/tokens": "session", "/cost": "session", "/memory": "session", "/learned": "session",
   "/correct": "session", "/learn": "session", "/forget": "session", "/audit": "session",
