@@ -2220,6 +2220,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["sandbox-command.ts", "processLine(buf.slice(0, nl));", "not-display", 1, ["BC-347"]],
 // OME-979/OME-949 census sync: sandbox-command.ts non-display/bounded cut.
 ["sandbox-command.ts", "? `${rows.map((r) => `${r.id}  ${r.name}:${r.tag}  ${r.source}  warm=${r.warmReady}/${r.warmTarget}  ${r.digest.slice(0, 19)}`).join(\"\\n\")}\\n`", "not-display", 1, ["BC-348"]],
+// sandbox-command.ts: parseMetadataPair splits a --metadata key=value; the key is validated and sent, never shown cut.
+["sandbox-command.ts", "const key = eq > 0 ? raw.slice(0, eq) : \"\", value = eq > 0 ? raw.slice(eq + 1) : \"\";", "not-display", 1, ["BC-350"]],
 // OME-979/OME-949 census sync: society/member-copies.ts non-display/bounded cut.
 ["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]]
 ];

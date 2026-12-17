@@ -1349,7 +1349,7 @@
         "packages/sandbox-hosted-provider/src/daytona.ts:98"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:723"
+        "packages/cli/src/sandbox-command.ts:762"
       ],
       "literals": []
     },
@@ -1468,7 +1468,7 @@
         "packages/sandbox-hosted-provider/src/e2b.ts:75"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:719"
+        "packages/cli/src/sandbox-command.ts:758"
       ],
       "literals": []
     },
@@ -5214,7 +5214,7 @@
       ],
       "named": [
         "packages/cli/src/chat/auth-surface.ts:124",
-        "packages/cli/src/sandbox-command.ts:732"
+        "packages/cli/src/sandbox-command.ts:771"
       ],
       "literals": []
     },
@@ -6003,8 +6003,8 @@
         "packages/sandbox-hosted-provider/src/omega.ts:513"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:669",
-        "packages/cli/src/sandbox-command.ts:725"
+        "packages/cli/src/sandbox-command.ts:707",
+        "packages/cli/src/sandbox-command.ts:764"
       ],
       "literals": []
     },
@@ -8082,7 +8082,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:526"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:731"
+        "packages/cli/src/sandbox-command.ts:770"
       ],
       "literals": []
     },
