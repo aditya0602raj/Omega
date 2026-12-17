@@ -13195,7 +13195,7 @@ describe("chatCommand /plan surface", () => {
     expect(plan.plan.steps.map((step) => step.title)).toEqual(["Inspect the retry layer", "Apply the retry refactor"]);
     expect(execution.planExecution.goal).toBe("refactor --json retry layer");
     expect(execution.planExecution.aborted).toBe(false);
-    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["ran", "ran"]);
+    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["unverified", "unverified"]);
     expect(execution.planExecution.steps[1]?.detail).toContain("applied retry refactor");
     expect(confirmations).toEqual(["edit retry files"]);
     expect(provider.userInputs[0]).toContain("GOAL: refactor --json retry layer");
