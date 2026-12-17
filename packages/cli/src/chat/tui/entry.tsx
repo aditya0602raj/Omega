@@ -850,6 +850,10 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       initialStatus,
       theme: launchTheme,
       onboarding,
+      // First run with nothing to talk to: the login menu opens by itself once trust is answered.
+      ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
+        ? { autoOpenLoginMenu: true }
+        : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
@@ -944,11 +948,42 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
   process.once("exit", () => live.close());
 }
 
-// Imported last (imports are hoisted) so the cited line numbers above keep their place.
-import { launchMotionOverride, type MotionLevel } from "./motion.js";
+/**
+ * Whether this launch opens the login menu by itself (`first-run-login.ts`): it already opens setup, and
+ * nothing is usable — no provider in the environment, no saved route, no login on this machine to reuse.
+ */
+function launchAutoOpensLoginMenu(input: {
+  readonly onboarding: boolean;
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly savedRoute: { readonly backend?: string; readonly model?: string } | undefined;
+}): boolean {
+  if (!input.onboarding) return false;
+  let providerConfigured = true;
+  let reusableLoginDetected = true;
+  try {
+    providerConfigured = detectProviders(input.env).some((provider) => provider.configured);
+    reusableLoginDetected = detectReusableLogins().some((reuse) => authMenuOffers({ reuse }));
+  } catch {
+    // A failed read must never open a menu over a setup that could have used it: stay closed.
+  }
+  return shouldAutoOpenLoginMenu({
+    onboarding: input.onboarding,
+    args: input.args,
+    providerConfigured,
+    reusableLoginDetected,
+    ...(input.savedRoute !== undefined ? { savedRoute: input.savedRoute } : {}),
+  });
+}
 
 /** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
 function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
   const motionOverride = launchMotionOverride(env, stdoutIsTTY);
   return motionOverride !== undefined ? { motionOverride } : {};
 }
+
+// Imported last (imports are hoisted) so the cited line numbers above keep their place.
+import { detectReusableLogins } from "../reusable-login.js";
+import { authMenuOffers } from "./auth-menu-offers.js";
+import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
+import { launchMotionOverride, type MotionLevel } from "./motion.js";

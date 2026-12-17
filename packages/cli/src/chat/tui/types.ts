@@ -21,6 +21,7 @@ import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
 import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-status.js";
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
+import type { PendingLoginInfo } from "./pending-login.js";
 import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
@@ -494,8 +495,16 @@ export interface ChatTuiController {
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
    * are acknowledged, before the browser opens (X03). `declined` is set when the user went back from the card.
+   * `hooks.onWaiting` fires as the browser or device step starts, so the TUI can show the waiting status;
+   * `cancelled` (Esc or `/login cancel`, see {@link cancelOAuthLogin}) and `timedOut` say how a login ended
+   * without a credential, with `reason` as the one line to show.
    */
-  loginOAuth?(vendor: string, hooks?: TuiOAuthLoginHooks): Promise<{ ok: boolean; vendor?: string; reason?: string; declined?: boolean }>;
+  loginOAuth?(vendor: string, hooks?: TuiOAuthLoginWaitHooks): Promise<TuiOAuthLoginResult>;
+  /**
+   * Stop the browser or device login that is waiting: its callback listener closes (or polling stops), nothing
+   * is stored, and its `loginOAuth` settles with `cancelled`. `cancelled: false` when no login was waiting.
+   */
+  cancelOAuthLogin?(): { readonly cancelled: boolean; readonly vendor?: string };
   /** Phase AUTH — verify local Claude Code (`claude auth status --json`) and bind `claude-code` without storing any token. */
   loginClaudeCode?(): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /** List the connector catalog with live connected status (for onboarding). */
@@ -668,4 +677,24 @@ export interface TuiEventHandlers {
    */
   onStreamHeld?(chars: number): void;
   onExit(): void;
+}
+
+/** The TUI's hooks for a browser or device login: the terms card and proceed line, plus the waiting status. */
+export interface TuiOAuthLoginWaitHooks extends TuiOAuthLoginHooks {
+  /** The browser or device step started (after the terms): show the waiting status until `loginOAuth` settles. */
+  readonly onWaiting?: (info: PendingLoginInfo) => void;
+}
+
+/** What `loginOAuth` settles with. */
+export interface TuiOAuthLoginResult {
+  readonly ok: boolean;
+  readonly vendor?: string;
+  /** The one line to show when `ok` is false. */
+  readonly reason?: string;
+  /** The user went back from the subscription terms card. */
+  readonly declined?: boolean;
+  /** Stopped with Esc or `/login cancel`: the listener closed and nothing was stored. */
+  readonly cancelled?: boolean;
+  /** The browser never called back, or the device code was not approved, in time. */
+  readonly timedOut?: boolean;
 }

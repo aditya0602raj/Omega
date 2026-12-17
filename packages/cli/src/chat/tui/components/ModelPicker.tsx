@@ -124,8 +124,8 @@ export interface ModelPickerProps extends WithTheme {
    */
   readonly onSelectModel?: (vendor: string, modelId: string) => void;
   /**
-   * When provided, the picker shows a final "＋ Log in / add a provider" row (Hermes-style): selecting it runs the
-   * auth flow so a user with NO configured provider can authenticate and get a real model without leaving chat.
+   * When provided, the picker shows a final "＋ connect another provider" row (Hermes-style): selecting it opens
+   * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
    */
   readonly onLogin?: () => void;
   readonly onCancel?: () => void;
@@ -411,7 +411,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
             <Text color={sel === loginIndex ? theme.accentBright : theme.success} bold={sel === loginIndex} inverse={sel === loginIndex}>
               {/* S11: number the login row to match the vendor rows (the footer advertises "1-9 quick" + this row IS
                   quick-pickable at digit options.length+1). The ＋ + success color keep it visually distinct. */}
-              {`${options.length + 1}. ＋ Log in / add a provider`}
+              {`${options.length + 1}. ＋ ${connectProviderRowLabel(options)}`}
             </Text>
           </Text>
         ) : null}
@@ -422,4 +422,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       </Box>
     </Box>
   );
+}
+
+/**
+ * The picker's last row, which opens the login menu: "connect another provider" once one is connected,
+ * "connect a provider" while none is (the offline `echo` row is always available and does not count).
+ */
+export function connectProviderRowLabel(options: readonly TuiModelOption[]): string {
+  return options.some((option) => option.configured && option.vendor !== "echo") ? "connect another provider" : "connect a provider";
 }
