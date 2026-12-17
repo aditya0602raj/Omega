@@ -1,6 +1,7 @@
 import { useComposerDraft } from "./composer-draft.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
+import { parseAutoModelArgument } from "../auto-model-selector.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout } from "ink";
@@ -493,6 +494,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [termCols, setTermCols] = useState(() => columns ?? stdout?.columns ?? 80);
   const [termRows, setTermRows] = useState(() => rowsProp ?? stdout?.rows ?? 24);
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
+  const firstRunCardActiveRef = useRef(false);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -504,9 +506,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // composer fragments behind. Erase only those extra reflow rows before Ink runs `log.clear()`, never
       // emitting ESC[3J so scrollback stays completely intact.
       if (!fullscreen && stdout.isTTY && nextCols > 0 && prevCols > nextCols) {
+        const activeRows = firstRunCardActiveRef.current ? 20 : 3;
         const extraRows = Math.min(
-          (Math.ceil(prevCols / nextCols) - 1) * 3,
-          Math.max(0, (stdout.rows ?? 24) - 4),
+          (Math.ceil(prevCols / nextCols) - 1) * activeRows,
+          Math.max(0, (stdout.rows ?? 24) - 2),
         );
         if (extraRows > 0) {
           stdout.write(`\r\x1b[2K${"\x1b[1A\x1b[2K".repeat(extraRows)}`);
@@ -1800,6 +1803,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
   // state — an open overlay, a wedged overlay, or a running turn included.
+  firstRunCardActiveRef.current = (state.onboarding && slashQuestion === undefined) || (trustCeremonyOpen && trustCeremony !== undefined);
   const [ctrlCExitHint, setCtrlCExitHint] = useState(false);
   const ctrlCExitHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const disarmCtrlCExitRef = useRef<() => void>(() => undefined);
@@ -2114,6 +2118,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}) });
       setApiKeyOverlayOpen(true);
       return;
+    }
+    if (state.status.autoModel === true) {
+      controller.setAutoModel?.(false);
     }
     switchModelFromPicker(vendor, modelId, requestedName);
   };
@@ -2859,7 +2866,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     routeChatSubmit(line, {
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
-      modelPicker: (query) => { if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
+      modelPicker: (query) => {
+        if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
+        const autoArg = parseAutoModelArgument(query);
+        if (autoArg !== undefined) {
+          dispatch({ type: "localEcho", text: line });
+          if (controller.setAutoModel === undefined) {
+            dispatch({ type: "system", text: "auto model mode is not supported on this controller." });
+            return;
+          }
+          if (autoArg.action === "status") {
+            const on = state.status.autoModel === true;
+            dispatch({ type: "system", text: `auto model mode is ${on ? "ON" : "OFF"} (current: ${state.status.model}).` });
+            return;
+          }
+          const nextOn = autoArg.action === "on";
+          controller.setAutoModel(nextOn);
+          return;
+        }
         const activeGw = loadGatewayAuth(env) ?? gatewayAuth;
         const wantsGatewayPicker =
           activeGw !== undefined &&
@@ -3905,7 +3929,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
         dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
         const cmd = parseScheduleCommand(argv, Date.now());
-        if (cmd.kind === "error") { dispatch({ type: "system", text: cmd.message }); return; }
+        if (cmd.kind === "error") {
+          const text = argv.length === 0
+            ? `${cmd.message}\nServer-side schedules (run after this session ends): omega fleet schedule create --mode studio`
+            : cmd.message;
+          dispatch({ type: "system", text });
+          return;
+        }
         if (controller.scheduleTask === undefined || controller.listScheduledTasks === undefined || controller.cancelScheduledTask === undefined) {
           dispatch({ type: "system", text: "scheduling isn't available yet (still starting up)." });
           return;
@@ -4615,6 +4645,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // selectable (CT-14). Explicit bindings still open on the current vendor (F31).
           currentVendor={state.status.keylessFallback === true ? "" : (state.status.vendor ?? state.status.providerId ?? "")}
           currentModel={state.status.model}
+          autoModel={state.status.autoModel === true}
+          {...(controller.setAutoModel !== undefined ? {
+            onSelectAuto: () => {
+              dispatch({ type: "showModelPicker", show: false });
+              controller.setAutoModel!(state.status.autoModel !== true);
+            }
+          } : {})}
           onSelect={(vendor) => {
             dispatch({ type: "showModelPicker", show: false });
             pickModelOrAskForKey(vendor);

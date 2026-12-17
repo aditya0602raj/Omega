@@ -221,6 +221,8 @@ export interface TuiStatus {
   };
   /** Number of available tools (Gateway + MCP + local) shown in the TUI HUD. */
   readonly toolCount?: number;
+  /** True when opt-in automatic per-turn model selection is enabled. */
+  readonly autoModel?: boolean;
 }
 
 /** A server-authoritative resource associated with a managed conversation. */
@@ -480,6 +482,8 @@ export interface ChatTuiController {
   selectModel?(vendor: string): void;
   /** Switch to a concrete vendor/model pair in this live session. */
   switchModel?(vendor: string, modelId?: string, requestedName?: string): Promise<TuiModelSwitchResult>;
+  /** Opt-in per-turn automatic model selection toggle. */
+  setAutoModel?(enabled: boolean): void;
   /**
    * Ask each local model server (Ollama, LM Studio) whether it is running and which models it has, then push
    * the model options again (`onModelOptions`). The App calls it when the model picker or the first-run

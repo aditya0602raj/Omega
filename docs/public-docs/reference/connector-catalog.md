@@ -33,7 +33,7 @@ A recipe comes back when the app's vendor publishes a server the CLI can sign in
 
 This catalog and the SDK's server catalog list only servers the CLI can sign in to with what Omega ships. A server the shared catalog knows stays out in three cases:
 
-- **The shared catalog leaves it out of its open-source list.** The sign-in it records for open-source use takes only clients that register themselves (dynamic client registration or a client ID metadata document), and the CLI registers no client. The servers that Linear, Notion and Sentry run are among these, so the `sentry` recipe is withdrawn, the `linear` recipe connects with a Linear API key instead, and the `notion` recipe starts Notion's own local server instead.
+- **The shared catalog leaves it out of its open-source list.** The sign-in it records for open-source use requires metadata discovery or dynamic client registration before consent; add servers with `omega mcp add <name> --url <url>` and sign in via `omega mcp login <name>` ([MCP options](../integrations/tools/mcp-options.md)). The servers that Linear, Notion and Sentry run are among these, so the `sentry` recipe is withdrawn, the `linear` recipe connects with a Linear API key instead, and the `notion` recipe starts Notion's own local server instead.
 - **A local deny list names it.** `scripts/connectors/oss-registry/registry-deny.json` holds servers the shared catalog still lists whose vendor's published OAuth metadata shows no sign-in the CLI can complete. Each entry gives its reason and source, and is deleted once the shared catalog drops that server.
 - **None of its records gives the CLI a way in**, by the same rules as a recipe.
 
@@ -41,7 +41,7 @@ The header of `packages/core/src/mcp-registry-catalog.generated.ts` lists every 
 
 ## Add a connector
 
-- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:4044-4047`).
+- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:4074-4077`).
 - **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:625-627`; `omega mcp add`, `packages/cli/src/mcp-command.ts:144-213`). For Web Fetch:
 
 <!-- verified-by: packages/cli/src/chat/connectors.test.ts -->

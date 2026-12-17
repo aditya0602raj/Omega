@@ -176,7 +176,7 @@ omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…-key)
-  not configured (33): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot
+  not configured (34): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode
 ```
 
 It lists every vendor the CLI can sign in to. A stored key shows only its last 4 characters, and a key found only in the vendor's variable reads `apiKey (env <VARIABLE>) — not stored; available as a fallback`. `omega run --backend` and `omega chat` read this store. `runAgent` does not: it reads the vendor's variable, such as `ANTHROPIC_API_KEY`.
@@ -207,7 +207,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:65`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:502-511`.
+`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:65`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:528-537`.
 
 </details>
 
@@ -219,8 +219,9 @@ $ omega models --provider google --grep 3.5-flash
 No models.dev snapshot cached — showing built-in providers only.
 Run a chat once (or `omega setup`) to populate ~/.omega/models-dev.json.
 
-Google (Gemini) (google) — 1 model
+Google (Gemini) (google) — 2 models
   gemini-3.5-flash
+  gemini-3.5-flash-lite
 
 Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`
 ```
@@ -335,7 +336,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1488-1491`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1500-1503`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
 
 </details>
 

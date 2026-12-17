@@ -15,7 +15,7 @@
       "packages/cli/src/chat/forge-governed-wiring.ts:33-37": [{ "text": "export function chatForgeGovernedRequested(args: readonly string[], env: NodeJS.ProcessEnv): boolean {", "sha": "e131a280385f" }],
       "packages/cli/src/chat/forge-sandbox.ts:18-22": [{ "text": "export const CHAT_FORGE_IN_PROCESS_FLAG = \"--forge-tools-in-process\";", "sha": "7f3b9326de64" }],
       "packages/cli/src/chat/sandbox-policy.ts:106-111": [{ "text": "export function resolveChatShellConfinement(", "sha": "b7d5cb0f4d11" }],
-      "packages/cli/src/cli-main.ts:10509-10512": [{ "text": "schedule-runs           List durable scheduled benchmark run records and optional next-action handoffs.", "sha": "6839c76f2821" }],
+      "packages/cli/src/cli-main.ts:10523-10526": [{ "text": "schedule-runs           List durable scheduled benchmark run records and optional next-action handoffs.", "sha": "6839c76f2821" }],
       "packages/cli/src/cli-main.ts:1073-1074": [{ "text": "({ runtimeAdapterCommand } = await import(\"./runtime-adapter-command.js\")); process.exitCode = await runtimeAdapterCommand(args.slice(1));", "sha": "901b46fce2af" }],
       "packages/cli/src/code-worker-case-file-persistence.ts:13-22": [{ "text": "export function codeWorkerBriefCaseFileRecordIdFromArgs(args: readonly string[]): string | undefined {", "sha": "350d941a4806" }, { "text": "export function codeWorkerBriefCaseFileRecordIdFromArgs(args: readonly string[]): string | undefined {", "sha": "350d941a4806" }],
       "packages/cli/src/code-worker-case-file-persistence.ts:24-70": [{ "text": "export function codeWorkerBriefCaseFileRecordInput(input: {", "sha": "ad44b5bb5c85" }],
@@ -136,8 +136,8 @@
       "packages/core/src/runtime.ts:4721-4802": [{ "text": "", "sha": "03f74b4de9ef" }],
       "packages/core/src/runtime.ts:8529-8538": [{ "text": "});", "sha": "ed0951ab80fd" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-515": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "7980db564d49" }],
-      "packages/core/src/sandbox.ts:612-624": [{ "text": "/**", "sha": "9f51f88387e2" }],
-      "packages/core/src/sandbox.ts:907-910": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]
+      "packages/core/src/sandbox.ts:613-625": [{ "text": "/**", "sha": "9f51f88387e2" }],
+      "packages/core/src/sandbox.ts:908-911": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]
     }
   }
 }

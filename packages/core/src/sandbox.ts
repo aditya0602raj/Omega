@@ -311,7 +311,7 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly forbiddenCommandTokens?: readonly string[];
   /**
-   * Exact protected-path entries to omit from the before/after command mutation
+   * Protected-path entries (and their subtrees) to omit from the before/after command mutation
    * fingerprint. Direct sandbox operations, command-token checks, and resolved
    * command-path checks still deny these paths.
    *
@@ -379,6 +379,7 @@ interface AntiLeakProtectedPathSnapshot {
   readonly resolved: string;
   readonly fingerprint: string;
   readonly metadataOnlyPaths: readonly string[];
+  readonly exemptPaths?: readonly string[];
   /** A read-only path's contents before the command, kept to put them back when no kernel rule held. */
   readonly copy?: SandboxReadOnlyCopy;
 }
@@ -1793,13 +1794,14 @@ export class LocalSandbox implements Sandbox {
         .map((entry) => path.resolve(this.root, entry))
         .filter((resolved) => isPathInsideRoot(this.root, resolved))
     );
+    const exemptPaths = [...mutationExemptPaths];
     const metadataOnlyPaths = (ownFieldOf(this.antiLeak, "commandMutationMetadataOnlyPaths") ?? [])
       .map((entry) => path.resolve(this.root, entry))
       .filter((resolved) => isPathInsideRoot(this.root, resolved));
     const protectedPaths = [
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "forbiddenPaths"), "forbidden-path"),
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "readOnlyPaths"), "read-only-write")
-    ].filter((protectedPath) => !mutationExemptPaths.has(protectedPath.resolved));
+    ].filter((protectedPath) => !isAntiLeakPathExempt(protectedPath.resolved, exemptPaths));
     const snapshots: AntiLeakProtectedPathSnapshot[] = [];
     for (const protectedPath of protectedPaths) {
       const copy = copyReadOnly && protectedPath.rule === "read-only-write"
@@ -1807,8 +1809,9 @@ export class LocalSandbox implements Sandbox {
         : undefined;
       snapshots.push({
         ...protectedPath,
-        fingerprint: await fingerprintAntiLeakProtectedPath(protectedPath.resolved, metadataOnlyPaths),
+        fingerprint: await fingerprintAntiLeakProtectedPath(protectedPath.resolved, metadataOnlyPaths, exemptPaths),
         metadataOnlyPaths,
+        exemptPaths,
         ...(copy !== undefined ? { copy } : {})
       });
     }
@@ -7000,14 +7003,14 @@ async function assertProtectedPathSnapshotsUnchanged(
   const ran = result !== undefined ? `the command ran and exited ${result.exitCode}` : "the command ran";
   const changes: { readonly snapshot: AntiLeakProtectedPathSnapshot; readonly message: string; readonly reverted: boolean }[] = [];
   for (const snapshot of snapshots) {
-    const currentFingerprint = await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths);
+    const currentFingerprint = await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
     if (currentFingerprint === snapshot.fingerprint) continue;
     let outcome = "its changes stay";
     let reverted = false;
     if (snapshot.copy !== undefined) {
       try {
         await restoreReadOnlyPath(root, snapshot.resolved, snapshot.copy);
-        reverted = (await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths)) === snapshot.fingerprint;
+        reverted = (await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths)) === snapshot.fingerprint;
         outcome = reverted ? "reverted to its contents before the command" : "its changes stay: the restored copy does not match";
       } catch (error) {
         outcome = `its changes stay: it could not be restored, ${error instanceof Error ? error.message : String(error)}`;
@@ -7032,16 +7035,28 @@ async function assertProtectedPathSnapshotsUnchanged(
   throw new SandboxProtectedPathMutationError(`${first.message}${more}`, first.snapshot.matched, result, first.reverted);
 }
 
+function isAntiLeakPathExempt(resolved: string, exemptPaths: readonly string[]): boolean {
+  return exemptPaths.some((entry) => resolved === entry || resolved.startsWith(`${entry}${path.sep}`));
+}
+
+function directoryHasExemptDescendant(dirResolved: string, exemptPaths: readonly string[]): boolean {
+  return exemptPaths.some((entry) => entry === dirResolved || entry.startsWith(`${dirResolved}${path.sep}`));
+}
+
 async function fingerprintAntiLeakProtectedPath(
   resolved: string,
-  metadataOnlyPaths: readonly string[] = []
+  metadataOnlyPaths: readonly string[] = [],
+  exemptPaths: readonly string[] = []
 ): Promise<string> {
   try {
+    if (isAntiLeakPathExempt(resolved, exemptPaths)) {
+      return "exempt";
+    }
     const metadataOnly = metadataOnlyPaths.some((entry) =>
       resolved === entry || resolved.startsWith(`${entry}${path.sep}`)
     );
     if (metadataOnly) {
-      return await fingerprintAntiLeakMetadataTree(resolved);
+      return await fingerprintAntiLeakMetadataTree(resolved, exemptPaths);
     }
     const info = await stat(resolved);
     const hash = createHash("sha256");
@@ -7053,9 +7068,13 @@ async function fingerprintAntiLeakProtectedPath(
         left.name.localeCompare(right.name)
       );
       for (const entry of entries) {
+        const childResolved = path.join(resolved, entry.name);
+        if (isAntiLeakPathExempt(childResolved, exemptPaths)) {
+          continue;
+        }
         hash.update(entry.name);
         hash.update(":");
-        hash.update(await fingerprintAntiLeakProtectedPath(path.join(resolved, entry.name), metadataOnlyPaths));
+        hash.update(await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths));
         hash.update("|");
       }
     } else if (info.isFile()) {
@@ -7093,9 +7112,9 @@ interface AntiLeakMetadataFingerprintEntry {
  * type/mode/size/mtime/ctime (and a symlink's literal target), while a bounded batch keeps traversal
  * fast without creating an unbounded promise fan-out.
  */
-async function fingerprintAntiLeakMetadataTree(root: string): Promise<string> {
+async function fingerprintAntiLeakMetadataTree(root: string, exemptPaths: readonly string[] = []): Promise<string> {
   const records: string[] = [];
-  await inspectAntiLeakMetadataTree({ absolute: root, relative: "." }, records);
+  await inspectAntiLeakMetadataTree({ absolute: root, relative: "." }, records, exemptPaths);
   // Code-unit order is locale-independent and substantially cheaper than Intl collation for the
   // tens of thousands of paths a mature workspace state tree can hold.
   records.sort(compareCodeUnits);
@@ -7110,7 +7129,8 @@ async function fingerprintAntiLeakMetadataTree(root: string): Promise<string> {
 
 async function inspectAntiLeakMetadataTree(
   root: AntiLeakMetadataFingerprintCandidate,
-  records: string[]
+  records: string[],
+  exemptPaths: readonly string[] = []
 ): Promise<void> {
   const pending: Array<AntiLeakMetadataFingerprintCandidate | undefined> = [root];
   let cursor = 0;
@@ -7124,9 +7144,9 @@ async function inspectAntiLeakMetadataTree(
         cursor += 1;
         const candidate = pending[index];
         pending[index] = undefined;
-        if (candidate === undefined) continue;
+        if (candidate === undefined || isAntiLeakPathExempt(candidate.absolute, exemptPaths)) continue;
         active += 1;
-        void inspectAntiLeakMetadataEntry(candidate).then((entry) => {
+        void inspectAntiLeakMetadataEntry(candidate, exemptPaths).then((entry) => {
           if (settled) return;
           records.push(entry.record);
           // Do not spread a directory's children into push(): a sufficiently wide directory can
@@ -7157,7 +7177,8 @@ function compareCodeUnits(left: string, right: string): number {
 }
 
 async function inspectAntiLeakMetadataEntry(
-  candidate: AntiLeakMetadataFingerprintCandidate
+  candidate: AntiLeakMetadataFingerprintCandidate,
+  exemptPaths: readonly string[] = []
 ): Promise<AntiLeakMetadataFingerprintEntry> {
   try {
     const info = await lstat(candidate.absolute);
@@ -7172,21 +7193,24 @@ async function inspectAntiLeakMetadataEntry(
     let children: readonly AntiLeakMetadataFingerprintCandidate[] = [];
     if (kind === "dir") {
       const entries = await readdir(candidate.absolute, { withFileTypes: true });
-      children = entries.map((entry) => ({
-        absolute: path.join(candidate.absolute, entry.name),
-        relative: candidate.relative === "." ? entry.name : `${candidate.relative}/${entry.name}`
-      }));
+      children = entries
+        .map((entry) => ({
+          absolute: path.join(candidate.absolute, entry.name),
+          relative: candidate.relative === "." ? entry.name : `${candidate.relative}/${entry.name}`
+        }))
+        .filter((child) => !isAntiLeakPathExempt(child.absolute, exemptPaths));
     } else if (kind === "symlink") {
       linkTarget = await readlink(candidate.absolute);
     }
+    const ignoreDirTimestamps = kind === "dir" && directoryHasExemptDescendant(candidate.absolute, exemptPaths);
     return {
       record: [
         candidate.relative,
         kind,
         String(info.mode),
-        String(info.size),
-        String(info.mtimeMs),
-        String(info.ctimeMs),
+        ignoreDirTimestamps ? "exempt-dir-size" : String(info.size),
+        ignoreDirTimestamps ? "exempt-dir-mtime" : String(info.mtimeMs),
+        ignoreDirTimestamps ? "exempt-dir-ctime" : String(info.ctimeMs),
         linkTarget
       ].join("\0"),
       children

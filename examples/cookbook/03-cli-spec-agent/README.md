@@ -226,7 +226,7 @@ The exit codes are the CLI's contract with CI:
 
 <details><summary>Source</summary>
 
-`omega run` registers `echo` and, with `--backend`, the resolved backend's provider (`packages/cli/src/cli-main.ts:1433-1450`). `validate` starts at `packages/cli/src/cli-main.ts:1647`. `contract` returns 1 when the agent is not runnable (`packages/cli/src/cli-main.ts:1869`), and `eval` when the result did not pass (`packages/cli/src/cli-main.ts:6080`). [Exit codes](../../../docs/public-docs/reference/exit-codes.md#build-run-and-evaluate-an-agent-spec) lists every command's.
+`omega run` registers `echo` and, with `--backend`, the resolved backend's provider (`packages/cli/src/cli-main.ts:1445-1462`). `validate` starts at `packages/cli/src/cli-main.ts:1659`. `contract` returns 1 when the agent is not runnable (`packages/cli/src/cli-main.ts:1881`), and `eval` when the result did not pass (`packages/cli/src/cli-main.ts:6092`). [Exit codes](../../../docs/public-docs/reference/exit-codes.md#build-run-and-evaluate-an-agent-spec) lists every command's.
 
 </details>
 

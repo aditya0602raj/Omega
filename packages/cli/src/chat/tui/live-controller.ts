@@ -1,4 +1,6 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
+import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "../auto-model-selector.js";
+import { catalogModelsForVendor } from "./model-catalog.js";
 import {
   recordEgressHostSource,
   snapshotEgressHostEntries,
@@ -1765,6 +1767,8 @@ export interface LiveControllerOptions {
   readonly completionAudit?: ChatCompletionAudit;
   /** Nobody can answer an approval card (the gateway's DM runner): a team-written tool's tests, which would ask, are refused instead. */
   readonly headless?: boolean;
+  /** Opt-in automatic per-turn model selection mode. */
+  readonly autoModel?: boolean;
 }
 
 /**
@@ -5041,6 +5045,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Address (Phase G): a role/solver the user is addressing. Routes the next society turn (bias folded into the
   // goal), still 1-in/1-out. Undefined = address the whole society (normal).
   let addressee: string | undefined;
+  let autoModelMode = options.autoModel === true || valueAfter(options.args, "--model")?.trim().toLowerCase() === "auto";
   // Society recursion depth (perf knob): `--society-depth 0|1` runs far fewer sequential model calls than the
   // default 2 (full arch). undefined → runSocietyChatTurn's default (2). MUTABLE so `/society-config depth <n>` can
   // change it live (R17 — closes the "no in-chat way to see/set society depth" gap).
@@ -7515,7 +7520,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
 
         const healthRuntime = createChatHealthRuntime({
-          workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
+          workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId, getSessionId: currentSessionId,
           tools, mcpToolNames: toolRuntime.mcpToolNames, mcpConfigured: rt.config.mcpServers?.length ?? 0, mcpNotes: toolRuntime.mcpNotes,
           memoryStore: options.io.memory === undefined ? resolveMemoryStorePath(options.args, options.workspaceRoot) : "injected",
           sessionStore: options.io.sessionStore === undefined ? resolveSessionStorePath(options.args, options.workspaceRoot) : "injected",
@@ -7523,7 +7528,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(options.io.env !== undefined ? { env: options.io.env } : {}),
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
           getAgentId: () => agent!.spec.id, getModel: () => model,
-          getProviderId: () => activeProviderId,
+          getProviderId: () => activeProvider,
           getTurn: () => turn, getHistory: () => history, getCost: () => sessionCost, getSentinel: () => sentinel.status,
           getBackgroundTasks: () => background.tasks, getLastRunId: () => lastRunOutput?.id,
           getLastTraceEvents: () => lastTraceSink?.events.length ?? 0, getRealtimeAttachment: () => realtimeAttachment,
@@ -7646,7 +7651,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts,
           getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
           getSocietyLanes: () => societyLaneTree.summary(),
-          persistPinnedContexts: () => persistPinnedContexts(session.sessionStore, session.sessionRecord.id, pinnedContexts),
+          persistPinnedContexts: () => persistPinnedContexts(session.sessionStore, resolveLiveChatSessionRecordId(session.sessionStore, session.sessionRecord.id), pinnedContexts),
           healthRuntime,
           // W1-03 — /queue (and the /now·/activity chips) read + mutate the REAL TUI queue: the same
           // instance the App renders, alt+↑-pops, and drains one-per-turn-completion.
@@ -7655,6 +7660,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           editActiveTurnQueueItem: (id, text) => turnQueue.edit(id, text),
           clearActiveTurnQueue: () => turnQueue.clear(),
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
+          autoModel: {
+            get: () => autoModelMode,
+            set: (next) => {
+              autoModelMode = next;
+              handlers?.onStatus({ autoModel: autoModelMode });
+            },
+          },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
           getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
@@ -8589,7 +8601,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
@@ -8989,6 +9001,53 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnAgentCount = 0;
       void (async () => {
         try {
+          if (autoModelMode && !signal.aborted && ownsTurn()) {
+            const explicitBackend = valueAfter(options.args, "--backend")?.trim();
+            const candidates = modelOptions().map((opt) => ({
+              vendor: opt.vendor,
+              configured: opt.configured,
+              defaultModel: opt.defaultModel,
+              ...(opt.authMode !== undefined ? { authMode: opt.authMode } : {}),
+              models: catalogModelsForVendor(opt.vendor, opt.authMode),
+            }));
+            const autoPick = selectAutoModelForTurn({
+              prompt: routeText,
+              hasImages: submittedImageInput.refs.length > 0,
+              candidates,
+              currentVendor: activeProvider,
+              currentModel: model,
+              ...(explicitBackend !== undefined ? { pinnedVendor: explicitBackend } : {}),
+            });
+            let finalAutoPick = autoPick;
+            if (autoPick.switched && !signal.aborted && ownsTurn()) {
+              const switchRes = await switchLiveModel(autoPick.vendor, autoPick.model, "auto model", {
+                automatic: true,
+                beforeApply: ownsTurn,
+              });
+              if (!switchRes.ok) {
+                finalAutoPick = {
+                  ...autoPick,
+                  vendor: activeProvider,
+                  model,
+                  switched: false,
+                  reason: `${autoPick.reason} (kept ${model}: ${switchRes.reason})`,
+                };
+              } else {
+                model = switchRes.model;
+                activeProvider = switchRes.vendor;
+                activeBackend = switchRes.vendor;
+                activeProviderId = switchRes.providerId;
+                committedLiveProvider = liveProvider;
+              }
+            }
+            if (!signal.aborted && ownsTurn()) {
+              h.onMessage({
+                id: `auto-model-${turn + 1}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: formatAutoModelTurnReceipt(finalAutoPick),
+              });
+            }
+          }
           if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); await refreshLiveMemoryBlockSection?.(); await liveLearnedSkillsReload; await refreshLiveLearnedSkills?.().catch(() => undefined); // this turn sends the blocks as stored at its start
           let modelInput = submittedImageInput.refs.length > 0 ? submittedImageInput.cleanedText : text;
           let directContinuationHistory: Message[] | undefined;
@@ -12790,9 +12849,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     switchModel(vendor: string, modelId?: string, requestedName?: string): Promise<TuiModelSwitchResult> {
+      autoModelMode = false;
+      handlers?.onStatus({ autoModel: false });
       // `/model anthropic fable` passes the shorthand as the id, so the id given is also the name typed.
       const typed = requestedName ?? modelId;
       return switchLiveModel(vendor, modelId, "model switched", typed !== undefined ? { requestedName: typed } : {});
+    },
+    setAutoModel(enabled: boolean): void {
+      autoModelMode = enabled;
+      handlers?.onStatus({
+        autoModel: autoModelMode,
+        statusLabel: autoModelMode ? "auto model on" : "auto model off",
+      });
+      handlers?.onMessage({
+        id: `auto-model-toggle-${createIdentifierSuffix()}`,
+        role: "system",
+        text: autoModelMode
+          ? "auto model: ON — each turn selects the best configured model automatically (zero side effects) and shows which model it picked and why."
+          : `auto model: OFF — staying on ${model}.`,
+      });
     },
 
     // TUI-B06 (FR-02): the App asks when /model or the first-run chooser opens.

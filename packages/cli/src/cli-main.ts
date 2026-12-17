@@ -1405,6 +1405,18 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     ({ mcpCommand } = await import("./mcp-command.js")); process.exitCode = await mcpCommand(args.slice(1)); return;
   }
 
+  if (command === "ide") {
+    const { ideCommand } = await import("./ide-command.js");
+    process.exitCode = await ideCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "acp") {
+    const { acpCommand } = await import("./ide-command.js");
+    process.exitCode = await acpCommand(args.slice(1));
+    return;
+  }
+
   if (command === "plugins" || command === "plugin") {
     ({ pluginCommand } = await import("./plugin-command.js")); process.exitCode = await pluginCommand(args.slice(1));
     return;
@@ -10214,6 +10226,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
+  omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
+  omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
   omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
   omega hub search <words> [--from src] [--json]
   omega hub show <id> [--from src] [--json]

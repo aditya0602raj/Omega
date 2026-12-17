@@ -20,6 +20,10 @@
     "./deploy-client": {
       "types": "./dist/deploy/client.d.ts",
       "import": "./dist/deploy/client.js"
+    },
+    "./acp": {
+      "types": "./dist/acp-server.d.ts",
+      "import": "./dist/acp-server.js"
     }
   },
   "scripts": {
