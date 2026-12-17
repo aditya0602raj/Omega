@@ -1255,6 +1255,26 @@ export async function maintainerSlashTokens(): Promise<readonly string[]> {
   return cachedMaintainerTokens;
 }
 
+/**
+ * Every name the chat answers that no list offers: the maintainer commands (above) and the hidden external
+ * commands — the retired names (`/profile`, `/yolo`, …) and their aliases, which print one line naming the
+ * real way. The composer takes these as names Enter runs exactly as typed: a hidden `/profile` is never
+ * swapped for the listed `/profiles` it prefixes, and none of them shows "No command". Lazy + cached.
+ */
+let cachedUnlistedTokens: readonly string[] | undefined;
+export async function unlistedSlashTokens(): Promise<readonly string[]> {
+  if (cachedUnlistedTokens !== undefined) {
+    return cachedUnlistedTokens;
+  }
+  const { createExternalPlatformSlashCommands } = await import("../external-platform-surface.js");
+  // The factory only builds the command records here; nothing runs, so no surface input is needed.
+  const hidden = createExternalPlatformSlashCommands({} as never)
+    .filter((command) => command.hidden === true)
+    .flatMap((command) => [command.name, ...(command.aliases ?? [])]);
+  cachedUnlistedTokens = [...new Set([...(await maintainerSlashTokens()), ...hidden.map((token) => token.toLowerCase())])].sort();
+  return cachedUnlistedTokens;
+}
+
 /** All slash commands as {name, summary} — native + the full backend palette. Lazy + cached. */
 let cachedCommandEntries: readonly TuiSlashCommandInfo[] | undefined;
 export async function allSlashCommandEntries(): Promise<readonly TuiSlashCommandInfo[]> {

@@ -628,7 +628,23 @@ export function slashDiscoveryRank(entry: SlashDiscoveryEntry): number {
   return SLASH_DISCOVERY_CATEGORY_PRIORITY[entry.category ?? ""] ?? 250;
 }
 
+/**
+ * Search text per entry object. The slash menu filters on every keystroke and builds this string for every
+ * command in the catalog; entries are immutable records, so the text is built once per entry and reused.
+ */
+const SEARCH_TEXT_CACHE = new WeakMap<SlashDiscoveryEntry, string>();
+
 export function slashDiscoverySearchText(entry: SlashDiscoveryEntry): string {
+  const cached = SEARCH_TEXT_CACHE.get(entry);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const text = buildSlashDiscoverySearchText(entry);
+  SEARCH_TEXT_CACHE.set(entry, text);
+  return text;
+}
+
+function buildSlashDiscoverySearchText(entry: SlashDiscoveryEntry): string {
   const flow = slashDiscoveryFlow(entry);
   const guidance = slashDiscoveryGuidance(entry);
   const keywords = slashDiscoveryKeywords(entry);

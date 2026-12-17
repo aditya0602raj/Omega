@@ -15,22 +15,30 @@ import {
 } from "../terminal-input.js";
 import { useLiveState } from "../live-state.js";
 import { completeSlash } from "../complete.js";
-import { resolveSlashArgEnter, resolveSlashMenuEnter, resolveSlashNoMatchEnter } from "../slash-menu-enter.js";
+import {
+  describeSlashArgEnter,
+  describeSlashMenuEnter,
+  resolveSlashArgEnter,
+  resolveSlashMenuEnter,
+  resolveSlashNoMatchEnter
+} from "../slash-menu-enter.js";
 import {
   SlashMenu,
   SlashCommandHint,
   SlashNoMatchesHint,
+  SLASH_PANEL_ROWS,
   activeSlashCommandHint,
-  filterSlashEntries,
   slashMenuAction,
-  slashMenuCategoryIds,
   slashMenuEntryTabId,
   slashMenuNextCategory,
-  slashMenuNoMatchSuggestions,
+  slashMenuRowBudget,
   type SlashMenuEntry
 } from "./SlashMenu.js";
 import { mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
-import { activeSlashArg, filterSlashArgChoices } from "../slash-args.js";
+import { slashArgChoices, slashArgDigitsPick, type SlashArgSources } from "../slash-args.js";
+import { computeSlashMenus, slashTabPieces, type SlashMenus } from "../slash-menu-state.js";
+import { slashRecency } from "../slash-fuzzy.js";
+import { slashCommandRequiresArgument } from "../slash-command-preview.js";
 import { historySearchAction, historySearchHint, type HistorySearchState } from "../history-search.js";
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
 import type { TuiClipboardContent, TuiClipboardReader } from "../clipboard.js";
@@ -52,6 +60,10 @@ import {
 import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js";
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
+
+// The `/model` id source the App hands back as `argumentChoices` (re-exported so the App reaches it through
+// the composer it configures).
+export { modelArgSource } from "../slash-arg-sources.js";
 
 /** The prompt glyph drawn before the first input line. `theme.userPrefix` is its COLOR. */
 const PROMPT_GLYPH = "›";
@@ -341,8 +353,14 @@ export interface ComposerProps extends WithTheme {
   /** Slash commands with summaries — drives the vertical dropdown menu. Falls back to `commands`. */
   readonly commandEntries?: readonly SlashMenuEntry[];
   /**
-   * The maintainer commands and their aliases (the menus, palette and Tab completion offer them only with OMEGA_MAINTAINER=1;
-   * App passes them in both settings; OT-FIX-TUI-1-d). Enter runs each exactly as typed, and none shows "No command".
+   * Value lists known only at run time, keyed by command (`/model` → the ids this session can switch to).
+   * They open the same value picker as the built-in lists (`/effort`, `/theme`, …).
+   */
+  readonly argumentChoices?: SlashArgSources;
+  /**
+   * The names the chat answers that no list offers: the maintainer commands and their aliases (the menus, palette and Tab
+   * completion offer them only with OMEGA_MAINTAINER=1; OT-FIX-TUI-1-d) and the hidden retired names (`/profile`, `/yolo`).
+   * Enter runs each exactly as typed — never the listed command it prefixes — and none shows "No command".
    */
   readonly unlistedCommandTokens?: readonly string[];
   /**
@@ -399,6 +417,8 @@ const DEFAULT_SEARCH_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input:
 const DEFAULT_CLIPBOARD_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "v" };
 /** One shared empty list, so an absent `unlistedCommandTokens` keeps the known-token memo stable. */
 const NO_UNLISTED_COMMAND_TOKENS: readonly string[] = [];
+/** The same for an absent `history`, which the recent-use memo reads. */
+const NO_HISTORY: readonly string[] = [];
 
 /** How long after an early paste flush later chunks still count as that paste (ms); see `pasteRecoveryUntil`. */
 const PASTE_RECOVERY_MS = 1_000;
@@ -583,8 +603,20 @@ const PLAIN_KEY: InputKey = {
 };
 /** A synthesized Return, used when the terminal coalesced Enter into the text chunk. */
 const RETURN_KEY: InputKey = { ...PLAIN_KEY, return: true };
+/** A synthesized Tab, for a Tab a fast typist's terminal delivered inside a text chunk (`/mo⇥`). */
+const TAB_KEY: InputKey = { ...PLAIN_KEY, tab: true };
 /** Shift+Return — CSI / ESC-CR newline sequences decode to this so they never submit or type CSI. */
 const NEWLINE_KEY: InputKey = { ...PLAIN_KEY, return: true, shift: true };
+
+/**
+ * The command needs something after its name before it can do its job — a required argument, or a value
+ * list the composer offers next (`/effort`, `/theme`). Enter on such a row fills `/name ` and opens that
+ * step rather than running the command bare. Run-time lists (`/model` ids) do not count: `/model` bare
+ * opens the full picker, which is what Enter should do.
+ */
+function slashCommandWantsArgument(entry: SlashMenuEntry): boolean {
+  return slashCommandRequiresArgument(entry) || slashArgChoices(entry.name).length > 0;
+}
 
 /** A printable run is any non-empty input that isn't an escape/control sequence. */
 function isPrintable(input: string): boolean {
@@ -865,9 +897,10 @@ export function Composer({
   busy = false,
   modelTurnSteerable = true,
   answeringQuestion = false,
-  history = [],
+  history = NO_HISTORY,
   commands = [],
   commandEntries = [],
+  argumentChoices,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   listPathEntries,
   columns,
@@ -1109,39 +1142,53 @@ export function Composer({
     return tokens;
   }, [commandEntries, commands, unlistedCommandTokens]);
 
-  // Slash dropdown: the commands matching the first token, while not dismissed. Selection is clamped
-  // here so a shrinking list can't leave the highlight out of range.
-  const rawMenuMatches = menuDismissed ? [] : filterSlashEntries(value, commandEntries);
-  const slashCategories = slashMenuCategoryIds(rawMenuMatches);
-  const defaultSlashCategory = value === "/" && rawMenuMatches[0] !== undefined && slashCategories.length > 1
-    ? slashMenuEntryTabId(rawMenuMatches[0], rawMenuMatches)
-    : undefined;
-  const activeSlashCategory = slashCategory !== undefined && slashCategories.includes(slashCategory)
-    ? slashCategory
-    : defaultSlashCategory;
-  const menuMatches = activeSlashCategory !== undefined
-    ? rawMenuMatches.filter((entry) => slashMenuEntryTabId(entry, rawMenuMatches) === activeSlashCategory)
-    : rawMenuMatches;
-  const menuIndex = Math.min(menuSel, Math.max(0, menuMatches.length - 1));
-  const slashNoMatchToken = !menuDismissed
-    && commandEntries.length > 0
-    && value.startsWith("/")
-    && value !== "/"
-    && !/\s/.test(value)
-    && rawMenuMatches.length === 0
-    // A command the composer knows is never "No command": `/m1` (an alias of the unlisted /readiness) matches no
-    // menu row, yet Enter runs it.
-    && !knownCommandTokens.has(value.toLowerCase())
-      ? value
-      : undefined;
-  const slashNoMatchSuggestions = slashNoMatchToken !== undefined
-    ? slashMenuNoMatchSuggestions(slashNoMatchToken, commandEntries)
-    : [];
-  const slashNoMatchIndex = Math.min(slashNoMatchSel, Math.max(0, slashNoMatchSuggestions.length - 1));
+  // Recent use of each command, read from the composer's own history: ties in the menu go to what the
+  // user actually runs, and bare "/" lists those first. Empty history ⇒ the catalog's order.
+  const recency = useMemo(() => slashRecency(history), [history]);
 
-  // Slash-argument dropdown (S3): once a command with a value set is fully typed + a space, pick its value.
-  const slashArg = activeSlashArg(value);
-  const slashArgMatches = slashArg !== undefined && !slashArgDismissed ? filterSlashArgChoices(slashArg) : [];
+  // Slash cards: which one is open and what it lists, as a pure function of the draft and of what the
+  // user did to the menu (see slash-menu-state.ts). The key handler recomputes it from the LIVE draft.
+  const slashInputs = (draft: string, dismissed: boolean, category: string | undefined, argDismissed: boolean) => ({
+    value: draft,
+    commandEntries,
+    knownCommandTokens,
+    recency,
+    ...(argumentChoices !== undefined ? { argumentChoices } : {}),
+    menuDismissed: dismissed,
+    slashCategory: category,
+    slashArgDismissed: argDismissed
+  });
+  const painted = useMemo(
+    () => computeSlashMenus(slashInputs(value, menuDismissed, slashCategory, slashArgDismissed)),
+    [value, commandEntries, knownCommandTokens, recency, argumentChoices, menuDismissed, slashCategory, slashArgDismissed]
+  );
+  // The handler's copy: one recompute per keystroke at most, reused while the draft and flags are unchanged.
+  const liveMenusCache = useRef<{ readonly key: readonly unknown[]; readonly menus: SlashMenus } | undefined>(undefined);
+  const liveSlashMenus = (): SlashMenus => {
+    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashCategory(), liveSlashArgDismissed(), commandEntries, knownCommandTokens, recency, argumentChoices];
+    const cached = liveMenusCache.current;
+    if (cached !== undefined && cached.key.length === key.length && cached.key.every((part, index) => part === key[index])) {
+      return cached.menus;
+    }
+    const menus = computeSlashMenus(slashInputs(key[0] as string, key[1] as boolean, key[2] as string | undefined, key[3] as boolean));
+    liveMenusCache.current = { key, menus };
+    return menus;
+  };
+  const {
+    rawMenuMatches,
+    slashCategories,
+    activeSlashCategory,
+    menuMatches,
+    slashNoMatchToken,
+    slashNoMatchSuggestions,
+    slashArg,
+    slashArgMatches,
+    slashArgAll,
+    slashOpen,
+    slashArgOpen
+  } = painted;
+  const menuIndex = Math.min(menuSel, Math.max(0, menuMatches.length - 1));
+  const slashNoMatchIndex = Math.min(slashNoMatchSel, Math.max(0, slashNoMatchSuggestions.length - 1));
   const slashArgIndex = Math.min(slashArgSel, Math.max(0, slashArgMatches.length - 1));
   const slashArgContextEntry = slashArg !== undefined
     ? activeSlashCommandHint(`${slashArg.command} `, commandEntries)
@@ -1157,8 +1204,6 @@ export function Composer({
   // slash COMMAND menu (typing `/cmd`, no space) → slash ARGUMENT menu (`/cmd <value>`, after the space) →
   // `@` mention menu → none. These are naturally near-exclusive (command menu needs no space; arg needs one;
   // mention needs no leading `/`), but the explicit ordering guarantees exactly one owner.
-  const slashOpen = menuMatches.length > 0;
-  const slashArgOpen = !slashOpen && slashArgMatches.length > 0;
   const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
   const slashHintEntry = !menuDismissed && !slashArgDismissed && !slashOpen && !slashArgOpen && !mentionOpen
     ? activeSlashCommandHint(value, commandEntries)
@@ -1169,10 +1214,13 @@ export function Composer({
   // state. The shadows are the whole mechanism: the handler body is unchanged, but it now computes
   // from the composer as it truly is at this keystroke rather than as React last painted it.
   //
-  // What stays PAINT-derived is deliberate: which dropdown is open and what it contains
-  // (`menuMatches` and friends). A dropdown can only offer what the user has actually seen, so the
-  // LIST is the one the frame showed — while the SELECTION, the dismissal and the search query,
-  // which are things the user DID, fold live.
+  // The slash cards are LIVE too: which one is open and what it lists come from the draft at this
+  // keystroke (`liveSlashMenus`). They used to be paint-derived ("a dropdown can only offer what the
+  // user has seen"), but keys outrun frames: `/mo` + Tab inside one render window completed `/help`
+  // from the stale bare-"/" list, and `/mo` + Enter submitted `/mo` because no menu was painted yet.
+  // The outcome of a key sequence must not depend on how fast the screen kept up; the frame that
+  // follows shows the same list. Only the `@`-file list stays paint-derived: it arrives from a
+  // directory read, so there is nothing to recompute.
   //
   // `forcePaste` marks input the terminal PROVED is pasted content (it arrived inside bracketed-paste
   // markers), so it inserts verbatim instead of being interpreted as keys or vim commands.
@@ -1217,7 +1265,23 @@ export function Composer({
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
     const vim = liveVim();
-    // Selections clamp against the list the frame is showing — a held ↓ must step once per press.
+    const {
+      rawMenuMatches,
+      slashCategories,
+      defaultSlashCategory,
+      menuMatches,
+      slashNoMatchToken,
+      slashNoMatchSuggestions,
+      slashArg,
+      slashArgMatches,
+      slashOpen,
+      slashArgOpen
+    } = liveSlashMenus();
+    const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
+    const slashHintEntry = !liveMenuDismissed() && !liveSlashArgDismissed() && !slashOpen && !slashArgOpen && !mentionOpen
+      ? activeSlashCommandHint(value, commandEntries)
+      : undefined;
+    // Selections clamp against the live list — a held ↓ must step once per press.
     const menuIndex = Math.min(liveMenuSel(), Math.max(0, menuMatches.length - 1));
     const slashArgIndex = Math.min(liveSlashArgSel(), Math.max(0, slashArgMatches.length - 1));
     const mentionIndex = Math.min(liveMentionSel(), Math.max(0, mentionMatches.length - 1));
@@ -1308,7 +1372,9 @@ export function Composer({
     // When a dropdown is open it owns navigation/apply/dismiss keys; everything else falls through to
     // normal editing. One useInput owner — no competing key handlers.
     if (slashOpen) {
-      if ((key.leftArrow || key.rightArrow) && slashCategories.length > 1) {
+      // ←/→ browse the group tabs only on a bare "/": once a query is typed they move the cursor in it,
+      // as they do everywhere else in the composer.
+      if ((key.leftArrow || key.rightArrow) && slashCategories.length > 1 && value.trim() === "/") {
         // Live category too: two ←/→ inside one commit window must step two tabs, not one.
         const chosen = liveSlashCategory();
         const liveCategory = chosen !== undefined && slashCategories.includes(chosen) ? chosen : defaultSlashCategory;
@@ -1317,13 +1383,15 @@ export function Composer({
         if (nextCategory !== undefined) {
           setSlashCategory(nextCategory);
           setMenuSel(0);
-          // Switching tabs is an explicit menu gesture, like ↑/↓: a following Enter takes the
-          // highlighted row rather than the typed text (OMEGA-QA-041).
-          setMenuNavigated(true);
+          // A tab switch lands on the group's first row without choosing it: Enter fills a browse row
+          // there (never the typed text, OMEGA-QA-041) and runs one only after ↑/↓ chose it.
+          setMenuNavigated(false);
           return;
         }
       }
-      const action = slashMenuAction(input, key, menuIndex, menuMatches.length);
+      // A digit that continues a real command name (`/m1…`) is typing, not a 1-9 quick-pick.
+      const digitIsTyping = /^\d$/.test(input) && [...knownCommandTokens].some((token) => token.startsWith(`${value.toLowerCase()}${input}`));
+      const action = slashMenuAction(input, key, menuIndex, menuMatches.length, { digits: !digitIsTyping });
       if (action.kind === "move") { setMenuSel(action.index); setMenuNavigated(true); return; }
       if (action.kind === "dismiss") {
         // F2 — a menu the bare `/` opened is closed by taking the `/` back. Leaving it behind made
@@ -1364,7 +1432,8 @@ export function Composer({
             picked,
             fromEnter: key.return === true,
             navigated: liveMenuNavigated(),
-            knownTokens: knownCommandTokens
+            knownTokens: knownCommandTokens,
+            wantsArgument: slashCommandWantsArgument(picked)
           });
           setMenuSel(0);
           setMenuNavigated(false);
@@ -1385,7 +1454,8 @@ export function Composer({
       // Reuses slashMenuAction (incl. 1-9 quick-pick — handy for short value lists). A CHOSEN value
       // (↑/↓ then Enter, or a digit) submits the full command — the one-keystroke forms flow. An
       // un-navigated Enter runs what was typed and Tab fills without sending; see `resolveSlashArgEnter`.
-      const action = slashMenuAction(input, key, slashArgIndex, slashArgMatches.length);
+      const digits = slashArgDigitsPick(slashArgChoices(slashArg.command, argumentChoices));
+      const action = slashMenuAction(input, key, slashArgIndex, slashArgMatches.length, { digits });
       if (action.kind === "move") { setSlashArgSel(action.index); setSlashArgNavigated(true); return; }
       if (action.kind === "dismiss") { setSlashArgDismissed(true); onEscapeConsumed?.(); return; }
       if (action.kind === "apply") {
@@ -1396,7 +1466,10 @@ export function Composer({
             partial: slashArg.partial,
             picked: picked.value,
             via: key.return === true ? "enter" : key.tab === true ? "tab" : "digit",
-            navigated: liveSlashArgNavigated()
+            navigated: liveSlashArgNavigated(),
+            ...(picked.takesMore === true ? { pickedTakesMore: true } : {}),
+            ...(picked.fillFirst === true ? { pickedFillFirst: true } : {}),
+            ...(argumentChoices?.(slashArg.command) !== undefined ? { openSet: true } : {})
           });
           setSlashArgSel(0);
           setSlashArgNavigated(false);
@@ -1632,7 +1705,7 @@ export function Composer({
       setMenuNavigated(false);
       setSlashNoMatchSel(0);
       setSlashCategory(undefined);
-      setSlashArgSel(0);
+      setSlashArgSel(0); setSlashArgNavigated(false); // a new value query starts un-navigated, like the menu
       setMentionSel(0);
     }
     if (result.submit !== undefined) {
@@ -1656,14 +1729,26 @@ export function Composer({
   // `terminal-input.ts` for the full rationale and the reference model (crossterm's `Event::Paste`).
   const decoder = useRef(createPasteDecoder());
   const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A chunk that carried a Tab inside typed text (`/mo⇥` from a fast typist) is replayed piece by piece,
+  // each Tab as the completion key it was — see `slashTabPieces`.
+  const handleTyped = (text: string, key: InputKey): void => {
+    const pieces = key.tab ? undefined : slashTabPieces(text, draftRef.current.value);
+    if (pieces === undefined) {
+      handleChunk(text, key);
+      return;
+    }
+    for (const piece of pieces) {
+      handleChunk(piece === "\t" ? "" : piece, piece === "\t" ? TAB_KEY : PLAIN_KEY);
+    }
+  };
   const applyEvents = (events: readonly TerminalInputEvent[], input: string, key: InputKey): void => {
     for (const event of events) {
       if (event.kind === "raw") {
-        handleChunk(input, key);
+        handleTyped(input, key);
       } else if (event.kind === "paste") {
         handleChunk(event.text, PLAIN_KEY, true);
       } else if (event.kind === "text") {
-        handleChunk(event.text, PLAIN_KEY);
+        handleTyped(event.text, PLAIN_KEY);
       } else if (event.kind === "newline") {
         handleChunk("", NEWLINE_KEY);
       } else if (key.shift || key.meta) {
@@ -1782,6 +1867,36 @@ export function Composer({
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
   const visualLines = composerVisualLines(value, curCursor, textWidth);
+  // One height for the slash cards of a `/` line still being picked — the command menu, the value list and
+  // the did-you-mean card — so the composer never jumps as the matches narrow, a value list opens, or a typo
+  // turns the menu into the did-you-mean card. The arguments card of a chosen command keeps its own height:
+  // free-form arguments can run to several lines, and a held box would be mostly blank.
+  const slashPanelRows = Math.min(SLASH_PANEL_ROWS, slashMenuRowBudget(stdout?.rows));
+  const bareSlash = value.trim() === "/";
+  const pickedCommand = slashOpen ? menuMatches[menuIndex] : undefined;
+  const pickedValue = slashArgOpen ? slashArgMatches[slashArgIndex] : undefined;
+  const argDigits = slashArg !== undefined && slashArgDigitsPick(slashArgChoices(slashArg.command, argumentChoices));
+  const enterHint = pickedCommand !== undefined
+    ? describeSlashMenuEnter({
+        typed: value,
+        picked: pickedCommand,
+        navigated: liveMenuNavigated(),
+        knownTokens: knownCommandTokens,
+        wantsArgument: slashCommandWantsArgument(pickedCommand)
+      })
+    : pickedValue !== undefined && slashArg !== undefined
+      ? describeSlashArgEnter({
+          command: slashArg.command,
+          partial: slashArg.partial,
+          picked: pickedValue.value,
+          navigated: liveSlashArgNavigated(),
+          ...(pickedValue.takesMore === true ? { pickedTakesMore: true } : {}),
+          ...(pickedValue.fillFirst === true ? { pickedFillFirst: true } : {}),
+          ...(argumentChoices?.(slashArg.command) !== undefined ? { openSet: true } : {})
+        })
+      : "⏎ run";
+  // The card's footer names Enter with the same verb as the hint line, so the two never disagree.
+  const enterVerb = enterHint.startsWith("⏎ run") ? "run" : enterHint.startsWith("⏎ add arguments") ? "add args" : "fill";
 
   return (
     <Box flexDirection="column">
@@ -1791,15 +1906,24 @@ export function Composer({
           entries={menuMatches}
           selected={menuIndex}
           tabEntries={rawMenuMatches}
+          lockedRows={slashPanelRows}
+          groupKeys={bareSlash}
+          enterVerb={enterVerb}
           {...(activeSlashCategory !== undefined ? { activeCategory: activeSlashCategory } : {})}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : slashArgOpen ? (
         <SlashMenu
           theme={theme}
-          entries={slashArgMatches.map((c) => ({ name: c.value, summary: c.summary }))}
+          entries={slashArgMatches.map((c) => ({
+            name: c.value,
+            summary: c.summary,
+            matchPositions: c.matchPositions,
+            ...(argDigits ? {} : { digitsOff: true })
+          }))}
           selected={slashArgIndex}
           surface="value"
+          lockedRows={slashPanelRows}
           {...(slashArgContextEntry !== undefined ? { contextEntry: slashArgContextEntry, contextLabel: "choose" } : {})}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
@@ -1823,6 +1947,7 @@ export function Composer({
           token={slashNoMatchToken}
           suggestions={slashNoMatchSuggestions}
           selected={slashNoMatchIndex}
+          lockedRows={slashPanelRows}
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}
         />
       ) : null}
@@ -1871,14 +1996,13 @@ export function Composer({
             : footerNotice !== undefined
               ? footerNotice
             : slashOpen || slashArgOpen || mentionOpen
-              ? slashOpen && slashCategories.length > 1
-                ? "↑/↓ select · ←/→ tabs · ⇥ complete · ⏎ run typed · esc"
+              // The ⏎ part names what Enter will do on the highlighted row (`⏎ run /model`,
+              // `⏎ add arguments to /background`, `⏎ run typed`) — the same rule the key applies.
+              ? slashOpen
+                ? `↑/↓ select${bareSlash && slashCategories.length > 1 ? " · ←/→ tabs" : ""} · ⇥ complete · ${enterHint} · esc dismiss`
                 : slashArgOpen
-                  // The value picker fills on ⇥ and RUNS on ⏎ — what was typed, or the value moved to.
-                  ? "↑/↓ choose · ⇥ fill in · ⏎ run · esc dismiss"
-                  : mentionOpen
-                    ? "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
-                    : "↑/↓ select · ⇥ complete · ⏎ run typed · esc dismiss"
+                  ? `↑/↓ choose · ⇥ fill in · ${enterHint}${slashArgAll > slashArgMatches.length ? ` · ${slashArgMatches.length} of ${slashArgAll}` : ""} · esc dismiss`
+                  : "↑/↓ select · ⇥/⏎ insert path · esc dismiss"
               : messageDraft !== undefined && value === messageDraft
                 ? `${value.trim().split(/\s+/)[0] ?? value} is not a command · ⏎ send this as a message · edit to change it`
               : slashHintEntry !== undefined
