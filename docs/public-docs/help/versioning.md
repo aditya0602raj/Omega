@@ -17,7 +17,7 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-109`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-102`.
 </details>
 
 ## The version promise
@@ -79,7 +79,7 @@ Every tier, with the reason for it: `release/export-stability.json:1-27`. The fl
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:46-50`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
+The window: `release/version-policy.json:39-43`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
 
 </details>
 
@@ -93,7 +93,7 @@ Report a vulnerability as [SECURITY.md](../../../SECURITY.md) describes.
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:51-54`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
+The window: `release/version-policy.json:44-47`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
 
 </details>
 

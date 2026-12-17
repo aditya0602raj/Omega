@@ -42791,6 +42791,9 @@ export function isSocietySchedulerError(value: unknown): value is SocietySchedul
 export function isStreamingModelProvider(provider: ModelProvider): provider is StreamingModelProvider;
 
 // @public
+export function isStreamTransportCutError(error: unknown): boolean;
+
+// @public
 export function isStructurallyEmpty(content: JsonValue): boolean;
 
 // @public
@@ -51956,6 +51959,11 @@ export interface ModelRetryOptions {
 }
 
 // @public (undocumented)
+export interface ModelRetryOptions {
+    readonly resendStreamCutAfterOutput?: boolean;
+}
+
+// @public (undocumented)
 export type ModelRole = "execution" | "planning" | "review" | "summarize" | "title" | "embed" | "vision" | "cheap";
 
 // @public
@@ -53019,12 +53027,23 @@ export interface ModelStreamForwardSource {
 }
 
 // @public
+export interface ModelStreamInterruptedDetails {
+    readonly bytesReceived?: number;
+    readonly cause?: unknown;
+    readonly eventsReceived?: number;
+    readonly transportCut?: boolean;
+}
+
+// @public (undocumented)
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string);
+    constructor(providerId: string, api: string, expected: string, message?: string, details?: ModelStreamInterruptedDetails);
     readonly api: string;
+    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
+    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
+    readonly transportCut?: boolean;
 }
 
 // @public
@@ -76695,8 +76714,8 @@ export type ReadOnlySqlCheck = {
 // @public
 export function readPromotionRollbackMarker(decision: PromotionDecision): PromotionRollbackMarker | undefined;
 
-// @public
-export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncIterable<string>;
+// @public (undocumented)
+export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
 export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
@@ -84339,6 +84358,7 @@ export interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -94108,6 +94128,16 @@ export interface SqlToolsOptions {
     readonly namePrefix?: string;
     readonly readOnlyTransaction?: boolean;
     readonly timeoutMs?: number;
+}
+
+// @public
+export interface SseStreamContext {
+    // (undocumented)
+    readonly api: string;
+    // (undocumented)
+    readonly expected?: string;
+    // (undocumented)
+    readonly providerId: string;
 }
 
 // @public

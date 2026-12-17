@@ -90,7 +90,7 @@ import { singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -1361,7 +1361,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence)) {
       if (data === "[DONE]") {
         sawDone = true;
         break;
@@ -2891,7 +2891,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const state = new ResponsesStreamState(providerRequest);
     const responsesNameReverse = chatCompletionsToolNameMaps(providerRequest.tools, `responses:${this.id}`).reverse;
     let sawDone = false;
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "responses", expected: "response.completed" })) {
       if (data === "[DONE]") {
         if (!state.completed) {
           throw new ModelStreamInterruptedError(
@@ -4799,7 +4799,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     }
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" })) {
       const event = parseSseJson(data);
       // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
       // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
@@ -9513,11 +9513,24 @@ class ResponsesStreamState {
  * provider) reuse the SAME careful CRLF-normalization + abort-aware reader instead of re-implementing it.
  * Byte-identical for existing callers (only the visibility changed).
  */
-export async function* readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncIterable<string> {
+/** Context attached to {@link readServerSentEventData} so mid-stream transport cuts wrap cleanly into {@link ModelStreamInterruptedError}. */
+export interface SseStreamContext {
+  readonly providerId: string;
+  readonly api: string;
+  readonly expected?: string;
+}
+
+export async function* readServerSentEventData(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
+  context?: SseStreamContext
+): AsyncIterable<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let reachedEof = false;
+  let bytesReceived = 0;
+  let eventsReceived = 0;
 
   try {
     while (true) {
@@ -9526,18 +9539,38 @@ export async function* readServerSentEventData(body: ReadableStream<Uint8Array>,
         reachedEof = true;
         break;
       }
+      if (value !== undefined) {
+        bytesReceived += value.byteLength;
+      }
       buffer += decoder.decode(value, { stream: true });
       buffer = buffer.replace(/\r\n/g, "\n");
-      yield* drainSseData(buffer, (remaining) => {
+      for (const data of drainSseData(buffer, (remaining) => {
         buffer = remaining;
-      });
+      })) {
+        eventsReceived += 1;
+        yield data;
+      }
     }
 
     buffer += decoder.decode();
     buffer = buffer.replace(/\r\n/g, "\n");
-    yield* drainSseData(`${buffer}\n\n`, (remaining) => {
+    for (const data of drainSseData(`${buffer}\n\n`, (remaining) => {
       buffer = remaining;
-    });
+    })) {
+      eventsReceived += 1;
+      yield data;
+    }
+  } catch (caught) {
+    if (context !== undefined && eventsReceived > 0 && signal?.aborted !== true && isStreamTransportCutError(caught)) {
+      throw new ModelStreamInterruptedError(
+        context.providerId,
+        context.api,
+        context.expected ?? "stream completion",
+        `Model provider ${context.providerId} stream interrupted after ${eventsReceived} event(s) (${bytesReceived} bytes) (${context.api}).`,
+        { eventsReceived, bytesReceived, transportCut: true, cause: caught }
+      );
+    }
+    throw caught;
   } finally {
     if (!reachedEof) {
       try {
@@ -10365,4 +10398,24 @@ function withoutTrailingSlashes(text: string): string {
   let end = text.length;
   while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
   return text.slice(0, end);
+}
+
+async function* readChatCompletionsSseData(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal | undefined,
+  providerId: string,
+  gatewayEvidence: OneKeyGatewayEvidence | undefined
+): AsyncIterable<string> {
+  try {
+    yield* readServerSentEventData(body, signal, {
+      providerId,
+      api: "chat.completions",
+      expected: "a finish_reason or [DONE]"
+    });
+  } catch (caught) {
+    if (isModelStreamInterruptedError(caught) && gatewayEvidence !== undefined) {
+      throw withOneKeyGatewayEvidence(caught as ModelStreamInterruptedError, gatewayEvidence);
+    }
+    throw caught;
+  }
 }

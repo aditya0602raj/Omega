@@ -864,7 +864,7 @@ With the old code, the stream stops after the text, with no `finish_reason` and 
 
 <details><summary>Source</summary>
 
-The default `fetch`, the dispatcher and the proxy-variable warning: `packages/core/src/model-http-fetch.ts:42-275`. `vertex:`'s transport and the test mark: `packages/core/src/model-http-fetch.ts:277-293`. The idle limit and the wall clock: `packages/core/src/model-call-deadline.ts:1-39`. The interrupted stream: `packages/core/src/model-stream-integrity.ts:22-57`. The classifier and `modelErrorHttpStatus`: `packages/core/src/model-retry.ts:246-319`.
+The default `fetch`, the dispatcher and the proxy-variable warning: `packages/core/src/model-http-fetch.ts:42-275`. `vertex:`'s transport and the test mark: `packages/core/src/model-http-fetch.ts:277-293`. The idle limit and the wall clock: `packages/core/src/model-call-deadline.ts:1-39`. The interrupted stream: `packages/core/src/model-stream-integrity.ts:22-87`. The classifier and `modelErrorHttpStatus`: `packages/core/src/model-retry.ts:246-319`.
 </details>
 
 ### omega memory delete --erase exits by its receipt

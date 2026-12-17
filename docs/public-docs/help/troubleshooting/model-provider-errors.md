@@ -365,7 +365,7 @@ A `vendor:model` provider resends a request the vendor refused (a `429` that is 
 
 <details><summary>Source</summary>
 
-Statuses 408, 409, 429 and 5xx are transient; other statuses in the message, and words such as `unauthorized` or `not_found`, are not (`packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:650-652`).
+Statuses 408, 409, 429 and 5xx are transient; other statuses in the message, and words such as `unauthorized` or `not_found`, are not (`packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:679-681`).
 
 </details>
 

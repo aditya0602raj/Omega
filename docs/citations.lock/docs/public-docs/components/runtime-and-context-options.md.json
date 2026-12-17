@@ -193,7 +193,7 @@
       "packages/core/src/runtime.ts:5253": [{ "text": "turnMessages = [...turnMessages, {", "sha": "36f6c1811b7d" }],
       "packages/core/src/runtime.ts:5309-5320": [{ "text": "turn,", "sha": "9c4b9f5a7c5f" }],
       "packages/core/src/runtime.ts:5468-5474": [{ "text": "if (prepared === undefined) break;", "sha": "8b4c5825ef3b" }],
-      "packages/core/src/runtime.ts:5482-5498": [{ "text": "editedBy: readonly string[] | undefined,", "sha": "10fed4449fab" }],
+      "packages/core/src/runtime.ts:5482-5498": [{ "text": "editedBy: readonly string[] | undefined,", "sha": "e3bedc9f38e3" }],
       "packages/core/src/runtime.ts:5580-5585": [{ "text": "// BEFORE the call fires, conservatively estimate its cost and decide fail-closed whether it", "sha": "02c78df112d5" }],
       "packages/core/src/runtime.ts:5617-5622": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
       "packages/core/src/runtime.ts:5638-5692": [{ "text": "tools.length > 0 &&", "sha": "de75fef81f4e" }],

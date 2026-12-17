@@ -17,9 +17,9 @@
       "packages/core/src/learning.ts:1841-1848": [{ "text": "// no workspace, org, user or session identity ever reaches it — so a `LearningPolicy.scopes` naming any", "sha": "a6a8f11b52f9" }],
       "packages/core/src/learning.ts:7544-7545": [{ "text": "payload: JsonObject,", "sha": "41419a4202f3" }],
       "packages/core/src/operation-authorization.ts:54-67": [{ "text": "export interface OmegaOperationAuthorization {", "sha": "b957fc54d4d2" }],
-      "packages/core/src/runtime.ts:7739-7746": [{ "text": "...(heldMetadataField(existing, \"reviewerResponded\") === true ? { reviewerResponded: true, toolExecuted: false } : {}),", "sha": "d41854c74d79" }],
-      "packages/core/src/runtime.ts:9374-9427": [{ "text": "} else if (review.decision.action === \"escalate\") {", "sha": "da574492f8c9" }],
-      "packages/core/src/runtime.ts:9376-9427": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "567ae190131a" }],
+      "packages/core/src/runtime.ts:7724-7731": [{ "text": "...(heldMetadataField(existing, \"reviewerResponded\") === true ? { reviewerResponded: true, toolExecuted: false } : {}),", "sha": "d41854c74d79" }],
+      "packages/core/src/runtime.ts:9303-9356": [{ "text": "} else if (review.decision.action === \"escalate\") {", "sha": "da574492f8c9" }],
+      "packages/core/src/runtime.ts:9305-9356": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "567ae190131a" }],
       "packages/core/src/types.ts:1478-1531": [{ "text": "export interface RunInput {", "sha": "f2e53b990fe1" }],
       "packages/core/src/types.ts:1497-1515": [{ "text": "/**", "sha": "1f378c810d4b" }],
       "packages/gateway/src/identity-store.ts:1-6": [{ "text": "/**", "sha": "1e8dde28cf3c" }],
@@ -29,7 +29,7 @@
       "packages/gateway/src/session-key.ts:1-25": [{ "text": "/**", "sha": "800fa228fec1" }],
       "packages/memory/src/stores/memory.ts:12795-12805": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "b90e90963c4a" }],
       "packages/memory/src/stores/memory.ts:13004-13010": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
-      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
+      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
       "packages/memory/src/stores/memory.ts:277-281": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
       "packages/memory/src/types.ts:1071-1096": [{ "text": "/**", "sha": "b640e9f7cbdc" }]
     }
