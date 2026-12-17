@@ -16,7 +16,7 @@ Find an entry on Omega Hub, copy it into your project, run it with no key, then 
 
 ## Before you start
 
-- A built checkout (`pnpm install && pnpm build`, where `omega` is `node packages/cli/dist/index.js`), or an installed `omega` CLI (for compact GitHub Hub repos under 32 MiB via `--from github:<owner>/<repo>@<sha-or-tag>`, or a hosted registry).
+- A built checkout (`pnpm install && pnpm build`, where `omega` is `node packages/cli/dist/index.js`), or an installed `omega` CLI (for compact GitHub Hub repos ≤32 MiB via `--from github:<owner>/<repo>@<sha-or-tag>`, or hosted registry reads/`add`).
 - Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later.
 - To run with your model, that vendor's key in your shell or in a `.env` file.
 
@@ -102,7 +102,7 @@ omega hub add cafe-chat-page
 
 ### Run it with no key
 
-`run` runs your copy (`./<id>`, or `add --dir`), a compact `--from github:<owner>/<repo>@<sha-or-tag>` repo (≤32 MiB tarball) from an installed CLI, or the checkout's entry. It strips live keys (`keys`, `*_API_KEY`, `*_TOKEN`, cloud credentials) and blocks non-loopback network access to prevent accidents, not as a sandbox ([Limits](#limits)). A scripted model plays the agent:
+`run` runs your copy (`./<id>`, or `add --dir`), the checkout's entry, or `hub:<publisher>/<name>` from a built checkout, or a compact `--from github:<owner>/<repo>@<sha-or-tag>` repo (≤32 MiB tarball) from an installed CLI. It strips live keys (`keys`, `*_API_KEY`, `*_TOKEN`, cloud credentials) and blocks non-loopback network access to prevent accidents, not as a sandbox ([Limits](#limits)). A scripted model plays the agent:
 
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.test.ts -->
 ```bash
@@ -174,7 +174,7 @@ Keep it running with `omega hub run cafe-chat-page -- --serve` and open the page
 | --- | --- | --- |
 | A checkout or folder | `--local` (or `OMEGA_HUB_DIR`) | Reads `hub/` offline with no network requests |
 | A GitHub tarball | `--from github:<owner>/<repo>@<sha-or-tag>` | Tarball cap 32 MiB compressed (64 MiB uncompressed); keeps `hub/**` and manifest files, blocks links/escapes, rechecks entries. Works from an installed CLI for compact Hub repos (full `future-agi/omega` tags exceed 32 MiB; use `--local`) |
-| A hosted registry (optional) | `hub:<publisher>/<name>@<version>`, e.g. `omega hub add hub:future-agi/first-agent@1.0.0` | Verifies approval, bundle SHA-256, and file digest; any mismatch ends with "Nothing was installed". Works from an installed CLI without a checkout |
+| A hosted registry (optional) | `hub:<publisher>/<name>@<version>`, e.g. `omega hub add hub:future-agi/first-agent@1.0.0` | Verifies approval, bundle SHA-256, and file digest; any mismatch ends with "Nothing was installed". `add` works without a checkout; `run hub:<publisher>/<name>` requires one |
 
 A hosted Hub registry is optional; checkout and `--from github:<owner>/<repo>@<sha-or-tag>` sources need none. If using a staged registry, [sign in first](#if-something-goes-wrong). Your token goes only to `--registry`, else `OMEGA_HUB_REGISTRY`, else your login's registry—never to one named only in `.omega/hub.lock.json`. Public reads carry no token.
 
@@ -197,7 +197,7 @@ CI runs `omega hub check` on every entry:
 
 > [!WARNING]
 > **Limits.**
-> - Hub entries import Omega packages. Run them with `omega hub run` from an installed CLI (with `--from github:...` for repos ≤32 MiB) or a built checkout; for plain `node`, install the packages in [Installation](../../get-started/installation.md).
+> - Hub entries import Omega packages. `omega hub run` needs a built checkout for local copies and `hub:<publisher>/<name>` entries, or an installed CLI with `--from github:...` (repos ≤32 MiB); for plain `node`, install the packages in [Installation](../../get-started/installation.md).
 > - `--from github:...` fetches public tarballs without credentials up to 32 MiB compressed (64 MiB uncompressed). Larger repos (such as full `future-agi/omega` tags) fail the cap; use a checkout (`--local`).
 > - CI runs the keyless path only. A `models.live` model is called only when someone runs `omega hub check <id> --live <model> --stamp`, which records the date.
 > - A registry install trusts the registry that served it: versions are not signed, and maintainer review is not a code audit.
@@ -207,9 +207,9 @@ CI runs `omega hub check` on every entry:
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `this form requires an Omega checkout` | No checkout found | Use `--from github:<owner>/<repo>@<sha-or-tag>` (repos ≤32 MiB) or a hosted `hub:` registry. Only `new`, `check`, and `index` need a checkout |
+| `this form requires an Omega checkout` | No checkout found | Use `--from github:<owner>/<repo>@<sha-or-tag>` (repos ≤32 MiB) or a hosted `hub:` registry for `list`/`search`/`show`/`add`. `new`, `check`, `index`, `publish`, and `run` (local copies and `hub:<publisher>/<name>`) require a checkout |
 | `... is over the 32 MiB limit for a hub archive` | Tarball exceeds 32 MiB (e.g. full `future-agi/omega` tag) | Use a local checkout (`--local` / `OMEGA_HUB_DIR`), a Hub repo ≤32 MiB, or a hosted registry |
-| `It imports @omega/core, which ... cannot resolve` | Project does not link Omega packages | Use `omega hub run <id>` (or `--from github:<owner>/<repo>@<sha-or-tag>`), which resolves bundled or checkout packages automatically |
+| `It imports @omega/core, which ... cannot resolve` | Project does not link Omega packages | Use `omega hub run <id>` from a checkout (or `--from github:<owner>/<repo>@<sha-or-tag>` for compact repos), which resolves packages automatically |
 | `R15 ... the recording is stale at line N` | The run's output changed | `omega hub check <id> --record`; print fixed dates and ids, or add a `demo.redact` pattern |
 | `OPENAI_API_KEY  missing` | The key is not in your shell or `--env-file` | Set it, then run again |
 | `Removed from the Omega Hub: ...` | The entry, its digest or its bundle hash is on the Hub blocklist. `add` and `run` refuse it, copies already on disk included | Replace it. `omega hub outdated` fetches the list again and reports every removed, yanked or moved entry in your lock. `--allow-removed` runs it anyway, unless it was removed for a security issue |
