@@ -86,6 +86,7 @@ import { FAMILIES_WITH_OWN_SUBCOMMAND_HELP, PATHS_WITH_OWN_HELP, REFERENCE_NAME,
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
 import {
   PROJECT_CAPABILITIES_FILENAME,
+  findProjectCapabilitiesFile,
   loadProjectCapabilities,
   registerProjectCapabilities
 } from "./project-capabilities.js";
@@ -1017,14 +1018,14 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "model" || command === "models") {
-    const modelArgs = args.slice(1);
+    const modelArgs = args.slice(1); if (["add", "edit", "remove", "rm", "import", "hide", "unhide", "show", "validate", "compaction"].includes(String(modelArgs[0]))) { const { modelsRegistryCommand } = await import("./models-registry-command.js"); process.exitCode = await modelsRegistryCommand(modelArgs, { stdout: process.stdout, stderr: process.stderr }); return; } // the model registry overlay (~/.omega/models.json)
     const wantsCatalog =
       command === "models"
         ? modelArgs[0] === undefined ||
           (String(modelArgs[0]).startsWith("--") &&
             modelArgs[0] !== "--help" &&
             modelArgs[0] !== "-h") ||
-          modelArgs[0] === "list" ||
+          modelArgs[0] === "list" || modelArgs[0] === "refresh" ||
           modelArgs[0] === "catalog"
         : modelArgs[0] === "list" || modelArgs[0] === "catalog";
     if (wantsCatalog) {
@@ -1135,6 +1136,13 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "chat") {
     ({ chatCommand } = await import("./chat-command.js")); process.exitCode = await chatCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "sessions") {
+    const { sessionsCommand } = await import("./sessions-command.js");
+    const [, ...sessionsArgs] = args;
+    process.exitCode = await sessionsCommand(sessionsArgs);
     return;
   }
 
@@ -1637,14 +1645,28 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
   if (hasFlag(args, "--durable")) {
     const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
-    const submitReason = valueAfter(args, "--reason"), submitOptions = { ...(hasFlag(args, "--no-mcp") ? { metadata: { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } } : {}), ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {}) }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; --retries saves the run-level retry policy
+    const resolvedSpecPath = path.resolve(specPath);
+    const resolvedCapabilitiesPath = findProjectCapabilitiesFile({
+      specPath,
+      explicit: valueAfter(args, "--capabilities")
+    });
+    const submitMetadata: Record<string, string> = {
+      ...(hasFlag(args, "--no-mcp") ? { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } : {}),
+      [RUN_PROJECT_SPEC_METADATA_KEY]: resolvedSpecPath,
+      ...(resolvedCapabilitiesPath !== undefined ? { [RUN_PROJECT_CAPABILITIES_METADATA_KEY]: path.resolve(resolvedCapabilitiesPath) } : {})
+    };
+    const submitReason = valueAfter(args, "--reason"), submitOptions = {
+      ...(Object.keys(submitMetadata).length > 0 ? { metadata: submitMetadata } : {}),
+      ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {})
+    }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; project spec/capabilities paths let a worker started outside the project find its declarations
+    const isQueuedOrPaused = hasFlag(args, "--queued") || hasFlag(args, "--paused");
     const record = await withDurableRunStore(runStorePath, async (store) => {
       const controller = new DurableRunController({
         runtime,
         trace: teeWithDefaultTraceEgress(trace),
         store
       });
-      return hasFlag(args, "--queued") || hasFlag(args, "--paused")
+      return isQueuedOrPaused
         ? controller.submit(mcp?.agent ?? runAgent, { input }, {
           paused: hasFlag(args, "--paused"), ...submitOptions,
           ...(submitReason !== undefined ? { reason: submitReason } : {})
@@ -1662,7 +1684,13 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       });
       return;
     }
-    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n`);
+    const capsArg = resolvedCapabilitiesPath !== undefined && path.dirname(path.resolve(resolvedCapabilitiesPath)) !== path.resolve(process.cwd())
+      ? ` --capabilities ${path.relative(process.cwd(), resolvedCapabilitiesPath) || resolvedCapabilitiesPath}`
+      : "";
+    const drainHint = isQueuedOrPaused && capsArg !== ""
+      ? `Drain with: omega worker --run-store ${runStorePath}${capsArg} --max-runs 1\n`
+      : "";
+    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n${drainHint}`);
     if (record.status === "failed") process.stderr.write(`omega run: the run failed: ${record.error ?? "no reason recorded"}\n`);
     return;
   }
@@ -5994,15 +6022,50 @@ async function worker(args: string[]): Promise<number> {
 
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
+  const runMcp = await import("./run-mcp.js"), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const explicitCapabilitiesPath = valueAfter(args, "--capabilities");
+  const queuedRuns = await store.list("queued");
+  const workerCapabilities = await resolveWorkerCapabilitiesForQueuedRuns({
+    base: capabilities,
+    explicitCapabilitiesPath,
+    runStorePath,
+    queuedRuns
+  });
+  const missingContext = await preflightWorkerQueuedCapabilities({
+    queuedRuns,
+    capabilities: workerCapabilities,
+    runStorePath,
+    args,
+    runMcp
+  });
+  if (missingContext !== undefined && missingContext.blockedRuns < queuedRuns.length) {
+    // Other queued runs can still run: name the undeclared ones and keep draining (one bad run must not block the queue).
+    process.stderr.write(`${missingContext.warning}\n${missingContext.hint}\n`);
+  } else if (missingContext !== undefined) {
+    if (hasFlag(args, "--json")) {
+      writeJson({
+        store: runStorePath,
+        provider: provider.id,
+        dispatched: 0,
+        stoppedReason: "missing_project_capabilities",
+        error: missingContext.message,
+        missing: missingContext.missing,
+        hint: missingContext.hint
+      });
+    } else {
+      process.stderr.write(`${missingContext.message}\n${missingContext.hint}\n`);
+    }
+    return 2;
+  }
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under the --model value (worker-provider-alias.ts)
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
-    ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
+    ...workerCapabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
     maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
   });
   // User-scope `omega mcp` servers start the first time a claimed run's spec names a tool nothing else provides; the worker's `--no-mcp`, or a run saved with `omega run --no-mcp`, starts none.
-  const runMcp = await import("./run-mcp.js"), mcp = runMcp.bridgeWorkerMcpServers(args, capabilities.tools), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const mcp = runMcp.bridgeWorkerMcpServers(args, workerCapabilities.tools);
   if (mcp !== undefined) {
     const baseRun = runtime.run.bind(runtime);
     runtime.run = (async (agent: AgentSpec, input: Parameters<typeof runtime.run>[1], options?: Parameters<typeof runtime.run>[2]) => {
@@ -7899,6 +7962,9 @@ async function requiredBenchRepairCheckpoint(
 }
 
 /** Project-declared capabilities for the spec named by `--spec` / `--capabilities` (OMEGA-QA-006). */
+const RUN_PROJECT_CAPABILITIES_METADATA_KEY = "omegaProjectCapabilitiesPath";
+const RUN_PROJECT_SPEC_METADATA_KEY = "omegaSpecPath";
+
 async function projectRuntimeCapabilities(args: string[]): Promise<{
   readonly tools: ToolRegistry;
   readonly skills?: SkillRegistry;
@@ -7907,6 +7973,132 @@ async function projectRuntimeCapabilities(args: string[]): Promise<{
     specPath: valueAfter(args, "--spec"),
     explicit: valueAfter(args, "--capabilities")
   });
+}
+
+function inferProjectDirFromRunStorePath(runStorePath: string): string | undefined {
+  const resolvedStore = path.resolve(runStorePath);
+  const storeDir = path.dirname(resolvedStore);
+  if (path.basename(storeDir) === ".omega") {
+    return path.dirname(storeDir);
+  }
+  return storeDir;
+}
+
+async function resolveWorkerCapabilitiesForQueuedRuns(input: {
+  readonly base: { readonly tools: ToolRegistry; readonly skills?: SkillRegistry };
+  readonly explicitCapabilitiesPath: string | undefined;
+  readonly runStorePath: string;
+  readonly queuedRuns: readonly import("@omega/core").DurableRunRecord[];
+}): Promise<{ readonly tools: ToolRegistry; readonly skills?: SkillRegistry }> {
+  if (input.explicitCapabilitiesPath !== undefined || input.queuedRuns.length === 0) {
+    return input.base;
+  }
+  const candidateFiles = new Set<string>();
+  for (const run of input.queuedRuns) {
+    const meta = run.metadata;
+    if (meta !== undefined && typeof meta === "object") {
+      const capMeta = Object.hasOwn(meta, RUN_PROJECT_CAPABILITIES_METADATA_KEY) ? meta[RUN_PROJECT_CAPABILITIES_METADATA_KEY] : undefined;
+      if (typeof capMeta === "string" && capMeta.trim().length > 0 && existsSync(capMeta)) {
+        candidateFiles.add(path.resolve(capMeta));
+      }
+      const specMeta = Object.hasOwn(meta, RUN_PROJECT_SPEC_METADATA_KEY) ? meta[RUN_PROJECT_SPEC_METADATA_KEY] : undefined;
+      if (typeof specMeta === "string" && specMeta.trim().length > 0) {
+        const besideSpec = findProjectCapabilitiesFile({ specPath: specMeta });
+        if (besideSpec !== undefined) candidateFiles.add(path.resolve(besideSpec));
+      }
+    }
+  }
+  const inferredProjectDir = inferProjectDirFromRunStorePath(input.runStorePath);
+  if (inferredProjectDir !== undefined) {
+    const besideStore = path.resolve(inferredProjectDir, PROJECT_CAPABILITIES_FILENAME);
+    if (existsSync(besideStore)) {
+      candidateFiles.add(besideStore);
+    }
+  }
+  if (candidateFiles.size === 0) {
+    return input.base;
+  }
+  let skills = input.base.skills;
+  for (const file of candidateFiles) {
+    try {
+      const source = await loadProjectCapabilities({ explicit: file });
+      if (source === undefined) continue;
+      const registration = registerProjectCapabilities(input.base.tools, source);
+      if (registration.skills !== undefined) {
+        if (skills === undefined) {
+          skills = registration.skills;
+        } else {
+          const existing = new Set(skills.list().map((item) => item.name));
+          for (const skill of registration.skills.list()) {
+            if (!existing.has(skill.name)) {
+              skills.register(skill);
+              existing.add(skill.name);
+            }
+          }
+        }
+      }
+    } catch {
+      // Leave invalid/unreadable auxiliary manifests to surface through preflight diagnostics.
+    }
+  }
+  return {
+    tools: input.base.tools,
+    ...(skills !== undefined ? { skills } : {})
+  };
+}
+
+async function preflightWorkerQueuedCapabilities(input: {
+  readonly queuedRuns: readonly import("@omega/core").DurableRunRecord[];
+  readonly capabilities: { readonly tools: ToolRegistry; readonly skills?: SkillRegistry };
+  readonly runStorePath: string;
+  readonly args: string[];
+  readonly runMcp: typeof import("./run-mcp.js");
+}): Promise<{ readonly message: string; readonly warning: string; readonly hint: string; readonly blockedRuns: number; readonly missing: { readonly runId: string; readonly tools: readonly string[]; readonly skills: readonly string[] } } | undefined> {
+  if (input.queuedRuns.length === 0) return undefined;
+  const workerNoMcp = hasFlag(input.args, "--no-mcp");
+  const blocked: { readonly run: import("@omega/core").DurableRunRecord; readonly tools: readonly string[]; readonly skills: readonly string[] }[] = [];
+  for (const run of input.queuedRuns) {
+    const registeredTools = new Set(input.capabilities.tools.list().map((t) => t.name));
+    const registeredSkills = new Set((input.capabilities.skills?.list() ?? []).map((s) => s.name));
+    const missingTools = (run.agent.tools ?? []).filter((name) => !registeredTools.has(name));
+    const missingSkills = (run.agent.skills ?? []).filter((name) => !registeredSkills.has(name));
+    if (missingTools.length === 0 && missingSkills.length === 0) {
+      continue;
+    }
+    const meta = run.metadata;
+    const runMcpOff = workerNoMcp || (meta !== undefined && typeof meta === "object" && Object.hasOwn(meta, input.runMcp.RUN_MCP_MODE_METADATA_KEY) && meta[input.runMcp.RUN_MCP_MODE_METADATA_KEY] === "off");
+    if (runMcpOff && missingSkills.length === 0) {
+      continue;
+    }
+    if (missingSkills.length === 0 && missingTools.length > 0 && !runMcpOff) {
+      const { loadChatConfig } = await import("./chat/config.js");
+      const enabledMcp = (loadChatConfig(process.cwd(), process.env).mcpServers ?? []).filter((s) => s.enabled !== false);
+      if (enabledMcp.length > 0) {
+        continue;
+      }
+    }
+    blocked.push({ run, tools: missingTools, skills: missingSkills });
+  }
+  const first = blocked[0];
+  if (first === undefined) return undefined;
+  const inferredDir = inferProjectDirFromRunStorePath(input.runStorePath);
+  const suggestedCapPath = inferredDir !== undefined
+    ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) || path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
+    : PROJECT_CAPABILITIES_FILENAME;
+  const missingOf = (entry: (typeof blocked)[number]): string => {
+    const parts: string[] = [];
+    if (entry.tools.length > 0) parts.push(`unregistered tool(s): ${entry.tools.join(", ")}`);
+    if (entry.skills.length > 0) parts.push(`unregistered skill(s): ${entry.skills.join(", ")}`);
+    return parts.join("; ");
+  };
+  const describe = (entry: (typeof blocked)[number]): string => `${entry.run.id} (${missingOf(entry)})`;
+  return {
+    message: `omega worker: left queued run ${first.run.id} untouched — missing project declarations (${missingOf(first)}).`,
+    warning: `omega worker: queued run(s) missing project declarations will fail when claimed: ${blocked.map(describe).join(", ")}; draining the other queued runs.`,
+    hint: `Pass --capabilities ${suggestedCapPath} (or run omega worker inside the project directory containing ${PROJECT_CAPABILITIES_FILENAME}).`,
+    blockedRuns: blocked.length,
+    missing: { runId: first.run.id, tools: first.tools, skills: first.skills }
+  };
 }
 
 function summarizeTask(task: TerminalBenchTask): JsonObject {
@@ -8776,7 +8968,7 @@ function printWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`),
+    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`), ...workerMissingProviderHints(input.result.runs, input.providerId),
     "",
     `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
   ];
@@ -9953,7 +10145,7 @@ ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
 ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu, (smoke) => // its exit codes go under it, not under the family's last line
   [smoke, ...modelSmokeExitCodeHelp().map((line) => `    ${line}`)].join("\n"))}
-  omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider
+  omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider; omega models refresh [--json] re-fetches it now
   omega speech-provider check --speech-provider audio-compatible --speech-base-url url [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]
   omega trace communication-review --trace-file .omega/traces.json [--trace-id trace] [--check] [--json]
   omega trace list --trace-file <path> [--limit <n>] [--offset <n>] [--json]
@@ -10011,6 +10203,9 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs get <entryId> [--store .omega/audit-log.json] [--json]
   omega audit logs verify [--store .omega/audit-log.json] [--key-env <VAR>] [--json]
   omega chat [--backend <backend>] [--model <model>] [--session <id>] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--json]
+  omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
+  omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+  omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
   omega completions <bash|zsh|fish>   print a shell completion script (omega completions install for setup)
   omega completions install [shell]   per-shell instructions for loading that script
@@ -10045,7 +10240,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
-  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
+  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
@@ -10063,7 +10258,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
-  omega bench official-plan --runner harbor --runner-launcher uvx --agent omega-terminal-agent --model omega-frontier-latest --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]
+  omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
   omega bench official-campaign plan --stage 1|10|100|1000|10000 --campaign-id ID --manifest manifest.json --parity-proof parity.json --concurrency N --out plan.json [--previous-receipt receipt.json]
   omega bench official-campaign run --plan plan.json --parity-proof parity.json [--previous-receipt receipt.json] [--execute --state state.json --receipt-out receipt.json --resume-dead-owner --omega-codex-oauth]
   omega bench official-campaign unlock --state state.json --force
@@ -10107,9 +10302,9 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench score-loop-cycle score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--out cycle.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-cycle-run score-loop.json [--chain-receipt-out receipt.json] [--next-score-loop-out next-score-loop.json] [--cycle-plan-out cycle.json] [--out receipt.json] [--execute] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--require-reentry] [--json]
   omega bench score-loop-dispatch score-loop.json [--worker agent:tbench-repair-a] [--max-items 4] [--model futureagi/omega-terminal] [--api-key-env OMEGA_MODEL_API_KEY] [--sandbox-root .] [--out dispatch-plan.json] [--worker-pool-eval-out worker-pool.eval.json] [--team-optimization-memory latest --memory-store .omega/memory.json] [--runner-env-file .env] [--omega-cli packages/cli/dist/index.js] [--json]
-  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]
-  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]
-  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]
+  omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
+  omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir] [--allowed-run-kind public-subset] [--json]  (checkout-only)
+  omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json] [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json] [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
   omega bench schedule-runs [--schedule-run-store .omega/bench-scheduled-runs.json] [--schedule-id nightly-public-subset] [--next-actions] [--json]
   omega bench docker-plan <taskDir> [--image node:22.18.0] [--sandbox docker flags] [--json]
   omega bench validate <taskDir> [--sandbox local|docker] [--json]
@@ -10262,7 +10457,7 @@ Commands:
   inspect <taskDir>       Read task.yaml and show the benchmark run plan.
   plan <taskDir>          Print the inspect/hypothesize/edit/test repair loop.
   official-plan           Print an official benchmark runner command and integrity manifest.
-                          Use --omega-agent to load Omega's Harbor adapter bridge.
+                          Use --omega-agent (checkout-only; see integrations/harbor/README.md) to load Omega's Harbor adapter bridge.
   official-campaign       Plan or run gated 1/10/100/1000/10000-trial official Harbor campaigns (dry-run by default).
   tui-corpus              Resume a corpus through an explicit external worker command.
   official-run            Execute an official benchmark runner manifest and optionally import evidence.
@@ -10418,7 +10613,7 @@ Common options:
                           Repeatable reviewed remote repository id allow-list entry.
   --allow-remote          Allow submission-remote-execute to run remote upload commands.
   --continue-on-failure   Continue selected transport commands after a command failure.
-  --omega-agent           Use Omega's Terminal-Bench Harbor adapter bridge for official-plan.
+  --omega-agent           Use Omega's Terminal-Bench Harbor adapter bridge for official-plan (checkout-only; requires source build).
   --omega-agent-dir <p>   Directory containing omega_tb_agent.py. Default: examples/terminal-bench.
   --omega-base-url <url>  Non-secret OpenAI-compatible gateway base URL passed to the Omega bridge.
   --omega-api-key-env <name>
@@ -11903,3 +12098,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
+import { workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";

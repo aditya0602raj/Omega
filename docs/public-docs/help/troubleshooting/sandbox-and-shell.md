@@ -588,7 +588,8 @@ export async function main(stateDir: string) {
   const harness = await defineHarness({
     name: "desk",
     rootDir: stateDir,
-    sandboxOptions: { baseDir: workspaces } // (2)
+    sandboxOptions: { baseDir: workspaces },
+    sandbox: "local" // (2)
   }).start();
   try {
     const writer = harness.defineAgentProcess({ name: "writer", main: async () => "done" });
@@ -597,7 +598,6 @@ export async function main(stateDir: string) {
   } finally {
     await harness.stop();
   }
-}
 ```
 
 <!-- annotations -->

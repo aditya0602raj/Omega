@@ -37,9 +37,9 @@ Stores a vendor API key:
 
 #### OAuth / subscription mode (`--oauth`)
 
-Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS`:
+Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS` (for `--anthropic --oauth`, Omega delegates directly to your local unmodified `claude` CLI instead of storing a Claude OAuth token):
 
-- `anthropic` — Claude Pro/Max OAuth PKCE (`claude.ai/oauth/authorize` -> `console.anthropic.com/v1/oauth/token`, with `anthropic-beta: oauth-2025-04-20` on Messages API calls; headless code-paste via `console.anthropic.com/oauth/code/callback`)
+- `anthropic` / `claude-code` — delegates to your local Claude Code CLI (`claude auth status --json` / `claude auth login --claudeai`) and configures `omega chat --backend claude-code` without reading or storing any Claude token
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
 - `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option; chat requests use a short-lived Copilot API token that Omega exchanges for the stored GitHub token at `/copilot_internal/v2/token` and renews before it expires
 - `xai` — xAI Grok device-code OAuth (`auth.x.ai/oauth2/device/code` -> `auth.x.ai/oauth2/token`, verification at `accounts.x.ai/oauth2/device`) with automatic token refresh, routing OAuth inference to `https://cli-chat-proxy.grok.com/v1`
@@ -62,7 +62,7 @@ Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual cod
 
 #### Reuse mode (`--reuse`)
 
-- `--anthropic --reuse`: verifies that the user's own `claude` binary is on `PATH` and prints the `omega code-worker chat --provider claude-code` route. Reads no Claude credentials and stores nothing.
+- `--anthropic --reuse`: checks `claude auth status --json` on your local `claude` binary, runs `claude auth login --claudeai` interactively when not signed in, and configures `omega chat --backend claude-code` (alongside `omega code-worker chat --provider claude-code`). Reads no Claude credentials and stores no Claude token.
 - `--openai --reuse`: imports an existing local Codex credential read-only into Omega's store (terms-gated; never modifies the source store).
 - `--opencode --reuse`: imports an existing local OpenCode credential (`~/.local/share/opencode/auth.json`) read-only into Omega's store (terms-gated; never modifies the source store).
 

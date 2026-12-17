@@ -138,7 +138,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9781-9836`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6839-7013`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9816-9871`.
 
 </details>
 
@@ -235,7 +235,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 <!-- table: matrix -->
 | Route | Provider | Wire | Endpoint | Credential | Key variable | Default model | `vendor:` prefix in code |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key | `ANTHROPIC_API_KEY` | `claude-sonnet-4-6` | yes |
+| `anthropic/api` | Anthropic (Claude) | anthropic-messages | `https://api.anthropic.com` | api-key | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | yes |
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
@@ -277,7 +277,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-518`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-530`.
 
 </details>
 
@@ -530,7 +530,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-256`, `packages/core/src/model-list-prices.ts:260-279`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-256`, `packages/core/src/model-list-prices.ts:260-279`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:117-133`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 
@@ -549,7 +549,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7055`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1049-1051`. What each provider accepts: `packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`, `packages/core/src/models.ts:2267`, `packages/core/src/models.ts:4356`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5144-5153`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7059-7087`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1049-1051`. What each provider accepts: `packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`, `packages/core/src/models.ts:2269`, `packages/core/src/models.ts:4381`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5172-5181`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

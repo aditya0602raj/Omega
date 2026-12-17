@@ -92,7 +92,7 @@ The first run uses the live model with one tool turn (`maxTurns: 1`) and at most
 
 <details><summary>Source</summary>
 
-The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6104-6116`).
+The CLI's default store path: `packages/cli/src/permissions-command.ts:63`. Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6106-6118`).
 
 </details>
 
@@ -165,7 +165,7 @@ In every case the call must also be to the same tool, from the same agent id, fo
 
 <details><summary>Source</summary>
 
-`ToolPermissionRequirement`: `packages/core/src/types.ts:1922`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1136`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1070`.
+`ToolPermissionRequirement`: `packages/core/src/types.ts:1930`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1136`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1070`.
 
 </details>
 
@@ -252,7 +252,7 @@ The agent gets an explicit `id` because grants match on it. Without one, `agent(
 
 <details><summary>Source</summary>
 
-An agent's id defaults from its name: `packages/core/src/framework.ts:3234`.
+An agent's id defaults from its name: `packages/core/src/framework.ts:3264`.
 
 </details>
 

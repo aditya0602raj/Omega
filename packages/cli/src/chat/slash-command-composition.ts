@@ -41,7 +41,7 @@ import { buildM1Readiness } from "./readiness-surface.js";
 import { createAuthSlashCommands } from "./auth-surface.js";
 import { createHealthSlashCommands } from "./health-surface.js";
 import type { SocietyLaneTreeSummary } from "./society-lane-tree.js";
-import type { ChatDebugFailure } from "./status-formatters.js";
+import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-formatters.js";
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
@@ -74,6 +74,7 @@ import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createBrowserSlashCommands, type ChatBrowserTakeover } from "./browser-surface.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
+import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { createFeedbackSlashCommand } from "./feedback-surface.js";
@@ -82,7 +83,7 @@ import { createExternalPlatformSlashCommands } from "./external-platform-surface
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
 import { createProcessSlashCommand } from "./process-surface.js";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
-import { createRewindSlashCommand } from "./rewind-surface.js";
+import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
@@ -108,9 +109,9 @@ import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
-import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
+import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
-import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
+import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
 import {
   CHAT_AGENT_ID,
   chatAgent,
@@ -170,7 +171,10 @@ import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
+import { createCdSlashCommand } from "./cd-surface.js";
+import { createShareSlashCommand } from "./share-surface.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
+import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
@@ -213,6 +217,7 @@ export interface ChatSlashCompositionInput {
    * read it. Absent ⇒ the startup `--backend` (line mode, whose vendor never changes mid-session).
    */
   readonly getActiveRoute?: () => ChatActiveRoute;
+  readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
@@ -277,6 +282,12 @@ export interface ChatSlashCompositionInput {
     "buildPassiveRealtimeStatus" | "buildHealthSnapshot" | "healthRefFromSnapshot" | "buildContextSnapshot" | "realtimeHealthFromStatus"
   >;
   readonly getModel: () => string;
+  /**
+   * The effort route of the model the session is on (vendor, auth, base URL) for `/effort`, `/fast` and
+   * `/config effort=|fast=`. Absent: built from the model, the provider id, the live route's provider and the
+   * process environment, with the auth mode unknown.
+   */
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
   readonly requestedModel?: ChatRequestedModelSlot;
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
@@ -353,7 +364,24 @@ export function createChatSlashComposition(
     return route !== undefined ? chatProviderBackendId(route.backend) : undefined;
   };
   const liveRouteProvider = (): string =>
-    input.getActiveRoute?.().provider ?? input.getActiveProviderId();
+    input.getActiveRoute?.().provider ?? input.getActiveProviderId(); const overlayVendor = (): string | undefined => { const route = input.getActiveRoute?.(); return route !== undefined ? overlaySessionVendor(route.provider, route.backend) : overlaySessionVendor(input.chatVendor ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend"))); }; // the provider the model registry overlay's lookups key on (undefined: none named)
+  // The model-aware `/effort` and `/fast` describe the model the session is on; the offline echo route has none,
+  // so there they keep their model-agnostic receipts.
+  const liveEffortRoute = (): ChatEffortRoute | undefined => {
+    const route = input.getEffortRoute !== undefined ? input.getEffortRoute() : builtEffortRoute();
+    return route === undefined || isEchoEffortRoute(route) ? undefined : route;
+  };
+  const builtEffortRoute = (): ChatEffortRoute | undefined => {
+    const model = input.getModel();
+    if (model.trim().length === 0) return undefined;
+    const vendor = input.getActiveRoute?.().provider ?? input.chatVendor;
+    return chatEffortRouteFor({
+      model,
+      providerId: input.getActiveProviderId(),
+      ...(vendor !== undefined ? { vendor } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {})
+    });
+  };
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
@@ -374,6 +402,7 @@ export function createChatSlashComposition(
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
     getBackend: liveRouteBackend,
+    ...(input.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: input.getShellReadinessFailure } : {}),
     getTurn: input.getTurn,
     getHistoryMessages: () => input.history.length,
     getCost: () => input.sessionCost,
@@ -502,10 +531,10 @@ export function createChatSlashComposition(
       preactionDeny: input.preactionDeny,
       operator: operatorSnapshot(input.operatorState),
       config: input.config,
-      mcpServerCount: input.config.mcpServers?.length ?? 0,
+      mcpServerCount: (input.getMcpServers?.() ?? input.config.mcpServers ?? []).length,
       mcpToolCount: input.mcpToolNames.size,
       ...(input.sentinelTokenBudget !== undefined ? { sentinelTokenBudget: input.sentinelTokenBudget } : {}),
-      ...(input.sentinelCostBudgetUsd !== undefined ? { sentinelCostBudgetUsd: input.sentinelCostBudgetUsd } : {})
+      ...(input.sentinelCostBudgetUsd !== undefined ? { sentinelCostBudgetUsd: input.sentinelCostBudgetUsd } : {}), modelRegistry: modelRegistryConfigView(input.getModel(), input.getProvider?.() ?? input.provider, overlayVendor())
     }),
     buildPermissionsStatus: () => ({
       json: input.json,
@@ -523,7 +552,8 @@ export function createChatSlashComposition(
     }),
     operatorState: input.operatorState,
     rich: input.rich,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    getEffortRoute: liveEffortRoute
   });
 
   const sessionsSlashCommand = createSessionsSlashCommand<ChatSlashContext>({
@@ -533,7 +563,31 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     get sessionId() { return liveSessionId(); },
     listSessions: () => input.sessionStore.list(),
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(io.env !== undefined ? { env: io.env } : {})
+  });
+  // OME-2200: `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
+  const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
+    io,
+    promptIo: input.promptIo,
+    json: input.json,
+    isTty: input.isTty,
+    ...(input.inputLayer !== undefined ? { inputLayer: input.inputLayer } : {}),
+    workspaceRoot: input.workspaceRoot,
+    launchArgs: input.args,
+    getSessionId: liveSessionId,
+    getHistory: () => input.history,
+    getAgentSpec: () => input.getAgent().spec,
+    persistCurrent: () => persistTranscript(input.sessionStore, input.sessionRecord.id, input.history),
+    ...(io.env !== undefined ? { env: io.env } : {}),
+    ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {})
+  });
+  const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
+    io,
+    json: input.json,
+    workspaceRoot: input.workspaceRoot,
+    getSessionId: liveSessionId,
+    getHistory: () => input.history
   });
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (): Promise<NewChatResetTarget> => {
@@ -716,7 +770,31 @@ export function createChatSlashComposition(
     json: input.json,
     rich: input.rich,
     state: input.operatorState,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    getEffortRoute: liveEffortRoute
+  });
+  // `/btw <question>`: one isolated turn on a copy of the history; nothing is written back.
+  const sideQuestionSlashCommand = createSideQuestionSlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    getHistory: () => input.history,
+    getTools: () => input.tools,
+    mcpToolNames: input.mcpToolNames,
+    runSideQuestion: async (request) => {
+      const signal = input.getSignal?.();
+      const answer = await runSideQuestionTurn({
+        runtime: input.app.runtime,
+        agent: input.getAgent().spec,
+        request,
+        sessionId: liveSessionId(),
+        workspaceId: input.projectId,
+        ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
+        ...(signal !== undefined ? { signal } : {})
+      });
+      // The side turn is session spend: /cost and the session token and cost budgets count it.
+      input.getSessionSpend?.()?.add(answer.usage);
+      return answer;
+    }
   });
   const terminalPreferenceSlashCommands = createTerminalPreferenceSlashCommands<ChatSlashContext>({
     io: io,
@@ -891,6 +969,9 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     ...(rewindCheckpoints !== undefined ? { checkpointStore: rewindCheckpoints } : {}),
+    confirmRestore: (request) => io.confirm !== undefined
+      ? io.confirm(request)
+      : requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFilesRestored: ({ turns, mode }) => {
@@ -992,7 +1073,10 @@ export function createChatSlashComposition(
     sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(rewindCheckpoints !== undefined
+      ? { redoRewindRestore: createRewindRedoHandler(rewindCheckpoints) }
+      : {})
   });
   const realtimeSlashCommand = createRealtimeSlashCommand<ChatSlashContext>({
     io: io,
@@ -1146,20 +1230,41 @@ export function createChatSlashComposition(
           signal, allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true
         }, (session) =>
           session.readLine((origin) => {
-            writeOut(io, `\n  \u2691 step gate \u00b7 ${sanitizeExternalTerminalText(origin)} \u00b7 ${sanitizeExternalTerminalText(request.risk)}-risk${request.factor === "irreversible_step" ? " \u00b7 IRREVERSIBLE" : ""}\n  $ ${sanitizeExternalTerminalText(request.command)}\n${hasHiddenApprovalText([request.command, request.risk, request.factor]) ? `  ${APPROVAL_HIDDEN_TEXT_WARNING}\n` : ""}  [a]pprove \u00b7 [s]kip this step \u00b7 [q]uit the plan (default: skip) \u203a `);
+            writeOut(input.promptIo, `\n  \u2691 step gate \u00b7 ${sanitizeExternalTerminalText(origin)} \u00b7 ${sanitizeExternalTerminalText(request.risk)}-risk${request.factor === "irreversible_step" ? " \u00b7 IRREVERSIBLE" : ""}\n  $ ${sanitizeExternalTerminalText(request.command)}\n${hasHiddenApprovalText([request.command, request.risk, request.factor]) ? `  ${APPROVAL_HIDDEN_TEXT_WARNING}\n` : ""}  [a]pprove \u00b7 [s]kip this step \u00b7 [q]uit the plan (default: skip) \u203a `);
           })).catch(() => undefined);
         // Only the card's listed choices count: [a]pprove, [s]kip, [q]uit. Any other answer skips the step.
         const choice = answer?.trim().toLowerCase() ?? "";
         if (cancelled() || /^(q|quit)$/.test(choice)) return "aborted";
         if (/^(a|approve)$/.test(choice)) return "approved";
-        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(io, "  No valid choice entered. The step did not run.\n");
+        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // OME-2613: approval text never passes the receipt filter
       }
       return "skipped";
     },
     persistTranscript: async (nextHistory) => {
       await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
     },
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    // OME-2200: every drafted plan is saved as a Markdown file; `/plan edit` opens it in $EDITOR in line mode.
+    getSessionId: liveSessionId,
+    workspaceRoot: input.workspaceRoot,
+    ...(io.env !== undefined ? { env: io.env } : {}),
+    editorAvailable: () => !input.json && input.isTty && input.inputLayer !== "ink" && process.stdin.isTTY === true,
+    confirmPlanRun: async (plan, planJson) => {
+      const signal = input.getSignal?.();
+      if (input.promptIo.confirm !== undefined) {
+        return confirmAddressed(input.promptIo, {
+          command: `run the edited plan: ${plan.goal} (${plan.steps.length} step${plan.steps.length === 1 ? "" : "s"})`,
+          risk: "moderate",
+          ...(signal !== undefined ? { signal } : {})
+        }).catch(() => false);
+      }
+      if (planJson || !hasInteractiveApprovalInput(input.promptIo, input.isTty) || input.inputLayer === "ink") return false;
+      // The chat's own control-prompt channel only (no standalone stdin reader is opened here).
+      const answer = await withControlPrompt(input.promptIo, { ...(signal !== undefined ? { signal } : {}) }, (session) => session.readLine(() => {
+        writeOut(io, "  Run the edited plan now? Steps that need approval still ask one by one. [y/N] \u203a ");
+      })).catch(() => undefined);
+      return /^(y|yes)$/i.test(answer?.trim() ?? "");
+    }
   });
   const whySlashCommand = createWhySlashCommand<ChatSlashContext>({
     io: io,
@@ -1514,9 +1619,12 @@ export function createChatSlashComposition(
         set: (on: boolean) => saveAutoCompactOptIn(on, compactPreferencePath),
         disabledForInvocation: compactDisabledForInvocation,
         storePath: compactPreferencePath,
-        unreadable: () => autoCompactPreferencesUnreadable(compactPreferencePath)
+        unreadable: () => autoCompactPreferencesUnreadable(compactPreferencePath),
+        foldPct: () => autoCompactionThresholdsFor(input.getModel(), overlayVendor()).consentPct
       },
-      compact: async (compactArgs, ctx) => {
+      compact: async (requestedArgs, ctx) => {
+        // The model's compaction settings (model registry overlay): a turn count for bare /compact.
+        const compactArgs = compactArgsForModel(requestedArgs, input.getModel(), overlayVendor());
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
         const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
@@ -1576,7 +1684,7 @@ export function createChatSlashComposition(
         if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event"))) {
           return refuseBeforeCall("the selected messages contain content the text summarizer cannot represent");
         }
-        const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens);
+        const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens, compactionStrategyInstruction(effectiveCompactionSettings(input.getModel(), overlayVendor()).strategy));
         const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(plan.toSummarize)}${renderCompactionTranscript(plan.toSummarize)}`,
           metadata: { [ORGANIZED_COMPACTION_PINNED_METADATA_KEY]: true } };
         const automatic = ctx.autoCompactionSignal !== undefined;
@@ -1585,7 +1693,7 @@ export function createChatSlashComposition(
         if (provider.id !== input.getActiveProviderId()) return refuseBeforeCall("the active model changed; could not size the complete summary request");
         const instructions = automatic ? COMPACT_HELPER_INSTRUCTIONS : (agent.instructions ?? "");
         const messages: Message[] = [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }];
-        const window = modelContextWindow(provider).tokens;
+        const window = overlaySessionContextWindow(input.getModel(), provider, overlayVendor()) ?? modelContextWindow(provider).tokens; // an overlay window (omega models edit --context) is the person's own statement
         const maxOutputTokens = Math.min(4096, Math.floor(window / 4), provider.limits?.outputTokens?.value ?? 4096);
         if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 || estimateContextTokens(messages) + maxOutputTokens > window) {
           return refuseBeforeCall("the complete selected transcript and summary output reserve exceed the estimated model window");
@@ -1833,7 +1941,7 @@ export function createChatSlashComposition(
     privacy: privacySlashCommand,
     // QA #11 parity — `/mode` works in line mode too (same permission posture the TUI switches):
     // it mutates the SAME operatorState.permissionMode the approval gate reads, so the switch is real.
-    operatorControls: [...operatorControlSlashCommands, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) })],
+    operatorControls: [...operatorControlSlashCommands, sideQuestionSlashCommand, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }), cdSlashCommand, shareSlashCommand],
     sessionLifecycle: sessionLifecycleSlashCommands,
     terminalPreferences: terminalPreferenceSlashCommands,
     agentControl: agentControlSlashCommand,
@@ -2338,3 +2446,7 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
   const folded = turnsFoldedBy(toSummarize);
   return folded === undefined ? "" : `Turns folded: ${folded}\n`;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
+import { modelRegistryConfigView } from "./model-registry-config.js";

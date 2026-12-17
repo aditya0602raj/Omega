@@ -19,7 +19,6 @@ import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
 import { readProviderKeyFile } from "./key-file.js";
 import {
-  ANTHROPIC_OAUTH_BETA,
   CONNECT_OAUTH_PROVIDERS,
   normalizeEnterpriseHost,
   resolveOAuthInferenceRoute,
@@ -824,7 +823,7 @@ export async function resolveConnectBackend(
     ...(options.env !== undefined ? { env: options.env } : {})
   });
   const storedQuarantined =
-    stored !== undefined && isUnusedClaudeToken(vendor, stored.authMode, { config, meta: stored.meta });
+    stored !== undefined && isUnusedClaudeToken(vendor, stored.authMode);
   const storedUsable = storedQuarantined ? undefined : stored;
 
   // Codex ChatGPT-account (openai + oauth) rejects the standard `gpt-4o` default — pick the Codex
@@ -982,7 +981,7 @@ export async function resolveConnectBackend(
           return credentialResolution(credential, "store");
         }
       }
-      if (material?.kind === "oauth") {
+      if (material?.kind === "oauth" && vendor !== "anthropic") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
           const credential: ConnectCredential = {
@@ -1005,7 +1004,7 @@ export async function resolveConnectBackend(
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
     const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
-    if (token && token.length > 0) {
+    if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
       const credential: ConnectCredential = {
         vendor,
         authMode,
@@ -1051,8 +1050,8 @@ export const UNUSED_CLAUDE_TOKEN_REASON =
   "The stored anthropic credential is a Claude subscription token, which Omega no longer sends: Anthropic does not " +
   "permit third-party applications to route requests through Claude plan credentials. Run `omega login claude` to " +
   "sign in to the Anthropic Console for an API key (metered), or use your Claude plan through Claude Code itself: " +
-  "`omega code-worker chat --provider claude-code`. The token is kept in quarantine; `omega auth logout --claude-token` " +
-  "removes only that token, after asking (or with --yes).";
+  "`omega login --reuse`, then `omega chat --backend claude-code` or `omega code-worker chat --provider claude-code`. " +
+  "The token is kept in quarantine; `omega auth logout --claude-token` removes only that token, after asking (or with --yes).";
 
 const MAX_CONNECT_PRINCIPAL_BYTES = 1_024;
 
@@ -1230,27 +1229,7 @@ function buildProvider(
     // never leak upstream to public https://api.anthropic.com.
     const customAnthropicBaseUrl = anthropicBaseUrlFromEnv(options.env ?? process.env);
     if (credential.authMode === "oauth") {
-      const tokenManager = createOAuthTokenManager(vendor, credential, options);
-      const baseFetch = options.fetch ?? fetch;
-      const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-        await tokenManager.ensureFresh(init?.signal ?? undefined);
-        const headers = new Headers(init?.headers);
-        headers.set("authorization", `Bearer ${tokenManager.getToken()}`);
-        return await baseFetch(input, { ...(init ?? {}), headers });
-      }) as typeof fetch;
-      return new AnthropicMessagesProvider({
-        id: model === "claude-sonnet-5" ? `${vendor}:${model}` : model,
-        model,
-        authMode: "oauth",
-        betas: [ANTHROPIC_OAUTH_BETA],
-        token: () => tokenManager.getToken(),
-        onUnauthorized: async () => {
-          await tokenManager.refreshOnUnauthorized();
-        },
-        ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
-        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-        fetch: oauthFetch
-      });
+      throw new Error(UNUSED_CLAUDE_TOKEN_REASON);
     }
     const apiKey = credential.secret.reveal();
     return new AnthropicMessagesProvider({

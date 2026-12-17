@@ -136,6 +136,18 @@ export function extractHub(tarball: Buffer, into: string, hubDirName = "hub"): {
     }
   }
   if (sources.size > 0) write(wanted([...sources]), (rel) => [...sources].find((source) => rel.startsWith(`${source}/`)) ?? rel);
+  const runnerFiles = new Set([
+    "scripts/hub/preload.mjs",
+    "scripts/hub/live-preload.mjs",
+    "scripts/hub/resolve.mjs",
+    "scripts/lib/no-sign-in-preload.mjs",
+    "scripts/lib/no-sign-in-guard.mjs",
+    "scripts/lib/no-sign-in-classify.mjs",
+    "scripts/lib/internal-packages.mjs",
+    "examples/docs/_shared/workspace-resolve.mjs"
+  ]);
+  const pickedRunner = members.filter(({ rel }) => runnerFiles.has(rel));
+  if (pickedRunner.length > 0) write(pickedRunner, () => "__hub_runner__");
   return comment === undefined ? {} : { commit: comment };
 }
 

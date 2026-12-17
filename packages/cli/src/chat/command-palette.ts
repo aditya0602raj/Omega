@@ -65,7 +65,8 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/activity", "show loading states, active-turn queue behavior, and interrupt commands"],
   ["/queue", "show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft)"],
   ["/actions", "show after-turn copy, review, verify, and handoff shortcuts"],
-  ["/sessions", "list this project's resumable sessions (newest first)"],
+  ["/sessions", "list this project's resumable sessions (newest first) — /sessions live lists the chats running on this machine"],
+  ["/cd", "move this chat to another folder — /cd <dir>; asks for trust there and keeps the history"],
   ["/history", "search or inspect the current transcript — /history [query] · --all <query> searches every saved session"],
   ["/usage", "token, cost, turn, context, and background-task usage"],
   ["/tokens", "token/cost usage alias with context and task counts"],
@@ -107,12 +108,12 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/git", "run a governed git command — /git <args>"],
   ["/commit", "ask agent to prepare a governed git commit — /commit [message]"],
   ["/diff", "show recent agent edits from this session"],
-  ["/branch", "ask the agent to create/switch a governed git branch — /branch <name>"],
+  ["/branch", "ask the agent to create/switch a governed git branch — /branch <name> (to branch this conversation, use /fork)"],
   ["/workflows", "list saved workflows and their last runs; /workflows help to save or fix one"],
   ["/simplify", "simplify code with a governed cleanup workflow — /simplify [target]"],
   ["/verify", "build a command-only verification plan - /verify [target]"],
   ["/todos", "to-do list built from this session's checks and tasks (maintainers)"],
-  ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n)"],
+  ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n); /copy code [n] copies one code block"],
   ["/paste", "paste clipboard contents into the next prompt"],
   ["/last", "show the latest assistant response"],
   ["/review", "code-review a diff — /review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
@@ -132,7 +133,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/route", "choose how the next task runs — quick answer or a team of agents"],
   ["/workflow", "show repeatable terminal workflow recipes — /workflow [context-diff|m1|list]"],
   ["/new", "start a fresh chat (memory stays)"],
-  ["/rewind", "rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation|--files|--both] [--dry-run]"],
+  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--dry-run]; file restores ask first, /redo re-applies"],
   ["/retry", "rerun the latest user request as a new model turn"],
   // OMEGA-QA-012 — the durable-task scheduler is a real TUI command (tui/slash.ts routes it to the
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
@@ -162,15 +163,17 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/ps", "process view of active chat/background work"],
   ["/background", "start an agent working in the background — /background [researcher|coder] <task>"],
   ["/feedback", "record operator feedback for this session — /feedback <note>"],
+  ["/share", "share this chat as a read-only, redacted local page and link — /share · /share list · /share revoke <id>"],
   ["/bug", "record a local bug report — /bug <summary>"],
   ["/raw", "toggle raw text formatting (not answer-check timing) — /raw [on|off]"],
   ["/verbose", "toggle expanded tool/detail rendering - /verbose [on|off]"],
-  ["/fast", "toggle or show fast-response steering - /fast [on|off|status]"],
-  ["/effort", "set native reasoning effort - /effort low|medium|high|xhigh"],
+  ["/fast", "toggle the model's fast tier where it has one (else low-effort steering) - /fast [on|off|status]"],
+  ["/effort", "show or set reasoning effort for this model - /effort [low|medium|high|xhigh|max]"],
   ["/personality", "set response personality — /personality <style|default>"],
   ["/output-style", "set response output style — /output-style <style|default>"],
   ["/goal", "set or show active session goal — /goal <goal|clear>"],
   ["/side", "add side-channel instruction carried into future turns — /side <note>"],
+  ["/btw", "ask a quick side question; the answer is not added to the conversation — /btw <question>"],
   ["/handoff", "package this session for another person or later pickup"],
   ["/recap", "recap what happened this session"],
   ["/export", "export the current transcript as markdown — /export [workspace-relative-file]"],
@@ -213,7 +216,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/models", "show model/provider and how to switch"],
   ["/compact", "fold older turns into a summary — /compact [instructions]"],
   ["/delegate", "hand a task to a focused sub-agent — /delegate <researcher|coder> <task>"],
-  ["/plan", "typed, reviewable plan — /plan <goal>; executes step-by-step with gates"],
+  ["/plan", "typed, reviewable plan — /plan <goal> [--draft]; executes step-by-step with gates; marks unverified steps; saved as a file: /plan edit · /plan run · /plan show"],
   ["/memory", "what Omega remembers in this project — search and audit (scoped, fail-closed)"],
   ["/learned", "saved project conventions, with provenance"],
   ["/correct", "submit a convention to the model"],
@@ -2059,6 +2062,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       ],
       nextSteps: [
         "Use /import status --json to inspect Claude/Codex/AGENTS import setup without reading file contents.",
+        "Their chat history comes in from the shell: omega sessions import --from claude-code|codex (then /sessions and /resume <n>).",
         "Use JSON mode to preview the file-to-prompt handoff without starting the imported prompt.",
         "Use /mention when the file should be read-only context instead of the next prompt."
       ],
@@ -2238,8 +2242,7 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
     "/feedback": {
       examples: [
         "/feedback useful shortcut",
-        "/feedback --json missing keybinding",
-        "/share looks good --json"
+        "/feedback --json missing keybinding"
       ],
       safeNext: [
         "/feedback <note>",
@@ -2505,6 +2508,7 @@ const CHAT_COMMAND_CATEGORY_BY_NAME: Record<string, ChatCommandCategory> = {
   "/title": "session",
 
   "/feedback": "operator",
+  "/share": "session",
   "/bug": "operator",
   "/raw": "operator",
   "/verbose": "operator",
@@ -2623,7 +2627,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/map-refresh": "/map-refresh [query] [--json]",
   "/new": "/new [--json] | /reset [--json]",
   "/last": "/last [--json] | /last-reply [--json] | /response [--json] | /answer [--json]",
-  "/copy": "/copy [N] [--json]",
+  "/copy": "/copy [N] [--json] | /copy code [N] [--json]",
   "/retry": "/retry [--json] | /again [--json] | /rerun [--json] | /regenerate [--json]",
   "/clear": "/clear [chat|context|screen] [--json] | /cls [--json]",
   "/compact": "/compact [--dry-run] [--keep-recent <turns>] [instructions] [--json]",
@@ -2676,10 +2680,12 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/rollback": "/rollback <id> --dry-run [--json] | /rollback <id> [--json]",
   "/correct": "/correct <convention> | /learn <convention>",
   "/why": "/why [--json] | /blame [--json]",
-  "/feedback": "/feedback <note> [--json] | /share <note> [--json]",
+  "/feedback": "/feedback <note> [--json]",
+  "/share": "/share [list | revoke <id>] [--json]",
   "/bug": "/bug <summary> [--json] | /report-bug <summary> [--json]",
   "/output-style": "/output-style <style|default> [--json] | /style <style|default> [--json]",
-  "/side": "/side <note> [--json] | /btw <note> [--json]"
+  "/side": "/side <note> [--json]",
+  "/btw": "/btw <question> [--json]"
 };
 
 const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly string[]>> = {
@@ -2711,9 +2717,7 @@ const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly strin
   "/workflow": ["/recipe", "/first-task", "/acceptance"],
   "/correct": ["/learn"],
   "/memory": ["/memories"],
-  "/side": ["/btw"],
   "/bug": ["/report-bug"],
-  "/feedback": ["/share"],
   "/output-style": ["/style"],
   "/verbose": ["/details"],
   "/handoff": ["/handover"],
@@ -2847,6 +2851,7 @@ const CHAT_COMMAND_STATIC_ACCEPTS_ARGS_BY_NAME: Partial<Record<string, boolean>>
   "/recap": true,
   "/handoff": true,
   "/feedback": true,
+  "/share": true,
   "/bug": true,
   "/output-style": true,
   "/logout": true,
@@ -3010,6 +3015,7 @@ const CHAT_COMMAND_TURN_EFFECT_BY_NAME: Partial<Record<string, ChatCommandTurnEf
   "/architect": "model-turn",
   "/commit": "model-turn",
   "/branch": "model-turn",
+  "/btw": "model-turn",
   "/review": "model-turn",
   "/code-review": "model-turn",
   "/security-review": "model-turn",

@@ -106,7 +106,7 @@ test("the ledger is append-only on disk: monotonic seq, one protocol, same lengt
 });
 
 test("defineSociety validates its input, and a stopped harness refuses every call", async () => {
-  const harness = await defineHarness({ name: "validation", rootDir: tempDir("omega-cookbook-51-v-") }).start();
+  const harness = await defineHarness({ name: "validation", rootDir: tempDir("omega-cookbook-51-v-"), sandbox: "local" }).start();
   assert.throws(() => harness.defineSociety({ name: "", members: [{ name: "a" }] }), { name: "HarnessSdkError", code: "invalid_member" });
   assert.throws(() => harness.defineSociety({ name: "empty", members: [] }), { code: "invalid_member" });
   const crew = harness.defineSociety(CREW);

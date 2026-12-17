@@ -12,7 +12,7 @@
  *                             precede the section headings. Each section lists one line per page
  *                             with its whole lead and tags while the complete listing fits the pack
  *                             target (the cap less ROOM, 15%, for growth). Otherwise llms.txt becomes
- *                             an index of section indexes (OME-1058): under each section's heading it
+ *                             an index of section indexes: under each section's heading it
  *                             links the section's index (`llms-<tab>.txt`, or each of its parts) with
  *                             its page count, a one-file index too, and lists no page; then its
  *                             full-text parts and a group directory that names each part a group
@@ -126,7 +126,7 @@ export function llmsFiles(site) {
   const indexNames = new Map();
   const indexParts = (section) => indexNames.get(section.slug);
   // `counts`: give every index file its page count, a one-file index too (the sections layout of
-  // llms.txt, OME-1058); otherwise only a split index counts its parts.
+  // llms.txt); otherwise only a split index counts its parts.
   const sectionLinks = (section, parts, counts = false) => {
     const index = indexParts(section);
     const counted = (part) => `${fileLink(site, part.name)}${counts || index.length > 1 ? ` (${part.pageCount} ${part.pageCount === 1 ? "page" : "pages"})` : ""}`;
@@ -433,7 +433,7 @@ function groupDirectory(site, parts) {
 
 /**
  * llms.txt as an index of section indexes when whole page lines exceed the pack target
- * (OME-1058, OME-1010): under each section's heading, its index files (`llms-<tab>.txt`, or each
+ * under each section's heading, emitting its index files (`llms-<tab>.txt`, or each
  * of its parts) with their page counts, its full-text parts, and no page line; a group line names
  * each part holding a sidebar group. Each section's `Index:` line depends on that section alone,
  * so a section that gains pages displaces nothing in another; every page is listed in its

@@ -21,6 +21,7 @@ import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
 import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-status.js";
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
+import type { PendingLoginInfo } from "./pending-login.js";
 import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
@@ -131,8 +132,20 @@ export interface TuiStatus {
   readonly branch?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
-  /** Native reasoning effort: "low" · "medium" · "high" · "xhigh" (from operator state; change with `/effort`). */
+  /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
   readonly effort?: string;
+  /**
+   * The effort levels the CURRENT model takes, lowest first (`model-effort-profile.ts`). Empty: the model takes
+   * no effort setting. Undefined: not known (the `/effort` menu then offers the whole ladder).
+   */
+  readonly effortLevels?: readonly string[] | undefined;
+  /** True when no level is sent and the model runs on its own default until one is picked. */
+  readonly effortModelDecides?: boolean | undefined;
+  /**
+   * The current route's fast tier, present only when it offers one: its name, whether it is on, and the one-line
+   * cost trade-off. The status line shows a `fast` tag while it is on.
+   */
+  readonly fast?: { readonly label: string; readonly on: boolean; readonly tradeoff: string } | undefined;
   /**
    * Whether the compact bottom status line is shown (`/statusline on|off`). Undefined means "shown" —
    * the flag only ever has to turn it OFF, so every surface that never sets it keeps today's HUD.
@@ -349,9 +362,9 @@ export interface TuiModelOption {
   /**
    * How this provider authenticates, when that is NOT "paste an API key". `service-account` is the house
    * Vertex model: a Google service-account JSON key FILE, so a row that reads "needs VERTEX key" is
-   * telling the user to go find a thing that does not exist.
+   * telling the user to go find a thing that does not exist. `local-cli` is the local Claude Code CLI.
    */
-  readonly credential?: "service-account";
+  readonly credential?: "service-account" | "local-cli";
   /**
    * A keyless local server (Ollama, LM Studio) after the TUI asked it (TUI-B06): `running · 2 models`, or
    * `not running: start it with \`ollama serve\``. Absent until the server has been asked.
@@ -494,8 +507,18 @@ export interface ChatTuiController {
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
    * are acknowledged, before the browser opens (X03). `declined` is set when the user went back from the card.
+   * `hooks.onWaiting` fires as the browser or device step starts, so the TUI can show the waiting status;
+   * `cancelled` (Esc or `/login cancel`, see {@link cancelOAuthLogin}) and `timedOut` say how a login ended
+   * without a credential, with `reason` as the one line to show.
    */
-  loginOAuth?(vendor: string, hooks?: TuiOAuthLoginHooks): Promise<{ ok: boolean; vendor?: string; reason?: string; declined?: boolean }>;
+  loginOAuth?(vendor: string, hooks?: TuiOAuthLoginWaitHooks): Promise<TuiOAuthLoginResult>;
+  /**
+   * Stop the browser or device login that is waiting: its callback listener closes (or polling stops), nothing
+   * is stored, and its `loginOAuth` settles with `cancelled`. `cancelled: false` when no login was waiting.
+   */
+  cancelOAuthLogin?(): { readonly cancelled: boolean; readonly vendor?: string };
+  /** Phase AUTH — verify local Claude Code (`claude auth status --json`) and bind `claude-code` without storing any token. */
+  loginClaudeCode?(): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /** List the connector catalog with live connected status (for onboarding). */
   listConnectors?(): readonly ConnectorStatus[];
   /** Add a connector by id (writes the real MCP config). Returns an honest follow-up note. */
@@ -550,6 +573,8 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
+  /** OME-2200: the id of the session this controller runs now (local controllers), for the live session view. */
+  currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;
   /** Attach this controller to an existing remote session and replay its governed event stream. */
@@ -636,6 +661,10 @@ export interface ChatTuiController {
    */
   shutdown?(): Promise<TuiShutdownResult>;
   stop(): void;
+  /** The session's title (`/title`, `/rename`, a resumed session's saved title); the terminal title shows it. */
+  sessionTitle?(): string | undefined;
+  /** The App cleared the view itself (`/clear`, `/cls`), without the controller; the terminal title starts its heading over. */
+  noteViewCleared?(): void;
 }
 
 export interface TuiEventHandlers {
@@ -657,5 +686,31 @@ export interface TuiEventHandlers {
    * user instead of losing it. Not fired for hosted-backend refusals, which are real answers.
    */
   onUnknownSlash?(line: string): void;
+  /**
+   * The model sent output the controller does not stream: answer text or reasoning held behind the candidate-
+   * resolution boundary until validated, or a provider chunk with nothing to show (Chat Completions reasoning is
+   * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
+   */
+  onStreamHeld?(chars: number): void;
   onExit(): void;
+}
+
+/** The TUI's hooks for a browser or device login: the terms card and proceed line, plus the waiting status. */
+export interface TuiOAuthLoginWaitHooks extends TuiOAuthLoginHooks {
+  /** The browser or device step started (after the terms): show the waiting status until `loginOAuth` settles. */
+  readonly onWaiting?: (info: PendingLoginInfo) => void;
+}
+
+/** What `loginOAuth` settles with. */
+export interface TuiOAuthLoginResult {
+  readonly ok: boolean;
+  readonly vendor?: string;
+  /** The one line to show when `ok` is false. */
+  readonly reason?: string;
+  /** The user went back from the subscription terms card. */
+  readonly declined?: boolean;
+  /** Stopped with Esc or `/login cancel`: the listener closed and nothing was stored. */
+  readonly cancelled?: boolean;
+  /** The browser never called back, or the device code was not approved, in time. */
+  readonly timedOut?: boolean;
 }

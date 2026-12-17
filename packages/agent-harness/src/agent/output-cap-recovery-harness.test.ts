@@ -31,7 +31,8 @@ async function run(profile: HarnessProfile, script: ModelResponse[], maxTurns?: 
       // Satisfy alpha's isolated-verifier preflight. No reply in these scripts is an answer to verify.
       executedVerifierSandboxFor: () => Object.assign(createSandbox({ mode: "none" }), {
         async beginExecutedVerificationAttempt(): Promise<never> { throw new Error("Unexpected verification"); }
-      })
+      }),
+      sandboxKind: "local"
     });
     const result = await agent.runTask({ taskId: "cap", goal: "Finish the task.", workdir, ...(maxTurns !== undefined ? { maxTurns } : {}) });
     return { result, requests };

@@ -103,13 +103,11 @@ test("another site's POST and a DNS-rebinding page get 403 before any turn runs 
   assert.deepEqual([r.notFound.status, r.notFound.json], [404, { error: "not found" }]);
 });
 
-test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), with a cookie that is HttpOnly and SameSite=Strict", () => {
+test("the API refuses a caller with no session (401), a wrong token is 401, and the printed token signs in once (a second use is 403), via a cookie-free fragment session", () => {
   assert.equal(r.noSession.status, 401);
   assert.equal(r.noSession.json.error, "unauthorized");
   assert.equal(r.wrongToken.status, 401);
-  assert.deepEqual([r.signIn.status, r.signIn.location], [303, "/"]);
-  assert.match(r.signIn.setCookie, /HttpOnly/);
-  assert.match(r.signIn.setCookie, /SameSite=Strict/);
+  assert.deepEqual([r.signIn.status, r.signIn.location, r.signIn.setCookie, r.signIn.hasSessionToken], [303, "/#s=<redacted>", undefined, true]);
   assert.equal(r.reusedToken.status, 403, "an already used one-time address gets the fixed 403, not 401");
   assert.equal(r.reusedToken.json.error, "forbidden");
   for (const reply of [r.noSession, r.wrongToken, r.reusedToken]) assert.doesNotMatch(reply.text, /token=|omega_web_session/);

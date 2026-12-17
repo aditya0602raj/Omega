@@ -127,7 +127,7 @@ rollback restores tools search_kb
 
 <details><summary>Source</summary>
 
-Learning items and the default mode: `packages/core/src/types.ts:1257-1267`, `packages/core/src/types.ts:1319-1331`, `packages/core/src/learning.ts:1381-1467`, `packages/core/src/learning.ts:1580-1588`. Promotion to memory and its scopes: `packages/core/src/learning.ts:1508-1577`. The capture commands: `packages/cli/src/learning-command.ts:89-137`. What materializing drafts, and what only `saveWithoutReview` saves directly: `packages/core/src/learning.ts:3378-3381`, `packages/core/src/learning.ts:3412-3415`, `packages/core/src/learning.ts:3452-3460`. Apply refuses unapproved reviews, and what it applies: `packages/core/src/learning.ts:4129-4287`. Proposals: `packages/core/src/agent-self-modification.ts:19-37`, `packages/core/src/agent-self-modification.ts:196-208`. The gate and its defaults: `packages/core/src/adaptation-promotion-gate.ts:60-103`. The CLI gate and its exit codes: `packages/cli/src/learn-command.ts:42-65`. Apply and rollback: `packages/core/src/agent-self-modification.ts:556-679`.
+Learning items and the default mode: `packages/core/src/types.ts:1265-1275`, `packages/core/src/types.ts:1327-1339`, `packages/core/src/learning.ts:1381-1467`, `packages/core/src/learning.ts:1588-1596`. Promotion to memory and its scopes: `packages/core/src/learning.ts:1516-1585`. The capture commands: `packages/cli/src/learning-command.ts:89-137`. What materializing drafts, and what only `saveWithoutReview` saves directly: `packages/core/src/learning.ts:3386-3389`, `packages/core/src/learning.ts:3420-3423`, `packages/core/src/learning.ts:3460-3468`. Apply refuses unapproved reviews, and what it applies: `packages/core/src/learning.ts:4137-4295`. Proposals: `packages/core/src/agent-self-modification.ts:19-37`, `packages/core/src/agent-self-modification.ts:196-208`. The gate and its defaults: `packages/core/src/adaptation-promotion-gate.ts:60-103`. The CLI gate and its exit codes: `packages/cli/src/learn-command.ts:42-65`. Apply and rollback: `packages/core/src/agent-self-modification.ts:556-679`.
 
 </details>
 
@@ -142,7 +142,7 @@ Learning items and the default mode: `packages/core/src/types.ts:1257-1267`, `pa
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-self-modification.ts:35`, `packages/cli/src/living-agents-command.ts:26-28`, `packages/core/src/adaptation-promotion-gate.ts:5-16`, `packages/core/src/learning.ts:4227-4229`, `packages/cli/src/learning-command.ts:255-263`, `packages/cli/src/cli-main.ts:2163`, `packages/cli/src/cli-main.ts:2179`, `packages/core/src/learning.ts:1545-1552`, `packages/core/src/learning.ts:7239-7240`.
+`packages/core/src/agent-self-modification.ts:35`, `packages/cli/src/living-agents-command.ts:26-28`, `packages/core/src/adaptation-promotion-gate.ts:5-16`, `packages/core/src/learning.ts:4235-4237`, `packages/cli/src/learning-command.ts:255-263`, `packages/cli/src/cli-main.ts:2170`, `packages/cli/src/cli-main.ts:2186`, `packages/core/src/learning.ts:1553-1560`, `packages/core/src/learning.ts:7256-7257`.
 
 </details>
 

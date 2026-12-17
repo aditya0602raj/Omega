@@ -1,3 +1,4 @@
+import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
 import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
@@ -83,6 +84,8 @@ import type {
 } from "./releases.js";
 import { SimulationRunner, parseSimulationScenario, type SimulationPersona, type SimulationScenario, type SimulationResult } from "./simulation.js";
 import { traceEvent, type TraceStore } from "./tracing.js";
+import type { ModelLimits } from "./model-registry/capabilities.js";
+import { routeModelLimits } from "./model-registry/route-limits.js";
 import { isStreamingModelProvider, streamModelResponse } from "./streaming.js";
 import {
   parseWorkflowEvalSuite,
@@ -1497,7 +1500,7 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
-  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  /** Transport retry options (defaults to 6 retries with full jitter for 429/408/409/5xx). Pass `false` or set `OMEGA_MODEL_RETRY=off` to opt out. */
   readonly retry?: boolean | ModelRetryOptions;
 }
 
@@ -1506,6 +1509,7 @@ export interface OmegaGatewayModelEnvironment {
   readonly OMEGA_MODEL?: string;
   readonly OMEGA_MODEL_BASE_URL?: string;
   readonly OMEGA_MODEL_API_KEY?: string;
+  readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
   readonly [key: string]: string | undefined;
 }
 
@@ -2977,6 +2981,9 @@ export async function runAgent(
   const providers = built !== undefined ? [built] : appOptions.providers;
   const app = createOmega({
     ...appOptions,
+    ...(ownField(appOptions, "trace") === undefined
+      ? { trace: ownField(appOptions, "autoTracing") === false ? { record() {} } : resolveEgressOnlyTraceSink() }
+      : {}),
     ...(providers !== undefined ? { providers } : {}),
     agents: [resolved],
     defaultAgent: resolved.spec.id
@@ -4335,15 +4342,15 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
-  return createRetryingModelProvider(
+  if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
+  return carryDefaultRetryTelemetry(provider, createRetryingModelProvider(
     provider,
     withRefusedRetry({
       maxRetries: 6,
       jitter: "full",
       ...(typeof retry === "object" ? retry : {})
     })
-  );
+  ));
 }
 
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
@@ -4356,6 +4363,19 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
   return wrapDefaultSdkModelRetry(provider, retry);
 }
 
+function resolveGatewayContextWindowTokens(env: OmegaGatewayModelEnvironment): number | undefined {
+  const raw = env.OMEGA_MODEL_CONTEXT_WINDOW?.trim();
+  if (raw === undefined || raw === "") return undefined;
+  if (!/^[1-9]\d*$/u.test(raw)) {
+    throw new RangeError(`OMEGA_MODEL_CONTEXT_WINDOW must be a positive safe integer token count (got ${JSON.stringify(raw)}).`);
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new RangeError(`OMEGA_MODEL_CONTEXT_WINDOW must be a positive safe integer token count (got ${JSON.stringify(raw)}).`);
+  }
+  return parsed;
+}
+
 /**
  * A Chat Completions provider configured from `OMEGA_MODEL_*` variables: `OMEGA_MODEL_PROVIDER_ID`
  * (else `gateway`), `OMEGA_MODEL` (else `omega-default`), `OMEGA_MODEL_BASE_URL` and
@@ -4363,13 +4383,24 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
  * source.
  */
 export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {
-  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, ...providerOptions } = options;
+  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, limits, ...providerOptions } = options;
   const configuredEnv = env ?? currentOmegaModelEnvironment();
   const configuredApiKey = apiKey ?? configuredEnv.OMEGA_MODEL_API_KEY;
   const resolvedId = id ?? configuredEnv.OMEGA_MODEL_PROVIDER_ID ?? "gateway";
   const resolvedModel = model ?? configuredEnv.OMEGA_MODEL ?? "omega-default";
   const resolvedBaseUrl = baseUrl ?? configuredEnv.OMEGA_MODEL_BASE_URL ?? "https://models.example/v1";
   const resolvedApiMode = apiMode ?? resolveOpenAIApiMode(configuredEnv);
+  const configuredContextWindow = limits === undefined ? resolveGatewayContextWindowTokens(configuredEnv) : undefined;
+  const resolvedLimits: ModelLimits | undefined = limits ?? (configuredContextWindow !== undefined
+    ? (() => {
+        const directOpenRouter = resolvedBaseUrl.replace(/\/$/, "") === "https://openrouter.ai/api/v1";
+        const catalogLimits = routeModelLimits({ modelId: resolvedModel, ...(directOpenRouter ? { providerId: "openrouter" } : {}) });
+        return {
+          ...(catalogLimits?.outputTokens !== undefined ? { outputTokens: catalogLimits.outputTokens } : {}),
+          contextTokens: { value: configuredContextWindow, source: "user" as const }
+        };
+      })()
+    : undefined);
   if (
     resolvedApiMode === "responses" ||
     (resolvedApiMode === "auto" && isResponsesPreferredModel(resolvedModel))
@@ -4381,6 +4412,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
       baseUrl: resolvedBaseUrl,
       apiMode: resolvedApiMode,
       env: configuredEnv,
+      ...(resolvedLimits !== undefined ? { limits: resolvedLimits } : {}),
       ...(promptCacheKey !== undefined ? { promptCacheKey } : {}),
       ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
     });
@@ -4391,6 +4423,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
+    ...(resolvedLimits !== undefined ? { limits: resolvedLimits } : {}),
     ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
   });
   return wrapDefaultSdkModelRetry(provider, retry, configuredEnv);
@@ -9301,3 +9334,11 @@ function resumeHandoffOnce(store: ThreadStore | undefined, id: string, idempoten
 }
 // The claim token of a cross-process handoff resume (OME-2371). Imported last so the cited lines above stay put.
 import { randomUUID } from "node:crypto";
+
+// Telemetry defaults/endpoints for default SDK retry wrappers (imported last so cited lines above stay put).
+import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
+function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvider): ModelProvider {
+  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
+  carryAppliedDefaultsReader(provider, wrapped);
+  return wrapped;
+}

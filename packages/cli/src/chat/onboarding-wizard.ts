@@ -6,6 +6,7 @@ import type { ConnectVendor } from "../connect/store.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
+import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./claude-code-backend.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import {
   persistOnboardingProviderChoice,
@@ -58,7 +59,7 @@ export const CHAT_ONBOARDING_PROTOCOL = "omega-chat-onboarding/v0";
  */
 export const HOUSE_PROVIDER_BACKEND = "vertex";
 
-export type ProviderVendorId = ConnectVendor | typeof HOUSE_PROVIDER_BACKEND;
+export type ProviderVendorId = ConnectVendor | typeof HOUSE_PROVIDER_BACKEND | typeof CLAUDE_CODE_BACKEND;
 
 export interface ProviderStatus {
   readonly vendor: ProviderVendorId;
@@ -112,18 +113,12 @@ export function connectConfiguredVendorAuthModes(
 ): ReadonlyMap<ConnectVendor, "oauth" | "apiKey"> {
   try {
     const parsed = JSON.parse(read(connectStorePath(env))) as {
-      tosAcknowledged?: boolean;
-      tosAcknowledgedVendors?: Record<string, string>;
-      credentials?: Record<string, { authMode?: string; meta?: Record<string, string> }>;
-    };
-    const configHint = {
-      tosAcknowledged: parsed.tosAcknowledged === true,
-      ...(parsed.tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors: parsed.tosAcknowledgedVendors } : {})
+      credentials?: Record<string, { authMode?: string }>;
     };
     const out = new Map<ConnectVendor, "oauth" | "apiKey">();
     for (const [vendor, cred] of Object.entries(parsed.credentials ?? {})) {
       if ((cred?.authMode === "oauth" || cred?.authMode === "apiKey") &&
-        !isUnusedClaudeToken(vendor, cred.authMode, { config: configHint, ...(cred.meta !== undefined ? { meta: cred.meta } : {}) })) {
+        !isUnusedClaudeToken(vendor, cred.authMode)) {
         out.set(vendor as ConnectVendor, cred.authMode);
       }
     }
@@ -140,17 +135,11 @@ export function connectConfiguredVendors(
 ): ReadonlySet<ConnectVendor> {
   try {
     const parsed = JSON.parse(read(connectStorePath(env))) as {
-      tosAcknowledged?: boolean;
-      tosAcknowledgedVendors?: Record<string, string>;
-      credentials?: Record<string, { authMode?: string; meta?: Record<string, string> }>;
-    };
-    const configHint = {
-      tosAcknowledged: parsed.tosAcknowledged === true,
-      ...(parsed.tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors: parsed.tosAcknowledgedVendors } : {})
+      credentials?: Record<string, { authMode?: string }>;
     };
     const usable: ConnectVendor[] = [];
     for (const [vendor, cred] of Object.entries(parsed.credentials ?? {})) {
-      if (!isUnusedClaudeToken(vendor, cred?.authMode, { config: configHint, ...(cred?.meta !== undefined ? { meta: cred.meta } : {}) })) {
+      if (!isUnusedClaudeToken(vendor, cred?.authMode)) {
         usable.push(vendor as ConnectVendor);
       }
     }
@@ -379,6 +368,10 @@ function resolveSelectableProvider(vendor: string): ProviderVendorId | undefined
   if (vendor === HOUSE_PROVIDER_BACKEND || (houseEntry?.aliases ?? []).includes(vendor)) {
     return HOUSE_PROVIDER_BACKEND;
   }
+  const claudeCodeEntry = chatProviderCatalogEntryForBackend(CLAUDE_CODE_BACKEND);
+  if (vendor === CLAUDE_CODE_BACKEND || (claudeCodeEntry?.aliases ?? []).includes(vendor)) {
+    return CLAUDE_CODE_BACKEND;
+  }
   return CONNECT_VENDORS.find((v) => v === vendor);
 }
 
@@ -407,12 +400,17 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     return;
   }
   const house = match === HOUSE_PROVIDER_BACKEND ? houseProviderStatus(input.env ?? process.env) : undefined;
-  const profile = house ?? VENDOR_PROFILES[match as ConnectVendor];
+  const isClaudeCode = match === CLAUDE_CODE_BACKEND;
+  const profile = isClaudeCode
+    ? { label: "Claude Code (local CLI)", apiKeyEnv: "", defaultModel: CLAUDE_CODE_DEFAULT_MODEL }
+    : house ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
   const model = profile.defaultModel;
   // Detect the credential BEFORE persisting so a keyless choice is recorded as pending, never "complete".
-  const configured = detectProviders(input.env ?? process.env).find((p) => p.vendor === match)?.configured === true;
+  const configured = isClaudeCode
+    ? claudeCodeBinaryPresent(input.env ?? process.env)
+    : detectProviders(input.env ?? process.env).find((p) => p.vendor === match)?.configured === true;
   const persist = input.persist ?? ((workspaceRoot: string, backend: string, selectedModel: string) =>
     persistOnboardingProviderChoice({
       workspaceRoot,
@@ -453,17 +451,22 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     // The missing credential IS the step — lead with it, one copy-pasteable command. Which command
     // depends on HOW the provider authenticates: `omega login … --api-key` is a dead end for the house
     // model, which wants a Google service-account KEY FILE and has no login at all.
-    const missing = house !== undefined
+    const missing = isClaudeCode
       ? [
-          `  ${s.bold("One thing left:")} point Omega at a Google service-account key file.`,
-          `    ${s.accent(`export ${profileKeyEnv}=/absolute/path/to/service-account.json`)}`,
-          `  ${s.muted("No key yet? gcloud iam service-accounts keys create sa.json --iam-account <name>@<project>.iam.gserviceaccount.com")}`,
-          `  ${s.muted("Set GOOGLE_CLOUD_PROJECT too, but only if the key file has no project_id.")}`
+          `  ${s.bold("One thing left:")} install Claude Code and sign in with your Claude account.`,
+          `    ${s.accent("omega login --reuse")} ${s.muted("(or `claude auth login --claudeai`)")}`
         ]
-      : [
-          `  ${s.bold("One thing left:")} add your ${profileLabel} API key.`,
-          `    ${s.accent(`omega login ${match} --api-key`)} ${s.muted(`(or set ${profileKeyEnv})`)}`
-        ];
+      : house !== undefined
+        ? [
+            `  ${s.bold("One thing left:")} point Omega at a Google service-account key file.`,
+            `    ${s.accent(`export ${profileKeyEnv}=/absolute/path/to/service-account.json`)}`,
+            `  ${s.muted("No key yet? gcloud iam service-accounts keys create sa.json --iam-account <name>@<project>.iam.gserviceaccount.com")}`,
+            `  ${s.muted("Set GOOGLE_CLOUD_PROJECT too, but only if the key file has no project_id.")}`
+          ]
+        : [
+            `  ${s.bold("One thing left:")} add your ${profileLabel} API key.`,
+            `    ${s.accent(`omega login ${match} --api-key`)} ${s.muted(`(or set ${profileKeyEnv})`)}`
+          ];
     writeOut(input.io, [
       "",
       `  ${s.success("✓")} ${s.bold(profileLabel)} selected (model ${s.accent(model)}).`,

@@ -69,6 +69,8 @@ export function modelCallDeadlineOptions(options: ModelCallDeadlineOptions): Mod
 export interface ModelCallStreamOptions {
   /** The provider whose stream this is, named in a stall error. */
   readonly providerId?: string;
+  /** When true, apply `firstByteTimeoutMs` only (for non-streaming HTTP requests waiting on initial response bytes). */
+  readonly firstByteOnly?: boolean;
 }
 
 /**
@@ -89,7 +91,8 @@ export function modelCall(
 ): ModelCall {
   const idleMs = limit(options.timeoutMs ?? defaultTimeoutMs);
   const totalMs = limit(resolveModelTotalTimeoutMs(options.totalTimeoutMs));
-  const stall = stream !== undefined ? resolveModelStreamStallLimits(options) : { firstByteMs: undefined, idleMs: undefined };
+  const resolvedStall = stream !== undefined ? resolveModelStreamStallLimits(options) : { firstByteMs: undefined, idleMs: undefined };
+  const stall = stream?.firstByteOnly === true ? { firstByteMs: resolvedStall.firstByteMs, idleMs: undefined } : resolvedStall;
   if (idleMs === undefined && totalMs === undefined && stall.firstByteMs === undefined && stall.idleMs === undefined) return { fetch: insideModelAttempt() ? trackedFetch(fetchImpl) : fetchImpl, signal: callerSignal };
 
   const controller = new AbortController();

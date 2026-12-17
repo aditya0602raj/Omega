@@ -1084,7 +1084,8 @@ describe("command palette release-phase discovery", () => {
       ["/hooks", "/hooks [--json]", "capabilities", "command-only"],
       ["/skills", "/skills [--json]", "capabilities", "command-only"],
       ["/ide", "/ide [--json]", "capabilities", "command-only"],
-      ["/feedback", "/feedback <note> [--json] | /share <note> [--json]", "operator", "command-only"],
+      ["/feedback", "/feedback <note> [--json]", "operator", "command-only"],
+      ["/share", "/share [list | revoke <id>] [--json]", "session", "command-only"],
       ["/logout", "/logout [provider] [--json] | /signout [provider] [--json]", "setup", "command-only"]
     ] as const) {
       expect(rowsByName.get(name), `${name} metadata`).toEqual(expect.objectContaining({
@@ -1104,7 +1105,7 @@ describe("command palette release-phase discovery", () => {
       turnEffect: "command-only"
     }));
     expect(rowsByName.get("/sandbox-add-read-dir")?.aliases).toEqual(expect.arrayContaining(["/add-dir"]));
-    expect(rowsByName.get("/feedback")?.aliases).toEqual(expect.arrayContaining(["/share"]));
+    expect(rowsByName.get("/feedback")?.aliases).not.toContain("/share");
     expect(rowsByName.get("/logout")?.aliases).toEqual(expect.arrayContaining(["/signout"]));
 
     const memoriesDetail = renderCommandPalette([], { query: "/memories" });
@@ -1112,9 +1113,9 @@ describe("command palette release-phase discovery", () => {
     expect(memoriesDetail).toContain("also   /memories");
     expect(memoriesDetail).toContain("instant — nothing sent to the AI");
 
-    const feedbackDetail = renderCommandPalette([], { query: "/share" });
-    expect(feedbackDetail).toContain("/feedback — ");
-    expect(feedbackDetail).toContain("also   /share");
+    const shareDetail = renderCommandPalette([], { query: "/share" });
+    expect(shareDetail).toContain("/share — ");
+    expect(shareDetail).not.toContain("also   /share");
 
     const logoutDetail = renderCommandPalette([], { query: "/signout" });
     expect(logoutDetail).toContain("/logout — ");

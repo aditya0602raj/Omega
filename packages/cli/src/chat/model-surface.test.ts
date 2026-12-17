@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createModelSlashCommands,
@@ -472,3 +475,44 @@ function modelWorkflowReceipt(): ChatWorkflowTurnReceipt {
     }
   };
 }
+
+describe("/model refresh and /models refresh (line mode)", () => {
+  // OMEGA_OFFLINE=1 keeps these hermetic: the refresh answers without any request.
+  function refreshCommands(json = false) {
+    const out = capture();
+    const switchCalls: string[] = [];
+    const home = mkdtempSync(path.join(tmpdir(), "model-refresh-slash-"));
+    const commands = createModelSlashCommands({
+      io: { stdout: out.stdout, env: { OMEGA_OFFLINE: "1", OMEGA_HOME: home } },
+      json,
+      getModel: () => "fixture-capture",
+      getProviderId: () => "fixture-capture",
+      getBackend: () => "echo",
+      isSwitchable: () => true,
+      switchModel: async (target) => {
+        switchCalls.push(target);
+        return { ok: true, model: target, providerId: target };
+      }
+    });
+    return { commands, out, switchCalls };
+  }
+
+  it("/model refresh refreshes the list instead of switching to a model named refresh", async () => {
+    const { commands, out, switchCalls } = refreshCommands();
+    await commands.model.run("/model refresh", undefined as never);
+    expect(switchCalls).toEqual([]);
+    expect(out.text()).toMatch(/^model list not refreshed: offline mode/u);
+  });
+
+  it("/models refresh is accepted (it used to be an invalid argument) and --json prints the result", async () => {
+    const { commands, out } = refreshCommands();
+    await commands.models.run("/models refresh --json", undefined as never);
+    expect(JSON.parse(out.text())).toMatchObject({ status: "offline", addedCount: 0, sources: [] });
+  });
+
+  it("any other argument keeps its old meaning", async () => {
+    const { commands, switchCalls } = refreshCommands();
+    await commands.model.run("/model gpt-live-a", undefined as never);
+    expect(switchCalls).toEqual(["gpt-live-a"]);
+  });
+});

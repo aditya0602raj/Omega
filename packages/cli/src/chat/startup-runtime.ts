@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { ModelProvider } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
+import { UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
 import { resolveProjectId } from "./agent-runtime.js";
 import {
   CHAT_ACTIVE_TURN_RECOVERY_COMMANDS
@@ -364,9 +365,20 @@ export function buildChatStartupActionableFailure(input: {
   const fixes: { readonly label: string; readonly text: string }[] = [];
   const entry = chatProviderCatalogEntryForBackend(input.backend);
   if (entry !== undefined && entry.credential === "omega-connect") {
-    fixes.push({ label: "sign in", text: `type /login, or run omega connect ${entry.backend}` });
-    if (entry.apiKeyEnv !== undefined) {
-      fixes.push({ label: "or set", text: `${entry.apiKeyEnv}=… in this shell` });
+    const isQuarantinedClaudeToken =
+      entry.backend === "anthropic" && detail.includes(UNUSED_CLAUDE_TOKEN_REASON);
+    if (isQuarantinedClaudeToken) {
+      fixes.push({
+        label: "Claude sub",
+        text: "type /login -> Claude Code, or run `omega login --reuse --default` (`omega chat --backend claude-code`)"
+      });
+      fixes.push({ label: "API key", text: "run `omega login claude` or set ANTHROPIC_API_KEY=… in this shell" });
+      fixes.push({ label: "remove token", text: "omega auth logout --claude-token" });
+    } else {
+      fixes.push({ label: "sign in", text: `type /login, or run omega connect ${entry.backend}` });
+      if (entry.apiKeyEnv !== undefined) {
+        fixes.push({ label: "or set", text: `${entry.apiKeyEnv}=… in this shell` });
+      }
     }
   } else if (entry !== undefined && entry.credential === "service-account" && entry.apiKeyEnv !== undefined) {
     // The house model authenticates with a Google service-account KEY FILE, so "set VAR=… in this shell"
@@ -386,6 +398,9 @@ export function buildChatStartupActionableFailure(input: {
   } else if (entry?.credential === "gateway") {
     // The gateway's start fails on a missing endpoint: OMEGA_MODEL_API_KEY alone would not start it.
     fixes.push({ label: "set", text: GATEWAY_ENDPOINT_FIX });
+  } else if (entry?.credential === "local-cli") {
+    fixes.push({ label: "sign in", text: "run `omega login --reuse` (or `claude auth login --claudeai`)" });
+    fixes.push({ label: "or API key", text: "omega login claude  (metered Anthropic Console key)" });
   } else if (entry !== undefined && entry.apiKeyEnv !== undefined) {
     fixes.push({ label: "set", text: `${entry.apiKeyEnv}=… in this shell` });
   }
@@ -430,7 +445,7 @@ export async function resolveChatStartupRuntime(
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs);
+  const backend = await resolveChatBackend(io, cfgArgs, { config });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.

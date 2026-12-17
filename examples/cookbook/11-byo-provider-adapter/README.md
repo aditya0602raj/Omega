@@ -109,7 +109,7 @@ The service takes `POST /v1/generate` with `authorization: Bearer <key>`. Each f
 
 <details><summary>Source</summary>
 
-`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:689`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
+`ModelRequest`: `packages/core/src/types.ts:363`. `ModelResponse`: `packages/core/src/types.ts:697`. The service's cap: `examples/cookbook/11-byo-provider-adapter/inference-service.mjs:114-118`.
 
 </details>
 
@@ -160,7 +160,7 @@ Keep the call ids. The model's call and the tool's result are linked only by `ca
 
 <details><summary>Source</summary>
 
-The request the runtime builds: `packages/core/src/runtime.ts:5253-5282`, with the run's abort signal from `packages/core/src/runtime.ts:5257`.
+The request the runtime builds: `packages/core/src/runtime.ts:5252-5281`, with the run's abort signal from `packages/core/src/runtime.ts:5256`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6698-6800`. The single smoke call: `packages/core/src/models.ts:6444`. The challenge: `packages/core/src/models.ts:9570-9600`. The exact match: `packages/core/src/models.ts:9562-9568`. The status rule: `packages/core/src/models.ts:7402-7412`. The redaction: `packages/core/src/models.ts:7424-7441`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6730-6832`. The single smoke call: `packages/core/src/models.ts:6476`. The challenge: `packages/core/src/models.ts:9605-9635`. The exact match: `packages/core/src/models.ts:9597-9603`. The status rule: `packages/core/src/models.ts:7436-7446`. The redaction: `packages/core/src/models.ts:7458-7475`.
 
 </details>
 

@@ -467,14 +467,27 @@ export function resolveGatewayDefaultMaxOutputTokens(env: NodeJS.ProcessEnv): nu
 export function createGatewayChatProvider(
   env: NodeJS.ProcessEnv,
   requestedModel?: string,
-  options?: { readonly maxRetries?: number | undefined; readonly fetch?: typeof fetch | undefined }
+  options?: {
+    readonly maxRetries?: number | undefined;
+    readonly fetch?: typeof fetch | undefined;
+    readonly contextWindow?: number | undefined;
+  }
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
   const defaultMaxOutputTokens = resolveGatewayDefaultMaxOutputTokens(env);
   const apiMode = resolveOpenAIApiMode(env);
+  const configuredContextWindow = !env.OMEGA_MODEL_CONTEXT_WINDOW?.trim()
+    && options?.contextWindow !== undefined
+    && Number.isSafeInteger(options.contextWindow)
+    && options.contextWindow > 0
+    ? options.contextWindow
+    : undefined;
+  const gatewayEnv = configuredContextWindow !== undefined
+    ? { ...env, OMEGA_MODEL_CONTEXT_WINDOW: String(configuredContextWindow) }
+    : env;
   const inner = gatewayModel({
-    env,
+    env: gatewayEnv,
     model: modelId,
     apiMode,
     fetch: gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()),
@@ -517,6 +530,7 @@ export function createGatewayChatProvider(
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,
+      resendInternalServerErrorStatus: true,
       connectionBackoff: { maxResends: retryBudget }
     })
   );

@@ -451,6 +451,14 @@ export interface ModelRequest {
    */
   readonly thinkingBudget?: number;
   /**
+   * Per-request speed tier. `"fast"` asks for the route's faster, higher-priced tier: Anthropic Messages sends
+   * `speed: "fast"`, and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the
+   * standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send a
+   * priority tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it. Omit to keep the
+   * provider's own default. Any other value is a TypeError on the providers that read it.
+   */
+  readonly speed?: "fast" | "standard";
+  /**
    * The run's `metadata` (from `RunInput`), with any `openApiCredentials` entry removed. Wrappers
    * such as the model router add their own keys; the built-in providers do not send it to the vendor.
    */
@@ -2653,6 +2661,7 @@ export type TraceEventKind =
   | "workflow.finished"
   | "workflow.failed"
   | "run.finished"
+  | "remote_a2a.conversation_evicted"
   | "run.failed"
   | "run.steer.delivered"
   | "run.steer.not_delivered"

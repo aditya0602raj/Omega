@@ -442,15 +442,16 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     return { code, text: out.text(), prompts };
   }
 
-  it("reports a stored Anthropic OAuth token as ready without prompting", async () => {
-    const r = await run([]);
+  it("quarantines any stored Anthropic OAuth token (even with meta.oauthFlow) and prints the quarantine notice", async () => {
+    const r = await run(["skip"]);
     expect(r.code).toBe(0);
-    expect(r.prompts).toEqual([]);
-    expect(r.text).toContain("Credentials ready for: anthropic (oauth, stored).");
+    expect(r.text).toContain("Not used:");
+    expect(r.text).toContain("omega chat --backend claude-code");
+    expect(r.text).not.toContain("Credentials ready for: anthropic (oauth, stored).");
     expect(r.text).not.toContain(TOKEN);
   });
 
-  it("with --add, storing an anthropic API key asks before replacing the active OAuth credential", async () => {
+  it("with --add, storing an anthropic API key asks before replacing the quarantined Claude token", async () => {
     const declined = await run(["anthropic", KEY, "n"], ["--add"]);
     expect(declined.code).toBe(1);
     expect(declined.text).toContain("Not stored; the token is kept.");
@@ -464,6 +465,40 @@ describe("omega setup recognizes Anthropic OAuth as ready and supports interacti
     expect(stored?.authMode).toBe("apiKey");
     expect(stored?.secret.reveal()).toBe(KEY);
     expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ backend: "anthropic" });
+  });
+
+  it("typing 'claude oauth' or 'claude-code' in interactive setup connects local Claude Code CLI and saves claude-code as default", async () => {
+    const freshHome = mkdtempSync(path.join(tmpdir(), "omega-setup-claude-code-"));
+    try {
+      const freshStore = new OmegaConnectStore({ dir: freshHome });
+      const out = capture();
+      const answers = ["claude oauth"];
+      const code = await setupCommand([], {
+        stdout: out.stdout,
+        env: { OMEGA_HOME: freshHome } as NodeJS.ProcessEnv,
+        store: freshStore,
+        workspaceRoot: workspace,
+        isTty: true,
+        prompt: async () => answers.shift() ?? "",
+        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+        probeClaudeCodeAuth: async () => ({
+          installed: true,
+          binaryPath: "/usr/local/bin/claude",
+          loggedIn: true,
+          subscriptionType: "max"
+        })
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
+      expect(out.text()).toContain("Ready. Model: claude-opus-5-5");
+      expect((await freshStore.load()).credentials.anthropic).toBeUndefined();
+      expect(JSON.parse(readFileSync(path.join(freshHome, "config.json"), "utf8"))).toMatchObject({
+        backend: "claude-code",
+        model: "claude-opus-5-5"
+      });
+    } finally {
+      rmSync(freshHome, { recursive: true, force: true });
+    }
   });
 
   it("unknown vendor input returns exit code 2 instead of silently saying Skipped", async () => {

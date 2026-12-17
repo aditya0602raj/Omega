@@ -74,7 +74,7 @@ function factoryOf(scripts: readonly Script[], seen: AttemptContext[] = [], logs
     const log = { starts: [] as number[] };
     logs[context.index] = log;
     const script = scripts[context.index] ?? scripts[scripts.length - 1]!;
-    return createHarnessAgent({ profile: leanProfile(), provider: context.wrapProvider(scripted(script, log)), traceSinks: context.traceSinks });
+    return createHarnessAgent({ profile: leanProfile(), provider: context.wrapProvider(scripted(script, log)), traceSinks: context.traceSinks, sandboxKind: "local" });
   };
 }
 
@@ -292,7 +292,8 @@ describe("runAttempts", () => {
     const factory: AttemptFactory = (context) => createHarnessAgent({ profile: leanProfile(), traceSinks: context.traceSinks,
       provider: context.wrapProvider({ id: "scripted", supports: ["text"], billing: "paid", honorsMaxOutputTokens: true, hardBudget: { estimateInputTokens: () => 100 },
         async generate() { return { content: "done" }; },
-        async *stream() { await new Promise((done) => setTimeout(done, 20_000)); yield { kind: "model.stream.completed", response: { content: "late" } } as never; } }) });
+        async *stream() { await new Promise((done) => setTimeout(done, 20_000)); yield { kind: "model.stream.completed", response: { content: "late" } } as never; } }),
+      sandboxKind: "local" });
     const { attempts } = await runAttempts(factory, { taskId: "t", goal: "g", workdir },
       { attempts: 2, budgetUsd: 5, budgetMs: 2_000, selectionReserveMs: 500, priceTable: PRICES, graderPaths: [] });
     expect(attempts.budgetStops).toBe(2);
@@ -420,7 +421,7 @@ afterEach(() => { forever.running = false; });
 
 /** Runs the scripted harness agent of `script` first (so its own check is traced), then keeps appending to late.txt, ignoring its signal. */
 function neverEnding(script: Script, context: AttemptContext, endsAt = Infinity): ReturnType<AttemptFactory> {
-  const inner = createHarnessAgent({ profile: leanProfile(), provider: context.wrapProvider(scripted(script, { starts: [] })), traceSinks: context.traceSinks });
+  const inner = createHarnessAgent({ profile: leanProfile(), provider: context.wrapProvider(scripted(script, { starts: [] })), traceSinks: context.traceSinks, sandboxKind: "local" });
   return {
     async runTask(task) {
       const result = await inner.runTask(task);
@@ -540,7 +541,8 @@ const note = (id: string, command: string): ModelResponse => ({ content: "", too
 
 function notingFactory(scripts: readonly Script[]): AttemptFactory {
   return (context) => createHarnessAgent({ profile: leanProfile(), extraTools: [noteCommand], traceSinks: context.traceSinks,
-    provider: context.wrapProvider(scripted(scripts[context.index] ?? scripts[scripts.length - 1]!, { starts: [] })) });
+    provider: context.wrapProvider(scripted(scripts[context.index] ?? scripts[scripts.length - 1]!, { starts: [] })),
+    sandboxKind: "local" });
 }
 
 function resultOf(taskId: string, status: string): AgentTaskResult {
@@ -944,7 +946,7 @@ function loggingNotingFactory(scripts: readonly Script[], sent: string[]): Attem
   return (context) => {
     const inner = scripted(scripts[context.index] ?? scripts[scripts.length - 1]!, { starts: [] });
     const logged = Object.create(inner, { generate: { value: (request: ModelRequest) => { sent.push(JSON.stringify(request.messages)); return inner.generate(request); } } }) as ModelProvider;
-    return createHarnessAgent({ profile: leanProfile(), extraTools: [noteCommand], traceSinks: context.traceSinks, provider: context.wrapProvider(logged) });
+    return createHarnessAgent({ profile: leanProfile(), extraTools: [noteCommand], traceSinks: context.traceSinks, provider: context.wrapProvider(logged), sandboxKind: "local" });
   };
 }
 
@@ -1356,7 +1358,7 @@ describe("runAttempts: a cost read with a call still in flight is flagged", () =
     generate: () => new Promise<ModelResponse>(() => undefined)
   });
   const agentOver = (context: AttemptContext, provider: ModelProvider) =>
-    createHarnessAgent({ profile: leanProfile(), provider: context.wrapProvider(provider), traceSinks: context.traceSinks });
+    createHarnessAgent({ profile: leanProfile(), provider: context.wrapProvider(provider), traceSinks: context.traceSinks, sandboxKind: "local" });
 
   it("marks the sum as a lower bound when another attempt's call is cut in flight, and does not add the unknown cost", async () => {
     const events: unknown[] = [];

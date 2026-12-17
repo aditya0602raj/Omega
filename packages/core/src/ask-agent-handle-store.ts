@@ -6,7 +6,7 @@
  * every store must pass: run it in your own tests against your store.
  */
 import { ownField } from "./own-fields.js";
-import { collectedByStore } from "./ask-agent-collected-handles.js";
+import { collectedByStore, registerHandleCapacityCheck } from "./ask-agent-collected-handles.js";
 import type { AgentId } from "./types.js";
 import type { AskAgentPeer, AskAgentResult, AskAgentStatus } from "./ask-agent.js";
 export { withAskAgentHandleScope, type AskAgentServerScope } from "./ask-agent-handle-scope.js";
@@ -89,7 +89,7 @@ function copy<T>(value: T): T {
 
 /** Options of {@link InMemoryAskAgentHandleStore}. */
 export interface InMemoryAskAgentHandleStoreOptions {
-  /** The most records kept; past it the oldest ended records go first. Default 256. */
+  /** The most active (running + uncollected) records before new handle asks are refused; collected ended records are evicted first. For large apps above this cap, configure a durable AskAgentHandleStore. Default 256. */
   readonly maxRecords?: number;
   /** How long an ended record is kept, in milliseconds. Default one hour. */
   readonly endedTtlMs?: number;
@@ -106,6 +106,10 @@ export class InMemoryAskAgentHandleStore implements AskAgentHandleStore {
     const endedTtlMs = ownField(options, "endedTtlMs");
     this.maxRecords = typeof maxRecords === "number" && Number.isSafeInteger(maxRecords) && maxRecords > 0 ? maxRecords : 256;
     this.endedTtlMs = typeof endedTtlMs === "number" && Number.isFinite(endedTtlMs) && endedTtlMs > 0 ? endedTtlMs : 60 * 60 * 1000;
+    registerHandleCapacityCheck(this, () => {
+      this.prune();
+      return this.records.size < this.maxRecords;
+    });
   }
 
   async put(record: AskAgentHandleRecord): Promise<void> {
@@ -141,9 +145,12 @@ export class InMemoryAskAgentHandleStore implements AskAgentHandleStore {
     for (const [askId, record] of this.records) {
       if (record.status !== "running" && now - Date.parse(record.updatedAt) > this.endedTtlMs) forget(askId);
     }
-    for (const [askId, record] of this.records) {
-      if (this.records.size < this.maxRecords) return;
-      if (record.status !== "running") forget(askId);
+    const collected = collectedByStore.get(this);
+    if (collected !== undefined) {
+      for (const [askId, record] of this.records) {
+        if (this.records.size < this.maxRecords) return;
+        if (record.status !== "running" && collected.has(askId)) forget(askId);
+      }
     }
   }
 }

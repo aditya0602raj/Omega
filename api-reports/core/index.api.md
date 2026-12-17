@@ -27863,7 +27863,7 @@ export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy>
 export const DEFAULT_MIN_OBSERVED_INVOCATIONS = 1;
 
 // @public
-export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 180000;
+export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60000;
 
 // @public
 export const DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS: number;
@@ -42527,6 +42527,9 @@ export function isOmegaProofReceiptRecord(value: unknown): value is OmegaProofRe
 // @public (undocumented)
 export function isOmegaRestCycleConsolidation(value: unknown): value is OmegaRestCycleConsolidation;
 
+// @public
+export function isOmegaRunInProgressError(error: unknown): error is OmegaRunInProgressError;
+
 // @public (undocumented)
 export function isOmegaRuntimeAdapterInvocationRecord(value: unknown): value is OmegaRuntimeAdapterInvocationRecord;
 
@@ -51674,6 +51677,7 @@ export interface ModelRequest {
     readonly runtimeContinuation?: "adversarial_verify";
     readonly seed?: number;
     readonly signal?: AbortSignal;
+    readonly speed?: "fast" | "standard";
     readonly stop?: readonly string[];
     readonly temperature?: number;
     readonly thinkingBudget?: number;
@@ -51852,6 +51856,7 @@ export interface ModelRetryOptions {
 export interface ModelRetryOptions {
     readonly resendGatewayErrorRunBudget?: number;
     readonly resendGatewayErrorStatus?: boolean;
+    readonly resendInternalServerErrorStatus?: boolean;
 }
 
 // @public
@@ -55834,6 +55839,9 @@ export const OMEGA_ROLLBACK_PROPOSAL_PROTOCOL: "omega-rollback-proposal/v0";
 
 // @public
 export const OMEGA_ROUTE_FAILOVER_PROTOCOL: "omega-route-failover/v0";
+
+// @public
+export const OMEGA_RUN_IN_PROGRESS_ERROR_CODE: "OMEGA_RUN_IN_PROGRESS";
 
 // @public (undocumented)
 export const OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL: "omega-runtime-adapter-bridge/v0";
@@ -61499,6 +61507,8 @@ export interface OmegaGatewayModelEnvironment {
     // (undocumented)
     readonly OMEGA_MODEL_BASE_URL?: string;
     // (undocumented)
+    readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
+    // (undocumented)
     readonly OMEGA_MODEL_PROVIDER_ID?: string;
 }
 
@@ -64288,6 +64298,17 @@ export interface OmegaRunDeadlineCounters {
 // @public
 export interface OmegaRunDeadlineToggles {
     readonly deadlineFinishNudge?: boolean;
+}
+
+// @public
+export class OmegaRunInProgressError extends Error {
+    constructor(runId: string, options?: {
+        readonly stepId?: string;
+        readonly cause?: unknown;
+    });
+    readonly code: "OMEGA_RUN_IN_PROGRESS";
+    readonly runId: string;
+    readonly stepId?: string;
 }
 
 // @public
@@ -70383,6 +70404,7 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly id: string;
+    readonly limits?: ModelLimits;
     // (undocumented)
     readonly maxOutputTokens?: number;
     // (undocumented)
@@ -70494,6 +70516,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     readonly honorsMaxOutputTokens = true;
     // (undocumented)
     readonly id: string;
+    // (undocumented)
+    readonly limits?: ModelLimits;
     // (undocumented)
     readonly requestModel: string;
     // (undocumented)
@@ -80058,13 +80082,47 @@ export interface RemoteA2aAgentOptions {
     readonly client?: RemoteA2aAgentClient;
     // (undocumented)
     readonly clientOptions?: A2AHttpClientOptions;
+    readonly conversationStore?: RemoteA2aConversationStore;
+    readonly conversationTtlMs?: number;
     readonly description?: string;
     readonly followTimeoutMs?: number;
     // (undocumented)
     readonly id: AgentId;
+    readonly maxConversations?: number;
     // (undocumented)
     readonly name?: string;
     readonly requestOptions?: () => A2AClientRequestOptions | Promise<A2AClientRequestOptions>;
+}
+
+// @public
+export class RemoteA2aConversationLimitError extends Error {
+    constructor(agentId: AgentId, maxConversations: number);
+    // (undocumented)
+    readonly agentId: AgentId;
+    // (undocumented)
+    readonly code = "remote_a2a_conversation_limit";
+    // (undocumented)
+    readonly maxConversations: number;
+}
+
+// @public
+export interface RemoteA2aConversationSlot {
+    // (undocumented)
+    readonly contextId?: string;
+    // (undocumented)
+    readonly taskId?: string;
+    // (undocumented)
+    readonly updatedAt?: number;
+}
+
+// @public
+export interface RemoteA2aConversationStore {
+    // (undocumented)
+    delete?(key: string): Promise<void> | void;
+    // (undocumented)
+    get(key: string): Promise<RemoteA2aConversationSlot | undefined> | RemoteA2aConversationSlot | undefined;
+    // (undocumented)
+    set(key: string, slot: RemoteA2aConversationSlot): Promise<void> | void;
 }
 
 // @public
@@ -80972,6 +81030,9 @@ export interface ResolvedWorkspaceArtifactHarvestOptions {
     // (undocumented)
     readonly skipHidden: boolean;
 }
+
+// @internal
+export function resolveEgressOnlyTraceSink(env?: Readonly<Record<string, string | undefined>>): TraceSink;
 
 // @public
 export function resolveEnvProxyUrl(target: string | URL, env?: NodeJS.ProcessEnv): URL | undefined;
@@ -90317,6 +90378,7 @@ export interface SocietyDurableDispatchReceipt {
 export interface SocietyDurableDispatchRuntimeOptions {
     readonly defaultPriority?: WorkQueueItemPriority;
     readonly enabled?: boolean;
+    readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
     readonly resume?: boolean;
@@ -94228,6 +94290,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly id: string;
     readonly include?: readonly ResponsesIncludeValue[];
     readonly keepsTurnHints?: boolean;
+    readonly limits?: ModelLimits;
     readonly maxOutputTokens?: number;
     readonly maxToolCalls?: number;
     readonly mcpApproval?: OpenAIResponsesMcpApprovalHandler;
@@ -94277,6 +94340,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     };
     readonly honorsMaxOutputTokens: boolean;
     get id(): string;
+    readonly limits?: ModelLimits;
     readonly requestModel: string;
     stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent>;
     readonly supports: readonly ["text", "image", "file"];
@@ -99266,7 +99330,7 @@ export type TraceEventKind =
 /** A tool-use behavior selected an answer; ordinary final-answer checks still decide acceptance. */
 | "tool.output.selected" | "context.rot.detected" | "tool.reliability.applied" | "tool.preaction.authorized" | "tool.syscall.authorized" | "agent.message.sent" | "agent.task.delegated" | "agent.task.completed" | "agent.commitment.updated" | "agent.context_lease.created" | "agent.negotiation.updated" | "agent.society.formed" | "agent.society.deliberation" | "agent.society.decision" | "agent.ask.started" | "agent.ask.offered" | "agent.ask.finished" | "agent.ask.refused" | "agent.ask.not_sent" | "agent.ask.received" | "agent.ask.collect" | "agent.ask.collected" | "subagent.started" | "subagent.finished" | "subagent.failed" | "subagent.timed_out" | "subagent.cancelled" | "subagent.refused" | "subagent.session_persist_failed" | "learning.captured" | "memory.written" | "memory.write.rejected" | "memory.write.failed" | "memory.write.admitted" | "memory.write.retracted" | "guardrail.blocked" | "guardrail.redacted" | "guardrail.flagged" | "guardrail.unenforced"
 /** A parallel input check passed; data holds guardrailId, stage, severity and reason, not checked text. */
-| "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
+| "guardrail.passed" | "eval.suite.started" | "eval.case.finished" | "eval.suite.finished" | "simulation.started" | "simulation.turn.finished" | "simulation.finished" | "optimization.started" | "optimization.candidate.finished" | "optimization.finished" | "optimization.generate.started" | "optimization.generate.round" | "optimization.generate.finished" | "workflow.started" | "workflow.checkpointed" | "workflow.step.started" | "workflow.step.retrying" | "workflow.step.waiting" | "workflow.step.finished" | "workflow.step.failed" | "workflow.model.stream" | "workflow.waiting" | "workflow.finished" | "workflow.failed" | "run.finished" | "remote_a2a.conversation_evicted" | "run.failed" | "run.steer.delivered" | "run.steer.not_delivered" | "run.model_call_limit" | "run.middleware_end" | "run.middleware_jump" | "run.deadline_reached" | "voice.latency.governed" | "model.dual_process.routed" | "embodiment.recalled" | "embodiment.remembered" | "embodiment.exploration_proposed" | "tool_forge.proposed" | "tool_forge.adopted" | "tool_forge.name_conflict" | "tool_forge.offer_refused" | "context.assembled" | "context.reviewed" | "context.fresh_start" | "context.compacted" | "context.compaction_skipped" | "hook.failed" | "context.consolidated" | "context.escalated" | "context.admitted" | "curiosity.observed" | "foraging.researched" | "pressure.observed" | "goal_stack.snapshot_ignored" | "tool_skill.recalled" | "session.rewound" | "session.cleared";
 
 // @public
 export function traceEventSpanId(event: TraceEvent): string;
@@ -103456,6 +103520,7 @@ export interface WorkAgentConfig {
     readonly newId?: (prefix: string) => string;
     readonly now?: () => number;
     readonly rootDir?: string;
+    readonly sandbox?: HarnessConfig["sandbox"];
 }
 
 // @public

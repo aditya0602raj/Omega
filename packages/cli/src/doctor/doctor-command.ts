@@ -88,7 +88,7 @@ export interface CollectedDoctorChecks {
  * Read the filesystem once and run the shared registry. This is THE builder both `omega doctor` and
  * the chat `/doctor` call, so the two surfaces measure the same files and emit the same check ids.
  */
-export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string): CollectedDoctorChecks {
+export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string, browser?: DoctorBrowserProbe): CollectedDoctorChecks {
   const chatConfigPath = projectChatConfigPath(workspaceRoot);
   const userConfigPath = userChatConfigPath(env);
   const chatConfigFile = readJsonFile(chatConfigPath);
@@ -132,7 +132,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
     commandOnPath: (command) => commandOnPath(command, env),
-    now: Date.now()
+    now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
       return result;
@@ -212,7 +212,7 @@ export async function runDoctorCommand(
   const fix = hasFlag(args, "--fix");
   const json = hasFlag(args, "--json");
 
-  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io);
+  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env));
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
   const fixLines: string[] = [];
@@ -226,7 +226,7 @@ export async function runDoctorCommand(
       }
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
-    results = collectMachineDoctorChecks(env, workspaceRoot, io).results;
+    results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
   }
 
   const doctorTelemetry = getTelemetryClient({ env });
@@ -404,9 +404,10 @@ export async function runDoctorCli(
 function collectMachineDoctorChecks(
   env: NodeJS.ProcessEnv,
   workspaceRoot: string,
-  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">
+  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">,
+  browser?: DoctorBrowserProbe
 ): CollectedDoctorChecks {
-  const collected = collectDoctorChecks(env, workspaceRoot);
+  const collected = collectDoctorChecks(env, workspaceRoot, browser);
   let row: DoctorCheckResult | undefined;
   try {
     row = checkHostSandbox(buildDoctorSandboxReport(workspaceRoot, { ...io, env }));
@@ -423,3 +424,21 @@ function collectMachineDoctorChecks(
   }
   return row === undefined ? collected : { ...collected, results: [...collected.results, row] };
 }
+
+/**
+ * The browser tools row's readiness (OME-2602), asked of the browser tools themselves (browserToolsReadiness), so the
+ * doctor finds playwright where they load it from. OMEGA_DOCTOR_BROWSER_PROBE=off skips the probe and the row reads
+ * "not checked" (deterministic output in tests). Never throws.
+ */
+export async function doctorBrowserProbe(env: NodeJS.ProcessEnv): Promise<DoctorBrowserProbe | undefined> {
+  if (env.OMEGA_DOCTOR_BROWSER_PROBE === "off") return undefined;
+  try {
+    const { browserToolsReadiness } = await import("@omega/browser-tools-provider");
+    return browserToolsReadiness({ env });
+  } catch {
+    return {};
+  }
+}
+
+// Imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
+import type { DoctorBrowserProbe } from "./checks.js";

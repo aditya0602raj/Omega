@@ -200,7 +200,7 @@ export async function ask(url: string, message: string, onEvent: Send) {
 
 <details><summary>Source</summary>
 
-Live provider events: `packages/core/src/runtime.ts:9210-9241`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5580-5583`, `packages/core/src/runtime.ts:9326-9328`. Request cancellation: `packages/core/src/runtime.ts:1437`, `packages/core/src/runtime.ts:2759-2760`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:488-501`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
+Live provider events: `packages/core/src/runtime.ts:9224-9255`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5582-5585`, `packages/core/src/runtime.ts:9340-9342`. Request cancellation: `packages/core/src/runtime.ts:1437`, `packages/core/src/runtime.ts:2759-2760`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:488-501`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
 
 </details>
 
@@ -270,7 +270,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-`onEvent` is awaited: `packages/core/src/framework.ts:756-760`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3381-3418`.
+`onEvent` is awaited: `packages/core/src/framework.ts:761-765`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3381-3418`.
 
 </details>
 
@@ -284,7 +284,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1377-1407`, `packages/core/src/models.ts:2832-2851`, `packages/core/src/models.ts:4701-4716`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:721-745`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:412-422`.
+The providers emit each tool call after the vendor's stream ends: `packages/core/src/models.ts:1377-1407`, `packages/core/src/models.ts:2842-2876`, `packages/core/src/models.ts:4729-4744`. The model stream event kinds, none of which carries a tool result: `packages/core/src/types.ts:729-753`. `modelStreamEventToJson` keeps a delta's length only: `packages/core/src/streaming.ts:412-422`.
 
 </details>
 

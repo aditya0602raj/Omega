@@ -122,10 +122,10 @@ describe.runIf(LINUX)("LocalSandbox network egress on Linux (namespace simulated
   }
 
   it("runs a proxied request to an allowed host, refuses one to another, and reports the plan", async () => {
-    const allowed = await linuxEgress({ network: "egress", egressAllowlist: ["127.0.0.1/32"] });
+    const allowed = await linuxEgress({ network: "egress", egressAllowlist: ["127.0.0.1/32"], egressAllowedPorts: [80, 443, port] });
     expect(allowed.describeConfinement().network).toMatchObject({ requested: "egress", mechanism: "linux-network-namespace", enforcement: "enforced" });
     expect((await allowed.run({ command: process.execPath, args: proxiedGetArgs(`http://127.0.0.1:${port}/`) })).stdout).toBe("200 reached-host-loopback");
-    const refused = await linuxEgress({ network: "egress", egressAllowlist: ["10.255.255.1/32"] });
+    const refused = await linuxEgress({ network: "egress", egressAllowlist: ["10.255.255.1/32"], egressAllowedPorts: [80, 443, port] });
     expect((await refused.run({ command: process.execPath, args: proxiedGetArgs(`http://127.0.0.1:${port}/`) })).stdout)
       .toBe("403 egress refused by the Omega sandbox: 127.0.0.1 is not in egressAllowlist");
   });
@@ -136,7 +136,7 @@ const realProbe = LINUX ? (confinement as { probeSandboxEgressNamespace?: () => 
 describe.runIf(realProbe?.ok === true)("LocalSandbox network egress on Linux (a real network namespace)", () => {
   it("reaches an allowed host only through the proxy; a client that ignores the proxy reaches nothing", async () => {
     const root = await scratch("omega-linux-egress-live-");
-    const sandbox = new LocalSandbox({ mode: "local", root, network: "egress", egressAllowlist: ["127.0.0.1/32"] });
+    const sandbox = new LocalSandbox({ mode: "local", root, network: "egress", egressAllowlist: ["127.0.0.1/32"], egressAllowedPorts: [80, 443, port] });
     sandboxes.push(sandbox);
     expect((await sandbox.run({ command: process.execPath, args: proxiedGetArgs(`http://127.0.0.1:${port}/`) })).stdout).toBe("200 reached-host-loopback");
     const direct = await sandbox.run({

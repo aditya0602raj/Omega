@@ -34,7 +34,7 @@ export const CREW = {
 };
 
 export async function openCrew(rootDir) {
-  const harness = await defineHarness({ name: "release-desk", rootDir }).start();
+  const harness = await defineHarness({ name: "release-desk", rootDir, sandbox: "local" }).start();
   const crew = harness.defineSociety(CREW);
   // The scheduler behind the handle: it has the lifecycle moves the handle does not expose.
   const scheduler = harness.os.society(CREW.name);

@@ -106,12 +106,13 @@ omega doctor
 
 `omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
-```text title="Excerpt of the output, about 18 lines in full (your Node version and paths differ)"
+```text title="Excerpt of the output, about 19 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup
 
   core
     ✓ Node.js · Node v22.23.5
     ✓ update cache · none yet
+    ✓ browser tools · not ready: … Run npx -y playwright@1.65.1 install chromium
   model
     ▲ AI connection · none connected (this project's echo model needs none) · fix: omega login
   …
@@ -209,6 +210,7 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `~/.omega/models-dev.json` | full-screen `omega chat` | A cached copy of the models.dev model catalog |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
+| `~/.omega/live-sessions/<pid>.json` | `omega chat`, while it runs | One small file per running chat on this machine: its folder, session id, state, cost so far and pending approvals, which `omega sessions --live` and `/sessions live` list. It holds no prompt or reply text. The chat deletes its file when it exits, and a listing deletes the file of a chat that is no longer running |
 | `~/.omega/directory-trust/decisions.json`, `~/.omega/directory-trust.key` | `omega chat`, when you save a decision (remember on the trust card, or `--trust-directory`); `omega permissions trust-directory` | The workspaces you trusted or ran reduced, and the key that signs that list. They stay out of the workspace, so a cloned repository cannot approve itself. `decisions.json.lock` is there while a write runs; a list that does not verify is moved to `decisions.json.corrupt-<time>` |
 | `~/.omega/approval-rules.key`, `~/.omega/local-diagnostics.key`, `~/.omega/session-handoff.key`, `~/.omega/world-import.key`, `~/.omega/skill-signing.key`, `~/.omega/skills-journal.key` | `omega chat`, the first time it signs that kind of record | Machine-local keys, readable only by you, that sign records in `<workspace>/.omega/`: approval rules saved with the `always` choice, opt-in diagnostics, `/offload` handoffs, the `/import` journal, signed skills and the skills journal. A cloned repository cannot ship them |
 | `~/.omega/store.key` | the run, session and approval file stores (`omega run --durable`, `omega worker`, `omega workflow`, `omega subagent`, `omega permissions` and others), on their first save when `OMEGA_STORE_KEY` is not set | The key that encrypts those stores in `<workspace>/.omega/`, readable only by you. Back it up: without it, or the same `OMEGA_STORE_KEY`, they cannot be read. It stays in the base home under `OMEGA_PROFILE` ([Encryption at rest](../orchestration/durable-runs.md#encryption-at-rest)) |
@@ -254,7 +256,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:909`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:433-451`, `packages/cli/src/chat/backend-resolution.ts:170-177`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:910`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 
@@ -265,14 +267,14 @@ Beyond configured destinations, Omega contacts these automatically. It also send
 | Check | When | Contacts | Turn it off |
 | --- | --- | --- | --- |
 | Update check | At `omega chat` launch (not with `--json`), at most once a day, in a detached background process | In a source checkout, a `git fetch` of the checkout's own remote. For any other install, only a release server you configure; there is no default one | `OMEGA_NO_UPDATE_CHECK=1` |
-| Model catalog | At full-screen `omega chat` launch, when the cached catalog is more than an hour old | `https://models.dev/api.json` | `OMEGA_OFFLINE=1` or `OMEGA_MODELS_DEV_REFRESH=0` |
+| Model list | At full-screen `omega chat` launch, at most every 6 hours; `/model refresh` and `omega models refresh` on demand | `https://models.dev/api.json`, and each connected provider's own model list (OpenAI, OpenRouter, Gemini, Anthropic with an API key, a local Ollama); a key goes only to its own provider | `OMEGA_OFFLINE=1` or `OMEGA_MODELS_DEV_REFRESH=0` |
 | [Future AGI tracing](../integrations/observability/futureagi.md) | With `OMEGA_TRACE_EXPORT_MODE` unset, both `FI_API_KEY` and `FI_SECRET_KEY` enable export for automatically traced runtimes. Omega Agents additionally requires `OMEGA_AGENTS_TRACE=fi` in SDK `options.env` or the CLI's shell environment | `https://api.futureagi.com/tracer/v1/traces`, or `FI_BASE_URL`. The trace includes prompts and tool input and output, redacted | `OMEGA_FI_TRACING=off`; `OMEGA_FI_CAPTURE_CONTENT=false` sends no content |
 
 Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or other non-interactive commands.
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:59`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

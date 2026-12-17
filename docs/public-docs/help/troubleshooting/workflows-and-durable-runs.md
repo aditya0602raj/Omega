@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1974-1988` and the runner's check (`packages/core/src/workflow.ts:967-971`).
+`packages/cli/src/cli-main.ts:2002-2016` and the runner's check (`packages/core/src/workflow.ts:967-971`).
 
 </details>
 
@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5173-5182`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5201-5210`).
 
 </details>
 
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5010-5035`.
+`packages/cli/src/cli-main.ts:5038-5063`.
 
 </details>
 
@@ -477,7 +477,7 @@ export async function main(bankUp: () => boolean) {
 
 <details><summary>Source</summary>
 
-The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:342-368`).
+The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:606-632`).
 
 </details>
 

@@ -9,7 +9,7 @@ The agent mailbox is a message bus with a configurable store between a lead and 
 
 Two stores implement it, with the same methods:
 
-- `FileAgentMailboxStore(path)` keeps every session and delivery in one JSON file. It is the store `omega agent-mailbox` uses. Each write takes a lock beside the file, reads the file again and replaces it atomically, so several processes can share one file. Because every operation reads and rewrites the whole file, it suits a handful of processes, not tens of agents working one mailbox; see [the file-backed store lock](../help/known-issues.md#a-file-backed-stores-lock-waits-15-seconds-and-can-be-lost-after-30).
+- `FileAgentMailboxStore(path)` keeps sessions and deliveries in one JSON file for `omega agent-mailbox`. Past 32 deliveries, it appends updates to `<path>.wal.jsonl` and compacts periodically under `<path>.lock`. This keeps lock holds short across concurrent agents; see [the file-backed store lock](../help/known-issues.md#a-file-backed-stores-lock-waits-15-seconds-and-can-be-lost-after-30).
 - `InMemoryAgentMailboxStore` keeps them in the process, for tests and for a lead and workers that share one process.
 
 <!-- include: examples/docs/options-rem/ot2/mailbox/walkthrough.ts#L3-L37 -->
@@ -265,7 +265,7 @@ The lock is a directory next to the file, named after it with `.lock` added. A p
 
 <details><summary>Source</summary>
 
-Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:453-491`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:820-837`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:101-122`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
+Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:489-535`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:820-837`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:101-122`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
 
 </details>
 

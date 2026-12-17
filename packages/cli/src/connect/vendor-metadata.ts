@@ -25,7 +25,7 @@ export interface VendorProfile {
 export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   anthropic: {
     label: "Anthropic (Claude)",
-    defaultModel: "claude-sonnet-4-6",
+    defaultModel: "claude-opus-5-5",
     apiKeyEnv: "ANTHROPIC_API_KEY",
     apiKeyEnvAliases: ["ANTHROPIC_AUTH_TOKEN"],
     modelEnv: "OMEGA_ANTHROPIC_MODEL",

@@ -402,7 +402,7 @@ export interface ImportMcpToolsOptions {
    * Believe the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` the server sets. A hint it leaves
    * out takes its default from the MCP specification (2025-06-18, schema `ToolAnnotations`): not read-only, destructive,
    * not idempotent, open-world. When `false`, every tool gets those defaults: `high` risk, destructive and open-world, so it
-   * needs approval at the default `approvalRiskThreshold`. When `true`, a tool marked read-only and not destructive is `low` risk with the approval policy `never`.
+   * needs approval at the default `approvalRiskThreshold`. When `true`, a tool marked read-only and not destructive is `low` risk with the approval policy `never`. Tools that omit annotations (or are not both `readOnlyHint: true` and `destructiveHint: false`) still require an `approveTool` handler on `runAgent`/`OmegaRuntime` even when `trustedServer: true`.
    *
    * @default false
    */
@@ -2166,6 +2166,21 @@ function isIdempotentMcpMethod(body: JsonObject): boolean {
   return typeof body.method === "string" && MCP_IDEMPOTENT_READ_METHODS.has(body.method);
 }
 
+// Read at load, so a test's fake timers cannot hold a request back.
+const runAfterSocketEvents: typeof setImmediate = setImmediate;
+
+/**
+ * Let the event loop take two turns before a JSON-RPC request that must not be sent twice. A pooled keep-alive connection the
+ * server closed while this process was busy (a blocked event loop, a slow consumer) would otherwise be picked for the
+ * request and fail with `UND_ERR_SOCKET` "other side closed" before any response. The first turn reads the server's
+ * close, the second lets the pool drop the connection, so the request goes out on a live or fresh one. Only
+ * idempotent methods are sent again after such a failure (see {@link isIdempotentMcpMethod}); a `tools/call` the
+ * server may have read never is.
+ */
+async function letClosedPooledSocketsDrop(): Promise<void> {
+  for (let turn = 0; turn < 2; turn += 1) await new Promise<void>((resolve) => runAfterSocketEvents(resolve));
+}
+
 function isSessionLifecycleMethod(body: JsonObject): boolean {
   return body.method === "initialize"
     || body.method === "notifications/initialized"
@@ -3028,6 +3043,7 @@ export class McpHttpClient implements McpClient {
         requestUrl = url.href;
       }
       let res!: Response;
+      if (!notification && !isIdempotentMcpMethod(body)) await abortableMcpHttpOperation(letClosedPooledSocketsDrop(), deadline.signal);
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const fetchOperation = Promise.resolve().then(() =>
           this.fetchImpl(requestUrl, {
@@ -5975,6 +5991,7 @@ export class McpSseClient implements McpClient {
     headers.set("content-type", "application/json");
     if (bearer !== undefined) headers.set("authorization", `Bearer ${bearer}`);
     let response!: Response;
+    if (body.id !== undefined && !isIdempotentMcpMethod(body)) await abortableMcpHttpOperation(letClosedPooledSocketsDrop(), signal);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const operation = Promise.resolve().then(() => this.fetchImpl(connection.endpoint, {
         method: "POST", headers, body: JSON.stringify(body), signal, redirect: "error", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"

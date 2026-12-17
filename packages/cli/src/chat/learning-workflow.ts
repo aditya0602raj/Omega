@@ -94,7 +94,7 @@ export async function learnConvention(input: LearnConventionInput): Promise<Chat
         gateDecision: gate.decision,
         gateProtocol: gate.protocol
       }
-    });
+    }, { deduplicate: true });
   } catch {
     return undefined;
   }

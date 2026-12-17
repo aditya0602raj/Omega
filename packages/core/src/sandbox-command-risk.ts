@@ -29,7 +29,7 @@
  */
 import { createHash } from "node:crypto";
 import { ownField } from "./own-fields.js";
-import { SHELL_PROGRAMS } from "./shell-line-wrappers.js";
+import { SHELL_PROGRAMS, argsReadProgramFromStdin, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -331,8 +331,6 @@ function findPackageRunnerSubcommand(program: string, args: readonly string[]): 
   return undefined;
 }
 
-const STDIN_SCRIPT_OPERAND = /^(?:-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/(?:self|\d+)\/fd\/\d+)$/;
-
 function splitUnquotedPipes(command: string): string[] {
   const stages: string[] = [];
   let current = "";
@@ -371,72 +369,6 @@ function splitUnquotedPipes(command: string): string[] {
   return stages;
 }
 
-/**
- * Per-program argv grammar for the piped-interpreter check. `valueFlags` take a separate value (a count of words,
- * usually 1); `argvCodeFlags` carry the program text on argv, so stdin is data; `programFileFlags` name the program
- * file, so the stage reads code from stdin only when that file is stdin; `stdinFlags` read the program from stdin
- * whatever follows; `firstOperandIsProgram` (awk, jq) means the first operand is the program text, never a file;
- * `stdinIsData` means stdin is never code (bc evaluates arithmetic only). Programs not listed here use the
- * conservative fallback: any flag is skipped, the first operand is a script file, and no operand means stdin.
- */
-interface StdinProgramGrammar {
-  readonly valueFlags?: ReadonlyMap<string, number>;
-  readonly argvCodeFlags?: ReadonlySet<string>;
-  readonly programFileFlags?: ReadonlySet<string>;
-  readonly stdinFlags?: ReadonlySet<string>;
-  readonly firstOperandIsProgram?: boolean;
-  readonly stdinIsData?: boolean;
-}
-
-const oneValue = (...flags: string[]): ReadonlyMap<string, number> => new Map(flags.map((flag) => [flag, 1]));
-const PYTHON_GRAMMAR: StdinProgramGrammar = { valueFlags: oneValue("-W", "-X", "--check-hash-based-pycs"), argvCodeFlags: new Set(["-c", "-m"]) };
-const NODE_GRAMMAR: StdinProgramGrammar = {
-  valueFlags: oneValue("-r", "--require", "--import", "--loader", "--experimental-loader", "--input-type", "-C", "--conditions", "--env-file", "--title"),
-  argvCodeFlags: new Set(["-e", "--eval", "-p", "--print"])
-};
-const AWK_GRAMMAR: StdinProgramGrammar = {
-  valueFlags: oneValue("-v", "-F", "--assign", "--field-separator", "-i", "--include", "-l", "--load"),
-  argvCodeFlags: new Set(["-e", "--source"]),
-  programFileFlags: new Set(["-f", "--file", "-E", "--exec"]),
-  firstOperandIsProgram: true
-};
-const SHELL_GRAMMAR: StdinProgramGrammar = {
-  valueFlags: oneValue("-o", "+o", "-O", "+O", "--rcfile", "--init-file"),
-  argvCodeFlags: new Set(["-c"]),
-  stdinFlags: new Set(["-s"])
-};
-const STDIN_PROGRAM_GRAMMARS: ReadonlyMap<string, StdinProgramGrammar> = new Map<string, StdinProgramGrammar>([
-  ["node", NODE_GRAMMAR],
-  ["nodejs", NODE_GRAMMAR],
-  ["perl", { valueFlags: oneValue("-I"), argvCodeFlags: new Set(["-e", "-E"]) }],
-  ["ruby", { valueFlags: oneValue("-r", "-I", "-C", "-E", "--encoding"), argvCodeFlags: new Set(["-e"]) }],
-  ["php", { valueFlags: oneValue("-d", "-c", "-z"), argvCodeFlags: new Set(["-r", "-B", "-R", "-E"]), programFileFlags: new Set(["-f", "-F"]) }],
-  ["lua", { valueFlags: oneValue("-l"), argvCodeFlags: new Set(["-e"]) }],
-  ["luajit", { valueFlags: oneValue("-l", "-j", "-O"), argvCodeFlags: new Set(["-e"]) }],
-  ["rscript", { argvCodeFlags: new Set(["-e"]) }],
-  ["osascript", { valueFlags: oneValue("-l", "-s"), argvCodeFlags: new Set(["-e"]) }],
-  ["awk", AWK_GRAMMAR],
-  ["gawk", AWK_GRAMMAR],
-  ["mawk", AWK_GRAMMAR],
-  ["nawk", AWK_GRAMMAR],
-  ["jq", {
-    valueFlags: new Map<string, number>([["--arg", 2], ["--argjson", 2], ["--slurpfile", 2], ["--rawfile", 2], ["--indent", 1], ["-L", 1]]),
-    programFileFlags: new Set(["-f", "--from-file"]),
-    firstOperandIsProgram: true
-  }],
-  ["bc", { stdinIsData: true }],
-  ...[...SHELL_PROGRAMS].map((shell): [string, StdinProgramGrammar] => [shell, SHELL_GRAMMAR])
-]);
-
-function stdinProgramGrammar(program: string): StdinProgramGrammar | undefined {
-  const known = STDIN_PROGRAM_GRAMMARS.get(program);
-  if (known !== undefined) return known;
-  if (/^python\d*(?:\.\d+)*$/.test(program)) return PYTHON_GRAMMAR;
-  if (/^node\d+$/.test(program)) return NODE_GRAMMAR;
-  if (/^(?:perl|ruby|php|lua)\d+(?:\.\d+)*$/.test(program)) return STDIN_PROGRAM_GRAMMARS.get(program.replace(/[\d.]+$/, ""));
-  return undefined;
-}
-
 function interpreterStageReadsStdin(segment: string): boolean {
   const firstLine = segment.split(/\r?\n/, 1)[0] ?? "";
   const words = tokenizeSegmentWords(firstLine);
@@ -444,36 +376,7 @@ function interpreterStageReadsStdin(segment: string): boolean {
   if (effective === undefined) return false;
   const program = effective.program;
   if (!isCodeReadingStdinProgram(program)) return false;
-  const grammar = stdinProgramGrammar(program) ?? {};
-  if (grammar.stdinIsData === true) return false;
-  const firstOperandIsProgram = grammar.firstOperandIsProgram === true;
-  const args = effective.args;
-  let i = 0;
-  while (i < args.length) {
-    const token = args[i] ?? "";
-    if (token === "--") {
-      const next = args[i + 1];
-      if (next === undefined) return !firstOperandIsProgram;
-      return !firstOperandIsProgram && STDIN_SCRIPT_OPERAND.test(next);
-    }
-    // An operand: the first one is the script file (stdin only when it names stdin), or, for awk/jq, the program text.
-    if (token === "-" || !/^[-+]./.test(token)) return !firstOperandIsProgram && STDIN_SCRIPT_OPERAND.test(token);
-    const eq = token.startsWith("--") ? token.indexOf("=") : -1;
-    const name = eq >= 0 ? token.slice(0, eq) : token;
-    // A short flag with its value attached (`-cprint(1)`, `-fprog.awk`, `-F,`).
-    const attached = !token.startsWith("--") && token.length > 2 ? token.slice(0, 2) : undefined;
-    if (grammar.argvCodeFlags?.has(name) === true || (attached !== undefined && grammar.argvCodeFlags?.has(attached) === true)) return false;
-    if (grammar.stdinFlags?.has(name) === true) return true;
-    if (grammar.programFileFlags?.has(name) === true) {
-      const file = eq >= 0 ? token.slice(eq + 1) : args[i + 1];
-      return file !== undefined && STDIN_SCRIPT_OPERAND.test(file);
-    }
-    if (attached !== undefined && grammar.programFileFlags?.has(attached) === true) return STDIN_SCRIPT_OPERAND.test(token.slice(2));
-    const valueCount = eq >= 0 ? undefined : grammar.valueFlags?.get(name);
-    i += 1 + (valueCount ?? 0);
-  }
-  // No operand: the program reads its code from stdin, except awk/jq (no program text: usage error, or jq's `.` filter).
-  return !firstOperandIsProgram;
+  return argsReadProgramFromStdin(stdinProgramGrammar(program) ?? {}, effective.args);
 }
 
 /**

@@ -247,7 +247,7 @@ async function runScriptInSandbox(
   const run = (interpreterArgs: readonly string[]): Promise<SandboxCommandResult> => sandbox.run({ // starts with --disallow-code-generation-from-strings and --no-expose-wasm (--jitless on node 24+): eval and new Function throw, and it starts without WebAssembly (node's modules stay; no permission model).
     command: plan.interpreter,
     args: [...interpreterArgs, scriptFile],
-    env: { OMEGA_FORGE_INPUT: JSON.stringify(input) },
+    env: { OMEGA_FORGE_INPUT: JSON.stringify(input).replace(/[$`]/gu, (c) => (c === "$" ? "\\u0024" : "\\u0060")) }, // $ and ` as JSON \u escapes: the same input to JSON.parse, and no command substitution for a commandAllowlist to refuse
     ...(timeoutMs !== undefined ? { timeoutMs } : {})
   });
   return plan === NODE_PLAN ? runNodeWithoutWasm(sandbox, run, timeoutMs) : run(plan.interpreterArgs);

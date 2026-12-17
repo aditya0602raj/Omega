@@ -12,6 +12,8 @@
  * id `<id>` (`acct_ollama_<id>`). `omega doctor`'s host sandbox row, which appears only on a machine that cannot
  * confine chat's shell (stock Ubuntu 24.04, say), is left out, with the footer and `--json` summary it adds to, so a page
  * shows the same doctor output wherever it is rendered (packages/cli/src/doctor/host-sandbox.test.ts pins that row).
+ * Its browser tools row, which says what this machine has for the browser tools, reads `<readiness>`
+ * (packages/cli/src/doctor/browser-check.test.ts pins the row's text).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +28,7 @@ const SAFE_ARG = /^[A-Za-z0-9_@%+=:,./{}-]+$/;
 const NODE_VERSION = /\bv\d+\.\d+\.\d+\b/g;
 const LOOPBACK_PORT = /127\.0\.0\.1:\d+/g;
 const ACCOUNT_ID = /\b(acct_[A-Za-z0-9]+_)[0-9a-f]{8}\b/g;
+const BROWSER_ROW = /^( {4}✓ browser tools · ).+$/gmu;
 
 export interface CliRun {
   readonly args: readonly string[];
@@ -129,7 +132,8 @@ export class CliSession {
     return out
       .replace(NODE_VERSION, "v<version>")
       .replace(LOOPBACK_PORT, "127.0.0.1:<port>")
-      .replace(ACCOUNT_ID, "$1<id>");
+      .replace(ACCOUNT_ID, "$1<id>")
+      .replace(BROWSER_ROW, "$1<readiness>");
   }
 
   private env(extra: Readonly<Record<string, string>> = {}): Record<string, string> {

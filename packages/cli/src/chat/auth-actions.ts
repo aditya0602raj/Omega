@@ -50,20 +50,21 @@ export interface ModelPickCredentialState {
   readonly vendor: string;
   readonly configured: boolean;
   readonly via?: "env" | "connect" | "local" | "none";
-  readonly credential?: "service-account";
+  readonly credential?: "service-account" | "local-cli";
 }
 
 /**
  * True when picking this `/model` row should open the API-key field for its vendor first (audit FR-03): the
  * row is not configured, and its vendor takes a pasted key. A local server (`via: "local"`) needs no key, the
- * house Vertex model needs a service-account key file, and a provider from providers.json names its own key
- * variable; none of those is asked for a key here.
+ * house Vertex model needs a service-account key file, Claude Code uses the local `claude` CLI, and a provider
+ * from providers.json names its own key variable; none of those is asked for a key here.
  */
 export function modelPickNeedsApiKey(option: ModelPickCredentialState | undefined): boolean {
   return option !== undefined
     && !option.configured
     && option.via !== "local"
     && option.credential !== "service-account"
+    && option.credential !== "local-cli"
     && isApiKeyVendor(option.vendor);
 }
 
@@ -83,7 +84,7 @@ export interface AuthActionResult {
 /** Where a reuse that found nothing points a Claude user. */
 export const CLAUDE_CODE_REUSE_HINT =
   "A Claude Code login is not imported: Omega uses a Claude subscription only by running Claude Code itself " +
-  "(omega code-worker chat --provider claude-code). For chat, add an Anthropic API key from the Anthropic Console.";
+  "(`omega chat --backend claude-code` or `omega code-worker chat --provider claude-code`). For metered API billing, add an Anthropic API key from the Anthropic Console.";
 
 /**
  * What `/import agents` says about a login it found for another agent CLI. Each line is exact against
@@ -99,7 +100,7 @@ export function foundLoginHint(agentId: string, env: Readonly<Record<string, str
     ? "login available (reuse via /login)"
     : "login found (/login does not reuse it; omega auth login --openai --reuse imports it)";
   if (agentId === "claude-code") {
-    return `Claude subscription: runs through Claude Code (${CLAUDE_CODE_ROUTE_COMMAND}); its login is not imported`;
+    return `Claude subscription: runs through Claude Code (omega chat --backend claude-code · ${CLAUDE_CODE_ROUTE_COMMAND}); its login is not imported`;
   }
   if (agentId === "gemini-cli") {
     if ((env.GEMINI_API_KEY ?? "").trim() !== "") {
@@ -190,15 +191,11 @@ export async function storeProviderApiKey(
   try {
     const stored = v === "anthropic" ? await deps.storedCredential("anthropic") : undefined;
     if (stored !== undefined && stored.authMode === "oauth") {
-      const isActiveOAuth = stored.meta?.oauthFlow === "anthropic-pkce";
       return {
         ok: false,
         vendor: v,
-        reason: isActiveOAuth ? "an active Claude OAuth token is stored for anthropic" : "a Claude subscription token is stored for anthropic",
-        notice: isActiveOAuth
-          ? "anthropic API key not stored: Omega's credential store holds an active Claude OAuth token, and this key would replace it. " +
-            "Run `omega login claude` in a terminal, which asks before it replaces the token, or run `omega auth logout --anthropic` and add the key again."
-          : UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED
+        reason: "a Claude subscription token is stored for anthropic",
+        notice: UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED
       };
     }
     await deps.setCredential({

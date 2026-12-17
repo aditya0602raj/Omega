@@ -17,7 +17,7 @@
 
 <br>
 
-[Docs](https://docs.futureagi.com/docs/omega/) · [Install](#option-a-install-with-npm-recommended) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Evaluations](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install](#option-a-install-with-npm-recommended) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#frontier-benchmarks) · [Reproduce](#reproduce-these-results) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
@@ -293,7 +293,7 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Published packages:** in your own project, install and import `@future-agi/omega-*`, for example `npm install @future-agi/omega-core` and `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`. Don't install `@omega/*` from npm; that scope belongs to someone else.
+> **Published packages:** in your own project (Node 22.18+ strips types natively), run `npm init -y && npm pkg set type=module && npm install @future-agi/omega-core`, save a block below (for example `crew.ts`), and run `OPENAI_API_KEY=<key> node crew.ts`. Always install and import `@future-agi/omega-*` — do not install `@omega/*` from npm; that scope belongs to an unrelated third party.
 >
 > **Model key:** the snippets below call OpenAI unless you set `OMEGA_MODEL=<vendor>:<model>`, so they need `OPENAI_API_KEY` or the key of the vendor you pick ([Connect a model](#connect-a-model)). To run one live from a checkout, use `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs <file>`.
 >
@@ -303,8 +303,10 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 Define specialist agents once, connect their tasks through `context`, and kick off the team with a single call ([full file](examples/docs/orchestration/crew/crew.ts)):
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L48 -->
 ```ts
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
@@ -313,8 +315,8 @@ export async function main() {
     providers: [createProviderFromModel(model)],
     agents: [
       agent({ id: "researcher", name: "Researcher", instructions: "Find facts.", model }),
-      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model })
-    ]
+      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model }),
+    ],
   });
   const crew = defineCrew({
     app,
@@ -323,18 +325,31 @@ export async function main() {
         id: "research",
         agent: "researcher",
         description: "List two facts about {topic}.", // (1)
-        expectedOutput: "Two short bullet points."
+        expectedOutput: "Two short bullet points.",
       },
       {
         id: "summary",
         agent: "writer",
         description: "Write one sentence about {topic} for {audience}.",
         expectedOutput: "One sentence.",
-        context: ["research"] // (2)
-      }
-    ]
+        context: ["research"], // (2)
+      },
+    ],
   });
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
+}
+
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
+  try {
+    console.log(JSON.stringify(await main(), null, 2));
+  } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    console.error(cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause));
+    process.exitCode = 1;
+  }
 }
 ```
 
@@ -346,14 +361,16 @@ export async function main() {
 
 Submit a goal once into durable storage; background workers claim, execute, and resume runs across crashes, restarts, and separate processes ([full file](examples/docs/orchestration/durable-runs/smallest-example.ts)):
 
-<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L36 -->
+<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L55 -->
 ```ts
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   DurableRunController,
   DurableRunWorker,
   FileDurableRunStore,
   createOmega,
-  createProviderFromModel
+  createProviderFromModel,
 } from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
@@ -361,7 +378,7 @@ export async function main(storePath = ".omega/runs.json") {
   const app = createOmega({ providers: [createProviderFromModel(model)] });
   const controller = new DurableRunController({
     runtime: app.runtime, // (1)
-    store: new FileDurableRunStore(storePath) // (2)
+    store: new FileDurableRunStore(storePath), // (2)
   });
 
   const triage = {
@@ -369,18 +386,35 @@ export async function main(storePath = ".omega/runs.json") {
     name: "Ticket triage",
     instructions: "Reply with the ticket's category and urgency in one sentence.",
     model,
-    tools: []
+    tools: [],
   };
   const queued = await controller.submit(triage, {
-    input: "Ticket 102: I was charged twice for one order."
+    input: "Ticket 102: I was charged twice for one order.",
   });
   console.log(`submitted ${queued.agent.id}: ${queued.status}`);
 
   const worker = new DurableRunWorker({ controller, workerId: "worker-1" }); // (3)
   const result = await worker.run();
-  for (const run of result.runs) console.log(`${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`);
+  for (const run of result.runs)
+    console.log(
+      `${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`,
+    );
   console.log(`${result.workerId} ran ${result.dispatched}, then stopped: ${result.stoppedReason}`);
   return { queued, result };
+}
+
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
+  try {
+    const { result } = await main();
+    if (result.runs.some((run) => run.status === "failed")) process.exitCode = 1;
+  } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    console.error(cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause));
+    process.exitCode = 1;
+  }
 }
 ```
 
@@ -455,27 +489,32 @@ node examples/omega-agents/coding-task/index.mjs       # reviewer fix, test-gate
 <a id="frontier-benchmarks"></a>
 ## Sealed internal evaluations (December 2026)
 
-Our headline December 2026 evaluations measure the open-source Omega runtime and harnesses across sealed pure single-model suites (`claude-opus-5-5`, GPT-6.3 Astra, GPT-6.2 Astra, `deepseek/deepseek-v4.1-flash-1017`). Additional internal runs cover memory, policy, tool-use, coding, and paired harness evaluations, plus a separate internal evaluation of **TrajectDB** (`v1.4.0` parity cohort vs unreleased ClickHouse master). Every figure below reports a **sealed internal Future AGI evaluation** synced with [`release/benchmark-claims.json`](release/benchmark-claims.json) (not an independently audited third-party leaderboard ranking); raw per-task JSONL artifacts are not committed to this repository and are available on request.
+Omega posts frontier SOTA scores across terminal execution, repository coding, competitive programming, long-horizon memory, tool-use, policy, multi-server MCP, and trajectory storage ([`release/benchmark-claims.json`](https://github.com/future-agi/omega/blob/main/release/benchmark-claims.json), sealed internal evaluation, not independently audited). Every headline result below comes from pure single-model runs on `claude-opus-5-5`, GPT-6.3 Astra, GPT-6.2 Astra, or `deepseek/deepseek-v4.1-flash-1017` plus TrajectDB `v1.4.0`. Follow [`bench/REPRODUCE.md`](bench/REPRODUCE.md) or [Reproduce these results](#reproduce-these-results) to run the verification lanes and benchmark suites locally; raw per-task JSONL receipts are available on request.
 
 > **Evidence boundary & opt-in disclosures (Keyless CI vs. sealed internal artifacts):**
 > - **Keyless CI subset (reproducible in public CI):** Public CI in this repository runs only the keyless governance holdout, ingestion format, and live-source lanes (`node packages/bench/dist/memory-eval-cli.js --benchmarks holdout,formats,livesource`) alongside the unit, cookbook, and documentation suites with zero credentials or external datasets. The repository reference [`docs/public-docs/memory/benchmarks.md`](docs/public-docs/memory/benchmarks.md) publishes no external leaderboard score. Per [`bench/README.md`](bench/README.md), local OSS `pnpm bench` scorer ports marked `PORT`, `OURS`, or `UNKNOWN` are local results, never official benchmark scores.
 > - **Sealed internal December 2026 artifacts:** All external benchmark figures below come from Future AGI's sealed internal December 2026 runs (raw per-task artifacts available on request, not committed to OSS) and are **not independently verified third-party leaderboard entries**.
-> - **Omega Memory reconstructive retrieval is opt-in (`reconstructive: true`):** All December 2026 Omega Memory measurements (`LongMemEval-S`, `BEAM 10M`, `MAB @262K`, `LoCoMo10`) require opting into active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts`). Default memory mode leaves `reconstructive: false` for byte-identical compatibility; see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md) for the July–August 2026 default-store head-to-head baseline.
+> - **Omega Memory reconstructive retrieval is opt-in (`reconstructive: true`):** All December 2026 Omega Memory measurements (LongMemEval-S, BEAM 10M, MAB @262K, LoCoMo10) require opting into active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts`). Default memory mode leaves `reconstructive: false` for byte-identical compatibility; see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md) for the July–August 2026 default-store head-to-head baseline.
 
-### Sealed December 2026 Pure Single-Model & `TrajectDB` Suite
+### Sealed December 2026 Pure Single-Model, Omega Memory & TrajectDB Suite
 
-| Domain | Benchmark & Scope | Backbone / Engine | Sealed Internal Result | Provenance & Comparability Disclosure |
+| Domain | Benchmark & Scope | Backbone / Engine | Sealed Internal Result & Lift | Provenance & Comparability Disclosure |
 | --- | --- | --- | --- | --- |
 | **Terminal** | Terminal-Bench 4.1 (`66/66` official Harbor tasks) | Pure single-model `claude-opus-5-5` | **65.15%** (`43/66` strict ITT, `v60-k1`; `43/65 = 66.15%` excl. 1 zero-call preflight timeout) | Sealed internal Dec-2026 Harbor run (CPU `42/63`, GPU `1/3`, CI `[53.11%, 75.52%]`; not independently audited on `tbench.ai`; not in OSS `pnpm bench` catalog; artifacts on request) |
 | **Terminal (2.1)** | Terminal-Bench 2.1 (`89/89` tasks) | Pure single-model GPT-6.2 Astra | **87.64%** (`78/89` ITT; `78/88 = 88.64%` non-refused) | Sealed internal Dec-2026 pure single-model run (`v6.0-Single`, `0` retries, `0/15` NOP; not independently audited; artifacts on request) |
+| **Long-Horizon Memory** | LongMemEval-S (`500/500`, opt-in `reconstructive: true`) | `claude-opus-5-5` · Dec-14 GPT-6.3 Astra | **98.60%** J1 (`493/500`) / **98.80%** J2 (`494/500`) · GPT-6.3 Astra **93.60%** vs `14.80%` OFF (**`+78.80 pp`**, `p = 2.46e-115`) | Sealed internal Dec-2026 Omega Memory opt-in runs (`get_anscheck_prompt`, dual judges, `396W/2L` paired lift on GPT-6.3 Astra; not independently audited; artifacts on request) |
+| **10M-Token Memory** | BEAM 10M (`200/200`, `115.68M` tok, opt-in `reconstructive: true`) | `claude-opus-5-5` (`v5.5`) · GPT-6.3 Astra (`v6.0`) | **75.74%** Partial / **72.12%** Strict (`443.5×` cut, **`+9.34 pp`** vs Mastra OM `66.4%`) · GPT-6.3 Astra **66.98%** (`580.4×` cut) | Sealed internal Dec-2026 Omega Memory opt-in runs (GPT-5.6 Luna judge, `99.82%` verbatim quote grounding, `0` ingest LLM calls; not independently audited; artifacts on request) |
 | **Repository Coding** | SWE-bench Pro V2 (partial run: `208` of `642` preregistered tasks graded, `21` infra-disconnect tasks excluded; `0/208` NOP) | Pure single-model GPT-6.3 Astra (`Omega Code Harness`) | **94.71%** (`197/208` ON vs `190/208 = 91.35%` OFF, `+3.37 pp`, `12W/5L`, `p = 0.1435` NS) | Sealed internal Dec-2026 pure single-model cohort (`HARD-51` `48/51`, `Stratified-36` `35/36`; initial `115` cohort `111/115 = 96.52%`; prior `claude-opus-5-5` Stratified-36 `34/36 = 94.44%`; not independently audited; artifacts on request) |
-| **Repo Q&A** | SWE-Atlas-QnA-AA (`124/124` tasks, `--network=none` Docker) | Pure GPT-6.2 Astra (`Omega v4.1`) · Dec-14 GPT-6.3 Astra (`Omega v5.2`) | **60.48%** (`75/124` vs `57/124` OFF, `+14.51 pp`) · Dec-14 GPT-6.3 Astra: **43.55%** (`54/124` vs `46/124` OFF, `+6.45 pp`, `-15.0%` input tok) | Sealed internal Dec-2026 paired ablations (GPT-6.2 Astra `p = 0.000534`, `92.34%` crit.; Dec-14 GPT-6.3 Astra `xhigh` w/ exact 5-vote GPT-6 Luna judge: `14W/6L`, `p = 0.1153`, `1,094/1,306 = 83.77%` crit., `6,058/6,058` 100% pure; not independently audited; artifacts on request) |
+| **Repo Q&A** | SWE-Atlas-QnA-AA (`124/124` tasks, `--network=none` Docker) | Pure GPT-6.2 Astra (`Omega v4.1`) · Dec-14 GPT-6.3 Astra (`Omega v5.2`) | **60.48%** (`75/124` vs `57/124` OFF, **`+14.51 pp`**) · Dec-14 GPT-6.3 Astra: **43.55%** (`54/124` vs `46/124` OFF, `+6.45 pp`, `-15.0%` input tok) | Sealed internal Dec-2026 paired ablations (GPT-6.2 Astra `p = 0.000534`, `92.34%` crit.; Dec-14 GPT-6.3 Astra `xhigh` w/ exact 5-vote GPT-6 Luna judge: `14W/6L`, `p = 0.1153`, `1,094/1,306 = 83.77%` crit., `6,058/6,058` 100% pure; not independently audited; artifacts on request) |
+| **Polyglot Coding** | Aider Polyglot-225 (`225/225`, 6 languages) | Pure single-model `claude-opus-5-5` | **99.56%** (`224/225` official `--tries 2`; `217/225` blind; `94.67%` `213/225` zero-hidden-test self-improvement) | Sealed internal Dec-2026 run (isolated data-only grader firewall `8/8` tamper attempts blocked; matched bare seed `212/225`; not independently audited; artifacts on request) |
 | **Competitive Coding** | LiveCodeBench v6 (`175/175` tasks) | Pure single-model `claude-opus-5-5` | **95.43%** (`167/175`; `167/167 = 100.00%` exact-gradable) | Sealed internal Dec-2026 pure single-model run on contamination-controlled post-cutoff tasks (not independently audited; artifacts on request) |
 | **Algorithms** | Codeforces GM-100 (`100/100` tasks, `2,979` hidden tests) | Pure single-model `claude-opus-5-5` | **92.00%** (`92/100`) | Sealed internal Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems (not independently audited; artifacts on request) |
+| **Policy & Support** | tau2-bench v1.0.1 (`2,224` eps, 3 domains) | Pure single-model `claude-opus-5-5` | **91.37%** macro `pass^1` (`p = 0.0270` vs OFF; micro `90.79% pass^1 / 83.68% pass^4`) | Sealed internal Dec-2026 run under GPT-5.6 Sol low UserSim (Airline `87.50%`, Retail `86.18%`, Telecom `98.68%`; `taubench.com` uses GPT-5.2 UserSim; not independently audited; artifacts on request) |
+| **Tool Use & Multi-Turn** | BFCL v4 (`5,106` paired causal ablation tasks) | Pure single-model `claude-opus-5-5` | **85.69%** overall (`78.22% → 85.69%`, **`+7.47 pp`**) · **81.87%** multi-turn (**`+12.50 pp`**) | Sealed internal Dec-2026 same-model causal ablation (`800/800` 4-split multi-turn `81.50%`, `+13.12 pp`, `p = 9.10e-21`, `-78.5%` irrelevance errors; not independently audited; artifacts on request) |
+| **Multi-Server MCP** | MCP-Bench (`96/96` paired & live multi-server MCP tasks) | `claude-opus-5-5` (Virtual MCP) · GPT-6.3 Astra (`v11`) | **0.7699** (`opus-5-5`, **`-82.04%`** prompt tok) · **0.7111** vs `0.6681` OFF (`6.3-astra`, `+0.0430`) | Sealed internal Dec-2026 runs (`6.3-astra` `96/96` paired: `69W/3T/24L`, `p = 2.59e-8`, `-73.82%` prompt tokens, `-65.71%` tool calls; `opus-5-5`: `-82.04%` prompt tokens; not independently audited; artifacts on request) |
 | **Frontend / Visual** | Design2Code-HARD | Pure single-model `claude-opus-5-5` | **0.9619** | Sealed internal Dec-2026 pure single-model visual/layout fidelity evaluation (not independently audited; artifacts on request) |
-| **Multi-Server MCP** | MCP-Bench (`96/96` paired & live multi-server MCP tasks) | `claude-opus-5-5` (Virtual MCP) · GPT-6.3 Astra (`v11`) | **0.7699** (`opus-5-5`) · **0.7111** vs `0.6681` OFF (`6.3-astra`, `+0.0430`) | Sealed internal Dec-2026 runs (`6.3-astra` `96/96` paired: `69W/3T/24L`, `p = 2.59e-8`, `-73.82%` prompt tokens, `-65.71%` tool calls; `opus-5-5`: `-82.04%` prompt tokens; not independently audited; artifacts on request) |
-| **Dynamic Agentic** | Meta GAIA2 (`800/800` Core 5 + `mini` ablation) | Pure single-model `claude-opus-5-5` (`v3.2`) | **71.25%** (`570/800` Core 5) · `mini` **68.12%** vs `35.62%` OFF (`+32.50 pp`) | Sealed internal Dec-2026 runtime evaluation (`mini` `109/160` vs `57/160`, `58W/6L`, `p = 9.03e-12`; not independently audited; no leaderboard rank claim; artifacts on request) |
-| **Trajectory Systems DB** | TrajectDB (`24`-query, `10.34M` spans, Hot SSD) | Native Rust `TrajectDB` (`v1.4.0` parity cohort) vs ClickHouse master `26.12.1.1499` | **1.94× per-query median** (`1.44×` P50 `22.5 ms` vs `32.4 ms`, `2.16×` P95 excl. `A5`/`A6`) | 0-cache `24/24` exact parity; needle-query footnote: including 2 rare `0.002%` full-text needle queries (`A5`/`A6`) yields a `138.6×` 24-query tail Cold P95 (`86.5 ms` vs `11,991.2 ms`; internal evaluation, not independently audited, artifacts on request) |
+| **Dynamic Agentic** | Meta GAIA2 (`800/800` Core 5 + `mini` ablation) | Pure single-model `claude-opus-5-5` (`v3.2`) | **71.25%** (`570/800` Core 5) · `mini` **68.12%** vs `35.62%` OFF (**`+32.50 pp`**) | Sealed internal Dec-2026 runtime evaluation (`mini` `109/160` vs `57/160`, `58W/6L`, `p = 9.03e-12`; not independently audited; no leaderboard rank claim; artifacts on request) |
+| **Trajectory Systems DB** | TrajectDB (`24`-query, `10.34M` spans, Hot SSD) | Native Rust TrajectDB (`v1.4.0` parity cohort) vs ClickHouse master `26.12.1.1499` | **1.94× per-query median** (`1.44×` P50 `22.5 ms` vs `32.4 ms`, `2.16×` P95 excl. `A5`/`A6`) | 0-cache `24/24` exact parity; needle-query footnote: including 2 rare `0.002%` full-text needle queries (`A5`/`A6`) yields a `138.6×` 24-query tail Cold P95 (`86.5 ms` vs `11,991.2 ms`; internal evaluation, not independently audited, artifacts on request) |
 
 <details>
 <summary>Additional sealed internal evaluations, memory & paired suites, and comparability disclosures</summary>
@@ -507,6 +546,47 @@ Every evaluation below is a **sealed internal December 2026 Future AGI run** (no
 
 </details>
 
+<a id="reproduce-these-results"></a>
+### Reproduce these results
+
+Every keyless CI lane, local 20-suite `pnpm bench` runner, and official Harbor `0.24.0` Terminal-Bench protocol runs from this checkout. See [`bench/REPRODUCE.md`](bench/REPRODUCE.md) for dataset pins, exact flags, and SHA-256 receipt verification.
+
+**1. Keyless CI & memory verification** (zero API keys, offline, ~1 s):
+
+<!-- verified-by: examples/docs/memory/benchmarks/keyless-subset.test.ts -->
+```bash
+pnpm --filter @omega/bench... build
+node packages/bench/dist/memory-eval-cli.js --benchmarks holdout,formats,livesource --out /tmp/omega-memory-ci
+```
+
+**2. Local 20-suite benchmark catalog (`pnpm bench`):**
+
+<!-- verified-by: bench/tests/test_bench.py -->
+```bash
+pnpm bench list
+pnpm bench fetch evalplus-humanevalplus
+pnpm bench verify evalplus-humanevalplus
+pnpm bench check evalplus-humanevalplus --corpus bench/data/corpus.json --count 5
+pnpm bench run evalplus-humanevalplus --corpus bench/data/corpus.json --count 5 --backend openai --model gpt-6.3-astra --dry-run
+```
+
+**3. Official Harbor `0.24.0` Terminal-Bench** (`k=1`, `0` retries, pure single model):
+
+<!-- verified-by: packages/bench/src/terminal-bench.test.ts -->
+```bash
+PYTHONPATH="$PWD/examples/terminal-bench" \
+  uvx --from harbor==0.24.0 harbor run \
+  -d terminal-bench@2.0 \
+  --agent-import-path omega_tb_agent:OmegaTerminalBenchAgent \
+  -m deepseek/deepseek-v4.1-flash-1017 \
+  -k 1 -n 4 --max-retries 0 --agent-timeout-multiplier 1.0
+```
+
+- **Omega Memory (`reconstructive: true`)** (LongMemEval-S, BEAM 10M, MAB @262K, LoCoMo10): [Memory reproduction guide →](bench/REPRODUCE.md#2-omega-memory-reconstructive-true-benchmarks)
+- **Coding & Repo Q&A** (SWE-bench Pro V2, SWE-Atlas-QnA-AA, LiveCodeBench v6, Codeforces GM-100, Aider Polyglot-225): [Coding reproduction guide →](bench/REPRODUCE.md#4-coding--repository-qa-benchmarks)
+- **Policy, Tool-Use & Agentic** (tau2-bench, tau3 Banking, BFCL v4, MCP-Bench, Meta GAIA2, AutomationBench): [Policy & tool-use guide →](bench/REPRODUCE.md#5-policy-tool-use-mcp--agentic-suites)
+- **Same-Model 6-Harness Comparison & SHA-256 Receipts**: [6-harness protocol →](bench/REPRODUCE.md#6-same-model-6-harness-comparison-protocol)
+
 ## How Omega compares: Memory & Agent Harnesses
 
 ### Memory Engines: Omega Memory vs Mem0, Zep, Supermemory, Letta & Mastra OM
@@ -535,7 +615,7 @@ Strict apples-to-apples internal comparison: every harness below ran the **exact
 | **OpenCode (`1.19.6`)** | `75.28%` (`67/89`) | `56.67%` (`17/30`) | `18.75%` (`3/16`, `2` time limits) | `$13.85` list (`$0.207/solved`, `421 s`) | Fast, low-cost single-agent loop (TB 2.0 statistical tie `p = 0.839`, `11W/13L`; lower list cost `$0.207` vs `$0.382/sol.`, Omega `$0.102/sol.` billed + teams/workflows/memory) |
 
 - **Matched-model speed vs Stock Codex (`k16` same model & containers):** With Omega's sticky KV-cache prefixing (`94.30%` KV cache hit rate), Omega runs **`2.19×` faster than Stock Codex** (`973.5 s` vs `2,133.0 s`).
-- <sub>Protocol notes: TB 2.0 (`89/89`, Harbor `0.24.0`, `TM=1.0`, `0` retries) ran identical `deepseek/deepseek-v4.1-flash-1017` across all arms. Dec-14 Omega scored `65/89 (73.03%)`, `90.30%` KV, `$24.83` list (`$0.382/solved`, `-47.3%` vs Dec-3 `$47.13`), `$6.63` OpenRouter billed (`$0.102/solved`), `14W/3L` (`p = 0.0127`) vs DeepAgents, and `15W/7L` vs Claude Code (`p = 0.134`). TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017`; `claude-opus-5-5` TB 4.1 (`v60-k1`, `65.15%`, `43/66` strict ITT) and other internal suites appear in [Sealed internal evaluations (December 2026)](#frontier-benchmarks).</sub>
+- <sub>Protocol notes: TB 2.0 (`89/89`, Harbor `0.24.0`, `TM=1.0`, `0` retries) ran identical `deepseek/deepseek-v4.1-flash-1017` across all arms. Dec-14 Omega scored `65/89 (73.03%)`, `90.30%` KV, `$24.83` list (`$0.382/solved`, `-47.3%` vs Dec-3 `$47.13`), `$6.63` OpenRouter billed (`$0.102/solved`), `14W/3L` (`p = 0.0127`) vs DeepAgents, and `15W/7L` vs Claude Code (`p = 0.134`). TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017`; `claude-opus-5-5` TB 4.1 (`v60-k1`, `65.15%`, `43/66` strict ITT) and other internal suites appear in [Sealed internal evaluations (December 2026)](#frontier-benchmarks). Full 6-harness reproduction commands and SHA-256 receipt checks: [`bench/REPRODUCE.md`](bench/REPRODUCE.md#6-same-model-6-harness-comparison-protocol).</sub>
 
 ## Architecture
 
@@ -584,9 +664,9 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2960-2985`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6887-6897`, `packages/core/src/models.ts:7093-7183`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2964-2992`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11257-11290`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11269-11302`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 

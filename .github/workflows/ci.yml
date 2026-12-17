@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: omega-oss-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }} # a push to main runs to the end; a pull request's newer run replaces its older one
 
 permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
 
@@ -346,6 +346,9 @@ jobs:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/omega-node-compile-cache
           LANGGRAPH_JS_SDK_DIR: ${{ runner.temp }}/langgraph-docs-sdk
         run: pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets.json" --jobs 2
+
+      - name: Check README TypeScript examples
+        run: pnpm docs:readme-examples
 
       # check:guide-examples remains a blocking gate in verify for the same commit.
       - name: Collect the docs test evidence for this commit

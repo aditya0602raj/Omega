@@ -419,7 +419,9 @@ import nodeFs from "node:fs";
 // Startup admission for automatic telemetry only. Explicit caller-owned sinks are not rewritten.
 // The process policy wins even when a caller supplies a separate credential environment.
 function traceExportOff(env: Readonly<Record<string, string | undefined>>): boolean {
-  const mode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE") ?? ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const procMode = ownField(process.env, "OMEGA_TRACE_EXPORT_MODE");
+  const envMode = ownField(env, "OMEGA_TRACE_EXPORT_MODE");
+  const mode = (procMode !== undefined && procMode !== "") ? procMode : (envMode !== undefined && envMode !== "") ? envMode : undefined;
   if (mode === undefined) return false;
   if (mode !== "off") traceExportPolicyRefusal("OMEGA_TRACE_EXPORT_MODE");
   for (const variable of ["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT", "OMEGA_TRACE_FILE"] as const) {

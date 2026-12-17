@@ -9,9 +9,13 @@ import {
   type ChatPlanExecutorIo,
   type ChatPlanStep,
   type ChatPlanStepConfirm,
-  type ChatPlanStepDecision
+  type ChatPlanStepDecision,
+  type ChatPlanStepRun,
+  type ChatPlanStepRunOutput
 } from "../chat-plan.js";
+import type { ChatPlan } from "../chat-plan.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { loadChatPlanFile, openChatPlanInEditor, saveChatPlanFile, type ChatPlanEditorOutcome } from "./plan-file.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
 import {
@@ -33,11 +37,26 @@ export interface PlanSlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** The running command's stop signal (the TUI's Esc); the executor quits the plan when it fires. */
   readonly getSignal?: () => AbortSignal | undefined;
+  /** OME-2200: the live session id and the workspace; with both, every drafted plan is saved as a Markdown file (plan-file.ts). */
+  readonly getSessionId?: () => string;
+  readonly workspaceRoot?: string;
+  /** The environment the editor command is read from (`$VISUAL`, `$EDITOR`). */
+  readonly env?: NodeJS.ProcessEnv;
+  /** `/plan edit` opens `$EDITOR` only at a terminal the editor can take over (line mode). */
+  readonly editorAvailable?: () => boolean;
+  /** Ask once whether to run an edited plan (default: no). Absent: an edited plan is saved, not run. */
+  readonly confirmPlanRun?: (plan: ChatPlan, json: boolean) => Promise<boolean>;
+  /** Test seam for the editor round-trip. */
+  readonly openEditor?: (file: string) => ChatPlanEditorOutcome;
 }
 
 interface ParsedPlanCommand {
   readonly json: boolean;
   readonly goal: string;
+  /** `/plan <goal> --draft`: draft and save the plan file, run nothing. */
+  readonly draft?: boolean;
+  /** Exact `/plan edit`, `/plan run` or `/plan show` (anything after the word makes it a goal). */
+  readonly subcommand?: "edit" | "run" | "show";
 }
 
 export function createPlanSlashCommand<Ctx>(
@@ -50,11 +69,15 @@ export function createPlanSlashCommand<Ctx>(
     source: "builtin",
     run: async (line) => {
       const parsed = parsePlanCommand(input, line);
+      if (parsed.subcommand !== undefined && input.getSessionId !== undefined && input.workspaceRoot !== undefined) {
+        await runSavedPlanCommand(input, parsed.subcommand, parsed.json);
+        return;
+      }
       if (parsed.goal.length === 0) {
         writeOut(input.io, formatPlanMissingArgumentError(line, parsed));
         return;
       }
-      await runPlanCommand(input, parsed.goal, parsed.json);
+      await runPlanCommand(input, parsed.goal, parsed.json, parsed.draft === true);
     }
   };
 }
@@ -62,7 +85,8 @@ export function createPlanSlashCommand<Ctx>(
 export async function runPlanCommand(
   input: PlanSlashCommandInput,
   goal: string,
-  planJson: boolean
+  planJson: boolean,
+  draftOnly = false
 ): Promise<void> {
   const workflow = planWorkflowCockpit(input);
   if (!planJson) {
@@ -103,6 +127,7 @@ export async function runPlanCommand(
     throw error;
   }
 
+  const planFile = input.getSessionId !== undefined && input.workspaceRoot !== undefined ? saveChatPlanFile(plan, input.getSessionId(), input.workspaceRoot) : undefined;
   if (planJson) {
     writeOut(
       input.io,
@@ -112,15 +137,37 @@ export async function runPlanCommand(
           goal: plan.goal,
           ...(plan.summary !== undefined ? { summary: plan.summary } : {}),
           steps: plan.steps,
-          ...(workflow !== undefined ? { workflow } : {})
+          ...(workflow !== undefined ? { workflow } : {}),
+          ...(planFile !== undefined ? { file: planFile } : {}),
+          ...(draftOnly ? { ran: false } : {})
         }
       })}\n`
     );
   } else {
     writeOut(input.io, renderChatPlanCard(plan));
+    if (planFile !== undefined) {
+      writeOut(input.io, `  plan saved: ${planFile} \u00b7 /plan edit opens it in your editor \u00b7 /plan run runs it\n`);
+    }
   }
+  if (draftOnly) {
+    if (!planJson) {
+      writeOut(input.io, planFile !== undefined
+        ? "  Not run (--draft). Edit it with /plan edit, or run it with /plan run.\n"
+        : "  Not run (--draft), and the plan file could not be saved.\n");
+    }
+    return;
+  }
+  await executeReviewedPlan(input, plan, planJson, workflow);
+}
 
-  const runPlanStep = async (step: ChatPlanStep) => {
+/** Run a plan through the step gate and print the receipt (shared by `/plan <goal>`, `/plan run` and `/plan edit`). */
+async function executeReviewedPlan(
+  input: PlanSlashCommandInput,
+  plan: ChatPlan,
+  planJson: boolean,
+  workflow: ChatWorkflowCockpitSummary | undefined
+): Promise<void> {
+  const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepRun | ChatPlanStepRunOutput> => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
@@ -135,10 +182,9 @@ export async function runPlanCommand(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );
-    const toolResults = Array.isArray((stepRun as { readonly toolResults?: readonly unknown[] }).toolResults)
-      ? ((stepRun as { readonly toolResults?: readonly unknown[] }).toolResults ?? [])
-      : [];
-    const toolDenied = toolResults.some((entry) => {
+    const toolResults: RunOutput["toolResults"] = Array.isArray(stepRun.toolResults) ? stepRun.toolResults : [];
+    // An operator denial of an action inside the step stops the plan, whatever else the turn did.
+    const toolDenied = toolResults.some((entry: unknown) => {
       if (entry === null || typeof entry !== "object") return false;
       const rec = entry as Record<string, unknown>;
       if (rec["approval"] === "rejected") return true;
@@ -149,8 +195,14 @@ export async function runPlanCommand(
       const combined = `${err}\n${content}`;
       return /\bDeclined:\s|operator chose deny|not confirmed|did not confirm/iu.test(combined);
     });
-    const detail = text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : (toolDenied ? "denied by operator" : "done");
-    return toolDenied ? { status: "denied" as const, detail } : detail;
+    if (toolDenied) {
+      return { status: "denied", detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "denied by operator" };
+    }
+    return {
+      detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "(no reply)",
+      toolCallsOk: toolResults.filter(planToolCallSucceeded).length,
+      toolCallsFailed: toolResults.filter((result) => !planToolCallSucceeded(result)).length
+    };
   };
 
   const signal = input.getSignal?.();
@@ -182,10 +234,69 @@ export async function runPlanCommand(
 function parsePlanCommand(input: Pick<PlanSlashCommandInput, "json">, line: string): ParsedPlanCommand {
   const args = line.trim().split(/\s+/).slice(1);
   const control = parseJsonControlArgs(args);
+  const draft = control.bodyArgs.length > 1 && control.bodyArgs.at(-1) === "--draft";
+  const body = draft ? control.bodyArgs.slice(0, -1) : control.bodyArgs;
+  const only = body.length === 1 ? body[0]!.toLowerCase() : undefined;
+  const subcommand = !draft && (only === "edit" || only === "run" || only === "show") ? only : undefined;
   return {
     json: input.json || control.json,
-    goal: control.bodyArgs.join(" ").trim()
+    goal: body.join(" ").trim(),
+    ...(draft ? { draft: true } : {}),
+    ...(subcommand !== undefined ? { subcommand } : {})
   };
+}
+
+/** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file (OME-2200). */
+async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "edit" | "run" | "show", planJson: boolean): Promise<void> {
+  const sessionId = input.getSessionId!();
+  const workspaceRoot = input.workspaceRoot!;
+  const env = input.env;
+  const workflow = planWorkflowCockpit(input);
+  const report = (payload: Record<string, unknown>, human: string): void => {
+    writeOut(input.io, planJson ? `${JSON.stringify({ planFile: { action: subcommand, ...payload } })}\n` : human);
+  };
+  let loaded = loadChatPlanFile(sessionId, workspaceRoot);
+  if (!loaded.ok && loaded.missing) {
+    report({ ok: false, file: loaded.file, reason: loaded.reason }, `\n  No saved plan: ${loaded.reason}.\n`);
+    return;
+  }
+  if (subcommand === "edit") {
+    if (input.editorAvailable?.() !== true && input.openEditor === undefined) {
+      report(
+        { ok: false, file: loaded.file, reason: "editor-unavailable" },
+        `\n  Edit the plan file in your editor: ${loaded.file}\n  Save it, then /plan run shows the edited plan and runs it. (/plan edit opens $EDITOR itself in line mode: omega chat --no-tui.)\n`
+      );
+      return;
+    }
+    const opened = (input.openEditor ?? ((file: string) => openChatPlanInEditor(file, env)))(loaded.file);
+    if (!opened.ok) {
+      report({ ok: false, file: loaded.file, reason: opened.reason }, `\n  Could not open the plan in your editor: ${opened.reason}. The plan is unchanged: ${loaded.file}\n`);
+      return;
+    }
+    loaded = loadChatPlanFile(sessionId, workspaceRoot);
+  }
+  if (!loaded.ok) {
+    report({ ok: false, file: loaded.file, reason: loaded.reason }, `\n  \u26a0 The plan file no longer reads as a plan (${loaded.reason}). Nothing was run. Fix it with /plan edit: ${loaded.file}\n`);
+    return;
+  }
+  const plan = loaded.plan;
+  if (subcommand === "show") {
+    report({ ok: true, file: loaded.file, plan }, `${renderChatPlanCard(plan)}  plan file: ${loaded.file}\n`);
+    return;
+  }
+  if (!planJson) {
+    writeOut(input.io, renderChatPlanCard(plan));
+  }
+  if (subcommand === "edit") {
+    const approved = input.confirmPlanRun !== undefined ? await input.confirmPlanRun(plan, planJson).catch(() => false) : false;
+    if (!approved) {
+      report({ ok: true, file: loaded.file, ran: false }, `  Edited plan saved, not run: ${loaded.file}\n  Run it with /plan run.\n`);
+      return;
+    }
+  } else if (planJson) {
+    writeOut(input.io, `${JSON.stringify({ planFile: { action: subcommand, ok: true, file: loaded.file, plan } })}\n`);
+  }
+  await executeReviewedPlan(input, plan, planJson, workflow);
 }
 
 function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean; readonly bodyArgs: readonly string[] } {
@@ -206,7 +317,7 @@ function parseJsonControlArgs(args: readonly string[]): { readonly json: boolean
 function formatPlanMissingArgumentError(line: string, parsed: ParsedPlanCommand): string {
   const input = line.trim();
   const args = input.split(/\s+/).slice(1).join(" ");
-  const valid = ["/plan <goal>", "/plan <goal> --json"];
+  const valid = ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"];
   const examples = ["/plan rename the retry budget across the chat module --json"];
   if (parsed.json) {
     return `${JSON.stringify({
@@ -258,4 +369,20 @@ function workflowAwarePlanPrompt(goal: string, workflow: ChatWorkflowCockpitSumm
 
 function planWorkflowLine(workflow: ChatWorkflowCockpitSummary): string {
   return `  workflow: ${formatWorkflowCockpitSummary(workflow)}\n`;
+}
+
+/**
+ * Whether one tool call in a plan step's turn succeeded. A command tool (`shell`, `terminal_exec`) returns its
+ * result without throwing when the command exits non-zero, so `ok` alone is not success: a non-zero `exitCode`,
+ * a timeout or a cancel counts as a failed call, as the runtime's own verify-before-finish check reads it.
+ */
+function planToolCallSucceeded(result: RunOutput["toolResults"][number]): boolean {
+  if (!result.ok) return false;
+  const content: unknown = result.content;
+  if (content === null || typeof content !== "object" || Array.isArray(content)) return true;
+  const record = content as Record<string, unknown>;
+  if (Object.hasOwn(record, "timedOut") && record["timedOut"] === true) return false;
+  if (Object.hasOwn(record, "cancelled") && record["cancelled"] === true) return false;
+  if (Object.hasOwn(record, "exitCode") && typeof record["exitCode"] === "number" && record["exitCode"] !== 0) return false;
+  return true;
 }

@@ -191,23 +191,33 @@ describe("model stream-idle guard", () => {
     expect(events.at(-1)?.kind).toBe("model.stream.completed");
   });
 
-  it("leaves a non-streaming call alone when its answer takes longer than the first-byte limit", async () => {
+  it("applies firstByteTimeoutMs to non-streaming Chat Completions calls (and lets firstByteTimeoutMs: 0 opt out)", async () => {
     let count = 0;
     const server = createServer((req, res) => {
       count += 1;
+      const attempt = count;
       req.resume();
       req.on("end", () => setTimeout(() => {
+        if (res.destroyed || res.writableEnded) return;
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ id: "c", object: "chat.completion", model: "stall-model", choices: [{ index: 0, message: { role: "assistant", content: "slow whole answer" }, finish_reason: "stop" }] }));
-      }, 450));
+        res.end(JSON.stringify({ id: "c", object: "chat.completion", model: "stall-model", choices: [{ index: 0, message: { role: "assistant", content: attempt === 1 ? "slow whole answer" : "fast retry answer" }, finish_reason: "stop" }] }));
+      }, attempt === 1 ? 450 : 20));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     servers.push({ baseUrl: "", requests: () => count, close: async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); } });
     const { port } = server.address() as AddressInfo;
-    const provider = createRetryingModelProvider(new ChatCompletionsCompatibleProvider({
+    const retrying = createRetryingModelProvider(new ChatCompletionsCompatibleProvider({
       id: "stall-fixture", model: "stall-model", baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: API_KEY, fetch: globalThis.fetch, ...LIMITS
     } as never));
-    const response = await provider.generate({ messages: [{ role: "user", content: "hello" }] } as never);
+    const retried = await retrying.generate({ messages: [{ role: "user", content: "hello" }] } as never);
+    expect(retried.content).toBe("fast retry answer");
+    expect(count).toBe(2);
+
+    count = 0;
+    const optedOut = createRetryingModelProvider(new ChatCompletionsCompatibleProvider({
+      id: "stall-fixture", model: "stall-model", baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: API_KEY, fetch: globalThis.fetch, ...LIMITS, firstByteTimeoutMs: 0
+    } as never));
+    const response = await optedOut.generate({ messages: [{ role: "user", content: "hello" }] } as never);
     expect(response.content).toBe("slow whole answer");
     expect(count).toBe(1);
   });

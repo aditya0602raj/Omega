@@ -7,7 +7,7 @@
       "packages/core/src/agent-toolkit.ts:217-226": [{ "text": "const accessOverrides: Partial<FullAccessToolkitOptions> = fullAccess", "sha": "66ef9d908318" }],
       "packages/core/src/baseline-bash-tools.ts:101": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
       "packages/core/src/runtime.ts:2388-2392": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/runtime.ts:5644-5657": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "7f149f235aa1" }],
+      "packages/core/src/runtime.ts:5651-5664": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "7f149f235aa1" }],
       "packages/core/src/sandbox-shell-confinement.ts:487": [{ "text": "if (platform !== \"darwin\") {", "sha": "eead83ce3cf3" }],
       "packages/core/src/sandbox.ts:1574": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
       "packages/core/src/sandbox.ts:1646-1674": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
@@ -18,7 +18,7 @@
       "packages/core/src/sandbox.ts:758-772": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
       "packages/core/src/sandbox.ts:853": [{ "text": "if (this.shellConfinement.requested === \"required\" && !this.shellConfinement.active) {", "sha": "db5692e72289" }],
       "packages/core/src/sandbox.ts:864": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],
-      "packages/core/src/types.ts:1340": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
+      "packages/core/src/types.ts:1348": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
       "packages/core/src/worker-command-approval.ts:511": [{ "text": "", "sha": "e3b0c44298fc" }]
     }
   }

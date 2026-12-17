@@ -71,18 +71,17 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
         "before it replaces the token, or remove the token with `omega auth logout --claude-token` and add the key again."
     });
     expect(store.saved).toHaveLength(0);
-    // Active Claude OAuth with refresh token is also protected from silent TUI overwrite with an active-token notice.
-    const activeToken: ConnectCredential = {
+    // Even an anthropic OAuth token carrying meta.oauthFlow from v1.4.0 is quarantined and protected from silent overwrite.
+    const v140Token: ConnectCredential = {
       ...token,
       refreshToken: new RedactedSecret("sk-ant-ort01-REF", "anthropic-refresh"),
       meta: { oauthFlow: "anthropic-pkce" }
     };
-    const activeStore = fakeStore({ anthropic: activeToken });
-    const activeResult = await storeProviderApiKey(activeStore, "anthropic", "sk-ant-api03-NEW");
-    expect(activeResult.ok).toBe(false);
-    expect(activeResult.notice).toContain("active Claude OAuth token");
-    expect(activeResult.notice).not.toContain("kept in quarantine");
-    expect(activeStore.saved).toHaveLength(0);
+    const v140Store = fakeStore({ anthropic: v140Token });
+    const v140Result = await storeProviderApiKey(v140Store, "anthropic", "sk-ant-api03-NEW");
+    expect(v140Result.ok).toBe(false);
+    expect(v140Result.notice).toContain("kept in quarantine");
+    expect(v140Store.saved).toHaveLength(0);
     // Another vendor's key, and an anthropic key over an anthropic API key, are stored as before.
     expect(await storeProviderApiKey(store, "openai", "sk-openai-NEW")).toEqual({ ok: true, vendor: "openai" });
     const keyed = fakeStore({ anthropic: { ...token, authMode: "apiKey" } });
@@ -128,6 +127,7 @@ describe("API-key vendors (FR-03)", () => {
     expect(modelPickNeedsApiKey({ vendor: "openai", configured: true, via: "env" })).toBe(false);
     expect(modelPickNeedsApiKey({ vendor: "ollama", configured: false, via: "local" })).toBe(false);
     expect(modelPickNeedsApiKey({ vendor: "vertex", configured: false, via: "none", credential: "service-account" })).toBe(false);
+    expect(modelPickNeedsApiKey({ vendor: "claude-code", configured: false, via: "local", credential: "local-cli" })).toBe(false);
     expect(modelPickNeedsApiKey({ vendor: "local-llama", configured: false, via: "none" })).toBe(false);
     expect(modelPickNeedsApiKey(undefined)).toBe(false);
   });

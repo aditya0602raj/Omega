@@ -69,7 +69,7 @@ In Studio, the header's **Stop or resume** button opens a sheet that reads wheth
 
 <details><summary>Source</summary>
 
-`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:594-597`, `packages/cli/src/cli-main.ts:9668`, `packages/cli/src/cli-main.ts:9691`.
+`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:594-597`, `packages/cli/src/cli-main.ts:9860`, `packages/cli/src/cli-main.ts:9884`.
 
 </details>
 
@@ -81,8 +81,10 @@ On a deployment made with `omega deploy --local-docker`, use the CLI. `stop` nee
 ```sh
 omega deploy stop --local-docker --name <name> --reason "maintenance window" --yes
 omega deploy stop --local-docker --name <name> --emergency --reason "incident" --yes
-omega deploy start --local-docker --name <name>
+omega deploy start --local-docker --name <name> --yes
 ```
+
+`start` needs `--yes` to clear an emergency stop or a stop another actor made; without it the start is refused. A start after a plain stop that `omega deploy` made needs no `--yes`.
 
 Each verb prints its existing line, then one summary line:
 

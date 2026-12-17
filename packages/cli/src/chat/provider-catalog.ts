@@ -1,4 +1,5 @@
 import { resolveOneKeyGateway, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
+import { findClaudeCodeBinary } from "@omega/code-worker-adapter";
 import { gatewayCompletionsBaseUrl } from "../gateway-auth-store.js";
 import {
   CONNECT_VENDORS,
@@ -7,18 +8,22 @@ import {
 import type { VendorProfile } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import {
+  CLAUDE_CODE_BACKEND,
+  CLAUDE_CODE_DEFAULT_MODEL
+} from "./claude-code-backend.js";
+import {
   VERTEX_CREDENTIALS_ENV,
   VERTEX_DEFAULT_MODEL,
   VERTEX_MODEL_ENV
 } from "./vertex-backend.js";
 
-export type ChatProviderCredentialMode = "none" | "gateway" | "omega-connect" | "service-account";
+export type ChatProviderCredentialMode = "none" | "gateway" | "omega-connect" | "service-account" | "local-cli";
 
 export interface ChatProviderCatalogEntry {
   readonly backend: string;
   readonly label: string;
   readonly defaultModel: string;
-  readonly kind: "echo" | "gateway" | "vertex" | VendorProfile["kind"];
+  readonly kind: "echo" | "gateway" | "vertex" | "claude-code" | VendorProfile["kind"];
   readonly aliases: readonly string[];
   readonly credential: ChatProviderCredentialMode;
   readonly vendor?: ConnectVendor;
@@ -59,6 +64,16 @@ const LOCAL_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [
     credential: "service-account",
     modelEnv: VERTEX_MODEL_ENV,
     apiKeyEnv: VERTEX_CREDENTIALS_ENV
+  },
+  {
+    // Local Claude Code CLI (`claude -p --output-format stream-json`): uses the user's own Claude
+    // subscription directly through the unmodified Claude Code binary, reading or storing no token.
+    backend: CLAUDE_CODE_BACKEND,
+    label: "Claude Code (local CLI, Claude subscription)",
+    defaultModel: CLAUDE_CODE_DEFAULT_MODEL,
+    kind: "claude-code",
+    aliases: ["claude-sub", "claude-subscription"],
+    credential: "local-cli"
   }
 ];
 
@@ -157,6 +172,9 @@ export function chatProviderSetupDetail(backend: string, model: string): string 
   if (entry?.credential === "service-account") {
     return `${entry.backend} / ${model}; ${entry.label}${entry.apiKeyEnv !== undefined ? ` via ${entry.apiKeyEnv}` : ""}`;
   }
+  if (entry?.credential === "local-cli") {
+    return `${entry.backend} / ${model}; ${entry.label} via local \`claude\` CLI (no token stored by Omega)`;
+  }
   return `${backend} / ${model}`;
 }
 
@@ -217,6 +235,21 @@ export function chatProviderCredentialCheck(
         : `${entry.backend} credentials are managed by gateway runtime env`
     };
   }
+  if (entry?.credential === "local-cli") {
+    const found = findClaudeCodeBinary({ env: env ?? process.env });
+    return found.ok
+      ? {
+          level: "recommended",
+          ok: true,
+          detail: `local claude CLI found (${found.path}); uses your Claude Code sign-in`
+        }
+      : {
+          level: "recommended",
+          ok: false,
+          detail: found.reason,
+          next: "install Claude Code and run `omega login --reuse`"
+        };
+  }
   if (
     (entry?.credential === "omega-connect" || entry?.credential === "service-account") &&
     entry.apiKeyEnv !== undefined
@@ -270,6 +303,21 @@ export function chatProviderSmokeCredentialCheck(
         ? `${entry.backend} credentials are managed by gateway runtime env (${entry.apiKeyEnv} optional)`
         : `${entry.backend} credentials are managed by gateway runtime env`
     };
+  }
+  if (entry?.credential === "local-cli") {
+    const found = findClaudeCodeBinary({ env: env ?? process.env });
+    return found.ok
+      ? {
+          level: "required",
+          ok: true,
+          detail: `local claude CLI found (${found.path}); uses your Claude Code sign-in`
+        }
+      : {
+          level: "required",
+          ok: false,
+          detail: found.reason,
+          next: "install Claude Code and run `omega login --reuse`"
+        };
   }
   if (
     (entry?.credential === "omega-connect" || entry?.credential === "service-account") &&

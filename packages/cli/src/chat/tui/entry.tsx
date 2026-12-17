@@ -465,7 +465,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
       dispose();
-      (options.terminate ?? ((exitCode: number) => process.exit(exitCode)))(code);
+      (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // OME-2200: /cd restarts the chat in its new folder
     });
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
@@ -564,6 +564,8 @@ export function shouldOnboard(
   // behavior below, preserving the "greet a brand-new project with setup" intent; `/getstarted` and
   // `--onboarding` always reopen it on demand.)
   if (globalCredentialStored) { return false; }
+  // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
+  if (savedRoute?.backend === "claude-code") { return false; }
   if (!setupCompleted) { return true; }
   // A completed keyless local route does not need an environment credential.
   // Startup still resolves the saved route and reports its own connection failures.
@@ -621,7 +623,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       if (globalCredentialStored) {
         const firstVendor = CONNECT_VENDORS.find((v) => {
           const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode, { config: connectConfig, meta: cred.meta });
+          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
         });
         if (firstVendor !== undefined) {
           storedDefaultVendor = firstVendor;
@@ -756,7 +758,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      });
+      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // OME-2200: the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -800,14 +802,23 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const altScreen = fullscreen && out.isTTY === true;
   if (altScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
   setTuiStdoutNonBlocking(out);
+  // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
+  // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.
+  const terminalTitle = terminalTitleEnabled({ isTTY: out.isTTY === true, env: io.env ?? process.env })
+    ? createTerminalTitle({ write: (sequence) => { out.write(sequence); }, project: path.basename(path.resolve(workspaceRoot)) })
+    : undefined;
+  if (terminalTitle !== undefined) attachTerminalTitle(controller, terminalTitle);
+  else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined;
   let exitText = "";
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
-      exitText = readTuiExitEpilogue(controller);
-      unmountRenderer?.();
+      try {
+        exitText = readTuiExitEpilogue(controller);
+        unmountRenderer?.();
+      } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
     afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
     output: out,
@@ -829,6 +840,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   // it deterministically here rather than relying on the stdout guard, so no frame can contain a
   // stale elapsed figure above the banner.
   stopStartupProgress();
+  terminalTitle?.open();
   const { waitUntilExit, unmount } = render(
     // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
@@ -848,11 +860,15 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       initialStatus,
       theme: launchTheme,
       onboarding,
+      // First run with nothing to talk to: the login menu opens by itself once trust is answered.
+      ...(launchAutoOpensLoginMenu({ onboarding, args, env: io.env ?? process.env, savedRoute: config })
+        ? { autoOpenLoginMenu: true }
+        : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {})
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
     })),
     { exitOnCtrlC: false }
   );
@@ -875,3 +891,110 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   }
   return exitCode;
 }
+
+// OME-2200 (appended so no line above moves): the live session view and the `/cd` relaunch.
+import { registerLiveSession } from "../live-sessions.js";
+import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
+import { commandOwnsProcess } from "../../bin-process.js";
+
+/** The live entry of this full-screen chat, closed before a `/cd` relaunch so the old folder's row is gone first. */
+let tuiLiveSession: ReturnType<typeof registerLiveSession> | undefined;
+
+/** After a clean exit that `/cd` asked for, run the chat again in its new folder (only when this process owns the terminal). */
+function relaunchChatAfterTuiExit(): number | undefined {
+  const request = takeChatRelaunch();
+  if (request === undefined || !commandOwnsProcess()) return undefined;
+  tuiLiveSession?.close();
+  return runChatRelaunchSync(request);
+}
+
+/**
+ * Keep this chat's live entry (`omega sessions --live`, `/sessions live`) current from what the controller already
+ * reports: busy/idle and cost from status updates, and the approval cards it raises until each is answered.
+ */
+export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot: string, env: NodeJS.ProcessEnv): void {
+  const live = registerLiveSession({ sessionId: controller.currentSessionId?.() ?? "starting", workspace: workspaceRoot, surface: "fullscreen", env });
+  tuiLiveSession = live;
+  const pending = new Set<string>();
+  const sessionId = (): { readonly sessionId?: string } => {
+    const id = controller.currentSessionId?.();
+    return id !== undefined && id.length > 0 ? { sessionId: id } : {};
+  };
+  if (typeof controller.start !== "function") return;
+  const start = controller.start.bind(controller);
+  controller.start = (handlers) => start({
+    ...handlers,
+    onStatus: (status) => {
+      handlers.onStatus(status);
+      live.update({
+        ...sessionId(),
+        ...(status.busy !== undefined ? { state: status.busy ? "working" as const : "idle" as const } : {}),
+        ...(typeof status.costUsd === "number" ? { costUsd: status.costUsd } : {}),
+        ...(typeof status.costPriced === "boolean" ? { costPriced: status.costPriced } : {}),
+        ...(typeof status.model === "string" && status.model.length > 0 ? { model: status.model } : {})
+      });
+    },
+    onApproval: (request) => {
+      handlers.onApproval(request);
+      pending.add(request.id);
+      live.update({ ...sessionId(), pendingApprovals: pending.size });
+    },
+    ...(handlers.onApprovalResolved !== undefined ? {
+      onApprovalResolved: (id: string) => {
+        handlers.onApprovalResolved?.(id);
+        pending.delete(id);
+        live.update({ pendingApprovals: pending.size });
+      }
+    } : {})
+  });
+  if (typeof controller.resolveApproval === "function") {
+    const resolveApproval = controller.resolveApproval.bind(controller);
+    controller.resolveApproval = (id, decision, cause) => {
+      pending.delete(id);
+      live.update({ pendingApprovals: pending.size });
+      return resolveApproval(id, decision, cause);
+    };
+  }
+  process.once("exit", () => live.close());
+}
+
+/**
+ * Whether this launch opens the login menu by itself (`first-run-login.ts`): it already opens setup, and
+ * nothing is usable — no provider in the environment, no saved route, no login on this machine to reuse.
+ */
+function launchAutoOpensLoginMenu(input: {
+  readonly onboarding: boolean;
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly savedRoute: { readonly backend?: string; readonly model?: string } | undefined;
+}): boolean {
+  if (!input.onboarding) return false;
+  let providerConfigured = true;
+  let reusableLoginDetected = true;
+  try {
+    providerConfigured = detectProviders(input.env).some((provider) => provider.configured);
+    reusableLoginDetected = detectReusableLogins().some((reuse) => authMenuOffers({ reuse }));
+  } catch {
+    // A failed read must never open a menu over a setup that could have used it: stay closed.
+  }
+  return shouldAutoOpenLoginMenu({
+    onboarding: input.onboarding,
+    args: input.args,
+    providerConfigured,
+    reusableLoginDetected,
+    ...(input.savedRoute !== undefined ? { savedRoute: input.savedRoute } : {}),
+  });
+}
+
+/** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
+function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
+  const motionOverride = launchMotionOverride(env, stdoutIsTTY);
+  return motionOverride !== undefined ? { motionOverride } : {};
+}
+
+// Imported last (imports are hoisted) so the cited line numbers above keep their place.
+import { detectReusableLogins } from "../reusable-login.js";
+import { authMenuOffers } from "./auth-menu-offers.js";
+import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
+import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";

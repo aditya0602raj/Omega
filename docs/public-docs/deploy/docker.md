@@ -178,7 +178,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1424-1443`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1494`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1435-1454`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1505`).
 
 </details>
 
@@ -200,7 +200,7 @@ Pass these with `-e NAME` (the value comes from your shell) or `--env-file`:
 | --- | --- |
 | `NODE_NO_WARNINGS` | `1` hides Node.js warnings on stderr. The CLI drops the SQLite one itself. |
 | [`OMEGA_NO_UPDATE_CHECK`](../reference/env.md#network-and-updates) | Any non-empty value turns off the update check that `omega chat` starts. |
-| [`OMEGA_OFFLINE`](../reference/env.md#network-and-updates) | `1` keeps full-screen `omega chat` from downloading the models.dev catalog. |
+| [`OMEGA_OFFLINE`](../reference/env.md#network-and-updates) | `1` keeps full-screen `omega chat` from refreshing its model list (the models.dev catalog and each connected provider's own model list). |
 | [`OPENAI_API_KEY`](../reference/env.md#model-endpoints), [`ANTHROPIC_API_KEY`](../reference/env.md#model-endpoints), other vendor keys | The key that `--backend <vendor>` uses for `omega run`, `omega chat` and `omega web`. |
 | [`OMEGA_MODEL_BASE_URL`](../reference/env.md#model-endpoints), [`OMEGA_MODEL`](../reference/env.md#model-endpoints), [`OMEGA_MODEL_API_KEY`](../reference/env.md#model-endpoints) | An OpenAI-compatible endpoint for `--backend gateway`, such as a model server you run. |
 | [`OMEGA_STORE_KEY`](../reference/env.md#stores-and-paths) | Encrypts the run, session and approval stores under `.omega/`. Unset, the container makes `/home/node/.omega/store.key`, which `--rm` deletes, and with that key gone the store it wrote cannot be read again. Make one with `openssl rand -base64 32`, save it, and pass the same value to every container that shares the store. |
@@ -217,7 +217,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:374-389`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1197-1201`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1432-1451`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:361-367`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:385`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1488`, `packages/core/src/default-trace-sink.ts:407-422`).
 
 </details>
 
@@ -525,7 +525,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1599-1613`. The signal handler: `packages/cli/src/web-command.ts:1641-1655`; the close: `packages/cli/src/web-command.ts:592-594`.
+The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1616-1630`. The signal handler: `packages/cli/src/web-command.ts:1658-1672`; the close: `packages/cli/src/web-command.ts:592-594`.
 
 </details>
 
@@ -611,7 +611,7 @@ ENTRYPOINT ["node", "/app/examples/multinode/node.mjs"]
 
 <details><summary>Source</summary>
 
-Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config's `releaseBaseUrl`, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). The command also accepts an installer-recorded fallback when the install ownership check passes (`packages/cli/src/update/installer-release-source.ts:54-88`); with no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:379-386`). The image-context check: `.github/workflows/ci.yml:145-146`. The example and output jobs: `.github/workflows/ci.yml:275-284`, `.github/workflows/ci.yml:359-361`. The image build and run: `.github/workflows/ci.yml:610-617`.
+Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config's `releaseBaseUrl`, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). The command also accepts an installer-recorded fallback when the install ownership check passes (`packages/cli/src/update/installer-release-source.ts:54-88`); with no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:463-470`). The image-context check: `.github/workflows/ci.yml:149-150`. The example and output jobs: `.github/workflows/ci.yml:326-335`, `.github/workflows/ci.yml:413-415`. The image build and run: `.github/workflows/ci.yml:664-671`.
 
 </details>
 

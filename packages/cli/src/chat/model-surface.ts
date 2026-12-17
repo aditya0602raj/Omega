@@ -5,6 +5,9 @@ import {
   requestedModelName,
   type ChatRequestedModel
 } from "./session-model-label.js";
+import { resolveVertexCredentialsPath } from "@omega/core";
+import { loadGatewayAuth } from "../gateway-auth-store.js";
+import { loadCustomProviders } from "./custom-providers/load.js";
 import {
   chatProviderCatalog,
   type ChatProviderCatalogEntry,
@@ -84,6 +87,7 @@ export interface ChatModelCatalogEntry {
   readonly kind: string;
   readonly aliases: readonly string[];
   readonly credential?: ChatProviderCredentialMode;
+  readonly keyless?: boolean;
 }
 
 export interface ChatModelCatalogRow extends ChatModelCatalogEntry {
@@ -134,7 +138,7 @@ export function createModelSlashCommands<Ctx>(
       summary: "show or switch the model mid-session - /model <name> (also /backend)",
       acceptsArgs: true,
       source: "builtin",
-      run: async (line) => {
+      run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/model refresh` (and `/backend refresh`)
         const parsed = parseModelArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json, {
@@ -190,7 +194,7 @@ export function createModelSlashCommands<Ctx>(
       summary: "show model/provider and how to switch",
       acceptsArgs: true,
       source: "builtin",
-      run: (line) => {
+      run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/models refresh`
         const parsed = parseModelsArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json));
@@ -202,8 +206,24 @@ export function createModelSlashCommands<Ctx>(
   };
 }
 
-export function defaultChatModelCatalog(): readonly ChatModelCatalogEntry[] {
-  return chatProviderCatalog().map(modelCatalogEntryFromProvider);
+export function defaultChatModelCatalog(env?: NodeJS.ProcessEnv): readonly ChatModelCatalogEntry[] {
+  const builtin = chatProviderCatalog().map(modelCatalogEntryFromProvider);
+  const seen = new Set(builtin.map((e) => e.backend.toLowerCase()));
+  const custom: ChatModelCatalogEntry[] = [];
+  for (const def of loadCustomProviders(env ?? process.env)) {
+    if (seen.has(def.id.toLowerCase())) continue;
+    seen.add(def.id.toLowerCase());
+    custom.push({
+      backend: def.id,
+      label: def.label,
+      defaultModel: def.defaultModel,
+      kind: "custom",
+      aliases: [],
+      credential: "omega-connect",
+      apiKeyEnv: def.apiKeyEnv
+    });
+  }
+  return [...builtin, ...custom];
 }
 
 function buildModelReceipt(
@@ -218,7 +238,10 @@ function buildModelReceipt(
 ): ChatModelReceipt {
   const switchable = input.isSwitchable();
   const backend = input.getBackend();
-  const catalog = extra.includeCatalog === true ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(), backend) : undefined;
+  const effectiveEnv = input.io.env ?? process.env;
+  const catalog = extra.includeCatalog === true
+    ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(effectiveEnv), backend, effectiveEnv)
+    : undefined;
   const workflow = modelWorkflowCockpit(input);
   const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());
   const currentLabel = formatChatModelLabel(input.getModel(), requestedModel);
@@ -289,26 +312,38 @@ function displayProvider(providerId: string, model: string, backend: string): st
 
 function modelCatalogRows(
   catalog: readonly ChatModelCatalogEntry[],
-  currentBackend: string
+  currentBackend: string,
+  env: NodeJS.ProcessEnv = process.env
 ): readonly ChatModelCatalogRow[] {
   const gatewayConfigured =
-    Boolean(process.env["AGENTCC_API_KEY"]?.trim()) ||
-    Boolean(process.env["OMEGA_GATEWAY_API_KEY"]?.trim());
+    Boolean(env["AGENTCC_API_KEY"]?.trim()) ||
+    Boolean(env["OMEGA_GATEWAY_API_KEY"]?.trim()) ||
+    Boolean(env["OMEGA_MODEL_BASE_URL"]?.trim()) ||
+    loadGatewayAuth(env) !== undefined;
+  const vertexConfigured = resolveVertexCredentialsPath(env) !== undefined;
   return catalog.map((entry) => {
     const current = entry.backend === currentBackend || entry.aliases.includes(currentBackend);
-    const credentialStatus = credentialStatusForCatalogEntry(entry);
-    const isLocal = entry.kind === "local" || credentialStatus === "not-required";
-    const isVertex = entry.backend === "vertex" || entry.backend === "vertex-maas";
+    const credentialStatus = entry.keyless === true ? "not-required" : credentialStatusForCatalogEntry(entry);
+    const isLocal = entry.kind === "local" || entry.keyless === true || credentialStatus === "not-required";
+    const isVertex =
+      entry.backend === "vertex" ||
+      entry.backend === "vertex-maas" ||
+      entry.kind === "vertex" ||
+      entry.credential === "service-account";
+    const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
+    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
     const loginCommand = isLocal
-      ? "not required"
+      ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
         ? "omega login --provider future-agi (or set AGENTCC_API_KEY)"
-        : isVertex
-          ? "gcloud auth application-default login (and set GOOGLE_CLOUD_PROJECT)"
-          : isCustom
-            ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
-            : `/login ${entry.backend}`;
+        : isLocalCli
+          ? "omega login --reuse (uses local claude CLI)"
+          : isVertex
+            ? "set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file"
+            : isCustom
+              ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
+              : `/login ${entry.backend}`;
     const startCommand = `omega chat --backend ${entry.backend}`;
     const availability: ChatModelCatalogRow["availability"] = current
       ? "current"
@@ -316,7 +351,11 @@ function modelCatalogRows(
         ? "ready"
         : credentialStatus === "gateway"
           ? (gatewayConfigured ? "ready" : "needs-auth")
-          : "needs-auth";
+          : isVertex
+            ? (vertexConfigured ? "ready" : "needs-auth")
+            : isCustom
+              ? (customConfigured ? "ready" : "needs-auth")
+              : "needs-auth";
     return {
       ...entry,
       current,
@@ -350,7 +389,8 @@ function modelCatalogEntryFromProvider(entry: ChatProviderCatalogEntry): ChatMod
     aliases: entry.aliases,
     credential: entry.credential,
     ...(entry.modelEnv !== undefined ? { modelEnv: entry.modelEnv } : {}),
-    ...(entry.apiKeyEnv !== undefined ? { apiKeyEnv: entry.apiKeyEnv } : {})
+    ...(entry.apiKeyEnv !== undefined ? { apiKeyEnv: entry.apiKeyEnv } : {}),
+    ...(entry.keyless === true ? { keyless: true } : {})
   };
 }
 
@@ -478,4 +518,22 @@ function formatModelArgumentError(
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");
+}
+
+/**
+ * `/model refresh`, `/models refresh` (and `/backend refresh`): refresh the model list now
+ * (connect/model-list-refresh.ts) and print "model list updated: +N new (…)", or the result as JSON with
+ * `--json`. True when the line asked for a refresh. The model receipt is not reused for this: a refresh makes
+ * network requests, and the receipt's `safety.networkCall: false` says the model commands make none.
+ */
+async function writeModelListRefresh(input: ModelSlashCommandInput, line: string): Promise<boolean> {
+  const args = line.trim().split(/\s+/).slice(1);
+  const words = args.filter((arg) => arg !== "--json");
+  if (words.length !== 1 || words[0]!.toLowerCase() !== "refresh") {
+    return false;
+  }
+  const { formatModelListRefresh, refreshModelList } = await import("../connect/model-list-refresh.js");
+  const result = await refreshModelList({ trigger: "manual", ...(input.io.env !== undefined ? { env: input.io.env } : {}) });
+  writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
+  return true;
 }

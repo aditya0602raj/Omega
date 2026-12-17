@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ModelPicker, modelPickerAction } from "./ModelPicker.js";
+import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
+import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
@@ -129,13 +130,13 @@ describe("ModelPicker (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onSelect).toHaveBeenCalledWith("openai"));
   });
 
-  it("shows a '＋ Log in / add a provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
+  it("shows a '＋ connect another provider' row and selecting it calls onLogin (Phase AUTH c)", async () => {
     const onLogin = vi.fn();
     const onSelect = vi.fn();
     const { lastFrame, stdin } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} />
     );
-    expect(lastFrame() ?? "").toContain("Log in / add a provider");
+    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
     // 3 vendors → the login row is the 4th; quick-pick "4" selects it.
     stdin.write("4");
     await vi.waitFor(() => expect(onLogin).toHaveBeenCalled());
@@ -144,7 +145,17 @@ describe("ModelPicker (render + keystrokes)", () => {
 
   it("does NOT show the login row when onLogin is absent", () => {
     const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} />);
-    expect(lastFrame() ?? "").not.toContain("Log in / add a provider");
+    expect(lastFrame() ?? "").not.toContain("connect another provider");
+    expect(lastFrame() ?? "").not.toContain("＋");
+  });
+
+  it("with no provider connected yet the row reads 'connect a provider'", () => {
+    const none = options.map((option) => ({ ...option, configured: false, via: "none" as const }));
+    expect(connectProviderRowLabel(none)).toBe("connect a provider");
+    expect(connectProviderRowLabel([...none, { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }])).toBe("connect a provider");
+    expect(connectProviderRowLabel(options)).toBe("connect another provider");
+    const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={none} onSelect={() => {}} onLogin={() => {}} />);
+    expect(lastFrame() ?? "").toContain("4. ＋ connect a provider");
   });
 });
 
@@ -160,11 +171,11 @@ describe("ModelPicker two-level (M1)", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("pick a model");
-      expect(f).toContain("claude-sonnet-4-6"); // catalogued model is listed
-      expect(f).toContain("current");           // current model marked
+      expect(f).toContain("claude-opus-5-5"); // vendor default model is listed
+      expect(f).toContain("current");         // current model marked
     });
-    stdin.write("2"); // quick-pick the 2nd model (sonnet)
-    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-sonnet-4-6"));
+    stdin.write("2"); // quick-pick the 2nd model (vendor default: claude-opus-5-5)
+    await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-opus-5-5"));
   });
 
   it("Esc on the model list goes back to the vendor list", async () => {
@@ -426,5 +437,60 @@ describe("ModelPicker — a local server row after the TUI asked it (FR-02)", ()
       <ModelPicker theme={defaultTuiTheme} options={[ollama]} currentModel="gateway/model-fast-v1" onSelect={() => {}} />
     );
     expect(lastFrame() ?? "").toContain("select model · active: gateway/model-fast-v1");
+  });
+});
+
+describe("ModelPicker — refresh model list row and new-model marks", () => {
+  afterEach(() => {
+    resetProviderListedModels();
+  });
+
+  it("shows '↻ refresh model list' before the login row; selecting it refreshes and shows the outcome", async () => {
+    let finish: (text: string) => void = () => {};
+    const onRefresh = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));
+    const onLogin = vi.fn();
+    const onSelect = vi.fn();
+    const { lastFrame, stdin } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} onSelect={onSelect} onLogin={onLogin} onRefresh={onRefresh} />
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("4. ↻ refresh model list");
+    expect(frame).toContain("5. ＋ connect another provider");
+    stdin.write("4"); // 3 vendors → the refresh row is the 4th
+    await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refreshing the model list…"));
+    stdin.write("4"); // a second press while one runs starts nothing
+    finish("model list updated: +2 new (gpt-live-b, gpt-live-c)\n  models.dev ok · openai ok");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("model list updated: +2 new (gpt-live-b, gpt-live-c)"));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(lastFrame() ?? "").not.toContain("models.dev ok"); // only the summary line fits under the list
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("does NOT show the refresh row when onRefresh is absent", () => {
+    const { lastFrame } = render(<ModelPicker theme={defaultTuiTheme} options={options} onSelect={() => {}} onLogin={() => {}} />);
+    expect(lastFrame() ?? "").not.toContain("refresh model list");
+    expect(lastFrame() ?? "").toContain("4. ＋ connect another provider");
+  });
+
+  it("marks a model a refresh added as new, and says 'price unknown' when no rate is known", async () => {
+    setProviderListedModels({ openai: ["gpt-live-unpriced"] }, { openai: { "gpt-live-unpriced": Date.now() } });
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} currentVendor="openai" onSelect={() => {}} onSelectModel={() => {}} />
+    );
+    stdin.write("\r"); // Enter on openai → its model list
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+    stdin.write("gpt-live-unpriced");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/gpt-live-unpriced {2}new {2}price unknown/u));
+  });
+
+  it("modelRowNote: 'new' for a new row, 'price unknown' only where a price would be shown", () => {
+    expect(modelRowNote({ isNew: true, priceUnknown: true }, false)).toBe("  new  price unknown");
+    expect(modelRowNote({ priceUnknown: true }, false)).toBe("");
+    expect(modelRowNote({ priceUnknown: true }, true)).toBe("  price unknown");
+    expect(modelRowNote({ isNew: true }, false)).toBe("  new");
   });
 });

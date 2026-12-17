@@ -5,8 +5,8 @@ import { CITED_RECHECK_PROMPT, citedRecheck, parseCitedRecheck } from "./memory-
 
 const MEMORIES = [
   "Memories, oldest first:",
-  "(5:08 pm on 15 June, 2023) Tim: Last night I joined a fantasy literature forum and had a great talk about my fave books.",
-  "(5:34 pm on 6 December, 2023) Tim: Joined a travel club and, like I said, working on studies."
+  "(5:08 pm on 15 June, 2023) Robin: Last night I joined a fantasy literature forum and had a great talk about my fave books.",
+  "(5:34 pm on 6 December, 2023) Robin: Joined a travel club and, like I said, working on studies."
 ].join("\n");
 
 describe("cited recheck", () => {
@@ -51,9 +51,9 @@ describe("cited recheck", () => {
  */
 const SPLICE_PACK = [
   "Memories:",
-  "Tim: Next summer I really want to visit",
+  "Robin: Next summer I really want to visit",
   "Tokyo is where my cousin moved, and I have no plans to go there.",
-  "Tim: I booked a week in Lisbon for July."
+  "Robin: I booked a week in Lisbon for July."
 ];
 const SPLICE_BLOCK = SPLICE_PACK.join("\n");
 const SPLICED = "<quote>I really want to visit Tokyo</quote>\nAnswer: Tokyo";
@@ -73,7 +73,7 @@ describe("cited recheck — one memory per quote", () => {
 
   it("a quote taken from a record outside the pack leaves the refusal standing", () => {
     // A real record of the same user, retrieved for nothing in this pack: the answerer never saw it.
-    const outside = "Tim: My cousin sent me a plane ticket to Tokyo for next summer.";
+    const outside = "Robin: My cousin sent me a plane ticket to Tokyo for next summer.";
     const reply = `<quote>My cousin sent me a plane ticket to Tokyo</quote>\nAnswer: Tokyo`;
     expect(parseCitedRecheck(reply, SPLICE_BLOCK)).toMatchObject({ kept: "quote-not-in-context" });
     expect(parseCitedRecheck(reply, SPLICE_PACK)).toMatchObject({ kept: "quote-not-in-context" });
@@ -88,7 +88,7 @@ describe("cited recheck — one memory per quote", () => {
   });
 
   it("the element form keeps a multi-line memory whole; the line form errs to the refusal", () => {
-    const note = "Tim: the ferry leaves at nine\nand docks in Hydra by noon";
+    const note = "Robin: the ferry leaves at nine\nand docks in Hydra by noon";
     const reply = "<quote>the ferry leaves at nine and docks in Hydra</quote>\nAnswer: Hydra";
     expect(parseCitedRecheck(reply, ["Memories:", note]).answer).toBe("Hydra");
     // The line form cannot know where a multi-line memory ends, so it treats each line as one memory:
@@ -104,16 +104,16 @@ describe("cited recheck — one memory per quote", () => {
         return "NONE";
       }
     };
-    await citedRecheck(model, { question: "Where does Tim want to go?", memories: SPLICE_BLOCK });
-    await citedRecheck(model, { question: "Where does Tim want to go?", memories: SPLICE_PACK });
+    await citedRecheck(model, { question: "Where does Robin want to go?", memories: SPLICE_BLOCK });
+    await citedRecheck(model, { question: "Where does Robin want to go?", memories: SPLICE_PACK });
     expect(prompts).toHaveLength(2);
-    expect(prompts[0]).toBe(`${CITED_RECHECK_PROMPT}\n${SPLICE_BLOCK}\n\nQuestion: Where does Tim want to go?\n`);
+    expect(prompts[0]).toBe(`${CITED_RECHECK_PROMPT}\n${SPLICE_BLOCK}\n\nQuestion: Where does Robin want to go?\n`);
     expect(prompts[1]).toBe(prompts[0]);
   });
 
   it("a spliced quote returned by the model leaves the refusal standing end to end", async () => {
     const model = { complete: async () => SPLICED };
-    const result = await citedRecheck(model, { question: "Where does Tim want to go?", memories: SPLICE_BLOCK });
+    const result = await citedRecheck(model, { question: "Where does Robin want to go?", memories: SPLICE_BLOCK });
     expect(result).toMatchObject({ kept: "quote-not-in-context" });
     expect(result.answer).toBeUndefined();
   });

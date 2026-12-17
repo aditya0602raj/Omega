@@ -17,7 +17,7 @@ Each release line, and the date its fixes end, is listed here as releases are pu
 
 <details><summary>Source</summary>
 
-Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-97`.
+Release package names and membership are in `release/distribution.json`; workspace manifests are not publication receipts. The rules as data: `release/version-policy.json:1-102`.
 </details>
 
 ## The version promise
@@ -58,8 +58,8 @@ An item is also held to the tier of every entry point that exposes it. `@omega/s
 stable entry points: @omega/sdk
 evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway
 experimental entry points: 130
-@omega/core exports 12239 names; 1141 of them are stable through the SDK
-exported names in all reports: 1952 stable, 19714 evolving, 6079 experimental
+@omega/core exports 12246 names; 1141 of them are stable through the SDK
+exported names in all reports: 1952 stable, 19723 evolving, 6082 experimental
 ```
 
 To build on the version promise alone, import from `@omega/sdk`. If you import from an evolving entry point, pin the minor version (`~1.4.0` in npm) and read the **Changed** entries before you move to the next minor. Do not depend on an experimental entry point in code you cannot change in step with Omega. Ready pages that teach experimental entry points mark the package surface as experimental; `docsAllowed` in the tier record records that exception.
@@ -295,7 +295,7 @@ portable_trace_replay: experimental
 
 <details><summary>Source</summary>
 
-The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:167-178` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:357-372` (spec) and `packages/cli/src/init-command.ts:375-400` (workflow).
+The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:170-181` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:367-385` (spec) and `packages/cli/src/init-command.ts:388-413` (workflow).
 
 </details>
 
@@ -350,7 +350,7 @@ Some protocol ids, strings that end in a version such as `/v1`, are declared in 
 
 <details><summary>Source</summary>
 
-`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:52-87`.
+`scripts/docs/gates/changelog-currency.mjs:1-24`. The release notes: `scripts/version-policy/release-plan.mjs:116-131`. The changelogs they copy and count: `scripts/version-policy/release-plan.mjs:456-487`. What is fenced code: `scripts/version-policy/lib/changelog.mjs:11-40`. The forms a changelog may not use: `scripts/version-policy/lib/changelog.mjs:100-141`. When an entry counts as a changeset's: `scripts/version-policy/release-plan.mjs:295-306`. Where the links point, and the warning: `scripts/version-policy/release-plan.mjs:357-416`. The publish's refusal: `scripts/ci/publish/guard.mjs:61-104`.
 
 </details>
 

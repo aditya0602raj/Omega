@@ -1,5 +1,14 @@
 import { findClaudeCodeBinary, type ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
+import {
+  CLAUDE_CODE_BACKEND,
+  probeClaudeCodeAuthStatus,
+  runClaudeCodeAuthLogin,
+  type ClaudeCodeAuthStatus,
+  type RunClaudeCodeLoginResult
+} from "./chat/claude-code-backend.js";
+import { resolveConnectBackend, UNUSED_CLAUDE_TOKEN_REASON } from "./connect/backend.js";
 import { isUnusedClaudeToken, type ConnectCredential, type OmegaConnectStore } from "./connect/store.js";
+import { ownField } from "./own-fields.js";
 
 /**
  * The two ways `omega login` connects Claude.
@@ -13,13 +22,18 @@ import { isUnusedClaudeToken, type ConnectCredential, type OmegaConnectStore } f
  *   - API key (metered): `omega login claude` opens the Anthropic Console's API-keys page in the
  *     browser. The user signs in there, through Anthropic's own flow, creates a key and pastes it into
  *     a hidden prompt; Omega stores the key like any other API key.
- *   - Claude subscription: `omega login --reuse` and the picker's first choice check that Claude Code
- *     (`claude`) is installed and name the code-worker route that runs it. Omega reads no Claude
- *     credential and stores nothing.
+ *   - Claude subscription: `omega login --reuse`, `omega login claude --oauth`, and the picker's first
+ *     choice verify the local unmodified Claude Code binary (`claude auth status --json`), invoke
+ *     `claude auth login --claudeai` interactively when not yet signed in, and configure the local
+ *     `claude-code` backend (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`).
+ *     Omega reads no Claude credential and stores no Claude token.
  */
 
 /** The Anthropic Console page where an account creates API keys. */
 export const ANTHROPIC_CONSOLE_API_KEYS_URL = "https://platform.claude.com/settings/keys";
+
+/** The command that runs a streaming chat session through the user's own Claude Code. */
+export const CLAUDE_CODE_CHAT_ROUTE_COMMAND = `omega chat --backend ${CLAUDE_CODE_BACKEND}`;
 
 /** The command that runs a coding task through the user's own Claude Code. */
 export const CLAUDE_CODE_ROUTE_COMMAND = "omega code-worker chat --provider claude-code";
@@ -31,9 +45,15 @@ export interface ClaudeRouteContext {
   readonly env: NodeJS.ProcessEnv;
   /** Present only when a user can answer (a terminal, or a test's scripted answers). */
   readonly prompt?: (question: string, opts?: { readonly masked?: boolean }) => Promise<string>;
+  /** True when attached to an interactive terminal that can run `claude auth login --claudeai`. */
+  readonly isTty?: boolean;
   readonly openBrowser: (url: string) => void | Promise<void>;
   /** Finds Claude Code; tests inject a fixed answer. */
   readonly locateClaudeCode?: () => ClaudeCodeBinaryLookup;
+  /** Probes `claude auth status --json`; tests inject a fixed answer. */
+  readonly probeClaudeCodeAuth?: () => Promise<ClaudeCodeAuthStatus>;
+  /** Launches `claude auth login --claudeai`; tests inject a fixed answer. */
+  readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
 }
 
 function locate(context: ClaudeRouteContext): ClaudeCodeBinaryLookup {
@@ -75,38 +95,133 @@ export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Prom
   return key;
 }
 
+function formatClaudeAccountSummary(status: Pick<ClaudeCodeAuthStatus, "subscriptionType" | "email">): string {
+  const parts = [status.subscriptionType, status.email].filter((p): p is string => typeof p === "string" && p.length > 0);
+  return parts.length > 0 ? ` · ${parts.join(" · ")}` : "";
+}
+
 /**
- * The Claude subscription route: check that Claude Code is installed and say how Omega runs it.
- * Reads no credential and stores nothing. Returns 0 when Claude Code was found, 1 when it was not.
+ * The Claude subscription route: check that Claude Code is installed, verify sign-in via
+ * `claude auth status --json`, launch `claude auth login --claudeai` when interactive and not yet
+ * signed in, and print the `claude-code` chat and code-worker routes. Reads no Claude credential
+ * and stores no Claude token. Returns 0 when Claude Code is ready, 1 otherwise.
  */
-export function claudeCodeSubscriptionRoute(context: ClaudeRouteContext): number {
+export async function claudeCodeSubscriptionRoute(context: ClaudeRouteContext): Promise<number> {
   const found = locate(context);
   if (!found.ok) {
     context.err(`${found.reason}\n`);
     return 1;
   }
+
+  const status =
+    context.probeClaudeCodeAuth !== undefined
+      ? await context.probeClaudeCodeAuth()
+      : await probeClaudeCodeAuthStatus({ env: context.env, locateClaudeCode: () => found });
+
+  if (status.loggedIn) {
+    const account = formatClaudeAccountSummary(status);
+    context.out(
+      `Claude Code found: ${found.path} (signed in${account})\n` +
+        "Omega uses your Claude subscription by running your own unmodified Claude Code CLI (`claude`).\n" +
+        "This route reads and stores no Claude token.\n" +
+        "Chat with your Claude subscription:\n" +
+        `  ${CLAUDE_CODE_CHAT_ROUTE_COMMAND}\n` +
+        "Run a coding task through it:\n" +
+        `  ${CLAUDE_CODE_ROUTE_COMMAND} --task "..." [--sandbox-root <dir>] [--permission-mode acceptEdits --allow-accept-edits]\n` +
+        "For metered Anthropic API billing, use an API key: `omega login claude`.\n"
+    );
+    return 0;
+  }
+
+  const interactive = context.runClaudeCodeLogin !== undefined || context.isTty === true;
+  if (!interactive) {
+    const detail = status.reason && !status.reason.includes("not signed in") ? ` (${status.reason})` : "";
+    context.err(
+      `Claude Code found: ${found.path}, but it is not signed in yet${detail}.\n` +
+        "Run `claude auth login --claudeai` (or `omega login --reuse` in a terminal) to sign in with your Claude account,\n" +
+        `then run \`${CLAUDE_CODE_CHAT_ROUTE_COMMAND}\`. For metered API billing, run \`omega login claude\`.\n`
+    );
+    return 1;
+  }
+
   context.out(
-    `Claude Code found: ${found.path}\n` +
-      "Omega uses your Claude subscription by running Claude Code itself, signed in with your own Claude account.\n" +
-      "This route reads and stores no Claude credential, and nothing was changed. Run a coding task through it:\n" +
+    `Claude Code found: ${found.path} (not signed in yet)\n` +
+      "Launching `claude auth login --claudeai` so you can sign in through Claude Code directly…\n"
+  );
+  const loginResult =
+    context.runClaudeCodeLogin !== undefined
+      ? await context.runClaudeCodeLogin()
+      : await runClaudeCodeAuthLogin({
+          env: context.env,
+          locateClaudeCode: () => found,
+          ...(context.isTty !== undefined ? { isTty: context.isTty } : {})
+        });
+  if (!loginResult.ok) {
+    context.err(`${loginResult.reason ?? "Claude Code sign-in did not complete."}\n`);
+    return 1;
+  }
+  const account = formatClaudeAccountSummary(loginResult.status);
+  context.out(
+    `Signed in to Claude Code: ${found.path}${account}\n` +
+      "Omega uses your Claude subscription by running your own unmodified Claude Code CLI (`claude`).\n" +
+      "This route reads and stores no Claude token.\n" +
+      "Chat with your Claude subscription:\n" +
+      `  ${CLAUDE_CODE_CHAT_ROUTE_COMMAND}\n` +
+      "Run a coding task through it:\n" +
       `  ${CLAUDE_CODE_ROUTE_COMMAND} --task "..." [--sandbox-root <dir>] [--permission-mode acceptEdits --allow-accept-edits]\n` +
-      "Without the last two flags Claude Code runs in its default mode, where nobody can approve a file edit that needs\n" +
-      "approval: Claude Code refuses it, and the run exits 1 and names those two flags for an edit inside the sandbox root.\n" +
-      "If it is not signed in yet, run `claude` once. For `omega chat` and the Anthropic API, use an API key: `omega login claude`.\n"
+      "For metered Anthropic API billing, use an API key: `omega login claude`.\n"
   );
   return 0;
 }
 
 /** The `omega auth status` line for Claude Code. */
-export function claudeCodeStatusLine(context: Pick<ClaudeRouteContext, "env" | "locateClaudeCode">): string {
+export function claudeCodeStatusLine(
+  context: Pick<ClaudeRouteContext, "env" | "locateClaudeCode"> & { readonly status?: ClaudeCodeAuthStatus }
+): string {
   const found = context.locateClaudeCode !== undefined ? context.locateClaudeCode() : findClaudeCodeBinary({ env: context.env });
-  return found.ok
-    ? `  claude-code: ${found.path} (a Claude subscription runs through it: ${CLAUDE_CODE_ROUTE_COMMAND})\n`
-    : "  claude-code: not found on PATH (install Claude Code to use a Claude subscription through it)\n";
+  if (!found.ok) {
+    return "  claude-code: not found on PATH (install Claude Code to use a Claude subscription through it)\n";
+  }
+  const authStatus = ownField(context, "status");
+  if (authStatus !== undefined && authStatus.loggedIn === true) {
+    const account = formatClaudeAccountSummary(authStatus);
+    return `  claude-code: ${found.path} (signed in${account} · ${CLAUDE_CODE_CHAT_ROUTE_COMMAND} · ${CLAUDE_CODE_ROUTE_COMMAND})\n`;
+  }
+  if (authStatus !== undefined && !authStatus.loggedIn) {
+    const reason = typeof authStatus.reason === "string" ? authStatus.reason : "";
+    const probeProblem =
+      reason.startsWith("Timed out") ||
+      reason.startsWith("Could not execute") ||
+      reason.startsWith("Could not verify");
+    if (probeProblem) {
+      return `  claude-code: ${found.path} (status check inconclusive: ${reason} — ${CLAUDE_CODE_CHAT_ROUTE_COMMAND})\n`;
+    }
+    return `  claude-code: ${found.path} (not signed in — run \`claude auth login --claudeai\` or \`omega login --reuse\`)\n`;
+  }
+  return `  claude-code: ${found.path} (a Claude subscription runs through it: ${CLAUDE_CODE_CHAT_ROUTE_COMMAND} · ${CLAUDE_CODE_ROUTE_COMMAND})\n`;
 }
 
 /** The command that removes only a Claude subscription token an earlier version stored. */
 export const REMOVE_UNUSED_CLAUDE_TOKEN_COMMAND = "omega auth logout --claude-token";
+
+/**
+ * True when `connect.json` holds a quarantined Anthropic OAuth token and `resolveConnectBackend`
+ * confirms no working fallback Anthropic credential exists in env, key-file, `providers.json`, or
+ * keyring — i.e. a saved `backend: "anthropic"` default is definitely non-functional and safe to
+ * replace or clear on upgrade/logout.
+ */
+export async function hasOnlyQuarantinedAnthropicCredential(
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv
+): Promise<boolean> {
+  const loaded = await store.load().catch(() => undefined);
+  const stored = loaded?.credentials.anthropic;
+  if (stored === undefined || !isUnusedClaudeToken("anthropic", stored.authMode)) {
+    return false;
+  }
+  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => undefined);
+  return resolved !== undefined && !resolved.ok && resolved.reason === UNUSED_CLAUDE_TOKEN_REASON;
+}
 
 /**
  * The note `omega auth status` prints on the line of a Claude subscription token an earlier version stored:
@@ -117,11 +232,11 @@ export const UNUSED_CLAUDE_TOKEN_STATUS =
   `\`${REMOVE_UNUSED_CLAUDE_TOKEN_COMMAND}\` removes only this token and \`omega login claude\` replaces it with an API key, ` +
   "each after asking (or with --yes); `omega login --reuse` shows the Claude Code route";
 
-/** Why `loginViaOAuth` (the chat TUI's browser login) refuses Anthropic. */
+/** Why `loginViaOAuth` (direct browser OAuth) refuses Anthropic. */
 export const NO_CLAUDE_BROWSER_LOGIN =
-  "Omega has no browser sign-in to a Claude plan: Anthropic does not permit third-party applications to offer " +
-  "Claude.ai login. Use an Anthropic API key (`omega login claude` opens the Anthropic Console), or use your plan " +
-  `through Claude Code itself (\`${CLAUDE_CODE_ROUTE_COMMAND}\`).\n`;
+  "Omega does not send third-party Claude.ai OAuth tokens directly to Anthropic's API (Anthropic restricts consumer OAuth tokens to first-party apps). " +
+  `Use your Claude subscription through your local Claude Code CLI (\`omega login --reuse\`, then \`${CLAUDE_CODE_CHAT_ROUTE_COMMAND}\` or \`${CLAUDE_CODE_ROUTE_COMMAND}\`), ` +
+  "or use a metered Anthropic API key (`omega login claude` opens the Anthropic Console).\n";
 
 /**
  * `omega auth logout --claude-token [--yes]`: remove the Claude subscription token an earlier version stored,
@@ -211,12 +326,9 @@ export async function replaceUnusedClaudeTokenWithApiKey(
   const config = await store.load();
   const stored = config.credentials.anthropic;
   if (stored === undefined || stored.authMode !== "oauth") return "none";
-  const quarantined = isUnusedClaudeToken("anthropic", stored.authMode, { config, meta: stored.meta });
   context.out(
-    quarantined
-      ? `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
-          `quarantine (${stored.secret.preview()}); this API key replaces it.\n`
-      : `The anthropic entry in ${store.file} is a Claude OAuth token (${stored.secret.preview()}); this API key replaces it.\n`
+    `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
+      `quarantine (${stored.secret.preview()}); this API key replaces it.\n`
   );
   if (!yes) {
     if (context.prompt === undefined) {

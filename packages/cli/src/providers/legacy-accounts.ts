@@ -49,8 +49,8 @@ export function liftLegacyConnectAccounts(config: ConnectConfig): LiftedLegacyAc
   const defaults: Record<string, string> = {};
   const secrets: Record<string, ProviderSecretMaterial> = {};
   for (const [vendor, credential] of Object.entries(config.credentials)) {
-    // A legacy quarantined Claude subscription token is never sent, so it lifts to no account.
-    if (credential === undefined || isUnusedClaudeToken(vendor, credential.authMode, { config, meta: credential.meta })) continue;
+    // A quarantined Claude subscription token is never sent, so it lifts to no account.
+    if (credential === undefined || isUnusedClaudeToken(vendor, credential.authMode)) continue;
     const id = `acct_${vendor}_legacy`;
     const material: ProviderSecretMaterial =
       credential.authMode === "oauth"

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/cli.md": {
-      "packages/cli/src/chat-command.ts:975-984": [{ "text": "};", "sha": "2aa0ff64cef1" }],
+      "packages/cli/src/chat-command.ts:1049-1058": [{ "text": "};", "sha": "2aa0ff64cef1" }],
       "packages/cli/src/index.ts:149-154": [{ "text": "}", "sha": "b9e35ae1e935" }],
       "packages/cli/src/memory-command.ts:1168": [{ "text": "...plan.candidates.map((candidate) => `  ${candidate.record.id} ${candidate.record.scope}/${candidate.record.importance}: ${candidate.reasons.join(\"; \")}`)", "sha": "134be5ad61c8" }],
       "packages/cli/src/memory-command.ts:1190": [{ "text": "inspected: result.inspected,", "sha": "96e308988d69" }],
@@ -11,7 +11,7 @@
       "packages/cli/src/memory-command.ts:148-150": [{ "text": "/**", "sha": "c35fd13a1e40" }],
       "packages/cli/src/memory-command.ts:1522-1565": [{ "text": "if (code !== 0) return code;", "sha": "36bd4f5436e3" }],
       "packages/cli/src/memory-command.ts:1588-1596": [{ "text": "if (", "sha": "a451ea115fc6" }],
-      "packages/cli/src/memory-command.ts:162-253": [{ "text": "// `MEMORY_OPERATION_KINDS` is imported from @omega/core, not restated here: this parser is what an", "sha": "162f8c13f434" }],
+      "packages/cli/src/memory-command.ts:162-253": [{ "text": "// `MEMORY_OPERATION_KINDS` is imported from @omega/core, not restated here: this parser is what an", "sha": "2bf70089336c" }],
       "packages/cli/src/memory-command.ts:2139-2141": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "9f0c0c025f4e" }],
       "packages/cli/src/memory-command.ts:2139-2145": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:2886-2891": [{ "text": "}", "sha": "b5cc339476fe" }],

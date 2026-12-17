@@ -69,6 +69,12 @@ describe("Claude login routes", () => {
       autoCallback: (url: string) => ({ code: "code-1", state: new URL(url).searchParams.get("state") ?? "" }),
       // The Claude Code binary lookup seam; and the old Claude Code credential reader, which must never run.
       locateClaudeCode: () => options.claude ?? CLAUDE_FOUND,
+      probeClaudeCodeAuth: async () => {
+        const found = options.claude ?? CLAUDE_FOUND;
+        return found.ok
+          ? { installed: true, binaryPath: found.path, loggedIn: true, subscriptionType: "pro" }
+          : { installed: false, loggedIn: false, reason: found.reason };
+      },
       readClaude: async () => {
         claudeStoreReads += 1;
         return {
@@ -104,28 +110,60 @@ describe("Claude login routes", () => {
     expect((await store.load()).credentials.anthropic).toBeUndefined();
   });
 
-  it("omega login --reuse reads no Claude credential: with Claude Code installed it names the code-worker route and stores nothing", async () => {
+  it("omega login --reuse checks local claude CLI status, stores no Claude credential, and names both chat and code-worker routes", async () => {
     const r = recorder({ claude: CLAUDE_FOUND });
-    const code = await loginCommand(["--reuse"], r.io);
+    const code = await loginCommand(["--reuse"], {
+      ...r.io,
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/opt/tools/bin/claude",
+        loggedIn: true,
+        subscriptionType: "max"
+      })
+    });
     expect(code).toBe(0);
-    expect(r.text()).toContain("/opt/tools/bin/claude");
+    expect(r.text()).toContain("/opt/tools/bin/claude (signed in · max)");
+    expect(r.text()).toContain("omega chat --backend claude-code");
     expect(r.text()).toContain("omega code-worker chat --provider claude-code");
     expect(r.claudeStoreReads()).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("claude-code");
   });
 
-  it("omega login --reuse prints exactly this hint beside the Claude Code route", async () => {
-    const r = recorder({ claude: CLAUDE_FOUND });
-    expect(await loginCommand(["--reuse"], r.io)).toBe(0);
-    expect(r.text()).toBe(
-      "Claude Code found: /opt/tools/bin/claude\n" +
-        "Omega uses your Claude subscription by running Claude Code itself, signed in with your own Claude account.\n" +
-        "This route reads and stores no Claude credential, and nothing was changed. Run a coding task through it:\n" +
-        '  omega code-worker chat --provider claude-code --task "..." [--sandbox-root <dir>] [--permission-mode acceptEdits --allow-accept-edits]\n' +
-        "Without the last two flags Claude Code runs in its default mode, where nobody can approve a file edit that needs\n" +
-        "approval: Claude Code refuses it, and the run exits 1 and names those two flags for an edit inside the sandbox root.\n" +
-        "If it is not signed in yet, run `claude` once. For `omega chat` and the Anthropic API, use an API key: `omega login claude`.\n"
-    );
+  it("omega login --reuse invokes interactive `claude auth login --claudeai` when not yet signed in, and refuses cleanly when non-interactive", async () => {
+    let loginInvoked = 0;
+    const interactiveRec = recorder({ claude: CLAUDE_FOUND, tty: true });
+    const okCode = await loginCommand(["--reuse"], {
+      ...interactiveRec.io,
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/opt/tools/bin/claude",
+        loggedIn: false
+      }),
+      runClaudeCodeLogin: async () => {
+        loginInvoked += 1;
+        return {
+          ok: true,
+          status: { installed: true, binaryPath: "/opt/tools/bin/claude", loggedIn: true, subscriptionType: "pro" }
+        };
+      }
+    });
+    expect(okCode).toBe(0);
+    expect(loginInvoked).toBe(1);
+    expect(interactiveRec.text()).toContain("Signed in to Claude Code: /opt/tools/bin/claude · pro");
+    expect(interactiveRec.text()).toContain("omega chat --backend claude-code");
+
+    const nonTtyRec = recorder({ claude: CLAUDE_FOUND, tty: false });
+    const failCode = await loginCommand(["--reuse"], {
+      ...nonTtyRec.io,
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/opt/tools/bin/claude",
+        loggedIn: false
+      })
+    });
+    expect(failCode).toBe(1);
+    expect(nonTtyRec.text()).toContain("claude auth login --claudeai");
   });
 
   it("omega login --reuse without Claude Code installed fails with a clear error naming `claude` and the API-key route", async () => {
@@ -155,14 +193,15 @@ describe("Claude login routes", () => {
     expect((await store.load()).credentials.anthropic?.authMode).toBe("apiKey");
   });
 
-  it("loginViaOAuth for anthropic requires per-vendor terms acknowledgment before opening the browser", async () => {
-    await store.acknowledgeTos("2026-10-22T00:00:00Z"); // legacy OpenAI-only ack must NOT bypass Anthropic terms
+  it("loginViaOAuth refuses direct Anthropic OAuth before any terms prompt and points to local Claude Code and Console API key", async () => {
+    await store.acknowledgeTos("2026-10-22T00:00:00Z");
     const r = recorder({ tty: false });
     const code = await loginViaOAuth(store, "anthropic", r.io);
-    expect(code).toBe(1);
+    expect(code).toBe(2);
     expect(r.opened).toEqual([]);
     expect(r.fetched).toEqual([]);
-    expect(r.text()).toMatch(/Anthropic Claude Pro\/Max OAuth/i);
+    expect(r.text()).toContain("omega chat --backend claude-code");
+    expect(r.text()).toContain("omega login claude");
     expect((await store.load()).credentials.anthropic).toBeUndefined();
   });
 
@@ -173,19 +212,7 @@ describe("Claude login routes", () => {
     expect(r.text()).not.toMatch(/Claude Code/);
   });
 
-  it("auth status marks a legacy quarantined Claude token as not used and reports a newly logged-in Claude OAuth token as active", async () => {
-    await store.setCredential({
-      vendor: "anthropic",
-      authMode: "oauth",
-      secret: new RedactedSecret("sk-ant-oat01-LEGACYtoken5151", "anthropic-oauth"),
-      source: "login"
-    });
-    const legacy = recorder();
-    expect(await authCommand(["status"], legacy.io)).toBe(0);
-    const legacyLine = legacy.text().split("\n").find((text) => text.startsWith("  anthropic: "));
-    expect(legacyLine).toContain("not used, kept in quarantine");
-    expect(legacy.text()).not.toContain("LEGACYtoken5151");
-
+  it("auth status marks any stored Claude OAuth token as quarantined (even with meta.oauthFlow from v1.4.0)", async () => {
     await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
@@ -197,9 +224,8 @@ describe("Claude login routes", () => {
     const r = recorder();
     expect(await authCommand(["status"], r.io)).toBe(0);
     const line = r.text().split("\n").find((text) => text.startsWith("  anthropic: "));
-    expect(line).toMatch(/^  anthropic: oauth \(login\) \S+ · anthropic-pkce$/u);
+    expect(line).toContain("not used, kept in quarantine");
     expect(r.text()).not.toContain("ACTIVEtoken5151");
-    expect(r.text()).not.toMatch(/not used|quarantine|as the Claude Code CLI/i);
   });
 
   it("auth status names the Claude Code route and where `claude` was found", async () => {
@@ -434,7 +460,7 @@ describe("an anthropic API key that would replace a stored Claude OAuth token sa
     }
     expect(readFileSync(file, "utf8")).toBe(before);
 
-    // Active Claude OAuth token (with refresh token + meta.oauthFlow + Anthropic terms) is also protected!
+    // Even a v1.4.0 Claude OAuth token carrying meta.oauthFlow is quarantined and protected from silent overwrite!
     await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
       vendor: "anthropic",
@@ -447,7 +473,7 @@ describe("an anthropic API key that would replace a stored Claude OAuth token sa
     const activeBefore = readFileSync(file, "utf8");
     const activeRefused = io({ tty: false });
     expect(await loginCommand(["claude", "--key", KEY], activeRefused.io)).toBe(1);
-    expect(activeRefused.text()).toContain("is a Claude OAuth token");
+    expect(activeRefused.text()).toContain("kept in quarantine");
     expect(activeRefused.text()).toContain("Nothing stored; the token is kept.");
     expect(readFileSync(file, "utf8")).toBe(activeBefore);
   });

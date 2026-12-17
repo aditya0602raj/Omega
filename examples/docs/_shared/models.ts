@@ -156,7 +156,7 @@ export const CLI_CATALOG_MODELS = Object.freeze({
 
 /**
  * The names in the chat setup page's table of model shorthands that read as model ids: the shorthands `gpt-5`, `gpt-4o`
- * and `gemini-flash`, and the ids `claude-haiku-4-5-20251001`, `gpt-4o` and `gemini-2.5-pro` that shorthands stand for
+ * and `gemini-flash`, and the ids `claude-haiku-5-5`, `gpt-4o` and `gemini-2.5-pro` that shorthands stand for
  * (`MODEL_ALIASES`, packages/cli/src/connect/model-aliases.ts). The CLI rewrites a shorthand to its id;
  * `packages/cli/src/connect/model-aliases.test.ts` checks the page's table against `MODEL_ALIASES`. No example runs them.
  */
@@ -164,7 +164,7 @@ export const CLI_MODEL_SHORTHANDS: readonly string[] = Object.freeze([
   "gpt-5",
   "gpt-4o",
   "gemini-flash",
-  "claude-haiku-4-5-20251001",
+  "claude-haiku-5-5",
   "gemini-2.5-pro"
 ]);
 

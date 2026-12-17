@@ -9,7 +9,7 @@ The commands that show what Omega can see on your machine: Node.js, keys, models
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
-In these commands, `omega` is the CLI built in your checkout ([Installation](../../get-started/installation.md#check-your-setup)). In the transcripts, `~` is your home directory, and `v<version>` and `<n>` stand for values that differ on each machine.
+In these commands, `omega` is the CLI built in your checkout ([Installation](../../get-started/installation.md#check-your-setup)). In the transcripts, `~` is your home directory, and `v<version>`, `<n>` and `<readiness>` stand for values that differ on each machine.
 
 ## Run omega doctor first
 
@@ -23,6 +23,7 @@ omega doctor — checking your setup
   core
     ✓ Node.js · Node v<version>
     ✓ update cache · none yet
+    ✓ browser tools · <readiness>
   model
     ▲ AI connection · none connected · fix: omega login
     ✓ chat default model · no user or project chat config — connect defaults apply
@@ -60,7 +61,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-354`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/doctor-command.ts:250-254`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-356`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/doctor-command.ts:250-254`.
 
 </details>
 
@@ -152,8 +153,8 @@ $ cat .omega/chat.config.json
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/diagnostics/transcripts.ts doctor-json -->
 ```text
 protocol: omega-doctor-report/v1
-ok: true  summary: {"ok":9,"warn":1,"fail":0}
-checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok
+ok: true  summary: {"ok":10,"warn":1,"fail":0}
+checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, browser=ok
 exit status 0
 ```
 
@@ -185,7 +186,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/auth-command.ts:503-525`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1423-1486`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
+The listing is `packages/cli/src/auth-command.ts:613-632`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1413-1476`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7089-7090`).
 
 </details>
 
@@ -207,7 +208,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:388-479`, `packages/cli/src/providers/resolve-selection.ts:63`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:479-488`.
+`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:64`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:502-511`.
 
 </details>
 
@@ -231,7 +232,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1002-1019`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:1003-1020`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 
@@ -271,7 +272,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:358-361`.
+`packages/cli/src/mcp-command.ts:390-393`.
 
 </details>
 
@@ -335,7 +336,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1467-1470`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:374-389`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1488-1491`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
 
 </details>
 
@@ -456,9 +457,9 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1551-1608`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1568-1625`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:48-83`; login vendor validation: `packages/cli/src/auth-command.ts:332-378`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:48-83`; login vendor validation: `packages/cli/src/auth-command.ts:387-447`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 
 </details>
 

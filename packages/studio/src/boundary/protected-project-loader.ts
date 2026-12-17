@@ -518,9 +518,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       if (automatic) {
         const declared = (result: Extract<BridgeStart, { readonly ok: true }>, field: "requiredEnv" | "optionalEnv"): string[] =>
           [...new Set(result.values.flatMap((value) => value.entry[field] ?? []))].sort();
-        const refuse = (message: string): readonly StudioProjectEntry[] => {
+        const refuse = (message: string, hint: string | null = null): readonly StudioProjectEntry[] => {
           if (started.ok) started.process.stop();
-          return [failedBridge({ code: "env_unreadable", message, hint: null })];
+          return [failedBridge({ code: "env_unreadable", message, hint })];
         };
         const problem = (names: readonly string[]): string | undefined => {
           if (names.length > BRIDGE_MAX_VARIABLES) return "requiredEnv/optionalEnv list too many variable names";
@@ -563,7 +563,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           if (typeof value === "string" && (value !== "" || !needed)) selected[name] = value;
           else if (needed) missing.push(name);
         }
-        if (missing.length > 0) return refuse(`Missing required variables: ${missing.join(", ")}`);
+        if (missing.length > 0) return refuse(`Missing required variables: ${missing.join(", ")}`, `Pass ${missing.map((n) => `--secret ${n}`).join(" ")} or set ${missing.join(", ")} in --env-file.`);
         const forwarded = Object.keys(selected);
         const forwardedNames = [...new Set([...bridge.env, ...forwarded])].sort();
         const forwardingProblem = problem(forwardedNames);

@@ -150,8 +150,19 @@ export function createPushDispatcher(deps: {
     }).catch(() => { throw unavailable(); });
     const tail = job.then(() => {}, () => {});
     tails.set(taskId, tail);
-    void tail.then(() => { if (tails.get(taskId) === tail) tails.delete(taskId); });
+    void tail.then(() => {
+      if (tails.get(taskId) === tail) {
+        tails.delete(taskId);
+        try { if (deps.store.list(taskId).length === 0) generations.delete(taskId); } catch { /* ignore store errors during cleanup */ }
+      }
+    });
     return job;
   }
-  return { notify };
+  function prune(taskId: string): void {
+    generations.delete(taskId);
+  }
+  function generationCount(): number {
+    return generations.size;
+  }
+  return { notify, prune, generationCount };
 }

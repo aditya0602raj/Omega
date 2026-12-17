@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway } from "@omega/core";
 import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
@@ -11,7 +12,12 @@ import {
   type ConnectVendor
 } from "./connect/store.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
-import { persistDefaultUserChatBackend, repairDefaultUserChatBackendOnLogout } from "./chat/config.js";
+import {
+  persistDefaultUserChatBackend,
+  pickChatConfig,
+  projectChatConfigPath,
+  repairDefaultUserChatBackendOnLogout
+} from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
 import {
@@ -34,9 +40,18 @@ import {
 import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
+  CLAUDE_CODE_BACKEND,
+  CLAUDE_CODE_DEFAULT_MODEL,
+  probeClaudeCodeAuthStatus,
+  type ClaudeCodeAuthStatus,
+  type RunClaudeCodeLoginResult
+} from "./chat/claude-code-backend.js";
+import {
+  NO_CLAUDE_BROWSER_LOGIN,
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
+  hasOnlyQuarantinedAnthropicCredential,
   readAnthropicConsoleKey,
   removeUnusedClaudeToken,
   replaceUnusedClaudeTokenWithApiKey,
@@ -84,6 +99,10 @@ export interface AuthCommandIo {
    * Omega never reads Claude Code's credentials.
    */
   readonly locateClaudeCode?: () => ClaudeCodeBinaryLookup;
+  /** Probes `claude auth status --json` (tests inject a fixed answer). */
+  readonly probeClaudeCodeAuth?: () => Promise<ClaudeCodeAuthStatus>;
+  /** Launches `claude auth login --claudeai` (tests inject a fixed answer). */
+  readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
 }
 
 const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
@@ -291,6 +310,38 @@ const LOGIN_BOOL_FLAGS = new Set([
   "-h"
 ]);
 
+function isClaudeCodeLoginAlias(token: string): boolean {
+  const lower = token.trim().toLowerCase();
+  return lower === "claude-code" || lower === "claude-sub" || lower === "claude-subscription";
+}
+
+function targetsClaudeCodeBackend(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === undefined || arg === "--") break;
+    if (arg.startsWith("-")) {
+      const eq = arg.indexOf("=");
+      const flag = eq > 0 ? arg.slice(0, eq) : arg;
+      if (LOGIN_VALUE_FLAGS.has(flag)) {
+        const val = eq > 0 ? arg.slice(eq + 1) : args[i + 1];
+        if (eq < 0 && args[i + 1] !== undefined) i += 1;
+        if ((flag === "--vendor" || flag === "--provider") && val !== undefined && isClaudeCodeLoginAlias(val)) {
+          return true;
+        }
+        continue;
+      }
+      if (flag.startsWith("--") && eq < 0 && isClaudeCodeLoginAlias(flag.slice(2))) {
+        return true;
+      }
+      continue;
+    }
+    if (isClaudeCodeLoginAlias(arg)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function unknownLoginFlag(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -303,7 +354,7 @@ function unknownLoginFlag(args: readonly string[]): string | undefined {
       continue;
     }
     if (LOGIN_BOOL_FLAGS.has(flag) && eq < 0) continue;
-    if (flag.startsWith("--") && eq < 0 && vendorForBackend(flag.slice(2)) !== undefined) continue;
+    if (flag.startsWith("--") && eq < 0 && (vendorForBackend(flag.slice(2)) !== undefined || isClaudeCodeLoginAlias(flag.slice(2)))) continue;
     return arg;
   }
   return undefined;
@@ -345,6 +396,20 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   if (badLoginFlag !== undefined) {
     writeErr(io, `Unknown login option: ${maskEchoedSpan(badLoginFlag)}. Run \`omega login --help\` for supported flags.\n`);
     return 2;
+  }
+
+  // Handle `omega login claude-code` (or `--claude-code` / `claude-sub` / `claude-subscription`) directly as the Claude Code subscription route.
+  if (targetsClaudeCodeBackend(args)) {
+    if (hasFlag(args, "--api-key") || valueAfter(args, "--key") !== undefined) {
+      writeErr(
+        io,
+        "claude-code uses your local Claude Code sign-in and takes no API key. Run `omega login claude-code` for your Claude subscription, or `omega login claude --api-key` for an Anthropic Console API key.\n"
+      );
+      return 2;
+    }
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
   }
 
   // A token in vendor position that names no vendor is refused HERE, before the method flag can
@@ -426,15 +491,77 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
 
 /** The seams the Claude routes need, from an auth io. A prompt is passed only when someone can answer. */
 function claudeRouteContext(io: AuthCommandIo, env: NodeJS.ProcessEnv): ClaudeRouteContext {
-  const prompt = io.prompt ?? (io.isTty === true ? readLine : undefined);
+  const effectiveIsTty = io.isTty ?? (io.prompt === undefined ? Boolean(process.stdin.isTTY) : false);
+  const prompt = io.prompt ?? (effectiveIsTty ? readLine : undefined);
   return {
     out: (text) => writeOut(io, text),
     err: (text) => writeErr(io, text),
     env,
+    isTty: effectiveIsTty,
     ...(prompt !== undefined ? { prompt } : {}),
     openBrowser: io.openBrowser ?? defaultOpenBrowser,
-    ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {})
+    ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}),
+    ...(io.probeClaudeCodeAuth !== undefined ? { probeClaudeCodeAuth: io.probeClaudeCodeAuth } : {}),
+    ...(io.runClaudeCodeLogin !== undefined ? { runClaudeCodeLogin: io.runClaudeCodeLogin } : {})
   };
+}
+
+/** Run the Claude Code subscription route and save `claude-code` as default chat backend when unset (or `--default`). */
+async function runClaudeCodeLoginAndPersist(
+  io: AuthCommandIo,
+  store: OmegaConnectStore,
+  env: NodeJS.ProcessEnv,
+  setDefault: boolean,
+  args: readonly string[] = []
+): Promise<number> {
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    writeErr(io, `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).\n`);
+    return 2;
+  }
+  const attemptOrg = valueAfter(args, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
+  const managedLoginCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+    method: "oauth-browser",
+    provider: "anthropic",
+    ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {})
+  });
+  if (!managedLoginCheck.allowed) {
+    writeErr(io, `Login blocked by managed settings: ${managedLoginCheck.reason}\n`);
+    return 2;
+  }
+  if (io.prompt === undefined || io.prompt === readLine) {
+    closeInteractivePrompt();
+  }
+  const code = await claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
+  if (code === 0) {
+    const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, {
+      onlyIfUnset: !setDefault,
+      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+    });
+    const projectFile = projectChatConfigPath(io.workspaceRoot ?? process.cwd());
+    try {
+      const stat = lstatSync(projectFile);
+      if (stat.isFile() && stat.size <= 65_536) {
+        const parsed: unknown = JSON.parse(readFileSync(projectFile, "utf8"));
+        const projectBackend =
+          parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+            ? pickChatConfig(parsed as Record<string, unknown>).backend?.trim()
+            : undefined;
+        if (projectBackend !== undefined && projectBackend.length > 0 && projectBackend.toLowerCase() !== CLAUDE_CODE_BACKEND) {
+          const safeFile = projectFile.replace(/[\p{Cc}\p{Cf}]/gu, "");
+          const safeBackend = maskEchoedSpan(projectBackend.replace(/[\p{Cc}\p{Cf}]/gu, "")).slice(0, 64);
+          writeOut(
+            io,
+            `Note: ${safeFile} overrides backend to "${safeBackend}" in this directory; pass \`omega chat --backend ${CLAUDE_CODE_BACKEND}\` or update that file to use ${CLAUDE_CODE_BACKEND} here.\n`
+          );
+        }
+      }
+    } catch {
+      // Best-effort project-override hint; never fail login on a missing/unreadable/non-file project config.
+    }
+  }
+  return code;
 }
 
 /**
@@ -471,21 +598,21 @@ function loginHelp(): string {
     "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
-    "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker",
+    "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
-    "  4) Sign in with OAuth / subscription — Claude, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
+    "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
     "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
+    "  omega login claude --oauth | omega login --reuse",
+    "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
+    "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
     `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
-    "  omega login --reuse       Claude subscription: check that Claude Code is installed and show the code-worker",
-    "                            route that runs it (`omega code-worker chat --provider claude-code`); reads no",
-    "                            Claude credential and stores nothing",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
@@ -546,7 +673,7 @@ async function authStatus(
         }
       }
       // A Claude subscription token an earlier version stored is quarantined and skipped by every route.
-      const quarantineNote = isUnusedClaudeToken(vendor, cred.authMode, { config, meta: cred.meta }) ? UNUSED_CLAUDE_TOKEN_STATUS : "";
+      const quarantineNote = isUnusedClaudeToken(vendor, cred.authMode) ? UNUSED_CLAUDE_TOKEN_STATUS : "";
       const hostNote = cred.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
       const flowNote = cred.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
       writeOut(
@@ -562,14 +689,45 @@ async function authStatus(
       }
     }
   }
-  writeOut(io, claudeCodeStatusLine({ env, ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}) }));
+  const claudeStatus =
+    io.probeClaudeCodeAuth !== undefined
+      ? await io.probeClaudeCodeAuth()
+      : await probeClaudeCodeAuthStatus({
+          env,
+          ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {})
+        });
+  writeOut(
+    io,
+    claudeCodeStatusLine({
+      env,
+      ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}),
+      status: claudeStatus
+    })
+  );
   return 0;
 }
 
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
-    return removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    const code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    if (code === 0 && repairStaleDefault) {
+      const remaining = await store.load().catch(() => undefined);
+      if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+        const fallbackVendor = VENDORS.find(
+          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode)
+        );
+        repairDefaultUserChatBackendOnLogout(
+          store.dir,
+          "anthropic",
+          fallbackVendor !== undefined
+            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+            : undefined
+        );
+      }
+    }
+    return code;
   }
   const vendor = vendorFromArgs(rest);
   if (vendor === undefined) {
@@ -585,32 +743,24 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
   if (stored !== undefined) {
-    if (isUnusedClaudeToken(vendor, stored.authMode, { config: loaded, meta: stored.meta })) {
-      // Legacy quarantined Claude subscription token: remove only that entry after confirmation or --yes.
-      return confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
-    }
-    if (vendor === "anthropic" && stored.authMode === "oauth") {
-      // Active Claude OAuth credential: confirm before deleting, then run full logout cleanup
-      // (including providerStore, keyring, and config.json default backend repair).
-      if (!rest.includes("--yes")) {
-        const ctx = claudeTokenContext(io);
-        if (ctx.prompt === undefined) {
-          writeErr(
-            io,
-            `Removing the Claude OAuth token stored for anthropic in ${store.file} needs confirmation: run ` +
-              "`omega auth logout --anthropic` in a terminal and type y, or add --yes. Nothing removed.\n"
+    if (isUnusedClaudeToken(vendor, stored.authMode)) {
+      // Quarantined Claude subscription token: remove only that entry after confirmation or --yes.
+      const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
+      const code = await confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
+      if (code === 0 && repairStaleDefault) {
+        const remaining = await store.load().catch(() => undefined);
+        if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+          const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+          repairDefaultUserChatBackendOnLogout(
+            store.dir,
+            vendor,
+            fallbackVendor !== undefined
+              ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+              : undefined
           );
-          return 1;
-        }
-        const answer = await ctx.prompt(
-          `Remove the Claude OAuth token stored for anthropic in ${store.file} (${stored.secret.preview()})? ` +
-            "Type y to remove it: "
-        );
-        if (answer.trim().toLowerCase() !== "y") {
-          writeOut(io, "Not removed.\n");
-          return 1;
         }
       }
+      return code;
     }
     await store.clearCredential(vendor);
     removedFromConnect = true;
@@ -631,7 +781,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   }
   // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
   const remaining = await store.load();
-  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode, { config: remaining, meta: remaining.credentials[v]!.meta }));
+  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
   if (fallbackVendor === undefined) {
     for (const candidate of VENDORS) {
       if (candidate === vendor) continue;
@@ -699,18 +849,24 @@ async function authLogin(
   }
   const prompt = io.prompt ?? readLine;
 
-  // --- Claude Code local binary route (`--anthropic --reuse`): reads no credentials, stores nothing. ---
-  if (vendor === "anthropic" && hasFlag(rest, "--reuse")) {
-    return claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
-  }
-
-  // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
+  // --- Claude subscription routes (`--anthropic --reuse` or `--anthropic --oauth`): use local unmodified `claude` CLI. ---
   const wantsOAuth =
     hasFlag(rest, "--oauth") ||
     hasFlag(rest, "--device") ||
     hasFlag(rest, "--headless") ||
     hasFlag(rest, "--browser") ||
     valueAfter(rest, "--enterprise-url") !== undefined;
+  if (vendor === "anthropic" && (hasFlag(rest, "--reuse") || wantsOAuth)) {
+    return await runClaudeCodeLoginAndPersist(
+      io,
+      store,
+      env,
+      hasFlag(rest, "--default") || hasFlag(rest, "--set-default"),
+      rest
+    );
+  }
+
+  // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
   if (wantsOAuth || hasFlag(rest, "--reuse")) {
     if (hasFlag(rest, "--reuse")) {
       return await reuseForeignCredential(io, store, env, vendor, {
@@ -784,11 +940,13 @@ async function storeApiKey(
 
   // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
+  const replaceQuarantinedAnthropic =
+    vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   const defaultUpdated = persistDefaultUserChatBackend(
     store.dir,
     vendor,
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
-    { onlyIfUnset: !setDefault }
+    { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
   );
   writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
   if (!defaultUpdated && !setDefault) {
@@ -908,7 +1066,28 @@ export interface OAuthLoginInvocationOptions {
   readonly forceBrowser?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
+  /**
+   * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
+   * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
+   */
+  readonly signal?: AbortSignal;
+  /** How long to wait for the browser callback or the device approval (default: 5 minutes / the device code's expiry). */
+  readonly timeoutMs?: number;
+  /**
+   * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
+   * own line (the chat TUI) can drop the generic one. Never carries the error text.
+   */
+  readonly onFailure?: (failure: OAuthLoginFailure) => void;
 }
+
+/** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
+export type OAuthLoginFailure =
+  | { readonly kind: "cancelled" }
+  /** The browser callback or the device approval did not arrive in time (or the device code expired). */
+  | { readonly kind: "timeout" }
+  /** The provider or the user declined (an `error` callback, `access_denied`, or a 403). */
+  | { readonly kind: "denied" }
+  | { readonly kind: "error" };
 
 /**
  * Run OAuth / subscription login for a vendor and persist the credential — the in-TUI / programmatic
@@ -924,8 +1103,11 @@ export async function loginViaOAuth(
   return oauthLogin(io, store, vendor, options);
 }
 
-/** Format the exact refusal line when a vendor does not support OAuth sign-in. */
+/** Format the exact refusal line when a vendor does not support direct Connect OAuth sign-in. */
 export function unsupportedOAuthVendorMessage(vendor: string): string {
+  if (vendor.trim().toLowerCase() === "anthropic") {
+    return NO_CLAUDE_BROWSER_LOGIN;
+  }
   const safe = maskEchoedSpan(vendor);
   return `OAuth sign-in isn't available for ${safe}; use \`omega login ${safe} --api-key\`.\n`;
 }
@@ -988,6 +1170,14 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  const signal = options.signal;
+  const reportFailure = (failure: OAuthLoginFailure): void => {
+    try {
+      options.onFailure?.(failure);
+    } catch {
+      // Reporting why must never change what the login returns.
+    }
+  };
   try {
     let result;
     if (flowVariant === "device-code") {
@@ -996,6 +1186,8 @@ async function oauthLogin(
       }
       result = await runDeviceCodeLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {}),
@@ -1026,6 +1218,8 @@ async function oauthLogin(
       const openBrowser = io.openBrowser ?? defaultOpenBrowser;
       result = await runOAuthLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         openBrowser,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
@@ -1034,6 +1228,12 @@ async function oauthLogin(
       });
     }
 
+    if (signal?.aborted === true) {
+      // Cancelled after the provider answered: the answer is dropped, never stored.
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
     if (result.accountId !== undefined) {
@@ -1044,9 +1244,6 @@ async function oauthLogin(
       if (enterprise !== undefined) {
         meta.enterpriseHost = enterprise.host;
       }
-    }
-    if (vendor === "anthropic") {
-      meta.oauthFlow = "anthropic-pkce";
     }
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
@@ -1078,12 +1275,23 @@ async function oauthLogin(
         );
       }
     }
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), { onlyIfUnset: true });
+    const replaceQuarantinedAnthropic =
+      vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+      onlyIfUnset: true,
+      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+    });
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const status = error instanceof OAuthError ? error.status : undefined;
+    reportFailure(oauthLoginFailureOf(error, status));
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
@@ -1128,7 +1336,11 @@ async function reuseForeignCredential(
   }
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
   await store.setCredential(result.credential);
-  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
+  const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
+  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), {
+    onlyIfUnset: true,
+    ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+  });
   writeOut(
     io,
     `Imported ${vendor} ${result.credential.authMode} credential from ${result.origin ?? "the local CLI"} ` +
@@ -1153,8 +1365,8 @@ function authHelp(): string {
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",
     "          --reuse                          --openai / --opencode: import the local CLI login, READ-ONLY;",
-    "                                           --anthropic: the Claude subscription route through Claude Code",
-    "                                           (reads no Claude credential, stores nothing)",
+    "                                           --anthropic: connect your local Claude Code CLI (`claude auth status` / `claude auth login`)",
+    "                                           for `omega chat --backend claude-code` (reads and stores no Claude token)",
     "  status  [--json]                         show configured backends without printing secrets",
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
     "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
@@ -1222,14 +1434,16 @@ async function runInteractiveLoginPicker(
   prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
 ): Promise<number> {
   writeOut(io, "Connect a model to Omega:\n");
-  writeOut(io, "  1) Claude subscription — run your own Claude Code (`claude`) as Omega's code worker\n");
+  writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
   writeOut(io, "  3) OpenAI API key\n");
-  writeOut(io, "  4) Sign in with OAuth / subscription — Claude, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google\n");
+  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
-  if (choice === "1") {
-    return claudeCodeSubscriptionRoute(claudeRouteContext({ ...io, prompt }, io.env ?? process.env));
+  if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, false);
   }
   if (choice === "2") {
     const env = io.env ?? process.env;
@@ -1252,6 +1466,11 @@ async function runInteractiveLoginPicker(
       return 0;
     }
     const idx = Number.parseInt(pick, 10);
+    if (isClaudeCodeLoginAlias(pick) || vendorForBackend(pick) === "anthropic") {
+      const env = io.env ?? process.env;
+      const store = io.store ?? new OmegaConnectStore({ env });
+      return await runClaudeCodeLoginAndPersist(io, store, env, false);
+    }
     const chosenVendor: ConnectVendor | undefined =
       Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= CONNECT_OAUTH_VENDORS.length
         ? CONNECT_OAUTH_VENDORS[idx - 1]
@@ -1291,3 +1510,15 @@ async function runInteractiveLoginPicker(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { isOAuthLoginCancelled } from "./connect/oauth-flow.js";
+
+/** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry message. */
+function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthLoginFailure {
+  if (status === 408 || (error instanceof OAuthError && /\bexpired\b/i.test(error.message))) {
+    return { kind: "timeout" };
+  }
+  if (status === 403) {
+    return { kind: "denied" };
+  }
+  return { kind: "error" };
+}

@@ -19,6 +19,7 @@ The last step installs API Extractor from its own lockfile. `pnpm install` does 
 
 Then turn on the repository's Git hooks, once per clone:
 
+<!-- verified-by: scripts/check-githooks.test.mjs -->
 ```bash
 git config core.hooksPath .githooks
 ```
@@ -30,7 +31,7 @@ Then make your change and check it:
 1. **Run the narrow checks first**, for the package you changed: `pnpm --filter <package> test` and `pnpm --filter <package> typecheck` (for example `pnpm --filter ./packages/core test`).
 2. **Lint and format:** `pnpm lint` runs [Biome](https://biomejs.dev)'s linter (`biome.json`) over the JavaScript and TypeScript in the repository and fails on an error. `pnpm format` formats the files your branch adds, and `pnpm format --check` fails when one of them is not formatted. Only added files: most existing files predate the formatter, so do not reformat a file you only edit; `pnpm format --all` exists for a deliberate sweep. `pnpm format --check` compares with `origin/main` (or `main`); pass `--base <ref>` to compare with another branch. The rules the existing code still breaks are warnings for now (listed in `biome.json`); fix them where you touch them, never add new ones. `.editorconfig` sets the same indentation and line endings for your editor.
 3. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs `pnpm lint` and `pnpm format --check`, the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key. Prepare your machine first as [Machine setup for the tests](#machine-setup-for-the-tests) says; CI does the same steps.
-4. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`), which public CI does not run yet because it fails today; the failures are being fixed.
+4. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite locally (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`).
 5. **Fill in the pull request template.** List the commands you ran and their outcome, and say plainly which checks you did not run and why. An honest gap is fine; an unstated one is not.
 
 `pnpm test` runs the workspace tests after the build. It excludes `*.live.test.ts` even when your shell has provider credentials. The CLI keeps its TUI and Hub checks in separate serial groups. To deliberately run a CLI live proof, use `pnpm --filter ./packages/cli test:live` with that test's documented authorization flag and credentials; default tests never opt you into it.
@@ -46,6 +47,7 @@ CI prepares three things before `pnpm verify`. Do the same once on your machine,
 - **Chromium and its system libraries** (browser-tools-provider). Install the browser with its libraries: `pnpm --filter ./packages/browser-tools-provider exec playwright install --with-deps chromium`. On Linux `--with-deps` installs the system packages Chromium needs (it asks for `sudo`); without them the browser downloads but cannot start (`error while loading shared libraries: libnspr4.so`).
 - **The ASGI test venvs** (studio-adapter-bridge, agent-server). The ASGI tests run real uvicorn and Starlette from a hash-locked venv and fail, not skip, without one. Build them with Python 3.12 and its `venv` module (on Ubuntu, `sudo apt install python3-venv`), then export their paths in the shell that runs the tests:
 
+  <!-- verified-by: .github/workflows/ci.yml -->
   ```bash
   bash scripts/python-fixtures/setup-venvs.sh "$HOME/.cache/omega-python-fixtures" asgi asgi-nouvicorn
   export ASGI_TEST_VENV="$HOME/.cache/omega-python-fixtures/asgi"

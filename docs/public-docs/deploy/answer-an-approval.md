@@ -68,7 +68,14 @@ An interrupt's `decisions` list what it accepts. With `inputSchema`, approve wit
 
 With capture off on `omega dev`, execution uses the real values while resolve responses and CLI output replace edited values with `Edited value withheld (content capture off)` and notes/instructions with `reviewer note withheld` ([content capture off](../reference/cli/dev.md#studio-content-capture-off)).
 
-From the CLI, pass `--edit` or `--edits-file <path>` to [`omega interrupts resolve`](../reference/cli/interrupts.md):
+From the CLI, approve the interrupt with [`omega interrupts resolve`](../reference/cli/interrupts.md) instead of the `curl` request above:
+
+<!-- verified-by: packages/cli/src/interrupts-command.test.ts -->
+```sh
+omega interrupts resolve "$INTERRUPT_ID" --approve --server "$URL" --token-file serve-token
+```
+
+The `omega init greeter` approval has no `inputSchema`, so its arguments cannot be edited: `--edit` on it is refused, with `exposes no argument schema`, before the decision is sent. For an interrupt whose tool declares an `inputSchema`, pass `--edit <field>=<json>` (repeatable) or `--edits-file <path>` with that schema's field names; for a tool whose schema has an `amount` field:
 
 <!-- verified-by: packages/cli/src/interrupts-resolve-edits-842.test.ts -->
 ```sh
@@ -79,7 +86,7 @@ Invalid decisions (edits without `inputSchema`, `respond` with `edits`, or disal
 
 <details><summary>Source</summary>
 
-Approve answers 200 (202 with `Prefer: respond-async`): `packages/studio/src/interrupts/routes.ts:164-166`; a reject without a reason is refused 422: `packages/studio/src/interrupts/decision.ts:30-35`. Setup field: `packages/cli/src/init-command.ts:1118-1121`. The receipt actor: `packages/agent-server/src/serve/mounts/studio.ts:17-27`; Studio takes it only from the authenticated front: `packages/studio/src/receipts/receipt-actor.ts:4-25`.
+Approve answers 200 (202 with `Prefer: respond-async`): `packages/studio/src/interrupts/routes.ts:164-166`; a reject without a reason is refused 422: `packages/studio/src/interrupts/decision.ts:30-35`. Setup field: `packages/cli/src/init-command.ts:1131-1134`. The receipt actor: `packages/agent-server/src/serve/mounts/studio.ts:17-27`; Studio takes it only from the authenticated front: `packages/studio/src/receipts/receipt-actor.ts:4-25`.
 
 </details>
 <!-- /steps -->

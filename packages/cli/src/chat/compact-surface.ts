@@ -16,11 +16,25 @@ const COMPACT_PROTOCOL = "omega-chat-compact/v0";
 const AUTO_COMPACT_OPT_IN_PROTOCOL = "omega-chat-auto-compact/v1";
 const DEFAULT_KEEP_RECENT = 4;
 
-/** Use the same tool-safe split as bare `/compact` before consuming an automatic fold. */
-export function canFoldDefaultHistory(history: readonly Message[]): boolean {
-  return history.length > DEFAULT_KEEP_RECENT && planContextCompaction(history, {
-    maxTokens: 0, keepRecent: DEFAULT_KEEP_RECENT, force: true
+/**
+ * Use the same tool-safe split as bare `/compact` before consuming an automatic fold. `keepRecentTurns` is the count
+ * the model's compaction settings keep (the model registry overlay); undefined keeps the default split.
+ */
+export function canFoldDefaultHistory(history: readonly Message[], keepRecentTurns?: number): boolean {
+  const keep = keepRecentTurns === undefined ? DEFAULT_KEEP_RECENT : compactKeepRecentMessages(history, { keepRecent: keepRecentTurns, keepRecentUnit: "turns" });
+  return history.length > keep && planContextCompaction(history, {
+    maxTokens: 0, keepRecent: keep, force: true
   }).toSummarize.length > 0;
+}
+
+/**
+ * Bare `/compact` (no `--keep-recent`) under a model whose compaction settings (for the session's vendor) name a turn
+ * count keeps that many turns; an explicit `--keep-recent <n>` always wins.
+ */
+export function compactArgsForModel(args: ChatCompactArgs, model: string | undefined, vendor?: string): ChatCompactArgs {
+  if (args.keepRecentUnit !== undefined) return args;
+  const turns = compactionKeepRecentTurnsFor(model, vendor);
+  return turns === undefined ? args : { ...args, keepRecent: turns, keepRecentUnit: "turns" };
 }
 
 const COMPACT_VALID_FORMS = [
@@ -189,6 +203,8 @@ export interface CompactSlashCommandInput<Ctx> {
     readonly storePath: string;
     /** True when the preferences file exists but cannot be read; folds stay off and the receipt says so. */
     readonly unreadable?: () => boolean;
+    /** The fold threshold the receipt names (the model's compaction settings); 90 when absent. */
+    readonly foldPct?: () => number;
   };
 }
 
@@ -324,6 +340,7 @@ function runAutoOptInAction(
       : "\n  the auto-compact opt-in isn't wired on this surface — nothing changed.\n";
   }
   const saved = action === "status" ? undefined : optIn.set(action === "on");
+  const foldPct = optIn.foldPct?.() ?? 90;
   const optedIn = optIn.get();
   // --no-auto-compact is the opt-out: its receipt (text and JSON) matches the receipt from before automatic folds
   // became the default, byte for byte.
@@ -349,18 +366,18 @@ function runAutoOptInAction(
   }
   const line = action === "status"
     ? optOutReceipt
-      ? `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — 90% context pressure asks "compact now?" (answer with /compact) · saved preference: ${optIn.unreadable?.() === true ? "unreadable" : optedIn ? "on" : "off"} (${optIn.storePath})`
+      ? `auto-compact: off for this session (--no-auto-compact overrides the saved opt-in) — ${foldPct}% context pressure asks "compact now?" (answer with /compact) · saved preference: ${optIn.unreadable?.() === true ? "unreadable" : optedIn ? "on" : "off"} (${optIn.storePath})`
       : optedIn
-        ? `auto-compact: on — 90% context pressure folds automatically · /compact --auto off reverts (${optIn.storePath})`
-        : `auto-compact: off — 90% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
+        ? `auto-compact: on — ${foldPct}% context pressure folds automatically · /compact --auto off reverts (${optIn.storePath})`
+        : `auto-compact: off — ${foldPct}% context pressure asks "compact now?" in the TUI (answer with /compact) · /compact --auto on saves the auto-yes opt-in`
     : action === "on"
       ? saved === true
         ? optOutReceipt
-          ? `✓ auto-compact opt-in saved — chats without --no-auto-compact fold automatically at 90%; this session keeps asking (--no-auto-compact) · /compact --auto off reverts (${optIn.storePath})`
-          : `✓ auto-compact opt-in saved — 90% context pressure now folds automatically · /compact --auto off reverts (${optIn.storePath})`
-        : `couldn't save the auto-compact opt-in (write to ${optIn.storePath} failed) — ${optOutReceipt ? "the TUI keeps asking at 90%." : "the preference was not changed."}`
+          ? `✓ auto-compact opt-in saved — chats without --no-auto-compact fold automatically at ${foldPct}%; this session keeps asking (--no-auto-compact) · /compact --auto off reverts (${optIn.storePath})`
+          : `✓ auto-compact opt-in saved — ${foldPct}% context pressure now folds automatically · /compact --auto off reverts (${optIn.storePath})`
+        : `couldn't save the auto-compact opt-in (write to ${optIn.storePath} failed) — ${optOutReceipt ? `the TUI keeps asking at ${foldPct}%.` : "the preference was not changed."}`
       : saved === true
-        ? `✓ auto-compact opt-in removed — the TUI asks "compact now?" at 90% again (answer with /compact).`
+        ? `✓ auto-compact opt-in removed — the TUI asks "compact now?" at ${foldPct}% again (answer with /compact).`
         : `couldn't update ${optIn.storePath} — the saved opt-in is unchanged.`;
   const unreadableNote = unreadable
     ? `\n  ${optIn.storePath} could not be read, so automatic folds are off. /compact --auto on or off rewrites it.`
@@ -659,7 +676,9 @@ function compactSections(text: string): string[] {
 export function buildCompactPrompt(
   instructions: string,
   sources: readonly Pick<ChatProjectInstructionSource, "included" | "content">[] = [],
-  foldedTokens?: number
+  foldedTokens?: number,
+  /** The compaction strategy's own summarizer instruction (`tool-gist`); empty for the default. */
+  strategyInstruction = ""
 ): string {
   const extra = instructions.trim();
   // OME-1135 S5: a summary is worth folding only when it is shorter than the turns it replaces.
@@ -671,6 +690,7 @@ export function buildCompactPrompt(
     "Summarize the conversation so far into a concise briefing that preserves the user's goals, key facts, decisions, file paths, and any open tasks.",
     "Preserve enough detail that another engineer can continue without the earlier raw turns.",
     target,
+    strategyInstruction.trim(),
     extra.length > 0 ? `Additional operator instructions: ${extra}` : "",
     projectFocus ? `Project compaction focus: ${projectFocus}` : "",
     "Output ONLY the summary."
@@ -760,3 +780,6 @@ export function compactKeepRecentMessages(history: readonly Message[], args: Pic
   if (turnStarts.length <= args.keepRecent) return history.length;
   return history.length - turnStarts[turnStarts.length - args.keepRecent]!;
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { compactionKeepRecentTurnsFor } from "./auto-compaction.js";

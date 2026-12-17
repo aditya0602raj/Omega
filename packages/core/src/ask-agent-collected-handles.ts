@@ -11,3 +11,16 @@ export function noteCollected(store: AskAgentHandleStore, askId: string): boolea
   collected.add(askId);
   return true;
 }
+
+const capacityCheckByStore = new WeakMap<AskAgentHandleStore, () => boolean>();
+
+/** Registers an in-memory capacity predicate checked before dispatching a new handle ask. */
+export function registerHandleCapacityCheck(store: AskAgentHandleStore, hasCapacity: () => boolean): void {
+  capacityCheckByStore.set(store, hasCapacity);
+}
+
+/** Returns whether a store has capacity for a new handle ask (true when no cap is registered). */
+export function hasHandleCapacity(store: AskAgentHandleStore): boolean {
+  const check = capacityCheckByStore.get(store);
+  return check === undefined ? true : check();
+}

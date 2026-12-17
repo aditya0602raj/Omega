@@ -9,8 +9,14 @@ import { raceProcesses } from "./process-race.child.js";
  * these cases fail if the cross-process directory lock goes missing.
  */
 const T0 = "2026-06-01T10:00:00.000Z";
-const lead = createAgentEndpoint({ id: "agent:lead", kind: "agent", agentId: "lead", name: "Lead" });
-const worker = (i: number) => createAgentEndpoint({ id: `agent:w${i}`, kind: "subagent", agentId: `w${i}`, name: `W${i}` });
+const lead = createAgentEndpoint({
+  id: "agent:lead",
+  kind: "agent",
+  agentId: "lead",
+  name: "Lead",
+});
+const worker = (i: number) =>
+  createAgentEndpoint({ id: `agent:w${i}`, kind: "subagent", agentId: `w${i}`, name: `W${i}` });
 
 describe("file stores under real concurrent processes", () => {
   it("six mailbox worker processes claim 12 deliveries: each is handed to exactly one", async () => {
@@ -19,14 +25,34 @@ describe("file stores under real concurrent processes", () => {
       env: {},
       setup: async (dir) => {
         const store = new FileAgentMailboxStore(path.join(dir, "mailbox.json"));
-        await store.saveSession(createAgentMailboxSession({
-          id: "s1", objective: "fan out", createdAt: T0,
-          participants: [{ endpoint: lead, role: "main" }, ...Array.from({ length: 6 }, (_, i) => ({ endpoint: worker(i), role: "worker" as const }))]
-        }));
+        await store.saveSession(
+          createAgentMailboxSession({
+            id: "s1",
+            objective: "fan out",
+            createdAt: T0,
+            participants: [
+              { endpoint: lead, role: "main" },
+              ...Array.from({ length: 6 }, (_, i) => ({
+                endpoint: worker(i),
+                role: "worker" as const,
+              })),
+            ],
+          }),
+        );
         for (let n = 1; n <= 12; n++) {
           await store.appendDelivery({
-            id: `d${n}`, sessionId: "s1", createdAt: T0,
-            message: { id: `m${n}`, conversationId: "c", from: lead, to: worker(0), intent: "delegation", content: `job ${n}`, timestamp: T0 }
+            id: `d${n}`,
+            sessionId: "s1",
+            createdAt: T0,
+            message: {
+              id: `m${n}`,
+              conversationId: "c",
+              from: lead,
+              to: worker(0),
+              intent: "delegation",
+              content: `job ${n}`,
+              timestamp: T0,
+            },
           });
         }
       },
@@ -45,12 +71,14 @@ describe("file stores under real concurrent processes", () => {
           mine.push(got.id);
         }
         process.stdout.write(JSON.stringify(mine));
-      `
+      `,
     });
     try {
       const all = race.outputs.flatMap((o) => JSON.parse(o) as string[]);
       expect(all.sort()).toEqual(Array.from({ length: 12 }, (_, i) => `d${i + 1}`).sort());
-      const stored = await new FileAgentMailboxStore(path.join(race.dir, "mailbox.json")).listDeliveries({ sessionId: "s1" });
+      const stored = await new FileAgentMailboxStore(
+        path.join(race.dir, "mailbox.json"),
+      ).listDeliveries({ sessionId: "s1" });
       expect(stored.every((d) => d.status === "claimed" && d.attempts === 1)).toBe(true);
     } finally {
       await race.cleanup();
@@ -65,12 +93,28 @@ describe("file stores under real concurrent processes", () => {
         const { createAgentSociety } = await import("./agent-communication.js");
         const { createSharedMemoryPlane } = await import("./shared-memory-plane.js");
         const p = createSharedMemoryPlane({
-          society: createAgentSociety({ id: "soc", purpose: "p", members: [{ endpoint: { id: "ep_w0", kind: "agent", agentId: "w0" }, role: "member" }], createdAt: T0 }),
-          policy: { scopes: { private: { read: true, write: true }, society: { read: true, write: true }, shared: { read: true, write: true } }, societyId: "soc", tenantId: "t" },
+          society: createAgentSociety({
+            id: "soc",
+            purpose: "p",
+            members: [{ endpoint: { id: "ep_w0", kind: "agent", agentId: "w0" }, role: "member" }],
+            createdAt: T0,
+          }),
+          policy: {
+            scopes: {
+              private: { read: true, write: true },
+              society: { read: true, write: true },
+              shared: { read: true, write: true },
+            },
+            societyId: "soc",
+            tenantId: "t",
+          },
           persistence: new FileSharedMemoryPlanePersistence(path.join(dir, "plane")),
-          idGen: (prefix) => `${prefix}_seed`
+          idGen: (prefix) => `${prefix}_seed`,
         });
-        await p.appendShared({ content: "seed", tags: ["counter"] }, { agentId: "w0", societyId: "soc", tenantId: "t" });
+        await p.appendShared(
+          { content: "seed", tags: ["counter"] },
+          { agentId: "w0", societyId: "soc", tenantId: "t" },
+        );
       },
       body: `
         import path from "node:path";
@@ -100,10 +144,12 @@ describe("file stores under real concurrent processes", () => {
           if (r && r.conflict) expected = r.actualVersion; else won = expected;
         }
         process.stdout.write(JSON.stringify({ versions, won }));
-      `
+      `,
     });
     try {
-      const results = race.outputs.map((o) => JSON.parse(o) as { versions: number[]; won?: number });
+      const results = race.outputs.map(
+        (o) => JSON.parse(o) as { versions: number[]; won?: number },
+      );
       expect(new Set(results.flatMap((r) => r.versions)).size).toBe(30);
       const wins = results.map((r) => r.won);
       expect(wins.every((w) => typeof w === "number")).toBe(true);
@@ -111,12 +157,95 @@ describe("file stores under real concurrent processes", () => {
       const { createAgentSociety } = await import("./agent-communication.js");
       const { createSharedMemoryPlane } = await import("./shared-memory-plane.js");
       const reader = createSharedMemoryPlane({
-        society: createAgentSociety({ id: "soc", purpose: "p", members: [{ endpoint: { id: "ep_w0", kind: "agent", agentId: "w0" }, role: "member" }], createdAt: T0 }),
-        policy: { scopes: { private: { read: true, write: true }, society: { read: true, write: true }, shared: { read: true, write: true } }, societyId: "soc", tenantId: "t" },
-        persistence: new FileSharedMemoryPlanePersistence(path.join(race.dir, "plane"))
+        society: createAgentSociety({
+          id: "soc",
+          purpose: "p",
+          members: [{ endpoint: { id: "ep_w0", kind: "agent", agentId: "w0" }, role: "member" }],
+          createdAt: T0,
+        }),
+        policy: {
+          scopes: {
+            private: { read: true, write: true },
+            society: { read: true, write: true },
+            shared: { read: true, write: true },
+          },
+          societyId: "soc",
+          tenantId: "t",
+        },
+        persistence: new FileSharedMemoryPlanePersistence(path.join(race.dir, "plane")),
       });
-      const facts = await reader.retrieve("fact", { agentId: "w0", societyId: "soc", tenantId: "t" }, 100);
-      expect(new Set(facts.map((f) => f.content).filter((c) => c.startsWith("fact-"))).size).toBe(30);
+      const facts = await reader.retrieve(
+        "fact",
+        { agentId: "w0", societyId: "soc", tenantId: "t" },
+        100,
+      );
+      expect(new Set(facts.map((f) => f.content).filter((c) => c.startsWith("fact-"))).size).toBe(
+        30,
+      );
+    } finally {
+      await race.cleanup();
+    }
+  }, 120_000);
+
+  it("50 OS worker processes send, claim, and acknowledge 500 mailbox deliveries with zero drops or re-deliveries", async () => {
+    const race = await raceProcesses({
+      count: 50,
+      env: {},
+      setup: async (dir) => {
+        const store = new FileAgentMailboxStore(path.join(dir, "mailbox.json"));
+        await store.saveSession(
+          createAgentMailboxSession({
+            id: "s-50-proc",
+            objective: "50-process stress",
+            createdAt: T0,
+            participants: [
+              { endpoint: lead, role: "main" },
+              ...Array.from({ length: 50 }, (_, i) => ({
+                endpoint: worker(i),
+                role: "worker" as const,
+              })),
+            ],
+          }),
+        );
+      },
+      body: `
+        import path from "node:path";
+        import { pathToFileURL } from "node:url";
+        const { FileAgentMailboxStore } = await import(pathToFileURL(path.join(process.env.OMEGA_RACE_SRC, "agent-mailbox.ts")).href);
+        const i = Number(process.env.OMEGA_RACE_INDEX);
+        const me = { id: "agent:w" + i, kind: "subagent", agentId: "w" + i, name: "W" + i };
+        const lead = { id: "agent:lead", kind: "agent", agentId: "lead", name: "Lead" };
+        const store = new FileAgentMailboxStore(path.join(process.env.OMEGA_RACE_DIR, "mailbox.json"));
+        await gate();
+        for (let k = 0; k < 10; k++) {
+          const id = "p" + i + "_d" + k;
+          await store.appendDelivery({
+            id,
+            sessionId: "s-50-proc",
+            createdAt: "2026-06-01T10:00:00.000Z",
+            message: { id: "m_" + id, conversationId: "c", from: lead, to: me, intent: "delegation", content: id, timestamp: "2026-06-01T10:00:00.000Z" },
+          });
+        }
+        const acked = [];
+        for (;;) {
+          const claimed = await store.claimNextDelivery({ sessionId: "s-50-proc", toId: me.id }, me, { now: "2026-06-01T10:05:00.000Z", leaseMs: 600000 });
+          if (!claimed) break;
+          await store.acknowledgeDelivery(claimed.id, { by: me, status: "handled", at: "2026-06-01T10:05:01.000Z", summary: "ok" });
+          acked.push(claimed.id);
+        }
+        process.stdout.write(JSON.stringify(acked));
+      `,
+    });
+    try {
+      const claimed = race.outputs.flatMap((o) => JSON.parse(o) as string[]);
+      expect(claimed).toHaveLength(500);
+      expect(new Set(claimed).size).toBe(500);
+      const stored = await new FileAgentMailboxStore(
+        path.join(race.dir, "mailbox.json"),
+      ).listDeliveries({ sessionId: "s-50-proc" });
+      expect(stored).toHaveLength(500);
+      expect(stored.map((d) => d.sequence)).toEqual(Array.from({ length: 500 }, (_, i) => i + 1));
+      expect(stored.every((d) => d.status === "acknowledged" && d.attempts === 1)).toBe(true);
     } finally {
       await race.cleanup();
     }

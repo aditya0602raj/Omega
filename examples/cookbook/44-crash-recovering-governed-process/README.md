@@ -84,7 +84,7 @@ import { liveOrScripted } from "@omega/core/testing";
 export async function bootHarness(root) {
   const sandboxes = join(root, "sandboxes");
   mkdirSync(sandboxes, { recursive: true });
-  return defineHarness({ name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: sandboxes } }).start();
+  return defineHarness({ name: "report-desk", rootDir: join(root, "state"), sandboxOptions: { baseDir: sandboxes }, sandbox: "local" }).start();
 }
 ```
 
@@ -215,7 +215,7 @@ The same rule stops the report writer if the model's usage alone breaks `maxToke
 
 <details><summary>Source</summary>
 
-Budgets merged and kill by default: `packages/core/src/harness-os/sdk/internal.ts:157-174`. Strictly greater: `packages/core/src/harness-os/process/budget.ts:43-68`. Pressure, then kill: `packages/core/src/harness-os/process/kernel.ts:367-381`. The throw: `packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`.
+Budgets merged and kill by default: `packages/core/src/harness-os/sdk/internal.ts:163-180`. Strictly greater: `packages/core/src/harness-os/process/budget.ts:43-68`. Pressure, then kill: `packages/core/src/harness-os/process/kernel.ts:367-381`. The throw: `packages/core/src/harness-os/sdk/define-agent-process.ts:342-359`.
 
 </details>
 

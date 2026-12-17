@@ -32,7 +32,7 @@ function shellOnceProvider(command: string, requests: ModelRequest[]): ModelProv
 async function runShellOnce(profile: HarnessProfile, command: string) {
   const workdir = mkdtempSync(join(tmpdir(), "harness-output-budget-"));
   const requests: ModelRequest[] = [];
-  const handle = createHarnessAgent({ profile, provider: shellOnceProvider(command, requests) });
+  const handle = createHarnessAgent({ profile, provider: shellOnceProvider(command, requests), sandboxKind: "local" });
   const result = await handle.runTask({ taskId: "seq", goal: "Print the numbers", workdir });
   const toolMessage = JSON.stringify(requests[1]?.messages.filter((message) => message.role === "tool"));
   return { workdir, result, toolMessage };

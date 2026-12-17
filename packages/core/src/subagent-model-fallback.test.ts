@@ -39,6 +39,18 @@ vi.mock("./model-retry.js", async (importOriginal) => {
       actual.createRetryingModelProvider(provider, { ...options, sleep: async () => {} })
   };
 });
+// The runtime's own run-level retry of a transient failure (a member's 503 here) backs off 2 s, 4 s and 8 s with full
+// jitter before its three retries. Its sleep is a no-op too, so a test's run time does not depend on Math.random.
+vi.mock("./model-transient-retry.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./model-transient-retry.js")>();
+  return {
+    ...actual,
+    resolveRuntimeModelRetryOptions: (...args: Parameters<typeof actual.resolveRuntimeModelRetryOptions>) => ({
+      ...actual.resolveRuntimeModelRetryOptions(...args),
+      sleep: async () => {}
+    })
+  };
+});
 
 const scratch: string[] = [];
 afterEach(async () => {

@@ -95,13 +95,13 @@ describe("stream-idle guard limits", () => {
 
   it("defaults stream idle and first-byte stall limits to 180 s and honors env overrides including 0", () => {
     expect(DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS).toBe(180_000);
-    expect(DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS).toBe(180_000);
+    expect(DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS).toBe(60_000);
     const savedIdle = process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
     const savedFirst = process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
     try {
       delete process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
       delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
-      expect(resolveModelStreamStallLimits()).toEqual({ firstByteMs: 180_000, idleMs: 180_000 });
+      expect(resolveModelStreamStallLimits()).toEqual({ firstByteMs: 60_000, idleMs: 180_000 });
 
       process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV] = "0";
       process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV] = "600000";

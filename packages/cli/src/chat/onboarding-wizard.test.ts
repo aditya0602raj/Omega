@@ -129,7 +129,7 @@ describe("/getstarted wizard", () => {
     const out = capture();
     const persist = vi.fn();
     await runOnboarding({ ...base, io: out.io, json: true, persist }, "/getstarted use anthropic");
-    expect(persist).toHaveBeenCalledWith("/repo", "anthropic", "claude-sonnet-4-6");
+    expect(persist).toHaveBeenCalledWith("/repo", "anthropic", "claude-opus-5-5");
     const parsed = JSON.parse(out.text().trim()) as { onboarding: { status: string; backend: string; persisted: boolean; setupCompleted: boolean } };
     expect(parsed.onboarding.status).toBe("provider-set");
     expect(parsed.onboarding.backend).toBe("anthropic");
@@ -233,7 +233,7 @@ describe("/getstarted wizard", () => {
       const stored = pickChatConfig(readJsonFileSafely(file));
       expect(stored).toMatchObject({
         backend: "anthropic",
-        model: "claude-sonnet-4-6",
+        model: "claude-opus-5-5",
         learning: true,
         setup: {
           projectId: "existing-project",
@@ -266,7 +266,7 @@ describe("/getstarted wizard", () => {
       const stored = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
       expect(stored).toMatchObject({
         backend: "anthropic",
-        model: "claude-sonnet-4-6"
+        model: "claude-opus-5-5"
       });
       expect(stored.setup?.completedAt).toBeUndefined();
       // The pending marker is written to the raw config file (ChatConfig's typed parser only

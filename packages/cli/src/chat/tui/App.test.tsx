@@ -1830,7 +1830,8 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/processes");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("build the report"));
+    // The background tray names a running row too, so wait for the panel's own header before pressing k.
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◇ running work[\s\S]*build the report/));
     stdin.write("k");
     await vi.waitFor(() => expect(killed).toEqual(["bg_3"]));
     expect(interrupted).toBe(0); // the specific task was killed, NOT the active turn
@@ -1854,7 +1855,8 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/processes");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pnpm test"));
+    // The background tray names a running shell too, so wait for the panel's own header before pressing k.
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◇ running work[\s\S]*pnpm test/));
     stdin.write("k");
     await vi.waitFor(() => expect(killed).toEqual(["pid-4242"]));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ killed 4242"));

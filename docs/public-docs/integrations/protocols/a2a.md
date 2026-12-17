@@ -46,7 +46,7 @@ Card discovery follows up to ten redirects within the card URL's origin and refu
 
 <details><summary>Source</summary>
 
-The client and its calls (`packages/core/src/a2a-client.ts:912-1545`); the JSON-RPC methods (`packages/core/src/a2a-client.ts:58-69`); the signature algorithms and the key each one needs (`packages/core/src/a2a-signature-keys.ts:13-154`); the card URL (`packages/core/src/a2a-client.ts:2135-2150`); the public CLI's `omega serve`, a Studio project server (`packages/cli/src/serve-command.ts:1-2`).
+The client and its calls (`packages/core/src/a2a-client.ts:982-1635`); the JSON-RPC methods (`packages/core/src/a2a-client.ts:59-70`); the signature algorithms and the key each one needs (`packages/core/src/a2a-signature-keys.ts:13-154`); the card URL (`packages/core/src/a2a-client.ts:2243-2258`); the public CLI's `omega serve`, a Studio project server (`packages/cli/src/serve-command.ts:1-2`).
 
 </details>
 
@@ -188,7 +188,7 @@ The test, `examples/docs/integrations/ix2/a2a/as-a-tool.test.ts`, answers the mo
 
 <details><summary>Source</summary>
 
-Input parts and the 32-part cap (`packages/core/src/remote-a2a-agent.ts:192-229`); answer parts, media kinds and the joined string (`packages/core/src/remote-a2a-agent.ts:271-318`); the accepted output modes (`packages/core/src/remote-a2a-agent.ts:128`). The tests are in `packages/core/src/remote-a2a-agent.test.ts`.
+Input parts and the 32-part cap (`packages/core/src/remote-a2a-agent.ts:333-370`); answer parts, media kinds and the joined string (`packages/core/src/remote-a2a-agent.ts:412-459`); the accepted output modes (`packages/core/src/remote-a2a-agent.ts:241`). The tests are in `packages/core/src/remote-a2a-agent.test.ts`.
 
 </details>
 
@@ -306,7 +306,7 @@ A delivery is accepted when the payload holds exactly one of `task`, `message`, 
 
 <details><summary>Source</summary>
 
-Streaming reads the whole event stream before returning (`packages/core/src/a2a-client.ts:1548-1586`); JSON-RPC errors become `A2AClientError` (`packages/core/src/a2a-client.ts:3420-3424`); push verification (`packages/core/src/a2a-client.ts:2670-2744`, `packages/core/src/a2a-client.ts:3148-3252`).
+Streaming reads the whole event stream before returning (`packages/core/src/a2a-client.ts:1638-1694`); JSON-RPC errors become `A2AClientError` (`packages/core/src/a2a-client.ts:3580-3584`); push verification (`packages/core/src/a2a-client.ts:2819-2904`, `packages/core/src/a2a-client.ts:3308-3412`).
 
 </details>
 
@@ -342,7 +342,7 @@ push verify-payload: exit 0 with the token, 1 without
 
 <details><summary>Source</summary>
 
-The CLI maps `--header` to the client's `headers` and `--card-header` to `agentCardHeaders` (`packages/cli/src/a2a-command.ts:467-485`); the card fetch adds `headers` only on the endpoint's origin (`packages/core/src/a2a-client.ts:1835-1843`). `packages/cli/src/a2a-command.test.ts` fetches a card behind a key with each flag.
+The CLI maps `--header` to the client's `headers` and `--card-header` to `agentCardHeaders` (`packages/cli/src/a2a-command.ts:467-485`); the card fetch adds `headers` only on the endpoint's origin (`packages/core/src/a2a-client.ts:1943-1951`). `packages/cli/src/a2a-command.test.ts` fetches a card behind a key with each flag.
 
 </details>
 
@@ -411,7 +411,7 @@ Against `@a2a-js/sdk` 1.3.0 (A2A 1.0, 0.3 compatibility on) the last four lines 
 
 <details><summary>Source</summary>
 
-The test, `examples/docs/integrations/ix2/a2a/sdk-interop.docker.test.ts`, holds both `docker run` commands. It runs the client against the stand-in agent in a separate process every time, and runs each SDK agent when it answers, skipping it by name otherwise: `node scripts/docs/run-snippets.mjs --only ix2/a2a/sdk-interop`. The agents are `examples/docs/_fixtures/a2a-sdk-server/server.mjs` and `server-v1.mjs`. The 1.3.0 agent also serves its native A2A 1.0 card, with no top-level URL, at `/native/.well-known/agent-card.json`; the third SDK test reads it, so the client picks the 0.3 JSON-RPC interface from `supportedInterfaces` and sends there. `omega a2a send --card <url>` returned the same completed quote from both. The interface choice is `packages/core/src/a2a-client.ts:4807-4832`.
+The test, `examples/docs/integrations/ix2/a2a/sdk-interop.docker.test.ts`, holds both `docker run` commands. It runs the client against the stand-in agent in a separate process every time, and runs each SDK agent when it answers, skipping it by name otherwise: `node scripts/docs/run-snippets.mjs --only ix2/a2a/sdk-interop`. The agents are `examples/docs/_fixtures/a2a-sdk-server/server.mjs` and `server-v1.mjs`. The 1.3.0 agent also serves its native A2A 1.0 card, with no top-level URL, at `/native/.well-known/agent-card.json`; the third SDK test reads it, so the client picks the 0.3 JSON-RPC interface from `supportedInterfaces` and sends there. `omega a2a send --card <url>` returned the same completed quote from both. The interface choice is `packages/core/src/a2a-client.ts:5029-5054`.
 
 </details>
 
@@ -456,7 +456,7 @@ The test, `examples/docs/integrations/ix2/a2a/sdk-interop.docker.test.ts`, holds
 
 <details><summary>Source</summary>
 
-The errors (`packages/core/src/a2a-client.ts:679-693`, `packages/core/src/a2a-client.ts:927-985`, `packages/core/src/a2a-client.ts:1510-1546`, `packages/core/src/a2a-client.ts:1734-1765`, `packages/core/src/a2a-client.ts:1845-1922`).
+The errors (`packages/core/src/a2a-client.ts:680-694`, `packages/core/src/a2a-client.ts:1000-1062`, `packages/core/src/a2a-client.ts:1600-1636`, `packages/core/src/a2a-client.ts:1842-1873`, `packages/core/src/a2a-client.ts:1953-2030`).
 
 </details>
 
@@ -466,7 +466,7 @@ The errors (`packages/core/src/a2a-client.ts:679-693`, `packages/core/src/a2a-cl
 
 <details><summary>Source</summary>
 
-The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:304-308`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:712`); the card (`packages/agent-server/src/serve/mounts/a2a.ts:810-830`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:966-977`).
+The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:793`); the card (`packages/agent-server/src/serve/mounts/a2a.ts:891-911`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`).
 
 </details>
 

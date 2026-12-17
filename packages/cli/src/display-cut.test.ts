@@ -732,6 +732,24 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
+"connect/model-list-refresh.ts",
+"const shown = names.slice(0, NAMED_ADDED).join(\", \");",
+"not-display",
+1,
+[
+"BC-351"
+]
+],
+[
+"connect/models-dev.ts",
+"out[vendor] = clean.slice(0, VENDOR_MODEL_CAP);",
+"not-display",
+1,
+[
+"BC-352"
+]
+],
+[
 "connect/vendor-argument.ts",
 "return names.length <= 1 ? names.join(\"\") : `${names.slice(0, -1).join(\", \")} and ${names.at(-1)!}`;",
 "not-display",
@@ -2168,12 +2186,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["chat-command/orchestration-chip-line.ts", "const indent = \"  \".slice(0, Math.max(0, columns ?? 2));", "not-display", 1, ["BC-318"]],
 // OME-979/OME-949 census sync: chat-command/tui-routing.ts non-display/bounded cut.
 ["chat-command/tui-routing.ts", "const flag = token.slice(0, equals);", "not-display", 1, ["BC-319"]],
-// OME-979/OME-949 census sync: deploy-command.ts non-display/bounded cut.
-["deploy-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 1, ["BC-320"]],
-// OME-979/OME-949 census sync: deploy-command.ts non-display/bounded cut.
-["deploy-command.ts", "io.printError(scrubDeployCliText(`Control plane failed to list deployments (${listResponse.status}): ${detail.slice(0, 200)}`, [token]));", "masked-before-cut", 1, ["BC-321"]],
-// OME-979/OME-949 census sync: deploy-command.ts non-display/bounded cut.
-["deploy-command.ts", "io.printError(scrubDeployCliText(`Control plane rejected --${mode} (${actionResponse.status}): ${text.slice(0, 240)}`, [token]));", "masked-before-cut", 1, ["BC-322"]],
 // OME-979/OME-949 census sync: deploy-preflight.ts non-display/bounded cut.
 ["deploy-preflight.ts", "const flagName = eqIdx > 0 ? arg.slice(0, eqIdx) : arg;", "not-display", 1, ["BC-323"]],
 // OME-979/OME-949 census sync: deploy-preflight.ts non-display/bounded cut.
@@ -2226,6 +2238,8 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["sandbox-command.ts", "processLine(buf.slice(0, nl));", "not-display", 1, ["BC-347"]],
 // OME-979/OME-949 census sync: sandbox-command.ts non-display/bounded cut.
 ["sandbox-command.ts", "? `${rows.map((r) => `${r.id}  ${r.name}:${r.tag}  ${r.source}  warm=${r.warmReady}/${r.warmTarget}  ${r.digest.slice(0, 19)}`).join(\"\\n\")}\\n`", "not-display", 1, ["BC-348"]],
+// sandbox-command.ts: parseMetadataPair splits a --metadata key=value; the key is validated and sent, never shown cut.
+["sandbox-command.ts", "const key = eq > 0 ? raw.slice(0, eq) : \"\", value = eq > 0 ? raw.slice(eq + 1) : \"\";", "not-display", 1, ["BC-350"]],
 // OME-979/OME-949 census sync: society/member-copies.ts non-display/bounded cut.
 ["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]]
 ];

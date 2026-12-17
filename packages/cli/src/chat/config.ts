@@ -34,6 +34,8 @@ export interface ChatMcpServerConfig {
   readonly enabled?: boolean;
   /** W2-07 — per-tool allowlist: when present, ONLY these raw server-reported tool names bridge. */
   readonly enabledTools?: readonly string[];
+  /** Plugin identifier when this MCP server was contributed by an installed `omega plugins` package. */
+  readonly pluginId?: string;
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];
   /** Omega MCP v3.1 — false keeps this server's tools eagerly loaded even when smart deferLoading triggers (>12 MCP tools). */
@@ -89,6 +91,12 @@ export interface ChatBrowserConfig {
   readonly blockIpLiterals?: boolean;
 }
 
+/** Gateway-specific chat configuration (`~/.omega/config.json` `chat.gateway` or `.omega/chat.config.json` `gateway`). */
+export interface ChatGatewayConfig {
+  /** Context window size in tokens for models served behind `--backend gateway`. */
+  readonly contextWindow?: number;
+}
+
 export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
@@ -108,6 +116,7 @@ export interface ChatConfig {
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
+  readonly gateway?: ChatGatewayConfig;
   readonly instructions?: {
     readonly maxFileChars?: number;
     readonly maxTotalChars?: number;
@@ -251,6 +260,17 @@ function pickInstructionCaps(raw: unknown): ChatConfig["instructions"] {
   return Object.keys(caps).length > 0 ? caps : undefined;
 }
 
+function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (!Object.hasOwn(record, "contextWindow")) return undefined;
+  const contextWindow = record.contextWindow;
+  if (typeof contextWindow === "number" && Number.isSafeInteger(contextWindow) && contextWindow > 0) {
+    return { contextWindow };
+  }
+  return undefined;
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -296,6 +316,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const browser = pickChatBrowserConfig(chat.browser);
   if (browser !== undefined) {
     out.browser = browser;
+  }
+  const gateway = Object.hasOwn(chat, "gateway") ? pickChatGatewayConfig(chat.gateway) : undefined;
+  if (gateway !== undefined) {
+    out.gateway = gateway;
   }
   if (Array.isArray(chat.mcpServers)) {
     const servers: ChatMcpServerConfig[] = [];
@@ -372,7 +396,7 @@ export function persistDefaultUserChatBackend(
   storeDir: string,
   backend: string,
   defaultModel: string,
-  options: { readonly onlyIfUnset?: boolean } = {}
+  options: { readonly onlyIfUnset?: boolean; readonly replaceIfBackend?: string } = {}
 ): boolean {
   const file = path.join(storeDir, "config.json");
   try {
@@ -392,8 +416,12 @@ export function persistDefaultUserChatBackend(
         ? target.backend.trim()
         : "";
     const sameBackend = existingBackend.toLowerCase() === backend.toLowerCase();
-    // Do not silently hijack an already-configured global default backend when saving an additional key.
-    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend) {
+    const replaceableBackend =
+      options.replaceIfBackend !== undefined &&
+      existingBackend.toLowerCase() === options.replaceIfBackend.trim().toLowerCase();
+    // Do not silently hijack an already-configured global default backend when saving an additional key,
+    // unless the caller explicitly allows replacing a broken/quarantined backend.
+    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend && !replaceableBackend) {
       return false;
     }
     const hasModel =
@@ -894,13 +922,17 @@ function mergeBrowserConfig(
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions"> = {};
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway"> = {};
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
   if (terminalPreferences !== undefined) {
     out.terminalPreferences = terminalPreferences as ChatTerminalPreferencesConfig;
+  }
+  const gateway = mergeOptionalRecord(user.gateway, project.gateway);
+  if (gateway !== undefined) {
+    out.gateway = gateway;
   }
   const setup = mergeSetupConfig(user.setup, project.setup);
   if (setup !== undefined) {

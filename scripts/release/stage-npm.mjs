@@ -19,7 +19,7 @@ import path from "node:path";
 import { homepageUrl, installSteps, mapSpecifier, npmNameMap, npmScope, publishedNpmName, shortName, stagingRegistry } from "./coordinates.mjs";
 import { HELD_NAME_WARNING, isBrowserAsset, lintStagedText } from "./held-text-lint.mjs";
 import { isSourceFile, moduleSpecifiers, rewriteGuidance, rewriteMentions, rewriteProse, rewriteText } from "./rewrite-specifiers.mjs";
-import { checkLoadSites, loadSitesReport, shippedFileKind } from "./load-sites.mjs";
+import { checkLoadSites, loadSitesReport, OPTIONAL_PEERS, shippedFileKind } from "./load-sites.mjs";
 import { checkRuntimeLoads } from "./runtime-imports.mjs";
 import { requireThirdPartyNotices } from './third-party-notices.mjs';
 import { preparePackageBins } from '../lib/package-bins.mjs';
@@ -282,6 +282,11 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   }));
   if (thin.name !== dist.ship.cli) throw new Error(`the bundle is ${thin.name}, expected ${dist.ship.cli}`);
   if (thin.dependencies && Object.keys(thin.dependencies).length > 0) throw new Error("the CLI bundle must have no runtime dependencies");
+  // The one optional dependency the CLI may name is Playwright, the browser tools' engine: npm installs it next to
+  // the CLI (it downloads no browser), so the browser tools can load it (OME-2602).
+  const optionalDependencies = Object.keys(thin.optionalDependencies ?? {});
+  const unexpectedOptional = optionalDependencies.filter((name) => !OPTIONAL_PEERS.includes(name));
+  if (unexpectedOptional.length > 0) throw new Error(`the CLI bundle may name only ${OPTIONAL_PEERS.join(", ")} as an optional dependency, not ${unexpectedOptional.join(", ")}`);
   const published = dist.names.npm;
   const stageDir = path.join(outDir, "cli");
   await rm(stageDir, { recursive: true, force: true });
@@ -338,6 +343,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),
+    ...(optionalDependencies.length > 0 ? { optionalDependencies: thin.optionalDependencies } : {}),
     peerDependencies: thin.peerDependencies,
     peerDependenciesMeta: thin.peerDependenciesMeta
   };

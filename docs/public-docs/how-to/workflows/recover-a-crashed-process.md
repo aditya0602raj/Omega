@@ -38,9 +38,9 @@ export async function bootHarness(root: string) {
   return defineHarness({
     name: "report-desk",
     rootDir: join(root, "state"), // (1)
-    sandboxOptions: { baseDir: join(root, "sandboxes") } // (2)
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local" // (2)
   }).start();
-}
 ```
 
 <!-- annotations -->
@@ -53,6 +53,7 @@ export async function bootHarness(root: string) {
 
 <!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L20-L43 -->
 ```ts
+
 // Step 2: the process saves its expensive result as soon as it has it.
 export const METRICS = { opened: 42, closed: 39, incidents: 1 };
 
@@ -76,7 +77,6 @@ export function reportWriter(harness: HarnessHandle, recoveredDraft?: string) {
       return { report: draft };
     }
   });
-}
 ```
 
 <!-- annotations -->
@@ -94,6 +94,7 @@ With a `rootDir`, the runtime persists each plane as it changes and rehydrates i
 
 <!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L45-L55 -->
 ```ts
+
 // Step 3: at the next boot, fail what was left running and pick up what it saved.
 export function recoverAfterCrash(harness: HarnessHandle) {
   const orphans = harness.os.processes
@@ -104,7 +105,6 @@ export function recoverAfterCrash(harness: HarnessHandle) {
     .list()
     .filter((event) => event.tags?.includes("draft") && ids.has(event.producer.processId ?? ""));
   return { orphans, draft: drafts.at(-1)?.content?.text }; // (2)
-}
 ```
 
 <!-- annotations -->
@@ -115,12 +115,12 @@ export function recoverAfterCrash(harness: HarnessHandle) {
 
 <!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L57-L62 -->
 ```ts
+
 // Step 4: finish the job in a new process, from the saved draft.
 export async function finishReport(harness: HarnessHandle) {
   const { orphans, draft } = recoverAfterCrash(harness);
   const rerun = await reportWriter(harness, draft).start(); // (1)
   return { orphans, rerun };
-}
 ```
 
 <!-- annotations -->

@@ -96,7 +96,8 @@ describe("runAttempts swarm", () => {
           return { usage, content: "done" };
         } };
       return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(provider), traceSinks: ctx.traceSinks,
-        extraTools: ctx.swarm!.tools });
+        extraTools: ctx.swarm!.tools,
+        sandboxKind: "local" });
     };
     const { attempts } = await runAttempts(factory, task(workspace()), { ...limits, swarm: true, critic: decline });
     expect(peerToolOutputs.join("")).toContain("parser accepts empty input");
@@ -670,7 +671,7 @@ describe("runAttempts swarm", () => {
     });
     const factory: AttemptFactory = ctx => {
       const profile = { ...leanProfile(), webSearch: false };
-      const worker = createHarnessAgent({ profile, provider: ctx.wrapProvider(fixture(1, workerResponse)), traceSinks: ctx.traceSinks });
+      const worker = createHarnessAgent({ profile, provider: ctx.wrapProvider(fixture(1, workerResponse)), traceSinks: ctx.traceSinks, sandboxKind: "local" });
       return { runTask(input) {
         writeFileSync(join(input.workdir!, "draft"), "candidate");
         return worker.runTask(input);
@@ -932,7 +933,7 @@ const ownCheckFactory: AttemptFactory = (ctx) => {
       return command === undefined ? { content: "done", usage } : { content: "", usage,
         toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
     } };
-  return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+  return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
 };
 
 /**
@@ -967,7 +968,7 @@ function slowCheckFactory(dir: string, onRerun: "cross" | (() => void)) {
           toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
       } };
     const metered = ctx.wrapProvider(script);
-    const agent = createHarnessAgent({ profile: leanProfile(), provider: metered, traceSinks: ctx.traceSinks });
+    const agent = createHarnessAgent({ profile: leanProfile(), provider: metered, traceSinks: ctx.traceSinks, sandboxKind: "local" });
     return { async runTask(input) {
       const result = await agent.runTask(input);
       if (ctx.index === 1) {
@@ -993,6 +994,6 @@ function scriptedChecks(byIndex: Record<number, string[]>): AttemptFactory {
         return command === undefined ? { content: "done", usage } : { content: "", usage,
           toolCalls: [{ id: `call-${commands.length}`, name: "shell", arguments: { command } }] };
       } };
-    return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks });
+    return createHarnessAgent({ profile: leanProfile(), provider: ctx.wrapProvider(script), traceSinks: ctx.traceSinks, sandboxKind: "local" });
   };
 }

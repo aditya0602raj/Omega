@@ -31,9 +31,9 @@ The table records locations measured on 2026-07-29 in the earlier `packages/core
 
 | Page | Citation | Where the symbol actually was | Drift |
 | --- | --- | --- | ---: |
-| README.md, 01-model, 02-mechanisms | `memory.ts:7934` → `memoryAdmissionVerdict` | `memory.ts:8582` | **648 lines** |
-| 01-model §1.3, 04-governance §4.1 | `memory.ts:8106` → `matchesScopedIdentity` | `memory.ts:8754` | 648 lines |
-| 02-mechanisms §2.3 | `memory.ts:9853` → `memoryRecencyScore` | `memory.ts:10544` | 691 lines |
+| README.md, 01-model, 02-mechanisms | `memory.ts:7927` → `memoryAdmissionVerdict` | `memory.ts:8575` | **648 lines** |
+| 01-model §1.3, 04-governance §4.1 | `memory.ts:8099` → `matchesScopedIdentity` | `memory.ts:8747` | 648 lines |
+| 02-mechanisms §2.3 | `memory.ts:9846` → `memoryRecencyScore` | `memory.ts:10537` | 691 lines |
 | 01-model §1.1 | `types.ts:443` → `MemoryRecord` | `types.ts:449` | 6 lines |
 
 <details><summary>Source</summary>
@@ -285,7 +285,7 @@ exercise degrades to "the file still has that many lines". Every rule in
 | Only spans **before** the citation | `preceding`, [Source](#source-anchor-rules) | `` `acl.ts:4-7` vs dead `get_document_ids_for_user` `` — an after-window anchors our file on a competitor's symbol, which can never be found |
 | On its own line, the **nearest** span only | [Source](#source-anchor-rules) | "ends in one private `flush`" — `applyTemporalEnvelope` and `restoreSnapshot` sit earlier on the same line and outrank `flush` on the strength filter, and neither is what the citation is about |
 | Stop at the first non-symbol span | [Source](#source-anchor-rules) | "which `ordinal` alone would not. `channel: "connector:icalendar"` (a citation quoted from an earlier layout of `connector-types.ts`; those lines do not carry that text at this snapshot)" — reaching over the middle span anchors the citation on `ordinal`, from the previous clause |
-| A table cell is a boundary | `isTableRow`, [Source](#source-anchor-rules) | `` \| `memory.ts:8282` \| a fourth `combineWith…` statement \| `` — the symbol is a different claim in a different cell |
+| A table cell is a boundary | `isTableRow`, [Source](#source-anchor-rules) | `` \| `memory.ts:8275` \| a fourth `combineWith…` statement \| `` — the symbol is a different claim in a different cell |
 | No previous-line anchor in a table | [Source](#source-anchor-rules) | table rows are not continuations of the row above them |
 | Both halves of `A.b` | [Source](#source-anchor-rules) | `` `InMemoryMemoryStore.search` (`memory.ts:1490`) `` — the class sits 72 lines above the method, so only the *member* half confirms the line |
 | Case-insensitive matching | [Source](#source-anchor-rules) | the page says `hybrid`; the code says `scoreHybridMemoryRecord` |
@@ -336,9 +336,9 @@ the part that makes the fixing pass tractable — where the symbol went:
 
 <!-- citation-check: off -->
 ```
-04-governance.md:21  memory.ts:8707  [anchor-missing]
-    none of `matchesScopedIdentity` appears within ±2 lines of packages/core/src/memory.ts:8707 (also checked packages/cli/src/chat/capability-operating-instructions/memory.ts)
-    -> `matchesScopedIdentity` is at packages/core/src/memory.ts:8754, :8555, :8606, :8730, :8735
+04-governance.md:21  memory.ts:8700  [anchor-missing]
+    none of `matchesScopedIdentity` appears within ±2 lines of packages/core/src/memory.ts:8700 (also checked packages/cli/src/chat/capability-operating-instructions/memory.ts)
+    -> `matchesScopedIdentity` is at packages/core/src/memory.ts:8747, :8548, :8599, :8723, :8728
 ```
 <!-- citation-check: on -->
 
@@ -366,7 +366,7 @@ editing anything.
 <!-- citation-check: off -->
 ```
 $ node docs/memory/scripts/check-citations.mjs --fix
-FIXED 01-model.md:128  memory.ts:8106 -> memory.ts:8754  (sole declaration)
+FIXED 01-model.md:128  memory.ts:8099 -> memory.ts:8747  (sole declaration)
 FIXED 01-model.md:126  types.ts:441 -> types.ts:447  (sole occurrence)
 ...
 18 rewritten, 9 left for a human.
@@ -386,12 +386,12 @@ On the run that fixed this set, **13 of 18 rewrites were right and 3 were
 confidently wrong**:
 
 <!-- citation-check: off -->
-- `**`keyword`** (`memory.ts:9734`)` — the page means the keyword *scorer*
-  (`scoreKeywordMemoryRecord`, `memory.ts:11051`). `--fix` chose
-  `const mode = retrieval.mode ?? "keyword";` at `memory.ts:8179`, which is where
+- `**`keyword`** (`memory.ts:9727`)` — the page means the keyword *scorer*
+  (`scoreKeywordMemoryRecord`, `memory.ts:11044`). `--fix` chose
+  `const mode = retrieval.mode ?? "keyword";` at `memory.ts:8172`, which is where
   the default is picked. Both lines contain the word. Only one is the claim.
-- `` `memory.ts:7941-7945` `` — the page says "the **comment** at … says why". The
-  comment is at `memory.ts:8589-8593`; `--fix` chose the union member
+- `` `memory.ts:7934-7938` `` — the page says "the **comment** at … says why". The
+  comment is at `memory.ts:8582-8586`; `--fix` chose the union member
   `| "temporal_out_of_view"` at `:8553`.
 - `` `types.ts:509-515` `` for `MemorySearchResult.temporal` — `--fix` chose the
   interface header at 570; the field is at 581.
@@ -519,7 +519,7 @@ list. At revision `43a7685b`, `WAIVERS` contains one entry, for the private-prod
 | Page | Citation | Why |
 | --- | --- | --- |
 | 07-boundaries.md | `drive.ts:2347` | the file is in the private product repository, and the page says so at the citation; a same-named 115-line file here resolves and reports a range error |
-| README.md | `memory.ts:7934` | README.md is owned by another lane and could not be edited in this pass |
+| README.md | `memory.ts:7927` | README.md is owned by another lane and could not be edited in this pass |
 | README.md | `:7664` | same |
 
 The list is checked **in both directions**. A waiver whose citation has stopped
@@ -606,7 +606,7 @@ to line 9650:
 ```
  FAIL  src/docs-memory-citations.test.ts > docs/memory citation integrity > has no stale citation in docs/memory
 AssertionError: Stale file:line citations in docs/memory. Run `node docs/memory/scripts/check-citations.mjs` to reproduce, and `--fix` to rewrite the unambiguous ones (read the diff — it cannot know which line the PROSE meant).
-  04-governance.md:21  memory.ts:8707
+  04-governance.md:21  memory.ts:8700
 ```
 <!-- citation-check: on -->
 

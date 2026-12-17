@@ -6,6 +6,25 @@ import { formatChatModelLabel, requestedModelName } from "../../session-model-la
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 
+/**
+ * The effort tag beside the model: the level in use, shown only when the model takes levels and the level is
+ * not the calm default (`medium`) — the line stays essential-only. Exported for tests.
+ */
+export function statusEffortTag(status: Pick<TuiStatus, "effort" | "effortLevels" | "effortModelDecides">): string | undefined {
+  if (status.effortLevels === undefined || status.effortLevels.length === 0 || status.effortModelDecides === true) return undefined;
+  const effort = (status.effort ?? "").trim().toLowerCase();
+  if (effort.length === 0 || effort === "medium" || !status.effortLevels.includes(effort)) return undefined;
+  return effort;
+}
+
+/**
+ * The fast-tier tag: `» fast` while the route's fast tier is on. Words, not colour alone, so it reads under
+ * NO_COLOR and in a monochrome skin. Exported for tests.
+ */
+export function statusFastTag(status: Pick<TuiStatus, "fast">): string | undefined {
+  return status.fast?.on === true ? "» fast" : undefined;
+}
+
 /** Spinner cadence (ms). Fast enough to read as motion, slow enough to spare re-renders. */
 const SPINNER_TICK_MS = 90;
 
@@ -82,7 +101,7 @@ function Sep({ color }: { color: string }) {
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
  * untouched; only `frames`/`motion` drive rendering now (the rest are intentionally not consumed).
  */
-export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel }) {
+export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys, settle }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel; settle?: StatusBarSettle }) {
   const { stdout } = useStdout();
   const effectiveColumns = stdout?.isTTY && (stdout.columns ?? 0) > 0 ? Math.min(columns, stdout.columns) : columns;
   const statusWidth = stdout?.isTTY === true && stdout.columns === effectiveColumns ? ("100%" as const) : Math.max(1, Math.floor(effectiveColumns || 1));
@@ -107,6 +126,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
     );
   }
   const label = status.statusLabel || (status.busy ? "working" : "ready");
+  // The settled summary goes LAST: the line truncates from the right, so on a narrow terminal it gives
+  // way before the model, the full-access tag or the context figure.
+  const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
 
@@ -132,7 +154,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           society line already own the ONE animated working signal — a status-bar spinner made "thinking"
           appear twice. The status line stays quiet info; only a terminal non-ready idle state
           (interrupted/error) surfaces, and that is not the animated working state. */}
-      {!status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
+      {showSettle ? null : !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
         <>
           <Text color={theme.muted}>{status.statusLabel}</Text>
           <Sep color={theme.muted} />
@@ -156,9 +178,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         </>
       ) : null}
 
-      {/* Model — compact name only. "no model — /login" appears ONLY for the keyless fallback. */}
+      {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
-        <Text color={theme.warn}>{"no model — /login"}</Text>
+        <Text color={theme.warn}>{"no model — /login to connect a model"}</Text>
       ) : (
         <Text color={theme.text} bold>{model}</Text>
       )}
@@ -213,6 +235,21 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         </>
       ) : null}
 
+      {/* Model-aware effort (only off the calm default) and the fast tier while it is on: what the next turn
+          is billed and paced at. After the full-access tag, so a narrow terminal truncates these before it. */}
+      {status.keylessFallback !== true && statusEffortTag(status) !== undefined ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={theme.muted}>{statusEffortTag(status)}</Text>
+        </>
+      ) : null}
+      {status.keylessFallback !== true && statusFastTag(status) !== undefined ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={theme.accentBright} bold>{statusFastTag(status)}</Text>
+        </>
+      ) : null}
+
       {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
           number read as "5%" of nothing on a first run; every comparable CLI names this figure
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
@@ -221,9 +258,36 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           <Sep color={theme.muted} />
           <Text color={theme.muted}>{"ctx "}</Text>
           <Text color={ctxColor(pct, theme)}>{`${pct}%`}</Text>
+          {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
+              what a narrow terminal truncates first. */}
+          <Text color={theme.muted}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>
+        </>
+      ) : null}
+      {showSettle ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={settle!.outcome === "done" ? theme.success : settle!.outcome === "failed" ? theme.danger : theme.muted}>{settle!.text}</Text>
         </>
       ) : null}
       </Text>
     </Box>
   );
 }
+
+/** `(42k / 200k)`: the context the next call carries against the model's window, as the status bar shows it. */
+export function contextUsageTail(used: number, max: number): string {
+  return `(${fmtTokens(used)} / ${fmtTokens(max)})`;
+}
+
+/**
+ * How the last busy period ended, shown at the left of the idle status line until the next one
+ * starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — rate limited`,
+ * `■ interrupted after 9s` (use-live-activity.ts). It replaces only the plain closing labels; any
+ * other idle label (a login hint, `no backend`) is the more useful thing to show and stays.
+ */
+export interface StatusBarSettle {
+  readonly text: string;
+  readonly outcome: "done" | "failed" | "interrupted";
+}
+
+const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "interrupted", "failed", "error"]);

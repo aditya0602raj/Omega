@@ -111,4 +111,44 @@ describe("ModelPicker model-list filter with cost-aware picking (OME-2198)", () 
     });
     expect(onSelectModel).not.toHaveBeenCalled();
   });
+
+  it("text typed the moment the filter opens is filter text, not a quick-pick of its first digit", async () => {
+    // Ink re-subscribes its input handler in a passive effect after each render. Typing inside the very write
+    // that paints the open filter lands before that effect, which is the window a loaded machine hits.
+    const googleOptions: readonly TuiModelOption[] = [
+      { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
+    ];
+    const rates: ModelRateTable = {
+      "gemini-2.5-flash": { inputPer1MUsd: 0.15, outputPer1MUsd: 0.6, provisional: true },
+      "gemini-2.5-pro": { inputPer1MUsd: 1.25, outputPer1MUsd: 5.0, provisional: true }
+    };
+    const onSelectModel = vi.fn();
+    const { stdin, stdout, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={googleOptions}
+        currentVendor="google"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+        usageVolume={{ totalTokens: 100_000_000 }}
+        modelRates={rates}
+      />
+    );
+    stdin.write("\r"); // open Google's model list
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ filter"));
+    const paint = stdout.write;
+    let typed = false;
+    stdout.write = (frame: string) => {
+      paint(frame);
+      if (!typed && frame.includes("filter: ▏")) {
+        typed = true;
+        stdin.write("2.5-pro"); // `2` would quick-pick row 2 (gemini-2.5-pro) in the list's previous handler
+      }
+    };
+    stdin.write("/");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: 2.5-pro▏"));
+    expect(typed).toBe(true);
+    expect(lastFrame() ?? "").not.toContain("confirm model switch");
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
 });

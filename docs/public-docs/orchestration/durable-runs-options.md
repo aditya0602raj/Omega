@@ -354,7 +354,7 @@ Name `tenancy` on every epoch, replay, recovery plan and compensation of a share
 
 An epoch run without `tenancy` whose `memory_write` step writes an organization's record and that also runs an activity or compute step holds entries of two tenancies (the activity entry names no organization), so an unfiltered replay, plan or compensation refuses it. A `memory_write` step given its own `input` journals no record when its lease review fails, its write throws or it is interrupted; without `tenancy`, such an entry cannot be read and refuses the epoch. A write through `consolidation` that is held or blocked journals its record in its result, so it is read from there.
 
-A `memory_write` step's undo still restores the whole memory store as it was before the step, so give each tenant its own store when it compensates ([known issues](../help/known-issues.md#a-memory_write-steps-undo-restores-the-whole-memory-store)).
+A `memory_write` step's undo puts back or deletes only that step's record, but a step with `consolidation` is undone by restoring the whole memory store as it was before the step, so give each tenant its own store when it compensates such steps ([known issues](../help/known-issues.md#a-memory_write-step-with-consolidation-is-undone-by-restoring-the-whole-memory-store)).
 
 The runtime tool journal throws the same error, with `operation: "tool_replay"`, when the entry under a tool call's key records other ids than the run's.
 
@@ -616,7 +616,7 @@ export async function main() {
 - `rollbackStore` keeps the snapshot bundle the step takes before it writes. `createOmegaDurableTaskMemoryWriteCompensator({ memory, rollbackStore })`, passed to `compensateOmegaDurableTaskEpoch`, restores it and marks the step `compensated`.
 - Without it, an epoch keeps the bundle nowhere, since its step receipts are read back from the journal, which holds only the bundle's id. Compensation then throws `Durable memory_write rollback bundle <id> was not available for step <stepId>.` and the record stays. A write made outside an epoch, with `applyOmegaDurableTaskMemoryWriteStep`, returns the bundle on its receipt, and the compensator takes it through [`rollbackBundles`](#createomegadurabletaskmemorywritecompensatorinput).
 
-Restoring puts the whole store back to its state before the write. A record written after the step, by anyone, is removed too, as `withStore` shows. Compensate before other writers use the store, or keep what they wrote and add it back.
+The undo deletes the step's own record, or puts back the record the step replaced, and a record written after the step, by anyone, stays, as `withStore` shows. A step with `consolidation` keeps a snapshot of the whole store instead, and its undo removes a record written after it too ([known issues](../help/known-issues.md#a-memory_write-step-with-consolidation-is-undone-by-restoring-the-whole-memory-store)): compensate such a step before other writers use the store, or keep what they wrote and add it back.
 
 #### Consolidation: consolidation
 
@@ -1563,7 +1563,7 @@ A journal store (`OmegaDurableTaskJournalStore`) has three methods: `save(record
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:43-122`, `packages/core/src/durable-task-journal-store.ts:155-218`, `packages/core/src/durable-task-journal-store.ts:220-298`, `packages/core/src/durable-task-journal-store.ts:327-381`.
+`packages/core/src/durable-task-journal-store.ts:43-134`, `packages/core/src/durable-task-journal-store.ts:239-482`, `packages/core/src/durable-task-journal-store.ts:484-562`, `packages/core/src/durable-task-journal-store.ts:591-645`.
 
 </details>
 

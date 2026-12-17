@@ -1,8 +1,8 @@
-// `omega deploy --platform`: create, list and status on the Future AGI platform through one port. The platform speaks the
-// existing omega-deploy/1 client contract; this file only decides WHERE (base, path) and HOW the caller authenticates.
-// Where. The calls go to Future AGI's omega-gateway at `<FA origin>/omega/api`, which admits only its route manifest's
-// pairs: GET and POST /workspace/deployments, GET /workspace/deployments/{deployment} and GET
-// /workspace/deployments/{deployment}/health. OMEGA_PLATFORM_FA_URL names the FA origin (there is no built-in default yet);
+// `omega deploy --platform`: create, list, status, logs, revisions, rollback and teardown on the Future AGI platform through
+// one port. The platform speaks the existing omega-deploy/1 client contract; this file only decides WHERE (base, path) and HOW
+// the caller authenticates. Where. The calls go to Future AGI's omega-gateway at `<FA origin>/omega/api`, which admits only its
+// route manifest's pairs: GET and POST /workspace/deployments, GET and DELETE /workspace/deployments/{deployment}, and GET .../health,
+// GET .../logs and POST .../revisions/{revision}/rollback under it. OMEGA_PLATFORM_FA_URL overrides the default FA origin;
 // OMEGA_PLATFORM_URL may change the deploy base's path on that same origin. A deploy base on any other origin (an
 // OMEGA_PLATFORM_URL, or an adopted futureagi.com --control-plane) is refused before any request, so neither the key pair
 // nor an assertion ever goes anywhere but the FA origin.
@@ -45,18 +45,18 @@ declare module "./deploy-command.js" {
 export const PLATFORM_DEPLOY_BASE_DEFAULT: string | undefined = undefined;
 /** The omega-gateway's public mount on the FA origin. FA's gateway admits manifest routes only (console-route-manifest.v1.json). */
 export const PLATFORM_DEPLOY_PATH = "/omega/api";
-/** The route under the mount that list, create and status use; the key pair goes only under it (platformKeyPairAllowed). */
+/** The route under the mount that every platform verb uses; the key pair goes only under it (platformKeyPairAllowed). */
 export const PLATFORM_DEPLOYMENTS_ROUTE = "/workspace/deployments";
 /**
- * Future AGI's origin: the session exchange and, plus PLATFORM_DEPLOY_PATH, the deploy base. OPEN: set by the deploy
- * owner. The expected value is https://app.futureagi.com, pending confirmation; until then there is no built-in host.
+ * Future AGI's origin: the session exchange and, plus PLATFORM_DEPLOY_PATH, the deploy base. Defaults to
+ * https://app.futureagi.com; set OMEGA_PLATFORM_FA_URL to override it (for example, for a self-hosted install).
  */
-export const PLATFORM_FA_BASE_DEFAULT: string | undefined = undefined;
+export const PLATFORM_FA_BASE_DEFAULT: string | undefined = "https://app.futureagi.com";
 /** The one line a --platform command prints (exit 1, before any request) while the FA origin is unknown. */
 export const PLATFORM_NOT_CONFIGURED = "Hosted deployments are not configured in this CLI yet: set OMEGA_PLATFORM_FA_URL to your Future AGI origin (deploys then use <origin>/omega/api).";
 /** The one line for a gateway 401 after the exchange fallback (and its one expired-assertion retry). */
 export const PLATFORM_REJECTED = "Future AGI refused the deploy request's credentials (HTTP 401).";
-/** The gateway's 403 lines: a create by a key that is not a workspace admin's, and org/workspace headers the sign-in does not match. */
+/** The gateway's 403 lines: a create (POST on the collection) by a key that is not a workspace admin's, and org/workspace headers the sign-in does not match. */
 export const PLATFORM_NOT_ADMIN = "Creating a hosted deployment needs a workspace admin's key.";
 export const PLATFORM_SCOPE_MISMATCH = "The organization or workspace you named does not match this key's sign-in.";
 /** `POST <FA base><path>` returns one host assertion. To be confirmed by fidep / gwc2197 (FA views/omega_session.py). */
@@ -305,7 +305,7 @@ export function resolvePlatformDeploy(env: NodeJS.ProcessEnv, flags: PlatformFla
           // Read once, bounded, for its code only; every 403 is one fixed line with the platform advice, never its body.
           const codes = await refusalCodes(response);
           if (codes.has("omega_scope_mismatch")) return fail(PLATFORM_SCOPE_MISMATCH);
-          return fail(method === "POST" ? PLATFORM_NOT_ADMIN : PLATFORM_GATEWAY_FORBIDDEN);
+          return fail(method === "POST" && collection ? PLATFORM_NOT_ADMIN : PLATFORM_GATEWAY_FORBIDDEN);
         }
         if (response.status === 429 || response.status === 503) {
           // One fixed line, no body and no automatic retry.
@@ -492,11 +492,11 @@ export function platformSession(parsed: DeployArgs, io: Pick<DeployCommandIo, "e
   return { token: PLATFORM_PLACEHOLDER_TOKEN, fetch: resolved.credential.fetch(), statusCommand: (name) => `omega deploy status --platform --token-file <your key file> --name '${name}'` };
 }
 
-const PLATFORM_ACTIONS = new Set(["deploy", "list", "status"]);
+const PLATFORM_ACTIONS = new Set(["deploy", "list", "status", "logs", "revisions", "rollback", "teardown"]); // not rotate-token: a platform deploy saves no access token
 const PLATFORM_CONFLICTS = ["--control-plane", "--local-docker", "--region"];
 
 /**
- * Before any other check: `--platform` with another target, or on a verb part 2 has not reached, is a usage error. A
+ * Before any other check: `--platform` with another target, or on a verb the platform port does not carry, is a usage error. A
  * futureagi.com --control-plane is the platform too, so it passes the same checks (--local-docker and --region refused).
  */
 export function platformPrescan(args: readonly string[]): void {
@@ -507,7 +507,7 @@ export function platformPrescan(args: readonly string[]): void {
       const name = arg.split("=", 1)[0] ?? arg;
       if (PLATFORM_CONFLICTS.includes(name)) throw new PlatformUsageError(`--platform is the Future AGI platform; it cannot be combined with ${name}. Drop one of them.`);
     }
-    if (!PLATFORM_ACTIONS.has(action)) throw new PlatformUsageError(`--platform supports omega deploy, deploy list and deploy status; omega deploy ${action} does not use the Future AGI platform yet.`);
+    if (!PLATFORM_ACTIONS.has(action)) throw new PlatformUsageError(`--platform supports omega deploy and deploy list, status, logs, revisions, rollback and teardown; omega deploy ${action} does not use the Future AGI platform yet.`);
     return;
   }
   const host = adoptedPlatformHost(args);
@@ -516,7 +516,7 @@ export function platformPrescan(args: readonly string[]): void {
     const name = arg.split("=", 1)[0] ?? arg;
     if (name !== "--control-plane" && PLATFORM_CONFLICTS.includes(name)) throw new PlatformUsageError(`${host} is the Future AGI platform; it cannot be combined with ${name}. Drop one of them.`);
   }
-  if (!PLATFORM_ACTIONS.has(action)) throw new PlatformUsageError(`${host} is the Future AGI platform; omega deploy ${action} does not use it yet (create, list and status do: --platform).`);
+  if (!PLATFORM_ACTIONS.has(action)) throw new PlatformUsageError(`${host} is the Future AGI platform; omega deploy ${action} does not use it yet (create, list, status, logs, revisions, rollback and teardown do: --platform).`);
 }
 
 /** The futureagi.com host a `--control-plane <url>` (or `--control-plane=<url>`) argument names, if any. */
@@ -553,7 +553,7 @@ export function platformPreflight(draft: Draft, env: NodeJS.ProcessEnv, cwd: str
 export function platformAdopt(draft: Draft, action: string, env: NodeJS.ProcessEnv): void {
   const control = ownField(draft, "controlPlane");
   if (ownField(draft, "platform") !== true && control !== undefined && futureAgiPlatformHost(control) !== undefined) {
-    if (!PLATFORM_ACTIONS.has(action)) throw new PlatformUsageError(`${futureAgiPlatformHost(control)} is the Future AGI platform; omega deploy ${action} does not use it yet (create, list and status do: --platform).`);
+    if (!PLATFORM_ACTIONS.has(action)) throw new PlatformUsageError(`${futureAgiPlatformHost(control)} is the Future AGI platform; omega deploy ${action} does not use it yet (create, list, status, logs, revisions, rollback and teardown do: --platform).`);
     const base = regExpReplace(withDeployPath(controlPlaneBase(control)).href, /\/+$/, "");
     resolvePlatformDeploy(env, { controlPlane: base, org: ownField(draft, "org"), workspace: ownField(draft, "workspace") });
     setOwn(draft, "platform", true);

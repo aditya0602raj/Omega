@@ -122,6 +122,8 @@ export interface ClosedLoopToolResult {
   readonly ok: boolean;
   readonly error?: string;
   readonly durationMs?: number;
+  /** The settled result's metadata, when present: marks a call the run's own policy refused. */
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 export interface RecordClosedLoopEpisodeOptions {
@@ -150,15 +152,37 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 /**
+ * True when the run's own policy refused the call before it ran (pre-action authorization, syscall
+ * policy, a withdrawn tool, a guardrail block, a rejected approval or a REDUCED-trust denial). Such a
+ * refusal is the policy working, not the action failing, so it never makes a turn a FAILURE episode
+ * (OME-2461: a headless correction turn whose blocked file write was saved as FAILURE made the next
+ * session read the user's correction as failed and answer the old value).
+ */
+function isPolicyRefusal(fields: Readonly<Record<string, unknown>> | undefined, error: string | undefined): boolean {
+  if (fields !== undefined) {
+    if (fields["preActionDenied"] === true || fields["syscallDenied"] === true || fields["toolWithdrawn"] === true) return true;
+    if (typeof fields["guardrailDenied"] === "string") return true;
+    const approval = asRecord(fields["approval"]);
+    if (approval !== undefined && approval["approved"] === false) return true;
+  }
+  return error !== undefined && /^Denied: this directory is running REDUCED\b/u.test(error);
+}
+
+/**
  * Derive honest episode outcome from settled tool results / trace events and, when given, the reply. A reply that says
- * the fact is not in memory, or a turn in which a tool was refused, is never a success (OME-2453).
+ * the fact is not in memory, or a turn in which a tool was refused, is never a success (OME-2453). A turn whose every
+ * tool call the run's own policy refused is "aborted", never a failure (OME-2461).
  */
 export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
   traceEvents?: readonly TraceEvent[],
   summary?: string
 ): ActionEpisodeOutcome {
-  const { steps, errors } = extractStepsAndErrors(traceEvents, toolResults);
+  const { steps, errors, refused } = extractStepsAndErrors(traceEvents, toolResults);
+  // A turn whose every tool call the run's own policy refused did not act at all: that is not a
+  // failure of its actions. A turn that acted and also had a call refused keeps the refusal in its
+  // outcome, so a refused key action never inflates the turn to SUCCESS.
+  if (steps.length > 0 && refused.size === steps.length) return "aborted";
   const notSuccess = isMemoryAbstentionSummary(summary)
     || steps.some((step) => step.status === "error" && REFUSAL_ERROR_RE.test(step.errorMessage ?? ""));
   if (steps.length > 0) {
@@ -178,9 +202,12 @@ function extractStepsAndErrors(
 ): {
   readonly steps: ActionToolStep[];
   readonly errors: ActionErrorEvent[];
+  /** Indexes of steps the run's own policy refused (see `isPolicyRefusal`). */
+  readonly refused: ReadonlySet<number>;
 } {
   const steps: ActionToolStep[] = [];
   const errors: ActionErrorEvent[] = [];
+  const refused = new Set<number>();
 
   if (traceEvents) {
     for (const ev of traceEvents) {
@@ -214,6 +241,7 @@ function extractStepsAndErrors(
               ? rec["durationMs"]
               : undefined;
         const stepIndex = steps.length;
+        if (!ok && isPolicyRefusal({ ...rec, ...(data ?? {}) }, errMsg)) refused.add(stepIndex);
         steps.push({
           stepIndex,
           tool: toolName,
@@ -245,6 +273,7 @@ function extractStepsAndErrors(
     for (const result of toolResults) {
       const ok = result.ok !== false && result.error === undefined;
       const stepIndex = steps.length;
+      if (!ok && isPolicyRefusal(result.metadata, result.error)) refused.add(stepIndex);
       steps.push({
         stepIndex,
         tool: result.name,
@@ -263,7 +292,7 @@ function extractStepsAndErrors(
     }
   }
 
-  return { steps, errors };
+  return { steps, errors, refused };
 }
 
 /**
@@ -283,7 +312,12 @@ export async function recordClosedLoopActionEpisode(
     const effectiveOutcome: ActionEpisodeOutcome = isMemoryAbstentionRefusal && options.outcome === "success"
       ? "failure"
       : options.outcome;
-    const { steps, errors } = extractStepsAndErrors(options.traceEvents, options.toolResults);
+    const { steps, errors, refused } = extractStepsAndErrors(options.traceEvents, options.toolResults);
+    // A turn whose every tool call the policy refused taught nothing about acting; saving it as an
+    // episode (of any outcome) would only let it outrank what the user said in that turn (OME-2461).
+    if (steps.length > 0 && refused.size === steps.length) {
+      return { recorded: false, distilledPlaybooks: 0 };
+    }
     // OME-2453: a question answered from memory alone holds no lesson. Recorded, its episode (named after the
     // question) outranks the fact that answers the next similar question. A "not in memory" reply to a real task is
     // still recorded, but deriveClosedLoopOutcome no longer calls it a success.

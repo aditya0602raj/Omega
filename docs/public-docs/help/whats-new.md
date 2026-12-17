@@ -14,9 +14,9 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 Source:
 
 - `packages/agent-server/src/serve/front-server.ts:278-280`
-- `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
-- `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
-- `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
+- `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
+- `packages/agent-server/src/serve/mounts/a2a.ts:905-906`
+- `packages/agent-server/src/serve/mounts/a2a.ts:988-998`
 - `packages/agent-server/src/serve/mounts/a2a-rest.ts:93-93`
 - `packages/agent-server/src/serve/origin-policy.ts:24-25`
 
@@ -30,12 +30,12 @@ Source:
 
 Source:
 
-- `packages/core/src/a2a-client.ts:16-23`
-- `packages/core/src/a2a-client.ts:526-527`
-- `packages/core/src/a2a-client.ts:541-542`
-- `packages/core/src/a2a-client.ts:1555-1556`
-- `packages/core/src/a2a-client.ts:1573-1576`
-- `packages/core/src/a2a-client.ts:1944-1949`
+- `packages/core/src/a2a-client.ts:17-24`
+- `packages/core/src/a2a-client.ts:527-528`
+- `packages/core/src/a2a-client.ts:542-543`
+- `packages/core/src/a2a-client.ts:1645-1646`
+- `packages/core/src/a2a-client.ts:1681-1684`
+- `packages/core/src/a2a-client.ts:2052-2057`
 
 </details>
 
@@ -47,12 +47,12 @@ A `signaturePolicy` that gives a key or key set enforces by default, and the cli
 
 Source:
 
-- `packages/core/src/a2a-client.ts:1527-1535`
-- `packages/core/src/a2a-client.ts:1567-1572`
-- `packages/core/src/a2a-client.ts:3773-3801`
+- `packages/core/src/a2a-client.ts:1617-1625`
+- `packages/core/src/a2a-client.ts:1675-1680`
+- `packages/core/src/a2a-client.ts:3933-3961`
 - `packages/core/src/a2a-signature-keys.ts:4-13`
 - `packages/core/src/a2a-signature-keys.ts:84-89`
-- `packages/core/src/a2a-client.ts:4426-4444`
+- `packages/core/src/a2a-client.ts:4648-4666`
 
 </details>
 
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10086-10091`
+- `packages/core/src/models.ts:5194-5203`
+- `packages/core/src/models.ts:10120-10125`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:101-131`
-- `packages/core/src/models.ts:4488-4488`
+- `packages/core/src/models.ts:4513-4513`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:44-53`
-- `packages/cli/src/society-run-command.ts:233-341`
+- `packages/cli/src/society-run-command.ts:45-54`
+- `packages/cli/src/society-run-command.ts:237-345`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1298`
+- `packages/cli/src/cli-main.ts:1306`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2356`
-- `packages/core/src/mcp.ts:2405-2411`
+- `packages/core/src/mcp.ts:2371`
+- `packages/core/src/mcp.ts:2420-2426`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3458-3462`
-- `packages/core/src/mcp.ts:4222-4238`
+- `packages/core/src/mcp.ts:3474-3478`
+- `packages/core/src/mcp.ts:4238-4254`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

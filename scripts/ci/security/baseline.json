@@ -2733,15 +2733,6 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "1420865d90f6f66299a9f3774cc9df69113c4dab20648b3f6c67bbab2e59c0be",
-      "rule": "generic-api-key",
-      "file": "packages/cli/src/connect/anthropic-claude-code-identity.test.ts",
-      "kind": "false-positive",
-      "reason": "public OAuth 2.0 PKCE client identifier UUID in connect OAuth unit test, not a credential",
-      "reviewed": "2026-12-15 OME-2694 triage: the match read in its file; public PKCE client_id UUID, not a credential"
-    },
-    {
-      "tool": "gitleaks",
       "fingerprint": "b3cc1043f5fca4a72ce58898124d7087b6c7f2277d00f030ca64af2abdbbc0cc",
       "rule": "generic-api-key",
       "file": "packages/cli/src/connect/foreign-readers.test.ts",

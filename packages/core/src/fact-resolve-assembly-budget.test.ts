@@ -14,10 +14,12 @@ import type { AgentSpec, ContextPack, MemoryRecord, ModelRequest, RuntimeContext
 
 const PINS: Record<string, string> = {
   // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  optionsAbsent: "dc6ffd7ad430a5278d40b67c99fcb308369eda076d3da38158238b2cec5b507a",
+  // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
+  optionsAbsent: "50b5960f412063e248bb771da7df291cace2e2cbe37a558c5f9281c09fbd0fbc",
   // Re-pinned for the OME-1337/1338 cplay conflict/cardinality contract and resolved memory header wording; optionsAbsent stays byte-identical.
   // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
-  largeBudgetOptionsOn: "0b5944cf378606418bda006ed63ab1486f37739cb29bebbe788fe07c5ea2e296"
+  // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
+  largeBudgetOptionsOn: "8d7a107c9f2a0a565f555ae347b65f50b57b6c642f4e46fc2bfc042913fe0ea0"
 };
 
 const DAY = "2026-11-30T09:00:00.000Z";
