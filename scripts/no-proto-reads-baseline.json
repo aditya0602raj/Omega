@@ -14253,15 +14253,6 @@
       "file": "packages/core/src/a2a-client.ts",
       "fn": "resolveA2AAgentCardTrustProviderKeyStore",
       "category": "proto-read",
-      "field": "status",
-      "site": "outcome.status",
-      "inventory": null,
-      "reason": "egress gate file: an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
-      "file": "packages/core/src/a2a-client.ts",
-      "fn": "resolveA2AAgentCardTrustProviderKeyStore",
-      "category": "proto-read",
       "field": "url",
       "site": "provider.url",
       "inventory": null,

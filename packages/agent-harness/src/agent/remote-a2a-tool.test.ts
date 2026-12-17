@@ -135,7 +135,7 @@ describe("createRemoteA2aTool", () => {
 
   it("7 caps conversation slots at 64 without evicting continuation state", async () => {
     const { createRemoteA2aTool } = await import(remoteModulePath);
-    const remote = peer();
+    const remote = peer(() => ({ task: task("TASK_STATE_INPUT_REQUIRED") }));
     const tool = createRemoteA2aTool(config, { fetch: remote.fetch });
     for (let index = 0; index < 64; index += 1) await tool.execute(send, context({ sessionId: `slot-${index}` }));
     await expect(tool.execute(send, context({ sessionId: "slot-64" }))).rejects.toMatchObject({ kind: "slot_limit" });
@@ -454,7 +454,7 @@ describe("createRemoteA2aSession declared fields", () => {
 
   it.each(["orgId", "userId", "workspaceId"] as const)("rejects non-string %s getters before transport or slot access", async (field) => {
     const { createRemoteA2aSession } = await import(remoteModulePath);
-    const remote = peer(({ body }) => body.method === "GetTask" ? task() : { task: task() });
+    const remote = peer(({ body }, index) => body.method === "GetTask" ? task() : { task: task(index < 2 ? "TASK_STATE_COMPLETED" : "TASK_STATE_INPUT_REQUIRED") });
     const session = createRemoteA2aSession(config, { fetch: remote.fetch });
     const toJSON = vi.fn(() => null);
     const invalid = [Symbol("org-A"), Symbol("org-B"), { toJSON }, 42, NaN, null, true, () => undefined].map((value) => {

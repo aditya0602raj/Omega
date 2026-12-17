@@ -919,7 +919,7 @@ The provider's headers and system text in both modes: `packages/core/src/models.
 
 <details><summary>Source</summary>
 
-The default `mode`: `packages/core/src/a2a-client.ts:3773-3801`. The card checked before every call: `packages/core/src/a2a-client.ts:1848-1855`; the warning, just before each request: `packages/core/src/a2a-client.ts:1990-2005`. The card fetched for `endpointUrl`, and the refusal when that fails: `packages/core/src/a2a-client.ts:939-1007`, `packages/core/src/a2a-client.ts:2007-2017` and `packages/core/src/a2a-client.ts:3806-3821`.
+The default `mode`: `packages/core/src/a2a-client.ts:3933-3961`. The card checked before every call: `packages/core/src/a2a-client.ts:1956-1963`; the warning, just before each request: `packages/core/src/a2a-client.ts:2098-2113`. The card fetched for `endpointUrl`, and the refusal when that fails: `packages/core/src/a2a-client.ts:1012-1094`, `packages/core/src/a2a-client.ts:2115-2125` and `packages/core/src/a2a-client.ts:3966-3981`.
 
 </details>
 

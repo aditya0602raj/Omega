@@ -210,7 +210,7 @@
       "packages/core/src/subagents.ts:664": [{ "text": "try {", "sha": "03d9aba63511" }],
       "packages/core/src/subagents.ts:689": [{ "text": "const tmpPath = `${this.filePath}.${process.pid}.${createId(\"subagent_store_tmp\")}.tmp`;", "sha": "f9766bba5b1c" }],
       "packages/core/src/tool-memory-record.ts:57-80": [{ "text": "export function toolMemoryRecord<R>(candidate: R, tool: string | undefined): R {", "sha": "5e6c38f648d5" }],
-      "packages/core/src/types.ts:2693": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/types.ts:2694": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/voice-turn-sentences.ts:133-152": [{ "text": "case \"model\": {", "sha": "ef38a4609e21" }],
       "packages/core/src/workflow-deliberation-records.ts:60-67": [{ "text": "export function workflowDeliberationProtocolId(metadata: JsonObject | undefined): string | undefined {", "sha": "96a8069b29c9" }],
       "packages/core/src/workflow-expiry-sweep.ts:126-134": [{ "text": "export function workflowRunDisplayStatus(record: WorkflowRunRecord, at: Date = new Date()): AgentWorkflowRunStatus | \"expired\" {", "sha": "5950c200df1d" }],

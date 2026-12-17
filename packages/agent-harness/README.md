@@ -273,7 +273,10 @@ policy options.
 
 **Limits:** state is process-local to this tool instance, scoped by tool name and
 runtime organization/user/workspace/agent/session identity, with at most 64
-conversations and one operation at a time per conversation. New sends are refused
+concurrent active conversations by default (`maxConcurrentConversations`) and one operation
+at a time per conversation. Completed conversations do not count against the concurrent limit
+and are reclaimed via idle TTL (`completedSlotTtlMs`) and LRU; pending, busy, and
+`outcome_unknown` slots are never evicted. New sends are refused
 while submitted/working. An ambiguous send failure blocks resending as
 `outcome_unknown`; the host must reconcile the remote outcome before discarding
 or rebuilding the tool. Rebuilding loses all continuation state and is not a safe

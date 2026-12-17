@@ -2653,6 +2653,7 @@ export type TraceEventKind =
   | "workflow.finished"
   | "workflow.failed"
   | "run.finished"
+  | "remote_a2a.conversation_evicted"
   | "run.failed"
   | "run.steer.delivered"
   | "run.steer.not_delivered"

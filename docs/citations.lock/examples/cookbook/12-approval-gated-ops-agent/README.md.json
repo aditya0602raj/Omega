@@ -16,7 +16,7 @@
       "packages/core/src/runtime.ts:9976": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/types.ts:2132": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
       "packages/core/src/types.ts:2152": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
-      "packages/core/src/types.ts:2787-2794": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
+      "packages/core/src/types.ts:2788-2795": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
     }
   }
 }

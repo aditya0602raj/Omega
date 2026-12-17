@@ -11,6 +11,38 @@ export interface RemoteA2aAgentClient {
 }
 
 /** {@link remoteA2aAgent} options. Give `client`, or `clientOptions` to build an `A2AHttpClient` (card/url). */
+/** Stored remote conversation state for one (agent, session, tenant) tuple. */
+export interface RemoteA2aConversationSlot {
+  readonly contextId?: string;
+  readonly taskId?: string;
+  readonly updatedAt?: number;
+}
+
+/**
+ * Injectable conversation slot store for {@link remoteA2aAgent}. Pass a durable or shared store
+ * (e.g. backed by a session store, database, or Redis) so remote `contextId` and pending `taskId`
+ * survive process restarts and are shared across worker replicas.
+ */
+export interface RemoteA2aConversationStore {
+  get(key: string): Promise<RemoteA2aConversationSlot | undefined> | RemoteA2aConversationSlot | undefined;
+  set(key: string, slot: RemoteA2aConversationSlot): Promise<void> | void;
+  delete?(key: string): Promise<void> | void;
+}
+
+/** Thrown when every in-process conversation slot is protected (pending task or in flight) and the cap is reached. */
+export class RemoteA2aConversationLimitError extends Error {
+  readonly code = "remote_a2a_conversation_limit";
+  readonly agentId: AgentId;
+  readonly maxConversations: number;
+  constructor(agentId: AgentId, maxConversations: number) {
+    super(`Remote A2A agent ${String(agentId)} reached its active conversation cap (${maxConversations}): all slots are in flight or awaiting input/auth. Configure a durable conversationStore or raise maxConversations.`);
+    this.name = "RemoteA2aConversationLimitError";
+    this.agentId = agentId;
+    this.maxConversations = maxConversations;
+  }
+}
+
+/** {@link remoteA2aAgent} options. Give `client`, or `clientOptions` to build an `A2AHttpClient` (card/url). */
 export interface RemoteA2aAgentOptions {
   readonly id: AgentId;
   readonly name?: string;
@@ -23,6 +55,19 @@ export interface RemoteA2aAgentOptions {
    * spec, the run output or the trace.
    */
   readonly requestOptions?: () => A2AClientRequestOptions | Promise<A2AClientRequestOptions>;
+  /**
+   * Optional durable/shared store for remote conversation slots (`contextId` / pending `taskId`).
+   * Without it, slots are kept in an in-process LRU map (lost on process restart and not shared across workers).
+   */
+  readonly conversationStore?: RemoteA2aConversationStore;
+  /**
+   * Maximum in-process conversation slots when `conversationStore` is omitted. Default 16384.
+   * Pending (`INPUT_REQUIRED` / `AUTH_REQUIRED`) and in-flight slots are never evicted; if all slots
+   * are protected at the cap, a new conversation throws {@link RemoteA2aConversationLimitError}.
+   */
+  readonly maxConversations?: number;
+  /** Optional idle TTL in milliseconds for in-process conversation slots without a pending task. */
+  readonly conversationTtlMs?: number;
   /**
    * Maximum total wall-clock time in milliseconds to follow a working remote task via `GetTask`,
    * independent of the per-request `timeoutMs`. When unset, falls back to the shorter of
@@ -60,7 +105,7 @@ type RemoteRunner = (spec: AgentSpec, input: RunInput, signal: AbortSignal | und
 
 // Enumerable symbol: a spread copy of the spec keeps its runner; JSON (team graphs, spec files) drops it.
 const REMOTE_RUNNER = Symbol("omega.remoteA2aAgent");
-const MAX_CONVERSATIONS = 1024;
+const DEFAULT_MAX_CONVERSATIONS = 16_384;
 
 /** The in-process runner of a {@link remoteA2aAgent} spec, if `spec` is one. */
 export function remoteAgentRunner(spec: AgentSpec): RemoteRunner | undefined {
@@ -74,13 +119,24 @@ export function remoteAgentRunner(spec: AgentSpec): RemoteRunner | undefined {
  * media as `raw` parts) with `SendMessage`, follows a working task with `GetTask`, cancels it when the run aborts, and
  * answers with every part the peer sent: text, data as JSON text, inline files as media parts, a file by URL named only.
  * A conversation (agent, session and tenant ids) keeps the remote `contextId` across turns; a run without a `sessionId` starts a fresh one.
+ * By default, conversation slots live in an in-process LRU map (default cap 16,384, refreshed on read; lost on restart
+ * and not shared across processes). Pending (`INPUT_REQUIRED` / `AUTH_REQUIRED`) and in-flight slots are never evicted.
+ * Pass `conversationStore` for restart-durable or multi-worker conversation state.
  */
 export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
   if (options.client === undefined && options.clientOptions === undefined) {
     throw new TypeError(`remoteA2aAgent ${String(options.id)} needs client or clientOptions.`);
   }
   const client: RemoteA2aAgentClient = options.client ?? new A2AHttpClient(options.clientOptions!);
-  const contexts = new Map<string, { contextId?: string; taskId?: string }>();
+  const externalStore = options.conversationStore;
+  const maxConversations = typeof options.maxConversations === "number" && Number.isSafeInteger(options.maxConversations) && options.maxConversations > 0
+    ? options.maxConversations : DEFAULT_MAX_CONVERSATIONS;
+  const conversationTtlMs = typeof options.conversationTtlMs === "number" && Number.isFinite(options.conversationTtlMs) && options.conversationTtlMs >= 0
+    ? options.conversationTtlMs : undefined;
+  const contexts = new Map<string, RemoteA2aConversationSlot>();
+  const inFlightKeys = new Map<string, number>();
+  const isProtected = (k: string, entry: RemoteA2aConversationSlot): boolean =>
+    entry.taskId !== undefined || (inFlightKeys.get(k) ?? 0) > 0;
   const runner: RemoteRunner = async (spec, input, signal, trace, gates) => {
     const runId = createId("run");
     const traceId = ownField(input, "traceParent")?.traceId ?? createId("trace");
@@ -93,17 +149,67 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
     const original = ownField(input, "input") ?? "";
     const key = explicitSessionId === undefined ? undefined
       : JSON.stringify([spec.id, explicitSessionId, ownField(input, "orgId") ?? null, ownField(input, "userId") ?? null, ownField(input, "workspaceId") ?? null]);
-    // The slot as read: a turn only replaces it while no other turn of the conversation has (compare-and-set).
-    const read = key === undefined ? undefined : contexts.get(key);
+    const evictExpired = async (now: number): Promise<void> => {
+      if (externalStore !== undefined || conversationTtlMs === undefined) return;
+      for (const [k, entry] of [...contexts.entries()]) {
+        if (isProtected(k, entry)) continue;
+        if (entry.updatedAt !== undefined && now - entry.updatedAt > conversationTtlMs) {
+          contexts.delete(k);
+          await trace.record(traceEvent(traceId, runId, "remote_a2a.conversation_evicted", {
+            agentId: spec.id, reason: "ttl_expired", maxConversations
+          }));
+        }
+      }
+    };
+    const evictToCapacity = async (targetSize: number): Promise<boolean> => {
+      if (externalStore !== undefined) return true;
+      for (const [k, entry] of [...contexts.entries()]) {
+        if (contexts.size <= targetSize) return true;
+        if (isProtected(k, entry)) continue;
+        contexts.delete(k);
+        await trace.record(traceEvent(traceId, runId, "remote_a2a.conversation_evicted", {
+          agentId: spec.id, reason: "lru_cap", maxConversations
+        }));
+      }
+      return contexts.size <= targetSize;
+    };
+    const now = Date.now();
+    await evictExpired(now);
+    let read: RemoteA2aConversationSlot | undefined;
+    if (key !== undefined) {
+      if (externalStore !== undefined) {
+        read = await externalStore.get(key);
+      } else {
+        read = contexts.get(key);
+        if (read !== undefined) {
+          // Refresh LRU order on read.
+          contexts.delete(key);
+          contexts.set(key, read);
+        } else if (contexts.size >= maxConversations) {
+          const freed = await evictToCapacity(maxConversations - 1);
+          if (!freed) throw new RemoteA2aConversationLimitError(spec.id, maxConversations);
+        }
+      }
+      inFlightKeys.set(key, (inFlightKeys.get(key) ?? 0) + 1);
+    }
     const slot = read ?? {};
     // The slot this run stored, so a failure after storing can withdraw the task it would otherwise continue.
-    let stored: { contextId?: string; taskId?: string } | undefined;
-    const store = (next: { contextId?: string; taskId?: string }) => {
-      if (key === undefined || contexts.get(key) !== read) return;
+    let stored: RemoteA2aConversationSlot | undefined;
+    const store = async (next: RemoteA2aConversationSlot): Promise<void> => {
+      if (key === undefined) return;
+      const stamped: RemoteA2aConversationSlot = { ...next, updatedAt: Date.now() };
+      if (externalStore !== undefined) {
+        await externalStore.set(key, stamped);
+        stored = stamped;
+        return;
+      }
+      if (contexts.get(key) !== read) return;
       contexts.delete(key);
-      contexts.set(key, next);
-      stored = next;
-      if (contexts.size > MAX_CONVERSATIONS) contexts.delete(contexts.keys().next().value!);
+      contexts.set(key, stamped);
+      stored = stamped;
+      if (contexts.size > maxConversations) {
+        await evictToCapacity(maxConversations);
+      }
     };
     let hidden: string[] = [];
     let asked = false;
@@ -170,7 +276,7 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
         // answer without a contextId keeps the conversation's.
         const pending = answer.record.state === "TASK_STATE_INPUT_REQUIRED" || answer.record.state === "TASK_STATE_AUTH_REQUIRED";
         const contextId = answer.record.contextId ?? slot.contextId;
-        store({ ...(contextId !== undefined ? { contextId } : {}), ...(pending && answer.record.taskId !== undefined ? { taskId: answer.record.taskId } : {}) });
+        await store({ ...(contextId !== undefined ? { contextId } : {}), ...(pending && answer.record.taskId !== undefined ? { taskId: answer.record.taskId } : {}) });
         content = answer.content;
         remoteA2a = answer.record as unknown as JsonObject;
       } else content = gate.answer;
@@ -189,15 +295,26 @@ export function remoteA2aAgent(options: RemoteA2aAgentOptions): AgentSpec {
     } catch (error) {
       // A continued task that failed cannot be continued again: the next turn starts a new task in the same context.
       // A turn refused before the peer was asked leaves the task waiting for the next one.
-      if (asked && slot.taskId !== undefined) store(slot.contextId !== undefined ? { contextId: slot.contextId } : {});
+      if (asked && slot.taskId !== undefined) await store(slot.contextId !== undefined ? { contextId: slot.contextId } : {});
       // A pending task this run stored, then failed after (afterAgent, an output guardrail): its question never
       // reached the caller, so the next turn must not answer it.
-      if (key !== undefined && stored?.taskId !== undefined && contexts.get(key) === stored) {
-        contexts.set(key, stored.contextId !== undefined ? { contextId: stored.contextId } : {});
+      if (key !== undefined && stored?.taskId !== undefined) {
+        const cleared: RemoteA2aConversationSlot = { ...(stored.contextId !== undefined ? { contextId: stored.contextId } : {}), updatedAt: Date.now() };
+        if (externalStore !== undefined) {
+          await externalStore.set(key, cleared);
+        } else if (contexts.get(key) === stored) {
+          contexts.set(key, cleared);
+        }
       }
       const message = hide(error instanceof Error ? error.message : String(error), hidden);
       await trace.record(traceEvent(traceId, runId, "run.failed", { agentId: spec.id, error: message }));
       throw error;
+    } finally {
+      if (key !== undefined) {
+        const remaining = (inFlightKeys.get(key) ?? 1) - 1;
+        if (remaining <= 0) inFlightKeys.delete(key);
+        else inFlightKeys.set(key, remaining);
+      }
     }
   };
   const spec: AgentSpec = {
