@@ -435,8 +435,8 @@ export type LocalSandboxPolicy = SandboxPolicy & {
   /**
    * Absolute directories outside `root` that read-only sandbox operations (`readFile`, `readFileBytes`)
    * may read (for example, OS temp scratch directories). Writes, deletes, moves, and shell working
-   * directories stay confined to `root`, and both anti-leak and canonical symlink containment remain
-   * enforced on every read.
+   * directories stay confined to `root`, and the `antiLeak` rules and canonical symlink containment
+   * still apply to every read.
    */
   readonly extraReadOnlyPaths?: readonly string[];
   /**
