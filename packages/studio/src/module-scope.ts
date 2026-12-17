@@ -4,7 +4,7 @@
 // module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs)
 // refuses, at run time, any bare name a file of omega's package would resolve outside that package.
 //
-// Six sources, each its own function, and nothing else:
+// Seven sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, published core bridge, hubNodeCommand), and nothing else:
 //   - omega's own files: inside the installed package that holds the calling module, found from the
 //     caller's import.meta.url by its nearest package.json (MAX_HOPS levels at most), never by walking the
 //     user's directories; symlinks are resolved and a path that leaves the package is refused (a script of
@@ -404,6 +404,16 @@ export function checkoutNodeCommand(anchor: string | URL, args: readonly string[
   return { root, command: process.execPath, args: [...args] };
 }
 
+/** The command that runs `args` with this Node for a verified or downloaded Hub entry root; held paths are refused. */
+export function hubNodeCommand(hubRoot: string, args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("hubNodeCommand");
+  if (typeof hubRoot !== "string" || hubRoot.trim().length === 0) {
+    throw new ModuleScopeError("hubNodeCommand requires a non-empty Hub root directory.");
+  }
+  refuseHeldPath(path.resolve(hubRoot));
+  return { command: process.execPath, args: [...args] };
+}
+
 /**
  * One of {@link CHECKOUT_COMMANDS}, to run with the Omega checkout the caller is built in as its working
  * directory (`root`); refused anywhere else, so no package manager ever runs in a directory a user (or a
@@ -771,9 +781,30 @@ async function projectDependencyNamespaces(
     const namespaces = new Set<Readonly<Record<string, unknown>>>();
     const slot = projectCoreSlot(root, file, PUBLISHED_CORE);
     let publishedUrl: string | undefined;
+    let publishedAliasMatched = false;
     if (slot !== undefined) {
-      const selected = publishedProjectCore(root, slot);
-      publishedUrl = projectCoreRootExport(selected.root, launch, selected.version);
+      if (lstatSync(slot).isSymbolicLink() && launch !== undefined && workerCore !== undefined &&
+          workerCore.origin.mode === "native-esm" && workerCore.namespace !== undefined) {
+        const destination = projectCoreLinkTarget(slot);
+        if (insideProjectCoreTarget(root, destination)) {
+          let candidateRoot: string | undefined;
+          try { candidateRoot = projectCorePath(root, destination, false); } catch { candidateRoot = undefined; }
+          if (candidateRoot !== undefined && lstatSync(candidateRoot, { throwIfNoEntry: false })?.isDirectory() && realpathSync(slot) === candidateRoot) {
+            const manifestFile = projectCorePath(candidateRoot, path.join(candidateRoot, "package.json"), false);
+            const manifest: unknown = JSON.parse(readFileSync(manifestFile, "utf8"));
+            if (manifest !== null && typeof manifest === "object" && !Array.isArray(manifest) &&
+                Object.hasOwn(manifest, "name") && (manifest as Record<string, unknown>)["name"] === WORKSPACE_CORE &&
+                projectCoreRootExport(candidateRoot, launch) === workerCore.origin.url) {
+              namespaces.add(workerCore.namespace);
+              publishedAliasMatched = true;
+            }
+          }
+        }
+      }
+      if (!publishedAliasMatched) {
+        const selected = publishedProjectCore(root, slot);
+        publishedUrl = projectCoreRootExport(selected.root, launch, selected.version);
+      }
     }
     // Validate both fixed coordinates before importing A: a co-installed published instance
     // cannot bypass B's native-origin requirement or cause effects before a B refusal.
@@ -802,7 +833,7 @@ async function projectDependencyNamespaces(
       namespaces.add(await import(publishedUrl) as Readonly<Record<string, unknown>>);
     }
     // Report only after all checks/imports succeed; a refused copy is never a legacy warning.
-    if (status !== undefined) status.skippedProjectCore = slot !== undefined && publishedUrl === undefined;
+    if (status !== undefined) status.skippedProjectCore = slot !== undefined && !publishedAliasMatched && publishedUrl === undefined;
     return [...namespaces];
   } catch {
     throw new ModuleScopeError("Studio refused this project's own Omega core (the @omega/core or @future-agi/omega-core in the project's node_modules). Studio loads that copy only when it can confirm it is the Omega core this omega serve or omega dev runs, or a published copy that passes Studio's checks, and it could not confirm either here (or could not check the project's node_modules safely). Serve the project with the omega that created it, or remove the project's node_modules copy of the core.");

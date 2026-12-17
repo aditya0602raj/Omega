@@ -1499,7 +1499,7 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
-  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  /** Transport retry options (defaults to 6 retries with full jitter for 429/408/409/5xx). Pass `false` or set `OMEGA_MODEL_RETRY=off` to opt out. */
   readonly retry?: boolean | ModelRetryOptions;
 }
 
@@ -4338,15 +4338,15 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
-  return createRetryingModelProvider(
+  if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
+  return carryDefaultRetryTelemetry(provider, createRetryingModelProvider(
     provider,
     withRefusedRetry({
       maxRetries: 6,
       jitter: "full",
       ...(typeof retry === "object" ? retry : {})
     })
-  );
+  ));
 }
 
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
@@ -9330,3 +9330,11 @@ function resumeHandoffOnce(store: ThreadStore | undefined, id: string, idempoten
 }
 // The claim token of a cross-process handoff resume (OME-2371). Imported last so the cited lines above stay put.
 import { randomUUID } from "node:crypto";
+
+// Telemetry defaults/endpoints for default SDK retry wrappers (imported last so cited lines above stay put).
+import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
+function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvider): ModelProvider {
+  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
+  carryAppliedDefaultsReader(provider, wrapped);
+  return wrapped;
+}

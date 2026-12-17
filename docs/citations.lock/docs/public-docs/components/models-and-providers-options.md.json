@@ -7,7 +7,7 @@
       "packages/core/src/chat-completions-sampling.ts:4-12": [{ "text": "", "sha": "84a581d1ebc9" }],
       "packages/core/src/chat-completions-sampling.ts:5-18": [{ "text": "/** Preserve hidden own penalties across masking's spreads; enumerable getters already run once there. */", "sha": "8534e93c5cd1" }],
       "packages/core/src/framework.ts:1486": [{ "text": "/** A test on the source step's output that decides whether the edge is taken. */", "sha": "4bda30832465" }],
-      "packages/core/src/framework.ts:1496-1520": [{ "text": "* The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a", "sha": "115079f7ca36" }, { "text": "* The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a", "sha": "115079f7ca36" }],
+      "packages/core/src/framework.ts:1496-1520": [{ "text": "* The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a", "sha": "8e727886faed" }, { "text": "* The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a", "sha": "8e727886faed" }],
       "packages/core/src/framework.ts:4323-4329": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
       "packages/core/src/framework.ts:4365-4397": [{ "text": "export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {", "sha": "cb5478d3227d" }],
       "packages/core/src/framework.ts:4377-4396": [{ "text": "const adaptive = createOpenAIAdaptiveProvider({", "sha": "0728140fc0c5" }],

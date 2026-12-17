@@ -394,10 +394,10 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     const chain = errorChain(error);
     if (chain.some((entry) => property(entry, "replaySafe") === false)) return false;
     if (reasoningOnly) return isInterruptedTransport(chain);
-    if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true || options.isAdditionalReplaySafe?.(error) === true) return true;
-    // The stream-cut resend grant (resendStreamCutBeforeOutput): the stream's only request was answered and its socket
-    // then closed before any model output. The caller checked the grant, the output state and the chain's count.
-    return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt) ? "gateway" : false;
+    if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true) return true;
+    // Check gateway-status grants before fallback refusal rules (`withRefusedRetry`) so 502/503/504 keep budgets
+    // and retract events; additional replay rules and stream-cut resends follow (`additionalReplaySafety`).
+    return additionalReplaySafety(error, attempt, gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt), options.isAdditionalReplaySafe, cutGrant);
   };
   const resendStreamCut = options.resendStreamCutBeforeOutput === true; const gatewayGrant = gatewayErrorGrantOf(options, maxRetries, resendGatewayErrorRunBudget); const connectionBackoff = connectionBackoffOf(options); const connectCaps = connectRefusedCapsOf(maxRetries, resendGatewayErrorRunBudget, connectionBackoff?.maxResends); const connectRefusedOnly = (error: unknown, proof: Error | undefined): boolean => isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true; const connectionResetOnly = (error: unknown, proof: Error | undefined, attempt: { closedBeforeResponse(error: unknown): boolean } | undefined): boolean => attempt?.closedBeforeResponse(error) === true && !isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true;
   const sleep = options.sleep ?? defaultSleep;
@@ -1254,4 +1254,16 @@ function stallResendVetoed(attempt: GatewayErrorAttempt | undefined, request: Mo
 /** The stream-stall resend's wait: the first connection-class floor plus up to half of it, clamped to `maxDelayMs` and the remaining budget. */
 function stallFloorWaitMs(backoff: ConnectionBackoff | undefined, maxDelayMs: number, remaining: number | undefined, random: () => number): number {
   return connectionWaitMs({ connectionClass: "cut", n: 0, floorMs: backoff?.floorMs ?? DEFAULT_CONNECTION_FLOOR_MS }, maxDelayMs, remaining, random);
+}
+
+function additionalReplaySafety(
+  error: unknown,
+  attempt: { closedAfterResponse(error: unknown): boolean } | undefined,
+  gatewayEligible: boolean,
+  isAdditionalReplaySafe: ((error: unknown) => boolean) | undefined,
+  cutGrant: boolean
+): boolean | "cut" | "gateway" {
+  if (gatewayEligible) return "gateway";
+  if (isAdditionalReplaySafe?.(error) === true) return true;
+  return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : false;
 }

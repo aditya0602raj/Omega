@@ -5,7 +5,7 @@
 // the rehydrated roster (no duplicate members, processes, or admit events) and that generated work
 // ids continue past the ones already on the ledger instead of restarting at `-work-1`.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -120,5 +120,35 @@ describe("defineSociety on a durable rootDir (reboot)", () => {
     expect(first.assign({ description: "a" }).workItemId).toBe("crew-work-1");
     expect(second.assign({ description: "b" }).workItemId).toBe("crew-work-2");
     await harness.stop();
+  });
+
+  it("prunes completed work from the durable snapshot on disk while preserving work-id continuity across reboots", async () => {
+    const rootDir = scratchDir();
+    const { societyFiles } = await import("./harness-os/runtime/society-file-paths.js");
+    const boot1 = await defineHarness({ name: "define-society-compact", rootDir }).start();
+    const crew1 = boot1.defineSociety(CREW);
+    const first = crew1.assign({ description: "task-1" });
+    const second = crew1.assign({ description: "task-2" });
+    boot1.os.society("crew").startAssignment(first.workItemId);
+    boot1.os.society("crew").startAssignment(second.workItemId);
+    crew1.complete(first.workItemId);
+    crew1.complete(second.workItemId);
+    await boot1.stop();
+
+    const { snapshotPath } = societyFiles(rootDir, "crew");
+    const parsed = JSON.parse(readFileSync(snapshotPath, "utf8")) as {
+      assignments?: unknown[];
+      commitments?: unknown[];
+    };
+    expect(parsed.assignments).toEqual([]);
+    expect(parsed.commitments).toEqual([]);
+
+    const boot2 = await defineHarness({ name: "define-society-compact", rootDir }).start();
+    const crew2 = boot2.defineSociety(CREW);
+    expect(crew2.assign({ description: "task-3" }).workItemId).toBe("crew-work-3");
+    const scheduler = boot2.os.society("crew");
+    expect(scheduler.listAssignments({ status: "completed" }).map((a) => a.workItem.id)).toEqual(["crew-work-1", "crew-work-2"]);
+    expect(scheduler.listCommitments().filter((c) => c.status === "fulfilled")).toHaveLength(2);
+    await boot2.stop();
   });
 });

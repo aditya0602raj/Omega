@@ -17,7 +17,7 @@
     "lint": "biome lint --diagnostic-level=error .",
     "format": "node scripts/format.mjs",
     "test:format": "node --test scripts/format.test.mjs",
-    "build": "pnpm -r --sort build",
+    "build": "pnpm -r --sort build && node scripts/link-published-workspace-aliases.mjs",
     "build:computer-use": "sh scripts/build-computer-use.sh",
     "pack:cli": "node scripts/pack-cli.mjs",
     "check:workspace-bins": "node --test scripts/workspace-bins.test.mjs scripts/workspace-bins-built.test.mjs scripts/workspace-bins-stage.test.mjs",

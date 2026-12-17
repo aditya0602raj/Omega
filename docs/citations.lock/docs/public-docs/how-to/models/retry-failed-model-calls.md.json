@@ -10,7 +10,7 @@
       "packages/core/src/model-retry.ts:321-328": [{ "text": "const code = codeFrom(error);", "sha": "c62f152f11ed" }],
       "packages/core/src/model-retry.ts:330-336": [{ "text": "/**", "sha": "5a77b0a1670a" }, { "text": "/**", "sha": "5a77b0a1670a" }],
       "packages/core/src/model-retry.ts:343-346": [{ "text": "const status = statusFrom(entry);", "sha": "4ccc27609ad9" }],
-      "packages/core/src/model-retry.ts:343-442": [{ "text": "const status = statusFrom(entry);", "sha": "5d2632510325" }],
+      "packages/core/src/model-retry.ts:343-442": [{ "text": "const status = statusFrom(entry);", "sha": "91f3175dc10a" }],
       "packages/core/src/model-retry.ts:360-366": [{ "text": "* The replacement's leading reasoning is suppressed; either physical attempt may be billed.", "sha": "84b63058dbd7" }],
       "packages/core/src/model-retry.ts:372-392": [{ "text": "// Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it", "sha": "0c2b33be38c4" }],
       "packages/core/src/model-retry.ts:385-392": [{ "text": "const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);", "sha": "13d3e42fa70a" }, { "text": "const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);", "sha": "13d3e42fa70a" }],
