@@ -71,7 +71,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1224` and `packages/core/src/models.ts:1340`, the Responses API `packages/core/src/models.ts:2567` and `packages/core/src/models.ts:2589`, Anthropic `packages/core/src/models.ts:4857`.
+Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1224` and `packages/core/src/models.ts:1340`, the Responses API `packages/core/src/models.ts:2570` and `packages/core/src/models.ts:2592`, Anthropic `packages/core/src/models.ts:4878`.
 
 </details>
 
@@ -108,7 +108,7 @@ Model provider openai:gpt-4o-mini failed: 404 {"error":{"message":"The model `gp
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7021-7023`, `packages/core/src/models.ts:7086-7102`).
+`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7046-7048`, `packages/core/src/models.ts:7111-7127`).
 
 </details>
 
@@ -315,7 +315,7 @@ export async function main(fetchThroughProxy: typeof fetch) {
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7045`, `packages/core/src/models.ts:7080`, `packages/core/src/models.ts:7080`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1102`, `packages/core/src/models.ts:2343`, `packages/core/src/models.ts:4495`).
+`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7070`, `packages/core/src/models.ts:7105`, `packages/core/src/models.ts:7105`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1102`, `packages/core/src/models.ts:2343`, `packages/core/src/models.ts:4513`).
 
 </details>
 

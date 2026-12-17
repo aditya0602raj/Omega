@@ -411,9 +411,9 @@ If OpenAI rejects the default summary for lack of organization verification, the
 
 <details><summary>Source</summary>
 
-Responses defaults and fallback: `packages/core/src/models.ts:2995-3003`, `packages/core/src/models.ts:2762-2777`, `packages/core/src/models.ts:2531-2594`. Tool choices and budget checks: `packages/core/src/models.ts:1826-1849`, `packages/core/src/models.ts:2345-2356`.
+Responses defaults and fallback: `packages/core/src/models.ts:3013-3021`, `packages/core/src/models.ts:2765-2780`, `packages/core/src/models.ts:2534-2597`. Tool choices and budget checks: `packages/core/src/models.ts:1826-1849`, `packages/core/src/models.ts:2345-2356`.
 
-`packages/core/src/models.ts:1704-1709`, `packages/core/src/models.ts:3115-3164`, `packages/core/src/model-request-truncation.ts:1-96`.
+`packages/core/src/models.ts:1704-1709`, `packages/core/src/models.ts:3133-3182`, `packages/core/src/model-request-truncation.ts:1-96`.
 
 </details>
 
@@ -593,7 +593,7 @@ The options: `packages/core/src/models.ts:1627-1911`. The provider, its headers 
 
 Compaction and continuation: `packages/core/src/models.ts:3361-3368`, `packages/core/src/models.ts:4449-4453`, `packages/core/src/runtime.ts:6180-6206`. Sampling and user metadata: `packages/core/src/models.ts:4431-4440`, `packages/core/src/models.ts:5294-5299`, `packages/core/src/models.ts:5327-5329`.
 
-`packages/core/src/models.ts:4154-4223`, `packages/core/src/models.ts:4554-4564`.
+`packages/core/src/models.ts:4172-4241`, `packages/core/src/models.ts:4572-4582`.
 
 </details>
 
@@ -1211,7 +1211,7 @@ Implement **`countTokens`** if your provider can count a request’s input token
 
 Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
-`packages/core/src/types.ts:899-914`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4492-4493`.
+`packages/core/src/types.ts:907-922`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4510-4511`.
 
 </details>
 
@@ -1333,6 +1333,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 | `outputByteLimit` | `number` | No | — | Byte limit on the answer text of this call, in UTF-8 bytes, set by the runtime from `outputTruncation`. Streaming collection and the native providers stop appending text past it; the runtime still caps the response. |
 | `reasoningEffort` | `string` | No | — | Per-request native reasoning effort for reasoning-capable model families. Providers that support it serialize it to their vendor-specific request body (`reasoning_effort`, `reasoning.effort`, or Anthropic thinking effort). Omit for provider defaults or unsupported models. |
 | `thinkingBudget` | `number` | No | — | Per-call thinking-token budget for Anthropic Messages and native Vertex Gemini. A nonnegative safe integer; zero disables budgeted thinking. Anthropic positive budgets require at least 1024. Overrides provider thinking defaults; explicit request effort wins on Anthropic, and an empty request effort disables thinking on both. Omit to preserve provider defaults. |
+| `speed` | `"fast"` \| `"standard"` | No | — | Per-request speed tier. `"fast"` asks for the route's faster, higher-priced tier: Anthropic Messages sends `speed: "fast"`, and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send a priority tier, and Anthropic sends no `speed`. Providers without a speed tier ignore it. Omit to keep the provider's own default. Any other value is a TypeError on the providers that read it. |
 | `metadata` | `JsonObject` | No | — | The run's `metadata` (from `RunInput`), with any `openApiCredentials` entry removed. Wrappers such as the model router add their own keys; the built-in providers do not send it to the vendor. |
 | `signal` | `AbortSignal` | No | — | The run's abort signal. A provider should stop the call and reject when it fires. |
 | `mcpApprover` | `(ask) => …` | No | — | Decides a remote MCP approval of an OpenAI Responses provider (its `mcpServers`) when the provider has no `mcpApproval` callback and `mcpApprovalBridge` is not `false`. Host runtime control: the runtime sets it from the run's `approveTool`; it is not copied from RunInput metadata or imported message metadata. Only `approved: true` approves; a throw fails the call and approves nothing. A denial may carry a `reason` (a stock phrase or the approver's own words: keep values of the request out of it): it is redacted, cut to 200 characters (a cut reason ends with `…`), and listed in the response's `metadata.mcpApprovalDenials`. With `shareReason: true` it is also sent to the model on the approval response. Other providers ignore it. |
@@ -1347,7 +1348,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:400-405`, `packages/core/src/model-request-truncation.ts:1-96`, `packages/core/src/models.ts:3115-3164`.
+`packages/core/src/types.ts:400-405`, `packages/core/src/model-request-truncation.ts:1-96`, `packages/core/src/models.ts:3133-3182`.
 
 </details>
 
@@ -1355,7 +1356,15 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5052-5054`, `packages/core/src/runtime.ts:9584-9587`, `packages/core/src/runtime.ts:9692-9694`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2401-2403`, `packages/core/src/models.ts:6174-6180`, `packages/core/src/models.ts:8698-8704`, `packages/core/src/models.ts:8935-8941`, `packages/core/src/models.ts:10084-10095`, `packages/core/src/models.ts:1409-1412`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5051-5053`, `packages/core/src/runtime.ts:9568-9571`, `packages/core/src/runtime.ts:9676-9678`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2404-2406`, `packages/core/src/models.ts:6199-6205`, `packages/core/src/models.ts:8721-8727`, `packages/core/src/models.ts:8958-8964`, `packages/core/src/models.ts:10107-10118`, `packages/core/src/models.ts:1409-1412`.
+
+</details>
+
+`ModelRequest.speed` asks for the route's speed tier for one call. `"fast"` asks for the faster, higher-priced tier: the Anthropic Messages provider sends `speed: "fast"` (Anthropic fast mode, on the models that offer it), and the OpenAI Responses provider sends `service_tier: "priority"`. `"standard"` asks for the standard tier: the Responses provider then sends `service_tier: "default"` where it would otherwise send priority (its default on OpenAI's API), and Anthropic sends no `speed`. It is unset by default, which keeps each provider's own tier; set it when you want a call faster at a higher price, or want to turn a default priority tier off. Providers without a speed tier ignore it. A value other than `"fast"` or `"standard"`, or a getter in place of a data field, is a `TypeError` before anything is sent, and under a hard spend budget both providers refuse `"fast"` before sending, because the price table holds only the standard rate. `omega chat` sets it from `/fast`.
+
+<details><summary>Source</summary>
+
+The declaration: `packages/core/src/types.ts:453-460`; the reader: `packages/core/src/model-request-reasoning.ts:18-29`; Anthropic: `packages/core/src/models.ts:5313` and `packages/core/src/models.ts:5435`; Responses: `packages/core/src/models.ts:2847-2853`; the hard-budget refusals: `packages/core/src/models.ts:2400-2402` and `packages/core/src/models.ts:4608-4610`.
 
 </details>
 
@@ -1367,7 +1376,7 @@ For Chat Completions sent to `https://openrouter.ai/api/v1/chat/completions`, us
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/types.ts:2764-2777`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1598`, `packages/core/src/models.ts:3182`; Anthropic validation and placement: `packages/core/src/models.ts:4827`, `packages/core/src/models.ts:5151-5160`, `packages/core/src/models.ts:5168-5181`, `packages/core/src/models.ts:5314-5316`.
+The declaration: `packages/core/src/types.ts:2772-2785`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1598`, `packages/core/src/models.ts:3200`; Anthropic validation and placement: `packages/core/src/models.ts:4848`, `packages/core/src/models.ts:5172-5181`, `packages/core/src/models.ts:5189-5202`, `packages/core/src/models.ts:5338-5340`.
 
 </details>
 
@@ -1731,9 +1740,9 @@ A usage report has these fields:
 
 <details><summary>Source</summary>
 
-Compaction accounting: `packages/core/src/models.ts:4278-4303`, `packages/core/src/spend-usage.ts:15-19`.
+Compaction accounting: `packages/core/src/models.ts:4296-4321`, `packages/core/src/spend-usage.ts:15-19`.
 
-`packages/core/src/types.ts:493-497`, `packages/core/src/spend-budget.ts:80`, `packages/core/src/spend-budget.ts:329`.
+`packages/core/src/types.ts:501-505`, `packages/core/src/spend-budget.ts:80`, `packages/core/src/spend-budget.ts:329`.
 
 </details>
 
@@ -1746,7 +1755,7 @@ Compaction accounting: `packages/core/src/models.ts:4278-4303`, `packages/core/s
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:503-506`; provider reader: `packages/core/src/models.ts:1488-1503`; telemetry validation and forwarding: `packages/core/src/runtime-model-response-telemetry.ts:104-106`, `packages/core/src/runtime-model-response-telemetry.ts:140-148`.
+Declaration: `packages/core/src/types.ts:511-514`; provider reader: `packages/core/src/models.ts:1488-1503`; telemetry validation and forwarding: `packages/core/src/runtime-model-response-telemetry.ts:104-106`, `packages/core/src/runtime-model-response-telemetry.ts:140-148`.
 
 </details>
 

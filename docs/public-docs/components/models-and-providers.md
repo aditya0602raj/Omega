@@ -209,7 +209,7 @@ The test checks the `Authorization` header of each request, that the proxied pro
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6844-6940`, `packages/core/src/models.ts:7020-7103`.
+The options and where the key is read: `packages/core/src/models.ts:6869-6965`, `packages/core/src/models.ts:7045-7128`.
 
 </details>
 
@@ -781,7 +781,7 @@ To force one tool, set `toolChoice: { type: "tool", name }` on a model request. 
 
 <details><summary>Source</summary>
 
-Run option and recorded selection: `packages/core/src/runtime.ts:1371-1372`, `packages/core/src/types.ts:1145`. Configured models and the validator: `packages/core/src/model-selection.ts:39-67`. Named tool choice: `packages/core/src/named-tool-choice.ts:1-18`, `packages/core/src/models.ts:1533-1535`, `packages/core/src/models.ts:3100-3101`, `packages/core/src/cohere-chat.ts:211`, `packages/core/src/ollama-chat.ts:202`.
+Run option and recorded selection: `packages/core/src/runtime.ts:1371-1372`, `packages/core/src/types.ts:1153`. Configured models and the validator: `packages/core/src/model-selection.ts:39-67`. Named tool choice: `packages/core/src/named-tool-choice.ts:1-18`, `packages/core/src/models.ts:1533-1535`, `packages/core/src/models.ts:3118-3119`, `packages/core/src/cohere-chat.ts:211`, `packages/core/src/ollama-chat.ts:202`.
 
 </details>
 

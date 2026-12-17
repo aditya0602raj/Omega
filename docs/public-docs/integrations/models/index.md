@@ -549,7 +549,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6814-6824`, `packages/core/src/models.ts:7034-7062`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1049-1051`. What each provider accepts: `packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`, `packages/core/src/models.ts:2269`, `packages/core/src/models.ts:4363`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5151-5160`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7059-7087`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1049-1051`. What each provider accepts: `packages/core/src/models.ts:1065-1066`, `packages/core/src/models.ts:1104`, `packages/core/src/models.ts:2269`, `packages/core/src/models.ts:4381`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5172-5181`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

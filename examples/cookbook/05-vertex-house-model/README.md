@@ -239,7 +239,7 @@ The fake Google lives in [`fake-vertex.mjs`](fake-vertex.mjs). It answers the to
 
 <details><summary>Source</summary>
 
-The buffering of the OpenAI-compatible endpoint is described in the streaming provider's header (`packages/core/src/vertex-gemini-stream.ts:1-8`). The zero-config vendors: `packages/core/src/models.ts:6809-6824`. The built-in prices: `packages/core/src/model-list-prices.ts:119-126`.
+The buffering of the OpenAI-compatible endpoint is described in the streaming provider's header (`packages/core/src/vertex-gemini-stream.ts:1-8`). The zero-config vendors: `packages/core/src/models.ts:6834-6849`. The built-in prices: `packages/core/src/model-list-prices.ts:119-126`.
 
 </details>
 

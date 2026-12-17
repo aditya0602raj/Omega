@@ -186,7 +186,7 @@ Plain `ToolDefinition` objects and `defineTool()` definitions read these three o
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2053-2088`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
+`packages/core/src/types.ts:2061-2096`, `packages/core/src/tools.ts:542-543`, `packages/core/src/tools.ts:633-641`, `packages/core/src/tools.ts:965-969`, `packages/core/src/tools.ts:991-1003`, `packages/core/src/completion-audit.ts:52-58`, `packages/core/src/tool-returns-command.ts:11-20`, `packages/core/src/workflow-command.ts:178-226`, `packages/core/src/workflow-command.ts:266-275`.
 
 </details>
 
@@ -498,7 +498,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1778-1779`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:243-261`).
+Declaration (`packages/core/src/types.ts:1786-1787`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:243-261`).
 
 </details>
 
@@ -506,7 +506,7 @@ Declaration (`packages/core/src/types.ts:1778-1779`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1780-1781`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:246-261`).
+Declaration (`packages/core/src/types.ts:1788-1789`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:246-261`).
 
 </details>
 
@@ -982,7 +982,7 @@ The runtime records the policy and enforces none of it: it trims nothing to `max
 
 <details><summary>Source</summary>
 
-The policy's fields are declared in `packages/core/src/types.ts:1945-1958`. A permission request copies it (`packages/core/src/permissions.ts:917-934`), and the contract reads `required` (`packages/core/src/agent-contract.ts:1092`). The tool loop does not read `kinds`, `maxPreviewChars` or `redact`.
+The policy's fields are declared in `packages/core/src/types.ts:1953-1966`. A permission request copies it (`packages/core/src/permissions.ts:917-934`), and the contract reads `required` (`packages/core/src/agent-contract.ts:1092`). The tool loop does not read `kinds`, `maxPreviewChars` or `redact`.
 
 </details>
 

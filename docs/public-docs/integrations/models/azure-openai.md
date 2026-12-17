@@ -205,7 +205,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7091-7096`, `packages/core/src/models.ts:7137-7150`.
+`packages/core/src/azure-openai-provider.ts:205-230`, `packages/core/src/models.ts:7116-7121`, `packages/core/src/models.ts:7162-7175`.
 
 </details>
 

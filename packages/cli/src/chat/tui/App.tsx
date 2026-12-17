@@ -108,6 +108,8 @@ import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
 import { TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
 import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js";
+import { isChatNativeEffortLevel } from "../model-effort-profile.js";
+import { modelAwareSlashArgChoices } from "./effort-slash-args.js";
 import type { ChatSessionSummary } from "../session-controls.js"; import { formatTranscriptTurnCount, resumedTurnCount } from "../transcript-turns.js";
 import { currentLiveChatSessionRef } from "../session-switch.js";
 import { renderKeybindings } from "./keybindings.js";
@@ -2296,7 +2298,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // `/effort` path so the operator state, its receipt, and the HUD chip all update live; at a ladder
     // boundary it prints an honest "already at the … effort" notice instead of a silent no-op.
     if (key.meta && (_input === "," || _input === ".")) {
-      const outcome = stepChatEffort(state.status.effort, _input === "." ? "up" : "down");
+      // Model-aware: step through the levels THIS model takes; a model with none says so.
+      const levels = state.status.effortLevels?.filter(isChatNativeEffortLevel);
+      if (levels !== undefined && levels.length === 0) {
+        dispatch({ type: "system", text: `${state.status.model ?? "this model"} takes no effort setting, so there is no level to step. /effort says more.` });
+        return;
+      }
+      const outcome = stepChatEffort(state.status.effort, _input === "." ? "up" : "down", levels);
       if (outcome.changed && controller.dispatchSlash !== undefined) {
         controller.dispatchSlash(`/effort ${outcome.to}`);
       } else {
@@ -5138,6 +5146,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
           } : {})}
           readClipboard={readClipboard}
+          slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
           vimEnabled={vimEnabled}
           {...(resolvedKeymap.get("history-search") !== undefined ? { historySearchBinding: resolvedKeymap.get("history-search")! } : {})}
           {...(resolvedKeymap.get("clipboard-paste") !== undefined ? { clipboardBinding: resolvedKeymap.get("clipboard-paste")! } : {})}

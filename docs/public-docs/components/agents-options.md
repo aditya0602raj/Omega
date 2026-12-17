@@ -146,7 +146,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1637-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1729-1733`.
+`packages/core/src/runtime.ts:1637-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1737-1741`.
 
 </details>
 
@@ -352,7 +352,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1637-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1729-1733`.
+`packages/core/src/runtime.ts:1637-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1737-1741`.
 
 </details>
 
@@ -1628,7 +1628,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1469-1475`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/runtime.ts:3073`, `packages/core/src/otel-genai-spans.ts:92-109`, `packages/core/src/trace-context/carrier.ts:42-53`.
+`packages/core/src/types.ts:1477-1483`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/runtime.ts:3073`, `packages/core/src/otel-genai-spans.ts:92-109`, `packages/core/src/trace-context/carrier.ts:42-53`.
 
 </details>
 

@@ -220,7 +220,7 @@ MISTRAL_API_KEY=<your key> node --import tsx --test examples/docs/integrations/m
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7111-7134`, `packages/core/src/models.ts:6869-6870`, `packages/core/src/models.ts:7136-7150`.
+`packages/core/src/models.ts:7136-7159`, `packages/core/src/models.ts:6894-6895`, `packages/core/src/models.ts:7161-7175`.
 
 </details>
 

@@ -357,7 +357,7 @@ The unit of `start` and `end` depends on `type`: character offsets for `url_cita
 
 <details><summary>Source</summary>
 
-The `ModelReasoningBlock` and `ModelCitation` types, and the fields on `ModelResponse` and `RunOutput` (`packages/core/src/types.ts:571-607`, `packages/core/src/types.ts:1570-1580`); the tests for each provider, the final turn and the guardrail cases (`packages/core/src/final-message-content-blocks.test.ts:87-321`).
+The `ModelReasoningBlock` and `ModelCitation` types, and the fields on `ModelResponse` and `RunOutput` (`packages/core/src/types.ts:579-615`, `packages/core/src/types.ts:1578-1588`); the tests for each provider, the final turn and the guardrail cases (`packages/core/src/final-message-content-blocks.test.ts:87-321`).
 
 </details>
 
@@ -473,7 +473,7 @@ The test uses an in-memory client, and checks that it was asked about `user-7` a
 
 <details><summary>Source</summary>
 
-The context types, and every field a tool receives (`packages/core/src/types.ts:1674-1787`).
+The context types, and every field a tool receives (`packages/core/src/types.ts:1682-1795`).
 
 </details>
 

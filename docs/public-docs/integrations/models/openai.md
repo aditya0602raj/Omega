@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7066-7082`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3167-3169`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7091-7107`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3185-3187`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -215,7 +215,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6869-6870`, `packages/core/src/models.ts:7066-7082`, `packages/core/src/models.ts:7086-7091`.
+`packages/core/src/models.ts:6894-6895`, `packages/core/src/models.ts:7091-7107`, `packages/core/src/models.ts:7111-7116`.
 
 </details>
 

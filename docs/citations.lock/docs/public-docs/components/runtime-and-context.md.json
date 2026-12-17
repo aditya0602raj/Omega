@@ -26,13 +26,13 @@
       "packages/core/src/runtime.ts:9328-9343": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/runtime.ts:9916": [{ "text": "// GATE-CMP-022: `run.finished` is the run's own terminal STATUS event, and a run whose", "sha": "ad0dafcfd3a7" }],
       "packages/core/src/streaming.ts:380-388": [{ "text": "function throwIfModelStreamAborted(signal: AbortSignal | undefined, providerId?: string): void {", "sha": "e758d11974b9" }, { "text": "function throwIfModelStreamAborted(signal: AbortSignal | undefined, providerId?: string): void {", "sha": "e758d11974b9" }],
-      "packages/core/src/types.ts:1441-1526": [{ "text": "export interface RuntimeJournalOptions {", "sha": "e1db87c3a927" }],
-      "packages/core/src/types.ts:1508-1512": [{ "text": "/**", "sha": "b777b49bfae7" }],
-      "packages/core/src/types.ts:1570-1580": [{ "text": "/**", "sha": "597333ad2dc4" }],
-      "packages/core/src/types.ts:1674-1787": [{ "text": "export interface RuntimeContext {", "sha": "1c11fdcd6f2b" }],
-      "packages/core/src/types.ts:1769-1777": [{ "text": "/**", "sha": "919e030e5602" }],
-      "packages/core/src/types.ts:2114-2118": [{ "text": "/**", "sha": "703851a2416c" }],
-      "packages/core/src/types.ts:571-607": [{ "text": "/** One reasoning (thinking) block the model produced in a turn, in the order the provider sent it. */", "sha": "38eee17550e1" }]
+      "packages/core/src/types.ts:1449-1534": [{ "text": "export interface RuntimeJournalOptions {", "sha": "e1db87c3a927" }],
+      "packages/core/src/types.ts:1516-1520": [{ "text": "/**", "sha": "b777b49bfae7" }],
+      "packages/core/src/types.ts:1578-1588": [{ "text": "/**", "sha": "597333ad2dc4" }],
+      "packages/core/src/types.ts:1682-1795": [{ "text": "export interface RuntimeContext {", "sha": "1c11fdcd6f2b" }],
+      "packages/core/src/types.ts:1777-1785": [{ "text": "/**", "sha": "919e030e5602" }],
+      "packages/core/src/types.ts:2122-2126": [{ "text": "/**", "sha": "703851a2416c" }],
+      "packages/core/src/types.ts:579-615": [{ "text": "/** One reasoning (thinking) block the model produced in a turn, in the order the provider sent it. */", "sha": "38eee17550e1" }]
     }
   }
 }

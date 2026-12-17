@@ -11090,8 +11090,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
         expect.objectContaining({ verbose: expect.objectContaining({ verboseMode: true }) }),
         expect.objectContaining({ verbose: expect.objectContaining({ verboseMode: false }) }),
         expect.objectContaining({ fast: expect.objectContaining({ fastMode: true, effort: "low" }) }),
-      expect.objectContaining({ fast: expect.objectContaining({ command: "/fast status", status: "on", effectiveEffort: "low" }) }),
-      expect.objectContaining({ effort: { protocol: "omega-chat-operator-control/v0", effort: "high", fastMode: false, effectiveEffort: "high" } }),
+      // The fixture model takes no effort setting, so the effort actually sent is "none" (model-aware receipts).
+      expect.objectContaining({ fast: expect.objectContaining({ command: "/fast status", status: "on", effort: "low", effectiveEffort: "none", model: "fixture-capture", fastTier: "none" }) }),
+      expect.objectContaining({ effort: { protocol: "omega-chat-operator-control/v0", effort: "high", fastMode: false, effectiveEffort: "none", model: "fixture-capture", levels: [] } }),
       expect.objectContaining({ personality: { protocol: "omega-chat-operator-control/v0", personality: "precise" } }),
       expect.objectContaining({ "output-style": { protocol: "omega-chat-operator-control/v0", outputStyle: "terse" } }),
       expect.objectContaining({ goal: { protocol: "omega-chat-operator-control/v0", goal: "ship --json operator controls" } }),
@@ -11198,8 +11199,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect(text).toContain("raw: rawMode=on");
       expect(text).toContain("verbose: rawMode=on");
       expect(text).toContain("verboseMode=on");
-      expect(text).toContain("fast: rawMode=on");
-    expect(text).toContain("effort: effort=medium");
+      expect(text).toContain("fixture-capture has no fast tier and takes no effort setting, so fast mode changes nothing on it");
+    expect(text).toContain("fixture-capture takes no reasoning-effort setting. medium is kept for reasoning models.");
     expect(text).toContain("title: title=Roadmap Sync");
     expect(text).toContain("theme: theme=plain");
     expect(text).toContain("statusline: statusline=off");

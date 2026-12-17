@@ -165,7 +165,7 @@ In every case the call must also be to the same tool, from the same agent id, fo
 
 <details><summary>Source</summary>
 
-`ToolPermissionRequirement`: `packages/core/src/types.ts:1922`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1136`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1070`.
+`ToolPermissionRequirement`: `packages/core/src/types.ts:1930`. The shortest duration wins, and no permissions means `per-call`: `mostRestrictiveDuration`, `packages/core/src/permissions.ts:1136`. The coverage rules, arguments included: `grantCoversApproval`, `packages/core/src/permissions.ts:1070`.
 
 </details>
 

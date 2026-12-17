@@ -116,7 +116,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1639-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1729-1733`.
+`packages/core/src/runtime.ts:1639-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1737-1741`.
 
 </details>
 

@@ -220,7 +220,7 @@ GROQ_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mode
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7111-7134`, `packages/core/src/models.ts:7140-7145`, `packages/core/src/models.ts:7090-7096`.
+`packages/core/src/models.ts:7136-7159`, `packages/core/src/models.ts:7165-7170`, `packages/core/src/models.ts:7115-7121`.
 
 </details>
 

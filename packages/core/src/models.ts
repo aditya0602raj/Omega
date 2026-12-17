@@ -19,7 +19,7 @@ import { carryAppliedDefaultsReader, modelServerEndpoints, parseGenAiServerEndpo
 import type { ProviderAppliedDefaultsReader } from "./trace-context/embedding-telemetry-fields.js";
 import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, promptCacheKeyField, promptCacheBreakpoints, promptCacheDiagnosticMask, promptCacheHttpError, withOpenRouterCacheBreakpoints } from "./prompt-cache.js";
 import { THINKING_ONLY_METADATA } from "./thinking-only-reask.js";
-import { maskRequestWithReasoning, readRequestReasoning } from "./model-request-reasoning.js";
+import { maskRequestWithReasoning, readRequestReasoning, readRequestSpeed } from "./model-request-reasoning.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, OMEGA_MODEL_PROVIDER_SPEND_BINDING
 } from "./types.js";
@@ -2397,6 +2397,9 @@ export class StructuredResponsesProvider implements ModelProvider {
         if (tier !== undefined && tier !== "default") {
           throw new Error(`Hard budgets cannot price OpenAI's ${String(tier)} service tier (serviceTier on ${this.id}): its rate differs from the model's price. Use serviceTier "default" (or leave it unset), or a soft budget.`);
         }
+        if (readRequestSpeed(request) === "fast") {
+          throw new Error(`Hard budgets cannot price OpenAI's priority service tier (the request's speed "fast" on ${this.id}): its rate differs from the model's price. Send speed "standard" (or leave it unset), or use a soft budget.`);
+        }
         // A hosted search costs a fee per call that no price table holds, and its results add unknown content to the input.
         if (this.hostedToolList.length > 0) {
           throw new Error(`Hard budgets cannot price OpenAI's hosted tools (hostedTools on ${this.id}): each tool is billed per call and its results add content to the input. Drop hostedTools or use a soft budget.`);
@@ -2498,14 +2501,14 @@ export class StructuredResponsesProvider implements ModelProvider {
     };
     if (this.mcp === undefined) {
       return restoreToolCallNames(
-        withBackground(this.withChainMetadata(this.withServedTier(this.withIncluded(responseFromResponsesObject(first), first), first.service_tier), last.capture ? first.id : undefined, last.chain)),
+        withBackground(this.withChainMetadata(this.withServedTier(this.withIncluded(responseFromResponsesObject(first), first), first.service_tier, providerRequest), last.capture ? first.id : undefined, last.chain)),
         providerRequest.tools, `responses:${this.id}`);
     }
     const settled = await this.settleMcpApprovals(first, send, ownField(providerRequest, "mcpApprover"), {
       resendForbidden: () => roundForbidden,
       assertTimeLeft: () => this.assertMcpRoundTimeLeft(started)
     }, providerRequest.agent);
-    const built = this.withServedTier(this.withIncluded(responseFromResponsesObject(settled.raw), settled.raw), settled.raw.service_tier);
+    const built = this.withServedTier(this.withIncluded(responseFromResponsesObject(settled.raw), settled.raw), settled.raw.service_tier, providerRequest);
     return restoreToolCallNames(
       withBackground(this.withChainMetadata(this.withMcpTurn(built, settled.calls, settled.usage, settled.listings, settled.denials), last.capture ? settled.raw.id : undefined, last.chain)),
       providerRequest.tools, `responses:${this.id}`);
@@ -2597,7 +2600,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     try {
       for (;;) {
         const sendsSummary = this.reasoningSummaryValue(providerRequest) !== undefined;
-        const sentDefaultTier = this.explicitTier() === undefined && this.defaultTier() !== undefined;
+        const sentDefaultTier = readRequestSpeed(providerRequest) === undefined && this.explicitTier() === undefined && this.defaultTier() !== undefined;
         const body = this.responsesBodyFor(providerRequest, stream, { dropRetention, dropChain }, extraInput, true);
         const resolved = await this.withMcpSecrets(body.body);
         secrets = resolved.secrets;
@@ -2837,9 +2840,24 @@ export class StructuredResponsesProvider implements ModelProvider {
     return this.explicitTier() ?? this.defaultTier();
   }
 
-  /** The response with the tier that served it in `metadata.serviceTier`; unchanged unless the `serviceTier` option is set. */
-  private withServedTier(response: ModelResponse, served: unknown): ModelResponse {
-    if (this.activeTier() === undefined || typeof served !== "string") return response;
+  /**
+   * The tier `request` sends. Its `speed` wins over the provider's tier: `"fast"` sends `priority`, and `"standard"`
+   * sends `default` where the provider would otherwise send a priority tier (and the provider's tier, or none, elsewhere).
+   */
+  private requestTier(request: ModelRequest): string | undefined {
+    const speed = readRequestSpeed(request);
+    const active = this.activeTier();
+    if (speed === "fast") return "priority";
+    if (speed === "standard") return active === "priority" || active === "fast" ? "default" : active;
+    return active;
+  }
+
+  /**
+   * The response with the tier that served it in `metadata.serviceTier`; unchanged unless a tier was sent (the
+   * `serviceTier` option, the provider's default tier, or the request's `speed`).
+   */
+  private withServedTier(response: ModelResponse, served: unknown, request: ModelRequest): ModelResponse {
+    if (this.requestTier(request) === undefined || typeof served !== "string") return response;
     return { ...response, metadata: { ...(response.metadata ?? {}), serviceTier: served } };
   }
 
@@ -2962,7 +2980,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         resendForbidden: () => roundForbidden,
         assertTimeLeft: () => this.assertMcpRoundTimeLeft(started)
       }, providerRequest.agent);
-      const built = this.withServedTier(this.withIncluded(responseFromResponsesObject(settled.raw), settled.raw), settled.raw.service_tier);
+      const built = this.withServedTier(this.withIncluded(responseFromResponsesObject(settled.raw), settled.raw), settled.raw.service_tier, providerRequest);
       const answered = restoreToolCallNames(
         this.withChainMetadata(this.withMcpTurn(built, settled.calls, settled.usage, settled.listings, settled.denials), last.capture ? settled.raw.id : undefined, last.chain),
         providerRequest.tools, `responses:${this.id}`);
@@ -2988,7 +3006,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         ...typedContentFields([], responsesTypedCitations(state.providerTurnOutput())),
         ...responsesTextTurnMetadata(toolCalls, state.providerTurnOutput()),
         raw: state.rawSummary()
-      }, [...state.reasoningSummaryItems()]), { output: turnOutput }, state.deltaLogprobs), state.servedTier), openAIResponsesMcpCalls(turnOutput) ?? []), capture ? state.id : undefined, chain),
+      }, [...state.reasoningSummaryItems()]), { output: turnOutput }, state.deltaLogprobs), state.servedTier, providerRequest), openAIResponsesMcpCalls(turnOutput) ?? []), capture ? state.id : undefined, chain),
       metadata: {
         providerId: this.id,
         api: "responses",
@@ -3047,7 +3065,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     // The summary and tier this provider turned on itself; an option that set either explicitly is not a default.
     const defaulted = [
       ...(summary !== undefined && ownField(this.options, "reasoningSummary") === undefined ? ["reasoningSummary"] : []),
-      ...(tier !== undefined && this.explicitTier() === undefined ? ["serviceTier"] : [])
+      ...(tier !== undefined && this.explicitTier() === undefined && readRequestSpeed(request) === undefined ? ["serviceTier"] : [])
     ];
     return {
       appliedDefaults: {
@@ -3247,7 +3265,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         : {}),
       ...responsesTextField(request, this.options, isResponsesTextVerbosity(this.options.verbosity) ? this.options.verbosity : undefined),
       ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
-      ...serviceTierField(this.activeTier()),
+      ...serviceTierField(this.requestTier(request)),
       ...(this.bodyOptions.background ? { background: true, store: true } : this.options.store !== undefined ? { store: this.options.store } : {}),
       ...(retention !== undefined ? { prompt_cache_retention: retention } : {}),
       ...(include.length > 0 ? { include: [...include] } : {}),
@@ -4587,6 +4605,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
           const set = [...(this.serverTools.length > 0 ? ["serverTools"] : []), ...(this.mcp !== undefined ? ["mcpServers"] : [])].join(" and ");
           throw new Error(`Hard budgets cannot price Anthropic's server tools or MCP servers (${set} on ${this.id}): web search is billed per search, code execution per container hour, the web tools and code execution add fetched content and command output to the input, and MCP tool listings and results are added to the input by the API. Drop ${set} or use a soft budget.`);
         }
+        if (readRequestSpeed(request) === "fast") {
+          throw new Error(`Hard budgets cannot price Anthropic's fast mode (the request's speed "fast" on ${this.id}): it is billed above the model's standard rate. Send speed "standard" (or leave it unset), or use a soft budget.`);
+        }
         assertHardBudgetPricesOpenRouterPdf(this.id, this.baseUrl, request);
         const body = this.body(request, true);
         const input = estimateSerializedInputTokensUpperBound(body, providerFramingAllowance(request)) +
@@ -5287,6 +5308,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // Extended thinking: newer models (opus-4.8) use ADAPTIVE thinking + output_config.effort; older ones use
     // enabled + budget_tokens. thinkingEffort (adaptive) takes precedence.
     const { reasoningEffort, thinkingBudget: requestBudget } = readRequestReasoning(request, 1024);
+    // Anthropic fast mode: a top-level `speed: "fast"` runs the same model at a faster output rate, at a
+    // higher per-token price and on its own rate limit. Only `"fast"` is sent; `"standard"` is the default.
+    const fastSpeed = readRequestSpeed(request) === "fast";
     const thinkingBudget = requestBudget ?? this.options.thinkingBudget;
     const requestExplicitlySuppressesThinking = reasoningEffort === "";
     const requestThinkingEffort = reasoningEffort ?? (requestBudget === undefined ? this.options.thinkingEffort : undefined);
@@ -5408,6 +5432,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...(stop !== undefined ? { stop_sequences: [...(stop as readonly string[])] } : {}),
       ...(this.userId !== undefined ? { metadata: { user_id: this.userId } } : {}),
       ...(this.contextManagement !== undefined ? { context_management: this.contextManagement } : {}),
+      ...(fastSpeed ? { speed: "fast" } : {}),
       ...(stream ? { stream: true } : {})
     };
   }

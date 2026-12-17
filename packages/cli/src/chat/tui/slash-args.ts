@@ -161,11 +161,14 @@ const TRUST_CHOICES: readonly SlashArgChoice[] = [
 ];
 
 const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
+  // The whole ladder, for a surface that does not know the model. The full-screen terminal replaces it with
+  // the CURRENT model's own levels (effort-slash-args.ts), so it never offers a level the model lacks.
   "/effort": [
     { value: "low", summary: "least native reasoning" },
     { value: "medium", summary: "default native reasoning" },
     { value: "high", summary: "strong native reasoning" },
-    { value: "xhigh", summary: "maximum tier when the model supports it" }
+    { value: "xhigh", summary: "extended reasoning when the model supports it" },
+    { value: "max", summary: "the most reasoning the model allows, when it supports it" }
   ],
   "/theme": THEME_CHOICES,
   "/skin": SKIN_CHOICES,
@@ -180,8 +183,8 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/societymode": SOCIETY_MODE_CHOICES,
   "/society_mode": SOCIETY_MODE_CHOICES,
   "/fast": [
-    { value: "on", summary: "fast-response steering on" },
-    { value: "off", summary: "fast-response steering off" },
+    { value: "on", summary: "fast tier on where the model has one (else low effort)" },
+    { value: "off", summary: "standard speed" },
     { value: "status", summary: "show current state" }
   ],
   "/indicator": INDICATOR_CHOICES,
@@ -230,6 +233,38 @@ export function activeSlashArg(value: string, sources?: SlashArgSources): Active
     return undefined;
   }
   return { command, partial: match[2] ?? "" };
+}
+
+/**
+ * Choices that replace a command's fixed set for the current session (the model-aware `/effort` and `/fast`
+ * menus). A command absent here keeps its fixed set.
+ */
+export type SlashArgChoiceOverrides = Readonly<Record<string, readonly SlashArgChoice[]>>;
+
+let lastWithOverrides:
+  | { readonly key: string; readonly base: SlashArgSources | undefined; readonly source: SlashArgSources | undefined }
+  | undefined;
+
+/**
+ * Layer session overrides (the model-aware `/effort` and `/fast` menus) over a run-time source (the `/model`
+ * ids): an override wins for its command, every other command asks the base source. The same function comes
+ * back while the overrides' content and the base are unchanged, so the composer's memo holds.
+ */
+export function slashArgSourcesWithOverrides(
+  overrides: SlashArgChoiceOverrides | undefined,
+  base: SlashArgSources | undefined
+): SlashArgSources | undefined {
+  if (overrides === undefined || Object.keys(overrides).length === 0) {
+    return base;
+  }
+  const key = JSON.stringify(overrides);
+  const last = lastWithOverrides;
+  if (last !== undefined && last.key === key && last.base === base) {
+    return last.source;
+  }
+  const source: SlashArgSources = (command) => overrides[command] ?? base?.(command);
+  lastWithOverrides = { key, base, source };
+  return source;
 }
 
 /** All choices for a command (empty when the command has no picker). */

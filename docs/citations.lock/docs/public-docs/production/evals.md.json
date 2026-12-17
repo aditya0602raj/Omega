@@ -105,7 +105,7 @@
       "packages/core/src/tool-use-eval.ts:261-267": [{ "text": "const totalPenalty =", "sha": "ada37fa2472b" }],
       "packages/core/src/tool-use-eval.ts:496-502": [{ "text": "function makeCallSignature(result: ToolResult): string {", "sha": "ff2a135f27db" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
-      "packages/core/src/types.ts:453-457": [{ "text": "/**", "sha": "6b841882156b" }],
+      "packages/core/src/types.ts:461-465": [{ "text": "/**", "sha": "6b841882156b" }],
       "packages/core/src/workflow-evals.ts:1165-1170": [{ "text": "case \"workflow.tool.called\": {", "sha": "88495d4e7757" }],
       "packages/core/src/workflow-evals.ts:1333-1375": [{ "text": "case \"workflow.max_supersteps\": {", "sha": "c76b894f7453" }],
       "packages/core/src/workflow-evals.ts:290": [{ "text": "const { repeats } = resolveEvalRunOptions(options);", "sha": "2cdf8800a578" }],

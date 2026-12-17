@@ -61,11 +61,11 @@
       "packages/core/src/models.ts:1588": [{ "text": "...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })", "sha": "d1e05c5ad295" }],
       "packages/core/src/models.ts:1589-1591": [{ "text": "}", "sha": "c28cdb237462" }],
       "packages/core/src/models.ts:2343": [{ "text": "* `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is", "sha": "fafb6f3769ef" }],
-      "packages/core/src/models.ts:3161-3163": [{ "text": "searchable && tool.deferLoading === true && !replay.loaded.has(wireName(tool.name));", "sha": "c38a03ba2702" }],
-      "packages/core/src/models.ts:3173": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/models.ts:4495": [{ "text": "private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;", "sha": "aaaf3f9111c5" }],
-      "packages/core/src/models.ts:5269-5281": [{ "text": "for (const server of serverTools) {", "sha": "bd8bd5249fa3" }],
-      "packages/core/src/models.ts:5313": [{ "text": "? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)", "sha": "cee3b0172ba3" }],
+      "packages/core/src/models.ts:3179-3181": [{ "text": "searchable && tool.deferLoading === true && !replay.loaded.has(wireName(tool.name));", "sha": "c38a03ba2702" }],
+      "packages/core/src/models.ts:3191": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/models.ts:4513": [{ "text": "private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;", "sha": "aaaf3f9111c5" }],
+      "packages/core/src/models.ts:5290-5302": [{ "text": "for (const server of serverTools) {", "sha": "bd8bd5249fa3" }],
+      "packages/core/src/models.ts:5337": [{ "text": "? Math.max(baseMax, (thinkingBudget ?? 0) + 8192)", "sha": "cee3b0172ba3" }],
       "packages/core/src/output-byte-cap.ts:10": [{ "text": "const LIMIT_ERROR = \"outputTruncation must be a positive integer byte limit or false.\";", "sha": "3c3dd4cfce38" }],
       "packages/core/src/output-byte-cap.ts:16-21": [{ "text": "export function resolveOutputTruncationLimit(value: unknown): number | false | undefined {", "sha": "77c69a4aa40a" }],
       "packages/core/src/parallel-tool-calls.ts:4-8": [{ "text": "export function rejectParallelToolCalls(request: ModelRequest, providerId: string): void {", "sha": "938caf4987fa" }],
@@ -127,7 +127,7 @@
       "packages/core/src/tools.ts:55-56": [{ "text": "/** Execution-exception policy; defaults to \"return\". A per-execution policy takes precedence. */", "sha": "b6d830fe4497" }],
       "packages/core/src/tools.ts:602-619": [{ "text": "", "sha": "f2d9620860d6" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
-      "packages/core/src/types.ts:1469-1475": [{ "text": "/** Validated W3C caller context; absent starts a new trace. Does not override the sink's sampling policy. */", "sha": "b8301f380642" }]
+      "packages/core/src/types.ts:1477-1483": [{ "text": "/** Validated W3C caller context; absent starts a new trace. Does not override the sink's sampling policy. */", "sha": "b8301f380642" }]
     }
   }
 }

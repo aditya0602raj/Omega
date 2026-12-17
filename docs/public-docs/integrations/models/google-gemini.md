@@ -162,7 +162,7 @@ When a request fails for a missing signature, build the provider with `chatCompl
 
 <details><summary>Source</summary>
 
-Which calls carry a signature, and the fallback: `packages/core/src/models.ts:868-878`. The prefix route sets no fallback: `packages/core/src/models.ts:7086-7102`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:221-225`.
+Which calls carry a signature, and the fallback: `packages/core/src/models.ts:868-878`. The prefix route sets no fallback: `packages/core/src/models.ts:7111-7127`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:221-225`.
 
 </details>
 
@@ -224,7 +224,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7111-7134`, `packages/core/src/models.ts:7140-7145`, `packages/core/src/models.ts:7090-7096`.
+`packages/core/src/models.ts:7136-7159`, `packages/core/src/models.ts:7165-7170`, `packages/core/src/models.ts:7115-7121`.
 
 </details>
 

@@ -693,7 +693,7 @@ export function highlightMatches(text: string, positions: readonly number[], the
 
 /**
  * The argument hint a command row shows after its name: from its usage (`/model [model]` → `[model]`),
- * else from its value picker (`/effort` → `<low|medium|high|xhigh>`). Undefined when it takes none.
+ * else from its value picker (`/effort` → `<low|medium|high|xhigh|max>`). Undefined when it takes none.
  */
 export function slashMenuArgHint(entry: SlashMenuEntry): string | undefined {
   if (!entry.name.startsWith("/")) {

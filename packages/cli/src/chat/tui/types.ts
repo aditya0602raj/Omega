@@ -132,8 +132,20 @@ export interface TuiStatus {
   readonly branch?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
-  /** Native reasoning effort: "low" · "medium" · "high" · "xhigh" (from operator state; change with `/effort`). */
+  /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
   readonly effort?: string;
+  /**
+   * The effort levels the CURRENT model takes, lowest first (`model-effort-profile.ts`). Empty: the model takes
+   * no effort setting. Undefined: not known (the `/effort` menu then offers the whole ladder).
+   */
+  readonly effortLevels?: readonly string[] | undefined;
+  /** True when no level is sent and the model runs on its own default until one is picked. */
+  readonly effortModelDecides?: boolean | undefined;
+  /**
+   * The current route's fast tier, present only when it offers one: its name, whether it is on, and the one-line
+   * cost trade-off. The status line shows a `fast` tag while it is on.
+   */
+  readonly fast?: { readonly label: string; readonly on: boolean; readonly tradeoff: string } | undefined;
   /**
    * Whether the compact bottom status line is shown (`/statusline on|off`). Undefined means "shown" —
    * the flag only ever has to turn it OFF, so every surface that never sets it keeps today's HUD.

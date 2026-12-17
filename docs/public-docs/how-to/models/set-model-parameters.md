@@ -241,7 +241,7 @@ The spec schema allows no properties beyond its list, and `temperature` is not i
 
 <details><summary>Source</summary>
 
-`supportsTemperature` (`packages/core/src/models.ts:1685-1691`, `packages/core/src/models.ts:3165-3169`). The thinking-budget refusal (`packages/core/src/models.ts:5238-5249`). An HTTP failure's message ends with the vendor's response body (`packages/core/src/model-provider-http-error.ts:126-130`).
+`supportsTemperature` (`packages/core/src/models.ts:1685-1691`, `packages/core/src/models.ts:3183-3187`). The thinking-budget refusal (`packages/core/src/models.ts:5259-5270`). An HTTP failure's message ends with the vendor's response body (`packages/core/src/model-provider-http-error.ts:126-130`).
 
 </details>
 

@@ -6,6 +6,25 @@ import { formatChatModelLabel, requestedModelName } from "../../session-model-la
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 
+/**
+ * The effort tag beside the model: the level in use, shown only when the model takes levels and the level is
+ * not the calm default (`medium`) — the line stays essential-only. Exported for tests.
+ */
+export function statusEffortTag(status: Pick<TuiStatus, "effort" | "effortLevels" | "effortModelDecides">): string | undefined {
+  if (status.effortLevels === undefined || status.effortLevels.length === 0 || status.effortModelDecides === true) return undefined;
+  const effort = (status.effort ?? "").trim().toLowerCase();
+  if (effort.length === 0 || effort === "medium" || !status.effortLevels.includes(effort)) return undefined;
+  return effort;
+}
+
+/**
+ * The fast-tier tag: `» fast` while the route's fast tier is on. Words, not colour alone, so it reads under
+ * NO_COLOR and in a monochrome skin. Exported for tests.
+ */
+export function statusFastTag(status: Pick<TuiStatus, "fast">): string | undefined {
+  return status.fast?.on === true ? "» fast" : undefined;
+}
+
 /** Spinner cadence (ms). Fast enough to read as motion, slow enough to spare re-renders. */
 const SPINNER_TICK_MS = 90;
 
@@ -213,6 +232,21 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         <>
           <Sep color={theme.muted} />
           <Text color={theme.danger} bold>{permissionModeChipLabel(status.mode)}</Text>
+        </>
+      ) : null}
+
+      {/* Model-aware effort (only off the calm default) and the fast tier while it is on: what the next turn
+          is billed and paced at. After the full-access tag, so a narrow terminal truncates these before it. */}
+      {status.keylessFallback !== true && statusEffortTag(status) !== undefined ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={theme.muted}>{statusEffortTag(status)}</Text>
+        </>
+      ) : null}
+      {status.keylessFallback !== true && statusFastTag(status) !== undefined ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={theme.accentBright} bold>{statusFastTag(status)}</Text>
         </>
       ) : null}
 

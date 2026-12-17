@@ -60,11 +60,11 @@ import {
   applyLaunchBrowserAutonomy, applyOperatorControlFrame,
   chatRichEnabled,
   createChatOperatorState,
-  effectiveChatEffort,
   launchRequestsFullAccess,
   operatorSnapshot
 } from "./chat/operator-state.js";
 import { createChatReasoningEffortProvider } from "./chat/reasoning-effort-provider.js";
+import { chatEffortProviderBindings, chatEffortRouteFor, openAiAuthModeFromProvider, type ChatEffortRoute } from "./chat/model-effort-profile.js";
 import {
   createChatHealthRuntime
 } from "./chat/health-runtime.js";
@@ -812,10 +812,26 @@ async function runChatCommand(
     });
   }
   const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
+  // The route the session's model is served on, for the model-aware effort and speed tier: the same route the
+  // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
+  // The OpenAI auth route (an API key, or the subscription backend) is read off the provider in use, the route
+  // its requests take; any other provider leaves it unknown, which offers no OpenAI fast tier.
+  let lineInnerProvider: ModelProvider = startupProvider;
+  const lineEffortRoute = (): ChatEffortRoute => {
+    const authMode = openAiAuthModeFromProvider(lineInnerProvider);
+    return chatEffortRouteFor({
+      model,
+      providerId: activeProviderId,
+      ...(chatVendor !== undefined ? { vendor: chatVendor } : {}),
+      ...(authMode !== undefined ? { authMode } : {}),
+      env: io.env ?? process.env
+    });
+  };
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
+    lineInnerProvider = nextProvider;
     const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
     return createChatReasoningEffortProvider(budgeted, {
-      getEffort: () => effectiveChatEffort(operatorState),
+      ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
@@ -1841,6 +1857,7 @@ async function runChatCommand(
     getModel: () => model, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
+    getEffortRoute: lineEffortRoute,
     setActiveProviderId: (next) => { activeProviderId = next; },
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,

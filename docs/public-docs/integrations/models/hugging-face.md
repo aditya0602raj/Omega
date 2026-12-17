@@ -175,7 +175,7 @@ OMEGA_LIVE_MATRIX=1 HF_TOKEN=<value> node --import tsx --test examples/docs/inte
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6840-6857`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7078-7090`.
+`packages/core/src/models.ts:6865-6882`, `packages/core/src/models.ts:7072-7074`, `packages/core/src/models.ts:7103-7115`.
 
 </details>
 

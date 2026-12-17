@@ -221,7 +221,7 @@ XAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7136-7150`, `packages/core/src/models.ts:1538-1539`, `packages/core/src/models.ts:7086-7102`.
+`packages/core/src/models.ts:7161-7175`, `packages/core/src/models.ts:1538-1539`, `packages/core/src/models.ts:7111-7127`.
 
 </details>
 

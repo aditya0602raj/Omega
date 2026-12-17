@@ -61,9 +61,9 @@
       "packages/core/src/shell-line-git-writes.ts:77-111": [{ "text": "/**", "sha": "68bde07b34d4" }],
       "packages/core/src/shell-line-git.ts:61-72": [{ "text": "if (!word.startsWith(\"-\")) {", "sha": "4fad6721ff31" }],
       "packages/core/src/shell-line-guard.ts:1-35": [{ "text": "/**", "sha": "df45b5cfeb0b" }],
-      "packages/core/src/types.ts:1340-1347": [{ "text": "export interface SandboxPolicy {", "sha": "df2a9c8860dc" }],
-      "packages/core/src/types.ts:2114-2118": [{ "text": "/**", "sha": "703851a2416c" }],
-      "packages/core/src/types.ts:2413-2490": [{ "text": "export interface Sandbox {", "sha": "c15801c2d981" }],
+      "packages/core/src/types.ts:1348-1355": [{ "text": "export interface SandboxPolicy {", "sha": "df2a9c8860dc" }],
+      "packages/core/src/types.ts:2122-2126": [{ "text": "/**", "sha": "703851a2416c" }],
+      "packages/core/src/types.ts:2421-2498": [{ "text": "export interface Sandbox {", "sha": "c15801c2d981" }],
       "packages/core/src/worker-command-approval.ts:291-299": [{ "text": "*/", "sha": "5a17cf20de1f" }],
       "packages/core/src/worker-command-approval.ts:74": [{ "text": "* Strip literal quoted heredoc bodies fed strictly into plain file writers (`cat` / `tee` without", "sha": "3228a3e3a45b" }]
     }

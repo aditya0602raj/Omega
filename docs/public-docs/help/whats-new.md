@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:101-131`
-- `packages/core/src/models.ts:4495-4495`
+- `packages/core/src/models.ts:4513-4513`
 
 </details>
 

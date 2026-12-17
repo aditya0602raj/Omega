@@ -315,8 +315,8 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/bug` | `/report-bug` | record a local bug report — `/bug <summary>` | instant |
 | `/raw` |  | toggle raw text formatting (not answer-check timing) — `/raw [on\|off]` | instant |
 | `/verbose` | `/details` | toggle expanded tool/detail rendering - `/verbose [on\|off]` | instant |
-| `/fast` |  | toggle or show fast-response steering - `/fast [on\|off\|status]` | instant |
-| `/effort` |  | set native reasoning effort - `/effort low\|medium\|high\|xhigh` | instant |
+| `/fast` |  | toggle the model's fast tier where it has one (else low-effort steering) - `/fast [on\|off\|status]` | instant |
+| `/effort` |  | show or set reasoning effort for this model - `/effort [low\|medium\|high\|xhigh\|max]` | instant |
 | `/personality` |  | set response personality — `/personality <style\|default>` | instant |
 | `/output-style` | `/style` | set response output style — `/output-style <style\|default>` | instant |
 | `/goal` |  | set or show active session goal — `/goal <goal\|clear>` | instant |

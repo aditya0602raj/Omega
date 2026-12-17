@@ -20080,6 +20080,7 @@
         "outputByteLimit",
         "reasoningEffort",
         "thinkingBudget",
+        "speed",
         "metadata",
         "signal",
         {
