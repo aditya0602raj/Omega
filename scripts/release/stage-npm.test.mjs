@@ -223,6 +223,63 @@ test("the staged @omega/bench leaves out the memory DEV loop, and its run-time l
   });
 });
 
+test("stageCli copies thin.optionalDependencies (playwright) into the staged package.json and omits it when absent", async () => {
+  await withTemp(async (repo) => {
+    await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
+    const bundle = path.join(repo, "packages", "cli", "dist-bundle");
+    await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
+    await write(path.join(repo, "packages", "cli", "README.md"), "# CLI\n\nPackage-specific CLI instructions.\n");
+    await write(
+      path.join(bundle, "package.json"),
+      JSON.stringify({
+        name: "@omega/cli",
+        version: "0.0.1",
+        type: "module",
+        description: "CLI.",
+        bin: { omega: "./omega-launch.cjs" },
+        files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"],
+        engines: { node: ">=22" },
+        optionalDependencies: { playwright: "1.60.0" }
+      })
+    );
+    for (const rel of [
+      "node_runtime/runtime.mjs",
+      "node_runtime/registry.mjs",
+      "node_runtime/adapters/langgraph-js.js",
+      "node_runtime/adapters/vercel-ai.js",
+      "node_runtime/adapters/mastra.js",
+      "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/adapters/langgraph.py"
+    ]) {
+      await write(path.join(bundle, rel), "// bridge fixture\n");
+    }
+    await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
+    await write(path.join(bundle, "THIRD-PARTY-NOTICES"), "Fixture legal artifact. ".repeat(10));
+    await write(path.join(bundle, "omega.mjs"), "// entry\n");
+    const result = await stageCli(dist, { repoRoot: repo, version: "1.2.3", outDir: path.join(repo, "out") });
+    const manifest = JSON.parse(await readFile(path.join(result.stageDir, "package.json"), "utf8"));
+    assert.deepEqual(manifest.optionalDependencies, { playwright: "1.60.0" });
+    assert.equal(manifest.optionalDependencies?.playwright, "1.60.0");
+
+    // Verify omitting optionalDependencies on the thin manifest omits the field on staged output as well.
+    await write(
+      path.join(bundle, "package.json"),
+      JSON.stringify({
+        name: "@omega/cli",
+        version: "0.0.1",
+        type: "module",
+        description: "CLI.",
+        bin: { omega: "./omega-launch.cjs" },
+        files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"],
+        engines: { node: ">=22" }
+      })
+    );
+    const stripped = await stageCli(dist, { repoRoot: repo, version: "1.2.3", outDir: path.join(repo, "out-stripped") });
+    const strippedManifest = JSON.parse(await readFile(path.join(stripped.stageDir, "package.json"), "utf8"));
+    assert.equal(strippedManifest.optionalDependencies, undefined);
+  });
+});
+
 test("the engines.node every staged package declares is the support matrix floor", async () => {
   const matrix = JSON.parse(await readFile(path.join(REPO_ROOT, "release", "support-matrix.json"), "utf8"));
   assert.equal(NODE_ENGINES, `>=${matrix.node.floor}`);

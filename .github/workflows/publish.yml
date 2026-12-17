@@ -615,6 +615,10 @@ jobs:
           (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix")
           unzip -l "$OUT/omega-vscode-${VERSION}.vsix" | grep -Fq 'extension/dist/omega-acp.mjs'
           CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
+          BOTTLE_SHA=$(node scripts/release/homebrew.mjs --build-bottle --version "$VERSION" --tarball "$OUT/omega-cli-${VERSION}.tar.gz" --cli-sha "$CLI_SHA" --out-dir "$OUT")
+          test -s "$OUT/omega-${VERSION}.all.bottle.tar.gz"
+          tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" | grep -Fq "omega/${VERSION}/bin/omega"
+          tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" | grep -Fq "omega/${VERSION}/INSTALL_RECEIPT.json"
           cat > "$OUT/omega.rb" <<FORMULA
           class Omega < Formula
             desc "Terminal-first AI agent framework, harness, and Studio CLI"
@@ -622,6 +626,11 @@ jobs:
             url "https://github.com/future-agi/omega/releases/download/v${VERSION}/omega-cli-${VERSION}.tar.gz"
             sha256 "${CLI_SHA}"
             license "Apache-2.0"
+
+            bottle do
+              root_url "https://github.com/future-agi/omega/releases/download/v${VERSION}"
+              sha256 cellar: :any_skip_relocation, all: "${BOTTLE_SHA}"
+            end
 
             depends_on "node"
 
@@ -649,7 +658,9 @@ jobs:
           end
           FORMULA
           grep -Fq 'exec "#{node_bin}" "#{entry}" "$@"' "$OUT/omega.rb"
+          grep -Fq "sha256 cellar: :any_skip_relocation, all: \"${BOTTLE_SHA}\"" "$OUT/omega.rb"
           (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".vsix omega.rb > SHA256SUMS.txt)
+          (cd "$OUT" && sha256sum omega-"${VERSION}".all.bottle.tar.gz >> SHA256SUMS.txt)
 
       - name: Create or update GitHub Release
         env:

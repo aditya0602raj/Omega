@@ -511,6 +511,9 @@ describe("C0749: remote-code execution and network-egress risk classification up
   });
 
   it("does not rate non-remote package commands as remote_code_execution even with flags or matching package names", () => {
+    // Not listed: `npm --custom-flag run x` (the fail-closed scanner reads the word after an unknown
+    // option as its possible value, so `x` is the subcommand) and `npm --tag exec install ...` (a
+    // remote subcommand word right after any option fails closed in the stricter scanners).
     const safe = [
       "npm --tag beta install canary-pkg",
       "npm --silent install dlx",
@@ -518,6 +521,7 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "npm --yes true install dlx",
       "npm --save install x",
       "npm --yes null install dlx",
+      "npm --custom-flag install dlx",
       "pnpm --registry http://127.0.0.1:4873 install exec-helper",
       "bun test src/x.test.ts"
     ];

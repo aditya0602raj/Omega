@@ -42,7 +42,7 @@ escalation, operator says yes: triage -> security (routed by the recipe)
 ```
 <!-- tab: Your provider -->
 > [!CAUTION]
-> This calls the model you name and bills that vendor's account. The live run allows up to four model calls so triage can hand off to billing (or consult a peer via the multi-agent app's `ask_agent` tool first).
+> This calls the model you name and bills that vendor's account. The live run allows up to six model calls so triage can hand off to billing (with headroom to consult peers via the multi-agent app's `ask_agent` tool first).
 
 Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
 
@@ -123,7 +123,7 @@ export function deskTurn(request) {
 }
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 4 });
+  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 6 });
 }
 ```
 
