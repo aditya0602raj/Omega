@@ -505,7 +505,23 @@ Neither path reads project-scope servers. Empty `env` values and `authTokenEnv` 
 
 <details><summary>Source</summary>
 
-The loader and the connection (`packages/core/src/mcp-config.ts:61-252`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-194`, `packages/cli/src/cli-main.ts:1495`, `packages/cli/src/cli-main.ts:5855`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:361-376`, printed at `packages/cli/src/cli-main.ts:1511`; the worker's error: `packages/cli/src/run-mcp.ts:183-186`.
+The loader and the connection (`packages/core/src/mcp-config.ts:61-252`); `omega run` and `omega worker` (`packages/cli/src/run-mcp.ts:16-195`, `packages/cli/src/cli-main.ts:1495`, `packages/cli/src/cli-main.ts:5855`). The `--no-mcp` warning: `packages/cli/src/run-mcp.ts:362-377`, printed at `packages/cli/src/cli-main.ts:1511`; the worker's error: `packages/cli/src/run-mcp.ts:184-187`.
+
+</details>
+
+### Tool names: gateway vs local CLI
+
+A local spec takes the one-underscore name:
+
+| Context | Name form | Example: server `cfdocs`, tool `search_cloudflare_documentation` |
+| --- | --- | --- |
+| FutureAGI gateway (`tools/list` on `/mcp`) | `<server>__<tool>` | `cfdocs__search_cloudflare_documentation` |
+| Local CLI (`omega mcp add`, then `omega run --spec` or `omega chat`) | `<server>_<tool>` | `cfdocs_search_cloudflare_documentation`: the name for a local `agent.json` |
+| Gateway name copied into a local spec | blocked | `No tool is registered for 'cfdocs__search_cloudflare_documentation'.`; `omega run` also prints a line naming the one-underscore form |
+
+<details><summary>Source</summary>
+
+`omega run` and the SDK prefix each imported tool with the server name and one underscore (`packages/core/src/mcp-config.ts:189`), as `omega chat` does (`packages/cli/src/chat/mcp-bridge.ts:421`). `omega run` names the one-underscore form when a spec gives the gateway form (`packages/cli/src/run-mcp.ts:384-397`). `examples/docs/integrations/tools/it1/mcp/tool-names.test.ts` runs a local spec with each form. Neither side renames tools, so saved specs and allowlists keep working.
 
 </details>
 
