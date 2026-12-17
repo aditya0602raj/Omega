@@ -67,7 +67,7 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls, and it r
 
 <details><summary>Source</summary>
 
-`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6839-6849` and `packages/core/src/models.ts:7091-7127`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:189-210`.
+`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6839-6849` and `packages/core/src/models.ts:7091-7127`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:248-269`.
 
 </details>
 <!-- /tabs -->
@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4326-4336`. The request URL: `packages/core/src/models.ts:1049-1051`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1183-1188`. The streaming body fields: `packages/core/src/models.ts:1600-1610`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:9690`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4326-4336`. The request URL: `packages/core/src/models.ts:1049-1051`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1183-1188`. The streaming body fields: `packages/core/src/models.ts:1600-1610`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:9693`.
 
 </details>
 
@@ -144,7 +144,7 @@ Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM St
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:189-210`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:361-372`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:348-360`. The provider class each live prefix builds: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7091-7127` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:248-269`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:361-372`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:348-360`. The provider class each live prefix builds: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7091-7127` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 

@@ -11,12 +11,12 @@
       "packages/core/src/framework.ts:2968-2974": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
       "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/runtime.ts:2751": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9310-9359": [{ "text": "}", "sha": "062e5467b22d" }],
-      "packages/memory/src/stores/memory.ts:13012-13023": [{ "text": "", "sha": "b3f1dd29c09b" }],
-      "packages/memory/src/stores/memory.ts:13059-13069": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
-      "packages/memory/src/stores/memory.ts:4059-4063": [{ "text": "*/", "sha": "c83de44cf775" }],
-      "packages/memory/src/stores/memory.ts:4406-4412": [{ "text": "}", "sha": "d67f7da672c2" }],
-      "packages/memory/src/stores/memory.ts:4900-4911": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "56f8dadfa4aa" }]
+      "packages/core/src/runtime.ts:9312-9361": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/memory/src/stores/memory.ts:13376-13387": [{ "text": "", "sha": "b3f1dd29c09b" }],
+      "packages/memory/src/stores/memory.ts:13423-13433": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
+      "packages/memory/src/stores/memory.ts:4338-4342": [{ "text": "*/", "sha": "c83de44cf775" }],
+      "packages/memory/src/stores/memory.ts:4770-4776": [{ "text": "}", "sha": "d67f7da672c2" }],
+      "packages/memory/src/stores/memory.ts:5264-5275": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "56f8dadfa4aa" }]
     }
   }
 }

@@ -98,7 +98,7 @@ api.groq.com  chat-completions  model=openai/gpt-oss-120b  tools=lookup_order
 
 <details><summary>Source</summary>
 
-The routes, key variables and the error for an unknown prefix: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7045-7128`, `packages/core/src/models.ts:9846-9850`. `runAgent` builds the provider when no `providers` are passed: `packages/core/src/framework.ts:2961-2967`. The three transports: `packages/core/src/models.ts:1061`, `packages/core/src/models.ts:2261`, `packages/core/src/models.ts:4378`. Explicit providers: `packages/core/src/framework.ts:4330`, `packages/core/src/vertex-auth.ts:189`. Thought signatures on replayed calls: `packages/core/src/models.ts:869-878`. Prices keyed by provider id: `packages/core/src/spend-budget.ts:124-138`.
+The routes, key variables and the error for an unknown prefix: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7045-7128`, `packages/core/src/models.ts:9846-9850`. `runAgent` builds the provider when no `providers` are passed: `packages/core/src/framework.ts:2961-2967`. The three transports: `packages/core/src/models.ts:1061`, `packages/core/src/models.ts:2261`, `packages/core/src/models.ts:4378`. Explicit providers: `packages/core/src/framework.ts:4330`, `packages/core/src/vertex-auth.ts:248`. Thought signatures on replayed calls: `packages/core/src/models.ts:869-878`. Prices keyed by provider id: `packages/core/src/spend-budget.ts:124-138`.
 
 </details>
 

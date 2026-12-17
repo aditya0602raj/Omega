@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7048-7057`.
+`packages/core/src/runtime.ts:7050-7059`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2594-2599` and `packages/core/src/runtime.ts:4773-4783`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6850-6866` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2594-2599` and `packages/core/src/runtime.ts:4775-4785`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6852-6868` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -358,7 +358,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:10951-10955`); with no handler, the call is refused (`packages/core/src/runtime.ts:10163-10179`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:10955-10959`); with no handler, the call is refused (`packages/core/src/runtime.ts:10167-10183`).
 
 </details>
 
