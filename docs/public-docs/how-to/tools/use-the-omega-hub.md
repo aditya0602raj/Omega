@@ -16,7 +16,7 @@ Find an entry on Omega Hub, copy it into your project, run it with no key, then 
 
 ## Before you start
 
-- An installed `omega` CLI (for `--from github:<owner>/<repo>@<sha-or-tag>`), or a built checkout (`pnpm install && pnpm build`, where `omega` is `node packages/cli/dist/index.js`).
+- A built checkout (`pnpm install && pnpm build`, where `omega` is `node packages/cli/dist/index.js`), or an installed `omega` CLI (for compact GitHub Hub repos under 32 MiB via `--from github:<owner>/<repo>@<sha-or-tag>`, or a hosted registry).
 - Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later.
 - To run with your model, that vendor's key in your shell or in a `.env` file.
 
@@ -25,7 +25,7 @@ Find an entry on Omega Hub, copy it into your project, run it with no key, then 
 <!-- steps -->
 ### Find an entry
 
-Start from a checkout (`--local` or `OMEGA_HUB_DIR`) or a GitHub snapshot (`--from github:<owner>/<repo>@<sha-or-tag>`). `show` prints key names, not values, and any recorded disclosure:
+Start from a checkout (`--local` or `OMEGA_HUB_DIR`) or a compact GitHub Hub repo (`--from github:<owner>/<repo>@<sha-or-tag>`). `show` prints key names, not values, and any disclosure:
 
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.test.ts -->
 ```bash
@@ -34,7 +34,7 @@ omega hub search café --local
 omega hub show cafe-chat-page --local
 ```
 
-Without a checkout, pass `--from github:<owner>/<repo>@<sha-or-tag>` to `list`, `search`, `show`, `add`, or `run`.
+Without a checkout, pass `--from github:<owner>/<repo>@<sha-or-tag>` (for a Hub pack repo under the 32 MiB tarball limit, e.g. `github:<org>/<hub-pack>@v1.0.0`). Larger monorepo archives (including full `future-agi/omega` tags) exceed 32 MiB—use `--local` or `OMEGA_HUB_DIR`.
 
 With an optional hosted registry (`--registry <url>` or `OMEGA_HUB_REGISTRY`), omit `--local` and use `hub:<publisher>/<name>[@<version>]`:
 
@@ -102,7 +102,7 @@ omega hub add cafe-chat-page
 
 ### Run it with no key
 
-`run` runs your copy (`./<id>`, or `add --dir`), a `--from github:<owner>/<repo>@<sha-or-tag>` entry from the installed CLI without a checkout, or the checkout's entry. It removes the live-model switch and your keys from the entry's environment (the manifest's `keys`, `*_API_KEY`, `*_TOKEN`, cloud credentials), and a preload blocks the network past loopback in the entry and the Node processes it starts. The guard stops accidents and is not a sandbox ([Limits](#limits)). A scripted model plays the agent:
+`run` runs your copy (`./<id>`, or `add --dir`), a compact `--from github:<owner>/<repo>@<sha-or-tag>` repo (≤32 MiB tarball) from an installed CLI, or the checkout's entry. It strips live keys (`keys`, `*_API_KEY`, `*_TOKEN`, cloud credentials) and blocks non-loopback network access to prevent accidents, not as a sandbox ([Limits](#limits)). A scripted model plays the agent:
 
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.test.ts -->
 ```bash
@@ -173,7 +173,7 @@ Keep it running with `omega hub run cafe-chat-page -- --serve` and open the page
 | Source | Write | What it checks and requires |
 | --- | --- | --- |
 | A checkout or folder | `--local` (or `OMEGA_HUB_DIR`) | Reads `hub/` offline with no network requests |
-| A GitHub tarball | `--from github:<owner>/<repo>@<sha-or-tag>` | Keeps only `hub/**` and manifest files, refuses links or path escapes, rechecks each entry. `add` and `run` work from an installed CLI without a checkout |
+| A GitHub tarball | `--from github:<owner>/<repo>@<sha-or-tag>` | Tarball cap 32 MiB compressed (64 MiB uncompressed); keeps `hub/**` and manifest files, blocks links/escapes, rechecks entries. Works from an installed CLI for compact Hub repos (full `future-agi/omega` tags exceed 32 MiB; use `--local`) |
 | A hosted registry (optional) | `hub:<publisher>/<name>@<version>`, e.g. `omega hub add hub:future-agi/first-agent@1.0.0` | Verifies approval, bundle SHA-256, and file digest; any mismatch ends with "Nothing was installed". Works from an installed CLI without a checkout |
 
 A hosted Hub registry is optional; checkout and `--from github:<owner>/<repo>@<sha-or-tag>` sources need none. If using a staged registry, [sign in first](#if-something-goes-wrong). Your token goes only to `--registry`, else `OMEGA_HUB_REGISTRY`, else your login's registry—never to one named only in `.omega/hub.lock.json`. Public reads carry no token.
@@ -197,8 +197,8 @@ CI runs `omega hub check` on every entry:
 
 > [!WARNING]
 > **Limits.**
-> - Hub entries import Omega packages. Run them with `omega hub run` from the installed CLI (including `omega hub run <entry> --from github:<owner>/<repo>@<sha-or-tag>`, no checkout needed) or a built checkout; for plain `node`, install the packages in [Installation](../../get-started/installation.md).
-> - `--from github:...` downloads the repository from GitHub without credentials; when GitHub refuses the download, the command says so and you use a checkout.
+> - Hub entries import Omega packages. Run them with `omega hub run` from an installed CLI (with `--from github:...` for repos ≤32 MiB) or a built checkout; for plain `node`, install the packages in [Installation](../../get-started/installation.md).
+> - `--from github:...` fetches public tarballs without credentials up to 32 MiB compressed (64 MiB uncompressed). Larger repos (such as full `future-agi/omega` tags) fail the cap; use a checkout (`--local`).
 > - CI runs the keyless path only. A `models.live` model is called only when someone runs `omega hub check <id> --live <model> --stamp`, which records the date.
 > - A registry install trusts the registry that served it: versions are not signed, and maintainer review is not a code audit.
 > - Entry code runs with your permissions. `run` asks before it runs a community entry, and `add` does not run code, but neither is a sandbox.
@@ -207,7 +207,8 @@ CI runs `omega hub check` on every entry:
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `this form requires an Omega checkout` | No checkout found | `list`, `search`, `show`, `add`, and `run` work without a checkout via `--from github:<owner>/<repo>@<sha-or-tag>`. Optional registry `hub:` installs need no checkout either. Only `new`, `check`, and `index` require a checkout |
+| `this form requires an Omega checkout` | No checkout found | Use `--from github:<owner>/<repo>@<sha-or-tag>` (repos ≤32 MiB) or a hosted `hub:` registry. Only `new`, `check`, and `index` need a checkout |
+| `... is over the 32 MiB limit for a hub archive` | Tarball exceeds 32 MiB (e.g. full `future-agi/omega` tag) | Use a local checkout (`--local` / `OMEGA_HUB_DIR`), a Hub repo ≤32 MiB, or a hosted registry |
 | `It imports @omega/core, which ... cannot resolve` | Project does not link Omega packages | Use `omega hub run <id>` (or `--from github:<owner>/<repo>@<sha-or-tag>`), which resolves bundled or checkout packages automatically |
 | `R15 ... the recording is stale at line N` | The run's output changed | `omega hub check <id> --record`; print fixed dates and ids, or add a `demo.redact` pattern |
 | `OPENAI_API_KEY  missing` | The key is not in your shell or `--env-file` | Set it, then run again |
