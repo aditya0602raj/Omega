@@ -192,8 +192,8 @@ function supersedesIdsAsStored(record: Pick<MemoryRecord, "metadata">): string[]
  */
 export function createTenantScopedMemoryStore(store: MemoryStore, identity: MemoryScopeIdentity, options?: MemoryTenancyOptions): MemoryStore {
   identity = { ...identity };
-  const tenancy = tenantViewTenancy(store, options), strictOrgLess = tenancy === "multi-tenant" && viewedStoreTenancy(store) !== "multi-tenant"; // OME-1045 lead steer: over a single-org store no org is proven
-  const visible = (record: MemoryRecord): boolean => refuseProxyRecord(record) && memoryRecordVisibleToScopeIdentity(record, identity) && !(tenancy === "multi-tenant" && memoryOrgLessRecordWithheld(record, ownField(identity, "orgId"), strictOrgLess ? undefined : ownField(identity, "ownerId"))); // OME-1045
+  const tenancy = tenantViewTenancy(store, options), strictOrgLess = tenancy === "multi-tenant" && viewedStoreTenancy(store) !== "multi-tenant"; // lead steer: over a single-org store no org is proven
+  const visible = (record: MemoryRecord): boolean => refuseProxyRecord(record) && memoryRecordVisibleToScopeIdentity(record, identity) && !(tenancy === "multi-tenant" && memoryOrgLessRecordWithheld(record, ownField(identity, "orgId"), strictOrgLess ? undefined : ownField(identity, "ownerId")));
   const deletable = (record: MemoryRecord): boolean => memoryCallerMayDelete(record, { identity }, tenancy);
   // Checked before the store is read, whatever the id (S4b): in a multi-tenant view an identity that names no id, or an owner, workspace,
   // agent or session but no `orgId`, deletes, redacts and supersedes nothing (the gate's refusal; `put` throws `MemoryTenantScopeError`).
@@ -275,13 +275,13 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
     },
     async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
       const passed = memoryActorOptions(withoutAllTenants(opts), "delete"); memoryTenantFilter(id, "the delete's id", "delete", tenancy === "multi-tenant"); // S4c round 2: the id, before the store is read (round 3: the actor's ids)
-      mayDeleteAtAll(); noteTenantViewDelete(view, id); // OME-69 v3.8 H2 (R-2): every delete the view is asked for is noted, a refused or repeated one too, so a wrapper's re-verify is refused as its first verify is
+      mayDeleteAtAll(); noteTenantViewDelete(view, id); // v3.8 H2 (R-2): every delete the view is asked for is noted, a refused or repeated one too, so a wrapper's re-verify is refused as its first verify is
       const target = (await store.list(undefined, { identity })).find((record) => record.id === id);
       if (target === undefined ? !(await tombstoneOwned(store, identity, deletable, id)) : !deletable(target)) { // a parked (tombstoned) copy of this tenant's own record is erased by the store's delete, which reaches the tombstone
         return false;
       }
       const finish = target === undefined ? undefined : await redactionSource?.capture(id, target);
-      const deleted = await store.delete(id, { ...passed, identity }); // OME-69 v3.8b (F3): the verify tells this view's delete from a wrapper it cannot resolve to the view (noted above, OME-69 v3.8 H2 R-2)
+      const deleted = await store.delete(id, { ...passed, identity }); // v3.8b (F3): the verify tells this view's delete from a wrapper it cannot resolve to the view (noted above, v3.8 H2 R-2)
       if (deleted && finish !== undefined) { const grant = await finish(); if (grant !== undefined) pendingRedactions.set(id, grant); }
       return deleted;
     }
@@ -313,7 +313,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
     const target = (await store.list(undefined, { identity })).find((record) => record.id === id);
     return target !== undefined ? deletable(target) : tombstoneOwned(store, identity, deletable, id);
   });
-  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store); // a receipt of the view is digested under the wrapped store's key; OME-69 v3.7 (C1): the verify places an org-less erased record by the view's own organization
+  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
 }
 
 /**
@@ -399,9 +399,9 @@ function exposeTenantTombstones(view: MemoryStore, store: MemoryStore, identity:
   }
   return view;
 }
-// OME-1045: a multi-tenant view withholds an org-less record from an identity naming an organization. At the end, so that no line above moves.
+// a multi-tenant view withholds an org-less record from an identity naming an organization. At the end, so that no line above moves.
 import { memoryOrgLessRecordWithheld } from "./stores/memory-org-less-records.js";
-/** The viewed store's own `tenancy` (OME-1045 lead steer): `"single-org"` when it keeps none, as `tenantViewTenancy` reads it. */
+/** The viewed store's own `tenancy` (lead steer): `"single-org"` when it keeps none, as `tenantViewTenancy` reads it. */
 function viewedStoreTenancy(store: MemoryStore): MemoryTenancy {
   const kept: unknown = ownField(store as { readonly tenancy?: unknown }, "tenancy");
   return kept === undefined ? "single-org" : resolveMemoryTenancy(kept);

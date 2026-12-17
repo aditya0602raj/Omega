@@ -26,7 +26,7 @@ Check a ROS 2 robot's wiring. You describe the robot, wrap your own ROS 2 client
 
 <details><summary>Source</summary>
 
-The provider and its defaults (`packages/robotics-ros2-provider/src/index.ts:121-207`); it imports no ROS 2 library and calls only the functions you pass (`packages/robotics-ros2-provider/src/index.ts:1-22`, `packages/robotics-ros2-provider/src/index.ts:288-329`). The kit bin (`packages/robotics-adapter/package.json:9-11`). Both packages are private workspace packages (`packages/robotics-ros2-provider/package.json:4`, `packages/robotics-adapter/package.json:4`).
+The provider and its defaults (`packages/robotics-ros2-provider/src/index.ts:121-207`); it imports no ROS 2 library and calls only the functions you pass (`packages/robotics-ros2-provider/src/index.ts:1-22`, `packages/robotics-ros2-provider/src/index.ts:288-329`). The kit bin (`packages/robotics-adapter/package.json:12-14`). Both packages are private workspace packages (`packages/robotics-ros2-provider/package.json:4`, `packages/robotics-adapter/package.json:4`).
 
 </details>
 

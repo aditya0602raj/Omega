@@ -16,7 +16,7 @@ function omega(home: string, args: string[]) {
   const bin = join(home, "bin");
   mkdirSync(bin, { recursive: true });
   const run = spawnSync(process.execPath, [CLI, ...args], {
-    env: { PATH: bin, HOME: home, OMEGA_HOME: join(home, ".omega"), NODE_NO_WARNINGS: "1" },
+    env: { PATH: bin, HOME: home, OMEGA_HOME: join(home, ".omega"), OMEGA_OFFLINE: "1", NODE_NO_WARNINGS: "1" },
     encoding: "utf8",
     input: ""
   });

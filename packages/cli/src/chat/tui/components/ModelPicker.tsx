@@ -61,7 +61,7 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
 }
 
 /**
- * OME-2198 — the rows a model-list filter keeps: a case-insensitive substring match on the model id.
+ * the rows a model-list filter keeps: a case-insensitive substring match on the model id.
  * The custom-id row always stays, so an id the catalog lacks can still be typed. No filter = every row.
  */
 export function filterModelRows<T extends { readonly id: string; readonly custom?: boolean }>(rows: readonly T[], filter: string | undefined): readonly T[] {
@@ -128,6 +128,8 @@ export interface ModelPickerProps extends WithTheme {
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
    */
   readonly onLogin?: () => void;
+  readonly autoModel?: boolean;
+  readonly onSelectAuto?: () => void;
   /**
    * When provided, the vendor list shows a "↻ refresh model list" row (before the login row): selecting it
    * calls this, the picker stays open and says "refreshing…", and the one-line outcome it resolves to is shown
@@ -164,7 +166,7 @@ interface ExpensiveConfirm {
  * `onSelectModel` is given — vendor list → that vendor's model list (M1). 1-9 quick-pick, Enter advances/
  * selects, Esc backs out / cancels. One `useInput` owner across both levels (no competing handlers).
  */
-export function ModelPicker({ theme, options, currentVendor, currentModel, onSelect, onSelectModel, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, maxRows }: ModelPickerProps) {
+export function ModelPicker({ theme, options, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, maxRows }: ModelPickerProps) {
   const { stdout } = useStdout();
   const budget = maxRows ?? modelPickerRowBudget(stdout?.rows);
   const initial = Math.max(0, options.findIndex((o) => o.vendor === currentVendor));
@@ -185,7 +187,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
-  // OME-2198 — `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
+  // `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
   // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
 
@@ -344,6 +346,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       }
       return;
     }
+    if (onSelectAuto !== undefined && !key.ctrl && !key.meta && ch.toLowerCase() === "a") {
+      onSelectAuto();
+      return;
+    }
     // Level 1 — vendor list (+ optional trailing login row).
     const action = modelPickerAction(ch, key, sel, level1Count);
     if (action.kind === "select") {
@@ -429,9 +435,14 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
         {vendors.windowed
-          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length}`
+          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length} vendors`
           : `select model${activeBadge}`}
       </Text>
+      {onSelectAuto !== undefined ? (
+        <Text color={autoModel === true ? theme.accent : theme.muted}>
+          {`[a] auto model mode: ${autoModel === true ? "ON (click/press a to disable)" : "off (press a to enable opt-in per-turn selection)"}`}
+        </Text>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {options.length === 0 ? (
           <Text color={theme.muted}>{"no models available"}</Text>
@@ -464,7 +475,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       ) : null}
       <Box marginTop={1}>
         {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick · esc cancel" : "↑/↓ select · enter switch · 1-9 quick · esc cancel"}</Text>
+        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · esc cancel`}</Text>
       </Box>
     </Box>
   );

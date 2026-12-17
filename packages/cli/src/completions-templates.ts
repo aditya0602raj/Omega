@@ -125,6 +125,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "doctor", summary: "diagnose your environment", flags: [
       { name: "--fix", summary: "apply safe fixes" },
+      { name: "--online", summary: "verify configured provider API keys online" },
       { name: "--server", summary: "check a Studio server instead of this machine" },
       { name: "--token-file", summary: "file holding the server's bearer token" },
       { name: "--timeout", summary: "seconds for the reachability check, then for the route probes" },
@@ -256,6 +257,15 @@ export const COMPLETION_SPEC: CompletionSpec = {
     { name: "framework", summary: "bundle and check framework apps", aliases: ["frameworks"] },
     { name: "prototype", summary: "no-UI prototype readiness", aliases: ["prototypes"] },
     { name: "first-run", summary: "first-run setup status and evidence", aliases: ["firstrun"] },
+    { name: "ide", summary: "connect to a running editor or run ACP", subcommands: [
+      { name: "status", summary: "show editor bridge status and active context" },
+      { name: "connect", summary: "connect to a running local editor bridge" },
+      { name: "context", summary: "read active file, selection, and diagnostics" },
+      { name: "diff", summary: "open an inline diff review in the connected editor" },
+      { name: "disconnect", summary: "disconnect the saved editor bridge descriptor" },
+      { name: "acp", summary: "start the ACP stdio server" }
+    ] },
+    { name: "acp", summary: "start the bundled Agent Client Protocol stdio server" },
     { name: "plugins", summary: "third-party plugins (declared, sandboxed)", aliases: ["plugin"], subcommands: [
       { name: "list", summary: "list installed plugins" },
       { name: "add", summary: "install a plugin from a manifest directory" },

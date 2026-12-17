@@ -1,4 +1,4 @@
-// OME-1286: which keys and names read from a project file a validation message may show. The same cases run against the
+// which keys and names read from a project file a validation message may show. The same cases run against the
 // copies in @omega/studio (project/parse-error.ts), @omega/studio-protocol (shown-name.ts) and @omega/core (shown-name.ts).
 import { describe, expect, it } from "vitest";
 import { isShownName, looksLikeCredential, shownName } from "./shown-name.js";

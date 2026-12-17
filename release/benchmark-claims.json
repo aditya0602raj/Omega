@@ -92,7 +92,7 @@
       "counts": "24/24",
       "model": "TrajectDB v1.4.0 parity cohort vs unreleased ClickHouse master 26.12.1.1499",
       "cohort": "24-query, 10.34M spans, Hot SSD (1.94× per-query median, 1.44× P50, 2.16× P95 excl. A5/A6; 138.6× tail P95 needle footnote only)",
-      "scope": "closed-private-beta-companion-engine-oss-client-only"
+      "scope": "a separate Apache-2.0 project in its own repository (future-agi/trajectdb); Omega ships a client"
     },
     {
       "id": "longmemeval-s",

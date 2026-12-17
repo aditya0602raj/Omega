@@ -32,7 +32,7 @@ Keep agent memory in one SQLite file with `SqliteVectorMemoryStore`: records, th
 | Blocks, links and the operation log | no | Records and vectors only |
 
 - **Import:** `import { SqliteVectorMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
-- **Needs:** a Node release that includes `node:sqlite`: 22.13 and later do, and CI runs Node <!-- n: node-tested -->22<!-- /n -->. The store reads no environment variables.
+- **Needs:** Node.js `>=22.18.0` (the Omega package floor; `node:sqlite` shipped unflagged in Node 22.13, and CI runs Node <!-- n: node-tested -->22<!-- /n -->). The store reads no environment variables.
 - **Tested:** the examples on this page and the conformance kit run in CI against a real SQLite file, with no server and no key (recorded passing on 2026-10-13). Run them with `node scripts/docs/run-snippets.mjs --only integrations/memory/m06`.
 - **Reference:** [Memory stores](../../memory/stores.md) documents the `MemoryStore` methods every backend shares.
 
@@ -41,7 +41,7 @@ Keep agent memory in one SQLite file with `SqliteVectorMemoryStore`: records, th
 <!-- steps -->
 ### Check your Node version
 
-`node --version` must print `v22.13.0` or later. On an older Node, `open` throws `SqliteVectorMemoryStore requires Node's node:sqlite module (Node 22.13+)`.
+`node --version` must print `v22.18.0` or later (Omega's package floor; `node:sqlite` shipped unflagged in Node 22.13). On an older Node without `node:sqlite`, `open` throws `SqliteVectorMemoryStore requires Node's node:sqlite module (Node 22.13+)`.
 
 ### Choose where the file lives
 
@@ -152,7 +152,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:10330-10331`, under the heading written at `packages/memory/src/stores/memory.ts:5657-5683`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9272-9300`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:243-255`, and the result goes into the system prompt at `packages/core/src/runtime.ts:10401-10402`, under the heading written at `packages/memory/src/stores/memory.ts:5657-5683`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9343-9371`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
 
 </details>
 

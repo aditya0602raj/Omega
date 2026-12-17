@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:251-264`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5071-5098`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:360-373`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5095-5122`.
 
 </details>
 
@@ -898,7 +898,7 @@ Pass a store as `childCheckpoints` to look up a nested run's checkpoints by chil
 
 The app passes the child checkpoint store and run id to the runner (`packages/core/src/framework.ts:2421-2422`).
 
-The inherited declaration is `packages/core/src/framework.ts:745`, `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1477-1483`. The app forwards it at `packages/core/src/framework.ts:5456` and `packages/core/src/framework.ts:8083`; the runner consumes and forwards it at `packages/core/src/workflow.ts:1228-1229` and `packages/core/src/workflow.ts:3798-3806`. Agent trace ids, export parenting and tool headers are `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109` and `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The inherited declaration is `packages/core/src/framework.ts:745`, `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`. The app forwards it at `packages/core/src/framework.ts:5456` and `packages/core/src/framework.ts:8083`; the runner consumes and forwards it at `packages/core/src/workflow.ts:1228-1229` and `packages/core/src/workflow.ts:3798-3806`. Agent trace ids, export parenting and tool headers are `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109` and `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -1089,12 +1089,12 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 | `workspaceId` | `string` | No | — | Workspace every step runs in; agent steps recall and write `workspace`-scoped memory under it. |
 | `sessionId` | `string` | No | — | Session every agent step runs in, so session-scoped memory is shared across steps. Nested nodes can opt into `config.childSession: "isolated"` instead. When omitted, agent steps run without an explicit session and tool steps use the workflow run id; isolated children use a checkpointed run-derived seed, carried privately through shared ancestors with each node/map-item address. Public run/resume inputs starting with `workflow_child_session_` throw `ReservedSessionIdError`; that namespace is internal. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON passed to every agent step's run and every tool step's context, and copied onto the run result. A `subagentBudget.maxDurationMs` or `workflowBudget.maxDurationMs` entry is one of the duration limits handed to tool steps as `subagentBudget` (the smallest limit wins). |
-| `breakpoints` | `WorkflowBreakpoints` \| `() => WorkflowBreakpoints` | No | — | Nodes to pause before or after: the run returns `waiting` with output `{ waiting: { kind: "breakpoint", ... } }`, distinct from a failure or approval, and `OmegaApp.resumeWorkflow` continues it from its last checkpoint. An `after` pause on the last step retains its output; resume completes without running it again. An unknown node throws a `WorkflowBreakpointError` before any step runs or any tool is registered. A function is read at every checkpoint, so the breakpoints can change while the run is live. |
 | `userId` | `string` | No | — | User every step runs for; agent steps recall and write `user`-scoped memory under it. |
-| `now` | `() => number` | No | `Date.now` | The clock, in epoch milliseconds, that a wait or approval step sets its `expiresAfterMs` deadline from and checks it against. Child workflow runners inherit it, so a test can pass a constant clock instead of waiting on real time. |
 | `signal` | `AbortSignal` | No | — | Cancels the run. Once it fires, the step in flight is aborted (its agent run and tool context get the signal), no step is retried and no further step starts; the run ends `failed`. It is not stored with the run. |
-| `agents` | `OmegaAgentLike[]` | No | — | Extra agents for this run. The tools of an `agent({ tools: [...] })` given here are registered on the app. |
 | `traceParent` | `NonNullable<RunInput["traceParent"]>` | No | — | Validated W3C caller context, shared by this workflow and its agent steps. |
+| `breakpoints` | `WorkflowBreakpoints` \| `() => WorkflowBreakpoints` | No | — | Nodes to pause before or after: the run returns `waiting` with output `{ waiting: { kind: "breakpoint", ... } }`, distinct from a failure or approval, and `OmegaApp.resumeWorkflow` continues it from its last checkpoint. An `after` pause on the last step retains its output; resume completes without running it again. An unknown node throws a `WorkflowBreakpointError` before any step runs or any tool is registered. A function is read at every checkpoint, so the breakpoints can change while the run is live. |
+| `now` | `() => number` | No | `Date.now` | The clock, in epoch milliseconds, that a wait or approval step sets its `expiresAfterMs` deadline from and checks it against. Child workflow runners inherit it, so a test can pass a constant clock instead of waiting on real time. |
+| `agents` | `OmegaAgentLike[]` | No | — | Extra agents for this run. The tools of an `agent({ tools: [...] })` given here are registered on the app. |
 | `drain` | `AbortSignal` | No | — | Asks the run to stop cleanly. Once it fires, the run starts no new superstep: the current superstep finishes, including steps still queued under `maxConcurrency`, and the run returns `waiting` at that superstep's `after_superstep` checkpoint with `output.waiting.drained` set. `resume` continues it. It is not stored with the run, not passed to child runs, and `signal` wins over it. |
 | `maxConcurrency` | `number` | No | — | Most steps of one superstep that run at once; the others start, in node order, as running ones finish. It is also the default for how many items of a `map` step run at once, and child workflows inherit it. When absent, every ready step starts at once. Must be a positive integer. |
 | `maxSendItems` | `number` | No | `1000` | Most Send instances (`omegaCommand.send` items) one superstep of a run may reserve, counted across every step of that superstep. Past it the run fails with a `WorkflowSendLimitError` before any of that superstep's instances is reserved. Child workflows inherit it. Must be a positive integer. |
@@ -1250,7 +1250,7 @@ Choose `"per-invocation"` for a loop that pauses for a person on each pass, whic
 
 <details><summary>Source</summary>
 
-The declarations are `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1477-1483`; workflow trace creation and recording are `packages/core/src/workflow.ts:1228-1229`, agent forwarding is `packages/core/src/workflow.ts:2644-2647` and `packages/core/src/workflow.ts:3798-3806`, and tool-header propagation is `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declarations are `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`; workflow trace creation and recording are `packages/core/src/workflow.ts:1228-1229`, agent forwarding is `packages/core/src/workflow.ts:2644-2647` and `packages/core/src/workflow.ts:3798-3806`, and tool-header propagation is `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:1968-1982`, `packages/cli/src/cli-main.ts:2465-2492`, `packages/cli/src/cli-main.ts:9183`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:1992-2006`, `packages/cli/src/cli-main.ts:2489-2516`, `packages/cli/src/cli-main.ts:9207`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
 
 </details>
 

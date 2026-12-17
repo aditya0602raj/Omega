@@ -751,7 +751,7 @@ describe("session summaries carry last activity and the first user message (TUI-
     });
   });
 
-  it("labels a /compact-folded session by its first question, not by the summary row or a steering row (OME-1102)", () => {
+  it("labels a /compact-folded session by its first question, not by the summary row or a steering row", () => {
     const [row] = chatSessionSummaries([
       chatRecord("chat-fold", [
         { role: "user", content: `${COMPACT_SUMMARY_HEADER}\nsynthetic summary of q1 and q2`, compactedTurns: 2 },

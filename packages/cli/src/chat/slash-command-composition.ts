@@ -45,6 +45,7 @@ import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-forma
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
+import { runFeaturesCommand } from "../features/feature-slash.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
 import type { ChatSurfaceCommand } from "./command-palette.js";
@@ -196,7 +197,7 @@ export interface ChatSlashCompositionInput {
   readonly inputLayer?: ChatTerminalInputLayer;
   /**
    * The commands the calling surface runs itself (the full-screen TUI passes its own commands), so
-   * `/help all` lists them and `/help <name>` describes them in that surface's words (OME-2202).
+   * `/help all` lists them and `/help <name>` describes them in that surface's words.
    */
   readonly surfaceCommands?: readonly ChatSurfaceCommand[];
   readonly rich: boolean;
@@ -293,6 +294,10 @@ export interface ChatSlashCompositionInput {
    */
   readonly getEffortRoute?: () => ChatEffortRoute | undefined;
   readonly requestedModel?: ChatRequestedModelSlot;
+  readonly autoModel?: {
+    readonly get: () => boolean;
+    readonly set: (enabled: boolean) => void;
+  };
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
   readonly setActiveProviderId: (providerId: string) => void;
@@ -361,14 +366,27 @@ export function createChatSlashComposition(
   // names — and resumes — the conversation the user just forked away from. `input.sessionId` itself stays the startup
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+  const liveSessionRecordId = (): string =>
+    liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
     const route = input.getActiveRoute?.();
     return route !== undefined ? chatProviderBackendId(route.backend) : undefined;
   };
-  const liveRouteProvider = (): string =>
-    input.getActiveRoute?.().provider ?? input.getActiveProviderId(); const overlayVendor = (): string | undefined => { const route = input.getActiveRoute?.(); return route !== undefined ? overlaySessionVendor(route.provider, route.backend) : overlaySessionVendor(input.chatVendor ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend"))); }; // the provider the model registry overlay's lookups key on (undefined: none named)
+  const liveRouteProvider = (): string => {
+    const routeProvider = input.getActiveRoute?.().provider;
+    if (routeProvider !== undefined && routeProvider.length > 0) {
+      return routeProvider;
+    }
+    const vendor = input.chatVendor;
+    const providerId = input.getActiveProviderId();
+    if (vendor !== undefined && providerId === input.getModel()) {
+      return vendor;
+    }
+    return liveRouteBackend() ?? providerId;
+  };
+  const overlayVendor = (): string | undefined => { const route = input.getActiveRoute?.(); return route !== undefined ? overlaySessionVendor(route.provider, route.backend) : overlaySessionVendor(input.chatVendor ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend"))); }; // the provider the model registry overlay's lookups key on (undefined: none named)
   // The model-aware `/effort` and `/fast` describe the model the session is on; the offline echo route has none,
   // so there they keep their model-agnostic receipts.
   const liveEffortRoute = (): ChatEffortRoute | undefined => {
@@ -404,7 +422,7 @@ export function createChatSlashComposition(
     forgeEnabled: input.forgeEnabled,
     preactionDeny: input.preactionDeny,
     getModel: input.getModel,
-    getProviderId: input.getActiveProviderId,
+    getProviderId: liveRouteProvider,
     getBackend: liveRouteBackend,
     ...(input.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: input.getShellReadinessFailure } : {}),
     getTurn: input.getTurn,
@@ -483,6 +501,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
+    ...(input.autoModel !== undefined ? { autoModel: input.autoModel } : {}),
     getProviderId: input.getActiveProviderId,
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
@@ -570,7 +589,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(io.env !== undefined ? { env: io.env } : {})
   });
-  // OME-2200: `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
+  // `/cd <dir>` (trust check, carry the session, relaunch there) and `/share` (redacted local page + link).
   const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
     io,
     promptIo: input.promptIo,
@@ -598,6 +617,7 @@ export function createChatSlashComposition(
     input.history.length = 0;
     input.editUndoStack.length = 0;
     input.editRedoStack.length = 0;
+    input.onClearEditUndoStack?.();
     rewindCheckpoints?.clear();
     input.setLastAssistantMessage("");
     input.setLastRunOutput(undefined);
@@ -805,7 +825,7 @@ export function createChatSlashComposition(
     json: input.json,
     rich: input.rich,
     state: input.operatorState,
-    persistTitle: (title) => persistSessionTitle(input.sessionStore, input.sessionRecord.id, title),
+    persistTitle: (title) => persistSessionTitle(input.sessionStore, liveSessionRecordId(), title),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const safetyControlSlashCommands = createSafetyControlSlashCommands<ChatSlashContext>({
@@ -1006,7 +1026,7 @@ export function createChatSlashComposition(
         input.onRewind?.({ remainingTurns: nextTurn, removedTurns: result.removedTurns, filesRestored });
       }
       await pruneRewoundSessionMemory(result.removedTurns, input.history.length === 0);
-      await persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
     }
   });
   const retrySlashCommand = createRetrySlashCommand<ChatSlashContext>({
@@ -1087,12 +1107,12 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     projectId: input.projectId,
-    sessionId: input.sessionId,
+    get sessionId() { return liveSessionId(); },
     getAgentId: () => input.getAgent().spec.id,
     getModel: input.getModel,
-    getProviderId: input.getActiveProviderId,
+    getProviderId: liveRouteProvider,
     sessionStore: input.sessionStore,
-    sessionRecordId: input.sessionRecord.id,
+    get sessionRecordId() { return liveSessionRecordId(); },
     getAttachment: input.getRealtimeAttachment,
     setAttachment: input.setRealtimeAttachment,
     buildHealthRef: async (realtimeStatus) => healthRefFromSnapshot(await buildHealthSnapshotForChat(realtimeStatus)),
@@ -1101,7 +1121,7 @@ export function createChatSlashComposition(
   const memoryTransparencySlashCommand = createMemoryTransparencySlashCommand<ChatSlashContext>({
     memory: input.memory,
     projectId: input.projectId,
-    sessionId: input.sessionId,
+    get sessionId() { return liveSessionId(); },
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
@@ -1163,7 +1183,7 @@ export function createChatSlashComposition(
       });
     },
     persistTranscript: async (nextHistory) => {
-      await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
@@ -1240,15 +1260,15 @@ export function createChatSlashComposition(
         const choice = answer?.trim().toLowerCase() ?? "";
         if (cancelled() || /^(q|quit)$/.test(choice)) return "aborted";
         if (/^(a|approve)$/.test(choice)) return "approved";
-        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // OME-2613: approval text never passes the receipt filter
+        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // approval text never passes the receipt filter
       }
       return "skipped";
     },
     persistTranscript: async (nextHistory) => {
-      await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
-    // OME-2200: every drafted plan is saved as a Markdown file; `/plan edit` opens it in $EDITOR in line mode.
+    // every drafted plan is saved as a Markdown file; `/plan edit` opens it in $EDITOR in line mode.
     getSessionId: liveSessionId,
     workspaceRoot: input.workspaceRoot,
     ...(io.env !== undefined ? { env: io.env } : {}),
@@ -1357,6 +1377,7 @@ export function createChatSlashComposition(
     queue: {
       io: io,
       json: input.json,
+      ...(input.inputLayer === "ink" ? { compactIdle: true } : {}),
       getSnapshot: input.getActiveTurnQueueSnapshot ?? emptyChatActiveTurnQueueSnapshot,
       ...(input.removeActiveTurnQueueItem !== undefined ? { removeItem: input.removeActiveTurnQueueItem } : {}),
       ...(input.editActiveTurnQueueItem !== undefined ? { editItem: input.editActiveTurnQueueItem } : {}),
@@ -1393,7 +1414,7 @@ export function createChatSlashComposition(
         projectId: input.projectId,
         workspaceRoot: input.workspaceRoot,
         model: input.getModel(),
-        providerId: input.getActiveProviderId(),
+        providerId: liveRouteProvider(),
         turns: input.history.filter((message) => message.role === "user").length,
         historyMessages: input.history.length,
         cost: input.sessionCost,
@@ -1641,7 +1662,7 @@ export function createChatSlashComposition(
             projectId: input.projectId,
             workspaceRoot: input.workspaceRoot,
             model: input.getModel(),
-            providerId: input.getActiveProviderId(),
+            providerId: liveRouteProvider(),
             totalMessages: input.history.length
           });
         }
@@ -1654,7 +1675,7 @@ export function createChatSlashComposition(
             projectId: input.projectId,
             workspaceRoot: input.workspaceRoot,
             model: input.getModel(),
-            providerId: input.getActiveProviderId(),
+            providerId: liveRouteProvider(),
             totalMessages: input.history.length
           });
         }
@@ -1675,7 +1696,7 @@ export function createChatSlashComposition(
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           model: input.getModel(),
-          providerId: input.getActiveProviderId(),
+          providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
           ...(summaryUsage !== undefined ? { summaryUsage } : {})
         });
@@ -1756,7 +1777,7 @@ export function createChatSlashComposition(
         }
         const messagesAfter = input.history.length;
         const { estTokensBefore, estTokensAfter } = adoption;
-        await persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
+        await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
         // Telemetry is best effort: an exporter failure cannot turn an adopted fold into a refusal.
         try {
           await input.app.runtime.trace.record(traceEvent(summaryRun.traceId, summaryRun.id, "context.compacted", {
@@ -1771,7 +1792,7 @@ export function createChatSlashComposition(
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           model: input.getModel(),
-          providerId: input.getActiveProviderId(),
+          providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
           transcriptMessages: messagesAfter,
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
@@ -1889,7 +1910,7 @@ export function createChatSlashComposition(
           projectId: input.projectId,
           sessionId: liveSessionId(),
           model: input.getModel(),
-          providerId: input.getActiveProviderId(),
+          providerId: liveRouteProvider(),
           setupConfigured: input.config.setup?.completedAt !== undefined,
           toolCount: input.tools.length,
           mcpToolCount: input.mcpToolNames.size,
@@ -1945,7 +1966,30 @@ export function createChatSlashComposition(
     privacy: privacySlashCommand,
     // QA #11 parity — `/mode` works in line mode too (same permission posture the TUI switches):
     // it mutates the SAME operatorState.permissionMode the approval gate reads, so the switch is real.
-    operatorControls: [...operatorControlSlashCommands, sideQuestionSlashCommand, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }), cdSlashCommand, shareSlashCommand],
+    operatorControls: [
+      ...operatorControlSlashCommands,
+      sideQuestionSlashCommand,
+      createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState),
+      createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }),
+      cdSlashCommand,
+      shareSlashCommand,
+      {
+        name: "/features",
+        aliases: ["/feature"],
+        summary: "list or toggle Omega features — /features [list|show|set|reset]",
+        acceptsArgs: true,
+        source: "builtin",
+        run: async (line) => {
+          const argv = line.trim().split(/\s+/).slice(1);
+          const effective = input.json && !argv.includes("--json") ? [...argv, "--json"] : argv;
+          const res = runFeaturesCommand(effective, {
+            ...(io.env !== undefined ? { env: io.env } : {}),
+            workspaceRoot: input.workspaceRoot,
+          });
+          writeOut(io, res.output);
+        },
+      },
+    ],
     sessionLifecycle: sessionLifecycleSlashCommands,
     terminalPreferences: terminalPreferenceSlashCommands,
     agentControl: agentControlSlashCommand,

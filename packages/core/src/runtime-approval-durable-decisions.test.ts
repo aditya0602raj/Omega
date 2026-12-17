@@ -1,5 +1,5 @@
 /**
- * OME-842 A1: edit and respond decisions on a durable agent tool approval. Run 1 pauses on the approval (the handler
+ * A1: edit and respond decisions on a durable agent tool approval. Run 1 pauses on the approval (the handler
  * throws, `onToolApprovalPending` saves the turn as JSON); a FRESH runtime on the same journal store resumes the saved
  * turn with the reviewer's decision. Scripted models only.
  *

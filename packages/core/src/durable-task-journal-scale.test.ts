@@ -2,10 +2,12 @@ import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runOmegaDurableTaskEpoch } from "./durable-task.js";
 import {
   FileOmegaDurableTaskJournalStore,
   createOmegaDurableTaskJournalRecord
 } from "./durable-task-journal-store.js";
+import { DurableRunPausedError, withDurableRunPauseProbe } from "./runs-pause.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -183,6 +185,208 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(largeMs).toBeLessThan(Math.max(smallMs * 2.5, smallMs + 100));
     expect(largeMs / 20).toBeLessThan(20); // < 20ms per tool call even at 20k records
   }, 30_000);
+  it("keeps terminal records younger than the minimum age past the cap, and prunes old ones once over it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-evict-"));
+    dirs.push(dir);
+    const young = path.join(dir, "young.json");
+    const store = new FileOmegaDurableTaskJournalStore(young, { maxTerminalRecords: 10 });
+    for (let i = 0; i < 30; i += 1) {
+      await store.save({ taskId: `run-${i % 3}`, epochId: "e1", stepId: `s-${i}`, idempotencyKey: `y-${i}`, stepKind: "activity", status: "succeeded", result: i });
+    }
+    // A run that resumes after a crash still finds every call it made: nothing young enough to replay is pruned.
+    expect(await new FileOmegaDurableTaskJournalStore(young).list()).toHaveLength(30);
+
+    const old = path.join(dir, "old.json");
+    const ageing = new FileOmegaDurableTaskJournalStore(old, { maxTerminalRecords: 10, minTerminalRecordAgeMs: 0 });
+    for (let i = 0; i < 30; i += 1) {
+      await ageing.save({ taskId: "run", epochId: "e1", stepId: `s-${i}`, idempotencyKey: `o-${i}`, stepKind: "activity", status: "succeeded", result: i });
+    }
+    await ageing.save({ taskId: "live", epochId: "e1", stepId: "s", idempotencyKey: "live", stepKind: "activity", status: "started" });
+    const kept = await new FileOmegaDurableTaskJournalStore(old).list();
+    expect(kept.length).toBeLessThan(30);
+    expect(kept.some((record) => record.idempotencyKey === "live")).toBe(true);
+    expect(kept.some((record) => record.idempotencyKey === "o-29")).toBe(true);
+  });
+
+  it("never prunes a paused tool step automatically, however old, so its resume still finds the claim", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-evict-pause-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const store = new FileOmegaDurableTaskJournalStore(file, { maxTerminalRecords: 10, minTerminalRecordAgeMs: 0 });
+    await store.save({
+      taskId: "run", epochId: "e1", stepId: "paused", idempotencyKey: "paused", stepKind: "activity", status: "failed",
+      metadata: { workflowToolNodePause: true, journalClaimId: "claim-1" }
+    });
+    for (let i = 0; i < 30; i += 1) {
+      await store.save({ taskId: "done-run", epochId: "e1", stepId: `s-${i}`, idempotencyKey: `p-${i}`, stepKind: "activity", status: "succeeded", result: i });
+    }
+    const kept = await new FileOmegaDurableTaskJournalStore(file).list();
+    expect(kept.length).toBeLessThan(31);
+    expect(kept.find((record) => record.idempotencyKey === "paused")?.metadata?.workflowToolNodePause).toBe(true);
+  });
+  it("keeps succeeded steps of an epoch that still has a started or failed step when pruning completed epochs", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-incomplete-epoch-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const store = new FileOmegaDurableTaskJournalStore(file, { maxTerminalRecords: 2, minTerminalRecordAgeMs: 0 });
+    await store.save({ taskId: "order-started", epochId: "e1", stepId: "charge", idempotencyKey: "a-charge", stepKind: "activity", status: "succeeded", result: { charged: true } });
+    await store.save({ taskId: "order-started", epochId: "e1", stepId: "ship", idempotencyKey: "a-ship", stepKind: "activity", status: "started" });
+    await store.save({ taskId: "order-failed", epochId: "e1", stepId: "charge", idempotencyKey: "f-charge", stepKind: "activity", status: "succeeded", result: { charged: true } });
+    await store.save({ taskId: "order-failed", epochId: "e1", stepId: "ship", idempotencyKey: "f-ship", stepKind: "activity", status: "failed", error: "carrier timeout" });
+    for (const key of ["b-1", "b-2", "b-3"]) {
+      await store.save({ taskId: "order-done", epochId: "e1", stepId: key, idempotencyKey: key, stepKind: "activity", status: "succeeded", result: key });
+    }
+    const reopened = new FileOmegaDurableTaskJournalStore(file);
+    expect((await reopened.get("a-charge"))?.status).toBe("succeeded");
+    expect((await reopened.get("a-ship"))?.status).toBe("started");
+    expect((await reopened.get("f-charge"))?.status).toBe("succeeded");
+    expect((await reopened.get("f-ship"))?.status).toBe("failed");
+    const doneKeys = (await reopened.list({ taskId: "order-done" })).map((record) => record.idempotencyKey);
+    expect(doneKeys.length).toBeLessThan(3);
+  });
+  it("keeps records of an epoch paused at a step boundary across 4,200 newer finished epochs under default options", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-paused-default-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const store = new FileOmegaDurableTaskJournalStore(file);
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+
+    let chargeRuns = 0;
+    let shipRuns = 0;
+    const steps = [
+      {
+        stepId: "charge",
+        stepKind: "activity" as const,
+        input: { orderId: "order-paused" },
+        handler: async () => {
+          chargeRuns += 1;
+          return { charged: true, attempt: chargeRuns };
+        }
+      },
+      {
+        stepId: "ship",
+        stepKind: "activity" as const,
+        input: { orderId: "order-paused" },
+        handler: async () => {
+          shipRuns += 1;
+          return { shipped: true, attempt: shipRuns };
+        }
+      }
+    ];
+
+    let probeCalls = 0;
+    const probe = {
+      fired: false,
+      check: async () => {
+        probeCalls += 1;
+        return probeCalls > 1;
+      }
+    };
+
+    await expect(
+      withDurableRunPauseProbe(probe, () =>
+        runOmegaDurableTaskEpoch({
+          taskId: "order-paused",
+          epochId: "e1",
+          journal: store,
+          at: threeDaysAgo,
+          steps
+        })
+      )
+    ).rejects.toThrow(DurableRunPausedError);
+    expect(probe.fired).toBe(true);
+    expect(chargeRuns).toBe(1);
+    expect(shipRuns).toBe(0);
+
+    for (let i = 0; i < 4200; i += 1) {
+      await store.save({
+        taskId: `other-order-${i}`,
+        epochId: "e1",
+        stepId: "done",
+        idempotencyKey: `other-order-${i}:done`,
+        stepKind: "activity",
+        status: "succeeded",
+        result: { ok: true },
+        createdAt: twoDaysAgo,
+        updatedAt: twoDaysAgo
+      });
+    }
+
+    const pausedBeforeResume = await new FileOmegaDurableTaskJournalStore(file).list({ taskId: "order-paused" });
+    expect(pausedBeforeResume).toHaveLength(1);
+    expect(pausedBeforeResume[0]?.stepId).toBe("charge");
+
+    const resumed = await runOmegaDurableTaskEpoch({
+      taskId: "order-paused",
+      epochId: "e1",
+      journal: store,
+      steps
+    });
+    expect(chargeRuns).toBe(1);
+    expect(shipRuns).toBe(1);
+    expect(resumed.steps.find((step) => step.stepId === "charge")?.replayed).toBe(true);
+    expect(resumed.steps.find((step) => step.stepId === "ship")?.replayed).toBe(false);
+  }, 30_000);
+
+  it("disables automatic pruning when maxTerminalRecords is Infinity", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-infinity-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const store = new FileOmegaDurableTaskJournalStore(file, { maxTerminalRecords: Number.POSITIVE_INFINITY, minTerminalRecordAgeMs: 0 });
+    for (let i = 0; i < 20; i += 1) {
+      await store.save({ taskId: `run-${i}`, epochId: "e1", stepId: "s1", idempotencyKey: `inf-${i}`, stepKind: "activity", status: "succeeded", result: i });
+    }
+    expect(await new FileOmegaDurableTaskJournalStore(file).list()).toHaveLength(20);
+  });
+
+  it("concurrent get, list and save on one instance, while another instance appends, never lose or misread records", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-race-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const local = new FileOmegaDurableTaskJournalStore(file);
+    const remote = new FileOmegaDurableTaskJournalStore(file);
+    const record = (key: string, status: "started" | "succeeded") => ({
+      taskId: "t", epochId: "e1", stepId: key, idempotencyKey: key, stepKind: "activity" as const, status,
+      ...(status === "succeeded" ? { result: "x".repeat(64) } : {})
+    });
+    for (let round = 0; round < 40; round += 1) {
+      await remote.save(record(`r-${round}`, "succeeded"));
+      await Promise.all([
+        local.get(`r-${round}`),
+        local.save(record(`l-${round}`, "started")).then(() => local.save(record(`l-${round}`, "succeeded"))),
+        local.list(),
+        local.get(`l-${round}`),
+        local.list({ taskId: "t" })
+      ]);
+    }
+    await remote.save(record("r-last", "succeeded"));
+    expect((await local.get("r-last"))?.status).toBe("succeeded");
+    expect(await local.list()).toHaveLength(81);
+    const reopened = await new FileOmegaDurableTaskJournalStore(file).list();
+    expect(reopened).toHaveLength(81);
+    expect(reopened.filter((item) => item.idempotencyKey.startsWith("l-")).every((item) => item.status === "succeeded")).toBe(true);
+  });
+  it("a torn last line (a writer stopped mid-append) is skipped on load and the next save leaves the file whole", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-torn-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const writer = new FileOmegaDurableTaskJournalStore(file);
+    await writer.save({ taskId: "t", epochId: "e1", stepId: "a", idempotencyKey: "a", stepKind: "activity", status: "succeeded", result: 1 });
+    const whole = await readFile(file, "utf8");
+    await writeFile(file, `${whole}${whole.slice(0, Math.floor(whole.length / 2))}`, "utf8");
+    const reader = new FileOmegaDurableTaskJournalStore(file);
+    expect((await reader.get("a"))?.status).toBe("succeeded");
+    await reader.save({ taskId: "t", epochId: "e1", stepId: "b", idempotencyKey: "b", stepKind: "activity", status: "succeeded", result: 2 });
+    const reopened = new FileOmegaDurableTaskJournalStore(file);
+    expect((await reopened.list()).map((record) => record.idempotencyKey).sort()).toEqual(["a", "b"]);
+    expect((await readFile(file, "utf8")).endsWith("\n")).toBe(true);
+
+    // A file whose only line is torn loads as empty.
+    const lone = path.join(dir, "lone.json");
+    await writeFile(lone, whole.slice(0, Math.floor(whole.length / 2)), "utf8");
+    expect(await new FileOmegaDurableTaskJournalStore(lone).list()).toEqual([]);
+  });
 
   it("serializes concurrent in-process save/get/list without double-advancing lastSize past EOF", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-race-"));

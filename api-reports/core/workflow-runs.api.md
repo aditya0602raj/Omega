@@ -252,6 +252,9 @@ interface AgentWorkflowStopReason {
 }
 
 // @public (undocumented)
+export function applyCheckpointAppendToRecord(existing: WorkflowRunRecord | undefined, entry: WorkflowRunCheckpointAppend): WorkflowRunRecord;
+
+// @public (undocumented)
 interface ApprovalWaitingState extends JsonObject {
     // (undocumented)
     readonly nodeId: string;

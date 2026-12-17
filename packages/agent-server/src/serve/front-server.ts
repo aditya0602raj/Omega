@@ -1534,7 +1534,7 @@ function authEntry(options: FrontServerOptions): { readonly base: ServeAuthHandl
   return entry;
 }
 
-// --- The v3 thread stream's WebSocket transport (OME-1063) ---
+// --- The v3 thread stream's WebSocket transport ---
 // Kept at the end of the file: the import is hoisted like the ones at the top.
 import { asksForWebSocket, createThreadStreamSockets, SERVES_THREAD_STREAM_SOCKETS, threadStreamSocketSegment, type ThreadStreamOrigins, type ThreadStreamSockets } from "./mounts/langgraph/thread-stream-ws.js";
 

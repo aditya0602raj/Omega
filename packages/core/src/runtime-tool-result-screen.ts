@@ -164,7 +164,7 @@ export function screenToolResultSecrets(value: JsonValue): ToolResultSecretScree
 }
 
 /**
- * OME-1160: the note the model reads with a tool result the screen masked, such as `[Omega masked 1 secret
+ * the note the model reads with a tool result the screen masked, such as `[Omega masked 1 secret
  * (github-token) in this result before you saw it; its value was not available to you.]`. Counts and detector ids
  * only, as the chat's notice line (`formatToolSecretNotice` in the CLI) counts them; `undefined` when nothing was
  * masked. Without it the model read only `[REDACTED:<detector>]` and could describe the value as one it saw and left out.

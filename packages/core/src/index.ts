@@ -161,7 +161,7 @@ export * from "./tool-suspension.js";
 export * from "./agent-as-tool.js";
 export * from "./judge-council.js";
 export * from "./tool-forge.js";
-export * from "./forge-tool.js"; export * from "./forge-tool-name.js"; // OME-1236: the forge's one tool-name rule
+export * from "./forge-tool.js"; export * from "./forge-tool-name.js"; // the forge's one tool-name rule
 export * from "./tool-self-extension.js";
 export * from "./tool-composition.js";
 export * from "./compose-tool.js";
@@ -1477,3 +1477,5 @@ export * from "./trajectdb.js";
 export { ModelRequestTooLargeError, ONE_KEY_REQUEST_BODY_LIMIT_BYTES, estimateRequestBodyBytes, requestLimitRefusal, routeRequestBodyLimitBytes, type ModelRequestTooLargeDetails, type RequestLimitCause } from "./request-size-limit.js";
 export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunInProgressError } from "./run-in-progress.js";
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
+
+export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";

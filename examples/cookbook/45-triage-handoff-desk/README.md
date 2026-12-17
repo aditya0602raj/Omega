@@ -42,7 +42,7 @@ escalation, operator says yes: triage -> security (routed by the recipe)
 ```
 <!-- tab: Your provider -->
 > [!CAUTION]
-> This calls the model you name and bills that vendor's account. The live run allows up to four model calls so triage can hand off to billing (or consult a peer via the multi-agent app's `ask_agent` tool first).
+> This calls the model you name and bills that vendor's account. The live run allows up to six model calls so triage can hand off to billing (with headroom to consult peers via the multi-agent app's `ask_agent` tool first).
 
 Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
 
@@ -100,7 +100,7 @@ The runtime never runs `omega_handoff` as a tool:
 
 <details><summary>Source</summary>
 
-The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4803-4812`. Its schema: `packages/core/src/runtime.ts:10389-10430`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7007-7044`, `packages/core/src/runtime.ts:10608-10628`. The run ends after the turn: `packages/core/src/runtime.ts:8728-8742`. The route policy: `packages/core/src/types.ts:1031-1085`.
+The tool is added only for agents with `handoffs`: `packages/core/src/runtime.ts:4803-4812`. Its schema: `packages/core/src/runtime.ts:10460-10501`. A call becomes a request, or an `ok: false` result: `packages/core/src/runtime.ts:7007-7044`, `packages/core/src/runtime.ts:10679-10699`. The run ends after the turn: `packages/core/src/runtime.ts:8799-8813`. The route policy: `packages/core/src/types.ts:1031-1085`.
 
 </details>
 
@@ -123,7 +123,7 @@ export function deskTurn(request) {
 }
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 4 });
+  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 6 });
 }
 ```
 

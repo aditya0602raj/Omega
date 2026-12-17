@@ -1,5 +1,5 @@
 /**
- * Opt-in session digests (OME-1348): one extractive record per conversation session, written on demand or by the
+ * Opt-in session digests: one extractive record per conversation session, written on demand or by the
  * runtime's `sessionDigests` option, and a pack section that shows them on summary and multi-session questions.
  *
  * A digest is built from the session's stored turns only: the store's own (screened) text, read under the caller's
@@ -1013,7 +1013,7 @@ function filterDigestSentences(
 }
 
 /**
- * OME-1372: Refresh or remove persisted session-digest records that quote an erased source record
+ * Refresh or remove persisted session-digest records that quote an erased source record
  * so erased turn text does not remain persisted in raw stored digest records or their op-log.
  */
 export async function pruneSessionDigestsForErasedRecord(

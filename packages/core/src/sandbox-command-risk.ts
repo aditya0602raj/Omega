@@ -28,7 +28,8 @@
  *   to `high` so they require explicit approval.
  */
 import { createHash } from "node:crypto";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
+import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
 import { SHELL_PROGRAMS, argsReadProgramFromStdin, stdinProgramGrammar } from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
@@ -306,29 +307,102 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
 }
 
 const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel"])],
-  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package"])],
+  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel", "--registry"])],
+  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package", "--tag", "--before"])],
   ["yarn", new Set(["--cwd", "--modules-folder", "--cache-folder", "--registry", "--network-concurrency", "--mutex"])],
   ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
 ]);
 
+const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["dlx", "exec"])],
+  ["yarn", new Set(["dlx"])],
+  ["npm", new Set(["exec", "x"])],
+  ["bun", new Set(["x"])]
+]);
+
+const PACKAGE_RUNNER_BOOLEAN_FLAGS = new Set([
+  "-y", "--yes", "-q", "--quiet", "-s", "--silent", "-v", "--verbose",
+  "-g", "--global", "-D", "--save-dev", "-P", "--save-prod", "-O", "--save-optional",
+  "--json", "--dry-run", "--ignore-scripts", "--offline", "--prefer-offline",
+  "--legacy-peer-deps", "--foreground-scripts", "--force", "--workspaces", "--ws",
+  "-S", "--save", "-E", "--save-exact", "--save-peer"
+]);
+
+/**
+ * npm's option parser lets a boolean option take a following literal `true` or `false`,
+ * and `null` when the option's type list includes it (`--yes`, `--workspaces`).
+ */
+const PACKAGE_RUNNER_BOOLEAN_VALUES = new Set(["true", "false", "null"]);
+
+/** Longest argv the option scan walks; longer runner commands fail closed. */
+const PACKAGE_RUNNER_MAX_SCAN_ARGS = 512;
+
+function isRemoteRunnerSubcommand(program: string, word: string | undefined): boolean {
+  if (word === undefined) return false;
+  const lower = word.toLowerCase();
+  if (PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program)?.has(lower) === true) return true;
+  // npm expands unique command prefixes, and `exe` resolves to `exec`.
+  return program === "npm" && lower === "exe";
+}
+
 function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+  if (args.length > PACKAGE_RUNNER_MAX_SCAN_ARGS) {
+    const remote = args.find((arg) => isRemoteRunnerSubcommand(program, arg));
+    if (remote !== undefined) return remote.toLowerCase();
+    return undefined;
+  }
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
-  let i = 0;
-  while (i < args.length) {
+  // Track every argv position reachable under both option-arity readings in O(N) time so an
+  // unknown, abbreviated, short, `--no-*`, or `-`-valued option can never mask a remote runner
+  // subcommand while known safe shapes (`npm --silent run x`, `npm --tag beta install`) stay low.
+  // Keep known value flags ahead of the `-`-led branch and report any skipped word that names a
+  // remote runner subcommand so parser disagreements fail closed.
+  const reachable = new Uint8Array(args.length + 1);
+  reachable[0] = 1;
+  let firstNonRemote: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    if (reachable[i] === 0) continue;
     const token = args[i] ?? "";
-    if (token === "--") return args[i + 1];
-    if (token.startsWith("-")) {
-      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
-        i += 2;
-        continue;
-      }
-      i += 1;
+    if (token === "--") {
+      const afterDashes = args[i + 1];
+      if (isRemoteRunnerSubcommand(program, afterDashes)) return afterDashes?.toLowerCase();
+      firstNonRemote ??= afterDashes;
       continue;
     }
-    return token;
+    if (!token.startsWith("-")) {
+      if (isRemoteRunnerSubcommand(program, token)) return token.toLowerCase();
+      firstNonRemote ??= token;
+      continue;
+    }
+    const next = args[i + 1];
+    if (token.includes("=") || next === undefined) {
+      reachable[i + 1] = 1;
+      continue;
+    }
+    if (isRemoteRunnerSubcommand(program, next)) return next.toLowerCase();
+    if (valueFlags?.has(token)) {
+      // A known value flag consumes its next word even when dash-led (e.g. nopt on
+      // `npm --registry --tag exec`); also explore `i + 1` for dash-led words so parsers that
+      // treat `next` as a flag cannot slip past either.
+      if (i + 2 <= args.length) reachable[i + 2] = 1;
+      if (next.startsWith("-")) reachable[i + 1] = 1;
+      continue;
+    }
+    if (PACKAGE_RUNNER_BOOLEAN_FLAGS.has(token)) {
+      if (PACKAGE_RUNNER_BOOLEAN_VALUES.has(next)) {
+        if (i + 2 <= args.length) reachable[i + 2] = 1;
+      } else {
+        reachable[i + 1] = 1;
+      }
+      continue;
+    }
+    // Fail closed on any other option followed by a word, `--no-*` options and `-`-led values
+    // included: npm expands option abbreviations (`--reg`), has short aliases (`-L`, `-m`), and
+    // lets some `--no-*` or string/url/date flags consume a `-`-led word as their value.
+    reachable[i + 1] = 1;
+    if (i + 2 <= args.length) reachable[i + 2] = 1;
   }
-  return undefined;
+  return firstNonRemote;
 }
 
 function splitUnquotedPipes(command: string): string[] {
@@ -397,7 +471,408 @@ export function hasPipedCodeReadingInterpreter(command: string): boolean {
   return false;
 }
 
-function classifySingleSegment(segment: string): SegmentRiskHit[] {
+const SAFE_GIT_ENV_VARIABLES = /^(?:GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)|GIT_TERMINAL_PROMPT|GIT_PAGER_IN_USE|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)$/i;
+const DANGEROUS_NON_GIT_ENV_VARIABLES = /^(?:PS[0-4]|BASH_ENV|ENV|ZDOTDIR|IFS|CDPATH|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|BASH_FUNC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|PYTHONSTARTUP|PYTHONHOME|PYTHONPATH|PYTHONINSPECT|PERL5LIB|PERL5OPT|PERLLIB|RUBYOPT|RUBYLIB|AWKPATH|RIPGREP_CONFIG_PATH|EDITOR|VISUAL|FCEDIT|SUDO_EDITOR|PAGER|MANPAGER|SYSTEMD_PAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE)$/i;
+const SHELL_DECLARATION_BUILTINS = new Set(["export", "declare", "typeset", "local", "readonly"]);
+
+function isDangerousEnvVariable(name: string): boolean {
+  if (/^GIT_/i.test(name)) return !regExpTest(SAFE_GIT_ENV_VARIABLES, name);
+  return regExpTest(DANGEROUS_NON_GIT_ENV_VARIABLES, name);
+}
+
+/**
+ * Inspect leading `NAME=VAL` prefixes, `env` operands (`NAME=VAL` and `-S`/`--split-string`),
+ * and shell variable declarations (`export`/`declare`/`typeset`/`local`/`readonly`).
+ */
+function collectEnvAndWrapperHits(words: readonly string[], depth = 0): SegmentRiskHit[] {
+  const hits: SegmentRiskHit[] = [];
+  const checkAssignment = (word: string): void => {
+    const eqIdx = word.indexOf("=");
+    if (eqIdx <= 0) return;
+    const name = word.slice(0, eqIdx);
+    if (isDangerousEnvVariable(name)) {
+      hits.push({ level: "high", factor: "env_command_injection" });
+    }
+  };
+  let i = 0;
+  let hops = 0;
+  while (i < words.length && hops < 16) {
+    hops += 1;
+    while (i < words.length && ENV_ASSIGNMENT_RE.test(words[i]!)) {
+      checkAssignment(words[i]!);
+      i += 1;
+    }
+    const raw = words[i];
+    if (raw === undefined) break;
+    const base = programBasename(raw);
+    if (SHELL_DECLARATION_BUILTINS.has(base)) {
+      for (const operand of words.slice(i + 1)) {
+        if (ENV_ASSIGNMENT_RE.test(operand)) checkAssignment(operand);
+      }
+      break;
+    }
+    const wrapper = SEGMENT_WRAPPERS.get(base);
+    if (wrapper === undefined) break;
+    i += 1;
+    let skippedPositional = 0;
+    const needPositional = wrapper.positionalCount ?? 0;
+    while (i < words.length) {
+      const tok = words[i]!;
+      if (tok === "--") { i += 1; break; }
+      if (base === "env" && ENV_ASSIGNMENT_RE.test(tok)) {
+        checkAssignment(tok);
+        i += 1;
+        continue;
+      }
+      const envShortSplit = base === "env" && tok.startsWith("-") && !tok.startsWith("--") && /^-[A-RT-Za-z]*S/.test(tok);
+      if (base === "env" && (tok === "--split-string" || tok.startsWith("--split-string=") || envShortSplit)) {
+        hits.push({ level: "high", factor: "opaque_or_egress_shape" });
+        const sIdx = envShortSplit ? tok.indexOf("S", 1) : -1;
+        const payload = tok.startsWith("--split-string=")
+          ? tok.slice("--split-string=".length)
+          : sIdx >= 1 && sIdx < tok.length - 1
+            ? tok.slice(sIdx + 1)
+            : (words[i + 1] ?? "");
+        if (payload.length > 0 && depth < 8) hits.push(...classifySingleSegment(payload, depth + 1));
+        i += (tok === "--split-string" || (sIdx >= 1 && sIdx === tok.length - 1)) ? 2 : 1;
+        continue;
+      }
+      if (tok.startsWith("-") && tok.length > 1) {
+        const eqIdx = tok.indexOf("=");
+        const flagName = eqIdx >= 0 ? tok.slice(0, eqIdx) : tok;
+        i += 1;
+        if (eqIdx < 0 && wrapper.valueFlags.has(flagName)) i += 1;
+        continue;
+      }
+      if (skippedPositional < needPositional) {
+        skippedPositional += 1;
+        i += 1;
+        continue;
+      }
+      break;
+    }
+  }
+  return hits;
+}
+
+const DANGEROUS_GIT_CONFIG_KEY_RE = /^(?:alias\.|core\.(?:pager|editor|fsmonitor|sshcommand|hookspath|askpass|gitproxy|alternaterefscommand)|sequence\.editor|pager\.|diff\.(?:external|.+\.(?:command|textconv))|(?:diff|merge)tool\..+\.(?:cmd|path)|merge\..+\.driver|filter\.|credential\.(?:.+\.)?helper|gpg\.(?:.+\.)?program|gpg\.ssh\.defaultkeycommand|remote\..+\.(?:uploadpack|receivepack|vcs)|uploadpack\.packobjectshook|protocol\.|include(?:if)?\.|init\.templatedir|submodule\..+\.update|interactive\.difffilter|trailer\..+\.(?:command|cmd)|sendemail\.|(?:guitool|browser|man)\..+\.(?:cmd|path)|web\.browser)(?:=|$)/i;
+
+function isDangerousGitConfigSetting(raw: string): boolean {
+  const eq = raw.indexOf("=");
+  const key = (eq >= 0 ? raw.slice(0, eq) : raw).trim().toLowerCase();
+  return regExpTest(DANGEROUS_GIT_CONFIG_KEY_RE, key);
+}
+
+function matchesLongFlagPrefix(flag: string, full: string, minPrefix: string): boolean {
+  return flag.startsWith(minPrefix) && full.startsWith(flag);
+}
+
+/** Detect dangerous git global/subcommand exec hooks, templates, config writes, and external diff flags. */
+function collectGitHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  const hits: SegmentRiskHit[] = [];
+  const globalWithArg = new Set(["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source"]);
+  let subIdx = -1;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    const eq = arg.indexOf("=");
+    const flag = (eq >= 0 ? arg.slice(0, eq) : arg).toLowerCase();
+    if (arg === "-c") {
+      if (isDangerousGitConfigSetting(args[i + 1] ?? "")) hits.push({ level: "high", factor: "git_command_hook" });
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-c") && arg.length > 2) {
+      if (isDangerousGitConfigSetting(arg.slice(2))) hits.push({ level: "high", factor: "git_command_hook" });
+      continue;
+    }
+    if (matchesLongFlagPrefix(flag, "--config-env", "--config-e")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+      if (eq < 0) i += 1;
+      continue;
+    }
+    if (matchesLongFlagPrefix(flag, "--exec-path", "--exec-p")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+      continue;
+    }
+    if (globalWithArg.has(arg)) {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    subIdx = i;
+    break;
+  }
+  if (subIdx < 0) return hits;
+
+  const sub = args[subIdx]!.toLowerCase();
+  const rest = args.slice(subIdx + 1);
+  if (sub === "instaweb" || sub === "filter-branch") {
+    hits.push({ level: "high", factor: "git_command_hook" });
+    return hits;
+  }
+  if (sub === "bisect" && rest[0]?.toLowerCase() === "run") {
+    hits.push({ level: "high", factor: "git_command_hook" });
+    return hits;
+  }
+  if (sub === "submodule") {
+    for (const word of rest) {
+      if (word === "--") break;
+      if (word === "foreach") {
+        hits.push({ level: "high", factor: "git_command_hook" });
+        return hits;
+      }
+    }
+  }
+  if (sub === "config") {
+    const readOpts = new Set(["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--unset", "--unset-all", "--remove-section"]);
+    const valOpts = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+    const positionals: string[] = [];
+    let verb: string | undefined;
+    let reads = false;
+    let adds = false;
+    for (let i = 0; i < rest.length; i += 1) {
+      const w = rest[i]!;
+      if (w === "--") { positionals.push(...rest.slice(i + 1)); break; }
+      if (w.startsWith("-") && w.length > 1) {
+        const name = w.includes("=") ? w.slice(0, w.indexOf("=")) : w;
+        if (name === "-e" || name === "--edit" || name === "--rename-section") {
+          hits.push({ level: "high", factor: "git_command_hook" });
+          return hits;
+        }
+        if (name === "--add" || name === "--replace-all") adds = true;
+        else if (readOpts.has(name)) reads = true;
+        else if (valOpts.has(name) && !w.includes("=")) i += 1;
+        continue;
+      }
+      if (verb === undefined && positionals.length === 0 && /^(?:get|list|set|unset|rename-section|remove-section|edit)$/.test(w)) {
+        verb = w;
+        if (verb === "edit" || verb === "rename-section") {
+          hits.push({ level: "high", factor: "git_command_hook" });
+          return hits;
+        }
+        continue;
+      }
+      positionals.push(w);
+    }
+    const writes = verb === "set" || adds || (verb === undefined && positionals.length >= 2);
+    if (!reads && verb !== "get" && verb !== "list" && verb !== "unset" && verb !== "remove-section" && writes && positionals[0] && isDangerousGitConfigSetting(positionals[0])) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    }
+    return hits;
+  }
+
+  for (let i = 0; i < rest.length; i += 1) {
+    const w = rest[i]!;
+    if (w === "--") break;
+    if (!w.startsWith("-") || w.length < 2) continue;
+    const eq = w.indexOf("=");
+    const flag = (eq >= 0 ? w.slice(0, eq) : w).toLowerCase();
+    if (matchesLongFlagPrefix(flag, "--ext-diff", "--ext-dif") && (sub === "diff" || sub === "log" || sub === "show" || sub === "whatchanged")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if ((matchesLongFlagPrefix(flag, "--upload-pack", "--upload-pa") && (sub === "clone" || sub === "ls-remote" || sub === "fetch" || sub === "pull")) ||
+      ((sub === "clone" || sub === "ls-remote") && !w.startsWith("--") && w.includes("u"))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if ((matchesLongFlagPrefix(flag, "--receive-pack", "--receive-pa") || matchesLongFlagPrefix(flag, "--exec", "--exe")) && (sub === "push" || sub === "send-pack" || sub === "archive")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (flag === "--remote" && sub === "archive") {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (matchesLongFlagPrefix(flag, "--template", "--templ") && (sub === "clone" || sub === "init")) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "clone" && (flag === "-c" || flag === "--config" || (!w.startsWith("--") && w.includes("c")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "grep" && (matchesLongFlagPrefix(flag, "--open-files-in-pager", "--open-files-in-p") || (!w.startsWith("--") && w.includes("O")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "rebase" && (matchesLongFlagPrefix(flag, "--exec", "--exe") || (!w.startsWith("--") && w.includes("x")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if ((sub === "difftool" || sub === "mergetool") && (matchesLongFlagPrefix(flag, "--extcmd", "--extcm") || (!w.startsWith("--") && w.includes("x")))) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    } else if (sub === "send-email" && ["--smtp-server", "--to-cmd", "--cc-cmd", "--header-cmd"].includes(flag)) {
+      hits.push({ level: "high", factor: "git_command_hook" });
+    }
+  }
+  return hits;
+}
+
+const RG_VALUE_FLAGS = new Set([
+  "-e", "--regexp", "-f", "--file", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not",
+  "--type-add", "--type-clear", "-m", "--max-count", "--max-columns", "--max-depth", "-d",
+  "-A", "-B", "-C", "--after-context", "--before-context", "--context", "-j", "--threads",
+  "--color", "--colors", "--encoding", "-E", "--engine", "--field-context-separator",
+  "--field-match-separator", "--max-filesize", "-M", "--path-separator", "--sort", "--sortr",
+  "-r", "--replace"
+]);
+
+function collectRipgrepHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg.length < 2) continue;
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const flag = eq >= 0 ? arg.slice(0, eq) : arg;
+      if (flag === "--pre" || flag === "--pre-glob" || flag === "--config-path" || flag === "--hostname-bin" || flag === "--search-zip") {
+        return [{ level: "high", factor: "rg_command_exec" }];
+      }
+      if (eq < 0 && RG_VALUE_FLAGS.has(flag)) i += 1;
+      continue;
+    }
+    const shortVal = "efgtTmdABCjEMr";
+    let consumedNext = false;
+    for (let k = 1; k < arg.length; k += 1) {
+      const ch = arg[k]!;
+      if (ch === "z") return [{ level: "high", factor: "rg_command_exec" }];
+      if (shortVal.includes(ch)) {
+        if (k === arg.length - 1) consumedNext = true;
+        break;
+      }
+    }
+    if (consumedNext) i += 1;
+  }
+  return [];
+}
+
+function collectSortHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  const hits: SegmentRiskHit[] = [];
+  const skipValueFlags = new Set(["-k", "-t", "-S", "--key", "--field-separator", "--buffer-size"]);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg.length < 2) continue;
+    const eq = arg.indexOf("=");
+    const flag = eq >= 0 ? arg.slice(0, eq) : arg;
+    if (matchesLongFlagPrefix(flag, "--compress-program", "--comp")) {
+      hits.push({ level: "high", factor: "arbitrary_command_exec" });
+      if (eq < 0) i += 1;
+    } else if (
+      flag === "-T"
+      || matchesLongFlagPrefix(flag, "--temporary-directory", "--temp")
+      || matchesLongFlagPrefix(flag, "--files0-from", "--files0")
+      || (!arg.startsWith("--") && arg.includes("T"))
+    ) {
+      hits.push({ level: "high", factor: "file_write" });
+      if (
+        eq < 0 && (
+          flag === "-T"
+          || matchesLongFlagPrefix(flag, "--temporary-directory", "--temp")
+          || matchesLongFlagPrefix(flag, "--files0-from", "--files0")
+          || (!arg.startsWith("--") && arg.endsWith("T"))
+        )
+      ) {
+        i += 1;
+      }
+    } else if (eq < 0 && skipValueFlags.has(flag)) {
+      i += 1;
+    }
+  }
+  return hits;
+}
+
+const JQ_TWO_ARG_FLAGS = new Set(["--arg", "--argjson", "--slurpfile", "--rawfile"]);
+const JQ_ONE_ARG_FLAGS = new Set(["--indent", "-L", "--library-path", "-f", "--from-file"]);
+
+/** Strip non-interpolated JSON strings from a jq filter so `.env` / `"env"` stay safe while string interpolations are kept. */
+function stripPlainJqStrings(filter: string): string {
+  let out = "";
+  const stack: Array<{ mode: "string" } | { mode: "interp"; parens: number }> = [];
+  for (let i = 0; i < filter.length; i += 1) {
+    const ch = filter[i]!;
+    const top = stack[stack.length - 1];
+    if (top?.mode === "string") {
+      if (ch === "\\") {
+        if (filter[i + 1] === "(") {
+          stack.push({ mode: "interp", parens: 1 });
+          out += " ";
+        }
+        i += 1;
+      } else if (ch === '"') {
+        stack.pop();
+        out += " ";
+      }
+      continue;
+    }
+    if (ch === '"') {
+      stack.push({ mode: "string" });
+      out += " ";
+      continue;
+    }
+    if (top?.mode === "interp") {
+      if (ch === "(") top.parens += 1;
+      else if (ch === ")") {
+        top.parens -= 1;
+        if (top.parens === 0) {
+          stack.pop();
+          out += " ";
+          continue;
+        }
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function collectJqHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  let filter: string | undefined;
+  let afterDash = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (!afterDash && arg === "--") { afterDash = true; continue; }
+    if (!afterDash && arg.startsWith("-") && arg.length > 1) {
+      const eq = arg.indexOf("=");
+      const flag = eq >= 0 ? arg.slice(0, eq) : arg;
+      // External filter files (`-f`, `--from-file`, combined short flags like `-rf`) cannot be
+      // statically verified free of `env` / `$ENV` access; fail closed.
+      if (flag === "-f" || flag === "--from-file" || (!arg.startsWith("--") && /^-[A-Za-z]+$/.test(arg) && arg.includes("f"))) {
+        return [{ level: "high", factor: "credential_access" }];
+      }
+      if (eq < 0) {
+        if (JQ_TWO_ARG_FLAGS.has(flag)) i += 2;
+        else if (JQ_ONE_ARG_FLAGS.has(flag)) i += 1;
+      }
+      continue;
+    }
+    filter = arg;
+    break;
+  }
+  if (filter === undefined) return [];
+  const scanned = stripPlainJqStrings(filter);
+  if (/\$ENV\b/.test(scanned) || /(?<![.$A-Za-z0-9_])env(?![A-Za-z0-9_])(?![ \t]*:)/.test(scanned)) {
+    return [{ level: "high", factor: "credential_access" }];
+  }
+  return [];
+}
+
+const PS_VALUE_FLAGS = new Set(["-p", "-u", "-U", "-g", "-G", "-t", "-C", "-o", "-O", "-k", "-N", "--pid", "--ppid", "--user", "--User", "--group", "--Group", "--tty", "--format", "--sort", "--deselect"]);
+
+function collectPsHardenedHits(args: readonly string[]): SegmentRiskHit[] {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (arg.startsWith("--")) {
+      const flag = arg.includes("=") ? arg.slice(0, arg.indexOf("=")) : arg;
+      if (flag === "--environment" || flag === "--env") {
+        return [{ level: "high", factor: "credential_access" }];
+      }
+      if (!arg.includes("=") && PS_VALUE_FLAGS.has(flag)) i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      const isAlphaFlags = /^-[A-Za-z]+$/.test(arg);
+      if (isAlphaFlags && arg.includes("e")) return [{ level: "high", factor: "credential_access" }];
+      if (PS_VALUE_FLAGS.has(arg) || (isAlphaFlags && "puUgGtCoOkN".includes(arg[arg.length - 1]!))) i += 1;
+      continue;
+    }
+    const isBsdFlags = /^[A-Za-z]+$/.test(arg);
+    if (isBsdFlags && arg.includes("e")) {
+      return [{ level: "high", factor: "credential_access" }];
+    }
+    if (isBsdFlags && "puUgGtCoOkN".includes(arg[arg.length - 1]!)) i += 1;
+  }
+  return [];
+}
+
+function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
   if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
     hits.push({ level: "high", factor: "omega_credential_vault" });
@@ -411,11 +886,44 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   }
 
   const words = tokenizeSegmentWords(segment);
+  hits.push(...collectEnvAndWrapperHits(words, depth));
   const effective = peelToEffectiveProgram(words);
-  if (effective === undefined) return hits;
+  if (effective === undefined) {
+    // Bare `env` (or `env` with only flags/assignments and no wrapped program) prints the entire environment.
+    if (words.some((word) => programBasename(word) === "env")) {
+      hits.push({ level: "high", factor: "credential_access" });
+    }
+    return hits;
+  }
 
   const { program, args } = effective;
   const joinedArgs = args.join(" ");
+
+  if (program === "printenv") {
+    hits.push({ level: "high", factor: "credential_access" });
+  } else if (program === "rg") {
+    hits.push(...collectRipgrepHardenedHits(args));
+  } else if (program === "ack" && args.some((a) => {
+    const f = a.includes("=") ? a.slice(0, a.indexOf("=")) : a;
+    return f === "--pager" || f === "--man";
+  })) {
+    hits.push({ level: "high", factor: "arbitrary_command_exec" });
+  } else if (program === "git") {
+    hits.push(...collectGitHardenedHits(args));
+  } else if (program === "jq") {
+    hits.push(...collectJqHardenedHits(args));
+  } else if (program === "ps") {
+    hits.push(...collectPsHardenedHits(args));
+  } else if (program === "sort") {
+    hits.push(...collectSortHardenedHits(args));
+  }
+
+  if (
+    (program === "sort" || program === "uniq" || program === "tree" || program === "xxd")
+    && readOnlyBinaryWriteTargets(program, args).length > 0
+  ) {
+    hits.push({ level: "high", factor: "file_write" });
+  }
 
   // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`).
   if (isCodeReadingInterpreterName(program) && HEREDOC_OR_HERESTRING_RE.test(segment)) {
@@ -434,7 +942,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "yarn" && runnerSub === "dlx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "x")) {
+  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "exe" || runnerSub === "x")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "bun" && runnerSub === "x") {
     hits.push({ level: "high", factor: "remote_code_execution" });

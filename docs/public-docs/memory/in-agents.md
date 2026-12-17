@@ -133,7 +133,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:9858-9868`, `packages/core/src/runtime.ts:8481-8494`, `packages/core/src/runtime.ts:8502-8530`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:9929-9939`, `packages/core/src/runtime.ts:8548-8562`, `packages/core/src/runtime.ts:8571-8601`.
 
 </details>
 
@@ -433,7 +433,7 @@ The identity of a run decides which tenant-bound records it may recall and whose
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/types.ts:1437-1443`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2565-2566` and records the parent at `packages/core/src/runtime.ts:2855-2860`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declaration is `packages/core/src/types.ts:1439-1445`; the runtime chooses the trace id at `packages/core/src/runtime.ts:2565-2566` and records the parent at `packages/core/src/runtime.ts:2855-2860`. Export parenting is `packages/core/src/otel-genai-spans.ts:92-108`, and outgoing tool headers use the caller's flag and state at `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -560,7 +560,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:180-352`. The system prompt: `packages/core/src/runtime.ts:9485-9491`. The `memory.recalled` event: `packages/core/src/runtime.ts:9435-9474`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8585-8588`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-353`. The system prompt: `packages/core/src/runtime.ts:9556-9562`. The `memory.recalled` event: `packages/core/src/runtime.ts:9506-9545`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8656-8659`.
 
 </details>
 
@@ -650,7 +650,7 @@ The test checks that the tool result holds `Ada prefers aisle seats.` and nothin
 
 <details><summary>Source</summary>
 
-The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId`, and `remember`, but no store: `packages/core/src/types.ts:1631-1739`.
+The tool context carries the run's `userId`, `orgId`, `workspaceId` and `sessionId`, and `remember`, but no store: `packages/core/src/types.ts:1633-1741`.
 
 </details>
 
@@ -809,7 +809,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:240-270`. The automatic writes await `put`: `packages/core/src/runtime.ts:8453-8475`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10360-10370`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10509-10519`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7179`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:8516-8541`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10431-10441`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10580-10590`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7179`.
 
 </details>
 

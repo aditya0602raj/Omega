@@ -168,6 +168,7 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   ],
   search: [["query.scopes[0]", (s, bad) => s["search"]!({ text: "refunds", scopes: [bad("user")], ...ADA })], ["query.ownerId", (s, bad) => s["search"]!({ text: "refunds", scopes: ["user"], ...ADA, ownerId: bad("ada") })]],
   list: [["scope", (s, bad) => s["list"]!(bad("user"), { identity: ADA })], ["identity.ownerId", (s, bad) => s["list"]!(undefined, { identity: { ...ADA, ownerId: bad("ada") } })]],
+  listSessionRecords: [["sessionId", (s, bad) => s["listSessionRecords"]!(bad("session-1"), undefined, { identity: ADA })], ["scope", (s, bad) => s["listSessionRecords"]!("session-1", bad("user"), { identity: ADA })], ["identity.ownerId", (s, bad) => s["listSessionRecords"]!("session-1", undefined, { identity: { ...ADA, ownerId: bad("ada") } })]],
   delete: [
     ["id", (s, bad, seeded) => s["delete"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["delete"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],

@@ -1,4 +1,4 @@
-// OME-1341 guard cells: with no C+ option set (store ingestSeq, ingest atomicRecords, retrieval
+// guard cells: with no C+ option set (store ingestSeq, ingest atomicRecords, retrieval
 // ingestSeqTieBreak / ingestSeqRecency, pack resolvedFacts), every output below is pinned to the
 // bytes the pre-port tree produced on the same synthetic data: stored records, store files, ingest
 // receipts, search results, context packs and the answer contract. Ids and clocks are pinned so the

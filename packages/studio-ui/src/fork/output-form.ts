@@ -1,4 +1,4 @@
-// Edit output and fork (OME-973): the step's output as a person reads it, one concern, pure. The stored record carries
+// Edit output and fork: the step's output as a person reads it, one concern, pure. The stored record carries
 // keys of its own (its id, run, checkpoint, node and time): the editor's first view leaves them out of the record and of
 // each record in it, and puts them back by key, as they were, before the patch is made. A list is shown whole, ids and
 // all: its items can be removed or moved, so an id put back by place could land on another item. So the fork

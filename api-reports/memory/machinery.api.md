@@ -1676,6 +1676,7 @@ export interface DreamFlaggedConflict {
 export class DreamingEngine {
     constructor(options: DreamingEngineOptions);
     activeDreamId(): string | undefined;
+    dispose(): void;
     getReceipt(dreamId: string): Promise<DreamReceipt | undefined>;
     history(options?: {
         readonly limit?: number;
@@ -2056,7 +2057,10 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+    readonly erasedByDreamRecordIds?: readonly string[];
     readonly priorBundle?: MemorySnapshotBundle;
+    readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
     readonly priorRecords: readonly MemoryRecord[];
@@ -2416,9 +2420,9 @@ export interface FfmpegVideoDecomposerOptions {
     readonly timeoutMs?: number;
 }
 
-// @public
+// @public (undocumented)
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -2427,6 +2431,11 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface FileDreamReceiptStoreOptions {
+    readonly keyStore?: object;
 }
 
 // @public
@@ -2925,6 +2934,7 @@ export function ingestMultimodalSource(source: MultimodalIngestSource, spec: Mul
 
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
+    constructor();
     // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)

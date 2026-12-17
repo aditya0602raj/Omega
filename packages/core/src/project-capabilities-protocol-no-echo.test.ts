@@ -1,4 +1,4 @@
-// OME-1286: omega.capabilities.json's protocol is named only in its documented id shape, and never when it looks like
+// omega.capabilities.json's protocol is named only in its documented id shape, and never when it looks like
 // a credential (a token in the `<name>/vN` shape).
 import { describe, expect, it } from "vitest";
 import { parseProjectCapabilities } from "./project-capabilities.js";

@@ -87,4 +87,46 @@ describe("omega workflow get and list: the answer line names what can answer the
     expect(shown.out).toContain(`Answer it: omega workflow resume ${id} --resume-key customer-reply --value <answer> --run-store ${storePath}`);
     expect(shown.out.join("\n")).not.toContain("Answer it from your code");
   });
+
+  it("refuses resuming a waiting run when a remaining agent step lacks --spec and keeps the run waiting", async () => {
+    const storePath = path.join(dir, "agent-runs.json");
+    const workflow: AgentWorkflow = {
+      id: "wait-then-agent",
+      name: "Wait then agent",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "reply", kind: "wait", config: { resumeKey: "customer-reply" } },
+        { id: "resolve", kind: "agent", config: { agentId: "resolver" } },
+        { id: "final", kind: "output", config: { input: { answer: "{{nodes.resolve.content}}" } } }
+      ],
+      edges: [
+        { id: "e1", source: "input", target: "reply" },
+        { id: "e2", source: "reply", target: "resolve" },
+        { id: "e3", source: "resolve", target: "final" }
+      ]
+    };
+    const run = await new AgentWorkflowRunner({ runtime: new OmegaRuntime({ providers: new ProviderRegistry().register(new EchoModelProvider()) }) }).run(workflow, { input: "T-2" });
+    expect(run.status).toBe("waiting");
+    const store = new FileWorkflowRunStore(storePath);
+    const id = (await store.save({ workflow, input: { input: "T-2" }, run })).id;
+
+    const shown = await cli(["workflow", "get", id, "--run-store", storePath]);
+    expect(shown.code).toBe(0);
+    expect(shown.out.join("\n")).not.toContain("Answer it: omega workflow resume ");
+    expect(shown.out.join("\n")).toContain("--spec");
+    expect(shown.out.join("\n")).toContain("resolver");
+
+    const listed = await cli(["workflow", "list", "--status", "waiting", "--run-store", storePath]);
+    expect(listed.code).toBe(0);
+    expect(listed.out.join("\n")).not.toContain("Answer it: omega workflow resume ");
+    expect(listed.out.join("\n")).toContain("resolver");
+
+    await expect(main(["workflow", "resume", id, "--resume-key", "customer-reply", "--value", "Order 7731", "--run-store", storePath]))
+      .rejects.toThrow(/Agent resolver is not loaded.*--spec/s);
+
+    const after = await new FileWorkflowRunStore(storePath).get(id);
+    expect(after?.status).toBe("waiting");
+  });
 });

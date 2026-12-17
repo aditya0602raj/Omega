@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1574`. The environment: `packages/core/src/sandbox.ts:6651-6677`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:864`. Command grading: `packages/core/src/sandbox.ts:1646-1674`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:853`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:758-772`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:661`.
+Path resolution: `packages/core/src/sandbox.ts:1632`. The environment: `packages/core/src/sandbox.ts:6711-6737`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:922`. Command grading: `packages/core/src/sandbox.ts:1704-1732`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:911`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:816-830`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:671`.
 
 </details>
 
@@ -253,7 +253,7 @@ The order matters. The approver is asked first, with the model's arguments, so i
 
 <details><summary>Source</summary>
 
-The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: `packages/core/src/types.ts:1348`.
+The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:611-615`. The denylist check: `packages/core/src/sandbox.ts:6468`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:621-625`. The denylist check: `packages/core/src/sandbox.ts:6528`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
 
 </details>
 

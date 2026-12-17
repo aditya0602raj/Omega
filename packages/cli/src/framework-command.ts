@@ -569,8 +569,8 @@ function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false
   } catch (caught) { const error = receiptErrorForDisplay(caught); // framework-command.ts:567: lines 3+ joined in and masked whole before the two-line cut (receiptErrorForDisplay)
     return {
       passed: false,
-      // framework-command.ts:570: the message is NORMALISED then masked WHOLE for registered values (displayText, OME-50 r5) before its first two lines are kept, so a multi-line registered value (a receipt evidenceRefs key, for one) is replaced whole, never left as its first line.
-      summary: `invalid proof receipt: ${maskForDisplay(error instanceof Error ? displayText(error.message, { keepTab: true, keepNewline: true }).split(/\r\n|\n|\r/u).slice(0, 2).join(" ") : String(error))}`, // masked again after the join on every branch: the join can make a value whole (OME-50 r8 P2-3)
+      // framework-command.ts:570: the message is NORMALISED then masked WHOLE for registered values (displayText, r5) before its first two lines are kept, so a multi-line registered value (a receipt evidenceRefs key, for one) is replaced whole, never left as its first line.
+      summary: `invalid proof receipt: ${maskForDisplay(error instanceof Error ? displayText(error.message, { keepTab: true, keepNewline: true }).split(/\r\n|\n|\r/u).slice(0, 2).join(" ") : String(error))}`, // masked again after the join on every branch: the join can make a value whole (r8 P2-3)
       integrity: integrity.state
     };
   }
@@ -608,7 +608,7 @@ import { withMaskedEvidenceIntegrity } from "./environment-variable-name.js";
 import { displayText, maskForDisplay } from "./display-cut.js";
 
 /**
- * A receipt error whose message line 570 cuts to its first two lines joined with a space (OME-50 adversarial S4): the
+ * A receipt error whose message line 570 cuts to its first two lines joined with a space (adversarial S4): the
  * join can turn a registered value carried with newlines for its spaces into the value itself, so the cut must see it
  * whole. The message is normalised and masked whole (displayText), ALL its lines are joined with a space, and that text is cut by
  * displayText (masked whole again before the cut, a trailing registered start dropped) where the first two lines end.
@@ -616,7 +616,7 @@ import { displayText, maskForDisplay } from "./display-cut.js";
  */
 function receiptErrorForDisplay(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
-  const lines = displayText(error.message, { keepTab: true, keepNewline: true }).split(/\r\n|\n|\r/u); // normalised (a CR is a newline) and masked whole first, also across the newlines the join removes (OME-50 r5)
+  const lines = displayText(error.message, { keepTab: true, keepNewline: true }).split(/\r\n|\n|\r/u); // normalised (a CR is a newline) and masked whole first, also across the newlines the join removes (r5)
   if (lines.length <= 2) return error;
   return new Error(displayText(lines.join(" "), { max: (lines[0] ?? "").length + 1 + (lines[1] ?? "").length, keepTab: true }));
 }

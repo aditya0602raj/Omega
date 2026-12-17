@@ -438,6 +438,16 @@ describe("ModelPicker — a local server row after the TUI asked it (FR-02)", ()
     );
     expect(lastFrame() ?? "").toContain("select model · active: gateway/model-fast-v1");
   });
+
+  it("supports opt-in auto model toggle via hotkey 'a' without shifting 1-9 vendor slots", async () => {
+    const onSelectAuto = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker theme={defaultTuiTheme} options={options} autoModel={false} onSelect={() => {}} onSelectAuto={onSelectAuto} />
+    );
+    expect(lastFrame() ?? "").toContain("[a] auto model mode: off");
+    stdin.write("a");
+    await vi.waitFor(() => expect(onSelectAuto).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe("ModelPicker — refresh model list row and new-model marks", () => {

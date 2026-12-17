@@ -65,6 +65,7 @@ import {
   MEMORY_COMMANDS,
   RUNTIME_ADAPTER_COMMANDS,
   RELEASE_COMMANDS,
+  FEATURES_COMMANDS,
   MODEL_COMMANDS,
   WORKFLOW_COMMANDS,
   DELEGATED_WORK_COMMANDS,
@@ -166,7 +167,7 @@ let { blueprintCommand } = {} as typeof import("./blueprint-command.js");
 import { studioDevUsage } from "./studio-dev-usage.js"; // dev-command itself (@omega/studio) is imported by the `dev` branch
 // @omega/agent-harness/agents: imported by the `agents` branch of main() (startup slice 2, #12848).
 import { workflowDispatchPolicyReceiptCommand } from "./workflow-dispatch-policy-receipt-command.js";
-import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs } from "./workflow-resume-claim.js";
+import { CLI_APPROVAL_CLAIM_SOURCE, CLI_RESUME_CLAIM_SOURCE, claimWaitingWorkflowRunForCli, refuseDisallowedWorkflowApproval, refuseUnavailableAgents, refuseUnavailableTools, releaseLeftoverClaimIfAsked, requireWaitingWorkflowRunForCli, resumeUnderClaim, workflowApprovalsForCliResume, workflowGraphResumeSwitches, workflowResumeValueFromArgs, workflowWaitStates } from "./workflow-resume-claim.js";
 import {
   isWorkflowRunStoreSubcommand,
   workflowRunStoreCommand
@@ -889,7 +890,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
+  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first. Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
     return;
@@ -924,10 +925,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "mcp" ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
-    const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");
+    const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
     await ensureOmegaUserDataMigrated({
       env: process.env,
-      workspaceRoot: process.cwd(),
+      workspaceRoot: command === "chat" ? resolveChatWorkspaceFlag(args, process.cwd()) : process.cwd(),
       notice: (line) => {
         process.stderr.write(`${line}\n`);
       }
@@ -1187,6 +1188,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "features" || command === "feature") {
+    const { featuresCommand } = await import("./features-command.js");
+    process.exitCode = await featuresCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return;
+  }
+
   if (command === "theme") {
     const { themeCliCommand } = await import("./chat/tui/themes.js");
     process.exitCode = await themeCliCommand(args.slice(1), {
@@ -1403,6 +1415,18 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "mcp") {
     if (args[1] === "serve") { process.exitCode = await (await import("./mcp-serve-command.js")).mcpServeCommand(args.slice(2)); return; }
     ({ mcpCommand } = await import("./mcp-command.js")); process.exitCode = await mcpCommand(args.slice(1)); return;
+  }
+
+  if (command === "ide") {
+    const { ideCommand } = await import("./ide-command.js");
+    process.exitCode = await ideCommand(args.slice(1));
+    return;
+  }
+
+  if (command === "acp") {
+    const { acpCommand } = await import("./ide-command.js");
+    process.exitCode = await acpCommand(args.slice(1));
+    return;
   }
 
   if (command === "plugins" || command === "plugin") {
@@ -5360,9 +5384,9 @@ async function workflowResume(args: string[]): Promise<number> {
     return 1;
   }
   const checkpointId = valueAfter(args, "--checkpoint") ?? "latest";
-  workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool the CLI lacks fails before the claim: the run stays waiting
-  // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before the tools.
-  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools);
+  const targetCheckpoint = workflowRunCheckpoint(record, checkpointId); // an unknown checkpoint, a key no pause has, or a tool/agent the CLI lacks fails before the claim: the run stays waiting
+  // --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before tools and agents.
+  const resumeValue = workflowResumeValueFromArgs(args, record); refuseUnavailableTools(record, capabilities.tools); const loadedAgents = await precheckCliWorkflowResumeAgents(args, record, targetCheckpoint, resumeValue);
   const provider = createProvider(args);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
@@ -5404,7 +5428,7 @@ async function workflowResume(args: string[]): Promise<number> {
     };
     const result = await new AgentWorkflowRunner({
       runtime,
-      agents: await loadWorkflowAgents(args),
+      agents: loadedAgents,
       onEvent: (event) => {
         streamEvents.push(agentWorkflowStreamEventToJson(event));
       }
@@ -6111,7 +6135,7 @@ async function worker(args: string[]): Promise<number> {
   printWorkerResult({
     path: runStorePath,
     providerId: provider.id,
-    result,
+    result: withWorkerRunAdvice(result, provider.id),
     traceEvents: trace.events.length,
     json: hasFlag(args, "--json"),
     verdict, stale
@@ -8986,7 +9010,7 @@ function printRemoteWorkerResult(input: {
       server: input.result.serverUrl,
       provider: input.result.providerId,
       traceEvents: input.traceEvents,
-      worker: input.result,
+      worker: withRemoteWorkerRunAdvice(input.result),
       exit: {
         code: input.verdict.code,
         reason: input.verdict.reason,
@@ -9004,7 +9028,7 @@ function printRemoteWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`),
+    ...withRemoteWorkerRunAdvice(input.result).runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`),
     "",
     `Exit ${input.verdict.code}: ${input.verdict.reason}`
   ];
@@ -9970,7 +9994,7 @@ Commands:
   omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: ${vendorListText()}; ${localServerNote()})
   omega auth status                               show configured model credentials without printing secrets
   omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
-  omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
+  omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
   omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
   omega update rollback                           put back the version the last update replaced
 
@@ -10214,6 +10238,8 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
+  omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
+  omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
   omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
   omega hub search <words> [--from src] [--json]
   omega hub show <id> [--from src] [--json]
@@ -10227,17 +10253,18 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega hub publish [folder] [--notes text] [--wait] [--token-file f]   (upload for review; show, add and run take hub:<publisher>/<name>[@<version>])
   omega hub status [submission-id] [--json]
   omega hub outdated [--fix]   (newer, yanked, removed and moved hub: entries in your lock; --fix rewrites moved references only)
-  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
+  ${["omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]", "  omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]", "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]"].join("\n")}
   omega logout [--json]
   omega whoami [--json]
   omega credits [--json]
   omega subscribe [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
+${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
   omega telemetry [status|on|off] [--json]
   omega setup
-  omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
+  ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
@@ -11962,6 +11989,25 @@ export async function embeddedMain(args?: string[]): Promise<void> {
   }
 }
 
+async function precheckCliWorkflowResumeAgents(
+  args: string[],
+  record: WorkflowRunRecord,
+  targetCheckpoint: ReturnType<typeof workflowRunCheckpoint>,
+  resumeValue: ReturnType<typeof workflowResumeValueFromArgs>
+): Promise<Awaited<ReturnType<typeof loadWorkflowAgents>>> {
+  const loadedAgents = await loadWorkflowAgents(args);
+  const waitStates = workflowWaitStates(record);
+  const storedResumes = isJsonObject(record.input.metadata?.workflowResumes) ? record.input.metadata.workflowResumes : undefined;
+  const hasStoredWaitAnswer = storedResumes !== undefined && waitStates.some((state) =>
+    (typeof state.resumeKey === "string" && Object.hasOwn(storedResumes, state.resumeKey)) ||
+    (typeof state.nodeId === "string" && Object.hasOwn(storedResumes, state.nodeId))
+  );
+  if (waitStates.length === 0 || resumeValue !== undefined || hasStoredWaitAnswer) {
+    refuseUnavailableAgents(record, loadedAgents, targetCheckpoint);
+  }
+  return loadedAgents;
+}
+
 let telemetryProcessCrashHooksInstalled = false;
 
 function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
@@ -12087,7 +12133,7 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
 
 /**
  * `omega <family> ... --help` for a family that needs a Future AGI account or a hosted service (hosted-help.ts): its
- * "(hosted)" lines come first, on every help page of it (OME-2603). A `--json` request is left alone. Defined last so
+ * "(hosted)" lines come first, on every help page of it. A `--json` request is left alone. Defined last so
  * the line numbers above, which the docs cite, are unchanged.
  */
 async function writeHostedHelpBanner(command: string, args: readonly string[]): Promise<void> {
@@ -12098,4 +12144,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
-import { workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";

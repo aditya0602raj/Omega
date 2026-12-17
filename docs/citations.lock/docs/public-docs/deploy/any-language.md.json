@@ -19,7 +19,7 @@
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/agent.py:1-8": [{ "text": "\"\"\"A support agent written with Pydantic AI, as its own docs write one. Nothing here knows about Omega.\"\"\"", "sha": "d5973259ac12" }],
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.studio.json:1-12": [{ "text": "{", "sha": "79923fdcd2f9" }],
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:8-51": [{ "text": "AGENTS, FAILED = {}, {}", "sha": "e43437bf3f06" }],
-      "packages/studio-adapter-bridge/package.json:13-15": [{ "text": "\"files\": [\"dist\"],", "sha": "5b11b4c84baf" }],
+      "packages/studio-adapter-bridge/package.json:22-31": [{ "text": "\"files\": [", "sha": "530d4f2ada78" }],
       "packages/studio-adapter-bridge/src/client.ts:104-577": [{ "text": "private url(route: string): string {", "sha": "2e33c0a6bbcd" }],
       "packages/studio-adapter-bridge/src/client.ts:603-642": [{ "text": "/** Parses a text/event-stream (comments and `id:`/`retry:` fields are skipped); `activity` runs on every chunk of bytes. */", "sha": "c273ead3a34c" }],
       "packages/studio-adapter-bridge/src/events.ts:195-268": [{ "text": "const metadata = Object.hasOwn(options, \"metadata\") ? options.metadata : undefined;", "sha": "dc83618a7c56" }],
@@ -53,7 +53,7 @@
       "sdks/python/omega_bridge/bootstrap.py:488-546": [{ "text": "def parse_request(self):", "sha": "070b4f09991f" }],
       "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:217-261": [{ "text": "if value is not None:", "sha": "0ccb3ab9261e" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3333-3334": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }
   }
 }

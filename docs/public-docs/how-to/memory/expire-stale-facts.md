@@ -195,7 +195,7 @@ Today's search returns the 14-day rule, and the search for 2026-01-15 returns th
 
 <details><summary>Source</summary>
 
-`planSupersession` refuses with `MTEMP_NOT_SUCCESSION` (`packages/memory/src/temporal/supersede.ts:153-161`). The CLI command is a dry run unless it gets `--apply` (`packages/cli/src/memory-command.ts:1180-1189`).
+`planSupersession` refuses with `MTEMP_NOT_SUCCESSION` (`packages/memory/src/temporal/supersede.ts:153-161`). The CLI command is a dry run unless it gets `--apply` (`packages/cli/src/memory-command.ts:1194-1203`).
 
 </details>
 

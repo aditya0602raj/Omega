@@ -993,6 +993,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     detachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
     eraseBlock(id: string): Promise<MemoryBlockErasureResult>;
+    erasedIds(): Promise<readonly string[]>;
     // (undocumented)
     exportSnapshot(options?: MemorySnapshotExportOptions): Promise<MemorySnapshotBundle>;
     get(id: string, opts?: {

@@ -56,7 +56,7 @@ export async function seedShop(store: FileMemoryStore) {
 
 <details><summary>Source</summary>
 
-The automatic write of a user message: `packages/core/src/runtime.ts:9310-9323`.
+The automatic write of a user message: `packages/core/src/runtime.ts:9381-9394`.
 
 </details>
 
@@ -303,7 +303,7 @@ A receipt with an `auditVerificationReason` names [what to run next](../../memor
 
 <details><summary>Source</summary>
 
-The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:708-752`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
+The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:722-766`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
 
 </details>
 

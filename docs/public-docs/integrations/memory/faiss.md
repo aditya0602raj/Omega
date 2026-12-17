@@ -46,13 +46,14 @@ The suite and how it finds the package are `packages/memory/src/backends/memory-
 <!-- steps -->
 ### Install the package
 
-Install the version the conformance suite ran against. It installs through an install script that downloads a prebuilt binary; npm set to refuse install scripts will not install it, and without a prebuilt binary for your platform it falls back to building FAISS with CMake.
-
-Not run by CI:
+Install the tested version (downloads a prebuilt binary via install script, or builds FAISS with CMake). Inside the Omega pnpm workspace, use `pnpm add -w` (`npm install` fails on `workspace:` deps; standalone npm projects use `npm install faiss-napi@0.10.3`). Not run by CI:
 
 <!-- verified-by: examples/docs/integrations/memory/m07/faiss.test.ts -->
 ```text
-npm install faiss-napi@0.10.3
+pnpm add -w faiss-napi@0.10.3
+# On pnpm 10+, approve the native binary build script if pnpm blocks it:
+pnpm approve-builds
+# (or add "faiss-napi" to pnpm.onlyBuiltDependencies in package.json and run pnpm rebuild faiss-napi)
 ```
 
 ### Choose where the sidecar lives

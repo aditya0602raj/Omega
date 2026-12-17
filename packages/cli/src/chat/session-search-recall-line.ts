@@ -1,5 +1,5 @@
 /**
- * OME-1160 (chat S6): the recall line counts every source the turn drew on. A recap of earlier conversations is
+ * (chat S6): the recall line counts every source the turn drew on. A recap of earlier conversations is
  * built from `session_search`, so a line that counts only the recalled memories ("recalled 1 thing") contradicts a
  * reply that lists four facts from two past sessions. These helpers read the turn's own `session_search` results and
  * name session search once in the line, with the number of distinct earlier sessions it returned to the model.

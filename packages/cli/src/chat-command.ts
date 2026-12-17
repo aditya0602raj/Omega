@@ -53,6 +53,7 @@ import {
 import {
   formatContinueResolutionFailure,
   liveChatSessionRef,
+  resolveLiveChatSessionRecordId,
   parseChatContinueFlag,
   resolveContinueTarget
 } from "./chat/session-switch.js";
@@ -265,6 +266,13 @@ import {
 } from "./chat/setup-surface.js";
 import { chatNetworkNoneHost, chatOwnShell, chatSessionSandboxStartLine } from "./chat/sandbox-policy.js";
 import { chatProviderBackendId } from "./chat/provider-catalog.js";
+import { buildLineModeAutoModelCandidates, formatAutoModelTurnReceipt, selectAutoModelForTurn } from "./chat/auto-model-selector.js";
+import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
+import { resolveConnectBackend, VENDOR_PROFILES } from "./connect/backend.js";
+import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
+import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-provider.js";
+import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
+import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
@@ -466,11 +474,11 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // OME-2200: --worktree <name>
+  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
     exitCode = await runChatCommand(launch.args, launch.io, setup);
   } finally {
     await setup.release?.();
-  } return finishChatRelaunch(io, exitCode); // OME-2200: /cd restarts the chat in its new folder
+  } return finishChatRelaunch(io, exitCode); // /cd restarts the chat in its new folder
 }
 
 interface ChatSetupRelease {
@@ -698,6 +706,7 @@ async function runChatCommand(
   // `requestedModel` keeps the name typed for it. Turns route through `activeProviderId`, so an echo session can show a name it never registers.
   let { model, activeProviderId } = startup.runtime;
   let requestedModel = startup.runtime.requestedModel !== undefined ? { name: startup.runtime.requestedModel, model } : undefined;
+  let autoModelMode = startup.runtime.autoModel === true;
   let activeProvider = startupProvider;
   startupActivity.stop();
   // Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.
@@ -738,6 +747,11 @@ async function runChatCommand(
   if (activeProfileCache !== undefined) {
     operatorState.permissionProfile = activeProfileCache.name;
     operatorState.permissionMode = activeProfileCache.mode;
+  } else if (config.permissionMode !== undefined) {
+    operatorState.permissionMode = config.permissionMode;
+  }
+  if (config.thinking === "low" || config.thinking === "medium" || config.thinking === "high" || config.thinking === "xhigh") {
+    operatorState.effort = config.thinking;
   }
   let turnApprovalsAsked = 0;
   let turnApprovalsGranted = 0;
@@ -787,6 +801,8 @@ async function runChatCommand(
       } else {
         return emitManagedStartupRefusal(initialModeCheck.reason);
       }
+    } else if (operatorState.permissionMode === "full-access" && !json) {
+      writeOut(io, "⚠ FULL-ACCESS mode: every tool call is auto-approved (from chat config). Use only for trusted, sandboxed, or supervised runs.\n");
     }
   }
   let hardBudget: ChatHardBudgetController | undefined;
@@ -838,7 +854,7 @@ async function runChatCommand(
     });
   };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
-  activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // OME-2613: receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
+  activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
@@ -1685,7 +1701,7 @@ async function runChatCommand(
   let turn = 0;
   // X6: session cost/token accumulation. Per-turn usage flows on RunOutput.usage; we sum it and (when
   // the model's price is known) a USD estimate, surfaced as a per-turn card + the `/cost` command.
-  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // OME-2200: the live view (`omega sessions --live`)
+  const sessionCost: ChatSessionCost = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] }; const liveSessionEntry = !ownsProcessSignals || oneShot || json ? undefined : registerLiveSession({ sessionId, workspace: workspaceRoot, surface: "line", env: io.env ?? process.env, approvalsTracked: false }); const liveSessionTimer = liveSessionEntry === undefined ? undefined : setInterval(() => liveSessionEntry.update({ sessionId: liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, state: turnInFlight ? "working" : "idle", costUsd: sessionCost.usd, costPriced: sessionCost.priced }), 1000); liveSessionTimer?.unref?.(); // the live view (`omega sessions --live`)
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -1754,6 +1770,7 @@ async function runChatCommand(
     workspaceRoot,
     projectId,
     sessionId,
+    getSessionId: () => liveChatSessionRef(sessionStore)?.sessionId ?? sessionId,
     tools,
     mcpToolNames,
     mcpConfigured: config.mcpServers?.length ?? 0,
@@ -1766,7 +1783,7 @@ async function runChatCommand(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
     getAgentId: () => agent.spec.id,
     getModel: () => model,
-    getProviderId: () => activeProviderId,
+    getProviderId: () => chatVendor ?? activeProviderId,
     getTurn: () => turn,
     getHistory: () => history,
     getCost: () => sessionCost,
@@ -1852,13 +1869,15 @@ async function runChatCommand(
     backgroundTasks,
     taskTreeReceipts,
     pinnedContexts,
-    persistPinnedContexts: () => persistSessionPinnedContexts(sessionStore, sessionRecord.id, pinnedContexts),
+    persistPinnedContexts: () => persistSessionPinnedContexts(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id), pinnedContexts),
     healthRuntime,
     getModel: () => model, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
+    autoModel: { get: () => autoModelMode, set: (next) => { autoModelMode = next; } },
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
     getEffortRoute: lineEffortRoute,
     setActiveProviderId: (next) => { activeProviderId = next; },
+    getActiveRoute: () => ({ backend: startup.runtime.liveTerminalUx.backend, provider: chatVendor ?? activeProviderId }),
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
@@ -2220,7 +2239,7 @@ async function runChatCommand(
       } finally {
         restoreTaskTreePlan();
       }
-      if (endsOnReducedStop(line) || pendingChatRelaunch() !== undefined) break; if (slashHandled) { // OME-2200: /cd ends this chat so it restarts in the new folder // a stop its nested run threw or caught ends chat here
+      if (endsOnReducedStop(line) || pendingChatRelaunch() !== undefined) break; if (slashHandled) { // /cd ends this chat so it restarts in the new folder // a stop its nested run threw or caught ends chat here
         if (slashCtx.pendingTurnInput === undefined) {
           if (armsHomeShortcut) {
             homeShortcutArmed = true;
@@ -2380,6 +2399,62 @@ async function runChatCommand(
       : undefined;
     if (preTurnTrajectHint !== undefined) {
       livingMemoryCoordinator?.recordRecall(actionableTrajectHits.length);
+    }
+    if (autoModelMode) {
+      const env = io.env ?? process.env;
+      const storeCreds = await profileConnectStore(env).load().then((d) => d.credentials).catch(() => ({} as Record<string, { readonly authMode?: "oauth" | "apiKey" } | undefined>));
+      const lineCandidates = buildLineModeAutoModelCandidates({
+        storeCreds,
+        env,
+        activeVendor: chatVendor ?? activeProviderId,
+        ...(startup.runtime.requestedBackend !== undefined ? { pinnedVendor: startup.runtime.requestedBackend } : {}),
+        isUnusedClaudeToken,
+        catalogModelsForVendor,
+      });
+      const autoPick = selectAutoModelForTurn({
+        prompt: slashTurnInput === undefined ? prompt : line,
+        candidates: lineCandidates,
+        currentVendor: chatVendor ?? activeProviderId,
+        currentModel: model,
+        ...(startup.runtime.requestedBackend !== undefined ? { pinnedVendor: startup.runtime.requestedBackend } : {}),
+      });
+      let finalLinePick = autoPick;
+      if (autoPick.switched && Object.hasOwn(VENDOR_PROFILES, autoPick.vendor) && io.provider === undefined) {
+        const switched = await resolveConnectBackend({
+          vendor: autoPick.vendor as ConnectVendor,
+          model: autoPick.model,
+          ...(io.env !== undefined ? { env: io.env } : {}),
+          totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
+        });
+        if (switched.ok) {
+          const nextProv = decorateReasoningProvider(switched.provider);
+          registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
+          activeProvider = nextProv;
+          model = switched.model ?? nextProv.id;
+          activeProviderId = nextProv.id;
+          const nextAgent = chatAgent(
+            activeProviderId,
+            tools,
+            projectInstructionText,
+            { ...(toolSurface !== undefined ? { toolSurface } : {}), ...(userId !== undefined ? { userId } : {}) },
+          );
+          memberBaseAgentSpec = nextAgent.spec;
+          agent = composeChatAgent(nextAgent);
+          app.registerAgent(agent);
+          refreshMemberToolBridge();
+        } else {
+          finalLinePick = {
+            ...autoPick,
+            vendor: chatVendor ?? activeProviderId,
+            model,
+            switched: false,
+            reason: `${autoPick.reason} (kept ${model}: ${switched.reason})`,
+          };
+        }
+      }
+      if (!json) {
+        writeOut(io, `  ${formatAutoModelTurnReceipt(finalLinePick)}\n`);
+      }
     }
     const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
@@ -2850,7 +2925,7 @@ async function runChatCommand(
       transcriptUserContent: prompt,
       userInputForMemory: line,
       assistantContent: content,
-      skipQuestionOnlyWorkspaceMemory: true, // OME-2453: a question stays in the transcript, not in project memory
+      skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
     const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
@@ -3327,7 +3402,7 @@ function createCapturingTraceSink(
   };
 }
 
-// OME-2200 (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
+// (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";

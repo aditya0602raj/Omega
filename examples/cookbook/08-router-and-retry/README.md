@@ -175,7 +175,7 @@ The router stamps each response with its routing decision, and the runtime copie
 
 <details><summary>Source</summary>
 
-The router's evidence on the response: `packages/core/src/framework.ts:4859-4882`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:5977-5987`, `packages/core/src/runtime.ts:11069-11113`.
+The router's evidence on the response: `packages/core/src/framework.ts:4859-4882`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:5977-5987`, `packages/core/src/runtime.ts:11140-11184`.
 
 </details>
 

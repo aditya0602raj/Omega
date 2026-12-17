@@ -70,12 +70,12 @@ export interface ChatSessionRuntimeOptions {
 export interface ChatSessionRuntime {
   readonly sessionId: string;
   readonly projectId: string;
-  /** The chat's user (`--user <id>`, OME-1160); absent for a chat with no user. */
+  /** The chat's user (`--user <id>`); absent for a chat with no user. */
   readonly userId?: string;
   readonly sessionStore: DurableRunStore;
   readonly sessionRecord: DurableRunRecord;
   readonly history: Message[];
-  /** Turns restored as messages; a `/compact` summary row is not one of them (OME-989 S7). */
+  /** Turns restored as messages; a `/compact` summary row is not one of them (S7). */
   readonly restoredTurns: number;
   /** The restored transcript's turns as the user sees them: message turns, and turns held in `/compact` summaries. */
   readonly restoredTurnCount: TranscriptTurnCount;

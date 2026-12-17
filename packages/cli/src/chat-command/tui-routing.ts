@@ -41,7 +41,7 @@ export function shouldRouteToChatTui(
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
-  "--worktree", // OME-2200: start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
+  "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
@@ -59,7 +59,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // Runtime organ posture accepts both `--organs lean` and `--organs=lean`; keep the TUI's
   // fail-closed launch validator aligned with the resolver it fronts.
   "--organs", "--context-repair-policy-record-store", "--context-store", // the last two: run-context-repair-policies.ts
-  // OME-1160: the chat's user inside the project (chat/chat-user-id.ts).
+  // the chat's user inside the project (chat/chat-user-id.ts).
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
 ];
@@ -144,16 +144,20 @@ function flagEditDistance(a: string, b: string): number {
 
 /** The closest known flag, when one is close enough to be a plausible intent (else undefined). */
 export function suggestChatTuiFlag(flag: string): string | undefined {
+  const stem = flag.replace(/^--/, "");
+  if (stem.length <= 1) return undefined;
   let best: string | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const known of CHAT_TUI_SUPPORTED_FLAGS) {
-    const distance = flagEditDistance(flag, known);
+    const knownStem = known.replace(/^--/, "");
+    const distance = flagEditDistance(stem, knownStem);
     if (distance < bestDistance) {
       best = known;
       bestDistance = distance;
     }
   }
-  const threshold = flag.length <= 8 ? 2 : 3;
+  // Short stems (e.g. `--lsp`, 3 chars) require an edit distance <= 1 so unrelated 3-letter flags like `--rsi` are not suggested.
+  const threshold = stem.length <= 3 ? 1 : stem.length <= 6 ? 2 : 3;
   return bestDistance <= threshold ? best : undefined;
 }
 
@@ -194,7 +198,30 @@ export async function maybeRunChatTui(
     else writeOut(io, refusal.message);
     return refusal.exitCode;
   }
-  const { runChatTui } = await import("../chat/tui/entry.js");
+  // Default unset NODE_ENV to production strictly while loading React/Ink so react-reconciler binds
+  // its production build (avoiding dev performance.measure leaks), then restore process.env before
+  // runChatTui executes so child processes that inherit the host environment never see a synthetic value.
+  const hadNodeEnv = Object.hasOwn(process.env, "NODE_ENV");
+  const previousNodeEnv = hadNodeEnv ? process.env["NODE_ENV"] : undefined;
+  const shouldDefaultProd =
+    !Object.hasOwn(process.env, "VITEST") &&
+    !Object.hasOwn(process.env, "NODE_TEST_CONTEXT") &&
+    (!hadNodeEnv || !previousNodeEnv);
+  if (shouldDefaultProd) {
+    process.env["NODE_ENV"] = "production";
+  }
+  let runChatTui: typeof import("../chat/tui/entry.js").runChatTui;
+  try {
+    ({ runChatTui } = await import("../chat/tui/entry.js"));
+  } finally {
+    if (shouldDefaultProd) {
+      if (hadNodeEnv && previousNodeEnv !== undefined) {
+        process.env["NODE_ENV"] = previousNodeEnv;
+      } else {
+        delete process.env["NODE_ENV"];
+      }
+    }
+  }
   return await runChatTui(args, io);
 }
 
@@ -216,7 +243,7 @@ export function chatLaunchError(
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }
-  // OME-1160: a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
+  // a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
   const userRefusal = unknownChatTuiFlags(args, env).length === 0 ? chatUserIdLaunchRefusal(args) : undefined;
   if (userRefusal !== undefined) {
     return { message: formatChatRefusal(userRefusal, json), exitCode: 2, refusal: userRefusal, ...(json ? { stdout: true as const } : {}) };

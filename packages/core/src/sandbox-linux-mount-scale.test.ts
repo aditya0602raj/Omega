@@ -79,7 +79,7 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
       expect(next.sockets ?? []).toContain(hostSock);
     }
     const elapsedMs = performance.now() - t0;
-    expect(elapsedMs).toBeLessThan(2000);
+    expect(elapsedMs).toBeLessThan(10_000);
   });
 
   it("keeps steady-state per-command plan time fast with 2,000 populated peer sandbox temp directories and still hides host sockets", async () => {

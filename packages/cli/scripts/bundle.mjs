@@ -93,7 +93,7 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
         `it must not reach node:sqlite on Node < ${MIN_NODE_VERSION}`,
     );
   }
-  // Both reasons, matching docs/public-docs/get-started/installation.md (OME-2555).
+  // Both reasons, matching docs/public-docs/get-started/installation.md.
   if (!/node:sqlite, available without a flag from Node 22\.13/.test(result.stderr) ||
       !result.stderr.includes(`type stripping, on by default from Node ${MIN_NODE_VERSION}`)) {
     throw new Error(
@@ -422,7 +422,7 @@ async function main() {
   // Playwright stays external (lazy chunk) and ships as an OPTIONAL DEPENDENCY,
   // so `npm i -g @future-agi/omega` installs the package next to the CLI where
   // the browser tools resolve it (an optional peer is never installed, and then
-  // `npx playwright install chromium` alone could not help: OME-2602). The
+  // `npx playwright install chromium` alone could not help:). The
   // package does not download browsers on install; Chromium stays a separate,
   // version-pinned step. Its version matches the browser-tools runtime.
   const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
@@ -620,6 +620,7 @@ import('./omega.mjs').catch((error) => {
     version: releaseVersion,
     type: 'module',
     description: cliPkg.description,
+    ...(Array.isArray(cliPkg.keywords) && cliPkg.keywords.length > 0 ? { keywords: cliPkg.keywords } : {}),
     bin: { omega: `./${launcherName}` },
     files: [
       launcherName,

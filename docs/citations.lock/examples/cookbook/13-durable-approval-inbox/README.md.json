@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/13-durable-approval-inbox/README.md": {
-      "packages/cli/src/family-command-lines.ts:80": [{ "text": "export const PERMISSIONS_COMMANDS: FamilyCommandInventory = {", "sha": "c95520bf041f" }],
+      "packages/cli/src/family-command-lines.ts:82": [{ "text": "export const PERMISSIONS_COMMANDS: FamilyCommandInventory = {", "sha": "c95520bf041f" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
       "packages/core/src/framework.ts:3264": [{ "text": "const output = options.output !== undefined ? normalizeOutputSpec(options.output) : undefined;", "sha": "959aabce165e" }],
       "packages/core/src/permissions.ts:1070": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }, { "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }],
@@ -16,7 +16,7 @@
       "packages/core/src/permissions.ts:670": [{ "text": "async resolveToolApproval(", "sha": "79c2d9941afe" }],
       "packages/core/src/permissions.ts:730": [{ "text": "export function createPermissionApprovalHandler(", "sha": "4c7ac7060f01" }],
       "packages/core/src/runtime.ts:6106-6118": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
-      "packages/core/src/types.ts:1930": [{ "text": "export interface ToolPermissionRequirement {", "sha": "a32cf8c178a2" }]
+      "packages/core/src/types.ts:1932": [{ "text": "export interface ToolPermissionRequirement {", "sha": "a32cf8c178a2" }]
     }
   }
 }

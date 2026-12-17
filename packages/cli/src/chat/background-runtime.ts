@@ -420,7 +420,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     launchGeneration += 1;
     for (const task of backgroundTasks) {
       if (task.status === "running") {
-        // OME-74: a steer still waiting for this lane's tool boundary is reported with the command that
+        // a steer still waiting for this lane's tool boundary is reported with the command that
         // sends it again, as a lane that settles first reports it, instead of being dropped without a word.
         const owner = laneSteerOwners.get(task.id);
         const undelivered = owner === undefined ? [] : laneSteers.flushOwner(owner);

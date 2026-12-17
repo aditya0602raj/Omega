@@ -5632,7 +5632,8 @@ describe("live TUI controller (real runtime turn)", () => {
   it("runs a real turn through app.controller.run and streams the reply", async () => {
     const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
     expect(controllerSource).toContain("omega.app.controller.run(");
-    expect(controllerSource).toContain("const baseDispatchAgent = suppressAutomaticConversationWrites");
+    expect(controllerSource).toContain("const baseDispatchAgent = dispatchMemoryForTurn(");
+    expect(controllerSource).toContain("disableAutoWrites: suppressAutomaticConversationWrites");
     expect(controllerSource).not.toContain("omega.app.runtime.run(agent!.spec, input");
     expect(controllerSource).toContain("implementationProgressGuard.observe");
     expect(controllerSource).toContain("browserCompletionGuard.observe");

@@ -29,7 +29,7 @@
       "packages/core/src/model-retry.ts:650-652": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:807-813": [{ "text": "function statusFrom(error: unknown): number | undefined {", "sha": "0ba9806a25f2" }],
       "packages/core/src/model-retry.ts:91": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|overloaded|server is busy|service unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "a594c45f5ae8" }],
-      "packages/core/src/runtime.ts:11069-11113": [{ "text": "*/", "sha": "48c0fc684f55" }],
+      "packages/core/src/runtime.ts:11140-11184": [{ "text": "*/", "sha": "48c0fc684f55" }],
       "packages/core/src/runtime.ts:5977-5987": [{ "text": "};", "sha": "55b1fc922571" }],
       "packages/core/src/spend-budget.ts:1074-1078": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "1ee384f04354" }],
       "packages/core/src/spend-budget.ts:1271-1275": [{ "text": "} catch (error) {", "sha": "ae9c0cca516b" }],

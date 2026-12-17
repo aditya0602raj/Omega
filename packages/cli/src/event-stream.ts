@@ -86,7 +86,7 @@ function screen(value: JsonValue): JsonValue {
     return item;
   }
   try {
-    return keysAndText(screenToolResultSecrets(withheldWhereKnown(value)).value); // OME-50 r9: a string or key that holds a saved or known value is withheld whole before the armor and span cuts
+    return keysAndText(screenToolResultSecrets(withheldWhereKnown(value)).value); // r9: a string or key that holds a saved or known value is withheld whole before the armor and span cuts
   } catch {
     return "[redacted]";
   }
@@ -287,7 +287,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
 }
 
 /**
- * OME-50 r9: `value` with each string, number and object key that holds a saved or known value withheld whole as
+ * r9: `value` with each string, number and object key that holds a saved or known value withheld whole as
  * [redacted] (maskKnownSecretValuesInJson's values and spellings, one read for the whole value), before screen()'s
  * armor and span screens cut anything, so no cut keeps a piece of one; every other string, number and key is given to
  * the screens as it is, so their name and shape evidence is the same as without a known value.

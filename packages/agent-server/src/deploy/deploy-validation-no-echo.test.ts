@@ -1,4 +1,4 @@
-// OME-1286: omega.studio.json `build`, entry, env and langgraph.json validation messages on the deploy path name the
+// omega.studio.json `build`, entry, env and langgraph.json validation messages on the deploy path name the
 // field and the shape it expects. A key, name or value that failed its check, or that looks like a credential, is shown
 // only by its length or kind: never its text. Every bad key and value below holds the marker OME1286.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";

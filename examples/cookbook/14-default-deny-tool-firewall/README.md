@@ -122,7 +122,7 @@ export function createSupportTools(actions = []) {
 
 <details><summary>Source</summary>
 
-A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:10932-10937`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7682-7689`).
+A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11003-11008`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7684-7693`).
 
 </details>
 
@@ -240,7 +240,7 @@ For each call, the runtime asks the firewall and records a `tool.preaction.autho
 
 <details><summary>Source</summary>
 
-Composition, first deny wins, and the joined allow: `packages/core/src/pre-action-authorization.ts:134`, with the fields left out when empty at `packages/core/src/pre-action-authorization.ts:159-163`. The trace event and the blocked result: `packages/core/src/runtime.ts:7667-7704`.
+Composition, first deny wins, and the joined allow: `packages/core/src/pre-action-authorization.ts:134`, with the fields left out when empty at `packages/core/src/pre-action-authorization.ts:159-163`. The trace event and the blocked result: `packages/core/src/runtime.ts:7667-7719`.
 
 </details>
 
@@ -259,7 +259,7 @@ Each call passes these checks in order, and the first that refuses it stops it. 
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/core/src/runtime.ts:6872-6902`), validation (`packages/core/src/runtime.ts:7137-7180`), approval (`packages/core/src/runtime.ts:7581-7585`), the authorizer (`packages/core/src/runtime.ts:7667`) and the syscall table (`packages/core/src/runtime.ts:7725`).
+The allowlist check (`packages/core/src/runtime.ts:6872-6902`), validation (`packages/core/src/runtime.ts:7137-7180`), approval (`packages/core/src/runtime.ts:7581-7585`), the authorizer (`packages/core/src/runtime.ts:7667`) and the syscall table (`packages/core/src/runtime.ts:7740`).
 
 </details>
 

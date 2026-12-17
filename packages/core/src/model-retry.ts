@@ -651,7 +651,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   Object.defineProperty(wrapped, RETRY_INNER, { value: {
     inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, connectionBackoff
   } });
-  return keepInternalCallsOnGenerate(inner, wrapped);
+  carryModelProviderDefaults(given, wrapped); return keepInternalCallsOnGenerate(inner, wrapped);
 }
 
 function isRetryableStatus(status: number): boolean {
@@ -1319,3 +1319,5 @@ function additionalReplaySafety(
   if (isAdditionalReplaySafe?.(error) === true) return true;
   return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : false;
 }
+// Imported last so existing source line citations stay unchanged.
+import { carryModelProviderDefaults } from "./provider-defaults-report.js";

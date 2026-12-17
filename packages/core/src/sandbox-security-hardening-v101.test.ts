@@ -450,19 +450,228 @@ describe("C0749: remote-code execution and network-egress risk classification up
     const cases = [
       "pnpm --package=canary-pkg-x dlx canary-pkg-x",
       "pnpm --config.registry=http://127.0.0.1:4873 dlx canary-pkg-x",
+      "pnpm --registry http://127.0.0.1:4873 dlx canary-pkg-x",
+      "pnpm --unknown-opt some-value dlx canary-pkg-x",
+      "pnpm --unknown-a one --unknown-b two exec canary-pkg-x",
+      "pnpm --config.x --registry dlx canary-pkg-x",
+      "pnpm --filter --registry dlx canary-pkg-x",
+      "yarn --cwd --registry dlx canary-pkg-x",
       "npm --yes exec canary-pkg-x",
       "npm -y exec canary-pkg-x",
       "npm --yes x canary-pkg-x",
+      "npm --yes --tag latest exec canary-pkg-x",
+      "npm --before 2020-01-01 exec canary-pkg-x",
+      "npm --unknown-opt custom-value exec canary-pkg-x",
+      "npm --unknown-a 1 --unknown-b 2 x canary-pkg-x",
+      "npm --otp test exec canary-pkg-x",
+      "npm -L project exec canary-pkg-x",
+      "npm -m hi exec canary-pkg-x",
+      "npm -yL project exec canary-pkg-x",
+      "npm --reg test exec canary-pkg-x",
+      "npm --yes true exec canary-pkg-x",
+      "npm -y true x canary-pkg-x",
+      "npm --no-otp abc exec canary-pkg-x",
+      "npm --yes null exec canary-pkg-x",
+      "npm --workspaces null exec canary-pkg-x",
+      "npm --otp test -- exec canary-pkg-x",
+      "npm --loglevel silent exe canary-pkg-x",
+      "npm exe canary-pkg-x",
+      "npm --otp --tag exec canary-pkg-x",
+      "npm --no-otp --tag exec canary-pkg-x",
+      "npm --location --tag x canary-pkg-x",
+      "npm --otp --before exec canary-pkg-x",
+      "npm --registry --registry exec canary-pkg-x",
+      "npm --registry --tag exec canary-pkg-x",
+      "npm --loglevel --registry exec canary-pkg-x",
+      "npm --otp --registry exec canary-pkg-x",
+      "npm --tag exec install canary-pkg-x",
+      "npm --before exec install canary-pkg-x",
+      `npm ${"--unknown-opt v ".repeat(400)}exec canary-pkg-x`,
       "npm --yes --registry http://127.0.0.1:4873 exec canary-pkg-x",
       "npm --registry=http://127.0.0.1:4873 exec -- canary-pkg-x",
       "yarn --silent dlx canary-pkg-x",
+      "yarn --unknown-opt custom-value dlx canary-pkg-x",
+      "bun --unknown-opt custom-value x canary-pkg-x",
       "bun x canary-pkg-x",
-      "pnpx canary-pkg-x"
+      "pnpx canary-pkg-x",
+      "npm --otp test exec canary-pkg-x",
+      "npm -L project exec canary-pkg-x",
+      "npm --reg test exec canary-pkg-x",
+      "npm --no-otp abc exec canary-pkg-x",
+      "npm --yes true exec canary-pkg-x",
+      "pnpm --custom-flag value dlx canary-pkg-x",
+      "yarn --custom-flag value dlx canary-pkg-x",
+      "bun --custom-flag value x canary-pkg-x"
     ];
     for (const command of cases) {
       const risk = classifyHardenedCommandRisk({ command });
-      expect(risk.level).toBe("high");
-      expect(risk.factors).toContain("remote_code_execution");
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+  });
+
+  it("does not rate non-remote package commands as remote_code_execution even with flags or matching package names", () => {
+    // Not listed: `npm --custom-flag run x` (the fail-closed scanner reads the word after an unknown
+    // option as its possible value, so `x` is the subcommand) and `npm --tag exec install ...` (a
+    // remote subcommand word right after any option fails closed in the stricter scanners).
+    const safe = [
+      "npm --tag beta install canary-pkg",
+      "npm --silent install dlx",
+      "npm --silent run x",
+      "npm --yes true install dlx",
+      "npm --save install x",
+      "npm --yes null install dlx",
+      "npm --custom-flag install dlx",
+      "pnpm --registry http://127.0.0.1:4873 install exec-helper",
+      "bun test src/x.test.ts"
+    ];
+    for (const command of safe) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.factors, command).not.toContain("remote_code_execution");
+    }
+  });
+});
+
+describe("hardened command-risk classification for ripgrep, git, env, jq, ps, and read-only binary writers", () => {
+  it("rates ripgrep and ack execution flags and config-path overrides as high risk", () => {
+    for (const command of [
+      "rg --pre sh pattern .",
+      "rg --pre=sh pattern .",
+      "rg --pre-glob '*.txt' --pre cat pattern .",
+      "rg --search-zip pattern .",
+      "rg -z pattern .",
+      "rg -nz pattern .",
+      "rg --config-path evil.conf pattern .",
+      "rg --hostname-bin ./evil pattern .",
+      "RIPGREP_CONFIG_PATH=/tmp/evil.conf rg pattern .",
+      "env RIPGREP_CONFIG_PATH=/tmp/evil.conf rg pattern ."
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(
+        risk.factors.some((f) => f === "rg_command_exec" || f === "env_command_injection"),
+        command
+      ).toBe(true);
+    }
+
+    for (const command of ["ack --pager=sh pattern", "ack --man pattern"]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("arbitrary_command_exec");
+    }
+  });
+
+  it("rates dangerous git env vars, config hooks, and abbreviated execution flags as high risk", () => {
+    for (const command of [
+      "GIT_EXTERNAL_DIFF=./evil.sh git diff",
+      "GIT_PAGER='sh -c id' git log",
+      "PAGER='sh -c id' git log",
+      "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='sh -c id' git log",
+      `GIT_CONFIG_PARAMETERS="'diff.external=./evil.sh'" git diff`,
+      "export LD_PRELOAD=/tmp/evil.so",
+      "declare -x DYLD_INSERT_LIBRARIES=/tmp/evil.dylib",
+      "NODE_OPTIONS='--require /tmp/evil.js' node -v",
+      "env -S 'sh -c id'",
+      "env -iS 'sh -c id'",
+      "env",
+      "printenv",
+      "git -c diff.external=./evil.sh diff",
+      "git -c core.fsmonitor=./evil.sh status",
+      "git --config-env=core.pager=EVIL log",
+      "git --exec-path=/tmp/evil status",
+      "git diff --ext-diff",
+      "git diff --ext-dif",
+      "git rebase --exec 'sh -c id' HEAD~1",
+      "git rebase --exe='sh -c id' HEAD~1",
+      "git clone --upload-pack=./evil.sh ./repo ./dst",
+      "git clone --upload-pa=./evil.sh ./repo ./dst",
+      "git grep -O sh pattern",
+      "git bisect run ./evil.sh",
+      "git submodule foreach 'sh -c id'",
+      "git config core.pager 'sh -c id'"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(
+        risk.factors.some((f) =>
+          f === "env_command_injection"
+          || f === "git_command_hook"
+          || f === "credential_access"
+          || f === "opaque_or_egress_shape"
+        ),
+        command
+      ).toBe(true);
+    }
+  });
+
+  it("rates jq environment/file filters, ps environment flags, and sort/uniq/tree/xxd writes as high risk", () => {
+    for (const command of [
+      "jq -n env",
+      "jq -n '$ENV'",
+      `jq -n '"\(env)"'`,
+      "jq -f filter.jq package.json",
+      "jq -rf filter.jq package.json",
+      "jq --from-file=filter.jq package.json",
+      "ps eww",
+      "ps e",
+      "ps -ef",
+      "ps --environment"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("credential_access");
+    }
+
+    for (const command of [
+      "sort -o out.txt in.txt",
+      "sort --output=out.txt in.txt",
+      "sort --out=out.txt in.txt",
+      "sort -ro out.txt in.txt",
+      "sort -T /tmp/work in.txt",
+      "sort --files0-from=list.txt",
+      "uniq in.txt out.txt",
+      "tree -o tree.txt src",
+      "xxd -r in.hex out.bin",
+      "xxd in.bin out.hex"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("file_write");
+    }
+
+    for (const command of [
+      "sort --compress-program=sh in.txt",
+      "sort --compress=sh in.txt"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("arbitrary_command_exec");
+    }
+  });
+
+  it("keeps benign read-only ripgrep, git, jq, ps, sort, uniq, tree, and xxd commands low risk", () => {
+    for (const command of [
+      "rg -n foo src/",
+      "rg -e -z src/",
+      "git status",
+      "git diff",
+      "git --no-pager log -p",
+      "git config --get user.name",
+      "GIT_AUTHOR_NAME=alice git status",
+      "jq -r .version package.json",
+      "jq .env package.json",
+      "jq '{env: .name}' package.json",
+      "jq -r '.env.NODE_ENV' package.json",
+      `jq 'select(.mode == "env")' package.json`,
+      "ps aux",
+      "sort data.txt",
+      "uniq data.txt",
+      "tree -L 2 src",
+      "xxd file.bin",
+      "xxd -r in.hex"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("low");
     }
   });
 });

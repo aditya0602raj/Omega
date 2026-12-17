@@ -6,11 +6,11 @@
       "packages/core/src/baseline-bash-tools.ts:540": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
       "packages/core/src/baseline-bash-tools.ts:676-684": [{ "text": "", "sha": "50de33be967f" }],
       "packages/core/src/personal-tools.ts:982": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
-      "packages/core/src/runtime.ts:10139-10155": [{ "text": "const fn = field(field(field(delta, \"message\"), \"tool_calls\"), \"function\");", "sha": "251d95bb25bf" }],
+      "packages/core/src/runtime.ts:10210-10226": [{ "text": "const fn = field(field(field(delta, \"message\"), \"tool_calls\"), \"function\");", "sha": "251d95bb25bf" }],
       "packages/core/src/runtime.ts:1739-1743": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2388-2392": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/sandbox.ts:1572-1589": [{ "text": "}", "sha": "c298368059f3" }],
-      "packages/core/src/sandbox.ts:510-512": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
+      "packages/core/src/sandbox.ts:1630-1647": [{ "text": "}", "sha": "c298368059f3" }],
+      "packages/core/src/sandbox.ts:517-519": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
     }
   }
 }

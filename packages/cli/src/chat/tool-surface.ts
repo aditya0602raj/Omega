@@ -157,7 +157,7 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "grep",
   "find_files",
   "view_image",
-  // OME-2461: a headless one-shot turn that asks to remember or correct a fact must be able to store
+  // a headless one-shot turn that asks to remember or correct a fact must be able to store
   // it; without these the model tried file writes the REDUCED-trust run refuses.
   "remember",
   "recall",

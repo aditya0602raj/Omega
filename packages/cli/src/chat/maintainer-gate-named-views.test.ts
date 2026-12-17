@@ -477,10 +477,10 @@ const MEMORY_ORGAN_PURPOSE: RewordedView = {
   gone: ["ground work in durable memory, learned rules, and pinned context"]
 };
 /**
- * OME-74: the command palette gained /continue-task and /workflow-approve, so the home record counts 152 commands
+ * the command palette gained /continue-task and /workflow-approve, so the home record counts 152 commands
  * instead of 150. inventory.visible (50), the sections and every other field are unchanged.
- * OME-1272 (Agents step 3, "Unknown slash command: /trust" in line mode): line mode answers /trust, so the palette lists
- * it. OME-74 SUB-5: the palette gained /scripts (orchestration-script runs). The home record counts 154. inventory.visible
+ * (Agents step 3, "Unknown slash command: /trust" in line mode): line mode answers /trust, so the palette lists
+ * it. SUB-5: the palette gained /scripts (orchestration-script runs). The home record counts 154. inventory.visible
  * (50) and every other field stay as pinned.
  */
 const PALETTE_INVENTORY_OME74: RewordedView = {
@@ -489,7 +489,7 @@ const PALETTE_INVENTORY_OME74: RewordedView = {
 };
 
 /**
- * OME-74: /workflows help in text leads with saving, running and fixing a saved workflow, then points at
+ * /workflows help in text leads with saving, running and fixing a saved workflow, then points at
  * `/recipe list` for the setup guides and `/workflows --json` for the receipt it used to print in full. Its --json
  * record keeps its bytes. The user-scope path is written from $OMEGA_HOME so the full-screen terminal, which redacts
  * `~/.omega/...` paths, prints it whole.
@@ -503,7 +503,7 @@ const WORKFLOWS_HELP_OME74: RewordedView = {
   gone: ["receipt        omega-chat-workflows/v0", "review loop    /diff --json -> omega-chat-diff-review/v0"]
 };
 /**
- * OME-74: the /workflows inventory footer names what /workflows help covers instead of "Setup help" and a second docs
+ * the /workflows inventory footer names what /workflows help covers instead of "Setup help" and a second docs
  * link, and the empty-inventory row wraps to fit 80 columns. Its --json record keeps its bytes.
  */
 const WORKFLOWS_INVENTORY_OME74: RewordedView = {
@@ -637,7 +637,7 @@ beforeAll(() => {
   process.env.OMEGA_BRAIN_DIR = path.join(root, "brain");
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.OMEGA_CHAT_LIVE;
-  // The pins include the workflow receipt line, which OME-2613 shows only under /verbose or OMEGA_DEBUG.
+  // The pins include the workflow receipt line, which shows only under /verbose or OMEGA_DEBUG.
   process.env.OMEGA_DEBUG = "1";
   for (const dir of [process.env.HOME, process.env.OMEGA_BRAIN_DIR]) mkdirSync(dir, { recursive: true });
   mkdirSync(process.env.OMEGA_HOME, { recursive: true, mode: 0o700 });

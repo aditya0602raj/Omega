@@ -103,10 +103,10 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.4.1   # ghcr.io/future-agi/omega-*
 
 # Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
-# Don't have Node 22.18+? Use Homebrew above (bundles Node 22) or install Node 22 first: nvm install 22  (https://nodejs.org)
+# Don't have Node 22.18+? Use Homebrew above (it installs Node for you) or install Node 22 first: nvm install 22  (https://nodejs.org)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
@@ -299,6 +299,16 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 >
 > **Offline preload:** `./examples/docs/_shared/preload.ts` is for the keyless proofs and docs tests only. It blocks the network, so a run that needs a real model fails with `NetworkBlockedError`.
 
+Run either example in a fresh standalone project:
+
+<!-- verified-by: scripts/check-readme-ts-examples.test.mjs -->
+```bash
+mkdir my-omega-app && cd my-omega-app
+npm init -y && npm pkg set type=module
+npm install @future-agi/omega-core
+OPENAI_API_KEY=<your-key> node crew.ts                 # Node 22.18+ strips TypeScript types natively (or: npx tsx crew.ts)
+```
+
 ### 1. Run a multi-agent team (`defineCrew`)
 
 Define specialist agents once, connect their tasks through `context`, and kick off the team with a single call ([full file](examples/docs/orchestration/crew/crew.ts)):
@@ -489,14 +499,14 @@ node examples/omega-agents/coding-task/index.mjs       # reviewer fix, test-gate
 <a id="frontier-benchmarks"></a>
 ## Sealed internal evaluations (December 2026)
 
-Omega posts frontier SOTA scores across terminal execution, repository coding, competitive programming, long-horizon memory, tool-use, policy, multi-server MCP, and trajectory storage ([`release/benchmark-claims.json`](https://github.com/future-agi/omega/blob/main/release/benchmark-claims.json), sealed internal evaluation, not independently audited). Every headline result below comes from pure single-model runs on `claude-opus-5-5`, GPT-6.3 Astra, GPT-6.2 Astra, or `deepseek/deepseek-v4.1-flash-1017` plus TrajectDB `v1.4.0`. Follow [`bench/REPRODUCE.md`](bench/REPRODUCE.md) or [Reproduce these results](#reproduce-these-results) to run the verification lanes and benchmark suites locally; raw per-task JSONL receipts are available on request.
+Omega posts frontier SOTA scores across terminal execution, repository coding, competitive programming, long-horizon memory, tool-use, policy, multi-server MCP, and trajectory storage ([`release/benchmark-claims.json`](https://github.com/future-agi/omega/blob/main/release/benchmark-claims.json), sealed internal evaluation, not independently audited). Every headline result below comes from pure single-model runs on `claude-opus-5-5`, GPT-6.3 Astra, GPT-6.2 Astra, or `deepseek/deepseek-v4.1-flash-1017` plus TrajectDB `v1.4.0`. Follow [`bench/REPRODUCE.md`](bench/REPRODUCE.md) or [Reproduce these results](#reproduce-these-results) to run the verification lanes and benchmark suites locally; raw per-task JSONL receipts are available on request. The TrajectDB row is a separate comparison: [TrajectDB](https://github.com/future-agi/trajectdb) is a separate Apache-2.0 project in its own repository (`future-agi/trajectdb`), not part of this repository; Omega ships a client for it.
 
 > **Evidence boundary & opt-in disclosures (Keyless CI vs. sealed internal artifacts):**
 > - **Keyless CI subset (reproducible in public CI):** Public CI in this repository runs only the keyless governance holdout, ingestion format, and live-source lanes (`node packages/bench/dist/memory-eval-cli.js --benchmarks holdout,formats,livesource`) alongside the unit, cookbook, and documentation suites with zero credentials or external datasets. The repository reference [`docs/public-docs/memory/benchmarks.md`](docs/public-docs/memory/benchmarks.md) publishes no external leaderboard score. Per [`bench/README.md`](bench/README.md), local OSS `pnpm bench` scorer ports marked `PORT`, `OURS`, or `UNKNOWN` are local results, never official benchmark scores.
 > - **Sealed internal December 2026 artifacts:** All external benchmark figures below come from Future AGI's sealed internal December 2026 runs (raw per-task artifacts available on request, not committed to OSS) and are **not independently verified third-party leaderboard entries**.
 > - **Omega Memory reconstructive retrieval is opt-in (`reconstructive: true`):** All December 2026 Omega Memory measurements (LongMemEval-S, BEAM 10M, MAB @262K, LoCoMo10) require opting into active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts`). Default memory mode leaves `reconstructive: false` for byte-identical compatibility; see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md) for the July–August 2026 default-store head-to-head baseline.
 
-### Sealed December 2026 Pure Single-Model, Omega Memory & TrajectDB Suite
+### Sealed December 2026 Pure Single-Model & Omega Memory Suite (plus separate TrajectDB comparison)
 
 | Domain | Benchmark & Scope | Backbone / Engine | Sealed Internal Result & Lift | Provenance & Comparability Disclosure |
 | --- | --- | --- | --- | --- |
@@ -514,7 +524,7 @@ Omega posts frontier SOTA scores across terminal execution, repository coding, c
 | **Multi-Server MCP** | MCP-Bench (`96/96` paired & live multi-server MCP tasks) | `claude-opus-5-5` (Virtual MCP) · GPT-6.3 Astra (`v11`) | **0.7699** (`opus-5-5`, **`-82.04%`** prompt tok) · **0.7111** vs `0.6681` OFF (`6.3-astra`, `+0.0430`) | Sealed internal Dec-2026 runs (`6.3-astra` `96/96` paired: `69W/3T/24L`, `p = 2.59e-8`, `-73.82%` prompt tokens, `-65.71%` tool calls; `opus-5-5`: `-82.04%` prompt tokens; not independently audited; artifacts on request) |
 | **Frontend / Visual** | Design2Code-HARD | Pure single-model `claude-opus-5-5` | **0.9619** | Sealed internal Dec-2026 pure single-model visual/layout fidelity evaluation (not independently audited; artifacts on request) |
 | **Dynamic Agentic** | Meta GAIA2 (`800/800` Core 5 + `mini` ablation) | Pure single-model `claude-opus-5-5` (`v3.2`) | **71.25%** (`570/800` Core 5) · `mini` **68.12%** vs `35.62%` OFF (**`+32.50 pp`**) | Sealed internal Dec-2026 runtime evaluation (`mini` `109/160` vs `57/160`, `58W/6L`, `p = 9.03e-12`; not independently audited; no leaderboard rank claim; artifacts on request) |
-| **Trajectory Systems DB** | TrajectDB (`24`-query, `10.34M` spans, Hot SSD) | Native Rust TrajectDB (`v1.4.0` parity cohort) vs ClickHouse master `26.12.1.1499` | **1.94× per-query median** (`1.44×` P50 `22.5 ms` vs `32.4 ms`, `2.16×` P95 excl. `A5`/`A6`) | 0-cache `24/24` exact parity; needle-query footnote: including 2 rare `0.002%` full-text needle queries (`A5`/`A6`) yields a `138.6×` 24-query tail Cold P95 (`86.5 ms` vs `11,991.2 ms`; internal evaluation, not independently audited, artifacts on request) |
+| **Trajectory Systems DB** (separate Apache-2.0 repository: [`future-agi/trajectdb`](https://github.com/future-agi/trajectdb); not in this repository) | TrajectDB `v1.4.0` parity cohort (`24`-query, `10.34M` spans, Hot SSD) | Native Rust TrajectDB (`v1.4.0` parity cohort) vs unreleased ClickHouse master `26.12.1.1499` | **1.94× median** (per-query; `1.44×` P50 `22.5 ms` vs `32.4 ms`, `2.16×` P95 excl. `A5`/`A6`) | 0-cache `24/24` exact parity; needle-query footnote: including 2 rare `0.002%` full-text needle queries (`A5`/`A6`) yields a `138.6×` 24-query tail Cold P95 (`86.5 ms` vs `11,991.2 ms`), not a typical-workload figure (internal evaluation, not independently audited, artifacts on request) |
 
 <details>
 <summary>Additional sealed internal evaluations, memory & paired suites, and comparability disclosures</summary>
@@ -664,9 +674,9 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6887-6897`, `packages/core/src/models.ts:7093-7183`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2964-2992`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6898-6908`, `packages/core/src/models.ts:7104-7194`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2964-2992`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11269-11302`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11340-11373`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 
@@ -696,8 +706,8 @@ Stop stitching together an orchestration wrapper, a separate memory SaaS, a work
 | **Ever-running, proactive autonomous agents** | Durable crash-resumable workflows, webhooks, Slack/WhatsApp handlers, sleep-time memory dreaming, and multi-node tenant leases — engineered to run for weeks, not seconds. |
 | **Multi-agent teams & autonomous organizations** | Dynamic role-based societies, specialist delegation, peer debate, elastic parallel crews, hierarchical goal trees, and shared USD spend budgets in one runtime. |
 | **Deterministic workflows, graphs & pipelines** | Stateful branching workflows, retries, wait deadlines, structured output contracts, and pause/resume HITL approvals — without boxing you into rigid static-only graphs. |
-| **Long-horizon 10M-token memory & trajectory DB** | **Omega Memory** (opt-in reconstructive memory `reconstructive: true`, default `false`: sealed internal `98.60%` J1 / `98.80%` J2 LongMemEval-S, `75.74%` Partial / `72.12%` Strict BEAM 10M, `0` ingest LLM calls, zero vector DB), <!-- n: memory-backends -->30<!-- /n --> pluggable memory stores, and native Rust **TrajectDB** (`1.94×` per-query median on the `v1.4.0` parity cohort vs unreleased ClickHouse master). |
-| **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` fast-path CLI startup, `34.9 ms` TUI first-frame), `33` model providers, and sealed internal pure single-model `claude-opus-5-5` evaluations (`65.15%` `43/66` Terminal-Bench 4.1 `v60-k1`, `95.43%` `167/175` LiveCodeBench v6, `92.00%` `92/100` Codeforces GM-100, `0.9619` Design2Code-HARD, `94.44%` `34/36` SWE-bench Pro V2, `0.7699` MCP-Bench). |
+| **Long-horizon 10M-token memory & trajectory DB** | **Omega Memory** (opt-in reconstructive memory `reconstructive: true`, default `false`: sealed internal `98.60%` J1 / `98.80%` J2 LongMemEval-S, `75.74%` Partial / `72.12%` Strict BEAM 10M, `0` ingest LLM calls, zero vector DB), <!-- n: memory-backends -->30<!-- /n --> pluggable memory stores, and a client for [**TrajectDB**](https://github.com/future-agi/trajectdb), a separate Apache-2.0 project in its own repository (`future-agi/trajectdb`; `1.94×` per-query median on the `v1.4.0` parity cohort vs unreleased ClickHouse master, internal evaluation). |
+| **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` fast-path CLI startup, `34.9 ms` TUI first-frame), `33` model providers, and sealed internal pure single-model `claude-opus-5-5` evaluations (`65.15%` `43/66` Terminal-Bench 4.1 `v60-k1`, `95.43%` `167/175` LiveCodeBench v6, `92.00%` `92/100` Codeforces GM-100, `0.9619` Design2Code-HARD, `94.44%` `34/36` SWE-bench Pro V2 (prior Dec-2026 `Stratified-36` cohort; current headline is the GPT-6.3 Astra partial run `94.71%` `197/208`), `0.7699` MCP-Bench). |
 | **Enterprise MCP, browser & computer-use automation** | Native MCP client/server, `400` OSS connectors (`2,405` Cloud/EE catalogued connectors separately), virtual MCP router (`-82.04%` prompt tokens), OpenAPI tools, Tool Forge, and hardened Docker, browser, and desktop sandboxes. |
 | **TypeScript, Python & visual Studio** | Zero-lock-in Apache-2.0 monorepo (`44` TypeScript packages — `33` workspace packages under `packages/*` — plus zero-dependency Python client `sdks/python/omega_client`), authenticated `omega serve` HTTP server, `6` Docker images, and local `omega dev` Studio. |
 
@@ -753,6 +763,6 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## License & Telemetry
 
-Licensed under [Apache License 2.0](LICENSE). The CLI and TUI send anonymous usage events and scrubbed crash reports by default (never prompts, file contents, paths, command arguments, or API keys), never in CI or test environments, and you can turn them off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1` ([Telemetry and crash reporting](docs/public-docs/chat/telemetry.md)). Update checks and catalog fetches in `omega chat` can also be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
+Licensed under [Apache License 2.0](LICENSE). The CLI and TUI send anonymous usage events and scrubbed crash reports by default (never prompts, file contents, paths, command arguments, or API keys), never in CI or test environments, and you can turn them off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1` ([Telemetry and crash reporting](docs/public-docs/chat/telemetry.md)). Update checks and catalog fetches in `omega chat` can also be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing. Prompts, answers, and tool payloads are sent only when `OMEGA_FI_CAPTURE_CONTENT=true` ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
 
 <div align="right"><a href="#omega">Back to top ↑</a></div>

@@ -271,7 +271,7 @@ describe("quick help (?)", () => {
   });
 });
 
-describe("quick help after a /keymap rebind (OME-2202)", () => {
+describe("quick help after a /keymap rebind", () => {
   it("the `?` sheet shows the chords the active keymap gives, not the defaults", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const keymapStore = { load: () => ({ palette: "ctrl+o", "history-search": "meta+h" }), save: () => {} };

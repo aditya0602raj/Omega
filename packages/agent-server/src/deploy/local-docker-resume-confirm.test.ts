@@ -70,7 +70,7 @@ function managedDocker(owner: string, receipt: unknown, hooks: { onStop?: () => 
     }
     if (args[0] === "exec") {
       const verb = args.at(-2);
-      // OME-1246: this scripted boot has no GET /revision/stop-state (an older boot), so the stop is the serve read these tests script.
+      // this scripted boot has no GET /revision/stop-state (an older boot), so the stop is the serve read these tests script.
       if (verb === "stop-state") return { code: 0, stdout: JSON.stringify({ status: 404, body: { error: "not_found" } }), stderr: "" };
       if (verb === "state") return { code: 0, stdout: JSON.stringify({ status: 200, body: receipt }), stderr: "" };
       if (verb === "stop") await hooks.onStop?.();

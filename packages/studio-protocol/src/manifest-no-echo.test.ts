@@ -1,4 +1,4 @@
-// OME-1286: an omega.studio.json (or adapter manifest) refusal names the field and the shape it expects. A key, id or
+// an omega.studio.json (or adapter manifest) refusal names the field and the shape it expects. A key, id or
 // value that failed its check, or that looks like a credential, is never in the message or the error's path: only its
 // length. Every bad key and value below holds the marker OME1286; a safe-shaped key is still named.
 import { describe, expect, it } from "vitest";

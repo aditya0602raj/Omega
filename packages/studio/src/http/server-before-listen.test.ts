@@ -106,7 +106,7 @@ describe("Studio synchronous before-listen boundary", () => {
     // Also the served daemon's answer byte limit (outputTruncationBytes) from this line.
     // Plus the optional `serveTokenSource` option (the token file or variable omega serve reads, which the served page names on its key card):
     // its field, its own-field validation and its state field; the previous pin was 22f3566e.
-    // Plus the optional `projectMemory` option (omega serve --memory-store, OME-1160): its field and its own-field state copy. The previous pin was bed1c9e9.
+    // Plus the optional `projectMemory` option (omega serve --memory-store): its field and its own-field state copy. The previous pin was bed1c9e9.
     // Plus the orphan sweep join on shutdown, and the shared stop reconcile join beside it.
     // Plus a shared close promise published before teardown callbacks.
     // Plus the replica lease release budget on shutdown.

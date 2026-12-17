@@ -52,7 +52,7 @@ export interface ChatOwnShell {
 }
 
 /**
- * The line's clause for chat's own shell where this host gives it no mount namespace. OME-1579: the approval gate then
+ * The line's clause for chat's own shell where this host gives it no mount namespace. the approval gate then
  * lets no command run unasked, so the clause says why nothing auto-runs.
  */
 export const CHAT_SHELL_UNCONFINED_CLAUSE = "the shell tool runs without filesystem isolation, so every command asks first";

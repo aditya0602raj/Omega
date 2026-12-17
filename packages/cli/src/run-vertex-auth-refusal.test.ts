@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-// OME-1012: `omega run --backend vertex` against the built CLI, where Vertex AI answers 400 or 401 and quotes the bearer
+// `omega run --backend vertex` against the built CLI, where Vertex AI answers 400 or 401 and quotes the bearer
 // token it was sent, either as the HTTP status of the call or as an error chunk in the middle of the stream. A stand-in
 // on 127.0.0.1 is both the token endpoint (the key's token_uri) and the model endpoint: a preload sends every request
 // for another host to it, and a proxy that refuses every connection catches anything else. The key is a throwaway RSA

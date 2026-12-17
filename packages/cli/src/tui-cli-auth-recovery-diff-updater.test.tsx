@@ -441,9 +441,10 @@ describe("omega update channel classification and npm/Homebrew --check", () => {
     const brewMethod = classifyInstall({
       entryPath: "/opt/homebrew/Cellar/omega/1.0.0/libexec/lib/node_modules/@future-agi/omega/omega.mjs",
       nearestPackage: { name: "@future-agi/omega", version: "1.0.0", bin: { omega: "./omega.mjs" }, publishedAs: "@future-agi/omega" },
-      ownedByInstaller: false
+      ownedByInstaller: false,
+      homebrewKeg: { prefix: "/opt/homebrew", kegVersion: "1.0.0" }
     });
-    expect(brewMethod).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.0" });
+    expect(brewMethod).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.0", prefix: "/opt/homebrew" });
     expect(updateInstructionFor(brewMethod)).toContain("brew upgrade future-agi/tap/omega");
   });
 
@@ -468,7 +469,7 @@ describe("omega update channel classification and npm/Homebrew --check", () => {
       await runUpdateCommand(
         ["--check"],
         npmOutdatedIo,
-        { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.0" },
+        { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.0", prefix: "/usr/local" },
         { fetchLatestVersion: async () => "1.0.1" }
       )
     ).toBe(0);

@@ -52,7 +52,7 @@ export function createModelNoSendAttempt(provider: ModelProvider, request: Model
     closedBeforeResponse: (error: unknown) => closedBeforeResponseOf(attempt, error),
     /**
      * True when the attempt sent exactly one request, that request was answered (status line and headers), and
-     * `error` says its socket was then closed or reset by the other side (OME-1237: undici's `TypeError: terminated`,
+     * `error` says its socket was then closed or reset by the other side (undici's `TypeError: terminated`,
      * cause `UND_ERR_SOCKET` "other side closed", or `ECONNRESET`). Whether the body carried any model output is the
      * caller's to decide: this is evidence about the transport only. An abort, a timeout or an HTTP answer does not count.
      */
@@ -85,7 +85,7 @@ export function singlePostModelFetch(fetchImpl: typeof fetch, provider: ModelPro
 }
 
 /**
- * Errors that ended an attempt's only request when its socket closed before any response arrived (OME-128).
+ * Errors that ended an attempt's only request when its socket closed before any response arrived.
  * Module-private: a caller cannot add an error to it, so it is evidence only `modelCall` can record.
  */
 const closedBeforeResponse = new WeakMap<object, Attempt>();

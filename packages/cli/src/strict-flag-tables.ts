@@ -39,7 +39,7 @@ export const RUN_FLAG_TABLE: StrictFlagTable = Object.freeze({
 export const MEMORY_LIST_FLAG_TABLE: StrictFlagTable = Object.freeze({
   command: "omega memory list",
   valueFlags: Object.freeze([
-    "--store", "--user", "--project", // OME-1160: chat's names for --owner-id and --workspace-id
+    "--store", "--user", "--project", // chat's names for --owner-id and --workspace-id
     "--owner-id",
     "--user-id",
     "--org-id",

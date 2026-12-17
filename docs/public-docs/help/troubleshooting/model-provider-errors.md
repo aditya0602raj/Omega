@@ -71,7 +71,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1224` and `packages/core/src/models.ts:1340`, the Responses API `packages/core/src/models.ts:2570` and `packages/core/src/models.ts:2592`, Anthropic `packages/core/src/models.ts:4878`.
+Each built-in provider throws this message for any reply that is not a success: Chat Completions `packages/core/src/models.ts:1234` and `packages/core/src/models.ts:1350`, the Responses API `packages/core/src/models.ts:2581` and `packages/core/src/models.ts:2603`, Anthropic `packages/core/src/models.ts:4889`.
 
 </details>
 
@@ -108,7 +108,7 @@ Model provider openai:gpt-4o-mini failed: 404 {"error":{"message":"The model `gp
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7046-7048`, `packages/core/src/models.ts:7111-7127`).
+`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7057-7059`, `packages/core/src/models.ts:7122-7138`).
 
 </details>
 
@@ -181,7 +181,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2965-2967`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:6997-7024`, `packages/core/src/models.ts:7027-7030`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:238-239`).
+`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2965-2967`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7008-7035`, `packages/core/src/models.ts:7038-7041`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:238-239`).
 
 </details>
 
@@ -259,7 +259,7 @@ export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60
 
 <details><summary>Source</summary>
 
-The default idle limit is `packages/core/src/models.ts:302`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:76-327`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:6906-6918`, `packages/core/src/models.ts:7054`).
+The default idle limit is `packages/core/src/models.ts:302`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:76-327`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:6917-6929`, `packages/core/src/models.ts:7065`).
 
 </details>
 
@@ -315,7 +315,7 @@ export async function main(fetchThroughProxy: typeof fetch) {
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7070`, `packages/core/src/models.ts:7105`, `packages/core/src/models.ts:7105`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1102`, `packages/core/src/models.ts:2343`, `packages/core/src/models.ts:4513`).
+`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7081`, `packages/core/src/models.ts:7116`, `packages/core/src/models.ts:7116`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1109`, `packages/core/src/models.ts:2354`, `packages/core/src/models.ts:4524`).
 
 </details>
 

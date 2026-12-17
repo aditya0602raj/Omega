@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/voice-agent.md": {
       "packages/core/src/framework.ts:2963-2967": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/models.ts:2268-2269": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
+      "packages/core/src/models.ts:2279-2280": [{ "text": ".filter((text) => text !== \"\")", "sha": "a7600f46a7c9" }],
       "packages/core/src/realtime-latency-governor.ts:200-256": [{ "text": "// Check per-stage caps — find the first offending stage in canonical order.", "sha": "bf4fe7a957c2" }],
       "packages/core/src/realtime.ts:2659-2672": [{ "text": "} else if (command.kind === \"realtime.response.interrupt\") {", "sha": "64033b80b946" }],
       "packages/core/src/realtime.ts:2817-2820": [{ "text": "onInterrupt: async (event, interruptOptions) => {", "sha": "814ecf671d48" }],
@@ -17,8 +17,8 @@
       "packages/core/src/runtime.ts:3908-3910": [{ "text": ");", "sha": "29ae54ce5b01" }],
       "packages/core/src/runtime.ts:5258-5262": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
       "packages/core/src/runtime.ts:6106-6118": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
-      "packages/core/src/runtime.ts:9587-9625": [{ "text": "const message = messages[index]!;", "sha": "82f1a63c5686" }],
-      "packages/core/src/runtime.ts:9691-9694": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
+      "packages/core/src/runtime.ts:9658-9696": [{ "text": "const message = messages[index]!;", "sha": "168161a9aa61" }],
+      "packages/core/src/runtime.ts:9762-9765": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "ce3a1772d13d" }],
       "packages/core/src/speech-segment-synthesis.ts:56-176": [{ "text": "export class OrderedSegmentSynthesis {", "sha": "81590f553aba" }],
       "packages/core/src/speech.ts:214-226": [{ "text": "export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {", "sha": "0750c7ee5abf" }],
       "packages/core/src/speech.ts:232-248": [{ "text": "async transcribe(input: OmegaSpeechTranscribeInput): Promise<OmegaSpeechTranscribeResult> {", "sha": "a798bd436fa7" }],

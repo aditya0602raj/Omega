@@ -1,5 +1,5 @@
 /**
- * OME-1045 lead steer (fi-security P2, folded in): a `multi-tenant` tenant view over a `single-org` store. The store admits
+ * lead steer (fi-security P2, folded in): a `multi-tenant` tenant view over a `single-org` store. The store admits
  * with its own tenancy, so the view's identity is the only tenancy that can withhold a record that names no `orgId`. A
  * single-org store does not record which organization it serves, so no view identity is proven to be that organization:
  * through a `multi-tenant` view, `list` and `search` return no record that names no `orgId` and is not `global`, for a caller

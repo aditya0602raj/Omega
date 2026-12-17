@@ -1,6 +1,35 @@
 import { createHash } from "node:crypto";
 import { ownField } from "./own-fields.js";
-import { claimNextFromMailboxState, getMailboxCacheState, persistMailboxMutations, sessionActiveDeliveriesFromState, sessionDeliveriesFromState, syncMailboxForRead, syncMailboxForWrite, type MailboxCodec, type MailboxFileState, type MailboxStoreSnapshotPayload } from "./agent-mailbox-wal.js";
+// Enforcement of the session policy (agent-mailbox-policy.ts).
+import {
+  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
+  agentMailboxClaimOptionsWithPolicy,
+  agentMailboxDeliveryAttemptsExhausted,
+  assertAgentMailboxPolicyAdmitsDelivery,
+  assertAgentMailboxSessionMayClose,
+  assertStoredAgentMailboxSessionPolicy,
+  assertValidAgentMailboxSessionPolicy,
+  deadLetterAgentMailboxDelivery
+} from "./agent-mailbox-policy.js";
+import {
+  claimNextFromMailboxState,
+  findArchivedDeliveryInStore,
+  getMailboxCacheState,
+  hasArchiveData,
+  mayContainArchivedDelivery,
+  persistMailboxMutations,
+  readArchivedDeliveriesForStore,
+  sessionActiveDeliveriesFromState,
+  sessionDeliveriesFromState,
+  shouldConsultArchiveForFilter,
+  syncMailboxForRead,
+  syncMailboxForWrite,
+  syncMailboxPreLock,
+  type MailboxCodec,
+  type MailboxFileState,
+  type MailboxSnapshotMetadata,
+  type MailboxStoreSnapshotPayload,
+} from "./agent-mailbox-wal.js";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { createId } from "./id.js";
 import {
@@ -378,6 +407,40 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
   }
 }
 
+const ACK_LOCK_TIMEOUT_MAX_RETRIES = 2;
+const ACK_LOCK_TIMEOUT_BASE_DELAY_MS = 25;
+const ACK_LOCK_TIMEOUT_MAX_DELAY_MS = 160;
+const ACK_LOCK_RETRY_EXHAUSTED_SYMBOL = Symbol.for("omega.agentMailbox.ackLockRetryExhausted");
+
+function isFileStoreLockTimeoutError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.startsWith("Timed out acquiring ") &&
+    error.message.includes(" lock")
+  );
+}
+
+function markAckLockRetryExhausted(error: unknown): unknown {
+  if (typeof error === "object" && error !== null && Object.isExtensible(error)) {
+    try {
+      Object.defineProperty(error, ACK_LOCK_RETRY_EXHAUSTED_SYMBOL, {
+        value: true,
+        configurable: true,
+        enumerable: false,
+        writable: true,
+      });
+    } catch {
+      // Preserve the original error unmodified if property definition fails.
+    }
+  }
+  return error;
+}
+
+function computeAckRetryDelayMs(attempt: number): number {
+  const backoff = Math.min(ACK_LOCK_TIMEOUT_MAX_DELAY_MS, ACK_LOCK_TIMEOUT_BASE_DELAY_MS * 2 ** Math.max(0, attempt));
+  return Math.max(1, Math.floor(backoff * (0.5 + Math.random())));
+}
+
 export class FileAgentMailboxStore implements AgentMailboxStore {
   private static readonly codec: MailboxCodec = {
     isSession: isAgentMailboxSession,
@@ -388,13 +451,25 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     assertDeliveryIdentity: assertAgentMailboxDeliveryIdentity,
     sessionToJson: agentMailboxSessionToJson,
     deliveryToJson: agentMailboxDeliveryToJson,
-    encodeSnapshot(sessions, deliveries, walEpoch): MailboxStoreSnapshotPayload {
+    encodeSnapshot(sessions, deliveries, metadata?: MailboxSnapshotMetadata): MailboxStoreSnapshotPayload {
       const payload: AgentMailboxStorePayload = {
         version: 1,
         sessions: sortedAgentMailboxSessions(sessions).map(agentMailboxSessionToJson),
         deliveries: sortedAgentMailboxDeliveries(deliveries).map(agentMailboxDeliveryToJson)
       };
-      return walEpoch !== undefined ? { ...payload, walEpoch } : payload;
+      if (metadata === undefined) {
+        return payload;
+      }
+      return {
+        ...payload,
+        ...(metadata.walEpoch !== undefined ? { walEpoch: metadata.walEpoch } : {}),
+        ...(metadata.sessionMaxSeq !== undefined ? { sessionMaxSeq: metadata.sessionMaxSeq } : {}),
+        ...(metadata.archivedDeliveryCount !== undefined ? { archivedDeliveryCount: metadata.archivedDeliveryCount } : {}),
+        ...(metadata.archivedIdBloom !== undefined ? { archivedIdBloom: metadata.archivedIdBloom } : {}),
+        ...(metadata.supersededIds !== undefined && metadata.supersededIds.length > 0
+          ? { supersededIds: metadata.supersededIds }
+          : {}),
+      };
     },
     filterDeliveries: filterAgentMailboxDeliveries,
     isClaimable: isClaimableAgentMailboxDelivery,
@@ -461,6 +536,13 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
         assertAgentMailboxDeliveryIdentity(current, delivery);
         return current;
       }
+      if (mayContainArchivedDelivery(state, delivery.id)) {
+        const archived = await findArchivedDeliveryInStore(this.filePath, delivery.id, FileAgentMailboxStore.codec);
+        if (archived !== undefined) {
+          assertAgentMailboxDeliveryIdentity(archived, delivery);
+          return archived;
+        }
+      }
       const policyDeliveries = session.policy !== undefined ? sessionActiveDeliveriesFromState(state, sessionId) : [];
       assertAgentMailboxPolicyAdmitsDelivery(session, delivery, policyDeliveries);
       await persistMailboxMutations(
@@ -475,14 +557,32 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
 
   async getDelivery(id: string): Promise<AgentMailboxDelivery | undefined> {
     const view = await this.readState();
-    return view.deliveries.get(id);
+    const active = view.deliveries.get(id);
+    if (active !== undefined) {
+      return active;
+    }
+    if (mayContainArchivedDelivery(view, id)) {
+      return findArchivedDeliveryInStore(this.filePath, id, FileAgentMailboxStore.codec);
+    }
+    return undefined;
   }
 
   async listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]> {
     const view = await this.readState();
     const sessionId = filter !== undefined ? ownField(filter, "sessionId") : undefined;
-    const candidates = sessionId !== undefined
-      ? sessionDeliveriesFromState(view, sessionId) : Array.from(view.deliveries.values());
+    const active = sessionId !== undefined
+      ? sessionDeliveriesFromState(view, sessionId)
+      : Array.from(view.deliveries.values());
+    let candidates = active;
+    if (shouldConsultArchiveForFilter(view, filter)) {
+      const archived = await readArchivedDeliveriesForStore(this.filePath, FileAgentMailboxStore.codec, sessionId);
+      if (archived.length > 0) {
+        const merged = new Map<string, AgentMailboxDelivery>();
+        for (const item of archived) merged.set(item.id, item);
+        for (const item of active) merged.set(item.id, item);
+        candidates = Array.from(merged.values());
+      }
+    }
     return filterAgentMailboxDeliveries(candidates, filter);
   }
 
@@ -516,27 +616,51 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     acknowledgement: CreateAgentMailboxAcknowledgementInput,
     options: AgentMailboxAcknowledgementGuardOptions = {}
   ): Promise<AgentMailboxDelivery> {
-    return this.withLockedState(async (state) => {
-      const current = this.requireDelivery(state, id);
-      assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, options);
-      const acknowledged = acknowledgeAgentMailboxDelivery(
-        options.takeover === undefined ? current : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
-        acknowledgement
-      );
-      this.requireSession(state, acknowledged.sessionId);
-      await persistMailboxMutations(
-        this.filePath,
-        state,
-        { sessionTouches: [[acknowledged.sessionId, acknowledged.updatedAt]], deliveries: [acknowledged] },
-        FileAgentMailboxStore.codec
-      );
-      return acknowledged;
-    });
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.withLockedState(async (state) => {
+          const current = await this.requireDeliveryWithArchive(state, id);
+          assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, options);
+          const acknowledged = acknowledgeAgentMailboxDelivery(
+            options.takeover === undefined ? current : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
+            acknowledgement
+          );
+          this.requireSession(state, acknowledged.sessionId);
+          await persistMailboxMutations(
+            this.filePath,
+            state,
+            { sessionTouches: [[acknowledged.sessionId, acknowledged.updatedAt]], deliveries: [acknowledged] },
+            FileAgentMailboxStore.codec
+          );
+          return acknowledged;
+        });
+      } catch (error) {
+        if (!isFileStoreLockTimeoutError(error)) {
+          throw error;
+        }
+        if (attempt >= ACK_LOCK_TIMEOUT_MAX_RETRIES) {
+          throw markAckLockRetryExhausted(error);
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, computeAckRetryDelayMs(attempt)));
+      }
+    }
   }
 
   async snapshot(sessionId: string): Promise<AgentMailboxSnapshot> {
     const view = await this.readState();
-    return createAgentMailboxSnapshot(this.requireSession(view, sessionId), sessionDeliveriesFromState(view, sessionId));
+    const session = this.requireSession(view, sessionId);
+    const active = sessionDeliveriesFromState(view, sessionId);
+    let deliveries = active;
+    if (hasArchiveData(view)) {
+      const archived = await readArchivedDeliveriesForStore(this.filePath, FileAgentMailboxStore.codec, sessionId);
+      if (archived.length > 0) {
+        const merged = new Map<string, AgentMailboxDelivery>();
+        for (const item of archived) merged.set(item.id, item);
+        for (const item of active) merged.set(item.id, item);
+        deliveries = Array.from(merged.values());
+      }
+    }
+    return createAgentMailboxSnapshot(session, deliveries);
   }
 
   /** Synchronize incremental WAL state for read-only callers. */
@@ -544,8 +668,9 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     return syncMailboxForRead(this.filePath, FileAgentMailboxStore.codec);
   }
 
-  /** Serialize state sync and persistence under the cross-process file lock. */
+  /** Pre-sync before taking the file lock so lock-held work stays O(tail), then serialize writes. */
   private async withLockedState<T>(fn: (state: MailboxFileState) => Promise<T>): Promise<T> {
+    await syncMailboxPreLock(this.filePath, FileAgentMailboxStore.codec);
     return withFileStoreLock(this.filePath, "agent mailbox store", async () => {
       const state = getMailboxCacheState(this.filePath);
       state.writeInFlight = true;
@@ -566,12 +691,18 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     return session;
   }
 
-  private requireDelivery(state: MailboxFileState, id: string): AgentMailboxDelivery {
+  private async requireDeliveryWithArchive(state: MailboxFileState, id: string): Promise<AgentMailboxDelivery> {
     const delivery = state.deliveries.get(id);
-    if (delivery === undefined) {
-      throw new Error(`Agent mailbox delivery not found: ${id}`);
+    if (delivery !== undefined) {
+      return delivery;
     }
-    return delivery;
+    if (mayContainArchivedDelivery(state, id)) {
+      const archived = await findArchivedDeliveryInStore(this.filePath, id, FileAgentMailboxStore.codec);
+      if (archived !== undefined) {
+        return archived;
+      }
+    }
+    throw new Error(`Agent mailbox delivery not found: ${id}`);
   }
 }
 
@@ -1333,14 +1464,3 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Enforcement of the session policy (agent-mailbox-policy.ts).
-import {
-  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
-  agentMailboxClaimOptionsWithPolicy,
-  agentMailboxDeliveryAttemptsExhausted,
-  assertAgentMailboxPolicyAdmitsDelivery,
-  assertAgentMailboxSessionMayClose,
-  assertStoredAgentMailboxSessionPolicy,
-  assertValidAgentMailboxSessionPolicy,
-  deadLetterAgentMailboxDelivery
-} from "./agent-mailbox-policy.js";

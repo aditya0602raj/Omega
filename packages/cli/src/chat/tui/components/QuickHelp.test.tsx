@@ -206,7 +206,7 @@ describe("QuickHelp hands typing back to the composer", () => {
   });
 });
 
-describe("quick help follows the active keymap (OME-2202)", () => {
+describe("quick help follows the active keymap", () => {
   it("shows the rebound chord for the palette and history-search rows, and the defaults otherwise", () => {
     const rebound = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({ palette: "ctrl+o", "history-search": "meta+h" }));
     expect(rebound.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");

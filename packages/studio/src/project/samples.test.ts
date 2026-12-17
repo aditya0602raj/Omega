@@ -134,7 +134,7 @@ describe("the house model with no key", () => {
     expect(need.ready).toBe(true);
   });
 
-  it("OME-1544 AC4: non-Vertex vendor smoke drives POST /studio/v1/runs {entry:'support'} to a succeeded non-empty answer over OpenAI API without Vertex credentials", async () => {
+  it("AC4: non-Vertex vendor smoke drives POST /studio/v1/runs {entry:'support'} to a succeeded non-empty answer over OpenAI API without Vertex credentials", async () => {
     const seenAuth: string[] = [];
     const seenUrls: string[] = [];
     const seenModels: string[] = [];

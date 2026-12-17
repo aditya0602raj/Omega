@@ -1,4 +1,4 @@
-// OME-1341 guard cells: with no C+ option set, the SQLite write path (schema, user_version, every
+// guard cells: with no C+ option set, the SQLite write path (schema, user_version, every
 // stored row), SQLite search and snapshot output, and assembled context packs are pinned to the
 // bytes the pre-port tree produced on the same synthetic data. Ids and clocks are pinned so the pins
 // are exact. A pin moves only with a quoted reason.
@@ -14,7 +14,8 @@ import { SqliteMemoryStore } from "./sqlite.js";
 import type { AgentSpec, MemoryRecord, RuntimeContext } from "./types.js";
 
 const PINS: Record<string, string> = {
-  sqliteSchema: "49970ca94d68794e6ad9652dc69d526ae750908cec8a0d19d977647b6ec2723f",
+  // Re-pinned after #347: setupMemorySchema adds omega_memory_scope_session_idx and omega_memory_meta_session_idx, the two indexes behind SqliteMemoryStore.listSessionRecords. No C+ option is involved and no column, table or migration changes.
+  sqliteSchema: "f89b6385eb8fb7212875b5c14a35c4f8c1c3e67969f8692241533e1fa29c8ff2",
   sqliteRows: "af4764fcb89bad6701a0bab282f88ac6bbe162a73563e4b9523ac3967751443c",
   // Re-pinned after #9 (7c43bd78): search ranks a plain-language newer fact above the one it supersedes (applyImplicitSupersessionRanking); the seed's "moved to" facts re-rank. Schema and row pins unchanged.
   sqliteSearchAndSnapshot: "bdcf5ebc8a8952cb1002f5290ae44adce96d7c524ab1940ef51567ed3d855aa6",

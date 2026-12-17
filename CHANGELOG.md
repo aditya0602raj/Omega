@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.4.1 (2026-12-16)
+
+- **Hardening and local Claude Code subscription chat.** Omega 1.4.1 adds `omega chat --backend claude-code`, pins `FileMemoryStore` sidecar cleanup to the store root, spawns sandbox commands with prototype-free environments, and closes OAuth loopback sockets on exit. See the [Omega 1.4.1 release notes](docs/public-docs/releases/1.4.1.md).
+
 ### v1.0.1 (2026-12-11)
 
 - **Same install everywhere.** Omega 1.0.1 is published on npm (`@future-agi/omega` and its libraries), PyPI (`omega-client`), Homebrew (`future-agi/tap/omega`), GitHub Container Registry (`ghcr.io/future-agi/omega-*`) and as a SHA-256-verified GitHub Releases installer. See the [Omega 1.0.1 release notes](docs/public-docs/releases/1.0.1.md).
@@ -56,10 +60,11 @@ omega provider catalog --json
 ### Docs
 
 - Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
+- Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
 
 ## v1.4.1 (2026-12-16)
 
-A hardening and chat backend release on the `1.x` line with no breaking changes to stable exports.
+A hardening and chat backend release on the `1.x` line with no breaking changes to stable exports. See the [Omega 1.4.1 release notes](docs/public-docs/releases/1.4.1.md).
 
 ### Security
 
@@ -252,7 +257,7 @@ Initial open-source v1.0.0 release: model providers, Future AGI tracing, securit
 
 #### Tracing
 
-- With `FI_API_KEY` and `FI_SECRET_KEY` both set, every run sends its structural trace to Future AGI (`captureContent` defaults to `false` since 1.0.2; set `OMEGA_FI_CAPTURE_CONTENT=true` to also send redacted prompts, answers and tool payloads, or `OMEGA_FI_TRACING=off` to send nothing). [Upgrading](docs/public-docs/help/upgrading.md#runs-trace-to-future-agi-when-its-keys-are-set)
+- With `FI_API_KEY` and `FI_SECRET_KEY` both set, every run sends its structural trace to Future AGI (`captureContent` defaults to `false` from `v1.1.0`; `1.2.0` was the first npm release with it off; set `OMEGA_FI_CAPTURE_CONTENT=true` to also send redacted prompts, answers and tool payloads, or `OMEGA_FI_TRACING=off` to send nothing). [Upgrading](docs/public-docs/help/upgrading.md#runs-trace-to-future-agi-when-its-keys-are-set)
 - `FutureAgiTraceExporter` sends `X-Api-Key` and `X-Secret-Key` and an OTLP `resourceSpans` body, with content unless `captureContent` is `false`. An `endpoint` of your own never receives the keys from the environment. To keep posting the old body to another collector, post it yourself. [Upgrading](docs/public-docs/help/upgrading.md#futureagitraceexporter-sends-future-agis-request)
 - `toOpenTelemetryGenAIExport` keeps only the event-data keys on `OTEL_SPAN_ATTRIBUTE_ALLOWLIST`, so prompts, memory queries and tool arguments and results are left out. Pass `eventDataAllowlist: "all"` to keep every field. [Upgrading](docs/public-docs/help/upgrading.md#toopentelemetrygenaiexport-leaves-out-prompts-and-tool-text) <!-- id: doc:593 -->
 - `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is posted to exactly as given; `/v1/traces` is appended only to `OTEL_EXPORTER_OTLP_ENDPOINT`. Set the full traces URL, or move a base URL to `OTEL_EXPORTER_OTLP_ENDPOINT`. <!-- id: doc:585 -->
@@ -910,7 +915,7 @@ Initial open-source v1.0.0 release: model providers, Future AGI tracing, securit
 #### Future AGI tracing
 
 - With `FI_API_KEY` and `FI_SECRET_KEY` both set, every `runAgent` call, `createOmega` app, `new OmegaRuntime` and CLI run sends its trace to Future AGI, with no tracing code. Without both keys, Omega never contacts Future AGI. [Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)
-- Content capture defaults to **off (`false`)** (changed in 1.0.2; previously on in 1.0.1): by default only structure, timing, names, token counts and ids are sent. Set `OMEGA_FI_CAPTURE_CONTENT=true` (or `captureContent: true`) to opt in to sending prompts, answers and tool input/output after `ContentEncoder` masks secret-named scalar fields, secret patterns, and literal `secretValues` of at least eight characters. Set `OMEGA_FI_TRACING=off` to turn tracing off with the keys still set. [Content and redaction](docs/public-docs/integrations/observability/futureagi.md#content-and-redaction)
+- Content capture defaults to **off (`false`)** (off from `v1.1.0`, first npm release `1.2.0`; previously on in `v1.0.1`): by default only structure, timing, names, token counts and ids are sent. Set `OMEGA_FI_CAPTURE_CONTENT=true` (or `captureContent: true`) to opt in to sending prompts, answers and tool input/output after `ContentEncoder` masks secret-named scalar fields, secret patterns, and literal `secretValues` of at least eight characters. Set `OMEGA_FI_TRACING=off` to turn tracing off with the keys still set. [Content and redaction](docs/public-docs/integrations/observability/futureagi.md#content-and-redaction)
 - `FI_BASE_URL` sets where traces go and `FI_PROJECT_NAME` the project. `FutureAgiTraceSink`, its `FutureAgiTraceSinkOptions` and `closeFutureAgiTracing` are exported, and `/privacy` in `omega chat` names the destination while the keys are set. [Configuration](docs/public-docs/integrations/observability/futureagi.md#configuration)
 
 #### Command line

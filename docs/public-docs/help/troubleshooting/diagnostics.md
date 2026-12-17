@@ -3,9 +3,9 @@
 
 The commands that show what Omega can see on your machine: Node.js, keys, models, MCP servers, pending tool approvals and what a run did. Run `omega doctor` first, and attach `omega doctor --json` when you [ask for help](../get-help.md).
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
@@ -61,7 +61,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-356`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/doctor-command.ts:250-254`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-356`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:229-235`, `packages/cli/src/doctor/doctor-command.ts:254-258`.
 
 </details>
 
@@ -121,7 +121,6 @@ $ omega doctor --fix
   …
   ✓ fixed: point the chat default at anthropic (currently claude-sonnet-4-6) in project config ./.omega/chat.config.json → wrote anthropic/claude-sonnet-4-6 (backed up to ./.omega/chat.config.json.bak)
   …
-  ✓ all good
 
 $ cat .omega/chat.config.json
 {
@@ -138,7 +137,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:211-225`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:211-226`.
 
 </details>
 
@@ -164,7 +163,7 @@ Each check also carries `label`, `measured`, `expected` and, where one exists, `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/doctor-command.ts:155-163`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:139-154`).
+`packages/cli/src/doctor/doctor-command.ts:155-163`, `packages/cli/src/doctor/doctor-command.ts:229-235`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:139-154`).
 
 </details>
 
@@ -177,7 +176,7 @@ omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…-key)
-  not configured (33): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot
+  not configured (34): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode
 ```
 
 It lists every vendor the CLI can sign in to. A stored key shows only its last 4 characters, and a key found only in the vendor's variable reads `apiKey (env <VARIABLE>) — not stored; available as a fallback`. `omega run --backend` and `omega chat` read this store. `runAgent` does not: it reads the vendor's variable, such as `ANTHROPIC_API_KEY`.
@@ -186,7 +185,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/auth-command.ts:613-632`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1413-1476`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7089-7090`).
+The listing is `packages/cli/src/auth-command.ts:613-632`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1417-1480`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7100-7101`).
 
 </details>
 
@@ -208,7 +207,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:64`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:502-511`.
+`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:65`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:528-537`.
 
 </details>
 
@@ -220,8 +219,9 @@ $ omega models --provider google --grep 3.5-flash
 No models.dev snapshot cached — showing built-in providers only.
 Run a chat once (or `omega setup`) to populate ~/.omega/models-dev.json.
 
-Google (Gemini) (google) — 1 model
+Google (Gemini) (google) — 2 models
   gemini-3.5-flash
+  gemini-3.5-flash-lite
 
 Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`
 ```
@@ -232,7 +232,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1003-1020`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:1004-1021`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 
@@ -336,7 +336,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1488-1491`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1512-1515`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
 
 </details>
 
@@ -404,7 +404,7 @@ Current attachment, including for an explicit `trace`: `packages/core/src/runtim
 
 ## Content capture is a separate choice
 
-`OMEGA_FI_CAPTURE_CONTENT=false` keeps prompts, answers and tool payloads out of automatic FI exports. It leaves export enabled: names, timing, token counts and identifiers still travel. Tool descriptions stay in the process when content capture is off. Keep sensitive data out of those labels. Redaction is not a guarantee that arbitrary personal or secret data is removed.
+Prompts, answers and tool payloads stay out of automatic FI exports unless `OMEGA_FI_CAPTURE_CONTENT=true`. Export stays enabled without them: names, timing, token counts and identifiers still travel. Tool descriptions stay in the process when content capture is off. Keep sensitive data out of those labels. Redaction is not a guarantee that arbitrary personal or secret data is removed.
 
 This setting does not erase existing traces, change local files, or configure another exporter. [Studio content capture off](../../reference/cli/dev.md#studio-content-capture-off) describes `--content-lane=off`, which controls the Studio content lane, not FI export. Configure the FI switch separately. Review the [content contract](../../integrations/observability/futureagi.md#content-and-redaction) before enabling remote capture.
 
@@ -424,7 +424,7 @@ Missing credentials and disabled export are configuration states, not setup exce
 | `OMEGA_FI_TRACING` is off | Keep it off for local work. For intentional remote export, unset it in the application environment and restart; do not change model credentials. |
 | Explicit sink and both FI credentials set, but `autoTracing: false` on the runtime | That runtime does not attach Future AGI. Remove `autoTracing: false` only if that additional destination is intended. |
 | `401` / `403` from the receiver | Ask the workspace operator to verify or replace the credential pair and its access. Do not keep rerunning the task. |
-| Wrong endpoint / `404` | Set `FI_BASE_URL` to the collector address without a path. Compose clients on the Docker host use `http://localhost:4318`, not port 8000. Omega appends `/tracer/v1/traces`. |
+| Wrong endpoint / `404` | Set `FI_TRACES_URL` to the collector's full traces URL. Compose clients on the Docker host use `http://localhost:4318/tracer/v1/traces`, not port 8000. Leave `FI_BASE_URL` as the Future AGI API address. |
 | Timeout, network failure, `408`, `429` or `5xx` | Inspect exporter counters and receiver health first. Transient retries are bounded; exhausted traces are dropped, not durably queued for later delivery. |
 | Export accepted but absent from the expected project | Check `FI_PROJECT_NAME`; otherwise the project name follows the agent's name. |
 | Prompt content absent but spans present | Check the capture setting; do not enable content capture just to fix a missing trace. |

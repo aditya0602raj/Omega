@@ -84,7 +84,7 @@ export const handbookQa = agent({
 
 <details><summary>Source</summary>
 
-The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10266-10269`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5760`, `packages/memory/src/stores/memory.ts:5962`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9307-9320`, `packages/core/src/runtime.ts:9341-9356`).
+The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10337-10340`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5760`, `packages/memory/src/stores/memory.ts:5962`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9378-9391`, `packages/core/src/runtime.ts:9412-9427`).
 
 </details>
 
@@ -115,7 +115,7 @@ export function withSources(result: RunOutput) {
 
 <details><summary>Source</summary>
 
-`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9419-9421`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
+`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9490-9492`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
 
 </details>
 
@@ -144,7 +144,7 @@ export async function main(question = "Do I need approval for a 700 EUR expense?
 
 <details><summary>Source</summary>
 
-The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:250`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13044-13049`).
+The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:251`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13044-13049`).
 
 </details>
 <!-- /steps -->

@@ -227,7 +227,7 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   }
 
   if (command === "delete") {
-    const deleteCode = await memoryDelete(commandArgs, io); // OME-1123: --erase / --verify exit by the receipt
+    const deleteCode = await memoryDelete(commandArgs, io); // --erase / --verify exit by the receipt
     return deleteCode;
   }
 
@@ -530,11 +530,15 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
       note: valueAfter(args, "--provenance-note"), ungated
     })
   );
-  const record = await store.put(stamped, { deduplicate: !args.includes("--allow-duplicate") }).catch(withCliWriteGateHint);
+  const { record, deduplicated } = await putMemoryRecordForCli(store, stamped, !args.includes("--allow-duplicate"));
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
-  output(io, args, { store: storePathFromArgs(args), record, ...(masked !== undefined ? { masked } : {}) }, [
-    `memory ${record.id} stored (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
+  output(io, args, { store: storePathFromArgs(args), record, ...(deduplicated ? { deduplicated: true } : {}), ...(masked !== undefined ? { masked } : {}) }, [
+    `memory ${record.id} ${deduplicated ? "already stored" : "stored"} (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
+    // The workspace a put took from the folder's name is named, with the flag that reads it back from anywhere else.
+    ...(explicitWorkspaceId === undefined && workspaceId !== undefined
+      ? [`workspace ${maskEchoedValue(workspaceId)} (this folder's name); read it back elsewhere with --workspace-id ${maskEchoedValue(workspaceId)}`]
+      : []),
     ...(masked !== undefined
       ? [`masked personal data in ${masked.fields.join(", ")} (${masked.kinds.join(", ")}). ${masked.optIn}`]
       : [])
@@ -550,7 +554,7 @@ async function memoryList(args: string[], io: MemoryCommandIo): Promise<void> {
   const sessionId = valueAfter(args, "--session-id");
   const kinds = kindsFromArgs(args);
   const tags = tagsFromArgs(args);
-  const listed = await store.list(scopeOptionalFromArgs(args)), marks = memorySupersessionMarks(listed), records = listed.filter((record) => { // OME-1160: marks over every listed record, one tenant per link
+  const listed = await store.list(scopeOptionalFromArgs(args)), marks = memorySupersessionMarks(listed), records = listed.filter((record) => { // marks over every listed record, one tenant per link
     return (
       (kinds.length === 0 || (record.kind !== undefined && kinds.includes(record.kind))) &&
       (ownerId === undefined || record.ownerId === ownerId) &&
@@ -582,7 +586,13 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const kinds = kindsFromArgs(args);
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
-  const workspaceId = valueAfter(args, "--workspace-id");
+  // A search naming no tenant and no scope reads the workspace a plain `memory put` in this folder writes to (the
+  // folder's name), when the store holds a record of it, and says so; otherwise the unnamed-tenant refusal stands.
+  const folderWorkspace = tenancy === "single-org" && flagList(args, "--scope", "--scopes").length === 0 &&
+    Object.values(memoryScopeBindingsFromArgs(args)).every((id) => id === undefined) ? path.basename(process.cwd()) || "workspace" : undefined;
+  const inferredWorkspace = folderWorkspace !== undefined && (await store.list("workspace"))
+    .some((record) => Object.hasOwn(record, "workspaceId") && record.workspaceId === folderWorkspace) ? folderWorkspace : undefined;
+  const workspaceId = valueAfter(args, "--workspace-id") ?? inferredWorkspace;
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
   const tags = tagsFromArgs(args);
@@ -627,7 +637,7 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (strategy !== undefined) queryInput.retrieval = { strategy };
   // Symmetric with `memory put`: an explicitly requested tenant-bound scope with no tenant id is a
   // query that cannot match anything, so it is refused by name instead of returning a silent zero.
-  const bindings = memoryScopeBindingsFromArgs(args);
+  const bindings = { ...memoryScopeBindingsFromArgs(args), ...(inferredWorkspace !== undefined ? { workspace: inferredWorkspace } : {}) };
   const refusal = memoryScopeBindingRefusal({
     command: "memory search",
     explicitScopes: flagList(args, "--scope", "--scopes"),
@@ -636,7 +646,7 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (refusal !== undefined) {
     return refuseScopeQuery(io, args, "memory search", refusal);
   }
-  const rawResults = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // OME-1045: the multi-tenant gate's copy, so an org-less record is no organization's
+  const rawResults = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // the multi-tenant gate's copy, so an org-less record is no organization's
   const asOfMs = asOfIso !== undefined ? Date.parse(asOfIso) : undefined;
   const filteredResults = asOfMs !== undefined
     ? rawResults.filter((hit) => {
@@ -671,7 +681,7 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const law = results[0]?.strategy;
   const lawLine = law === undefined
     ? []
-    : [memoryRankingLine(law, `set by --strategy ${law.strategy}`)]; // OME-1160: user terms; --json keeps the strategy fields
+    : [memoryRankingLine(law, `set by --strategy ${law.strategy}`)]; // user terms; --json keeps the strategy fields
   // An empty recall result is a legitimate answer, but never an unexplained one: when the store holds
   // records this query could not reach because it named no tenant, say which flag would reach them.
   const reachability = results.length === 0
@@ -697,14 +707,18 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
       query,
       count: results.length,
       results,
+      ...(inferredWorkspace !== undefined ? { inferredWorkspaceId: inferredWorkspace } : {}),
       ...(reachability !== undefined
         ? { unreachableScopes: reachability.unreachable, hint: reachability.message }
         : {})
     },
     [
+      ...(inferredWorkspace !== undefined
+        ? [`searched workspace ${maskEchoedValue(inferredWorkspace)} (this folder's name); --workspace-id picks another`]
+        : []),
       ...lawLine,
       ...results.map((result) => `${result.score.toFixed(2)} ${result.record.id} ${result.record.content}${memorySearchTurnLabel(result.record)}`),
-      ...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so
+      ...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // an empty result says so
     ]
   );
   return 0;
@@ -759,7 +773,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   let store: MemoryStore = rawStore;
   const view = Object.keys(tenant).length > 0 ? createTenantScopedMemoryStore(rawStore, tenant, { tenancy }) : undefined;
   // The record as the named tenant sees it; undefined when it may not see it, or when no tenant is named.
-  const seen = view === undefined ? undefined : (await rawStore.list(undefined, { identity: tenant })).find((record) => record.id === id); // OME-1045: the file as the named tenant reads it, so a kept org-less record still names --all-tenants
+  const seen = view === undefined ? undefined : (await rawStore.list(undefined, { identity: tenant })).find((record) => record.id === id); // the file as the named tenant reads it, so a kept org-less record still names --all-tenants
   if (view !== undefined && !memoryCallerMayDelete(seen, { identity: tenant }, tenancy)) store = view;
   // `--verify` (a.k.a. `--erase`): right-to-be-forgotten erasure — cascade referencing links, redact
   // the audit content (keep a proof hash), and re-read to verify nothing remains, returning a receipt.
@@ -815,7 +829,7 @@ async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number>
     await memoryBlockDetach(commandArgs, io);
     return 0;
   }
-  if (command === "delete") return memoryBlockDelete(commandArgs, io); throw new Error(`Unknown memory block command: ${command}`); // OME-1160: block delete, on this line so no line below moves
+  if (command === "delete") return memoryBlockDelete(commandArgs, io); throw new Error(`Unknown memory block command: ${command}`); // block delete, on this line so no line below moves
 }
 
 async function memoryBlockCreate(args: string[], io: MemoryCommandIo): Promise<number> {
@@ -845,7 +859,7 @@ async function memoryBlockCreate(args: string[], io: MemoryCommandIo): Promise<n
   if (agentIds.length) input.agentIds = agentIds;
   if (limit !== undefined) input.limit = limit;
   if (metadata !== undefined) input.metadata = metadata;
-  // OME-70: content over the limit is refused with nothing written, unless --truncate asks for the cut.
+  // content over the limit is refused with nothing written, unless --truncate asks for the cut.
   return writeMemoryBlockWithinLimit(io, args, { verb: "created", label, sent: input.content, limit }, () => store.createBlock(input, actorFromArgs(args)));
 }
 
@@ -875,7 +889,7 @@ async function memoryBlockUpdate(args: string[], io: MemoryCommandIo): Promise<n
   }
   const content = hasContentArgs(args) ? await contentFromArgs(args, io) : undefined;
   const store = memoryStoreFromArgs(args);
-  const label = target.selected ? undefined : valueAfter(args, "--label"); // OME-70: a selecting --label renames nothing
+  const label = target.selected ? undefined : valueAfter(args, "--label"); // a selecting --label renames nothing
   const description = valueAfter(args, "--description");
   const namespace = valueAfter(args, "--namespace");
   const ownerId = ownerIdFromArgs(args);
@@ -896,7 +910,7 @@ async function memoryBlockUpdate(args: string[], io: MemoryCommandIo): Promise<n
   if (hasFlag(args, "--writable")) patch.readOnly = false;
   if (limit !== undefined) patch.limit = limit;
   if (metadata !== undefined) patch.metadata = metadata;
-  // OME-70: content (sent, or the current one) over the limit (set, or the current one) is refused, unless --truncate.
+  // content (sent, or the current one) over the limit (set, or the current one) is refused, unless --truncate.
   return updateMemoryBlockWithinLimit(io, args, store, id, patch);
 }
 
@@ -3587,7 +3601,7 @@ import { memoryKeyCommand } from "./memory-key-command.js";
 import { memoryQuarantineCommand } from "./memory-quarantine-command.js"; import { damagedSidecarsPresent } from "@omega/core";
 import { MEMORY_KEY_EXPORT_USAGE } from "./memory-key-usage.js";
 import { MEMORY_QUARANTINE_CLEAR_USAGE, MEMORY_STATUS_USAGE } from "./memory-quarantine-usage.js";
-// OME-1045: a multi-tenant search is checked and marked by the tenant gate (`memoryCallerQuery`). Appended so no line above moves.
+// a multi-tenant search is checked and marked by the tenant gate (`memoryCallerQuery`). Appended so no line above moves.
 import { memoryCallerQuery } from "@omega/memory";
 
 /** How much of the content sent a block kept: present only when the block limit cut it (the store keeps the first `limit` characters). */
@@ -3598,7 +3612,7 @@ interface MemoryBlockContentCut {
 }
 
 /**
- * Prints a created or updated block (OME-70). When the content sent (`--content`, stdin or a file) is longer than the
+ * Prints a created or updated block. When the content sent (`--content`, stdin or a file) is longer than the
  * block limit, the human line names the cut and the JSON gains `contentCut`; otherwise both read as the plain write.
  * Kept at the end of the file so the docs' line citations above stay in place.
  */
@@ -3636,7 +3650,7 @@ interface MemoryBlockLimitedWrite {
 }
 
 /**
- * OME-70: writes a block only when its content fits its limit (UTF-16 code units, as the store counts), or when the caller
+ * writes a block only when its content fits its limit (UTF-16 code units, as the store counts), or when the caller
  * passed `--truncate`, which keeps the store's cut and the cut note. Otherwise nothing is written and the command is refused.
  */
 async function writeMemoryBlockWithinLimit(io: MemoryCommandIo, args: string[], write: MemoryBlockLimitedWrite, store: () => Promise<MemoryBlockWritten>): Promise<number> {
@@ -3703,7 +3717,7 @@ interface MemoryBlockUpdateTarget {
 }
 
 /**
- * OME-70: the block `block update` changes. A full id is used as given (an unknown one keeps the store's error); a short
+ * the block `block update` changes. A full id is used as given (an unknown one keeps the store's error); a short
  * id that starts exactly one block id is widened to it. With no id, `--label` selects the one block that carries it, in
  * `--workspace-id` and `--scope` when given; none (MEMORY_BLOCK_NOT_FOUND) or several (MEMORY_BLOCK_LABEL_AMBIGUOUS)
  * are refused. "Another workspace's block" and "no block" give the same answer.
@@ -3743,9 +3757,9 @@ async function memoryBlockUpdateTarget(args: string[], io: MemoryCommandIo, give
     "input"
   ), { code: "block-label-ambiguous", command, matches: matches.length });
 }
-// OME-1123: `omega memory erase` (one set erase of a user's records); appended so no line above moves (the command loads on use, so `omega memory --help` loads no erase code).
+// `omega memory erase` (one set erase of a user's records); appended so no line above moves (the command loads on use, so `omega memory --help` loads no erase code).
 import { MEMORY_ERASE_HELP_NOTE, MEMORY_ERASE_USAGE } from "./memory-erase-usage.js";
-// OME-1160 (S8): `omega memory block delete`, appended so no line above moves. The selector is block update's (a full or short
+// (S8): `omega memory block delete`, appended so no line above moves. The selector is block update's (a full or short
 // id, or --label with --workspace-id / --scope); the erase is verifiablyEraseMemoryBlock, with one receipt line and the receipt JSON.
 import { MEMORY_BLOCK_DELETE_HELP_NOTE, MEMORY_BLOCK_DELETE_USAGE } from "./memory-block-delete-usage.js";
 import { eraseMemoryBlockWithReceipt, summarizeMemoryBlockErasure, writeMemoryBlockReceipt } from "./memory-block-erasure.js";
@@ -3780,7 +3794,7 @@ async function memoryBlockDelete(args: string[], io: MemoryCommandIo): Promise<n
 }
 
 /**
- * OME-1160: the one human line `omega memory list` prints when a filter matches nothing, `0 records (workspace dana, session s1)
+ * the one human line `omega memory list` prints when a filter matches nothing, `0 records (workspace dana, session s1)
  * in chat-memory.json`, so an empty selection is not an empty screen. It names the filters given (each value scrubbed: secret shapes
  * masked, control characters removed) and the store's file name. With no filter there is no line (the all-tenants line is shown);
  * `--json` stays the empty list.
@@ -3797,7 +3811,7 @@ function memoryListEmptyLine(args: string[]): string[] {
 }
 
 /**
- * OME-1160: `omega memory list` and `omega memory search` take the names `omega chat` uses: `--user <id>` reads as
+ * `omega memory list` and `omega memory search` take the names `omega chat` uses: `--user <id>` reads as
  * `--owner-id` and `--project <id>` as `--workspace-id`. One field given two different values, under one name or two
  * (`--user lee --owner-id dana`), is refused, as `omega memory erase` refuses it; the same value twice is read once. With
  * `--tenancy multi-tenant` the tenancy gate gives that refusal (memoryReadTenancyFromArgs).
@@ -3829,7 +3843,7 @@ function refuseMemoryReadSelectors(io: MemoryCommandIo, args: readonly string[],
   return 2;
 }
 
-/** OME-1160: the one line `omega memory search` prints for an empty result, naming the selection it read and the store file. */
+/** the one line `omega memory search` prints for an empty result, naming the selection it read and the store file. */
 function memorySearchEmptyLine(args: string[]): string[] {
   const named: Array<readonly [string, string | undefined]> = [
     ["owner", ownerIdFromArgs(args)], ["org", valueAfter(args, "--org-id")], ["workspace", valueAfter(args, "--workspace-id")],
@@ -3843,7 +3857,7 @@ function memorySearchEmptyLine(args: string[]): string[] {
 }
 
 /**
- * OME-1123: the exit status of `omega memory delete <id> --erase` (alias `--verify`), read from its receipt as
+ * the exit status of `omega memory delete <id> --erase` (alias `--verify`), read from its receipt as
  * `omega memory erase` reads its own: 0 when the receipt reads verified=true, an id that is already gone included
  * (re-running the command re-checks or rewrites a receipt); 3 when the record was erased and the receipt reads
  * verified=false (a copy or a link left: a result to act on, not a refusal); 1 when nothing was erased and the
@@ -3888,7 +3902,7 @@ function ownDataFields(value: object): Readonly<Record<string, unknown>> {
   return copy;
 }
 
-// OME-1160 (Console memory step 10): `omega memory list` marks a corrected fact with the record that replaces it. Appended so no line above moves.
+// (Console memory step 10): `omega memory list` marks a corrected fact with the record that replaces it. Appended so no line above moves.
 import { memorySupersessionMarks, type MemorySupersessionMark } from "@omega/memory/machinery";
 /** ` (replaced by <id>)` after a record a later record of its tenant corrects (memorySupersessionMarks); empty otherwise. */
 function replacedByText(mark: MemorySupersessionMark | undefined): string {
@@ -3901,4 +3915,17 @@ function replacedByText(mark: MemorySupersessionMark | undefined): string {
  */
 function replayRecalledAnyMemory(pack: { readonly entries: readonly unknown[]; readonly blocks: readonly { readonly workingMemory?: true }[] }): boolean {
   return pack.entries.length > 0 || pack.blocks.some((entry) => entry.workingMemory !== true);
+}
+
+/**
+ * Store a memory record for `omega memory put` and report whether deduplication returned an already-stored record.
+ */
+async function putMemoryRecordForCli(
+  store: FileMemoryStore,
+  recordInput: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
+  deduplicate: boolean
+): Promise<{ readonly record: MemoryRecord; readonly deduplicated: boolean }> {
+  const existingIds = deduplicate ? new Set((await store.list()).map((item) => item.id)) : undefined;
+  const record = await store.put(recordInput, { deduplicate }).catch(withCliWriteGateHint);
+  return { record, deduplicated: existingIds !== undefined && existingIds.has(record.id) };
 }

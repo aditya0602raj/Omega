@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { CHAT_AGENT_ID, chatAgent, chatMemoryPolicy } from "./agent-runtime.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
 
-// OME-1160 chat S7: when memory cannot answer, omega chat replies with one full sentence that names the missing thing
+// chat S7: when memory cannot answer, omega chat replies with one full sentence that names the missing thing
 // ("Your manager is not in memory."), not the bare fragment the core automatic answer contract asks for. The wording is
 // chat scope: chat composes it into its own instructions, other runtime agents do not get it, and the core contract bytes
 // stay as they are at default. Evidence class: deterministic fixtures, a scripted model through the real chat runtime and
@@ -88,7 +88,7 @@ async function askBoth(): Promise<{ chat: string; plain: string; chatInstruction
   };
 }
 
-describe("OME-1160 chat S7: a not-in-memory answer is one full sentence (chat scope)", () => {
+describe("chat S7: a not-in-memory answer is one full sentence (chat scope)", () => {
   it("(a) the chat agent's instructions carry the one-sentence wording", () => {
     expect(chatAgent("model-x", []).spec.instructions).toContain(CHAT_NOT_IN_MEMORY_WORDING);
   });

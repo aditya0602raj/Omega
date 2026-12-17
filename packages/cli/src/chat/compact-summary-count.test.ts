@@ -6,12 +6,12 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ModelP
 import { chatCommand } from "../chat-command.js";
 import { COMPACTED_TURNS_METADATA_KEY } from "./transcript-turns.js";
 
-// OME-1135 item 2 (compact-count). The memory-journey demo ran "/compact --keep-recent 2" and its summary said
+// item 2 (compact-count). The memory-journey demo ran "/compact --keep-recent 2" and its summary said
 // "the user shared 1 message(s)": the summarizer request packs every folded turn into ONE pinned user message, so a
 // summarizer that counts request messages sees 1. The request names the number of turns it folds, counted the way
 // transcript-turns.ts counts them (the same number the summary row records), so a summary can report it.
 const HEADER = "Older turns (reference material):";
-// Each turn is long enough that the one-line summary is shorter than the turns it folds (OME-1135 S5 keeps the turns otherwise).
+// Each turn is long enough that the one-line summary is shorter than the turns it folds (S5 keeps the turns otherwise).
 const TURNS = ["cobalt one", "cobalt two", "cobalt three", "cobalt four"].map((turn) => `${turn} ${"synthetic cobalt survey note ".repeat(12)}`);
 
 const text = (message: Message): string => typeof message.content === "string" ? message.content

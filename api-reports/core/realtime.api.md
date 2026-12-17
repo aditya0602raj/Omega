@@ -2610,6 +2610,7 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
 
 // @public (undocumented)

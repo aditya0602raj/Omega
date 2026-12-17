@@ -232,7 +232,7 @@ Wrap the store with `createExplainableMemoryStore` to call `store.explain(query)
 
 <details><summary>Source</summary>
 
-The runtime calls `assembleContextPack` without extra assembly options through `assembleRunContextPack` when no promoted context repair policy applies (`packages/core/src/runtime.ts:10221-10242`, `packages/core/src/contexts.ts:4199-4231`). Assembly searches with the run identity and builds a pack using the entry and token budgets (`packages/core/src/contexts.ts:242-254`, `packages/core/src/contexts.ts:332-337`). `memoriesRecalled`, when present, contains the pack's entry records (`packages/core/src/runtime.ts:9416-9418`). The recall planner is `packages/memory/src/stores/memory.ts:11556-11570`, and the explainable-store wrapper is `packages/memory/src/memory-explain.ts:176-187`.
+The runtime calls `assembleContextPack` without extra assembly options through `assembleRunContextPack` when no promoted context repair policy applies (`packages/core/src/runtime.ts:10292-10313`, `packages/core/src/contexts.ts:4200-4232`). Assembly searches with the run identity and builds a pack using the entry and token budgets (`packages/core/src/contexts.ts:243-255`, `packages/core/src/contexts.ts:333-338`). `memoriesRecalled`, when present, contains the pack's entry records (`packages/core/src/runtime.ts:9487-9489`). The recall planner is `packages/memory/src/stores/memory.ts:11556-11570`, and the explainable-store wrapper is `packages/memory/src/memory-explain.ts:176-187`.
 
 </details>
 

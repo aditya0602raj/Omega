@@ -1039,7 +1039,7 @@ function repeatLines(deployed: Pick<LocalDeployment, "name" | "revision" | "prev
 }
 
 /**
- * OME-57 1d: a redeploy keeps the record's stop, so the new revision comes up stopped. The deploy says so: who stopped it, when and why
+ * 1d: a redeploy keeps the record's stop, so the new revision comes up stopped. The deploy says so: who stopped it, when and why
  * (describedStop, masked and capped), that new runs are refused, and the start that clears it, with --yes when start asks for it (an
  * emergency stop, or a stop another actor made). The same in --json as `stopped`. Undefined when the record holds no stop or cannot be read.
  */

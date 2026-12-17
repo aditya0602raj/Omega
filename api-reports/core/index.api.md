@@ -28,6 +28,8 @@ import { createMemoryScopeRef } from '@omega/memory';
 import { createPromotionDecision } from '@omega/memory';
 import { createTenantScopedMemoryStore } from '@omega/memory';
 import { describeHostedLiveRequirements } from '@omega/memory';
+import { DreamCycleOptions } from '@omega/memory/dreaming';
+import { DreamReceipt } from '@omega/memory/dreaming';
 import { Duplex } from 'node:stream';
 import { FactResolveExtractor } from '@omega/memory/machinery';
 import { fenceUntrustedMemoryData } from '@omega/memory/stores';
@@ -10063,6 +10065,9 @@ export interface ApplyAgentSpecModificationInput {
 export function applyCapabilityPackInstall(record: CapabilityPackInstallRecord, options?: CapabilityPackApplyOptions): Promise<CapabilityPackApplyResult>;
 
 // @public (undocumented)
+export function applyCheckpointAppendToRecord(existing: WorkflowRunRecord | undefined, entry: WorkflowRunCheckpointAppend): WorkflowRunRecord;
+
+// @public (undocumented)
 export function applyContextRepairPolicyRollback(current: ContextRepairPolicyRecord, rollbackPolicy: ContextRepairPolicyRecord, rehearsal: ContextRepairPolicyRollbackRehearsal, options?: ContextRepairPolicyRollbackApplicationOptions): ContextRepairPolicyRollbackApplication;
 
 // @public (undocumented)
@@ -12589,6 +12594,14 @@ export function authorizeSyscallOrThrow(table: SyscallTable, syscall: Syscall): 
 
 // @public
 export function authorizeToolCall(authorizer: OmegaPreActionAuthorizer, input: OmegaPreActionAuthorizationInput, signal?: AbortSignal): Promise<OmegaPreActionDecision>;
+
+// @public
+export interface AutoConsolidateOptions {
+    readonly dreamOptions?: DreamCycleOptions;
+    readonly minIntervalMs?: number;
+    readonly minRecords?: number;
+    readonly nowMs?: () => number;
+}
 
 // @public
 export interface AutoMergingDiagnostic {
@@ -16480,6 +16493,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly fetch?: typeof fetch;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
+    readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
     readonly model: string;
     readonly openRouter?: {
@@ -29876,6 +29890,13 @@ export interface DistillFromPeerTraceInput {
 }
 
 // @public
+export function distillLearningSignal(agent: AgentSpec, scope: MemoryScope, signal: LearningSignal, options: {
+    readonly distiller: LearningSignalDistiller;
+    readonly store?: Pick<LearningStore, "storedContent">;
+    readonly writeGate?: MemoryStoreWriteGateOption;
+}): Promise<LearningSignal | undefined>;
+
+// @public
 export function distillLesson(input: DistillLessonInput): MentorshipSkillCandidate | undefined;
 
 // @public (undocumented)
@@ -34991,7 +35012,7 @@ export class FileOmegaDelegatedWorkerAdapterStore implements OmegaDelegatedWorke
 
 // @public
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileOmegaDurableTaskJournalStoreOptions);
     // (undocumented)
     get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
     // (undocumented)
@@ -35000,6 +35021,13 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
     // (undocumented)
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
+}
+
+// @public (undocumented)
+export interface FileOmegaDurableTaskJournalStoreOptions {
+    readonly autoCompactDeadLines?: number;
+    readonly maxTerminalRecords?: number;
+    readonly minTerminalRecordAgeMs?: number;
 }
 
 // @public
@@ -42173,6 +42201,9 @@ export function isContainerRuntimeAvailable(config: {
     readonly timeoutMs?: number;
 }): Promise<ContainerRuntimeProbe>;
 
+// @public
+export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean;
+
 // @public (undocumented)
 export function isCuriosityGoal(value: unknown): value is CuriosityGoal;
 
@@ -44103,10 +44134,50 @@ export interface LearningDecision {
     readonly selectedTeacher?: MentorshipTeacher;
 }
 
+// @public
+export interface LearningDistillationInput {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly kind: LearningSignalKind;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly scope: MemoryScope;
+    // (undocumented)
+    readonly source?: string;
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly taskInput?: string;
+}
+
+// @public
+export interface LearningDistillationResult {
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly tags?: readonly string[];
+}
+
 // @public (undocumented)
 export interface LearningEngineOptions {
     // (undocumented)
+    readonly distiller?: LearningSignalDistiller;
+    // (undocumented)
+    readonly skipContentFreeToolSignals?: boolean;
+    // (undocumented)
     readonly store: LearningStore;
+    // (undocumented)
+    readonly writeGate?: MemoryStoreWriteGateOption;
     readonly writeMemory: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord | undefined>;
 }
 
@@ -44467,7 +44538,11 @@ export interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
+
+// @public
+export type LearningSignalDistiller = (input: LearningDistillationInput) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
 
 // @public (undocumented)
 export type LearningSignalKind = "user_correction" | "tool_success" | "tool_failure" | "preference" | "fact" | "procedure" | "safety";
@@ -45192,6 +45267,15 @@ export function listBuiltInPromotionRules(): readonly {
     readonly code: string;
     readonly description: string;
 }[];
+
+// @public
+export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: {
+    readonly agentId?: string;
+    readonly ownerId?: string;
+    readonly orgId?: string;
+    readonly workspaceId?: string;
+    readonly sessionId?: string;
+}, queryText: string): Promise<MemoryRecord[]>;
 
 // @public
 export function listOmegaConnectors(filter?: OmegaConnectorFilter): readonly OmegaConnectorDefinition[];
@@ -48108,6 +48192,9 @@ export const MAX_WORKFLOW_LOOP_PASSES = 1000;
 export function maxMessages(n: number): TerminationCondition;
 
 // @public
+export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
+
+// @public
 export const MCP_MAX_LIST_PAGES = 1000;
 
 // @public
@@ -49870,6 +49957,9 @@ export function mergeOmegaDurableTaskJournalRecord(current: OmegaDurableTaskJour
 
 // @public (undocumented)
 export type MergeReconciliationStatus = "merged" | "partially_merged" | "rejected" | "blocked";
+
+// @public
+export function mergeRepeatSightingMetadata(existing: JsonObject | undefined, incoming: JsonObject | undefined): JsonObject;
 
 // @public
 export function mergeSocietyWorkDirectoryCopies(input: {
@@ -54312,6 +54402,9 @@ export function normalizeInvariantIds(ids: readonly string[]): readonly string[]
 
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
+
+// @public
+export function normalizeLessonDedupeText(text: string): string;
 
 // @public
 export function normalizeModelUsage(value: unknown): ModelUsage | undefined;
@@ -70404,6 +70497,7 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly id: string;
+    readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
     // (undocumented)
     readonly maxOutputTokens?: number;
@@ -73722,6 +73816,12 @@ export interface PostgresQueryable {
 }
 
 // @public
+export class PostgresQueryTimeoutError extends Error {
+    constructor(timeoutMs: number);
+    readonly timeoutMs: number;
+}
+
+// @public
 export class PostgresRecordManager implements RecordManager {
     constructor(options: {
         client: PostgresQueryable;
@@ -73802,6 +73902,8 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         createTable?: boolean;
         workflowRunOwnershipGuard?: (client: PostgresQueryable, id: string, expectedOwner: unknown) => Promise<void>;
     });
+    // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
     // (undocumented)
     findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
@@ -76577,6 +76679,9 @@ export function readOmegaSchemaVersion(document: unknown): string | undefined;
 
 // @public
 export function readOneKeyGatewayEvidence(headers: Headers): OneKeyGatewayEvidence;
+
+// @public
+export function readOnlyBinaryWriteTargets(verb: string, rest: readonly string[]): readonly string[];
 
 // @public
 export type ReadOnlySqlCheck = {
@@ -90491,6 +90596,17 @@ export type SocietyExecutorAskMember = (memberId: string, question: string, cont
 export function societyExecutorAskNote(context: SocietyExecutorAskContext, offered: boolean, notOfferedWhy?: string): string;
 
 // @public
+export interface SocietyFiles {
+    // (undocumented)
+    readonly ledgerPath: string;
+    // (undocumented)
+    readonly snapshotPath: string;
+}
+
+// @public
+export function societyFiles(rootDir: string, societyId: string): SocietyFiles;
+
+// @public
 export function societyFitness(society: Society, roundOutcomes: readonly MemberRoundOutcome[], priorFitness?: number): SocietyFitnessReport;
 
 // @public
@@ -93388,6 +93504,7 @@ export class SqliteMemoryStore implements MemoryConnector {
     listLinks(): Promise<MemoryLink[]>;
     // (undocumented)
     listOperations(filter?: MemoryOperationFilter): Promise<MemoryOperation[]>;
+    listSessionRecords(sessionId: string, scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]>;
     // (undocumented)
     static open(databasePath: string, options?: SqliteMemoryStoreOptions): Promise<SqliteMemoryStore>;
     // (undocumented)
@@ -93753,6 +93870,8 @@ export interface SqliteWorkflowNodeCacheOptions extends WorkflowNodeCacheByteSto
 // @public
 export class SqliteWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+    // (undocumented)
     close(): void;
     readonly databasePath: string | undefined;
     // (undocumented)
@@ -94017,6 +94136,9 @@ export interface StandardSchemaParserOptions {
 }
 
 // @public
+export const STANDING_RULE_TAGS: ReadonlySet<string>;
+
+// @public
 export interface StandingDirectiveRuntimeOptions {
     readonly standingDirectives?: boolean;
     readonly standingDirectivesSection?: boolean;
@@ -94024,6 +94146,8 @@ export interface StandingDirectiveRuntimeOptions {
 
 // @public
 export interface StandingDirectivesAssemblyOptions {
+    readonly autoConsolidate?: AutoConsolidateOptions;
+    readonly includeLearnedRules?: boolean;
     readonly standingDirectivesSection?: boolean;
 }
 
@@ -97364,6 +97488,7 @@ export interface TenantLeasePostgresQueryClient {
     close?(): void;
     // (undocumented)
     query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+    queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
 }
 
 // @public (undocumented)
@@ -97371,6 +97496,7 @@ export interface TenantLeasePostgresStoreOptions {
     readonly client?: TenantLeasePostgresQueryClient;
     readonly connectionString?: string;
     readonly psqlCommand?: string;
+    readonly queryTimeoutMs?: number;
     readonly schema?: string;
     readonly tablePrefix?: string;
 }
@@ -97429,6 +97555,7 @@ export interface TenantLeaseStore {
     readFenced(tenantId: string, afterSeq?: number): readonly FencedJournalEntry[];
     release(input: TenantLeaseReleaseInput): void;
     renew(input: TenantLeaseRenewInput): TenantLeaseRecord | undefined;
+    renewAsync?(input: TenantLeaseRenewInput): Promise<TenantLeaseRecord | undefined>;
     readonly supportsMultiWriter: boolean;
 }
 
@@ -106103,6 +106230,14 @@ export interface WorkQueue {
 }
 
 // @public
+export type WorkQueueAppendIfCurrentResult = {
+    readonly appended: true;
+} | {
+    readonly appended: false;
+    readonly newer: readonly WorkQueueEvent[];
+};
+
+// @public
 export class WorkQueueError extends Error {
     constructor(code: WorkQueueErrorCode, message: string, details?: JsonObject);
     // (undocumented)
@@ -106133,6 +106268,7 @@ export interface WorkQueueEvent {
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
@@ -106206,6 +106342,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly client?: WorkQueuePostgresQueryClient;
     readonly connectionString?: string;
     readonly psqlCommand?: string;
+    readonly queryTimeoutMs?: number;
     readonly schema?: string;
     readonly table?: string;
 }

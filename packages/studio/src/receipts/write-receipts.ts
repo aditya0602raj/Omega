@@ -73,7 +73,7 @@ interface Captured { readonly status: number; readonly value: unknown; readonly 
  * stays open: a server that stops between the two commits leaves a share no caller received (a retry once the lease
  * lapses meets share_exists), and an unshare whose answer is not stored answers its retry 404.
  */
-// eraseProjectMemory erases from the project memory file, outside any run store transaction (OME-1160).
+// eraseProjectMemory erases from the project memory file, outside any run store transaction.
 const SEPARATE_COMMITS = new Set(["deleteRun", "cancelRun", "evaluateRun", "seedThread", "shareRun", "unshareRun", "eraseProjectMemory"]);
 
 /**

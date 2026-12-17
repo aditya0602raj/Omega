@@ -248,6 +248,6 @@ The guard reads the whole line, so `curl` after `&&` is refused like `curl` alon
 
 <details><summary>Source</summary>
 
-`inspectCommand` runs the same checks as `run` without spawning (`packages/core/src/sandbox.ts:697-710`), and reports what the guard could not resolve (`packages/core/src/types.ts:1891-1902`). It is optional on the interface (`packages/core/src/types.ts:2357-2363`), and of the sandboxes in `@omega/core`, `LocalSandbox`, `DockerSandbox` and `RemoteSandbox` implement it (`packages/core/src/sandbox.ts:535`, `packages/core/src/sandbox.ts:1637`). The runtime's tool loop does not call it.
+`inspectCommand` runs the same checks as `run` without spawning (`packages/core/src/sandbox.ts:744-768`), and reports what the guard could not resolve (`packages/core/src/types.ts:1893-1904`). It is optional on the interface (`packages/core/src/types.ts:2359-2365`), and of the sandboxes in `@omega/core`, `LocalSandbox`, `DockerSandbox` and `RemoteSandbox` implement it (`packages/core/src/sandbox.ts:542`, `packages/core/src/sandbox.ts:1695`). The runtime's tool loop does not call it.
 
 </details>

@@ -3811,7 +3811,8 @@ export async function main() {
 - `maxConcurrent` is how many run at once: `maxMembers` unless set, and at most `maxMembers`.
 - `minMembers`, 1 unless set, is the fewest members a round runs. A round with fewer units repeats them in order and stops when that many members run: with units a and b and `minMembers: 5`, the members run a, b, a, b, a. Each is an independent attempt of its unit. `solveMember` gets `ctx.attempt` (from 1) and `ctx.attempts`, and `collaborate` receives every attempt's result with its `attempt`. A round with at least `minMembers` units runs one member per unit.
 - A `minMembers` that is not a whole number of at least 1 throws `RangeError` before any round.
-- `circuitBreakerRounds`, 3 unless set, stops the loop after that many rounds in a row in which every member failed.
+- `circuitBreakerRounds`, 3 unless set, stops the loop after that many rounds in a row that trip the breaker: every member failed, or more than `circuitBreakerFailureRatio` of them did.
+- `circuitBreakerFailureRatio`, 0.5 unless set, is that share of failed members. Lower it to stop sooner when part of every round keeps failing, or set 1 to count only rounds in which every member failed. A value that is not above 0 and at most 1 throws `RangeError` before any round.
 - `deadlineMs` is an absolute time in epoch milliseconds, such as `Date.now() + 60_000`, not a duration. It is compared with `now()`, `Date.now` unless set, before each round, after the fork and after verification.
 - `signal` stops the loop at the start of the next round.
 

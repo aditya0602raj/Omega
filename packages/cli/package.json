@@ -1,6 +1,6 @@
 {
   "name": "@omega/cli",
-  "version": "1.0.1",
+  "version": "1.4.1",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -8,7 +8,7 @@
     "node": ">=22.18.0"
   },
   "description": "The terminal-first agent framework: guided setup, full-screen chat, MCP servers and agent specs from one omega command.",
-  "keywords": ["omega", "cli", "agent", "agents", "ai-agents", "agent-framework", "llm", "mcp", "terminal"],
+  "keywords": ["omega", "cli", "agent", "agents", "ai-agents", "agent-framework", "llm", "mcp", "terminal", "future-agi", "agent-harness", "tui", "studio", "workflows", "typescript"],
   "files": ["dist", "bin"],
   "exports": {
     ".": {
@@ -62,7 +62,7 @@
     "@omega/computer-use-provider": "workspace:*",
     "@types/react": "^19.2.17",
     "@xterm/headless": "5.5.0",
-    "esbuild": "^0.24.2",
+    "esbuild": "^0.28.2",
     "ink-testing-library": "^4.0.0"
   }
 }

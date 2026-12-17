@@ -33,7 +33,7 @@
 .map-card .node-kind { margin-left: auto; padding-left: 8px; flex: none; font-size: 12px; color: var(--muted); }
 .map-line2 { margin-top: 2px; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-assistant { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The agent's instructions under its assistant line (OME-40): the first two lines at rest, each cut short in words by
+/* The agent's instructions under its assistant line: the first two lines at rest, each cut short in words by
    NodeAssistant.tsx (the whole text one hover away), every line once Show all opens them. No clamp: the text the
    card leaves out sits behind Show all. The 12 px under the block keeps the card's bottom row clear. */
 .map-instructions-block { display: flex; flex-direction: column; align-items: stretch; margin-top: 2px; margin-bottom: 12px; min-width: 0; }
@@ -173,7 +173,7 @@
   .map-control { min-width: 44px; height: 44px; }
   .map-control-fit, .map-control-minimap { min-width: 56px; }
   .map-canvas .map-minimap { width: 120px; height: 80px; margin: 12px 8px 64px; }
-  /* The 0.85 floor holds on a phone too (OME-44): a graph wider than the panel at the floor widens the pane to hold it
+  /* The 0.85 floor holds on a phone too: a graph wider than the panel at the floor widens the pane to hold it
      (`--map-floor-width`, Canvas.tsx) and the panel scrolls sideways in its own box; the page itself never does. The
      zoom row, the overview and the other panels stay put while it scrolls (`--map-scroll-x`, `--map-scroll-room`). */
   .map-canvas { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }

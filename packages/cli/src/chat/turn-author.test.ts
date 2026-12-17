@@ -1,4 +1,4 @@
-// OME-1300: creation-time author on each chat user turn so `omega memory erase --transcripts` counts another
+// creation-time author on each chat user turn so `omega memory erase --transcripts` counts another
 // user's shared-chat copy as derived without inventing authors or matching unauthored / independent turns.
 // Evidence class: deterministic fixtures through the public CLI entries (chatCommand, createLiveTuiController,
 // createForkedSession, restoreTranscript, memoryCommand) with scripted models and temp/in-memory stores.
@@ -253,7 +253,7 @@ async function readAllReceipts(receiptsDir: string): Promise<string> {
   return (await Promise.all(names.map((name) => readFile(path.join(receiptsDir, name), "utf8")))).join("\n");
 }
 
-describe("OME-1300 creation-time chat turn author", () => {
+describe("creation-time chat turn author", () => {
   it("(a) a --user dana chat turn is persisted with author dana (line mode and TUI); assistant turns and userless chats carry no author", async () => {
     const lineStore = new InMemoryDurableRunStore();
     const danaLine = await lineChat(chatPlace("a-line-dana"), lineStore, ["--user", "dana", "--session", "dana-line"], [DANA_TURN, "/exit"]);

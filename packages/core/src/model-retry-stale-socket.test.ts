@@ -1,4 +1,4 @@
-// OME-128: a model call that reuses a kept-alive socket the server closed during an idle gap fails with
+// a model call that reuses a kept-alive socket the server closed during an idle gap fails with
 // `fetch failed`, cause UND_ERR_SOCKET "other side closed", before any response byte. Recorded twice on the
 // RSI demo a live run (DeepSeek through an OpenAI-compatible relay, ~18 s idle). The shipped retry wrapper
 // must send such a call again; a socket that closes after the response began must stay final.
@@ -142,7 +142,7 @@ function textOf(response: { content?: unknown }): string {
   return Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? "").join("") : "";
 }
 
-describe("model retry: a stale kept-alive socket closed before any response byte (OME-128)", () => {
+describe("model retry: a stale kept-alive socket closed before any response byte", () => {
   for (const route of routes) {
     it(`${route.name} generate: the second call on the server-closed idle socket is sent again and succeeds`, async () => {
       const server = await staleKeepAliveServer(route.answer);
@@ -210,7 +210,7 @@ function partialAnthropic(body: string, res: ServerResponse): void {
     : anthropicMessage.slice(0, 40));
 }
 
-describe("model retry: a socket that closes after response bytes stays final (OME-128)", () => {
+describe("model retry: a socket that closes after response bytes stays final", () => {
   const cut = [
     { name: "OpenAI-compatible (gatewayModel)", partial: partialChat, build: chatProvider },
     { name: "Anthropic Messages", partial: partialAnthropic, build: anthropicProvider }

@@ -131,7 +131,7 @@ describe("resolveVertexServiceAccount", () => {
   });
 });
 
-describe("OME-1012: the key's private_key_id", () => {
+describe("the key's private_key_id", () => {
   const KEY_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
   const KEY = { ...VALID_SA, private_key_id: KEY_ID };
 

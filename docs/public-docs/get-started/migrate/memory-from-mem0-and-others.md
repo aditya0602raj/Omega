@@ -43,7 +43,7 @@ Mem0 is a focused memory layer: 22 vector stores in Python with Qdrant by defaul
 | Erasure with receipts | Each deleted record returns a receipt that says whether it is gone | [Erasure and retention](../../memory/erasure-and-retention.md) |
 | Memory for agents and teams | The same store backs an agent's memory policy, a tool's `context.remember`, and every agent in an app | [Memory in agents](../../memory/in-agents.md) |
 
-**What you give up.** A managed memory service: Omega's stores run in your process or against a server you operate. Sub-linear search by default: each search reads the records under the store's prefix and ranks them in your process, and a backend's ANN mode trades exact equivalence for fewer bytes per query. A published memory benchmark score. Omega memory itself is the `@future-agi/omega-memory@0.1.0` package ([Installation](../installation.md)). The full list is in [What has no equivalent](#what-has-no-equivalent).
+**What you give up.** A managed memory service: Omega's stores run in your process or against a server you operate. Sub-linear search by default: each search reads the records under the store's prefix and ranks them in your process, and a backend's ANN mode trades exact equivalence for fewer bytes per query. A published memory benchmark score. Omega memory itself is the `@future-agi/omega-memory` package at <!-- n: version:@omega/cli -->1.4.1<!-- /n --> ([Installation](../installation.md)). The full list is in [What has no equivalent](#what-has-no-equivalent).
 
 <details><summary>Source</summary>
 
@@ -528,7 +528,7 @@ Mem0 plugs into other frameworks as a memory layer. Omega memory does the same: 
 
 > [!WARNING]
 > **Limits.**
-> - **Package installation.** Install `@future-agi/omega-memory@0.1.0` from npm for an application. The checkout-based examples here use a source build ([Installation](../installation.md)).
+> - **Package installation.** Install `@future-agi/omega-memory` from npm for an application. The checkout-based examples here use a source build ([Installation](../installation.md)).
 > - **Inference on add.** The `Mem0Memory` class refuses `infer: true`; extract facts before you call `add`.
 > - **An importer.** No command reads a Mem0, Zep or Letta export; the import on this page is your code.
 > - **Tenant-aware `list` and `delete`.** Filter and check ownership yourself, as above.

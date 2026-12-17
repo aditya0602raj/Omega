@@ -9,7 +9,7 @@
  *   and chat fell back to the offline echo model. {@link expandBackendModelArgument} turns it into
  *   `--backend <backend> --model <model>`, so a missing key fails with that backend's own message.
  */
-import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
+import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
 

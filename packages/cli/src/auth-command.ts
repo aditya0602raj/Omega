@@ -604,7 +604,7 @@ function loginHelp(): string {
     "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
     "  5) Other vendor API key — any supported model provider",
     "",
-    "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
+    "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt)",
     "  omega login claude --oauth | omega login --reuse",
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
@@ -919,6 +919,13 @@ async function storeApiKey(
     return 1;
   }
 
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  if (verification.status === "rejected") {
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    return 1;
+  }
+
   const credential: ConnectCredential = {
     vendor,
     authMode: "apiKey",
@@ -938,7 +945,6 @@ async function storeApiKey(
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
-  // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
@@ -948,7 +954,14 @@ async function storeApiKey(
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
     { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
   );
-  writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+  if (verification.status === "offline") {
+    writeOut(io, `Note: could not verify ${vendor} API key (offline: ${verification.reason}); key saved unverified. Run \`omega doctor --online\` once online.\n`);
+  } else {
+    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+    if (verification.status === "verified") {
+      writeOut(io, `API key verified with ${vendor}.\n`);
+    }
+  }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
@@ -1248,6 +1261,10 @@ async function oauthLogin(
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
     }
+    // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
+    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
+      meta.oauthClientId = provider.clientId;
+    }
     const credential: ConnectCredential = {
       vendor,
       authMode: storedAuthMode,
@@ -1522,3 +1539,5 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
   }
   return { kind: "error" };
 }
+
+import { verifyVendorApiKey } from "./providers/live-key-check.js";
