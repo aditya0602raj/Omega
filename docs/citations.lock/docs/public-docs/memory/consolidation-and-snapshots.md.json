@@ -19,7 +19,7 @@
       "packages/memory/src/stores/memory.ts:15509-15511": [{ "text": "}", "sha": "71eafc671d7d" }],
       "packages/memory/src/stores/memory.ts:15644-15714": [{ "text": "}", "sha": "b5940d1fb70e" }],
       "packages/memory/src/stores/memory.ts:16289-16307": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "44f6e6290cca" }],
-      "packages/memory/src/stores/memory.ts:3779-3829": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "084f9c286578" }],
+      "packages/memory/src/stores/memory.ts:3779-3829": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "ecde98d6f4cf" }],
       "packages/memory/src/stores/memory.ts:3804-3827": [{ "text": "}", "sha": "332878cd5bdb" }],
       "packages/memory/src/stores/memory.ts:5054-5477": [{ "text": "readonly memoryId?: string;", "sha": "fc5ff658adb3" }],
       "packages/memory/src/stores/memory.ts:6394-6435": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],

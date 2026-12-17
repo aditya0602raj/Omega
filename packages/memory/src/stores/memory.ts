@@ -3295,7 +3295,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
 
   constructor(private readonly options: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options);
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; OME-69 v3 F2: the place book of the erased records
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => new Map(memoryHeldErasureCounts.get(this) ?? []) }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteMemoryHeldErasedIds(this, [targetId]); noteMemoryHeldErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId) }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; OME-69 v3 F2: the place book of the erased records
     const readLog = resolveMemoryReadLog(options); // own data only; ON unless `readLog: false`
     if (readLog !== undefined) this.readLog = new MemoryReadLogRing(readLog.maxEntries);
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
@@ -3601,7 +3601,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
 
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
     const call = memoryAuditedDeleteCall(opts, this.tenancy, id), existing = this.records.get(id); // the options, read once, and the id (S4c round 2), before the read
-    const deleted = memoryDeleteCallMayDelete(call, existing) && this.records.delete(id); if (deleted && opts?.redactContent === true) noteErasedRecordPlace(this, existing, true); else if (existing === undefined && opts?.redactContent === true && memoryDeleteCallMayDelete(call, undefined)) noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); if (opts?.redactContent === true && (deleted || (existing === undefined && memoryDeleteCallMayDelete(call, undefined)))) noteMemoryHeldErasedIds(this, [id]); /* OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): an erase lists the id, as the file store's delete with redactContent does, so a restore or import refuses it */ /* OME-69 v3.8 H3 (fi-security 3a107e45 Q2, 28d5a8be): an erase of an id with no live record notes the place its own newest store-written delete gives (single-organization gate), so a later restore scrubs the record's own proven-place copies */ // OME-69 P1-1: the erased record's place, for the redaction that follows
+    const deleted = memoryDeleteCallMayDelete(call, existing) && this.records.delete(id); const erasedHere = opts?.redactContent === true && (deleted || (existing === undefined && memoryDeleteCallMayDelete(call, undefined))); if (deleted && opts?.redactContent === true) noteErasedRecordPlace(this, existing, true); else if (existing === undefined && opts?.redactContent === true && memoryDeleteCallMayDelete(call, undefined)) noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); if (erasedHere) { noteMemoryHeldErasedIds(this, [id]); noteMemoryHeldErasureCount(this, id); } /* OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): an erase lists the id, as the file store's delete with redactContent does, so a restore or import refuses it */ /* OME-69 v3.8 H3 (fi-security 3a107e45 Q2, 28d5a8be): an erase of an id with no live record notes the place its own newest store-written delete gives (single-organization gate), so a later restore scrubs the record's own proven-place copies */ // OME-69 P1-1: the erased record's place, for the redaction that follows
     if (deleted && existing) {
       this.mutationEpoch = {};
       this.embeddingIndex.delete(id);
@@ -3617,11 +3617,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
           : { before: memoryRecordToJson(existing) })
       });
     }
-    return deleted;
+    if (erasedHere) await notifyMemoryErasureListeners(this, id); return deleted;
   }
 
   async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {
-    memoryCallId(memoryId, "redactMemoryOperations", "memoryId"); if ((options as GuardedOptions | undefined)?.[tenantRedactionGuard]?.(this.records.get(memoryId), this.operations) === false) return 0; if (chainReanchorReasonOf(options) === "erase") noteMemoryHeldErasedIds(this, chainReanchorIds(memoryId, options).filter((id) => !this.records.has(id))); return redactAndReanchor(this.operations, () => chainReanchorIds(memoryId, options).reduce((total, id) => total + redactOperationContent(this.operations, id, options?.includeLinks === true, heldTombstoneAuditEntryIds(this), undefined, erasureEntryWriteGuard(this, id, this.operations, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options), (op) => erasureSnapshotEntryWritable(this, id, this.operations, op, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options)), 0), (metadata) => this.recordOperation("record.delete", { metadata }), chainReanchorReasonOf(options), undefined); // Check inside the synchronous write turn; the anchor is appended in the same turn.
+    memoryCallId(memoryId, "redactMemoryOperations", "memoryId"); if ((options as GuardedOptions | undefined)?.[tenantRedactionGuard]?.(this.records.get(memoryId), this.operations) === false) return 0; const newlyErased = chainReanchorReasonOf(options) === "erase" ? noteNewlyErasedInMemoryStore(this, chainReanchorIds(memoryId, options).filter((id) => !this.records.has(id))) : []; const redacted = redactAndReanchor(this.operations, () => chainReanchorIds(memoryId, options).reduce((total, id) => total + redactOperationContent(this.operations, id, options?.includeLinks === true, heldTombstoneAuditEntryIds(this), undefined, erasureEntryWriteGuard(this, id, this.operations, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options), (op) => erasureSnapshotEntryWritable(this, id, this.operations, op, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options)), 0), (metadata) => this.recordOperation("record.delete", { metadata }), chainReanchorReasonOf(options), undefined); for (const erasedId of newlyErased) await notifyMemoryErasureListeners(this, erasedId); return redacted; // Check inside the synchronous write turn; the anchor is appended in the same turn.
   }
 
   describe(): MemoryConnectorDescriptor {
@@ -3785,7 +3785,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     });
     return snapshot;
   }
-
+  /** The ids this store's erases named (a delete with `redactContent`), as {@link FileMemoryStore.erasedIds} lists its own. A restore refuses them unless `allowErased` re-adds them. */ async erasedIds(): Promise<readonly string[]> { return memoryHeldErasedIds(this); }
   async exportSnapshot(options: MemorySnapshotExportOptions = {}): Promise<MemorySnapshotBundle> {
     options = memoryAdministratorFilter(options, "exportSnapshot"); refuseUnappliedExportFilter(options); const snapshot = await this.snapshot(options);  // S4c repair: its scope and tenant ids through the one boundary, before the store is read
     const records = (await this.listUnlogged(ownField(options, "scope"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));
@@ -3878,7 +3878,7 @@ interface FileMemoryState {
   readonly operations: MemoryOperation[];
   readonly operationsInMutationOrder: boolean; readonly tombstoneAuditIds: Set<string>; // the store's own tombstone audit-entry ids, written with the document
   /** Erased record ids with when each was erased (the store's tombstone list). */
-  readonly erased: Map<string, string>; readonly erasedPlaces: Map<string, ErasureIdentity>; readonly erasedCounted: Set<string>; // OME-69 v3 F2: the place (ids and a scope) of each erased id that has one; OME-69 v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed (no scrub writes their entries)
+  readonly erased: Map<string, string>; readonly erasedPlaces: Map<string, ErasureIdentity>; readonly erasedCounted: Set<string>; readonly erasedCounts: Map<string, number>; readonly dreamErased: Set<string>; // OME-69 v3 F2: the place (ids and a scope) of each erased id that has one; OME-69 v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed (no scrub writes their entries)
 }
 
 function documentState(document: MemoryFileDocument, previous?: FileMemoryState): FileMemoryState {
@@ -3909,7 +3909,7 @@ function documentState(document: MemoryFileDocument, previous?: FileMemoryState)
     links: new Map(document.links.map((link) => [link.id, link])),
     operations: [...document.operations],
     operationsInMutationOrder: document.operationsInMutationOrder, tombstoneAuditIds: new Set(document.tombstoneAuditIds),
-    erased: new Map(document.erased), erasedPlaces: new Map(document.erasedPlaces), erasedCounted: new Set(document.erasedCounted)
+    erased: new Map(document.erased), erasedPlaces: new Map(document.erasedPlaces), erasedCounted: new Set(document.erasedCounted), erasedCounts: new Map(document.erasedCounts), dreamErased: new Set(document.dreamErased)
   };
 }
 
@@ -3921,7 +3921,7 @@ interface MemoryFileDocument {
   readonly operations: readonly MemoryOperation[];
   readonly operationsInMutationOrder: boolean; readonly tombstoneAuditIds: readonly string[];
   /** The tombstone list: ids erased from this store, with the time of erasure. */
-  readonly erased: ReadonlyMap<string, string>; readonly erasedPlaces: ReadonlyMap<string, ErasureIdentity>; readonly erasedCounted: ReadonlySet<string>; // OME-69 v3 F2: ids and a scope of the erased records, kept next to the erased list; OME-69 v3.8 H6 (N-1): the ids a tenant view's erase listed
+  readonly erased: ReadonlyMap<string, string>; readonly erasedPlaces: ReadonlyMap<string, ErasureIdentity>; readonly erasedCounted: ReadonlySet<string>; readonly erasedCounts: ReadonlyMap<string, number>; readonly dreamErased: ReadonlySet<string>; // OME-69 v3 F2: ids and a scope of the erased records, kept next to the erased list; OME-69 v3.8 H6 (N-1): the ids a tenant view's erase listed
   readonly unreadable: readonly MemoryFileUnreadableEntry[];
   readonly preserved: Readonly<Record<MemoryFileDocumentList, readonly JsonValue[]>>;
 }
@@ -3956,7 +3956,7 @@ function readMemoryDocument(raw: unknown, filePath?: string): MemoryFileDocument
   // Pre-FIX3 v2 writers sorted timestamps or supplied no provenance. Never promote such a log on a later write.
   const ordered = raw !== null && typeof raw === "object" && Object.hasOwn(raw, "operationsInMutationOrder")
     && ownField(raw, "operationsInMutationOrder") === true;
-  return { ...document, erased: readErasedTombstones(raw), erasedPlaces: readErasedPlaces(raw), erasedCounted: readErasedCounted(raw), operationsInMutationOrder: document.preserved.operations.length === 0
+  return { ...document, erased: readErasedTombstones(raw), erasedPlaces: readErasedPlaces(raw), erasedCounted: readErasedCounted(raw), erasedCounts: readErasedCounts(raw), dreamErased: readDreamErased(raw), operationsInMutationOrder: document.preserved.operations.length === 0
     && (document.operations.length === 0 || ordered), tombstoneAuditIds: [...memoryFileDocumentTombstoneAuditEntryIds(raw)], operations: adoptLoggedEntryOrgs(raw, adoptRestoreCarriedEntries(raw, document.operations)) }; // OME-69 v3.8f (V4): the entries the document lists as restore-carried are marked again
 }
 
@@ -4014,13 +4014,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   private lastLoadReport: MemoryFileLoadReport | undefined;
   private readonly cipher: MemoryFileCipher;
   // Ids erased from this store (id -> ISO time): the tombstone list persisted in the document, carried by our export bundles, refused on import.
-  private erased = new Map<string, string>(); private erasedPlaces = new Map<string, ErasureIdentity>(); private erasedCounted = new Set<string>(); // OME-69 v3 F2: the places of the erased ids, written with the document and carried with every state of it; OME-69 v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed, written with the document (no scrub writes their entries)
+  private erased = new Map<string, string>(); private erasedPlaces = new Map<string, ErasureIdentity>(); private erasedCounted = new Set<string>(); private erasedCounts = new Map<string, number>(); private dreamErased = new Set<string>(); // OME-69 v3 F2: the places of the erased ids, written with the document and carried with every state of it; OME-69 v3.8 H6 (review #18593 N-1): the erased ids a tenant view's erase listed, written with the document (no scrub writes their entries)
 
   constructor(private readonly filePath: string, private readonly options: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options); filePath = pinStoreFilePath(filePath); Object.defineProperty(this, "filePath", { value: filePath, writable: true, enumerable: true, configurable: true }); // the operator-configured root (it may be a symlink) is resolved once, here; every write below is named from this path and checked to lie in it
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (OME-1037, end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
     const embedder = resolveStoreEmbedder(options.embedder);
     if (embedder !== undefined) {
@@ -4417,21 +4417,21 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const writeOptions = Object.freeze({ ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }) });
     await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken
-    if (!this.records.has(id) && (!redactContent || this.erased.has(id))) { // an unscoped erase of an id with no live record (deleted earlier) goes on to the lock and tombstones it, so a backup that holds it cannot restore it
+    if (!this.records.has(id) && !redactContent) { // an unscoped erase of an id with no live record (deleted earlier) goes on to the lock and tombstones it or records a repeat erasure, so backups and dream receipts stay scrubbed
       return false;
-    }
+    } if (!this.records.has(id) && this.erased.has(id) && !this.dreamErased.has(id)) { noteFileErasureCount(this, id); await notifyMemoryErasureListeners(this, id, this.filePath, this); return false; }
     // The removal is decided INSIDE the write lock, after another writer's changes are merged in: two instances deleting
     // one id at once both saw it in their cache, and both used to report `true`; now only the one that removed it says so.
-    let deleted = false;
+    let deleted = false, erasedHere = false;
     await this.flush(() => {
       const existing = this.records.get(id);
       if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) {
-        if (existing === undefined && redactContent && !this.erased.has(id)) { noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); tombstoneAbsentIdInLock(this, id, call); } return; /* OME-69 v3.8 H3 (3a107e45 Q2): the own-delete place, noted before the tombstone */ // decided on the merged document: an id that is gone (another writer may have deleted it meanwhile) is tombstoned for a call that may erase any record
+        if (existing === undefined && redactContent && memoryDeleteCallMayDelete(call, undefined)) { if (!this.erased.has(id)) { noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); tombstoneAbsentIdInLock(this, id, call); } noteFileErasureCount(this, id); erasedHere = true; } return; /* OME-69 v3.8 H3 (3a107e45 Q2): the own-delete place, noted before the tombstone */ // decided on the merged document: an id that is gone (another writer may have deleted it meanwhile) is tombstoned or counted for a call that may erase any record
       }
       this.records.delete(id); this.recallPool.remove(id);
       deleted = true;
       // Erasure: the id is tombstoned so an import or restore cannot bring it back. Earlier log entries are scrubbed by `redactMemoryOperations` (`verifiablyDeleteMemory` calls it).
-      if (redactContent) { this.erased.set(id, new Date().toISOString()); noteErasedRecordPlace(this, existing, true); } // OME-69 P1-1: and its place, for the redaction that follows; the erased id is published first; the parked copy and the rollback before-images go after this publish
+      if (redactContent) { this.erased.set(id, new Date().toISOString()); noteErasedRecordPlace(this, existing, true); noteFileErasureCount(this, id); erasedHere = true; } // OME-69 P1-1: and its place, for the redaction that follows; the erased id is published first; the parked copy and the rollback before-images go after this publish
       this.recordOperation("record.delete", {
         ...memoryDeleteAuditEntry(call),
         memoryId: id, loggedOrg: memoryLoggedOrg(existing),
@@ -4441,22 +4441,22 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       });
     }, writeOptions);
     // Adoption invalidates indexes before any delayed continuation can evict a replacement.
-    if (redactContent && this.erased.has(id)) forgetErasedRollbackRecord(this, id); if (deleted) await this.readLog?.erase(new Set([id])); // after the publish: the rollback before-images go, and an erased record leaves the read log too
+    if (redactContent && this.erased.has(id)) forgetErasedRollbackRecord(this, id); if (deleted) await this.readLog?.erase(new Set([id])); if (redactContent && this.erased.has(id) && erasedHere) await notifyMemoryErasureListeners(this, id, this.filePath, this); // after the publish: rollback before-images and read log go first, then listeners scrub dream receipts
     return deleted;
   }
 
   async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {
     memoryCallId(memoryId, "redactMemoryOperations", "memoryId"); await this.load(); // S4c round 2: the id through the one boundary, before the file is read
     const includeLinks = options?.includeLinks === true; const draft = [...this.operations]; // Capture once, before the locked rewrite; the draft shows a swap of a stub's plain digests, which replaces an entry and counts none.
-    const anchorKey = await memoryFileAnchorKey(this.cipher); const viewGuard = (options as GuardedOptions | undefined)?.[tenantRedactionGuard], unlisted = chainReanchorReasonOf(options) === "erase" ? chainReanchorIds(memoryId, options).filter((id) => !this.records.has(id) && !this.erased.has(id)) : [], list = (): void => { const at = new Date().toISOString(); for (const id of unlisted) if (!this.records.has(id) && !this.erased.has(id)) { this.erased.set(id, at); if (viewGuard !== undefined) this.erasedCounted.add(id); } }; /* OME-69 v3.8 H5 (review #18486 F-2, 57657cd9 R3(a) class): an erase of an id with no live record lists it, as the in-memory store does, so a restore or import refuses it; H6 (review #18593 N-1): a tenant view's call too, once its guard passes, with the id marked counted so no later scrub of the store writes what the view's call counted */ // the data key, resolved before the lock: the draft swaps with it too, so a stub whose keyed mark verifies is no swap
+    const anchorKey = await memoryFileAnchorKey(this.cipher); const viewGuard = (options as GuardedOptions | undefined)?.[tenantRedactionGuard], unlisted = chainReanchorReasonOf(options) === "erase" ? chainReanchorIds(memoryId, options).filter((id) => !this.records.has(id) && !this.erased.has(id)) : [], listedHere: string[] = [], list = (): void => { const at = new Date().toISOString(); for (const id of unlisted) if (!this.records.has(id) && !this.erased.has(id)) { this.erased.set(id, at); noteFileErasureCount(this, id); listedHere.push(id); if (viewGuard !== undefined) this.erasedCounted.add(id); } }; /* OME-69 v3.8 H5 (review #18486 F-2, 57657cd9 R3(a) class): an erase of an id with no live record lists it, as the in-memory store does, so a restore or import refuses it; H6 (review #18593 N-1): a tenant view's call too, once its guard passes, with the id marked counted so no later scrub of the store writes what the view's call counted */ // the data key, resolved before the lock: the draft swaps with it too, so a stub whose keyed mark verifies is no swap
     if (chainReanchorIds(memoryId, options).reduce((total, id) => total + redactOperationContent(draft, id, includeLinks, new Set(this.tombstoneAuditIds), memoryErasedDigester(anchorKey), erasureEntryWriteGuard(this, id, draft, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options), (op) => erasureSnapshotEntryWritable(this, id, draft, op, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options)), 0) === 0 && draft.every((op, index) => op === this.operations[index])) {
-      if (unlisted.length > 0 && viewGuard?.(this.records.get(memoryId), this.operations) !== false) await this.flush(() => { if (viewGuard?.(this.records.get(memoryId), this.operations) !== false) list(); }); return 0; // OME-69 v3.8 H5 (F-2): nothing to redact, the id is listed all the same; H6 (N-1): a tenant view's call too, its guard checked before the lock and again in it
+      if (unlisted.length > 0 && viewGuard?.(this.records.get(memoryId), this.operations) !== false) { await this.flush(() => { if (viewGuard?.(this.records.get(memoryId), this.operations) !== false) list(); }); for (const erasedId of listedHere) await notifyMemoryErasureListeners(this, erasedId, this.filePath, this); } return 0; // OME-69 v3.8 H5 (F-2): nothing to redact, the id is listed all the same; H6 (N-1): a tenant view's call too, its guard checked before the lock and again in it
     }
     let redacted = 0; const reason = chainReanchorReasonOf(options);
     await this.flush(() => {
       if ((options as GuardedOptions | undefined)?.[tenantRedactionGuard]?.(this.records.get(memoryId), this.operations) !== false) { redacted = redactAndReanchor(this.operations, () => chainReanchorIds(memoryId, options).reduce((total, id) => total + redactOperationContent(this.operations, id, includeLinks, this.tombstoneAuditIds, memoryErasedDigester(anchorKey), erasureEntryWriteGuard(this, id, this.operations, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options), (op) => erasureSnapshotEntryWritable(this, id, this.operations, op, (key) => this.records.get(key), () => [...this.records.values(), ...memoryParkedRecords(this)], options)), 0), (metadata) => this.recordOperation("record.delete", { metadata }), reason, anchorKey); list(); } // OME-69 v3.8 H5 (F-2): listed after the redaction, so the listing changes no write it makes; under the file lock, after merging concurrent restores; the anchor joins the same publish.
     });
-    return redacted;
+    for (const erasedId of listedHere) await notifyMemoryErasureListeners(this, erasedId, this.filePath, this); return redacted;
   }
 
   /**
@@ -4483,7 +4483,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const gone = memoryErasedIdList(ids, "forgetErasedIds");
     await this.load();
     if (gone.every((id) => !this.erased.has(id))) return;
-    await repairMemoryParkedCopies(this); await this.flush(() => { for (const id of gone) { this.erased.delete(id); this.erasedPlaces.delete(id); this.erasedCounted.delete(id); } }); // the parked repair first: once an erased id is un-listed, its parked copy would be an ordinary tombstone that restore returns
+    await repairMemoryParkedCopies(this); await this.flush(() => { for (const id of gone) { this.erased.delete(id); this.erasedPlaces.delete(id); this.erasedCounted.delete(id); this.erasedCounts.delete(id); this.dreamErased.delete(id); } }); // the parked repair first: once an erased id is un-listed, its parked copy would be an ordinary tombstone that restore returns
   }
 
   describe(): MemoryConnectorDescriptor {
@@ -4656,7 +4656,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     await this.flush(() => {
       refuseErasedIds(this.erased, stored.records.map((record) => record.id), allowErased, "import"); refuseParkedMemoryIds(this, stored.records.map((record) => record.id), "import"); // erased first; then an id parked in the sidecar (read here, in the lock) refuses the whole import before any write
       const arriving = new Set(stored.records.map((record) => record.id)); for (const id of carried) if (!this.erased.has(id) && !this.records.has(id) && !arriving.has(id)) this.erased.set(id, new Date().toISOString()); // a carried id this store holds live (or is importing) stays live and off the list
-      if (allowErased) for (const record of stored.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); } const priorLog = this.operations.length + this.records.size; // OME-69 v3.8 (V4): an import into a store that holds a log or a record marks the entries it appends
+      if (allowErased) for (const record of stored.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); } const priorLog = this.operations.length + this.records.size; // OME-69 v3.8 (V4): an import into a store that holds a log or a record marks the entries it appends
       markImportedMemoryOperations(rekeyTombstoneAuditEntryIds(appendPortableMemoryState(
         { records: this.records, blocks: this.blocks, links: this.links, operations: this.operations },
         scrubErasedIdsFromIncoming(stored, memoryIncomingScrubIds([...this.erased.keys(), ...memoryParkedScrubIds(this, this.records)], carried, stored.records), memoryFileCipherDigester(this.cipher), erasureIncomingGuard(this, new Map([...this.records, ...stored.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)) // C4: in the lock, every id on the erased list and every parked id that holds no live record leaves the incoming links and log entries
@@ -4759,7 +4759,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     await this.flush(() => {
       restored = this.replaceWithBundle(bundle, options, before, priorDocumentUnreadable, allowErased); // the fence first: a state another writer changed (an erase too) is a conflict to check again, and only then an erased id refuses
       for (const id of carried) if (!this.erased.has(id) && !this.records.has(id)) this.erased.set(id, new Date().toISOString()); // a restore never empties the tombstone list; an id the restored records hold stays off it
-      if (allowErased) for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); }
+      if (allowErased) for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); }
     }, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });
     this.loaded = true;
     this.preservedEntries = EMPTY_PRESERVED_ENTRIES;
@@ -4916,7 +4916,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       // so no read on this instance can observe them. A change that must be checked against the merged
       // document (a portable import refusing an id already on disk) throws here, and nothing is published.
       const published = this.fileState();
-      this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), tombstoneAuditIds: new Set(published.tombstoneAuditIds) });
+      this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) });
       try {
         apply();
         staged = this.fileState();
@@ -4935,7 +4935,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         operationsInMutationOrder: staged.operationsInMutationOrder && preserved.operations.length === 0,
         operations: [...staged.operations, ...preserved.operations], ...(staged.tombstoneAuditIds.size > 0 ? { [MEMORY_FILE_TOMBSTONE_AUDIT_KEY]: [...staged.tombstoneAuditIds] } : {}),
         // The tombstone list rides with the store; the key is absent until something was erased, so a store that never erased writes the same bytes as before.
-        ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged!.erasedPlaces.has(id) ? { place: staged!.erasedPlaces.get(id) } : {}), ...(staged!.erasedCounted.has(id) ? { counted: true } : {}) })) } : {})
+        ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged!.erasedPlaces.has(id) ? { place: staged!.erasedPlaces.get(id) } : {}), ...(staged!.erasedCounted.has(id) ? { counted: true } : {}), ...((staged!.erasedCounts.get(id) ?? 1) > 1 ? { count: staged!.erasedCounts.get(id) } : {}), ...(staged!.dreamErased.has(id) ? { dream: true } : {}) })) } : {})
       };
       const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; // OME-69 v3.8f (V4): the ids of the entries a restore carried in, in the same write as the log
       serialized = this.cipher.enabled ? await this.cipher.seal(clear) : clear; // sealed at rest unless the store opted out
@@ -4964,7 +4964,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   private fileState(): FileMemoryState {
-    return { records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, operationsInMutationOrder: this.operationsInMutationOrder, erased: this.erased, erasedPlaces: this.erasedPlaces, erasedCounted: this.erasedCounted, tombstoneAuditIds: this.tombstoneAuditIds };
+    return { records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, operationsInMutationOrder: this.operationsInMutationOrder, erased: this.erased, erasedPlaces: this.erasedPlaces, erasedCounted: this.erasedCounted, erasedCounts: this.erasedCounts, dreamErased: this.dreamErased, tombstoneAuditIds: this.tombstoneAuditIds };
   }
 
   /** Install maps without counting it as an adoption (the flush's synchronous draft span only). */
@@ -4974,7 +4974,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.links = state.links;
     this.operations = state.operations;
     this.operationsInMutationOrder = state.operationsInMutationOrder; this.tombstoneAuditIds = state.tombstoneAuditIds;
-    this.erased = state.erased; this.erasedPlaces = state.erasedPlaces; this.erasedCounted = state.erasedCounted;
+    this.erased = state.erased; this.erasedPlaces = state.erasedPlaces; this.erasedCounted = state.erasedCounted; this.erasedCounts = state.erasedCounts; this.dreamErased = state.dreamErased;
   }
 
   /**
@@ -17646,8 +17646,8 @@ function noteMemoryHeldErasedIds(store: object, ids: Iterable<string>): void {
 
 /** OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): take `ids` off `store`'s erased ids and `places` (its place book): the explicit re-add (`allowErased`), as the file store's restore does. */
 function forgetMemoryHeldErasedIds(store: object, places: Map<string, unknown>, ids: Iterable<string>): void {
-  const held = memoryHeldErased.get(store);
-  for (const id of ids) { held?.delete(id); places.delete(id); }
+  const held = memoryHeldErased.get(store), counts = memoryHeldErasureCounts.get(store);
+  for (const id of ids) { held?.delete(id); places.delete(id); counts?.delete(id); }
 }
 
 /** The ids `store`'s erases named (see {@link memoryHeldErased}). */
@@ -18278,4 +18278,147 @@ function mergeDuplicateMemoryRecord(existing: MemoryRecord, incoming: MemoryReco
     tags: mergedTags,
     updatedAt: incoming.updatedAt
   };
+}
+
+const memoryHeldErasureCounts = new WeakMap<object, Map<string, number>>();
+const MEMORY_ERASURE_LISTENERS_SYMBOL = Symbol.for("omega.memory.erasureListeners");
+const MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.fileErasureScrubbers");
+const MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.pathReceiptScrubbers");
+const DREAM_PURGE_SCOPE_SYMBOL = Symbol.for("omega.memory.dreamPurgeScope");
+const fileDreamPurgeDepth = new WeakMap<FileMemoryStore, number>();
+
+async function runWithFileDreamPurgeScope<T>(store: FileMemoryStore, work: () => Promise<T>): Promise<T> {
+  fileDreamPurgeDepth.set(store, (fileDreamPurgeDepth.get(store) ?? 0) + 1);
+  try {
+    return await work();
+  } finally {
+    const depth = (fileDreamPurgeDepth.get(store) ?? 1) - 1;
+    if (depth <= 0) fileDreamPurgeDepth.delete(store);
+    else fileDreamPurgeDepth.set(store, depth);
+  }
+}
+
+/** Increment the content-free erasure counter for `id` on an in-memory store. */
+function noteMemoryHeldErasureCount(store: object, id: string): void {
+  let counts = memoryHeldErasureCounts.get(store);
+  if (counts === undefined) memoryHeldErasureCounts.set(store, counts = new Map());
+  counts.set(id, (counts.get(id) ?? 0) + 1);
+}
+
+/** Record any previously unlisted absent ids onto `store` and increment their erasure counts once each. */
+function noteNewlyErasedInMemoryStore(store: object, ids: readonly string[]): string[] {
+  const held = memoryHeldErased.get(store);
+  const added: string[] = [];
+  for (const id of ids) {
+    if (held?.has(id) === true) continue;
+    noteMemoryHeldErasedIds(store, [id]);
+    noteMemoryHeldErasureCount(store, id);
+    added.push(id);
+  }
+  return added;
+}
+
+/** Increment the content-free erasure counter and track dream-initiated erases needing durable repeat detection. */
+function noteFileErasureCount(store: FileMemoryStore, id: string): void {
+  store["erasedCounts"].set(id, (store["erasedCounts"].get(id) ?? 0) + 1);
+  if ((fileDreamPurgeDepth.get(store) ?? 0) > 0) store["dreamErased"].add(id);
+  else store["dreamErased"].delete(id);
+}
+
+/** Read ids marked as erased during a dream cycle so a later cross-handle repeat erase persists a count bump. */
+function readDreamErased(raw: unknown): Set<string> {
+  const dream = new Set<string>();
+  const list = raw !== null && typeof raw === "object" ? ownField(raw, "erased") : undefined;
+  if (!Array.isArray(list)) return dream;
+  for (const entry of list) {
+    if (entry === null || typeof entry !== "object") continue;
+    if (ownField(entry, "dream") !== true) continue;
+    const id = ownField(entry, "id");
+    if (typeof id === "string" && id !== "") dream.add(id);
+  }
+  return dream;
+}
+
+/** Read persisted per-id erasure counts from a document's `erased` entries (defaults to 1 when omitted). */
+function readErasedCounts(raw: unknown): Map<string, number> {
+  const counts = new Map<string, number>();
+  const list = raw !== null && typeof raw === "object" ? ownField(raw, "erased") : undefined;
+  if (!Array.isArray(list)) return counts;
+  for (const entry of list) {
+    if (entry === null || typeof entry !== "object") continue;
+    const id = ownField(entry, "id");
+    if (typeof id !== "string" || id === "") continue;
+    const rawCount = ownField(entry, "count");
+    const count = typeof rawCount === "number" && Number.isInteger(rawCount) && rawCount >= 1 ? rawCount : 1;
+    counts.set(id, count);
+  }
+  return counts;
+}
+
+function wrapMemoryReceiptScrubErrors(errors: readonly unknown[]): Error {
+  const flat: unknown[] = [];
+  for (const err of errors) {
+    if (err instanceof Error && err.name === "DreamReceiptScrubError" && Array.isArray((err as { errors?: unknown }).errors)) {
+      flat.push(...((err as unknown as { errors: readonly unknown[] }).errors));
+    } else if (err instanceof AggregateError) {
+      flat.push(...err.errors);
+    } else {
+      flat.push(err);
+    }
+  }
+  const detail = flat.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+  const out = new Error(`Failed to scrub erased record from dream receipt(s) after completing the store erase: ${detail}`, { cause: flat[0] });
+  out.name = "DreamReceiptScrubError";
+  Object.assign(out, { code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED", errors: flat });
+  return out;
+}
+
+/** Notify registered store, path, and receipt-file erasure scrubbers sequentially (deferred until enclosing erase finishes). */
+async function notifyMemoryErasureListeners(
+  store: object,
+  id: string,
+  filePath?: string,
+  keyStore?: object
+): Promise<void> {
+  const run = async (): Promise<void> => {
+    const errors: unknown[] = [];
+    const storeListeners = (store as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_LISTENERS_SYMBOL];
+    if (storeListeners instanceof Set) {
+      for (const listener of [...storeListeners]) {
+        if (typeof listener === "function") {
+          try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
+        }
+      }
+    }
+    if (filePath !== undefined) {
+      const resolved = path.resolve(filePath);
+      const pathMap = (globalThis as unknown as Record<symbol, unknown>)[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
+      if (pathMap instanceof Map) {
+        const pathListeners = pathMap.get(resolved);
+        if (pathListeners instanceof Set) {
+          for (const listener of [...pathListeners]) {
+            if (typeof listener === "function") {
+              try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
+            }
+          }
+        }
+      }
+      const fileScrubbers = (globalThis as unknown as Record<symbol, unknown>)[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
+      if (fileScrubbers instanceof Set) {
+        for (const scrubber of [...fileScrubbers]) {
+          if (typeof scrubber === "function") {
+            try {
+              await (scrubber as (storePath: string, erasedId: string, receiptKeyStore?: object) => unknown)(resolved, id, keyStore ?? store);
+            } catch (error) {
+              errors.push(error);
+            }
+          }
+        }
+      }
+    }
+    if (errors.length > 0) throw wrapMemoryReceiptScrubErrors(errors);
+  };
+  const enqueue = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.enqueueDeferredErasureScrub")];
+  if (typeof enqueue === "function" && (enqueue as (task: () => Promise<void>) => boolean)(run)) return;
+  await run();
 }

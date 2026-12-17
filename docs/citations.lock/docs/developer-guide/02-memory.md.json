@@ -14,7 +14,7 @@
       "packages/core/src/runtime.ts:9285": [{ "text": "}));", "sha": "5afe8aa33b5c" }, { "text": "}));", "sha": "5afe8aa33b5c" }],
       "packages/core/src/runtime.ts:9310-9323": [{ "text": "}", "sha": "93013242c919" }, { "text": "}", "sha": "93013242c919" }],
       "packages/core/src/runtime.ts:9344-9359": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }, { "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
-      "packages/core/src/sqlite.ts:210-246": [{ "text": "/** Options for the SQLite-backed stores. */", "sha": "6b140b3f2914" }],
+      "packages/core/src/sqlite.ts:210-246": [{ "text": "/** Options for the SQLite-backed stores. */", "sha": "5196cf5f47cd" }],
       "packages/core/src/sqlite.ts:267-279": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "e8a7b987c4d7" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:180-193": [{ "text": "const embedder = resolveStoreEmbedder(options.embedder);", "sha": "2a645e0ec6b7" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:70": [{ "text": "*  - `search` loads every record, exactly as the five external drivers do and for the same measured", "sha": "1cf247eddc52" }],

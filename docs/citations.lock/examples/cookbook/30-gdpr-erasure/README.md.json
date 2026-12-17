@@ -31,8 +31,8 @@
       "packages/memory/src/stores/memory.ts:276-285": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
       "packages/memory/src/stores/memory.ts:3081-3091": [{ "text": "/**", "sha": "6fd69a96272b" }],
       "packages/memory/src/stores/memory.ts:3097-3101": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b86dc9dd3a65" }],
-      "packages/memory/src/stores/memory.ts:4419-4431": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f29d9ebe4068" }],
-      "packages/memory/src/stores/memory.ts:4422-4428": [{ "text": "}", "sha": "ba03adab099b" }],
+      "packages/memory/src/stores/memory.ts:4419-4431": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "291a8ca402c6" }],
+      "packages/memory/src/stores/memory.ts:4422-4428": [{ "text": "} if (!this.records.has(id) && this.erased.has(id) && !this.dreamErased.has(id)) { noteFileErasureCount(this, id); await notifyMemoryErasureListeners(this, id, this.filePath, this); return false; }", "sha": "6337c84943a7" }],
       "packages/memory/src/stores/memory.ts:6139-6145": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
     }
   }

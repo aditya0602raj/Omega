@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/memory/erasure-and-retention-mechanics.md": {
       "packages/core/src/sqlite.ts:2494-2515": [{ "text": "function setupMemoryTextIndex(db: SqliteDatabase): void {", "sha": "9f6ee442145d" }],
-      "packages/core/src/sqlite.ts:287-384": [{ "text": "}", "sha": "9f75203d8118" }],
-      "packages/core/src/sqlite.ts:320-344": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "82a771ef7791" }],
+      "packages/core/src/sqlite.ts:287-384": [{ "text": "}", "sha": "54c13e22cd47" }],
+      "packages/core/src/sqlite.ts:320-344": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "ca7af9a02b4d" }],
       "packages/core/src/sqlite.ts:3593-3596": [{ "text": "function sqliteTenantRedactionAllowed(options: object | undefined, record: MemoryRecord | undefined, operations: () => MemoryOperation[]): boolean {", "sha": "ac7c599bd642" }],
-      "packages/core/src/sqlite.ts:361-364": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "c6cb232195c7" }],
+      "packages/core/src/sqlite.ts:361-364": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "edef4001eae6" }],
       "packages/core/src/sqlite.ts:3667-3690": [{ "text": "/**", "sha": "6139fccd91e5" }],
       "packages/core/src/sqlite.ts:3692-3703": [{ "text": "/** The open's rebuild and the clear of the index-dirty marker, in one `BEGIN IMMEDIATE`: a delete another connection commits between them would otherwise have its mark cleared while its boundary keys stay in the index. */", "sha": "0d3dd055b596" }],
       "packages/core/src/sqlite.ts:3705-3737": [{ "text": "/**", "sha": "5d368bf1c407" }],
@@ -20,7 +20,7 @@
       "packages/memory/src/stores/memory-store-guards.ts:120-136": [{ "text": "export function canonicalMemoryJson(value: JsonValue): string {", "sha": "8ba897a28f30" }],
       "packages/memory/src/stores/memory.ts:228-247": [{ "text": "/** Options for one `put`, `update` or `delete` on a memory store. */", "sha": "ce61ae8eacc2" }],
       "packages/memory/src/stores/memory.ts:3081-3106": [{ "text": "/**", "sha": "c51bc634fb16" }],
-      "packages/memory/src/stores/memory.ts:3602-3608": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "cf119ca28d40" }],
+      "packages/memory/src/stores/memory.ts:3602-3608": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "010f94922d1b" }],
       "packages/memory/src/stores/memory.ts:3822-3827": [{ "text": "this.operationsInMutationOrder = false; // Snapshot fingerprints do not attest mutation order.", "sha": "1ffc94525ddf" }]
     }
   }

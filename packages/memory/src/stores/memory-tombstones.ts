@@ -1509,13 +1509,13 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
-        try {
+        return await runWithDeferredReceiptScrubs(async () => { try {
           const captured = memoryCaptureDeleteCall(options, () => original.call(this, id, options)); // the gate, the options snapshot and a plain live delete, in their own order
           try {
             const answer = await eraseWithTombstone.call(this, id, options, captured);
             return answer;
           } finally { memoryDiscardHeldDeleteCall(options, captured.held); } // this delete's own holder, with any call it did not take
-        } finally { release(); tolerated(); }
+        } finally { release(); tolerated(); } });
       }
     });
     const eraseWithTombstone = async function (this: StoreInternals, id: string, options: MemoryDeleteOptions | undefined, captured: ReturnType<typeof memoryCaptureDeleteCall<Promise<boolean>>>): Promise<boolean> {
@@ -1530,7 +1530,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         if (live && layer.entries().get(id) === undefined) return true;
         const call = memoryDeleteCallAfterStoreDelete(options, this.tenancy, id, captured.held); // the store's own read of the options, not a second one
         const redactContent = deleteRedactContent.get(call) === true; // the store delete's one read of the option; an erase lists the id
-        let liveGone = false, erasedHere = false; // erasedHere: this call removed a live or parked copy, or listed the id
+        let liveGone = false, erasedHere = false, layerErased = false; // erasedHere: this call removed a live or parked copy, or listed the id
         const nothing = new NothingToErase(), unchanged = new NothingToErase();
         const mayErase = (record: MemoryRecord | undefined): record is MemoryRecord => record !== undefined && memoryDeleteCallMayDelete(call, record);
         // Step 1, in the lock: decide from the sidecar and the live record read there (whichever of an erase and a restore takes the
@@ -1554,6 +1554,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
             if (redactContent) {
               const erasedList = (this as { erased?: unknown }).erased;
               if (erasedList instanceof Map && !erasedList.has(id)) { erasedList.set(id, new Date().toISOString()); noteErasedRecordPlace(this, parked?.record); changed = true; }
+              if (!memoryDeleteCallMayDelete(call, undefined) && (mayErase(parked?.record) || mayErase(this.records.get(id)))) { ((this as unknown as Record<symbol, ((targetId: string) => void) | undefined>)[Symbol.for("omega.memory.tombstoneLayerRecordErase")])?.(id); layerErased = true; changed = true; }
             } else if (parked !== undefined && mayErase(parked.record)) {
               // A plain delete lists nothing, so it removes the parked copy in this same step: a restore cannot slip in between.
               const entries = layer.entries(); entries.delete(id); layer.save(entries); changed = true;
@@ -1594,7 +1595,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         if (!erasedHere) { if (redactContent && listedErased(this, id)) { await readLogOf(this)?.erase(new Set([id])); carryRedactions(this, id, await this.redactMemoryOperations(id)); } return live; } // review SEC-2, as above
         await readLogOf(this)?.erase(new Set([id])); // live (liveGone) or parked: a park whose read-log scrub failed left that scrub pending in its own process only, so this erase scrubs it, or rejects
         await this.redactMemoryOperations(id);
-        return true;
+        if (layerErased) await ((this as unknown as Record<symbol, ((targetId: string) => Promise<void>) | undefined>)[Symbol.for("omega.memory.tombstoneLayerNotifyErase")])?.(id); return true;
     };
   }
 }
@@ -2452,7 +2453,56 @@ function isOwnPin(pin: DocumentPin): boolean {
  */
 export async function runMemoryErasureCall<T>(body: () => Promise<T>): Promise<T> {
   const call = {};
-  try { return await erasureCalls.run(call, body); } finally { dropCallPins(call); }
+  try { return await erasureCalls.run(call, () => runWithDeferredReceiptScrubs(body)); } finally { dropCallPins(call); }
+}
+
+const DEFERRED_ERASURE_SCRUB_ENQUEUE_SYMBOL = Symbol.for("omega.memory.enqueueDeferredErasureScrub");
+const deferredReceiptScrubQueues = new AsyncLocalStorage<Array<() => Promise<void>>>();
+
+function registerDeferredErasureScrubEnqueue(): void {
+  const g = globalThis as unknown as Record<symbol, unknown>;
+  if (typeof g[DEFERRED_ERASURE_SCRUB_ENQUEUE_SYMBOL] === "function") return;
+  Object.defineProperty(globalThis, DEFERRED_ERASURE_SCRUB_ENQUEUE_SYMBOL, {
+    value: (task: () => Promise<void>): boolean => {
+      const queue = deferredReceiptScrubQueues.getStore();
+      if (queue === undefined) return false;
+      queue.push(task);
+      return true;
+    },
+  });
+}
+
+registerDeferredErasureScrubEnqueue();
+
+function buildDreamReceiptScrubError(errors: readonly unknown[]): Error {
+  const flat: unknown[] = [];
+  for (const err of errors) {
+    if (err instanceof Error && err.name === "DreamReceiptScrubError" && Array.isArray((err as { errors?: unknown }).errors)) {
+      flat.push(...((err as unknown as { errors: readonly unknown[] }).errors));
+    } else if (err instanceof AggregateError) {
+      flat.push(...err.errors);
+    } else {
+      flat.push(err);
+    }
+  }
+  const detail = flat.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+  const out = new Error(`Failed to scrub erased record from dream receipt(s) after completing the store erase: ${detail}`, { cause: flat[0] });
+  out.name = "DreamReceiptScrubError";
+  Object.assign(out, { code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED", errors: flat });
+  return out;
+}
+
+async function runWithDeferredReceiptScrubs<T>(body: () => Promise<T>): Promise<T> {
+  if (deferredReceiptScrubQueues.getStore() !== undefined) return body();
+  const queue: Array<() => Promise<void>> = [];
+  const result = await deferredReceiptScrubQueues.run(queue, body);
+  if (queue.length === 0) return result;
+  const errors: unknown[] = [];
+  for (const task of queue) {
+    try { await task(); } catch (error) { errors.push(error); }
+  }
+  if (errors.length > 0) throw buildDreamReceiptScrubError(errors);
+  return result;
 }
 
 function dropCallPins(call: object): void {
