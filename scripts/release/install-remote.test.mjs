@@ -323,7 +323,8 @@ test("an install directory and a bin directory that nest are refused before any 
 async function githubReleaseServer(dir, version, { repo = "future-agi/omega", pkgName = "@omega/cli", badSha = false, dropEntry = false } = {}) {
   const pkg = path.join(dir, `gh-bundle-${version}`, "package");
   await mkdir(pkg, { recursive: true });
-  await writeFile(path.join(pkg, "package.json"), JSON.stringify({ name: pkgName, version }));
+  // Shaped like a real release asset: npm links its bin when install.sh --tarball installs it.
+  await writeFile(path.join(pkg, "package.json"), JSON.stringify({ name: pkgName, version, bin: { omega: "omega-launch.cjs" } }));
   await writeFile(path.join(pkg, "omega-launch.cjs"), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(`${version}\n`)});\n`, { mode: 0o755 });
   const asset = `omega-cli-${version}.tar.gz`;
   const tarball = path.join(dir, `gh-bundle-${version}`, asset);
@@ -399,6 +400,50 @@ test("--source github --version and OMEGA_INSTALL_SOURCE=github resolve pinned r
       });
       assert.equal(byEnv.code, 0, byEnv.stderr);
       assert.equal(server.requests[2], "/future-agi/omega/releases/latest/download/SHA256SUMS.txt");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("install.sh --tarball installs a GitHub release asset (@future-agi/omega), and install.sh uninstall removes it and a --github copy", async () => {
+  await withTemp(async (dir) => {
+    const server = await githubReleaseServer(dir, "1.0.1", { pkgName: "@future-agi/omega" });
+    try {
+      const installSh = path.join(REPO_ROOT, "install.sh");
+      const real = await realpath(dir);
+      const install = path.join(real, "share", "omega");
+      const env = isolated(dir);
+      const sha256 = createHash("sha256").update(await readFile(path.join(dir, "gh-bundle-1.0.1", "omega-cli-1.0.1.tar.gz"))).digest("hex");
+      const assetUrl = `${server.url}/future-agi/omega/releases/download/v1.0.1/omega-cli-1.0.1.tar.gz`;
+      const tarballInstall = async (label) => {
+        const result = await run("bash", [installSh, "--tarball", assetUrl, "--sha256", sha256], { cwd: dir, env });
+        assert.equal(result.code, 0, `${label}: ${result.stdout}\n${result.stderr}`);
+        assert.equal((await run(path.join(real, "bin", "omega"), ["--version"], { cwd: dir, env })).stdout, "1.0.1\n", label);
+        const pkg = JSON.parse(await readFile(path.join(install, "node_modules", "@omega", "cli", "package.json"), "utf8"));
+        assert.equal(pkg.name, "@future-agi/omega", `${label}: the asset sits where install.sh and omega update expect it`);
+      };
+      const githubInstall = async () => {
+        const result = await run("sh", [INSTALLER, "--github"], { cwd: dir, env: isolated(dir, { OMEGA_GITHUB_BASE_URL: server.url }) });
+        assert.equal(result.code, 0, result.stderr);
+      };
+      const uninstall = async (label) => {
+        const result = await run("bash", [installSh, "uninstall"], { cwd: dir, env });
+        assert.equal(result.code, 0, `${label}: ${result.stdout}\n${result.stderr}`);
+        assert.deepEqual(readdirSync(path.join(real, "bin")), [], `${label}: the command and its receipt are gone`);
+        assert.equal(existsSync(install), false, `${label}: the install directory is gone`);
+      };
+
+      await tarballInstall("--tarball");
+      await tarballInstall("--tarball over its own install");
+      await uninstall("--tarball install");
+
+      await githubInstall();
+      await tarballInstall("--tarball over a --github copy");
+      await uninstall("--tarball over a --github copy");
+
+      await githubInstall();
+      await uninstall("--github copy");
     } finally {
       await server.close();
     }
