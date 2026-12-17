@@ -315,3 +315,54 @@ describe("StatusBar names the resolved model with the name typed beside it", () 
     }
   });
 });
+
+describe("StatusBar — how the last busy period ended", () => {
+  it("shows the settled summary at the left of the idle line, in place of a plain closing label", () => {
+    for (const statusLabel of ["ready", "interrupted", "failed"]) {
+      const { lastFrame } = render(
+        <StatusBar theme={defaultTuiTheme} status={baseStatus({ statusLabel })} columns={120} settle={{ text: "✓ done in 12s · 3 tools · ~1.2k tokens", outcome: "done" }} />
+      );
+      const frame = plain(lastFrame() ?? "");
+      expect(frame).toContain("✓ done in 12s · 3 tools · ~1.2k tokens");
+      expect(frame).not.toContain(statusLabel === "ready" ? "ready" : `${statusLabel} ·`);
+    }
+  });
+
+  it("comes last, so a narrow line cuts it before the model, the full-access tag or the context figure", () => {
+    const status = baseStatus({
+      mode: "full-access",
+      contextUsed: 12_000,
+      contextMax: 100_000,
+      gateway: { authenticated: true, userName: "Ada", orgName: "Acme", balanceUsd: 12.5, sessionSpendUsd: 0.25 },
+    });
+    for (const columns of [40, 80]) {
+      const { lastFrame } = render(
+        <StatusBar theme={defaultTuiTheme} status={status} columns={columns} settle={{ text: "✗ failed after 4s — the provider is overloaded", outcome: "failed" }} />
+      );
+      const frame = plain(lastFrame() ?? "");
+      expect(frame.split("\n")).toHaveLength(1);
+      if (columns === 80) {
+        expect(frame).toContain("full access");
+        expect(frame).toContain("ctx 12%");
+        expect(frame.indexOf("ctx 12%")).toBeLessThan(frame.indexOf("✗ failed") === -1 ? Number.POSITIVE_INFINITY : frame.indexOf("✗ failed"));
+      }
+      expect(frame).toContain("opus-4-8");
+    }
+    const wide = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={status} columns={200} settle={{ text: "✗ failed after 4s — the provider is overloaded", outcome: "failed" }} />
+    ).lastFrame() ?? "");
+    expect(wide.trimEnd().endsWith("✗ failed after 4s — the provider is overloaded")).toBe(true);
+  });
+
+  it("never covers a more useful idle label, and never shows while busy", () => {
+    const hint = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ statusLabel: "no backend" })} columns={120} settle={{ text: "✗ failed after 1s", outcome: "failed" }} />
+    );
+    expect(plain(hint.lastFrame() ?? "")).toContain("no backend");
+    expect(plain(hint.lastFrame() ?? "")).not.toContain("failed after");
+    const busy = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ busy: true, statusLabel: "thinking" })} columns={120} settle={{ text: "■ interrupted after 9s", outcome: "interrupted" }} />
+    );
+    expect(plain(busy.lastFrame() ?? "")).not.toContain("interrupted after");
+  });
+});

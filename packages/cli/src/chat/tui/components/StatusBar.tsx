@@ -82,7 +82,7 @@ function Sep({ color }: { color: string }) {
  * `society`/`societyCounts`/`costBudgetUsd`/`frames` remain in the prop type so App.tsx's call site is
  * untouched; only `frames`/`motion` drive rendering now (the rest are intentionally not consumed).
  */
-export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel }) {
+export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOTION_LEVEL, keys, settle }: WithTheme & { status: TuiStatus; columns: number; keys?: string; frames?: readonly string[]; society?: boolean; societyCounts?: { readonly agents: number; readonly tools: number }; costBudgetUsd?: number; motion?: MotionLevel; settle?: StatusBarSettle }) {
   const { stdout } = useStdout();
   const effectiveColumns = stdout?.isTTY && (stdout.columns ?? 0) > 0 ? Math.min(columns, stdout.columns) : columns;
   const statusWidth = stdout?.isTTY === true && stdout.columns === effectiveColumns ? ("100%" as const) : Math.max(1, Math.floor(effectiveColumns || 1));
@@ -107,6 +107,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
     );
   }
   const label = status.statusLabel || (status.busy ? "working" : "ready");
+  // The settled summary goes LAST: the line truncates from the right, so on a narrow terminal it gives
+  // way before the model, the full-access tag or the context figure.
+  const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
 
@@ -132,7 +135,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           society line already own the ONE animated working signal — a status-bar spinner made "thinking"
           appear twice. The status line stays quiet info; only a terminal non-ready idle state
           (interrupted/error) surfaces, and that is not the animated working state. */}
-      {!status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
+      {showSettle ? null : !status.busy && status.statusLabel !== undefined && status.statusLabel.length > 0 && status.statusLabel !== "ready" ? (
         <>
           <Text color={theme.muted}>{status.statusLabel}</Text>
           <Sep color={theme.muted} />
@@ -223,7 +226,26 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           <Text color={ctxColor(pct, theme)}>{`${pct}%`}</Text>
         </>
       ) : null}
+      {showSettle ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={settle!.outcome === "done" ? theme.success : settle!.outcome === "failed" ? theme.danger : theme.muted}>{settle!.text}</Text>
+        </>
+      ) : null}
       </Text>
     </Box>
   );
 }
+
+/**
+ * How the last busy period ended, shown at the left of the idle status line until the next one
+ * starts: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — rate limited`,
+ * `■ interrupted after 9s` (use-live-activity.ts). It replaces only the plain closing labels; any
+ * other idle label (a login hint, `no backend`) is the more useful thing to show and stays.
+ */
+export interface StatusBarSettle {
+  readonly text: string;
+  readonly outcome: "done" | "failed" | "interrupted";
+}
+
+const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "interrupted", "failed", "error"]);

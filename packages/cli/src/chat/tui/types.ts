@@ -659,5 +659,11 @@ export interface TuiEventHandlers {
    * user instead of losing it. Not fired for hosted-backend refusals, which are real answers.
    */
   onUnknownSlash?(line: string): void;
+  /**
+   * The model sent output the controller does not stream: answer text or reasoning held behind the candidate-
+   * resolution boundary until validated, or a provider chunk with nothing to show (Chat Completions reasoning is
+   * kept, not streamed). Carries no text: it only tells the live activity line the stream is alive, never stalled.
+   */
+  onStreamHeld?(chars: number): void;
   onExit(): void;
 }

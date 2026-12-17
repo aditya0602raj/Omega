@@ -4699,7 +4699,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       appendVisibleStreamDelta(delta, h);
       return;
     }
-    if (candidateResolutionStreamHidden) return;
+    h.onStreamHeld?.(delta.length); if (candidateResolutionStreamHidden) return; // held, not shown: the activity line still sees a live stream
     const combined = candidateResolutionStreamTail + delta;
     const markerIndex = combined.indexOf(SOCIETY_CANDIDATE_RESOLUTION_MARKER);
     if (markerIndex >= 0) {
@@ -7954,8 +7954,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   h.onThinking?.({ text: turnReasoning, streaming: true });
                   const phrase = reasoningStatusPhrase(turnReasoning);
                   if (phrase.length > 0) { h.onStatus?.({ statusLabel: phrase }); }
-                }
-              } else if (event.kind === "model.stream.completed") {
+                } else if (thought.length > 0) { h.onStreamHeld?.(thought.length); }
+              } else if (event.kind === "model.stream.raw") { h.onStreamHeld?.(0); /* a provider chunk with nothing to show (Chat Completions reasoning is kept, not streamed) still proves the stream is alive */ } else if (event.kind === "model.stream.completed") {
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
                 const promptTokens = (event as { response?: { usage?: { inputTokens?: number } } }).response?.usage?.inputTokens;

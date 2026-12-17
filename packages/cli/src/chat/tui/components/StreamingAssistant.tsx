@@ -61,6 +61,12 @@ export interface StreamingAssistantProps extends WithTheme {
   readonly columns?: number;
   /** Fullscreen (alternate screen) has no scrollback: the earlier-lines note points at the transcript view instead. */
   readonly fullscreen?: boolean;
+  /**
+   * The App's live activity line is on screen below this block and owns "what is happening": the
+   * block then drops its own pre-answer shimmer and "thinking…" wording, and shows the reasoning
+   * summary as a quiet `✻` row.
+   */
+  readonly activityLine?: boolean;
 }
 
 /** Cells a tool-lane row needs besides its label: the spinner/glyph, separators and the elapsed clock. */
@@ -87,7 +93,7 @@ function isTablePending(pending: string): boolean {
  * live streaming markdown body. Mirrors the settled assistant block's `omega`
  * label so the stream lands in place when the turn settles.
  */
-export function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, verbose = false, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false }: StreamingAssistantProps) {
+export function StreamingAssistant({ theme, streamingText, thinking, tools, settledRun, verbose = false, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false }: StreamingAssistantProps) {
   const { stdout } = useStdout();
   const cadenceOn = revealCadenceMs !== undefined && revealCadenceMs > 0;
   // ST1a — paced reveal: `committedLength` trails `streamingText`, advanced one whole line per tick so the
@@ -163,7 +169,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
   // delta (even a partial line held back) flips `streamingText.length > 0`, so the shimmer gives way to the
   // real body + writing cursor. StreamingAssistant only mounts once a turn is active (App gates it), so an
   // empty `streamingText` here means "turn running, answer not started yet".
-  const awaitingFirstToken = streamingText.length === 0;
+  const awaitingFirstToken = streamingText.length === 0 && !activityLine;
   const trailingCursor = !showWritingLine && (writingLine || pending.length > 0 || moreToReveal);
 
   // F16 — the row budget. Every row this block paints is counted at the real width (the body sits in a
@@ -244,7 +250,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
       ) : showWritingLine ? (
         <Text wrap="wrap">
           <Text color={theme.text}>{writingTail.text}</Text>
-          <BlinkingCursor color={theme.dim} />
+          <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : DEFAULT_MOTION_LEVEL} />
         </Text>
       ) : null}
     </>
@@ -272,10 +278,14 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
                 </Text>
               </>
             ) : (
+              activityLine ? (
+                <Text color={theme.muted} wrap="truncate-end">{`✻ ${thinkingShown.length > 0 ? thinkingShown : "thinking…"}`}</Text>
+              ) : (
               <Text color={theme.muted} wrap="truncate-end">
                 {thinkingShown.length > 0 ? `thinking… ${thinkingShown}` : "thinking…"}
                 {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
               </Text>
+              )
             )}
           </Box>
         ) : null}
@@ -298,7 +308,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
             })
           : null}
 
-        <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} motion={motion} {...(frames !== undefined ? { frames } : {})} />
+        <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} motion={motion} still={activityLine} {...(frames !== undefined ? { frames } : {})} />
 
         {/* ST1c — the answer hasn't started: a subtle shimmer marks where it will materialize, replaced by the
             body below the moment the first delta arrives. */}
@@ -322,7 +332,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
           </Box>
         ) : bodyContent}
 
-        {trailingCursor ? <BlinkingCursor color={theme.dim} motion={motion} /> : null}
+        {trailingCursor ? <BlinkingCursor color={theme.dim} motion={activityLine ? "off" : motion} /> : null}
       </Box>
     </Box>
   );

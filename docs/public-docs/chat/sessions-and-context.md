@@ -139,7 +139,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:576-595`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2210-2218` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1681-1696`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:166-171` and `packages/cli/src/connect/store.ts:192-196`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:580-599`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:2217-2225` and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:1688-1703`.
 
 </details>
 

@@ -854,7 +854,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {})
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
     })),
     { exitOnCtrlC: false }
   );
@@ -876,4 +876,13 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     lifecycle.exitProcess(exitCode);
   }
   return exitCode;
+}
+
+// Imported last (imports are hoisted) so the cited line numbers above keep their place.
+import { launchMotionOverride, type MotionLevel } from "./motion.js";
+
+/** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
+function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
+  const motionOverride = launchMotionOverride(env, stdoutIsTTY);
+  return motionOverride !== undefined ? { motionOverride } : {};
 }
