@@ -61499,6 +61499,8 @@ export interface OmegaGatewayModelEnvironment {
     // (undocumented)
     readonly OMEGA_MODEL_BASE_URL?: string;
     // (undocumented)
+    readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
+    // (undocumented)
     readonly OMEGA_MODEL_PROVIDER_ID?: string;
 }
 
@@ -70383,6 +70385,7 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly id: string;
+    readonly limits?: ModelLimits;
     // (undocumented)
     readonly maxOutputTokens?: number;
     // (undocumented)
@@ -70494,6 +70497,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     readonly honorsMaxOutputTokens = true;
     // (undocumented)
     readonly id: string;
+    // (undocumented)
+    readonly limits?: ModelLimits;
     // (undocumented)
     readonly requestModel: string;
     // (undocumented)
@@ -94263,6 +94268,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly id: string;
     readonly include?: readonly ResponsesIncludeValue[];
     readonly keepsTurnHints?: boolean;
+    readonly limits?: ModelLimits;
     readonly maxOutputTokens?: number;
     readonly maxToolCalls?: number;
     readonly mcpApproval?: OpenAIResponsesMcpApprovalHandler;
@@ -94312,6 +94318,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     };
     readonly honorsMaxOutputTokens: boolean;
     get id(): string;
+    readonly limits?: ModelLimits;
     readonly requestModel: string;
     stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent>;
     readonly supports: readonly ["text", "image", "file"];

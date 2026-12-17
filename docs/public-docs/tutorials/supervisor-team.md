@@ -202,7 +202,7 @@ The test checks what the lead was shown: one tool, `omega_handoff`, whose `agent
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4806-4811`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1894-2048`.
+`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4806-4811`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1897-2051`.
 
 </details>
 
@@ -648,7 +648,7 @@ With `maxHandoffs: 2` the run stops after the first visit, and the handoff to sh
 
 LangGraph: [langgraph-supervisor for Python](https://github.com/langchain-ai/langgraph-supervisor-py), checked 2026-09-27; [its JavaScript README](https://github.com/langchain-ai/langgraphjs/tree/main/libs/langgraph-supervisor), checked 2026-09-26.
 
-`app.run` does not refuse an agent that already ran, so a specialist can hand back to the lead, and each hop counts against `maxHandoffs` (`packages/core/src/framework.ts:1925-2048`).
+`app.run` does not refuse an agent that already ran, so a specialist can hand back to the lead, and each hop counts against `maxHandoffs` (`packages/core/src/framework.ts:1928-2051`).
 
 </details>
 

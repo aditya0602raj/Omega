@@ -568,7 +568,7 @@ const CONFIG_NUMBER_KEYS = new Set([
   "maxRetries", "tokenBudget", "costBudgetUsd", "maxTurns", "contextWindow"
 ]);
 const CONFIG_OBJECT_KEYS = new Set([
-  "chat", "setup", "terminalPreferences", "browser", "trajectdb", "verify", "livingMemory", "memory"
+  "chat", "setup", "terminalPreferences", "browser", "gateway", "trajectdb", "verify", "livingMemory", "memory"
 ]);
 
 /** Validate known user/project config keys for wrong JSON value types (e.g. number for string, string for array). */
@@ -604,8 +604,8 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
     if (CONFIG_OBJECT_KEYS.has(key)) {
       if (value === null || typeof value !== "object" || Array.isArray(value)) {
         issues.push(`${field} (expected object)`);
-      } else if (key === "chat" && prefix === "") {
-        issues.push(...findChatConfigSchemaIssues(value as Record<string, unknown>, "chat"));
+      } else if ((key === "chat" && prefix === "") || key === "gateway") {
+        issues.push(...findChatConfigSchemaIssues(value as Record<string, unknown>, field));
       }
     }
   }

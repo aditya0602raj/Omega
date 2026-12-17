@@ -47,6 +47,10 @@
       "group": "Model endpoints",
       "description": "Model id that `--provider chat-completions`, the `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories use when `--model` is not passed."
     },
+    "OMEGA_MODEL_CONTEXT_WINDOW": {
+      "group": "Model endpoints",
+      "description": "Positive integer context window token count declared for `gatewayModel()` and the `gateway` chat backend when explicit model limits are not supplied. Takes precedence over `chat.gateway.contextWindow`; invalid values throw a `RangeError`."
+    },
     "OMEGA_MODEL_API_KEY": {
       "group": "Model endpoints",
       "description": "Default name of the variable that holds the API key for `--provider chat-completions` and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories. Point elsewhere with `--api-key-env <NAME>`."

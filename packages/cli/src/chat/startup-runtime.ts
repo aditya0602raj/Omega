@@ -445,7 +445,7 @@ export async function resolveChatStartupRuntime(
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs);
+  const backend = await resolveChatBackend(io, cfgArgs, { config });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.

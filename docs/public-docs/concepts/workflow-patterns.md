@@ -64,7 +64,7 @@ Run it: the [Planner, solver, verifier team](../../../examples/cookbook/46-plann
 
 <details><summary>Source</summary>
 
-By default a team passes each agent the original input and the previous agent's content; `handoff: "previous"` passes only the previous content (`packages/core/src/framework.ts:3768-3843`).
+By default a team passes each agent the original input and the previous agent's content; `handoff: "previous"` passes only the previous content (`packages/core/src/framework.ts:3771-3846`).
 
 </details>
 
@@ -166,7 +166,7 @@ Run it: the [Support-ticket router](../../../examples/cookbook/36-support-ticket
 
 <details><summary>Source</summary>
 
-Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4802-4811`, `packages/core/src/runtime.ts:10373-10414`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1925-1943`, `packages/core/src/framework.ts:1970-1990`).
+Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4802-4811`, `packages/core/src/runtime.ts:10373-10414`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1928-1946`, `packages/core/src/framework.ts:1973-1993`).
 
 </details>
 

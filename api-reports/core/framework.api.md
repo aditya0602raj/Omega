@@ -5908,6 +5908,8 @@ export interface OmegaGatewayModelEnvironment {
     // (undocumented)
     readonly OMEGA_MODEL_BASE_URL?: string;
     // (undocumented)
+    readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
+    // (undocumented)
     readonly OMEGA_MODEL_PROVIDER_ID?: string;
 }
 
@@ -8603,6 +8605,7 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly id: string;
     readonly include?: readonly ResponsesIncludeValue[];
     readonly keepsTurnHints?: boolean;
+    readonly limits?: ModelLimits;
     readonly maxOutputTokens?: number;
     readonly maxToolCalls?: number;
     readonly mcpApproval?: OpenAIResponsesMcpApprovalHandler;

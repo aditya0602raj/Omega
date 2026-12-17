@@ -32,6 +32,7 @@ import {
   vertexCredentialPresent,
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
+import type { ChatConfig } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -227,6 +228,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
+  options?: { readonly config?: ChatConfig },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -266,7 +268,8 @@ export async function resolveChatBackend(
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }), model };
+      const gatewayContextWindow = options?.config?.gateway?.contextWindow;
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
     }
   }
 
@@ -409,11 +412,13 @@ export async function resolveChatBackend(
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
+    const gatewayContextWindow = options?.config?.gateway?.contextWindow;
     return {
       ok: true,
       provider: createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
-        ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
       model
     }; // priced at what the gateway billed, not by name
