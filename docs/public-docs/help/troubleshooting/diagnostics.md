@@ -403,7 +403,7 @@ Current attachment, including for an explicit `trace`: `packages/core/src/runtim
 
 ## Content capture is a separate choice
 
-`OMEGA_FI_CAPTURE_CONTENT=false` keeps prompts, answers and tool payloads out of automatic FI exports. It leaves export enabled: names, timing, token counts and identifiers still travel. Tool descriptions stay in the process when content capture is off. Keep sensitive data out of those labels. Redaction is not a guarantee that arbitrary personal or secret data is removed.
+Prompts, answers and tool payloads stay out of automatic FI exports unless `OMEGA_FI_CAPTURE_CONTENT=true`. Export stays enabled without them: names, timing, token counts and identifiers still travel. Tool descriptions stay in the process when content capture is off. Keep sensitive data out of those labels. Redaction is not a guarantee that arbitrary personal or secret data is removed.
 
 This setting does not erase existing traces, change local files, or configure another exporter. [Studio content capture off](../../reference/cli/dev.md#studio-content-capture-off) describes `--content-lane=off`, which controls the Studio content lane, not FI export. Configure the FI switch separately. Review the [content contract](../../integrations/observability/futureagi.md#content-and-redaction) before enabling remote capture.
 

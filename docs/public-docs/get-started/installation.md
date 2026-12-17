@@ -287,7 +287,7 @@ Beyond configured destinations, Omega contacts these automatically, and sends an
 | --- | --- | --- | --- |
 | Update check | At `omega chat` launch (not with `--json`), at most once a day, in a detached background process. For a Homebrew or npm install, only in a terminal and never in CI | In a source checkout, a `git fetch` of the checkout's own remote. For a Homebrew install, the tap's formula from `raw.githubusercontent.com`; for an npm install, the latest version from `registry.npmjs.org`, and a global npm install then updates itself with npm ([Upgrading](../help/upgrading.md#update-a-homebrew-or-npm-install)). For an `install.sh` copy, only a release server you configure; there is no default one | `OMEGA_NO_UPDATE_CHECK=1`; `OMEGA_NO_AUTO_UPDATE=1` keeps the check and stops the npm update |
 | Model list | At full-screen `omega chat` launch, at most every 6 hours; `/model refresh` and `omega models refresh` on demand | `https://models.dev/api.json`, and each connected provider's own model list (OpenAI, OpenRouter, Gemini, Anthropic with an API key, a local Ollama); a key goes only to its own provider | `OMEGA_OFFLINE=1` or `OMEGA_MODELS_DEV_REFRESH=0` |
-| [Future AGI tracing](../integrations/observability/futureagi.md) | With `OMEGA_TRACE_EXPORT_MODE` unset, both `FI_API_KEY` and `FI_SECRET_KEY` enable export for automatically traced runtimes. Omega Agents additionally requires `OMEGA_AGENTS_TRACE=fi` in SDK `options.env` or the CLI's shell environment | `https://api.futureagi.com/tracer/v1/traces`, or `FI_BASE_URL`. The trace includes prompts and tool input and output, redacted | `OMEGA_FI_TRACING=off`; `OMEGA_FI_CAPTURE_CONTENT=false` sends no content |
+| [Future AGI tracing](../integrations/observability/futureagi.md) | With `OMEGA_TRACE_EXPORT_MODE` unset, both `FI_API_KEY` and `FI_SECRET_KEY` enable export for automatically traced runtimes. Omega Agents additionally requires `OMEGA_AGENTS_TRACE=fi` in SDK `options.env` or the CLI's shell environment | `https://api.futureagi.com/tracer/v1/traces`, or `FI_BASE_URL`. The trace carries no prompts or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`, which sends them redacted | `OMEGA_FI_TRACING=off`; leave `OMEGA_FI_CAPTURE_CONTENT` unset to send no content |
 
 Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or other non-interactive commands.
 
@@ -306,7 +306,7 @@ Future AGI tracing is configured only by both keys (`packages/core/src/futureagi
 | No remote code-worker forge embeddings | `OMEGA_OFFLINE=1` |
 | No update check | `OMEGA_NO_UPDATE_CHECK=1` |
 | No models.dev fetch | `OMEGA_OFFLINE=1` (or `OMEGA_MODELS_DEV_REFRESH=0`) |
-| No traces to Future AGI with its keys set | `OMEGA_FI_TRACING=off` (`OMEGA_FI_CAPTURE_CONTENT=false` keeps only the content out) |
+| No traces to Future AGI with its keys set | `OMEGA_FI_TRACING=off` (content is already kept out unless `OMEGA_FI_CAPTURE_CONTENT=true`) |
 | State somewhere other than `~/.omega` | `OMEGA_HOME=/absolute/path` |
 
 ## If something goes wrong

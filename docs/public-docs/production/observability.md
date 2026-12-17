@@ -933,7 +933,7 @@ Passed rows are manual live Omega runs; other services remain untested. Transpor
 
 ### Future AGI and your own client
 
-Future AGI has its own sink, on by default when `FI_API_KEY` and `FI_SECRET_KEY` are set, and an exporter for one finished run, `FutureAgiTraceExporter`. Both send an OTLP/HTTP request in Future AGI's shape. Their spans keep only the attributes of Omega's span mapping that the allowlist above lets out, and add prompts, answers, tool input and output and other free text, redacted, unless `OMEGA_FI_CAPTURE_CONTENT=false`. [Future AGI tracing](../integrations/observability/futureagi.md) covers both.
+Future AGI has its own sink, on by default when `FI_API_KEY` and `FI_SECRET_KEY` are set, and an exporter for one finished run, `FutureAgiTraceExporter`. Both send an OTLP/HTTP request in Future AGI's shape. Their spans keep only the attributes of Omega's span mapping that the allowlist above lets out, and add prompts, answers, tool input and output and other free text, redacted, only when `OMEGA_FI_CAPTURE_CONTENT=true`. [Future AGI tracing](../integrations/observability/futureagi.md) covers both.
 
 `toOpenTelemetryGenAIExport(events)` builds Omega's own `{ resource, scope, spans }` JSON with no network, for your own client. By default it keeps only the event-data keys on the same allowlist, so the recall query, tool arguments and results, and workflow hand-off messages stay in the process. `eventDataAllowlist: "all"` keeps every field; send that only to an endpoint you trust with prompts.
 

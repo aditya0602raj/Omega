@@ -12,7 +12,7 @@ Send every Omega run to Langfuse as a trace by setting two environment variables
 
 ## When not to use
 
-- **You need prompts and answers in Langfuse.** The attribute allowlist keeps them in the process, so Langfuse shows no input or output. Future AGI tracing sends content ([Future AGI tracing](futureagi.md#content-and-redaction)).
+- **You need prompts and answers in Langfuse.** The attribute allowlist keeps them in the process, so Langfuse shows no input or output. Future AGI tracing sends content when `OMEGA_FI_CAPTURE_CONTENT=true` ([Future AGI tracing](futureagi.md#content-and-redaction)).
 - **You want an open-source trace viewer and nothing else.** Jaeger is one container ([Send straight to Jaeger](otlp.md#send-straight-to-jaeger)); self-hosted Langfuse is six.
 - **Arize Phoenix or LangSmith.** They need protobuf: use a [Collector](otel-collector.md).
 - **Reading the trace in your own code or evals.** Use an `InMemoryTraceSink` ([Observability and tracing](../../production/observability.md#smallest-working-example)).

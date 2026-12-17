@@ -179,6 +179,7 @@ To find the sections that apply to you, search your code and scripts for these s
 
 | Search for | Read |
 | --- | --- |
+| `FI_API_KEY` and `FI_SECRET_KEY` in the environment of a process that runs agents, with traces read or evaluated in Future AGI | [Future AGI traces carry no content unless you turn it on](#future-agi-traces-carry-no-content-unless-you-turn-it-on) |
 | `RemotePrompts` implementations or test doubles for `client.prompts` | [RemotePrompts requires tags](#remoteprompts-requires-tags) |
 | `error.data` read from an A2A `SendMessage` or `SendStreamingMessage` error, or the status of `POST /a2a/<id>/v1/message:send` checked for a model error | [A2A v1 errors carry ErrorInfo details](#a2a-v1-errors-carry-errorinfo-details) |
 | A check of the HTTP status (404, 400, 413 or 502) of a `POST /a2a/<id>` JSON-RPC response | [JSON-RPC A2A errors answer HTTP 200](#json-rpc-a2a-errors-answer-http-200) |
@@ -236,6 +237,18 @@ For example, from your project's root:
 ```bash
 grep -rnE 'new Proxy\(|OmegaRemoteCapabilityPlane|MultiGoalCapabilityPlane|createModelPoolHttpHandler|createCapabilityPlaneHttpHandler|createCapabilityRegistryHttpHandler|createLedgerHttpHandler|remoteBearerGuard|createMemoryBackendHttpHandler|startOmega(Local|Graph)WorkflowRuntimeProvider|workflowApprovals|workflowResumes|PermissionController|createPermissionApprovalHandler|createPermissionGuardedTool|PermissionStore|permissions approve|FutureAgiTraceExporter|toOpenTelemetryGenAIExport|createBitemporalEnvelope|hasOwnProperty|forgeSandbox|contractPolicy|requireApproval: *true|(min|max)(imum|Length|Items)|fullAccess: *false|forge_tool|compose_tool|parameters:|runJson|OmegaStructuredRunResult|signaturePolicy|trustedKeys|keyStore|trustProviders|allowSignatureJku|verifyA2AAgentCardSignatures' --include='*.ts' --include='*.js' --include='*.mjs' --include='*.cjs' --exclude-dir=node_modules .
 ```
+
+### Future AGI traces carry no content unless you turn it on
+
+*Changelog: Unreleased. Off from `v1.1.0`; `1.2.0` was the first npm release with it off.* Up to `v1.0.1`, a run traced to Future AGI carried its prompts, answers and tool input and output unless `OMEGA_FI_CAPTURE_CONTENT` was `false`. From `v1.1.0` (`1.2.0` on npm), content is sent only when `OMEGA_FI_CAPTURE_CONTENT` is `true`, `1`, `on`, `yes` or `enabled`. With the variable unset, spans still arrive with their names, timing, models, token counts and ids, but with no input or output, so Future AGI's evaluations have nothing to score. `FutureAgiTraceExporter` and the sink's `captureContent` option also default to `false`.
+
+To keep sending content, as before, set `OMEGA_FI_CAPTURE_CONTENT=true` in the environment of every process that runs agents. Leave it unset to keep prompts and tool payloads in the process. [Content and redaction](../integrations/observability/futureagi.md#content-and-redaction) says what is redacted when content is on.
+
+<details><summary>Source</summary>
+
+`packages/core/src/futureagi-tracing.ts:80` reads the variable; `packages/core/src/futureagi-content.ts:48` defaults `captureContent` to `false`.
+
+</details>
 
 ### RemotePrompts requires tags
 
@@ -1162,13 +1175,13 @@ The headers and the environment keys: `packages/core/src/futureagi-exporter.ts:5
 
 ### Runs trace to Future AGI when its keys are set
 
-*Changelog: 2026-10-04; updated in 1.0.2.* With `OMEGA_TRACE_EXPORT_MODE` unset, a process with both `FI_API_KEY` and `FI_SECRET_KEY` set sends every run's structural trace (span names, timings, models, token counts and ids) to Future AGI with no tracing code: `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI attach the sink themselves. A process without both keys does not contact Future AGI. If you set those keys for another reason, such as Future AGI's evaluation SDK, and do not want traces sent, turn it off:
+*Changelog: 2026-10-04; updated in v1.1.0 (1.2.0 on npm).* With `OMEGA_TRACE_EXPORT_MODE` unset, a process with both `FI_API_KEY` and `FI_SECRET_KEY` set sends every run's structural trace (span names, timings, models, token counts and ids) to Future AGI with no tracing code: `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI attach the sink themselves. A process without both keys does not contact Future AGI. If you set those keys for another reason, such as Future AGI's evaluation SDK, and do not want traces sent, turn it off:
 
 ```text title="Not run by CI"
 export OMEGA_FI_TRACING=off
 ```
 
-**1.0.2 upgrade note:** Future AGI trace content capture (`OMEGA_FI_CAPTURE_CONTENT` / `captureContent`) now defaults to **off (`false`)** rather than on. Teams upgrading from 1.0.1 that use Future AGI Observe evaluations or prompt/answer views must set `OMEGA_FI_CAPTURE_CONTENT=true` (or `captureContent: true`) to keep sending prompts, answers and tool payloads. [Future AGI tracing](../integrations/observability/futureagi.md#configuration) lists the variables, and its tests check that a run with `OMEGA_FI_TRACING=off` sends nothing.
+**v1.1.0 / 1.2.0 upgrade note:** Future AGI trace content capture (`OMEGA_FI_CAPTURE_CONTENT` / `captureContent`) now defaults to **off (`false`)** rather than on. Teams upgrading from 1.0.1 that use Future AGI Observe evaluations or prompt/answer views must set `OMEGA_FI_CAPTURE_CONTENT=true` (or `captureContent: true`) to keep sending prompts, answers and tool payloads. [Future AGI tracing](../integrations/observability/futureagi.md#configuration) lists the variables, and its tests check that a run with `OMEGA_FI_TRACING=off` sends nothing.
 
 <details><summary>Source</summary>
 
