@@ -1567,13 +1567,13 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
   return STDIN_INTERPRETER_PATTERN.test(command) || isCodeReadingStdinProgram(command);
 }
 
-// `npm exec`/`x`, `bun x`, `pnpm dlx` and `yarn dlx` with global options before the subcommand. These only pick the
-// candidates: core's classifier confirms the word is the subcommand (`bun test src/x.test.ts`, `npm run exec-tests` and
-// `npm install exec-sh` are not), via its remote_code_execution factor.
+// Runners and initializers, also behind global options: `npm exec`/`x`, `npm init`/`create` (and npm's aliases and unique
+// prefixes of both), `bun x`/`create`/`c`, `pnpm`/`yarn` `dlx`/`create`. These only pick candidates: core's classifier confirms
+// the subcommand and a package operand (`npm run exec-tests`, `npm install create-vite`, `npm init -y` are not), via remote_code_execution.
 const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
-  /\bnpm\b[^\n|;&]*\b(?:exec|exe|x)\b/i,
-  /\bbun\b[^\n|;&]*\bx\b/i,
-  /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i
+  /\bnpm\b[^\n|;&]*\b(?:exec?|x|init?|inn(?:it?)?|cr(?:e(?:a(?:te?)?)?)?)\b/i,
+  /\bbun\b[^\n|;&]*\b(?:x|c|create)\b/i,
+  /\b(?:pnpm|yarn)\b[^\n|;&]*\b(?:dlx|create)\b/i
 ];
 
 const HARDENED_APPROVAL_GATE_FACTORS: ReadonlySet<string> = new Set([
