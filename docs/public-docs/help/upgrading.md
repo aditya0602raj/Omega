@@ -34,7 +34,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/contexts.ts:171`
 - `packages/core/src/contexts.ts:167`
 - `packages/core/src/agent-memory-selection-reasoning.ts:82-87`
-- `packages/core/src/models.ts:7186`
+- `packages/core/src/models.ts:7197`
 
 </details>
 
@@ -938,7 +938,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers and system text in both modes: `packages/core/src/models.ts:5026-5055` and `packages/core/src/models.ts:5162-5169`; `clientVersion` ignored: `packages/core/src/models.ts:3298-3303`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4658-4661`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:70-175`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1417-1480`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:204-233`; not counted as set up: `packages/cli/src/connect/store.ts:533-558`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:241-308`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:310-358`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
+The provider's headers and system text in both modes: `packages/core/src/models.ts:5037-5066` and `packages/core/src/models.ts:5173-5180`; `clientVersion` ignored: `packages/core/src/models.ts:3309-3314`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4669-4672`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:70-175`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1417-1480`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:204-233`; not counted as set up: `packages/cli/src/connect/store.ts:533-558`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:241-308`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:310-358`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
 
 </details>
 

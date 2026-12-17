@@ -220,7 +220,7 @@ echo   required refused: Model provider echo does not support streaming.
 
 <details><summary>Source</summary>
 
-Event field: `packages/core/src/types.ts:784-785`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1333-1337`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
+Event field: `packages/core/src/types.ts:784-785`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1343-1347`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
 
 </details>
 
@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6308-6317`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4525-4587`.
+Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6319-6328`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4525-4587`.
 
 </details>
 
@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:729-810`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2788-2955`, `packages/core/src/models.ts:4701-4784`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4513-4617`, `packages/core/src/model-retry.ts:501-554`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1305-1333`, `packages/core/src/models.ts:2799-2966`, `packages/core/src/models.ts:4712-4795`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4513-4617`, `packages/core/src/model-retry.ts:501-554`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -604,7 +604,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:501-554`. Required streaming support: `packages/core/src/runtime.ts:9681-9683`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-57`, `packages/core/src/models.ts:1377-1380`, `packages/core/src/models.ts:4729-4732`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:294`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:59-167`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:501-554`. Required streaming support: `packages/core/src/runtime.ts:9681-9683`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-57`, `packages/core/src/models.ts:1387-1390`, `packages/core/src/models.ts:4740-4743`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:294`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:59-167`.
 
 </details>
 

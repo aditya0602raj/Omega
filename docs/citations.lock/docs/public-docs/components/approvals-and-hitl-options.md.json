@@ -7,7 +7,7 @@
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
-      "packages/core/src/models.ts:2667-2677": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
+      "packages/core/src/models.ts:2678-2688": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
       "packages/core/src/permissions.ts:1070-1100": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
       "packages/core/src/permissions.ts:1102-1107": [{ "text": "/** A grant's argument scope. One stored before grants had a scope covers any arguments; an unknown scope is exact. */", "sha": "d7630b9a3355" }],
       "packages/core/src/permissions.ts:1109-1129": [{ "text": "/** Refuses edited arguments that cannot mean anything, or may be Object.prototype's, before the decision records anything; returns them and the scope as declared. */", "sha": "92941f516f82" }],
@@ -39,8 +39,8 @@
       "packages/core/src/runtime.ts:8360-8377": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "2e1ec8b7012b" }],
       "packages/core/src/runtime.ts:8374": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
       "packages/core/src/runtime.ts:9876-9893": [{ "text": "} catch {", "sha": "aa9fdf31751d" }],
-      "packages/core/src/types.ts:2139-2148": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
-      "packages/core/src/types.ts:2163-2169": [{ "text": "/**", "sha": "785b55eaad61" }]
+      "packages/core/src/types.ts:2141-2150": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
+      "packages/core/src/types.ts:2165-2171": [{ "text": "/**", "sha": "785b55eaad61" }]
     }
   }
 }

@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:4307-4324": [{ "text": "id: options.id ?? `${slugId(source)}-${slugId(target)}`,", "sha": "10138588df53" }, { "text": "id: options.id ?? `${slugId(source)}-${slugId(target)}`,", "sha": "10138588df53" }],
       "packages/core/src/framework.ts:5473-5485": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/models.ts:579-620": [{ "text": "/**", "sha": "76c6a260befd" }],
-      "packages/core/src/models.ts:967-977": [{ "text": "if (!Number.isSafeInteger(value) || value <= 0) {", "sha": "2df1268d142d" }],
+      "packages/core/src/models.ts:974-984": [{ "text": "if (!Number.isSafeInteger(value) || value <= 0) {", "sha": "2df1268d142d" }],
       "packages/core/src/runtime.ts:9691-9694": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
       "packages/core/src/testing/scripted-model.ts:81-168": [{ "text": "/**", "sha": "4fee9fa63b7e" }]
     }

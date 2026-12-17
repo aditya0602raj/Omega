@@ -39,6 +39,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when nothing has arrived for this long (no response headers yet, or no new part of the answer), so a hung response cannot block it forever, and an answer that keeps streaming is never cut. A value of 0 or less turns it off. |
 | `model` | `string` | Yes | — | The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. |
 | `limits` | [`ModelLimits`](../../components/models-and-providers-options.md#createvertexgeministreamingprovider) | No | — | The route's token limits. When absent, they come from the built-in catalog for `model`: a `<vendor>/<model>` id (as OpenRouter names models) reads `<vendor>`'s own `<model>` entry, and `createProviderFromModel` passes the registry route's limits. A model the catalog does not know declares none. |
+| `keepsTurnHints` | `boolean` | No | `false` | When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints in-place instead of replacing trailing system messages at every step (preserving prefix-cache and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep identical request bytes unless opted in (or `omega chat`, which turns it on by default). |
 | `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
@@ -73,7 +74,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1526-1527`, `packages/core/src/models.ts:1546-1548`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1112-4597`.
+`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/models.ts:1556-1558`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
 
 </details>
 
@@ -160,6 +161,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when nothing has arrived for this long (no response headers yet, or no new part of the answer), so a hung response cannot block it forever, and an answer that keeps streaming is never cut. A value of 0 or less turns it off. |
 | `supports` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | — |
 | `limits` | [`ModelLimits`](../../components/models-and-providers-options.md#createvertexgeministreamingprovider) | No | — | The route's token limits. When absent, they come from the built-in catalog for `model`: a `<vendor>/<model>` id (as OpenRouter names models) reads `<vendor>`'s own `<model>` entry, and `createProviderFromModel` passes the registry route's limits. A model the catalog does not know declares none. |
+| `keepsTurnHints` | `boolean` | No | `false` | When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints in-place instead of replacing trailing system messages at every step (preserving prefix-cache and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep identical request bytes unless opted in (or `omega chat`, which turns it on by default). |
 | `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. |
 | `providerKind` | `string` | No | `"chat-completions-compatible"` | — |
 | `credentialRef` | `string` | No | — | — |
@@ -202,7 +204,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1526-1527`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1112-4597`.
+`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
 
 </details>
 
@@ -268,6 +270,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation to call the API with. When absent, `globalModelFetch()`: the global `fetch` as it is when the provider is built, sent through the undici global dispatcher with no 300 s limit on a silent response. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `model` | `string` | Yes | — | The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. |
 | `limits` | [`ModelLimits`](../../components/models-and-providers-options.md#createvertexgeministreamingprovider) | No | — | The route's token limits. When absent, they come from the built-in catalog for `model`: a `<vendor>/<model>` id (as OpenRouter names models) reads `<vendor>`'s own `<model>` entry, and `createProviderFromModel` passes the registry route's limits. A model the catalog does not know declares none. |
+| `keepsTurnHints` | `boolean` | No | `false` | When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints in-place instead of replacing trailing system messages at every step (preserving prefix-cache and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep identical request bytes unless opted in (or `omega chat`, which turns it on by default). |
 | `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
@@ -306,7 +309,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1526-1527`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1112-4597`.
+`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1536-1537`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1122-4608`.
 
 </details>
 
@@ -412,7 +415,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1704-1709`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3133`, `packages/core/src/models.ts:3182`.
+`packages/core/src/models.ts:1715-1720`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3144`, `packages/core/src/models.ts:3193`.
 
 </details>
 
@@ -435,7 +438,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1738-1751`, `packages/core/src/models.ts:2321-2326`, `packages/core/src/models.ts:1781-1799`, `packages/core/src/models.ts:2345-2356`, `packages/core/src/models.ts:2023-2038`, `packages/core/src/models.ts:3013-3021`.
+`packages/core/src/models.ts:1749-1762`, `packages/core/src/models.ts:2332-2337`, `packages/core/src/models.ts:1792-1810`, `packages/core/src/models.ts:2356-2367`, `packages/core/src/models.ts:2034-2049`, `packages/core/src/models.ts:3024-3032`.
 
 </details>
 
@@ -694,7 +697,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1882-1894`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2561`, `packages/core/src/models.ts:2618-2626`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2021`, `packages/core/src/models.ts:2695-2739`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2705-2715`, `packages/core/src/models.ts:2889`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1096-1098`, `packages/core/src/models.ts:2357-2359`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:1893-1905`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2572`, `packages/core/src/models.ts:2629-2637`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2032`, `packages/core/src/models.ts:2706-2750`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2716-2726`, `packages/core/src/models.ts:2900`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1103-1105`, `packages/core/src/models.ts:2368-2370`.
 
 </details>
 
@@ -704,7 +707,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3185`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3196`.
 
 </details>
 

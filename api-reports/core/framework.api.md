@@ -1722,6 +1722,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly fetch?: typeof fetch;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
+    readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
     readonly model: string;
     readonly openRouter?: {

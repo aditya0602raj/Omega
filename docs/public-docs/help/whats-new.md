@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5194-5203`
-- `packages/core/src/models.ts:10120-10125`
+- `packages/core/src/models.ts:5205-5214`
+- `packages/core/src/models.ts:10169-10174`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:102-132`
-- `packages/core/src/models.ts:4513-4513`
+- `packages/core/src/models.ts:4524-4524`
 
 </details>
 

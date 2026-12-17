@@ -6,16 +6,16 @@
       "packages/core/src/model-registry/models-dev-providers.ts:22": [{ "text": "{\"id\":\"ai21\",\"name\":\"AI21 Labs\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"https://api.ai21.com/studio/v1\",\"env\":[\"AI21_API_KEY\"],\"doc\":\"https://docs.ai21.com/docs/jamba-foundation-models\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"https://api.ai21.com/studio/v1\",\"urlEnv\":[],\"keyEnv\":[\"AI21_API_KEY\"]},", "sha": "75575e9e5912" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:6800-6821": [{ "text": "};", "sha": "5dc6fdf1ff55" }],
-      "packages/core/src/models.ts:6858-6875": [{ "text": "ready: status === \"passed\",", "sha": "0b8236ed7902" }],
-      "packages/core/src/models.ts:6911-6931": [{ "text": "}), forbiddenSubstrings) as ModelProviderConformanceKitResult;", "sha": "12db05bee5b5" }],
-      "packages/core/src/models.ts:6945-6947": [{ "text": "/** `false`: `openai:` models send no `reasoning.summary`. */", "sha": "64bb3f6ce982" }],
-      "packages/core/src/models.ts:7000-7002": [{ "text": "* Whether to send the agent's output schema as the vendor's own structured-output field, passed to the", "sha": "d687cf57e99b" }],
-      "packages/core/src/models.ts:7003-7051": [{ "text": "* `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev", "sha": "a11d6270a85e" }],
-      "packages/core/src/models.ts:7065-7067": [{ "text": "\"Use an 'openai:' model with its own API key, or leave the option out.\"", "sha": "c51462ffca9a" }],
-      "packages/core/src/models.ts:7096-7108": [{ "text": "* True when this provider is built without the default retry: `retry: false`, or `OMEGA_MODEL_RETRY` set to", "sha": "18358af8d15f" }],
-      "packages/core/src/models.ts:9787-9791": [{ "text": "}", "sha": "1739ea0d3cf9" }],
-      "packages/core/src/models.ts:9911-9933": [{ "text": "* `Unknown model vendor` for a vendor the catalog does not have (or a reserved prefix), and names the", "sha": "6f779fcd4299" }]
+      "packages/core/src/models.ts:6811-6832": [{ "text": "};", "sha": "5dc6fdf1ff55" }],
+      "packages/core/src/models.ts:6869-6886": [{ "text": "ready: status === \"passed\",", "sha": "0b8236ed7902" }],
+      "packages/core/src/models.ts:6922-6942": [{ "text": "}), forbiddenSubstrings) as ModelProviderConformanceKitResult;", "sha": "12db05bee5b5" }],
+      "packages/core/src/models.ts:6956-6958": [{ "text": "/** `false`: `openai:` models send no `reasoning.summary`. */", "sha": "64bb3f6ce982" }],
+      "packages/core/src/models.ts:7011-7013": [{ "text": "* Whether to send the agent's output schema as the vendor's own structured-output field, passed to the", "sha": "d687cf57e99b" }],
+      "packages/core/src/models.ts:7014-7062": [{ "text": "* `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev", "sha": "a11d6270a85e" }],
+      "packages/core/src/models.ts:7076-7078": [{ "text": "\"Use an 'openai:' model with its own API key, or leave the option out.\"", "sha": "c51462ffca9a" }],
+      "packages/core/src/models.ts:7107-7119": [{ "text": "* True when this provider is built without the default retry: `retry: false`, or `OMEGA_MODEL_RETRY` set to", "sha": "18358af8d15f" }],
+      "packages/core/src/models.ts:9836-9840": [{ "text": "}", "sha": "1739ea0d3cf9" }],
+      "packages/core/src/models.ts:9960-9982": [{ "text": "* `Unknown model vendor` for a vendor the catalog does not have (or a reserved prefix), and names the", "sha": "6f779fcd4299" }]
     }
   }
 }

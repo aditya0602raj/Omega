@@ -2697,7 +2697,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1444-1449`, `packages/core/src/runtime.ts:5253`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:1698-1703`, `packages/core/src/models.ts:3179-3181`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/runtime.ts:1444-1449`, `packages/core/src/runtime.ts:5253`, `packages/core/src/types.ts:390-399`, `packages/core/src/models.ts:1600-1602`, `packages/core/src/models.ts:1709-1714`, `packages/core/src/models.ts:3190-3192`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 

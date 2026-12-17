@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
       ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "72f18ac42a41" }],
-      "package.json:63": [{ "text": "\"check:corpus-prereqs\": \"node bench/harnesses/tui-real-simulation/pty-harness/check-corpus-prereqs.mjs\",", "sha": "58a07d3426d7" }],
+      "package.json:64": [{ "text": "\"check:corpus-prereqs\": \"node bench/harnesses/tui-real-simulation/pty-harness/check-corpus-prereqs.mjs\",", "sha": "58a07d3426d7" }],
       "packages/core/src/framework.ts:1706-1707": [{ "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }],
       "packages/core/src/framework.ts:1710-1711": [{ "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }],
       "packages/core/src/framework.ts:2019-2030": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
@@ -12,10 +12,10 @@
       "packages/core/src/framework.ts:5207-5228": [{ "text": "", "sha": "c1c91622ec1f" }],
       "packages/core/src/index.ts:43": [{ "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }, { "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }],
       "packages/core/src/index.ts:95": [{ "text": "// node-hour). Transport re-exported through the module, so this is ONE barrel line.", "sha": "a089a91db9f6" }],
-      "packages/core/src/models.ts:1262-1264": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
-      "packages/core/src/models.ts:3243": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
-      "packages/core/src/models.ts:5030": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
-      "packages/core/src/models.ts:7980-7989": [{ "text": "));", "sha": "41cdc7926d84" }],
+      "packages/core/src/models.ts:1272-1274": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
+      "packages/core/src/models.ts:3254": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
+      "packages/core/src/models.ts:5041": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
+      "packages/core/src/models.ts:8029-8038": [{ "text": "));", "sha": "402248994467" }],
       "packages/core/src/runtime.ts:11041-11062": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/runtime.ts:6677-6679": [{ "text": "}));", "sha": "67b7b1367e87" }],

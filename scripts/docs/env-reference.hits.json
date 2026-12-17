@@ -267,7 +267,7 @@
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:128",
-      "packages/core/src/models.ts:8795"
+      "packages/core/src/models.ts:8844"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
@@ -689,7 +689,7 @@
         "packages/cli/src/code-worker-provider-setup.ts:187",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:310",
-        "packages/core/src/models.ts:7140"
+        "packages/core/src/models.ts:7151"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:66",
@@ -714,9 +714,9 @@
         "packages/core/src/child-env-scrub.ts:15",
         "packages/core/src/model-registry/builtin-providers.ts:389",
         "packages/core/src/model-registry/builtin-providers.ts:526",
-        "packages/core/src/models.ts:7155",
-        "packages/core/src/models.ts:7156",
-        "packages/core/src/models.ts:10119",
+        "packages/core/src/models.ts:7166",
+        "packages/core/src/models.ts:7167",
+        "packages/core/src/models.ts:10168",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
         "packages/studio/src/keys/providers.ts:50"
       ]
@@ -1440,7 +1440,7 @@
         "packages/agent-harness/src/agent/provider.ts:71",
         "packages/cli/src/connect/vendor-metadata.ts:80",
         "packages/core/src/model-registry/builtin-providers.ts:83",
-        "packages/core/src/models.ts:6927"
+        "packages/core/src/models.ts:6938"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:49",
@@ -1765,8 +1765,8 @@
         "packages/cli/src/chat/managed-settings.ts:860",
         "packages/cli/src/connect/vendor-metadata.ts:46",
         "packages/core/src/model-registry/builtin-providers.ts:42",
-        "packages/core/src/models.ts:6921",
-        "packages/core/src/models.ts:6922",
+        "packages/core/src/models.ts:6932",
+        "packages/core/src/models.ts:6933",
         "packages/studio-ui/src/story/echo-model.ts:18"
       ],
       "literals": [
@@ -1805,8 +1805,8 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/chat/managed-settings.ts:861",
-        "packages/core/src/models.ts:6921",
-        "packages/core/src/models.ts:6922"
+        "packages/core/src/models.ts:6932",
+        "packages/core/src/models.ts:6933"
       ],
       "literals": [
         "packages/cli/src/cli-main.ts:1832",
@@ -1944,7 +1944,7 @@
         "packages/cli/src/chat/managed-settings.ts:862",
         "packages/cli/src/connect/vendor-metadata.ts:55",
         "packages/core/src/model-registry/builtin-providers.ts:53",
-        "packages/core/src/models.ts:6923"
+        "packages/core/src/models.ts:6934"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:45",
@@ -2212,7 +2212,7 @@
         "packages/agent-harness/src/agent/provider.ts:72",
         "packages/cli/src/connect/vendor-metadata.ts:88",
         "packages/core/src/model-registry/builtin-providers.ts:92",
-        "packages/core/src/models.ts:6928"
+        "packages/core/src/models.ts:6939"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:50",
@@ -2661,7 +2661,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/models.ts:5335"
+        "packages/core/src/models.ts:5346"
       ],
       "named": [],
       "literals": []
@@ -2689,7 +2689,7 @@
       ],
       "reads": [
         "packages/cli/src/contract-provider-defaults.ts:49",
-        "packages/core/src/models.ts:4441"
+        "packages/core/src/models.ts:4452"
       ],
       "named": [],
       "literals": []
@@ -5153,13 +5153,13 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/backend-provider.ts:87",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
-        "packages/cli/src/chat/gateway-billed-cost.ts:522",
+        "packages/cli/src/chat/gateway-billed-cost.ts:523",
         "packages/cli/src/cli-main.ts:11897",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/framework.ts:4345",
         "packages/core/src/model-transient-retry.ts:239",
-        "packages/core/src/models.ts:7103"
+        "packages/core/src/models.ts:7114"
       ],
       "named": [],
       "literals": []
@@ -5895,7 +5895,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/openai-responses-adapter.ts:192"
+        "packages/core/src/openai-responses-adapter.ts:198"
       ],
       "named": [
         "packages/core/src/openai-responses-adapter.ts:37"
@@ -8571,7 +8571,7 @@
         "packages/cli/src/chat/managed-settings.ts:858",
         "packages/cli/src/code-worker-provider-setup.ts:213",
         "packages/cli/src/connect/vendor-metadata.ts:38",
-        "packages/core/src/models.ts:6920",
+        "packages/core/src/models.ts:6931",
         "packages/studio-ui/src/story/echo-model.ts:16"
       ],
       "literals": [
@@ -8606,7 +8606,7 @@
         "packages/cli/src/memory-embedder-selection.ts:339",
         "packages/cli/src/providers/resolve-selection.ts:377",
         "packages/cli/src/providers/resolve-selection.ts:378",
-        "packages/core/src/models.ts:7177"
+        "packages/core/src/models.ts:7188"
       ],
       "named": [],
       "literals": [
@@ -8650,7 +8650,7 @@
         "packages/cli/src/chat/managed-settings.ts:859",
         "packages/cli/src/connect/vendor-metadata.ts:63",
         "packages/core/src/model-registry/builtin-providers.ts:62",
-        "packages/core/src/models.ts:6924",
+        "packages/core/src/models.ts:6935",
         "packages/studio-ui/src/story/echo-model.ts:19"
       ],
       "literals": [
@@ -9667,8 +9667,8 @@
         "packages/cli/src/chat/managed-settings.ts:863",
         "packages/cli/src/connect/vendor-metadata.ts:71",
         "packages/core/src/model-registry/builtin-providers.ts:72",
-        "packages/core/src/models.ts:6925",
-        "packages/core/src/models.ts:6926"
+        "packages/core/src/models.ts:6936",
+        "packages/core/src/models.ts:6937"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:47",

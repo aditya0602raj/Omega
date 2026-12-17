@@ -176,7 +176,7 @@ OMEGA_LIVE_MATRIX=1 CRUSOE_API_KEY=<value> node --import tsx --test examples/doc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6858-6875`, `packages/core/src/models.ts:7065-7067`, `packages/core/src/models.ts:7096-7108`.
+`packages/core/src/models.ts:6869-6886`, `packages/core/src/models.ts:7076-7078`, `packages/core/src/models.ts:7107-7119`.
 
 </details>
 
@@ -194,7 +194,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6800-6821`, `packages/core/src/models.ts:7003-7051`, `packages/core/src/models.ts:9787-9791`, `packages/core/src/models.ts:9911-9933`. Responses-only option refusal: `packages/core/src/models.ts:6911-6931`, `packages/core/src/models.ts:6945-6947`, `packages/core/src/models.ts:7000-7002`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6811-6832`, `packages/core/src/models.ts:7014-7062`, `packages/core/src/models.ts:9836-9840`, `packages/core/src/models.ts:9960-9982`. Responses-only option refusal: `packages/core/src/models.ts:6922-6942`, `packages/core/src/models.ts:6956-6958`, `packages/core/src/models.ts:7011-7013`.
 
 </details>
 

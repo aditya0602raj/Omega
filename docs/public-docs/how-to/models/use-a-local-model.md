@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4330-4336`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7059-7072`, `packages/core/src/models.ts:7073-7087`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2963-2967`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4330-4336`, `packages/core/src/models.ts:1056-1058`. The bearer header only when there is a key: `packages/core/src/models.ts:1193-1198`. The prefixes a model string can use: `packages/core/src/models.ts:6850-6860`, `packages/core/src/models.ts:7070-7083`, `packages/core/src/models.ts:7084-7098`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2963-2967`.
 
 </details>
 
@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1600-1610`. The tool message: `packages/core/src/models.ts:7932-7949`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1611-1621`. The tool message: `packages/core/src/models.ts:7973-7987`. The bearer header only when there is a key: `packages/core/src/models.ts:1193-1198`.
 
 </details>
 
@@ -177,7 +177,7 @@ The local servers in the CLI's catalog: `packages/core/src/model-registry/builti
 
 <details><summary>Source</summary>
 
-The provider's options hold no output length, and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:932-943`; `max_tokens` is sent only from the request: `packages/core/src/models.ts:1599`. `billing: "paid"`: `packages/core/src/models.ts:1070`.
+The provider's options hold no output length, and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:932-943`; `max_tokens` is sent only from the request: `packages/core/src/models.ts:1610`. `billing: "paid"`: `packages/core/src/models.ts:1077`.
 
 </details>
 
@@ -189,7 +189,7 @@ The provider's options hold no output length, and their `limits` cap a call's ou
 
 <details><summary>Source</summary>
 
-The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1017-1021`.
+The provider's HTTP error: `packages/core/src/models.ts:1349-1351`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1077`. The refusal: `packages/core/src/spend-budget.ts:1017-1021`.
 
 </details>
 
