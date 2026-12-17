@@ -199,8 +199,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   await rm(temporary, { recursive: true, force: true });
 });
-const deploy = (port: number) => deployLocalDocker({ projectPath: root, docker: fake.docker, port,
-  managedRevision: { expectedAdmissionGeneration: readLocalRecord(root, NAME)?.managed?.receipt.committedAdmissionGeneration ?? 0 } });
+const deploy = (port: number, extra: Partial<Parameters<typeof deployLocalDocker>[0]> = {}) => deployLocalDocker({ projectPath: root, docker: fake.docker, port,
+  managedRevision: { expectedAdmissionGeneration: readLocalRecord(root, NAME)?.managed?.receipt.committedAdmissionGeneration ?? 0 }, ...extra });
 const probe: typeof waitForHealth = async (base, options = {}) => {
   const response = fake.fetch(`${base}/health`);
   const body = await response.json();
@@ -298,5 +298,76 @@ describe("OME57-DOCKER: managed cutover names the candidate's activation refusal
     expect(deployed.revision).toBe(2);
     expect(readLocalRecord(root, NAME)?.current).toBe(2);
     expect(readLocalRecord(root, NAME)?.pendingCutover).toBeUndefined();
+  });
+
+  it("bounds tickets retries by explicit healthTimeoutMs beyond 4s and succeeds once capacity frees", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    const baseNow = Date.now();
+    let offsetMs = 0;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => baseNow + offsetMs);
+    let ticketRefusals = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId && ticketRefusals < 2) {
+        ticketRefusals += 1;
+        offsetMs += 4_500;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    try {
+      const deployed = await deploy(18081, { healthTimeoutMs: 12_000 });
+      expect(ticketRefusals).toBe(2);
+      expect(deployed.revision).toBe(2);
+      expect(readLocalRecord(root, NAME)?.current).toBe(2);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("stops retrying persistent tickets refusal immediately when AbortSignal aborts", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let attempts = 0;
+    const controller = new AbortController();
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        attempts += 1;
+        if (attempts === 1) controller.abort();
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const startedAt = Date.now();
+    const abortedMessage = await deploy(18081, { healthTimeoutMs: 30_000, signal: controller.signal }).then(
+      () => undefined,
+      (error: unknown) => error instanceof Error ? error.message : String(error)
+    );
+    // 1 activation attempt (aborted before any retry) + 1 reconciliation probe.
+    expect(attempts).toBe(2);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(abortedMessage).toContain("Revision admission refused: tickets");
+  });
+
+  it("stops retrying persistent tickets refusal once explicit healthTimeoutMs expires", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let attempts = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        attempts += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const startedAt = Date.now();
+    const boundedMessage = await deploy(18081, { healthTimeoutMs: 150 }).then(
+      () => undefined,
+      (error: unknown) => error instanceof Error ? error.message : String(error)
+    );
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(attempts).toBeLessThan(10);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(boundedMessage).toContain("Revision admission refused: tickets");
   });
 });

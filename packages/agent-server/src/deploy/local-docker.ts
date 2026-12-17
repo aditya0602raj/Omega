@@ -311,7 +311,7 @@ export interface LocalDockerDeployOptions {
    */
   readonly runStore?: LocalRunStore;
   readonly log?: (line: string) => void;
-  readonly onPhase?: (phase: StudioDeployPhase) => void;
+  readonly onPhase?: (phase: StudioDeployPhase) => void; readonly signal?: AbortSignal;
   /** Internal opt-in; the cutover coordinator supplies the durable admission generation. */
   readonly managedRevision?: {
     readonly expectedAdmissionGeneration: number;
@@ -1802,7 +1802,8 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       placeholderUnreserved = false;
       activationSent = true; // From here on, a transport failure is not permission to delete either boot.
       let receipt;
-      const ticketsRetryDeadline = Date.now() + Math.min(options.healthTimeoutMs ?? 120_000, 4_000);
+      const ticketsRetryTimeoutMs = options.healthTimeoutMs !== undefined && Number.isFinite(options.healthTimeoutMs) ? Math.max(0, options.healthTimeoutMs) : 4_000;
+      const ticketsRetryDeadline = Date.now() + ticketsRetryTimeoutMs;
       let ticketsRetryDelayMs = 25;
       try {
         for (;;) {
@@ -1811,13 +1812,12 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
             if (receipt.phase !== "active") throw new RevisionControlError("unknown");
             break;
           } catch (attemptError) {
-            if (
-              attemptError instanceof RevisionControlError &&
+            const remainingMs = ticketsRetryDeadline - Date.now();
+            if (attemptError instanceof RevisionControlError &&
               attemptError.refusal === "Revision admission refused: tickets" &&
-              Date.now() < ticketsRetryDeadline
-            ) {
-              const remainingMs = ticketsRetryDeadline - Date.now();
-              await new Promise((resolve) => setTimeout(resolve, Math.min(ticketsRetryDelayMs, Math.max(1, remainingMs))));
+              !options.signal?.aborted && remainingMs > 0) {
+              await waitRetryDelay(Math.min(ticketsRetryDelayMs, remainingMs), options.signal);
+              if (options.signal?.aborted) throw attemptError;
               ticketsRetryDelayMs = Math.min(150, ticketsRetryDelayMs + 25);
               continue;
             }
@@ -3127,4 +3127,19 @@ export class LocalContainerMissing extends LocalDeployError {
 /** Gives a docker inspect result's stderr to the unmanaged path's missing-container test. */
 export function dockerSaysNoSuchContainer(result: unknown): boolean {
   return NO_SUCH_CONTAINER.test(String(controlField(result, "stderr") ?? ""));
+}
+
+function waitRetryDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted || ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
