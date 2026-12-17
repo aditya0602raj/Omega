@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/write-an-eval-suite.md": {
-      "packages/cli/src/cli-main.ts:6098-6160": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "f1f9702fdd52" }],
+      "packages/cli/src/cli-main.ts:6098-6160": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "92c352d0940a" }],
       "packages/cli/src/cli-main.ts:7691-7696": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
       "packages/cli/src/cli-main.ts:7698-7721": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "116f7db77a4d" }],
       "packages/cli/src/cli-main.ts:7723-7749": [{ "text": "if (store !== undefined) {", "sha": "8f0770a80678" }],

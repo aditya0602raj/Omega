@@ -6111,7 +6111,7 @@ async function worker(args: string[]): Promise<number> {
   printWorkerResult({
     path: runStorePath,
     providerId: provider.id,
-    result,
+    result: withWorkerRunAdvice(result, provider.id),
     traceEvents: trace.events.length,
     json: hasFlag(args, "--json"),
     verdict, stale
@@ -8986,7 +8986,7 @@ function printRemoteWorkerResult(input: {
       server: input.result.serverUrl,
       provider: input.result.providerId,
       traceEvents: input.traceEvents,
-      worker: input.result,
+      worker: withRemoteWorkerRunAdvice(input.result),
       exit: {
         code: input.verdict.code,
         reason: input.verdict.reason,
@@ -9004,7 +9004,7 @@ function printRemoteWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`),
+    ...withRemoteWorkerRunAdvice(input.result).runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`),
     "",
     `Exit ${input.verdict.code}: ${input.verdict.reason}`
   ];
@@ -12117,4 +12117,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
-import { workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
