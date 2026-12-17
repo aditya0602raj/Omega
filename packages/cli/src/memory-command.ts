@@ -530,11 +530,11 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
       note: valueAfter(args, "--provenance-note"), ungated
     })
   );
-  const record = await store.put(stamped, { deduplicate: !args.includes("--allow-duplicate") }).catch(withCliWriteGateHint);
+  const { record, deduplicated } = await putMemoryRecordForCli(store, stamped, !args.includes("--allow-duplicate"));
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
-  output(io, args, { store: storePathFromArgs(args), record, ...(masked !== undefined ? { masked } : {}) }, [
-    `memory ${record.id} stored (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
+  output(io, args, { store: storePathFromArgs(args), record, ...(deduplicated ? { deduplicated: true } : {}), ...(masked !== undefined ? { masked } : {}) }, [
+    `memory ${record.id} ${deduplicated ? "already stored" : "stored"} (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
     // The workspace a put took from the folder's name is named, with the flag that reads it back from anywhere else.
     ...(explicitWorkspaceId === undefined && workspaceId !== undefined
       ? [`workspace ${maskEchoedValue(workspaceId)} (this folder's name); read it back elsewhere with --workspace-id ${maskEchoedValue(workspaceId)}`]
@@ -3915,4 +3915,17 @@ function replacedByText(mark: MemorySupersessionMark | undefined): string {
  */
 function replayRecalledAnyMemory(pack: { readonly entries: readonly unknown[]; readonly blocks: readonly { readonly workingMemory?: true }[] }): boolean {
   return pack.entries.length > 0 || pack.blocks.some((entry) => entry.workingMemory !== true);
+}
+
+/**
+ * Store a memory record for `omega memory put` and report whether deduplication returned an already-stored record.
+ */
+async function putMemoryRecordForCli(
+  store: FileMemoryStore,
+  recordInput: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
+  deduplicate: boolean
+): Promise<{ readonly record: MemoryRecord; readonly deduplicated: boolean }> {
+  const existingIds = deduplicate ? new Set((await store.list()).map((item) => item.id)) : undefined;
+  const record = await store.put(recordInput, { deduplicate }).catch(withCliWriteGateHint);
+  return { record, deduplicated: existingIds !== undefined && existingIds.has(record.id) };
 }
