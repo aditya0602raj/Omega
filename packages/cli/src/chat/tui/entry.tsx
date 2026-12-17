@@ -802,14 +802,23 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const altScreen = fullscreen && out.isTTY === true;
   if (altScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
   setTuiStdoutNonBlocking(out);
+  // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
+  // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.
+  const terminalTitle = terminalTitleEnabled({ isTTY: out.isTTY === true, env: io.env ?? process.env })
+    ? createTerminalTitle({ write: (sequence) => { out.write(sequence); }, project: path.basename(path.resolve(workspaceRoot)) })
+    : undefined;
+  if (terminalTitle !== undefined) attachTerminalTitle(controller, terminalTitle);
+  else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined;
   let exitText = "";
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
-      exitText = readTuiExitEpilogue(controller);
-      unmountRenderer?.();
+      try {
+        exitText = readTuiExitEpilogue(controller);
+        unmountRenderer?.();
+      } finally { terminalTitle?.close((sequence) => writeTerminalRestore(out, sequence)); } // every exit path (/exit, Ctrl-C, a signal, a crash) gets the terminal's own title back, even when the renderer throws
     },
     afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
     output: out,
@@ -831,6 +840,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   // it deterministically here rather than relying on the stdout guard, so no frame can contain a
   // stale elapsed figure above the banner.
   stopStartupProgress();
+  terminalTitle?.open();
   const { waitUntilExit, unmount } = render(
     // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
@@ -987,3 +997,4 @@ import { detectReusableLogins } from "../reusable-login.js";
 import { authMenuOffers } from "./auth-menu-offers.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { launchMotionOverride, type MotionLevel } from "./motion.js";
+import { attachTerminalTitle, createTerminalTitle, silenceTerminalTitle, terminalTitleEnabled } from "./terminal-title.js";

@@ -4143,6 +4143,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
   let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined;
+  // The session's `/title` (or its resumed title) for the terminal title; startup binds it, undefined until then.
+  let sessionTitleFn: () => string | undefined = () => undefined;
   // GATE-CMP-008 — hoisted accessor: `runTurn` must feed the SPEND sentinel the settled turn so
   // `--token-budget` / `--cost-budget-usd` actually engage on this (the default) surface. Startup
   // binds this to the session-scoped sentinel; a no-op until bound (same pattern as the accessors
@@ -6051,6 +6053,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // "auto-edit" the moment any shell command was session-approved).
         modeFn = () => operatorState.permissionMode;
         extraReadDirsFn = () => operatorState.extraReadDirs;
+        sessionTitleFn = () => operatorState.title;
         permissionModeFn = () => operatorState.permissionMode;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
         setPermissionModeImpl = (mode) => { const prevMode = operatorState.permissionMode; operatorState.permissionMode = mode; if (prevMode !== mode) { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: mode, source: "tui", surface: "tui" }); } handlers?.onStatus({ mode: modeFn() }); refreshLiveSelfAwareness?.(); };
@@ -13693,6 +13696,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const ignored = await gitCheckIgnoredPaths(options.workspaceRoot, relPaths);
       if (ignored.size === 0) return entries;
       return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
+    },
+
+    sessionTitle() {
+      return sessionTitleFn();
     },
 
     stop() {

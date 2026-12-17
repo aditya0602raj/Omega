@@ -52,6 +52,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
+  // Non-animation: the terminal title's rate limit (one write a second). Its trailing write carries the
+  // newest title (a turn that just ended) and must fire with motion off, or the tab keeps a stale title.
+  "terminal-title.ts",
   // Non-animation: the deadline on a turn's pre-model waits (@file reads, memory recall), which must
   // fire with motion off so a slow backend cannot hold the turn before the model is asked.
   "turn-await.ts",

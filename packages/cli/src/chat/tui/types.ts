@@ -649,6 +649,10 @@ export interface ChatTuiController {
    */
   shutdown?(): Promise<TuiShutdownResult>;
   stop(): void;
+  /** The session's title (`/title`, `/rename`, a resumed session's saved title); the terminal title shows it. */
+  sessionTitle?(): string | undefined;
+  /** The App cleared the view itself (`/clear`, `/cls`), without the controller; the terminal title starts its heading over. */
+  noteViewCleared?(): void;
 }
 
 export interface TuiEventHandlers {

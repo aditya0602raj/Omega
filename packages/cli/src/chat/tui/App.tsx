@@ -2902,7 +2902,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (state.status.statusLabel !== STARTUP_STATUS_LABEL && refuseSessionMutationWhileBusy(command ?? "/clear")) { return; }
         pendingTranscriptReloadRef.current = undefined;
         clearScreen();
-        dispatch({ type: "clear" });
+        dispatch({ type: "clear" }); controller.noteViewCleared?.(); // the terminal title's heading starts over
         setTodoModel(undefined);
         setTranscriptKey((k) => k + 1);
         // A wipe with no receipt reads as "the session is gone" — say what happened on the first
