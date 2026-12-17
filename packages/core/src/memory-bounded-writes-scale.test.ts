@@ -199,6 +199,300 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     },
   );
 
+  it.each(["in-memory", "file", "sqlite"] as const)(
+    "%s: indexes empty-string sessionId with own-field precedence and holds automatic writes without duplicating",
+    async (kind) => {
+      const dir = mkdtempSync(join(tmpdir(), `omega-bounded-empty-sid-${kind}-`));
+      const store =
+        kind === "in-memory"
+          ? new InMemoryMemoryStore()
+          : kind === "file"
+            ? new FileMemoryStore(join(dir, "mem.json"))
+            : await SqliteMemoryStore.open(join(dir, "mem.sqlite"));
+      try {
+        const findLive = findLiveOf(store);
+        const ownEmpty = await store.put({
+          scope: "agent",
+          agentId: "agent-empty-direct",
+          sessionId: "",
+          content: "empty-own-session",
+          tags: [],
+          importance: 0.5,
+        });
+        const metaEmpty = await store.put({
+          scope: "user",
+          ownerId: "user-empty",
+          content: "empty-meta-session",
+          tags: [],
+          importance: 0.5,
+          metadata: { sessionId: "" },
+        });
+        const ownEmptyBeatsMeta = await store.put({
+          scope: "agent",
+          agentId: "agent-empty-direct",
+          sessionId: "",
+          content: "empty-own-beats-meta",
+          tags: [],
+          importance: 0.5,
+          metadata: { sessionId: "other-session" },
+        });
+        await store.put({
+          scope: "agent",
+          agentId: "agent-empty-direct",
+          content: "missing-session",
+          tags: [],
+          importance: 0.5,
+        });
+        await store.put({
+          scope: "user",
+          ownerId: "user-empty",
+          content: "empty-metadata-no-session",
+          tags: [],
+          importance: 0.5,
+          metadata: {},
+        });
+        await store.put({
+          scope: "agent",
+          agentId: "agent-empty-direct",
+          sessionId: "non-empty-session",
+          content: "non-empty-session-content",
+          tags: [],
+          importance: 0.5,
+        });
+
+        const sessionOf = (record: MemoryRecord): unknown => {
+          if (
+            Object.prototype.hasOwnProperty.call(record, "sessionId") &&
+            record.sessionId !== undefined &&
+            record.sessionId !== null
+          ) {
+            return record.sessionId;
+          }
+          const meta = record.metadata;
+          return meta !== null &&
+            typeof meta === "object" &&
+            Object.prototype.hasOwnProperty.call(meta, "sessionId")
+            ? (meta as Record<string, unknown>).sessionId
+            : undefined;
+        };
+
+        const listEmptyIds = (await store.list())
+          .filter((r) => sessionOf(r) === "")
+          .map((r) => r.id)
+          .sort();
+        const foundEmptyIds = (await findLive({ sessionId: "" })).map((r) => r.id).sort();
+        expect(listEmptyIds).toEqual([ownEmpty.id, metaEmpty.id, ownEmptyBeatsMeta.id].sort());
+        expect(foundEmptyIds).toEqual(listEmptyIds);
+
+        expect(
+          (await findLive({ sessionId: "", trimmedContent: "empty-own-session" })).map((r) => r.id),
+        ).toEqual([ownEmpty.id]);
+        expect(
+          (await findLive({ scope: "user", sessionId: "", content: "empty-meta-session" })).map(
+            (r) => r.id,
+          ),
+        ).toEqual([metaEmpty.id]);
+        expect(
+          (
+            await findLive({
+              scope: "agent",
+              sessionId: "",
+              content: "empty-own-beats-meta",
+            })
+          ).map((r) => r.id),
+        ).toEqual([ownEmptyBeatsMeta.id]);
+
+        // Own empty sessionId takes precedence over metadata.sessionId = "other-session".
+        expect(await findLive({ sessionId: "other-session" })).toEqual([]);
+
+        // Delete removes empty-session records cleanly from the bounded index.
+        expect(await store.delete(ownEmpty.id)).toBe(true);
+        expect(await findLive({ sessionId: "", trimmedContent: "empty-own-session" })).toEqual([]);
+        expect((await findLive({ sessionId: "" })).map((r) => r.id).sort()).toEqual(
+          [metaEmpty.id, ownEmptyBeatsMeta.id].sort(),
+        );
+
+        // Update on stores supporting update() keeps empty-session index consistent.
+        if ("update" in store && typeof store.update === "function") {
+          await store.update(ownEmptyBeatsMeta.id, { content: "empty-own-beats-meta-v2" });
+          expect(await findLive({ sessionId: "", content: "empty-own-beats-meta" })).toEqual([]);
+          expect(
+            (await findLive({ sessionId: "", content: "empty-own-beats-meta-v2" })).map(
+              (r) => r.id,
+            ),
+          ).toEqual([ownEmptyBeatsMeta.id]);
+        }
+
+        // End-to-end automaticConversationWriteHeld with sessionId: "" does not duplicate.
+        const toolCallingProvider: ModelProvider = {
+          id: "stub:empty-tool",
+          supports: ["text", "tools"],
+          async generate(req) {
+            const hasToolResult = req.messages.some((m) => m.role === "tool");
+            if (!hasToolResult) {
+              return {
+                content: "",
+                finishReason: "tool_calls",
+                toolCalls: [
+                  {
+                    id: "tc-empty-1",
+                    name: "direct_remember_empty",
+                    arguments: { text: "empty-session-trimmed-fact" },
+                  },
+                ],
+                usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+              };
+            }
+            return {
+              content: "Empty session noted!",
+              finishReason: "stop",
+              usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+            };
+          },
+        };
+
+        const omega = createOmega({
+          memory: store,
+          providers: [fastStubProvider(), toolCallingProvider],
+          agents: [
+            {
+              id: "agent-empty-own",
+              name: "Empty Own Session Agent",
+              model: "stub:fast",
+              instructions: "Test",
+              memory: {
+                enabled: true,
+                scopes: ["agent"] as const,
+                writeUserMessages: true,
+                writeAssistantMessages: true,
+              },
+            },
+            {
+              id: "agent-empty-owner",
+              name: "Empty Owner Agent",
+              model: "stub:fast",
+              instructions: "Test",
+              memory: {
+                enabled: true,
+                scopes: ["user"] as const,
+                writeUserMessages: true,
+                writeAssistantMessages: true,
+              },
+            },
+            {
+              id: "agent-empty-tool",
+              name: "Empty Tool Agent",
+              model: "stub:empty-tool",
+              instructions: "Test",
+              tools: ["direct_remember_empty"],
+              memory: {
+                enabled: true,
+                scopes: ["user", "agent", "workspace"] as const,
+                writeUserMessages: true,
+                writeAssistantMessages: true,
+              },
+            },
+          ],
+          tools: [
+            {
+              name: "direct_remember_empty",
+              description: "Writes directly to store.put with empty sessionId metadata",
+              inputSchema: {
+                type: "object",
+                properties: { text: { type: "string" } },
+                required: ["text"],
+              },
+              async execute(raw, ctx) {
+                const { text } = raw as { text: string };
+                await store.put({
+                  scope: "workspace",
+                  agentId: "agent-empty-tool",
+                  workspaceId: "ws-empty",
+                  content: text,
+                  tags: ["user-fact"],
+                  importance: 0.9,
+                  metadata: { sessionId: ctx.sessionId },
+                });
+                return { saved: true };
+              },
+            },
+          ],
+        });
+
+        // Warmup so periodic decay maintenance is not triggered during spied runs.
+        await omega.run("agent-empty-own", {
+          input: "warmup-empty",
+          sessionId: "warmup-sid",
+        });
+
+        // A record with missing sessionId must NOT hold an automatic write for sessionId: "".
+        await store.put({
+          scope: "agent",
+          agentId: "agent-empty-own",
+          content: "missing-session-does-not-hold",
+          tags: ["conversation"],
+          importance: 0.3,
+        });
+        await omega.run("agent-empty-own", {
+          input: "missing-session-does-not-hold",
+          sessionId: "",
+        });
+        const afterMissingCheck = (await store.list("agent")).filter(
+          (r) => r.content === "missing-session-does-not-hold",
+        );
+        expect(afterMissingCheck).toHaveLength(2);
+        expect(afterMissingCheck.filter((r) => sessionOf(r) === "")).toHaveLength(1);
+
+        // Repeated agent-scope automatic write with own sessionId: "" must hold (0 list calls, no duplicates).
+        const listSpy = vi.spyOn(store, "list");
+        await omega.run("agent-empty-own", {
+          input: "repeat-empty-own-scope",
+          sessionId: "",
+        });
+        await omega.run("agent-empty-own", {
+          input: "repeat-empty-own-scope",
+          sessionId: "",
+        });
+        // Repeated owner-bound user-scope automatic write with metadata.sessionId: "".
+        await omega.run("agent-empty-owner", {
+          input: "repeat-empty-owner-scope",
+          sessionId: "",
+          userId: "user-empty",
+          workspaceId: "ws-empty",
+        });
+        await omega.run("agent-empty-owner", {
+          input: "repeat-empty-owner-scope",
+          sessionId: "",
+          userId: "user-empty",
+          workspaceId: "ws-empty",
+        });
+        // Same-run trimmed workspace tool write with metadata.sessionId === "".
+        await omega.run("agent-empty-tool", {
+          input: "  empty-session-trimmed-fact  ",
+          sessionId: "",
+          userId: "user-empty",
+          workspaceId: "ws-empty",
+        });
+        expect(listSpy).not.toHaveBeenCalled();
+        listSpy.mockRestore();
+
+        const allAfter = await store.list();
+        expect(
+          allAfter.filter((r) => r.scope === "agent" && r.content === "repeat-empty-own-scope"),
+        ).toHaveLength(1);
+        expect(
+          allAfter.filter((r) => r.scope === "user" && r.content === "repeat-empty-owner-scope"),
+        ).toHaveLength(1);
+        expect(
+          allAfter.filter((r) => r.content.trim() === "empty-session-trimmed-fact"),
+        ).toHaveLength(1);
+      } finally {
+        if ("close" in store && typeof store.close === "function") await store.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("handles expiration past 16 stale copies, same-run delete/update invalidation, and multi-tenant isolation", async () => {
     const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
     const expiredAt = new Date(Date.now() - 60_000).toISOString();

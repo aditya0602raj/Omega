@@ -4179,8 +4179,8 @@ async function findLiveSqliteMemoryStore(
       const sql =
         `SELECT * FROM omega_memory WHERE session_id = ?${extraSql} ` +
         `UNION ALL ` +
-        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND (session_id IS NULL OR session_id != ?)${extraSql}`;
-      const unionParams = [sessionId, ...extraParams, sessionId, sessionId, ...extraParams];
+        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND session_id IS NULL${extraSql}`;
+      const unionParams = [sessionId, ...extraParams, sessionId, ...extraParams];
       return filterTrimmed(
         (db.prepare(sql).all(...unionParams) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable)
       );

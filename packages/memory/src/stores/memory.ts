@@ -18318,10 +18318,10 @@ function checkBoundedQueryIds(query: MemoryBoundedQueryInternal): void {
 
 function recordSessionKeyForBoundedIndex(record: MemoryRecord): string | undefined {
   const own = ownField(record, "sessionId");
-  if (typeof own === "string" && own.length > 0) return own;
+  if (own !== undefined && own !== null) return typeof own === "string" ? own : undefined;
   const meta = ownField(record, "metadata");
   const nested = meta !== null && typeof meta === "object" ? ownField(meta, "sessionId") : undefined;
-  return typeof nested === "string" && nested.length > 0 ? nested : undefined;
+  return typeof nested === "string" ? nested : undefined;
 }
 
 function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
