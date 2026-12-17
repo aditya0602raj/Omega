@@ -37,7 +37,8 @@ import {
   societyRunBudgetStopText,
   societyRunModelReportsNoUsage,
   societyRunModelUnpricedReason,
-  type SocietyRunBudget
+  type SocietyRunBudget,
+  type SocietyRunBudgetInFlight
 } from "./society/run-budget.js";
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
@@ -181,6 +182,8 @@ export interface SocietyRunReport {
   readonly verification?: SocietyRunVerificationReport;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly terminatedBy: string | null;
+  /** At a spent budget: the calls already sent and still running, stopped uncounted (run-budget.ts inFlightAtStop). */
+  readonly inFlightAtStop?: SocietyRunBudgetInFlight;
 }
 
 interface RouteOutcome {
@@ -353,7 +356,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
+    terminatedBy: stoppedBy ?? null, ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -588,6 +591,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
   lines.push(
     `  Roles       : ${report.roles.length > 0 ? report.roles.join(", ") : report.route === "elastic" ? "none (elastic members are lanes of the goal)" : "none"}`,
     `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`,
+    ...(report.inFlightAtStop !== undefined && report.inFlightAtStop.calls > 0 ? [inFlightLine(report.inFlightAtStop)] : []),
     ...verificationLines,
     `  Terminated  : ${terminatedText}`,
     "",
@@ -596,6 +600,12 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     ""
   );
   return lines.join("\n");
+}
+
+/** The Terminated line's companion at a spent budget: the calls already sent, which the stop and Usage do not count. */
+function inFlightLine(inFlight: SocietyRunBudgetInFlight): string {
+  const calls = inFlight.calls === 1 ? "1 model call was" : `${inFlight.calls} model calls were`;
+  return `  In flight   : ${calls} already sent when the budget was spent; stopped and not in Usage, but a provider may still bill them (prompts about ${inFlight.estimatedInputTokens} input tokens)`;
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
