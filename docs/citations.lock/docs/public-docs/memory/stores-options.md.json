@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/stores-options.md": {
-      "packages/core/src/contexts.ts:700-728": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/sqlite.ts:3338-3372": [{ "text": "/** Index tag membership, not block content. Backfill old files once; triggers also cover restore and older writers. */", "sha": "28efa1d070ee" }],
-      "packages/core/src/sqlite.ts:476-483": [{ "text": "}", "sha": "d2261bff7677" }],
+      "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/sqlite.ts:3465-3499": [{ "text": "/** Index tag membership, not block content. Backfill old files once; triggers also cover restore and older writers. */", "sha": "28efa1d070ee" }],
+      "packages/core/src/sqlite.ts:509-516": [{ "text": "}", "sha": "d2261bff7677" }],
       "packages/memory/src/stores/memory.ts:1282-1438": [{ "text": "/**", "sha": "ffcdba2b9583" }],
       "packages/memory/src/stores/memory.ts:13314-13322": [{ "text": "value === \"custom\"", "sha": "e68206aed7d2" }],
       "packages/memory/src/stores/memory.ts:13342-13365": [{ "text": "});", "sha": "3d20957497de" }],

@@ -201,6 +201,8 @@ import {
   type WorkflowRunListQuery,
   workflowRunRecord,
   type WorkflowRunCreate,
+  applyCheckpointAppendToRecord,
+  type WorkflowRunCheckpointAppend,
   type WorkflowRunExpiryCandidate,
   type WorkflowRunMetadataIndexKey,
   type WorkflowRunRecord,
@@ -1749,7 +1751,10 @@ export class SqliteOmegaDurableTaskJournalStore implements OmegaDurableTaskJourn
  *
  * Workflow run payloads are kept whole so resume/evidence semantics stay shared
  * with `workflow-runs.ts`; indexed columns make run history, approval queues,
- * and hosted workflow inspection durable across process restarts.
+ * and hosted workflow inspection durable across process restarts. Appended
+ * checkpoints live in `omega_workflow_run_checkpoints`; direct SQL updates or
+ * deletes on `omega_workflow_runs` that bypass this store must clear matching
+ * rows in `omega_workflow_run_checkpoints` too.
  */
 export class SqliteWorkflowRunStore implements WorkflowRunStore {
   private inTransaction = false;
@@ -1778,9 +1783,83 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return record;
   }
 
+  private hydrateRecord(record: WorkflowRunRecord): WorkflowRunRecord {
+    const cpRows = this.db.prepare(
+      "SELECT payload_json FROM omega_workflow_run_checkpoints WHERE run_id = ? ORDER BY seq ASC"
+    ).all(record.id) as Array<{ payload_json?: unknown }>;
+    if (cpRows.length === 0) return record;
+    let acc: WorkflowRunRecord = record;
+    for (const cpRow of cpRows) {
+      if (typeof cpRow.payload_json !== "string") continue;
+      const entry = JSON.parse(cpRow.payload_json) as Omit<WorkflowRunCheckpointAppend, "workflow" | "input">;
+      acc = applyCheckpointAppendToRecord(acc, {
+        ...entry,
+        workflow: acc.workflow,
+        input: acc.input
+      });
+    }
+    return acc;
+  }
+
   async get(id: string): Promise<WorkflowRunRecord | undefined> {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    return row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    return row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    return this.transaction(() => {
+      const createdAt = entry.createdAt ?? new Date().toISOString();
+      const existingRow = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      if (existingRow === undefined || existingRow === null || entry.isFirst) {
+        const headerRecord = workflowRunRecord({
+          workflow: entry.workflow,
+          input: entry.input,
+          run: {
+            id: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            output: null,
+            steps: [],
+            checkpoints: [],
+            ...(entry.state !== undefined ? { state: entry.state } : {})
+          },
+          createdAt,
+          ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {})
+        });
+        this.saveRecord(headerRecord, false);
+      }
+      const seqRow = this.db.prepare(
+        "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM omega_workflow_run_checkpoints WHERE run_id = ?"
+      ).get(entry.runId) as { max_seq?: number } | undefined;
+      const nextSeq = (typeof seqRow?.max_seq === "number" ? seqRow.max_seq : 0) + 1;
+      const cpPayload = {
+        runId: entry.runId,
+        workflowId: entry.workflowId,
+        traceId: entry.traceId,
+        status: entry.status,
+        startedAt: entry.startedAt,
+        endedAt: entry.endedAt,
+        supersteps: entry.supersteps,
+        createdAt,
+        ...(entry.state !== undefined ? { state: entry.state } : {}),
+        ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+        ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+        checkpoint: entry.checkpoint
+      };
+      this.db.prepare(
+        "INSERT OR REPLACE INTO omega_workflow_run_checkpoints (run_id, seq, checkpoint_id, payload_json) VALUES (?, ?, ?, ?)"
+      ).run(entry.runId, nextSeq, entry.checkpoint.id, JSON.stringify(cpPayload));
+      this.db.prepare(
+        "UPDATE omega_workflow_runs SET status = ?, updated_at = ?, ended_at = ?, supersteps = ?, checkpoint_count = checkpoint_count + 1 WHERE id = ?"
+      ).run(entry.status, entry.endedAt, entry.endedAt, entry.supersteps, entry.runId);
+      const base = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      const baseRec = workflowRunRecordFromRow(base);
+      return this.hydrateRecord(baseRec);
+    });
   }
 
   async listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]> {
@@ -1815,7 +1894,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined
   ): WorkflowRunRecord | undefined {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    const current = row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    const current = row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
     const input = build(current);
     if (input === undefined) return undefined;
     const { run: { id: recordId } } = input;
@@ -1831,7 +1910,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = status === undefined
       ? this.db.prepare("SELECT payload_json FROM omega_workflow_runs ORDER BY created_at ASC, rowid ASC").all()
       : this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async findByMetadata(
@@ -1848,7 +1927,7 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = this.db.prepare(
       `SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.${key}') = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
     ).all(value, limit);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async listWaitingExpiryCandidates(options?: {
@@ -1874,14 +1953,18 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const query = workflowThreadQuery(threadId, options);
     // An upsert keeps its rowid, so among runs created in the same millisecond the later first save comes first.
     return this.db.prepare(`SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?
-      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(query.threadId, query.limit).map(workflowRunRecordFromRow);
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(query.threadId, query.limit).map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
   }
 
   async deleteByThread(threadId: string): Promise<WorkflowThreadDeletion> {
     const checked = checkedWorkflowThreadId(threadId);
     return this.transaction(() => {
       const rows = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").all(checked);
-      const checkpoints = rows.map(workflowRunRecordFromRow).reduce((sum, record) => sum + record.run.checkpoints.length, 0);
+      const hydrated = rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
+      const checkpoints = hydrated.reduce((sum, record) => sum + record.run.checkpoints.length, 0);
+      for (const record of hydrated) {
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
+      }
       this.db.prepare("DELETE FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").run(checked);
       return { runs: rows.length, checkpoints };
     });
@@ -1893,9 +1976,10 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return this.transaction(() => {
       let removed = 0;
       const rows = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.threadId') = ?").all(checked);
-      for (const record of rows.map(workflowRunRecordFromRow)) {
+      for (const record of rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)))) {
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
         this.db.prepare("UPDATE omega_workflow_runs SET payload_json = ?, checkpoint_count = ? WHERE id = ?")
           .run(JSON.stringify(workflowRunRecordToJson(pruned)), pruned.run.checkpoints.length, record.id);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
@@ -1908,9 +1992,12 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     this.db.close();
   }
 
-  private saveRecord(record: WorkflowRunRecord): void {
+  private saveRecord(record: WorkflowRunRecord, preserveDeltaCheckpoints = false): void {
     const payload = workflowRunRecordToJson(record);
     this.transaction(() => {
+      if (!preserveDeltaCheckpoints) {
+        this.db.prepare("DELETE FROM omega_workflow_run_checkpoints WHERE run_id = ?").run(record.id);
+      }
       this.db
         .prepare(`
           INSERT INTO omega_workflow_runs (
@@ -2698,6 +2785,13 @@ function setupWorkflowRunSchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_status_idx ON omega_workflow_runs(status);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_created_idx ON omega_workflow_runs(created_at);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_updated_idx ON omega_workflow_runs(updated_at);
+    CREATE TABLE IF NOT EXISTS omega_workflow_run_checkpoints (
+      run_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      checkpoint_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (run_id, seq)
+    ) STRICT;
   `);
 }
 

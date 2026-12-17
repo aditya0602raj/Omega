@@ -50,7 +50,7 @@
       "packages/agent-server/src/deploy/deployment-runs.ts:79-82": [{ "text": "const next = required(body, \"nextCursor\");", "sha": "8af68ea11966" }],
       "packages/agent-server/src/deploy/deployment-runs.ts:8-10": [{ "text": "// The parser keeps only the fields typed below, so a field the control plane adds later (or a credential in one) never", "sha": "62336b7ae8b1" }],
       "packages/agent-server/src/deploy/deployment-runs.ts:85-98": [{ "text": "function run(value: unknown): DeploymentRunRecord {", "sha": "f463b24ba0c0" }],
-      "packages/agent-server/src/deploy/deps/install-plan.ts:80-81": [{ "text": "const DEFAULT_RUNTIME_PROVIDES_PUBLISHED_CORE = defaultRuntimeProvidesPublishedCore();", "sha": "0e80f9070cbe" }],
+      "packages/agent-server/src/deploy/deps/install-plan.ts:81-82": [{ "text": "", "sha": "00dc4efe584a" }],
       "packages/agent-server/src/deploy/dockerfile.ts:125-151": [{ "text": "`FROM ${options.baseImage}`,", "sha": "e143818fd8f7" }],
       "packages/agent-server/src/deploy/dockerfile.ts:45": [{ "text": "export const DEFAULT_BASE_IMAGE = \"node:22-bookworm-slim\";", "sha": "b183dd653720" }],
       "packages/agent-server/src/deploy/local-docker-list.ts:84-104": [{ "text": "const records = projectDeployments(options.projectRoot);", "sha": "43b66bbaebd6" }],

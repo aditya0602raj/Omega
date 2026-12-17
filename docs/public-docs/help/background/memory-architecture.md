@@ -116,7 +116,7 @@ The Vertex AI Vector Search driver lives in `@omega/core` (`packages/core/src/me
 
 <details><summary>Source</summary>
 
-The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:263`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2793`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3392` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10093`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:237`.
+The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:263`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2793`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3392` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10093`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:239`.
 
 </details>
 

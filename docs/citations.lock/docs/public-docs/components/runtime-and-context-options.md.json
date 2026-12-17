@@ -259,7 +259,7 @@
       "packages/core/src/tools.ts:667-697": [{ "text": "/**", "sha": "0c92cb4df504" }],
       "packages/core/src/tools.ts:684-691": [{ "text": "if (executionOptions.toolRetry !== undefined) {", "sha": "886205d100ce" }],
       "packages/core/src/tools.ts:912-940": [{ "text": "} catch (error) {", "sha": "da92c283c479" }],
-      "packages/core/src/types.ts:1737-1741": [{ "text": "/**", "sha": "d30b7f05ab76" }],
+      "packages/core/src/types.ts:1739-1743": [{ "text": "/**", "sha": "d30b7f05ab76" }],
       "packages/core/src/types.ts:390-399": [{ "text": "/**", "sha": "c4b7d9f0ee72" }],
       "packages/core/src/war-pressure.ts:429-474": [{ "text": "export interface RuntimePressureOptions {", "sha": "9ba0420300a1" }],
       "packages/core/src/war-pressure.ts:499-560": [{ "text": "constructor(options: RuntimePressureOptions = {}) {", "sha": "1f17bb7d7949" }],

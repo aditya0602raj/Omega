@@ -98,7 +98,7 @@
       "packages/core/src/runtime.ts:1361-1366": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/simulation.ts:104-222": [{ "text": "export class SimulationRunner {", "sha": "f3280a31dca9" }],
       "packages/core/src/simulation.ts:143-149": [{ "text": "const { score, passedTurns, failedTurns, passed } = aggregateTurns(turnResults);", "sha": "fa7f45ded003" }],
-      "packages/core/src/sqlite.ts:1227-1234": [{ "text": "/**", "sha": "de39b0413d20" }],
+      "packages/core/src/sqlite.ts:1260-1267": [{ "text": "/**", "sha": "de39b0413d20" }],
       "packages/core/src/testing/replay-fetch.ts:389": [{ "text": "export async function withReplay<T>(", "sha": "9f2b79f8fdd0" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/tool-use-eval.ts:137-142": [{ "text": "const DEFAULT_PENALTIES: Record<ToolUseDefectKind, number> = {", "sha": "0628d4ac04a3" }],

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/retrieval.md": {
-      "packages/core/src/sqlite.ts:265-277": [{ "text": "}", "sha": "5d5844e74d43" }],
+      "packages/core/src/sqlite.ts:267-279": [{ "text": "}", "sha": "5d5844e74d43" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
       "packages/memory/src/embedding.ts:245": [{ "text": "* resolves against moving DOWN: **90 loses @50 by −0.0065 on 0/10 discordant, p=1.95e-03.** The", "sha": "a308cbcb2b9d" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],

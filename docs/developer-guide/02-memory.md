@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:210-246`, `packages/memory/src/stores/memory.ts:267-293`
+`packages/core/src/sqlite.ts:212-248`, `packages/memory/src/stores/memory.ts:267-293`
 
 </details>
 
@@ -600,7 +600,7 @@ but the shape of your latency curve will.
 
 <details><summary>Source</summary>
 
-- `packages/core/src/sqlite.ts:267-279`
+- `packages/core/src/sqlite.ts:269-281`
 - `packages/memory/src/backends/memory-sqlite-vector.ts:70`
 
 </details>
