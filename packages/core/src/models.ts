@@ -9507,12 +9507,6 @@ class ResponsesStreamState {
   }
 }
 
-/**
- * Read an SSE (`text/event-stream`) HTTP body as a sequence of `data:` payload strings. Exported so
- * sibling providers on other wire shapes (e.g. the native Vertex Gemini `streamGenerateContent?alt=sse`
- * provider) reuse the SAME careful CRLF-normalization + abort-aware reader instead of re-implementing it.
- * Byte-identical for existing callers (only the visibility changed).
- */
 /** Context attached to {@link readServerSentEventData} so mid-stream transport cuts wrap cleanly into {@link ModelStreamInterruptedError}. */
 export interface SseStreamContext {
   readonly providerId: string;
@@ -9520,6 +9514,12 @@ export interface SseStreamContext {
   readonly expected?: string;
 }
 
+/**
+ * Read an SSE (`text/event-stream`) HTTP body as a sequence of `data:` payload strings. Exported so
+ * sibling providers on other wire shapes (e.g. the native Vertex Gemini `streamGenerateContent?alt=sse`
+ * provider) reuse the SAME careful CRLF-normalization + abort-aware reader instead of re-implementing it.
+ * Byte-identical for existing callers (only the visibility changed).
+ */
 export async function* readServerSentEventData(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,

@@ -22,14 +22,6 @@ import { maskKnownCredentialValues } from "./provider-secret-mask.js";
 /** The `code` of {@link ModelStreamInterruptedError}. */
 export const MODEL_STREAM_INTERRUPTED_ERROR_CODE = "MODEL_STREAM_INTERRUPTED" as const;
 
-/**
- * A model stream ended before the wire's terminal event, so what it sent is not a whole answer.
- *
- * It is not marked replay-safe: the vendor may already have billed the work. A retry wrapper can replace a
- * reasoning-only stream once, or retry an interruption before output with `isAdditionalReplaySafe:
- * isModelStreamInterruptedError`. Either may incur a second charge. Text or tool calls prevent replay. A
- * `modelRouter` falls back on it like on any route error.
- */
 /** Structured metadata attached to a {@link ModelStreamInterruptedError}. */
 export interface ModelStreamInterruptedDetails {
   /** Number of wire SSE events/frames received before the stream stopped. */
@@ -42,6 +34,14 @@ export interface ModelStreamInterruptedDetails {
   readonly cause?: unknown;
 }
 
+/**
+ * A model stream ended before the wire's terminal event, so what it sent is not a whole answer.
+ *
+ * It is not marked replay-safe: the vendor may already have billed the work. A retry wrapper can replace a
+ * reasoning-only stream once, or retry an interruption before output with `isAdditionalReplaySafe:
+ * isModelStreamInterruptedError`. Either may incur a second charge. Text or tool calls prevent replay. A
+ * `modelRouter` falls back on it like on any route error.
+ */
 export class ModelStreamInterruptedError extends Error {
   /** Always `MODEL_STREAM_INTERRUPTED`. */
   readonly code = MODEL_STREAM_INTERRUPTED_ERROR_CODE;
