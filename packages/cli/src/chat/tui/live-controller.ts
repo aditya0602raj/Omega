@@ -4,7 +4,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "../status-formatters.js";
-import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js";
+import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js"; import { stripDebugReceiptLinesUnless, verifyTreeReceiptMessage } from "../debug-receipt-lines.js";
 import { withOutputTruncationNotice } from "../../output-truncation.js";
 import {
   compactGovernedProcessBaseline,
@@ -4422,7 +4422,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // capture io; each runs inside its own async scope, so its writes, its cancel signal (handed to it
   // by the composition's `getSignal`) and the model turn it asks for are its own, and a finished
   // command's scope is closed.
-  const commandScopes = createCommandScopes({ clean: cleanSlashOutput });
+  const commandScopes = createCommandScopes({ clean: (raw) => stripDebugReceiptLinesUnless(cleanSlashOutput(raw), { verbose: displayPreferences?.verbose === true, env: options.io.env ?? process.env }) }); // OME-2613
   // Unscoped callers get a throwaway buffer: nothing reads it, so nothing may accumulate in it.
   const currentCommandOutput = (): string[] => commandScopes.current()?.output ?? [];
   const writeCommandOutput = (value: string): void => { commandScopes.write(value); };
@@ -11493,13 +11493,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 }).catch(() => undefined)
               : undefined;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
-            // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail.
+            // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail (/verbose-only unless it failed).
             if (!signal.aborted && ownsTurn()) {
               for (const line of reconcileTurnVerdict(formatVerificationCaveat(settledRun), verifyReceipt)) {
                 h.onMessage({
                   id: `${line.kind === "caveat" ? "verify-caveat" : "verify-tree"}-${turn}-${createIdentifierSuffix()}`,
                   role: "system",
-                  text: line.text
+                  ...(line.kind === "verify" && verifyReceipt !== undefined ? verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env) : { text: line.text })
                 });
               }
             }
