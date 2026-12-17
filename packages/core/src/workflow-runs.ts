@@ -389,7 +389,6 @@ function conditionalRecord(
   return workflowRunRecord(input);
 }
 
-/** A run store kept in process memory; lost when the process exits. */
 const INDEXED_METADATA_KEYS: readonly WorkflowRunMetadataIndexKey[] = [
   "resumedFromCheckpointId",
   "adapterInvocationId",
@@ -445,6 +444,7 @@ function applyCheckpointAppendToRecord(
   };
 }
 
+/** A run store kept in process memory; lost when the process exits. */
 export class InMemoryWorkflowRunStore implements WorkflowRunStore {
   private readonly records = new Map<string, WorkflowRunRecord>();
   private readonly metadataIndex = new Map<WorkflowRunMetadataIndexKey, Map<string, Set<string>>>(

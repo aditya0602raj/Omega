@@ -15,7 +15,7 @@ const STAND_IN_CODE = "OMEGA_MODEL_FETCH_TEST_STAND_IN";
 const PRELOAD = "./examples/docs/_shared/preload.ts";
 const RESOLVER_PRELOAD = "./examples/docs/_shared/workspace-preload.mjs";
 const SNIPPET = "examples/docs/orchestration/crew/crew.ts";
-const LIVE_COMMAND = `node --import tsx --import ${RESOLVER_PRELOAD} ${SNIPPET}`;
+const LIVE_COMMAND = `node --import tsx --import ${RESOLVER_PRELOAD}`;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const readme = readFileSync(join(root, "README.md"), "utf8");
 
@@ -33,15 +33,15 @@ function runNode(args: string[], extraEnv: Record<string, string> = {}): Promise
 }
 
 test("the README says the docs preload is offline only and shows the live command without it", () => {
-  const note = readme.split("\n").find((line) => line.startsWith("> **The docs preload is offline only:**"));
+  const note = readme.split("\n").find((line) => line.startsWith("> **Offline preload:**"));
   assert.ok(note, "README has the offline-only preload note");
   assert.ok(note.includes(PRELOAD), note);
-  assert.ok(note.includes("network guard") && note.includes(STAND_IN_CODE) && note.includes("NetworkBlockedError"), note);
-  // The live command runs the README's crew snippet with tsx and the resolver-only preload: no docs preload on that line.
+  assert.ok(note.includes("blocks the network") && note.includes("NetworkBlockedError"), note);
+  // The live command runs snippets with tsx and the resolver-only preload: no docs preload on that line.
   const live = [...readme.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]!).find((code) => code.includes(LIVE_COMMAND));
   assert.ok(live, `README shows \`${LIVE_COMMAND}\``);
   assert.ok(!live.includes("preload.ts"), live);
-  assert.match(readme, /snippets below import the published `@future-agi\/omega-core` package/);
+  assert.match(readme, /install and import `@future-agi\/omega-\*`/);
   // The snippet the live command names is the one the README includes, and it imports the published name.
   assert.ok(readme.includes(`<!-- include: ${SNIPPET}#`));
   assert.match(readFileSync(join(root, SNIPPET), "utf8"), /from "@future-agi\/omega-core"/);

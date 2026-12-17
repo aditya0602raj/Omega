@@ -4326,10 +4326,6 @@ export function echoModel(id = "echo"): ModelProvider {
   };
 }
 
-/**
- * A model provider for an OpenAI-compatible Chat Completions endpoint. The id defaults to
- * `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.
- */
 function wrapDefaultSdkModelRetry(
   provider: ModelProvider,
   retry: boolean | ModelRetryOptions | undefined,
@@ -4346,6 +4342,10 @@ function wrapDefaultSdkModelRetry(
   );
 }
 
+/**
+ * A model provider for an OpenAI-compatible Chat Completions endpoint. The id defaults to
+ * `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.
+ */
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
   const { retry, ...providerOptions } = options;
   const provider = new ChatCompletionsCompatibleProvider({

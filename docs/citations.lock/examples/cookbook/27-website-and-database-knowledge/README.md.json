@@ -12,7 +12,7 @@
       "packages/memory/src/ingest/connector-crawl.ts:188-285": [{ "text": "export async function crawlSite(options: MemoryCrawlOptions): Promise<{ pages: CrawledPage[]; log: CrawlLog }> {", "sha": "e5087572c882" }],
       "packages/memory/src/ingest/connector-crawl.ts:199": [{ "text": "const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));", "sha": "7f3694dbb48c" }],
       "packages/memory/src/ingest/connector-crawl.ts:267-283": [{ "text": "let response: MemoryCrawlResponse;", "sha": "9d37a5cd299c" }],
-      "packages/memory/src/ingest/connector-crawl.ts:432-481": [{ "text": "/**", "sha": "9838533add5b" }],
+      "packages/memory/src/ingest/connector-crawl.ts:513-595": [{ "text": "/**", "sha": "08d60b7a0ace" }],
       "packages/memory/src/ingest/connector-crawl.ts:62-66": [{ "text": "export interface MemoryCrawlOptions extends CrawlScope {", "sha": "61d76451058b" }],
       "packages/memory/src/ingest/connector-database.ts:118-133": [{ "text": "/**", "sha": "1391d5f70522" }],
       "packages/memory/src/ingest/connector-database.ts:246-290": [{ "text": "const excluded = new Set((spec.excludeColumns ?? []).map((name) => name.toLowerCase()));", "sha": "15dbfd90e151" }],

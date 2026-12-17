@@ -448,11 +448,23 @@ function valueExportsOf(ctx, module) {
 const INCLUDE_MARKER = /^\s*<!--\s*include:\s*([^\s#]+)(?:#L\d+-L\d+)?\s*-->\s*$/;
 const IMPORT_LIST = /\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
 
-/** Names imported from `module` (or one of its subpaths) by `import { … } from "…"` statements in `code`. */
+/**
+ * The workspace name of a published specifier: `@future-agi/omega-core` is `@omega/core` and `@future-agi/omega`
+ * is `@omega/cli`. Docs examples may import either spelling; examples/docs/_shared/workspace-resolve.mjs
+ * resolves the published names to the same workspace packages.
+ */
+function workspaceSpecifier(specifier) {
+  if (specifier === "@future-agi/omega" || specifier.startsWith("@future-agi/omega/")) return `@omega/cli${specifier.slice("@future-agi/omega".length)}`;
+  if (specifier.startsWith("@future-agi/omega-")) return `@omega/${specifier.slice("@future-agi/omega-".length)}`;
+  return specifier;
+}
+
+/** Names imported from `module` (or one of its subpaths, under its workspace or published name) by `import { … } from "…"` statements in `code`. */
 export function importedNames(code, module) {
   const names = new Set();
   for (const match of code.matchAll(IMPORT_LIST)) {
-    if (match[2] !== module && !match[2].startsWith(`${module}/`)) continue;
+    const from = workspaceSpecifier(match[2]);
+    if (from !== module && !from.startsWith(`${module}/`)) continue;
     for (const item of match[1].split(",")) {
       const name = item.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
       if (/^[A-Za-z_$][\w$]*$/.test(name)) names.add(name);
