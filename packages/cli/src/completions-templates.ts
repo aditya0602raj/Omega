@@ -65,8 +65,11 @@ const CHAT_FLAGS: readonly CompletionFlagSpec[] = [
   { name: "--no-auto-compact", summary: "leave transcript folding to /compact for this chat" },
   { name: "--no-tui", summary: "use the plain line-mode chat" },
   { name: "--classic", summary: "use the classic chat renderer" },
-  { name: "--cost-budget-usd", summary: "cap session spend in USD" },
-  { name: "--token-budget", summary: "cap session tokens" },
+  { name: "--cost-budget-usd", summary: "advisory warning budget in USD (does not stop lead)" },
+  { name: "--max-budget-usd", summary: "hard USD spend cap across lead, delegates, verifiers and retries" },
+  { name: "--token-budget", summary: "advisory token warning budget (does not stop lead)" },
+  { name: "--input-format", summary: "piped input format: text or jsonl", values: ["text", "jsonl"] },
+  { name: "--output-schema", summary: "JSON Schema file to validate the final answer" },
   { name: "--full-access", summary: "grant full tool access (careful)" }
 ];
 

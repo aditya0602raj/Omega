@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. 
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:162-197`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:384`, `packages/cli/src/web-command.ts:581`. The chat route and its per-session history: `packages/cli/src/web-command.ts:611-677`. The signal handlers: `packages/cli/src/web-command.ts:1653-1656`.
+The backends: `packages/cli/src/web-command.ts:162-197`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:384`, `packages/cli/src/web-command.ts:581`. The chat route and its per-session history: `packages/cli/src/web-command.ts:611-677`. The signal handlers: `packages/cli/src/web-command.ts:1670-1673`.
 
 </details>
 
@@ -100,7 +100,7 @@ The second answer counts two questions, so the model was shown the first turn. T
 
 ## Security
 
-Each start makes a new session. The address it prints carries a one-time token: the first visit trades it for an `HttpOnly`, `SameSite=Strict` session cookie and redirects to `/`. The token rides in the URL, so browser history and proxy logs may keep it; it works once, for 10 minutes, and a later visit gets `403`, a wrong token `401`. Every `/api/` request needs that session, as the cookie or as `Authorization: Bearer <session>`, or it gets `401`, from loopback too. No error body repeats a token.
+Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
 
 Every request also passes two checks first, and one that fails gets `403` with a reason:
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:331-366` and `packages/cli/src/web-command.ts:468-482`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1600-1608`, `packages/cli/src/web-command.ts:1609-1613`. `--spec`: `packages/cli/src/web-command.ts:132-148`, `packages/cli/src/web-command.ts:1570-1584`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:331-366` and `packages/cli/src/web-command.ts:468-482`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1617-1625`, `packages/cli/src/web-command.ts:1626-1630`. `--spec`: `packages/cli/src/web-command.ts:132-148`, `packages/cli/src/web-command.ts:1587-1601`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -159,7 +159,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:162-197`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1496-1656`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:162-197`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1513-1673`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 

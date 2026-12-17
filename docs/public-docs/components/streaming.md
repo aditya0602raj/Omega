@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2785-2937`, `packages/core/src/models.ts:4680-4763`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4509-4613`, `packages/core/src/model-retry.ts:484-537`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2785-2937`, `packages/core/src/models.ts:4680-4763`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4509-4613`, `packages/core/src/model-retry.ts:500-553`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -526,7 +526,7 @@ The test reads the stream over a real socket: two `delta` events, then `done` wi
 
 <details><summary>Source</summary>
 
-The run's signal is selected at `packages/core/src/runtime.ts:2819-2820` and attached to the model request at `packages/core/src/runtime.ts:5255`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:74-324`.
+The run's signal is selected at `packages/core/src/runtime.ts:2819-2820` and attached to the model request at `packages/core/src/runtime.ts:5255`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:76-327`.
 
 </details>
 
@@ -604,7 +604,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:484-537`. Required streaming support: `packages/core/src/runtime.ts:9665-9667`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-57`, `packages/core/src/models.ts:1377-1380`, `packages/core/src/models.ts:4708-4711`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:294`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:59-167`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:500-553`. Required streaming support: `packages/core/src/runtime.ts:9665-9667`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-57`, `packages/core/src/models.ts:1377-1380`, `packages/core/src/models.ts:4708-4711`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:294`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:59-167`.
 
 </details>
 

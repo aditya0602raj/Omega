@@ -448,7 +448,7 @@ The configured tool-call journal keys each call by the model's arguments, so a r
 
 <details><summary>Source</summary>
 
-The runtime option (`packages/core/src/runtime-middleware.ts:257-268`). One state map per run (`packages/core/src/runtime.ts:3148`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5302-5304`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5929-5934`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7103-7117`), so approval gets the edited call (`packages/core/src/runtime.ts:7104`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8152-8186`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8349-8351`). The journal records name the middleware (`packages/core/src/runtime.ts:7218-7227`, `packages/core/src/runtime.ts:8187-8189`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7346-7347`, `packages/core/src/runtime-middleware.ts:803-816`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:7922`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
+The runtime option (`packages/core/src/runtime-middleware.ts:257-268`). One state map per run (`packages/core/src/runtime.ts:3148`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5302-5304`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5929-5934`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7103-7117`), so approval gets the edited call (`packages/core/src/runtime.ts:7104`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8129-8186`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8349-8351`). The journal records name the middleware (`packages/core/src/runtime.ts:7218-7227`, `packages/core/src/runtime.ts:8187-8189`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7346-7347`, `packages/core/src/runtime-middleware.ts:803-816`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:7922`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
 
 </details>
 
@@ -495,7 +495,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4439-4508`); the retry wrapper (`packages/core/src/model-retry.ts:362-539`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3931-3945`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4439-4508`); the retry wrapper (`packages/core/src/model-retry.ts:362-555`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3931-3945`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
 
 </details>
 
@@ -808,7 +808,7 @@ A thrown tool error becomes a failed result (`packages/core/src/types.ts:2114-21
 
 <details><summary>Source</summary>
 
-The router's fallback and its errors (`packages/core/src/framework.ts:4484-4507`); the retry conditions (`packages/core/src/model-retry.ts:452-469`, `packages/core/src/model-retry.ts:380-404`, `packages/core/src/model-retry.ts:369-371`).
+The router's fallback and its errors (`packages/core/src/framework.ts:4484-4507`); the retry conditions (`packages/core/src/model-retry.ts:452-470`, `packages/core/src/model-retry.ts:380-404`, `packages/core/src/model-retry.ts:369-371`).
 
 </details>
 

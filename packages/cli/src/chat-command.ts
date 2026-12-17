@@ -102,6 +102,21 @@ import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
+import {
+  CHAT_HARD_BUDGET_EXIT_CODE,
+  checkHardBudgetRoutePricing,
+  createChatHardBudgetController,
+  findChatHardBudgetExceededError,
+  parseMaxBudgetUsdFlag,
+  type ChatHardBudgetController
+} from "./chat/hard-budget.js";
+import {
+  formatOutputSchemaPromptInstruction,
+  loadOutputSchemaFlag,
+  parseChatInputFormatFlag,
+  parseJsonlChatLine,
+  validateJsonAgainstOutputSchema
+} from "./chat/structured-io.js";
 import { maybeShowChatUpdateNotice } from "./chat-command/update-notice.js";
 import { createChatCommandTurnTrace, runChatCommandTurnRuntime } from "./chat-command/run-turn.js";
 import { createChatCommandMemberToolBridge } from "./chat-command/member-tool-bridge.js";
@@ -531,6 +546,25 @@ async function runChatCommand(
     }
   }
 
+  const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
+  if (hardBudgetFlag.error !== undefined) {
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
+    else process.stderr.write(`${hardBudgetFlag.error}\n`);
+    return 2;
+  }
+  const inputFormatFlag = parseChatInputFormatFlag(args);
+  if (inputFormatFlag.error !== undefined) {
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: inputFormatFlag.error })}\n`);
+    else process.stderr.write(`${inputFormatFlag.error}\n`);
+    return 2;
+  }
+  const outputSchemaFlag = loadOutputSchemaFlag(args, chatWorkspaceRoot(args, io));
+  if (outputSchemaFlag.error !== undefined) {
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: outputSchemaFlag.error })}\n`);
+    else process.stderr.write(`${outputSchemaFlag.error}\n`);
+    return 2;
+  }
+
   // A prompt given as an argument (`omega chat --json "hello"`) is one turn: it runs, its reply or JSON
   // record is printed, and chat exits without reading stdin. It used to be dropped, so the command printed
   // nothing and exited 0. `--model <backend>:<model>` names the backend, as `omega agents run --model`
@@ -755,14 +789,38 @@ async function runChatCommand(
       }
     }
   }
+  let hardBudget: ChatHardBudgetController | undefined;
+  if (hardBudgetFlag.budgetUsd !== undefined) {
+    const pricingCheck = checkHardBudgetRoutePricing({
+      budgetUsd: hardBudgetFlag.budgetUsd,
+      providerId: activeProviderId,
+      model,
+      route: startupProvider.route
+    });
+    if (!pricingCheck.ok) {
+      if (json) {
+        writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_CHAT_BUDGET_UNPRICED_ROUTE", error: pricingCheck.message })}\n`);
+      } else {
+        writeOut(io, `${pricingCheck.message}\n`);
+      }
+      inputCoordinator.close();
+      return 2;
+    }
+    hardBudget = createChatHardBudgetController({
+      budgetUsd: hardBudgetFlag.budgetUsd,
+      getContext: () => ({ providerId: activeProviderId, model, route: activeProvider.route })
+    });
+  }
   const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
-  const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider =>
-    createChatReasoningEffortProvider(nextProvider, {
+  const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
+    const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
+    return createChatReasoningEffortProvider(budgeted, {
       getEffort: () => effectiveChatEffort(operatorState),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
     });
+  };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // OME-2613: receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
@@ -1860,7 +1918,9 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
+  let oneShotFailed = false;
+  let hardBudgetExitCode: number | undefined;
+  let structuredIoExitCode: number | undefined; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
   let homeShortcutArmed = !json && isTty && turn === 0 && history.length === 0;
   let exitAfterActiveTurnCommand = false;
   const bufferedLineQueue = createChatBufferedLineQueueController();
@@ -1958,7 +2018,9 @@ async function runChatCommand(
     onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission
   })[Symbol.asyncIterator](), () => bufferedLineQueue.dequeue());
   // A turn's loop pass ends when the loop asks for the next line; after a signal, no line is read.
-  const operatorLines = assembleMultilineInputLines(inputCoordinator.activeLineIterable())[Symbol.asyncIterator]();
+  const operatorLines = (inputFormatFlag.format === "jsonl"
+    ? inputCoordinator.activeLineIterable()
+    : assembleMultilineInputLines(inputCoordinator.activeLineIterable()))[Symbol.asyncIterator]();
   // step 4: piped input (a script, a heredoc, `omega chat < steps.txt`) ends as soon as its last line
   // is read. A lane started by one of those lines is usually still waiting on its first model reply then,
   // and detaching at once aborted it there: `/task` last showed "in progress · 0 tool results" and a
@@ -2009,21 +2071,57 @@ async function runChatCommand(
       await operatorLines.return?.();
     }
   })();
+  let jsonlLineNumber = 0;
+  const emitHardBudgetStop = (budgetErr: { readonly message: string; readonly budgetUsd: number; readonly spentUsd: number }): void => {
+    hardBudgetExitCode = CHAT_HARD_BUDGET_EXIT_CODE;
+    if (json) {
+      writeOut(io, `${JSON.stringify({
+        ok: false,
+        code: "OMEGA_CHAT_BUDGET_EXCEEDED",
+        error: budgetErr.message,
+        budgetUsd: budgetErr.budgetUsd,
+        spentUsd: budgetErr.spentUsd
+      })}\n`);
+    } else {
+      writeOut(io, `\n  ${budgetErr.message}\n`);
+    }
+  };
   const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history));
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.
     if (stopping) break;
-    const line = rawLine.replace(/\r?\n$/, "").trim();
+    if (hardBudget !== undefined && hardBudget.isExceeded()) {
+      emitHardBudgetStop(hardBudget.exceededError()!);
+      break;
+    }
+    let line = (typeof rawLine === "string" ? rawLine : String(rawLine)).replace(/\r?\n$/, "").trim();
     if (await instructionFileEvents.beginTurn(liveChatSessionRef(sessionStore)?.sessionId ?? sessionId) || instructionTrustChanged()) reloadProjectInstructions();
     const operatorInput = origin === "operator";
-    if (operatorInput) {
+    let jsonlTypedMessage = false;
+    if (operatorInput && inputFormatFlag.format === "jsonl") {
+      jsonlLineNumber += 1;
+      if (line.length === 0) continue;
+      const parsedJsonl = parseJsonlChatLine(line, jsonlLineNumber);
+      if (!parsedJsonl.ok) {
+        structuredIoExitCode = 2;
+        if (json) {
+          writeOut(io, `${JSON.stringify({ ok: false, code: "OMEGA_INPUT_JSONL_INVALID", error: parsedJsonl.error })}\n`);
+        } else {
+          writeOut(io, `${parsedJsonl.error}\n`);
+        }
+        break;
+      }
+      line = parsedJsonl.text;
+      jsonlTypedMessage = true;
+    }
+    if (operatorInput && !jsonlTypedMessage) {
       activeTurnCommands.noteLineDequeued(line);
       if (CHAT_COMMAND_QUIT_COMMANDS.has(line.toLowerCase())) break;
     }
     await tickLineModeSchedules(); // W2-08 — tick only after checking for operator quit
     if (stopping) break;
     let slashTurnInput: string | undefined;
-    if (operatorInput) {
+    if (operatorInput && !jsonlTypedMessage) {
       if (line.length === 0) {
         // A bare Enter advances an in-flight /getstarted wizard instead of doing nothing.
         const wizardAdvance = emptyLineWizardCommand();
@@ -2333,9 +2431,15 @@ async function runChatCommand(
         memberBaseAgentSpec.instructions === lastLineBaseInstructions
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
           : agent.spec;
-      const turnAgentSpec = preTurnTrajectHint !== undefined
+      let turnAgentSpec = preTurnTrajectHint !== undefined
         ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
         : baseTurnAgentSpec;
+      if (outputSchemaFlag.schema !== undefined) {
+        turnAgentSpec = {
+          ...turnAgentSpec,
+          instructions: `${turnAgentSpec.instructions}\n\n${formatOutputSchemaPromptInstruction(outputSchemaFlag.schema)}`
+        };
+      }
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
         run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, runInput, {
@@ -2554,6 +2658,16 @@ async function runChatCommand(
     }
 
     if (runError !== undefined) {
+      const hardBudgetHit = findChatHardBudgetExceededError(runError);
+      if (hardBudgetHit !== undefined) {
+        if (eventStream !== undefined) {
+          eventStream.finish("failed", undefined, hardBudgetHit.message);
+          eventStream = undefined;
+        }
+        legacyTurnAwaitingRecord = undefined;
+        emitHardBudgetStop(hardBudgetHit);
+        break;
+      }
       const message = runError instanceof Error ? runError.message : String(runError);
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -2708,7 +2822,7 @@ async function runChatCommand(
       ...(correction !== undefined ? { correction } : {})
     });
     const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
-    const verifyTreeReceipt = verifyTreeController.getMode() !== "off"
+    const verifyTreeReceipt = verifyTreeController.getMode() !== "off" && !(hardBudget?.isExceeded() ?? false)
       ? await verifyTreeController.evaluateTurn({
           workspaceRoot,
           goal: line,
@@ -2774,6 +2888,34 @@ async function runChatCommand(
         traceEvents: lastTraceSink?.events,
         toolResults: run.toolResults
       });
+    }
+    let outputSchemaFailed = false;
+    if (outputSchemaFlag.schema !== undefined) {
+      const check = validateJsonAgainstOutputSchema(content, outputSchemaFlag.schema);
+      if (!check.ok) {
+        outputSchemaFailed = true;
+        structuredIoExitCode = 2;
+        const schemaMsg = `Output failed --output-schema validation: ${check.errors.join("; ")}`;
+        if (eventStream !== undefined) {
+          eventStream.finish("failed", undefined, schemaMsg);
+          eventStream = undefined;
+        } else if (json) {
+          writeOut(io, `${JSON.stringify({
+            ok: false,
+            code: "OMEGA_OUTPUT_SCHEMA_MISMATCH",
+            error: schemaMsg,
+            schemaErrors: check.errors,
+            turn,
+            output: content
+          })}\n`);
+        } else {
+          writeOut(io, `\n  ${schemaMsg}\n`);
+        }
+        legacyTurnAwaitingRecord = undefined;
+      }
+    }
+    if (outputSchemaFailed) {
+      break;
     }
     if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
     else renderSuccessfulTurnOutput({
@@ -2879,6 +3021,10 @@ async function runChatCommand(
       await persistTaskTreeReceipts(sessionStore, sessionRecord.id, taskTreeReceipts);
     }
 
+    if (hardBudget !== undefined && hardBudget.isExceeded()) {
+      emitHardBudgetStop(hardBudget.exceededError()!);
+      break;
+    }
     if (rsiEnabled) {
       try {
         // RSI persists its improved spec. Keep directory-owned text out of that snapshot.
@@ -3042,6 +3188,8 @@ async function runChatCommand(
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
+  if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
+  if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   return oneShotFailed || pipedJsonTurnFailed ? 1 : 0;
 }
 

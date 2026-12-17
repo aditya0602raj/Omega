@@ -452,8 +452,9 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
       let remaining = totalRetryBudgetMs; const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
+      let stallRetried = false;
       for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-        throwIfRequestAborted(request.signal); if (attempt > 0) request = refreshProviderRequestMask(request);
+        throwIfRequestAborted(request.signal); if (attempt > 0 || stallRetried) request = refreshProviderRequestMask(request);
         const generate = inner.generate;
         // Retain physical-send authority through post-send decorators (including settlement).
         // Each attempt owns its scope; a replacement error must leave with the same authority.
@@ -470,6 +471,21 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
           lastErr = error;
+          const stalled = isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
+            errorChain(error).some((entry) => property(entry, "replaySafe") === false) || isModelTransportFinal(error) ? undefined : modelStreamStalledErrorOf(error);
+          if (stalled !== undefined && stalled.phase === "first-byte" && stalled.attempts < 2) {
+            if (stallResendVetoed(noSend, callerRequest)) throw markModelTransportFinal(error);
+            if (stallRetried) {
+              throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
+            }
+            stallRetried = true;
+            notifyModelStreamStallRetry({ providerId: stalled.providerId ?? inner.id, phase: stalled.phase, afterMs: stalled.afterMs });
+            const stallWait = stallFloorWaitMs(connectionBackoff, maxDelayMs, remaining, random);
+            await sleepWithSignal(sleep(stallWait), request.signal);
+            if (remaining !== undefined) remaining -= stallWait;
+            attempt -= 1;
+            continue;
+          }
           let granted: boolean | "cut" | "gateway" = false; if (isProviderMaskRefusal(error) || request.signal?.aborted === true || !(granted = replaySafe(error, proof, false, noSend)) || attempt >= maxRetries || !transient(error) || tooLong(error)) throw markModelTransportFinal(error, attempt > 0);
           const connection = connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error); const gatewayTicket = gatewayErrorTicketOf(takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, false)); const waited = await refundIfRefused(retry(attempt, error, callerRequest, remaining, gatewayTicket?.info, connection), gatewayTicket);
           if (remaining !== undefined) remaining -= waited; if (connection !== undefined) connectionCall.resends += 1; const traced = reportGenerateResend(() => generateResendEvent(inner.id, attempt + 1, waited, error, gatewayTicket, connection, remaining, noSend?.closedBeforeResponse(error) === true)); if (traced !== undefined) await traced;

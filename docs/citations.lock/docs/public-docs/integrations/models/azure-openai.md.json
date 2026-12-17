@@ -26,7 +26,7 @@
       "packages/core/src/azure-openai.ts:34-36": [{ "text": "export function createAzureOpenAIProvider(options: AzureOpenAIProviderOptions): AzureOpenAIProvider {", "sha": "11ee09bacb53" }],
       "packages/core/src/framework.ts:2962-2966": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/framework.ts:7804-7835": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
-      "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }, { "text": "/**", "sha": "75b8c831ab8d" }],
+      "packages/core/src/model-call-deadline.ts:76-327": [{ "text": "/**", "sha": "b44530e09eb1" }, { "text": "/**", "sha": "b44530e09eb1" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
       "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],

@@ -5,6 +5,9 @@ import {
   requestedModelName,
   type ChatRequestedModel
 } from "./session-model-label.js";
+import { resolveVertexCredentialsPath } from "@omega/core";
+import { loadGatewayAuth } from "../gateway-auth-store.js";
+import { loadCustomProviders } from "./custom-providers/load.js";
 import {
   chatProviderCatalog,
   type ChatProviderCatalogEntry,
@@ -84,6 +87,7 @@ export interface ChatModelCatalogEntry {
   readonly kind: string;
   readonly aliases: readonly string[];
   readonly credential?: ChatProviderCredentialMode;
+  readonly keyless?: boolean;
 }
 
 export interface ChatModelCatalogRow extends ChatModelCatalogEntry {
@@ -202,8 +206,24 @@ export function createModelSlashCommands<Ctx>(
   };
 }
 
-export function defaultChatModelCatalog(): readonly ChatModelCatalogEntry[] {
-  return chatProviderCatalog().map(modelCatalogEntryFromProvider);
+export function defaultChatModelCatalog(env?: NodeJS.ProcessEnv): readonly ChatModelCatalogEntry[] {
+  const builtin = chatProviderCatalog().map(modelCatalogEntryFromProvider);
+  const seen = new Set(builtin.map((e) => e.backend.toLowerCase()));
+  const custom: ChatModelCatalogEntry[] = [];
+  for (const def of loadCustomProviders(env ?? process.env)) {
+    if (seen.has(def.id.toLowerCase())) continue;
+    seen.add(def.id.toLowerCase());
+    custom.push({
+      backend: def.id,
+      label: def.label,
+      defaultModel: def.defaultModel,
+      kind: "custom",
+      aliases: [],
+      credential: "omega-connect",
+      apiKeyEnv: def.apiKeyEnv
+    });
+  }
+  return [...builtin, ...custom];
 }
 
 function buildModelReceipt(
@@ -218,7 +238,10 @@ function buildModelReceipt(
 ): ChatModelReceipt {
   const switchable = input.isSwitchable();
   const backend = input.getBackend();
-  const catalog = extra.includeCatalog === true ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(), backend) : undefined;
+  const effectiveEnv = input.io.env ?? process.env;
+  const catalog = extra.includeCatalog === true
+    ? modelCatalogRows(input.catalog ?? defaultChatModelCatalog(effectiveEnv), backend, effectiveEnv)
+    : undefined;
   const workflow = modelWorkflowCockpit(input);
   const requestedModel = requestedModelName(input.getModel(), input.requestedModel?.get());
   const currentLabel = formatChatModelLabel(input.getModel(), requestedModel);
@@ -289,26 +312,35 @@ function displayProvider(providerId: string, model: string, backend: string): st
 
 function modelCatalogRows(
   catalog: readonly ChatModelCatalogEntry[],
-  currentBackend: string
+  currentBackend: string,
+  env: NodeJS.ProcessEnv = process.env
 ): readonly ChatModelCatalogRow[] {
   const gatewayConfigured =
-    Boolean(process.env["AGENTCC_API_KEY"]?.trim()) ||
-    Boolean(process.env["OMEGA_GATEWAY_API_KEY"]?.trim());
+    Boolean(env["AGENTCC_API_KEY"]?.trim()) ||
+    Boolean(env["OMEGA_GATEWAY_API_KEY"]?.trim()) ||
+    Boolean(env["OMEGA_MODEL_BASE_URL"]?.trim()) ||
+    loadGatewayAuth(env) !== undefined;
+  const vertexConfigured = resolveVertexCredentialsPath(env) !== undefined;
   return catalog.map((entry) => {
     const current = entry.backend === currentBackend || entry.aliases.includes(currentBackend);
-    const credentialStatus = credentialStatusForCatalogEntry(entry);
-    const isLocal = entry.kind === "local" || credentialStatus === "not-required";
-    const isVertex = entry.backend === "vertex" || entry.backend === "vertex-maas";
+    const credentialStatus = entry.keyless === true ? "not-required" : credentialStatusForCatalogEntry(entry);
+    const isLocal = entry.kind === "local" || entry.keyless === true || credentialStatus === "not-required";
+    const isVertex =
+      entry.backend === "vertex" ||
+      entry.backend === "vertex-maas" ||
+      entry.kind === "vertex" ||
+      entry.credential === "service-account";
     const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
+    const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
     const loginCommand = isLocal
-      ? "not required"
+      ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
         ? "omega login --provider future-agi (or set AGENTCC_API_KEY)"
         : isLocalCli
           ? "omega login --reuse (uses local claude CLI)"
           : isVertex
-            ? "gcloud auth application-default login (and set GOOGLE_CLOUD_PROJECT)"
+            ? "set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file"
             : isCustom
               ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
               : `/login ${entry.backend}`;
@@ -319,7 +351,11 @@ function modelCatalogRows(
         ? "ready"
         : credentialStatus === "gateway"
           ? (gatewayConfigured ? "ready" : "needs-auth")
-          : "needs-auth";
+          : isVertex
+            ? (vertexConfigured ? "ready" : "needs-auth")
+            : isCustom
+              ? (customConfigured ? "ready" : "needs-auth")
+              : "needs-auth";
     return {
       ...entry,
       current,
@@ -353,7 +389,8 @@ function modelCatalogEntryFromProvider(entry: ChatProviderCatalogEntry): ChatMod
     aliases: entry.aliases,
     credential: entry.credential,
     ...(entry.modelEnv !== undefined ? { modelEnv: entry.modelEnv } : {}),
-    ...(entry.apiKeyEnv !== undefined ? { apiKeyEnv: entry.apiKeyEnv } : {})
+    ...(entry.apiKeyEnv !== undefined ? { apiKeyEnv: entry.apiKeyEnv } : {}),
+    ...(entry.keyless === true ? { keyless: true } : {})
   };
 }
 

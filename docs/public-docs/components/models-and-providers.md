@@ -348,7 +348,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:94-202`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:362-366`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:320-329`. What counts as transient: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:633-635`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:362-482`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:484-539`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:121-136`, `packages/core/src/models.ts:4857`, `packages/core/src/model-provider-http-error.ts:30-70`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:94-202`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:362-366`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:320-329`. What counts as transient: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:649-651`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:362-498`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:500-555`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:121-136`, `packages/core/src/models.ts:4857`, `packages/core/src/model-provider-http-error.ts:30-70`.
 
 </details>
 
@@ -1208,7 +1208,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9819-9827`, `packages/core/src/runtime.ts:9675-9678`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4857`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4507`, `packages/core/src/framework.ts:4927-4929`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9819-9827`, `packages/core/src/runtime.ts:9675-9678`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4857`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-327`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4507`, `packages/core/src/framework.ts:4927-4929`.
 
 </details>
 

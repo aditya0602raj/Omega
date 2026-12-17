@@ -1450,14 +1450,6 @@
           "reason": "no usage entry of the family's --help has this synopsis"
         },
         {
-          "line": "omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]",
-          "reason": "no usage entry of the family's --help has this synopsis"
-        },
-        {
-          "line": "omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]",
-          "reason": "no usage entry of the family's --help has this synopsis"
-        },
-        {
           "line": "omega bench repair <taskDir> [options]",
           "reason": "no usage entry of the family's --help has this synopsis"
         },

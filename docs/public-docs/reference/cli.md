@@ -1508,8 +1508,8 @@ Benchmark tooling, including Terminal-Bench runs through Harbor, which need `uvx
 ```text
 omega bench inspect <taskDir> [--json]
 omega bench plan <taskDir> [--json]
-omega bench official-plan --runner harbor --runner-launcher uvx --agent omega-terminal-agent --model omega-frontier-latest --dataset terminal-bench@2.0
-    --n-attempts 5 [options]
+omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini --dataset
+    terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
 omega bench official-campaign plan --stage 1|10|100|1000|10000 --campaign-id ID --manifest manifest.json --parity-proof parity.json --concurrency N --out
     plan.json [options]
 omega bench official-campaign run --plan plan.json --parity-proof parity.json [options]
@@ -1556,10 +1556,15 @@ omega bench score-loop-repair-cycle-compare --repair-cycle-run-receipt receipt.j
 omega bench score-loop-cycle score-loop.json [options]
 omega bench score-loop-cycle-run score-loop.json [options]
 omega bench score-loop-dispatch score-loop.json [options]
-omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]
-omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal
-    [options]
-omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]
+omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini
+    [--last-run-at iso] [--record] [--write-plan] [--write-manifest] [--json]  (checkout-only)
+omega bench schedule-preflight --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model
+    openai/gpt-4o-mini [--runner-env-file .env] [--harness-provenance-verified --dataset-revision-verified] [--allow-not-due] [--allow-existing-output-dir]
+    [--allowed-run-kind public-subset] [--json]  (checkout-only)
+omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini
+    [--execute --runner-env-file .env --import --gate --dashboard --score-loop] [--omega-cli packages/cli/dist/index.js] [--receipt-out receipt.json]
+    [--failure-feedback-out feedback.json] [--attempt-feedback-out attempt-feedback.json] [--score-loop-out score-loop.json]
+    [--score-loop-dispatch-out dispatch.json] [--json]  (checkout-only)
 omega bench schedule-runs [--schedule-run-store .omega/bench-scheduled-runs.json] [--schedule-id nightly-public-subset] [--next-actions] [--json]
 omega bench docker-plan <taskDir> [--image node:22.18.0] [--sandbox docker flags] [--json]
 omega bench validate <taskDir> [--sandbox local|docker] [--json]

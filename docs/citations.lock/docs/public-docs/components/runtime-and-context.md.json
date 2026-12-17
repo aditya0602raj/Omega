@@ -19,7 +19,7 @@
       "packages/core/src/runtime.ts:4518-4527": [{ "text": "let toolForgeNextTurnHint = \"\";", "sha": "03816d2ce228" }],
       "packages/core/src/runtime.ts:6674-6720": [{ "text": ");", "sha": "296ebb9b8431" }],
       "packages/core/src/runtime.ts:6786-6834": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
-      "packages/core/src/runtime.ts:7882-7921": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "e85626a88d7e" }],
+      "packages/core/src/runtime.ts:7882-7921": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "7888948b2444" }],
       "packages/core/src/runtime.ts:8374-8411": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/runtime.ts:906-941": [{ "text": "return undefined;", "sha": "85d9dba17875" }, { "text": "return undefined;", "sha": "85d9dba17875" }],
       "packages/core/src/runtime.ts:9294-9307": [{ "text": "}", "sha": "93013242c919" }],

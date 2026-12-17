@@ -13,7 +13,7 @@
       "packages/core/src/framework.ts:4404-4425": [{ "text": "const adaptive = createOpenAIAdaptiveProvider({", "sha": "30b2576abd6b" }],
       "packages/core/src/framework.ts:4471": [{ "text": "* `fallbackOnError` is `false` or its selector declines; spend-budget refusals and dispatched-or-unknown one-key errors", "sha": "4f791dd50b9e" }],
       "packages/core/src/framework.ts:4622-4630": [{ "text": "routerId: id,", "sha": "ca81e122ad26" }],
-      "packages/core/src/model-call-deadline.ts:74-320": [{ "text": "/**", "sha": "9ef0583e4c14" }],
+      "packages/core/src/model-call-deadline.ts:76-323": [{ "text": "/**", "sha": "4d598956b403" }],
       "packages/core/src/model-finish-reason.ts:41-73": [{ "text": "export function modelResponseFinishReasons(response: ModelResponse): readonly string[] {", "sha": "8b42afbddde0" }],
       "packages/core/src/model-http-fetch.ts:295-452": [{ "text": "return closeDelimited ? true : result;", "sha": "8cc2e99d31c8" }],
       "packages/core/src/model-http-fetch.ts:42-293": [{ "text": "/** The default idle limit: far above a long silent model call, low enough that a dead connection still ends. */", "sha": "0588f2aea9cd" }],

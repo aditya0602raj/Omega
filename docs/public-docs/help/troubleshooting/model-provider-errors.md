@@ -259,7 +259,7 @@ export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60
 
 <details><summary>Source</summary>
 
-The default idle limit is `packages/core/src/models.ts:302`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:74-324`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:6881-6893`, `packages/core/src/models.ts:7029`).
+The default idle limit is `packages/core/src/models.ts:302`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:76-327`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:6881-6893`, `packages/core/src/models.ts:7029`).
 
 </details>
 
@@ -365,7 +365,7 @@ A `vendor:model` provider resends a request the vendor refused (a `429` that is 
 
 <details><summary>Source</summary>
 
-Statuses 408, 409, 429 and 5xx are transient; other statuses in the message, and words such as `unauthorized` or `not_found`, are not (`packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:633-635`).
+Statuses 408, 409, 429 and 5xx are transient; other statuses in the message, and words such as `unauthorized` or `not_found`, are not (`packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:649-651`).
 
 </details>
 

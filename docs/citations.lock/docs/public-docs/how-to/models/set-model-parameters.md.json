@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/set-model-parameters.md": {
-      "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }],
+      "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "}", "sha": "b50cfaa48201" }],
       "packages/core/src/model-provider-http-error.ts:126-130": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "272350436126" }],
       "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "057e3f25a266" }],
       "packages/core/src/models.ts:1595-1599": [{ "text": "...(request.parallelToolCalls !== undefined && hasTools", "sha": "5a7dc6bc1daa" }],

@@ -178,7 +178,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1424-1443`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1494`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1427-1446`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1497`).
 
 </details>
 
@@ -525,7 +525,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1599-1613`. The signal handler: `packages/cli/src/web-command.ts:1641-1655`; the close: `packages/cli/src/web-command.ts:592-594`.
+The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1616-1630`. The signal handler: `packages/cli/src/web-command.ts:1658-1672`; the close: `packages/cli/src/web-command.ts:592-594`.
 
 </details>
 

@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:4326-4332": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
       "packages/core/src/framework.ts:5406-5434": [{ "text": "if (spec.description !== undefined) {", "sha": "21d7c002f7e3" }],
       "packages/core/src/framework.ts:7800-7835": [{ "text": "* non-negative integer throws a `RangeError`.", "sha": "786870675c0a" }],
-      "packages/core/src/model-call-deadline.ts:74-320": [{ "text": "/**", "sha": "9ef0583e4c14" }, { "text": "/**", "sha": "9ef0583e4c14" }],
+      "packages/core/src/model-call-deadline.ts:76-323": [{ "text": "/**", "sha": "4d598956b403" }, { "text": "/**", "sha": "4d598956b403" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
       "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],

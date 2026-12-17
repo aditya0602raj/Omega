@@ -2,7 +2,7 @@
  * model-stream-stall.ts — the stream-idle guard of one streaming model call: its two limits, the status line its
  * one automatic retry shows, and the error a second stall fails the call with.
  *
- * - `firstByteTimeoutMs` (default 180,000 ms): the streaming call is aborted when no byte of the answer body has
+ * - `firstByteTimeoutMs` (default 60,000 ms): the streaming call is aborted when no byte of the answer body has
  *   arrived this long after the request was sent (headers alone do not count).
  * - `streamIdleTimeoutMs` (default 180,000 ms): the streaming call is aborted when the body has sent nothing for this
  *   long while the provider waits on it. A stream that keeps sending bytes, however slowly, is not a stall.
@@ -29,8 +29,8 @@ export const MODEL_STREAM_STALLED_ERROR_CODE = "MODEL_STREAM_STALLED" as const;
 /** Default `streamIdleTimeoutMs`: 180 seconds (3 minutes) of silence inside a streaming answer. */
 export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 180_000;
 
-/** Default `firstByteTimeoutMs`: 180 seconds (3 minutes) from the request to the first byte of a streaming answer. */
-export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 180_000;
+/** Default `firstByteTimeoutMs`: 60 seconds from the request to the first byte of a model answer. */
+export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60_000;
 
 /** The environment variable that sets `streamIdleTimeoutMs` when the provider option is absent. */
 export const MODEL_STREAM_IDLE_TIMEOUT_ENV = "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS" as const;

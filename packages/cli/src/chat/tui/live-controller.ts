@@ -192,6 +192,7 @@ import {
 import { createCommandScopes, newCommandScope } from "./command-scope.js";
 import { awaitUnlessStopped } from "./turn-await.js";
 import { detectAllProviderOptions } from "../custom-providers.js";
+import { loadCustomProviders } from "../custom-providers/load.js";
 import {
   chooseLocalServerModel,
   isLocalServerVendor,
@@ -465,6 +466,7 @@ import { resolvePermissionProfile, type PermissionProfile } from "../permission-
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
+import { checkHardBudgetRoutePricing, createChatHardBudgetController, parseMaxBudgetUsdFlag, type ChatHardBudgetController } from "../hard-budget.js";
 import {
   createChatSessionRuntime,
   persistChatExecutionCompositionAttestation,
@@ -3073,6 +3075,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // "no model — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
   // Set at start(); any successful provider rebind (login/model switch/onboarding) clears it.
   let keylessFallback = false;
+  // Tasks typed while no model was connected (`keylessFallback === true`): held unsent (never routed to Echo)
+  // and offered to send once after `/login`, `/getstarted`, or `/model` connects a real provider.
+  const heldKeylessTasks: string[] = [];
+  const offerHeldKeylessTaskIfAny = (wasKeyless: boolean): void => {
+    if (!wasKeyless || heldKeylessTasks.length === 0) return;
+    const first = heldKeylessTasks[0]!;
+    const preview = first.length > 80 ? `${first.slice(0, 77)}...` : first;
+    handlers?.onMessage({
+      id: `sys-keyless-offer-${createIdentifierSuffix()}`,
+      role: "system",
+      text: `Model connected — send your held task ("${preview}") with /continue (or /send-held).`
+    });
+  };
   // Every completed live provider binding change advances this revision. Automatic failover uses
   // it as an ownership token so an older turn can never roll back a newer manual/onboarding route.
   let providerBindingRevision = 0;
@@ -5334,8 +5349,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     handlers?.onModelOptions(modelOptions());
     return chooseLocalServerModel(probe, modelId, "pick it again");
   };
+  let tuiHardBudget: ChatHardBudgetController | undefined;
+  const tuiHardBudgetFlag = parseMaxBudgetUsdFlag(options.args);
   const decorateReasoningProvider = (provider: ModelProvider): ModelProvider =>
-    createChatReasoningEffortProvider(provider, {
+    createChatReasoningEffortProvider(tuiHardBudget !== undefined ? tuiHardBudget.wrapProvider(provider) : provider, {
       getEffort: () => effortFn(),
       getModel: () => model,
       getProviderId: () => activeProviderId,
@@ -5447,14 +5464,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         registerProvider: registerLiveProvider,
         registerAgent: registerLiveAgent,
       });
+      const wasKeyless = keylessFallback;
       keylessFallback = false; // a real provider is bound now — the HUD stops saying "no model"
       activeBackend = rebind.vendor;
       activeProvider = rebind.vendor;
       activeProviderSource = rebind.source === "connect" ? "connect" : "other";
       activeOpenAiAuthRoute = openAiAuthRoute;
       providerBindingRevision += 1;
+      offerHeldKeylessTaskIfAny(wasKeyless);
       return applied.liveRebound;
     }
+    const wasKeyless = keylessFallback;
     model = effortRebind.model;
     activeProviderId = effortRebind.providerId;
     liveProvider = effortRebind.provider;
@@ -5464,6 +5484,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     activeProviderSource = rebind.source === "connect" ? "connect" : "other";
     activeOpenAiAuthRoute = openAiAuthRoute;
     providerBindingRevision += 1;
+    offerHeldKeylessTaskIfAny(wasKeyless);
     return false;
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
@@ -5517,6 +5538,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: false, reason: local.reason };
     }
     if (local === undefined && opt.credential !== "local-cli" && !opt.configured) {
+      const effectiveEnv = options.io.env ?? process.env;
+      const customDef = loadCustomProviders(effectiveEnv)
+        .find((provider) => provider.id.toLowerCase() === opt.vendor.toLowerCase());
+      if (customDef !== undefined) {
+        return { ok: false, reason: `${customDef.label} is not configured; set ${customDef.apiKeyEnv} before switching to it.` };
+      }
+      if (opt.vendor === "vertex" || opt.vendor === "vertex-maas") {
+        return { ok: false, reason: `${opt.label} is not configured; set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file.` };
+      }
       return { ok: false, reason: `${opt.label} is not configured; log in before switching to it.` };
     }
     const resolved = await resolveTuiProviderRebind({
@@ -5791,6 +5821,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         }
         keylessFallback = rt.keylessFallback;
+        if (tuiHardBudgetFlag.budgetUsd !== undefined) {
+          const check = checkHardBudgetRoutePricing({
+            budgetUsd: tuiHardBudgetFlag.budgetUsd,
+            providerId: activeProviderId,
+            model,
+            route: rt.provider.route
+          });
+          if (!check.ok) {
+            throw new Error(check.message);
+          }
+          tuiHardBudget = createChatHardBudgetController({
+            budgetUsd: tuiHardBudgetFlag.budgetUsd,
+            getContext: () => ({ providerId: activeProviderId, model, route: liveProvider?.route })
+          });
+        }
         const startupProvider = prepareLiveProvider(rt.provider);
         liveProvider = startupProvider;
         committedLiveProvider = startupProvider;
@@ -8609,10 +8654,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // Do not turn the user's first task into an "Echo: <task>" transcript entry when setup was
       // skipped (implicit keyless fallback; explicit `--backend echo` keeps keylessFallback=false).
       if (keylessFallback === true) {
+        if (text.trim().length > 0) {
+          heldKeylessTasks.push(text);
+        }
         h.onMessage({
           id: `sys-keyless-${createIdentifierSuffix()}`,
           role: "system",
-          text: "No model connected yet — held your task without sending it to Echo. Connect a provider with /login or /getstarted, or switch to a local model with /model."
+          text: "No model connected yet — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
         });
         h.onStatus({ busy: false, statusLabel: "no model — /login" });
         return;
@@ -12056,6 +12104,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     dispatchSlash(line: string) {
       if (stopped) { return; }
+      const trimmedSlash = line.trim();
+      if (trimmedSlash === "/send-held" || (trimmedSlash === "/continue" && !keylessFallback && heldKeylessTasks.length > 0)) {
+        if (!controller.resumeInterrupted?.()) {
+          handlers?.onMessage({
+            id: `sys-no-held-${createIdentifierSuffix()}`,
+            role: "system",
+            text: keylessFallback
+              ? "No model connected yet — connect a provider with /login or /model before sending held tasks."
+              : "No held task is waiting to be sent."
+          });
+        }
+        return;
+      }
       resetNotifiedTitle(); // W1-04 — user input: a "done" notification title is stale now
       const h = handlers;
       if (h === undefined) { return; }
@@ -12566,26 +12627,36 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // submit, so `/continue` never re-fires a stale or already-resumed turn.
     resumeInterrupted(): boolean {
       // Guard readiness BEFORE consuming, so a not-yet-ready controller keeps the resumable for a retry.
-      if (stopped || !ready || runTurn === undefined || lastInterruptedInput === undefined) { return false; }
-      const input = lastInterruptedInput;
-      lastInterruptedInput = undefined;
-      handlers?.onMessage({ id: `resume-${createIdentifierSuffix()}`, role: "system", text: "↺ resuming the cancelled work — continuing from where it stopped…" });
-      resumingInterruptedTurn = true;
-      try {
-        controller.submit(input);
-      } finally {
-        resumingInterruptedTurn = false;
+      if (stopped || !ready || runTurn === undefined) { return false; }
+      if (lastInterruptedInput !== undefined) {
+        const input = lastInterruptedInput;
+        lastInterruptedInput = undefined;
+        handlers?.onMessage({ id: `resume-${createIdentifierSuffix()}`, role: "system", text: "↺ resuming the cancelled work — continuing from where it stopped…" });
+        resumingInterruptedTurn = true;
+        try {
+          controller.submit(input);
+        } finally {
+          resumingInterruptedTurn = false;
+        }
+        return true;
       }
-      return true;
+      if (!keylessFallback && heldKeylessTasks.length > 0) {
+        const held = heldKeylessTasks.shift()!;
+        handlers?.onMessage({ id: `resume-held-${createIdentifierSuffix()}`, role: "system", text: "▶ sending held task…" });
+        controller.submit(held);
+        return true;
+      }
+      return false;
     },
 
-    /** RESUME-AFTER-CANCEL: is there a cancelled turn `/continue` can pick up? (Lets the UI branch.) */
+    /** RESUME-AFTER-CANCEL (or held keyless task after model bind): is there work `/continue` can run? */
     hasInterruptedTurn(): boolean {
-      return lastInterruptedInput !== undefined;
+      return lastInterruptedInput !== undefined || (!keylessFallback && heldKeylessTasks.length > 0);
     },
 
     clearInterruptedTurn(): void {
       lastInterruptedInput = undefined;
+      heldKeylessTasks.length = 0;
     },
 
     resolveApproval(id: string, decision: TuiApprovalDecision, cause?: TuiApprovalDenyCause) {
@@ -12659,6 +12730,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: local.reason };
       }
       if (local === undefined && opt.credential !== "local-cli" && !opt.configured) {
+        const effectiveEnv = options.io.env ?? process.env;
+        const customDef = loadCustomProviders(effectiveEnv)
+          .find((provider) => provider.id.toLowerCase() === opt.vendor.toLowerCase());
+        if (customDef !== undefined) {
+          return { ok: false, reason: `${customDef.label} is not configured; set ${customDef.apiKeyEnv} before completing onboarding.` };
+        }
+        if (opt.vendor === "vertex" || opt.vendor === "vertex-maas") {
+          return { ok: false, reason: `${opt.label} is not configured; set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file.` };
+        }
         return { ok: false, reason: `${opt.label} is not configured; log in before completing onboarding.` };
       }
       try {
@@ -13572,6 +13652,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       modelTurnActive = false;
       activeTurnToolCallBudget = undefined;
       lastInterruptedInput = undefined;
+      heldKeylessTasks.length = 0;
       activeTurnInput = undefined;
       governedCommandShutdown.abort();
       abort?.abort();

@@ -1207,7 +1207,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
     const gateway = trackOneKeyGatewayResponse(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate));
-    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS);
+    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, firstByteOnly: true });
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);

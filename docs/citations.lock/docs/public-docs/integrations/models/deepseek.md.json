@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:4326-4332": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
       "packages/core/src/framework.ts:5240-5261": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "002627445a3f" }],
       "packages/core/src/framework.ts:5412-5434": [{ "text": "return output;", "sha": "b0de82526139" }],
-      "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }, { "text": "/**", "sha": "75b8c831ab8d" }],
+      "packages/core/src/model-call-deadline.ts:76-327": [{ "text": "/**", "sha": "b44530e09eb1" }, { "text": "/**", "sha": "b44530e09eb1" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
       "packages/core/src/model-retry.ts:310-328": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
