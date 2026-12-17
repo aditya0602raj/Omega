@@ -156,7 +156,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
 | `/new` | `/reset` | start a fresh chat (memory stays) | instant |
-| `/rewind` | `/checkpoint` | rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation\|--files\|--both] [--dry-run] | instant |
+| `/rewind` | `/checkpoint` | remove recent conversation turns (files untouched) — /rewind [turns] [--conversation\|--files\|--both] [--dry-run]; file restores ask first, /redo re-applies | instant |
 | `/retry` | `/again`, `/rerun`, `/regenerate` | rerun the latest user request as a new model turn | asks the AI |
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | instant |
 | `/handoff` | `/handover` | package this session for another person or later pickup | instant |
