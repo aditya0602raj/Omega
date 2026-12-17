@@ -23,6 +23,7 @@ Every model route Omega has: where each one sends its requests, how its key trav
 
 | You have | Use | Page | Tested example |
 | --- | --- | --- | --- |
+| A Future AGI Gateway key (`AGENTCC_API_KEY`) | `futureagi:<catalogue-id>` | [Models and providers](../../components/models-and-providers.md#createproviderfrommodel) | [`one-key-gateway.test.ts`](../../../../packages/core/src/one-key-gateway.test.ts) |
 | An OpenAI key | `openai:<model>` | [OpenAI](openai.md) | [`openai.ts`](../../../../examples/docs/integrations/models/im1/openai.ts) |
 | An Anthropic key | `anthropic:<model>` | [Anthropic](anthropic.md) | [`anthropic.ts`](../../../../examples/docs/integrations/models/im1/anthropic.ts) |
 | A Gemini API key | `google:<model>` | [Google Gemini](google-gemini.md) | [`google-gemini.ts`](../../../../examples/docs/integrations/models/im1/google-gemini.ts) |
