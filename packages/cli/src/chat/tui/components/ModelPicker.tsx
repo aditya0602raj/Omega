@@ -1,5 +1,5 @@
 import { Box, Text, useInput, useStdout, type Key } from "ink";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { modelRowsForVendor, isCustomModelEntry } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
@@ -191,9 +191,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
 
-  const allModelRows = vendorForModels !== undefined
-    ? modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode)
-    : [];
+  // Catalog and pricing reads are synchronous and can be large (OpenRouter alone has hundreds of
+  // rows). Keep them stable across keyboard/render churn so multiple concurrent TUI windows do not
+  // repeatedly reload the registry while a picker is open.
+  const allModelRows = useMemo(() => vendorForModels === undefined
+    ? []
+    : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode),
+  [vendorForModels, usageVolume, modelRates]);
   const modelRows = filterModelRows(allModelRows, modelFilter);
   const catalogCount = allModelRows.filter((r) => !r.custom).length;
   const shownCount = modelRows.filter((r) => !r.custom).length;

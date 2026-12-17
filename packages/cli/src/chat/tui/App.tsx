@@ -3589,8 +3589,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({
             type: "system",
             text: needle.length === 0
-              ? "💭 /recall <query> searches project memory. Example: /recall payment"
-              : `💭 /recall searches project memory. This session has no search hook — try /memory search ${needle} in line-mode.`
+              ? "◇ /recall <query> searches project memory. Example: /recall payment"
+              : `◇ /recall searches project memory. This session has no search hook — try /memory search ${needle} in line-mode.`
           });
           return;
         }
@@ -3599,7 +3599,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             type: "system",
             text: jsonRequested ? `${text}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : text
           });
-        }).catch(() => dispatch({ type: "system", text: "💭 couldn't search memory just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't search memory just now." }));
       },
       forget: (query, opts) => {
         // R15 — preview & confirm before erasing, --yes for scripts, and /forget undo.
@@ -3607,28 +3607,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (opts?.undo === true) {
           const undoFn = controller.undoForgetUserFact?.();
           if (undoFn === undefined) {
-            dispatch({ type: "system", text: "🗑  nothing to undo from /forget." });
+            dispatch({ type: "system", text: "◇  nothing to undo from /forget." });
             return;
           }
           void undoFn.then((restored) => {
             dispatch({
               type: "system",
               text: restored.length === 0
-                ? "🗑  nothing to undo from /forget."
+                ? "◇  nothing to undo from /forget."
                 : `↩  restored ${restored.length} forgotten fact${restored.length === 1 ? "" : "s"}:\n${restored.map((r) => `  • ${r.content}`).join("\n")}`
             });
-          }).catch(() => dispatch({ type: "system", text: "🗑  could not restore forgotten memory." }));
+          }).catch(() => dispatch({ type: "system", text: "◇  could not restore forgotten memory." }));
           return;
         }
         if (opts?.cancel === true) {
           pendingForgetQueryRef.current = null;
-          dispatch({ type: "system", text: "🗑  cancelled /forget; nothing was erased." });
+          dispatch({ type: "system", text: "◇  cancelled /forget; nothing was erased." });
           return;
         }
         const runForget = (targetQuery: string) => {
           const fn = controller.forgetUserFact?.(targetQuery);
           if (fn === undefined) {
-            dispatch({ type: "system", text: "🗑  memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇  memory isn't available in this session." });
             return;
           }
           void fn.then((gone) => {
@@ -3638,15 +3638,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({
               type: "system",
               text: gone.length === 0
-                ? `🗑  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `🗑  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+                ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
             });
-          }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+          }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
         };
         if (opts?.confirm === true) {
           const pending = pendingForgetQueryRef.current;
           if (pending === null) {
-            dispatch({ type: "system", text: "🗑  no pending /forget to confirm. Run /forget <what> first." });
+            dispatch({ type: "system", text: "◇  no pending /forget to confirm. Run /forget <what> first." });
             return;
           }
           pendingForgetQueryRef.current = null;
@@ -3654,7 +3654,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (query === undefined || query.trim().length === 0) {
-          dispatch({ type: "system", text: "🗑  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
+          dispatch({ type: "system", text: "◇  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
           return;
         }
         if (opts?.yes === true || controller.previewForgetUserFact === undefined) {
@@ -3664,16 +3664,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         void controller.previewForgetUserFact(query).then((targets) => {
           if (targets.length === 0) {
-            dispatch({ type: "system", text: `🗑  nothing remembered matched "${query}" — /memory to see what I remember.` });
+            dispatch({ type: "system", text: `◇  nothing remembered matched "${query}" — /memory to see what I remember.` });
             return;
           }
           pendingForgetQueryRef.current = query;
           const items = targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`).join("\n");
           dispatch({
             type: "system",
-            text: `🗑  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
+            text: `◇  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
           });
-        }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+        }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
       },
       remember: (fact: string) => {
         // D4 — `/remember <fact>` durably persists a user-fact and CONFIRMS the write by reading it back,
@@ -3681,18 +3681,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const fn = controller.rememberUserFact?.(fact);
         if (fn === undefined) {
-          dispatch({ type: "system", text: "🧠 memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇ memory isn't available in this session." });
           return;
         }
         void fn.then((res) => {
           dispatch({
             type: "system",
             text: res.ok
-              ? `🧠 remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
+              ? `◇ remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
                 (res.masked !== undefined ? `\nmemory: masked ${res.masked.kinds.join(", ")} in saved fact. ${res.masked.optIn}` : "")
-              : "🧠 couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
+              : "◇ couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
           });
-        }).catch(() => dispatch({ type: "system", text: "🧠 couldn't save that just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't save that just now." }));
       },
       correction: (command, prompt) => {
         dispatch({ type: "localEcho", text: line });
@@ -3714,8 +3714,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({
           type: "system",
           text: [skills.length === 0
-            ? "🔧 No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings."
-            : `🔧 Stored custom tools (${skills.length}, listed now):\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join("\n")}`, ...learned].join("\n")
+            ? "◇ No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings."
+            : `◇ Stored custom tools (${skills.length}, listed now):\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join("\n")}`, ...learned].join("\n")
         });
       },
       societyMemberCopies: (on) => { dispatch({ type: "localEcho", text: line }); const applied = controller.setSocietyMemberCopies?.(on); dispatch({ type: "system", text: applied !== undefined ? renderSocietyMemberCopiesSetReceipt(applied) : "society config isn't available in this session." }); }, societyConfig: (verb, value) => {
@@ -5030,10 +5030,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onCommit={activeConfigurator.onCommit}
           onCancel={activeConfigurator.onCancel}
           maxRows={Math.max(5, rows - 10)}
+          columns={cols}
         />
       ) : authOverlayOpen ? (
         <AuthOverlay
           theme={theme}
+          columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
           onCancel={() => {
             setAuthOverlayOpen(false);
@@ -5283,6 +5285,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : apiKeyOverlayOpen ? (
         <ApiKeyOverlay
           theme={theme}
+          columns={cols}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
@@ -5375,6 +5378,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : mcpSecretEnvVar !== undefined ? (
         <McpSecretOverlay
           theme={theme}
+          columns={cols}
           envVarName={mcpSecretEnvVar}
           onCancel={() => setMcpSecretEnvVar(undefined)}
           onSubmit={(value) => {

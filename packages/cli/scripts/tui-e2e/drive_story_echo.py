@@ -54,15 +54,20 @@ def story_command(node: str, root: Path, workspace: str) -> list[str]:
 def story_actions() -> list[InputAction]:
     """start → Esc trust → type → submit → Esc cancel → unknown-model error → /exit."""
     return [
-        InputAction(4.0, "write", b"\x1b"),
-        InputAction(0.8, "write", STORY_PROMPT.encode("utf-8")),
+        InputAction(0.0, "wait_for", b"trust check", timeout=30.0),
+        InputAction(0.0, "write", b"\x1b"),
+        InputAction(0.0, "wait_for", b"type a task", timeout=30.0, latest=True),
+        InputAction(0.0, "write", STORY_PROMPT.encode("utf-8")),
         InputAction(0.1, "write", b"\r"),
-        InputAction(0.12, "write", b"\x1b"),
-        InputAction(0.5, "write", f"/model {STORY_UNKNOWN_MODEL}".encode("utf-8")),
-        InputAction(0.25, "write", b"\x1b"),
+        InputAction(0.0, "wait_for", f"Echo: {STORY_PROMPT}".encode("utf-8"), timeout=30.0),
+        InputAction(0.0, "write", b"\x1b"),
+        InputAction(0.0, "wait_for", b"type a task", timeout=30.0, latest=True),
+        InputAction(0.0, "write", f"/model {STORY_UNKNOWN_MODEL}".encode("utf-8")),
         InputAction(0.1, "write", b"\r"),
-        InputAction(0.8, "write", b"\x1b"),
-        InputAction(0.3, "write", b"/exit"),
+        InputAction(0.0, "wait_for", b"select", timeout=30.0, latest=True),
+        InputAction(0.0, "write", b"\x1b"),
+        InputAction(0.0, "wait_for", b"type a task", timeout=30.0, latest=True),
+        InputAction(0.0, "write", b"/exit"),
         InputAction(0.1, "write", b"\r"),
     ]
 

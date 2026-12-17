@@ -7,6 +7,11 @@ const { render, cleanup } = createTrackedInkRenderer();
 afterEach(cleanup);
 
 describe("McpSecretOverlay", () => {
+  it("keeps every rendered row within a narrow terminal", () => {
+    const frame = render(<McpSecretOverlay theme={defaultTuiTheme} columns={40} envVarName="VERY_LONG_MCP_TOKEN_NAME" onSubmit={() => {}} />).lastFrame() ?? "";
+    for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(40);
+  });
+
   it("a pasted secret is stored without the bracketed-paste markers", async () => {
     const onSubmit = vi.fn();
     const { stdin, lastFrame } = render(<McpSecretOverlay theme={defaultTuiTheme} envVarName="NOTION_TOKEN" onSubmit={onSubmit} />);

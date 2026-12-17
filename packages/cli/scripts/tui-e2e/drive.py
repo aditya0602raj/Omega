@@ -182,6 +182,16 @@ def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, c
     return any(visible_marker in "\n".join(frame) for frame in frames)
 
 
+def committed_terminal_latest_contains(captured: bytearray, marker: bytes, rows: int, columns: int) -> bool:
+    """Search only the newest committed frame so stale redraws cannot satisfy stateful waits."""
+    try:
+        visible_marker = marker.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    frames = terminal_frames(bytes(captured).decode("utf-8", "replace"), rows, columns)
+    return bool(frames) and visible_marker in "\n".join(frames[-1])
+
+
 @dataclass(frozen=True)
 class InputAction:
     delay: float
@@ -190,6 +200,7 @@ class InputAction:
     rows: int = 0
     columns: int = 0
     timeout: float = 5.0
+    latest: bool = False
 
 
 @dataclass(frozen=True)
@@ -337,14 +348,15 @@ def run_under_script(
                 active_rows = action.rows
                 active_columns = action.columns
             else:
+                contains = committed_terminal_latest_contains if action.latest else committed_terminal_contains
                 deadline = time.monotonic() + max(0.0, action.timeout)
                 while (
-                    not committed_terminal_contains(captured, action.data, active_rows, active_columns)
+                    not contains(captured, action.data, active_rows, active_columns)
                     and process.poll() is None
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.02)
-                if not committed_terminal_contains(captured, action.data, active_rows, active_columns):
+                if not contains(captured, action.data, active_rows, active_columns):
                     raise RuntimeError("PTY TUI did not reach the requested output milestone")
         try:
             process.wait(timeout=timeout)
@@ -551,7 +563,14 @@ def terminal_frames(raw: str, rows: int, columns: int) -> tuple[tuple[str, ...],
                 break
             params, command = raw[index + 2 : end], raw[end]
             private = params.startswith("?")
-            values = [int(value) if value else 0 for value in params.lstrip("?").split(";")]
+            # CSI private/intermediate prefixes (for example `>4` from Kitty keyboard
+            # negotiation) are terminal controls, not numeric cursor parameters. Ignore
+            # them instead of crashing the real PTY receipt parser.
+            numeric_params = params.lstrip("?")
+            if numeric_params.startswith((">", "<", "!")):
+                index = end + 1
+                continue
+            values = [int(value) if value else 0 for value in numeric_params.split(";")]
             value = values[0] if values else 0
             count = value or 1
             if private and value == 1049 and command == "h":

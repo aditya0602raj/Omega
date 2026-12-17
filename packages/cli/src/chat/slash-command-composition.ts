@@ -266,9 +266,9 @@ export interface ChatSlashCompositionInput {
   readonly preactionDeny: boolean;
   readonly editUndoStack: ChatEditDelta[];
   readonly editRedoStack: ChatEditDelta[];
-  /** Monotonic edit-stack cursor (trimmed count + stack length) for bounded undo stacks. */
+  /** Monotonic cursor for bounded edit history; falls back to the array length for line-mode callers. */
   readonly getEditStackSize?: () => number;
-  /** Called when `/new` or `/clear` empties `editUndoStack` so monotonic offsets reset in sync. */
+  /** Reset the monotonic cursor when the owning TUI clears bounded edit history. */
   readonly onClearEditUndoStack?: () => void;
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */

@@ -9260,7 +9260,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // entirely when the store reported no law, so the line never over-claims.
                   const law = memoryResultStrategyName((hits as unknown[])[0]);
                   const via = law === undefined ? "" : ` · ranked as ${memoryRankingShape(law)}`; // user terms, not the strategy name
-                  h.onMessage({ id: `mem-${turn}`, role: "system", text: `💭 recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
+                  h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
               if (caution.length > 0) modelInput = caution + modelInput;
@@ -13728,7 +13728,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (memoryStore === undefined) return "💭 memory isn't available in this session.";
       const needle = query.trim();
       if (needle.length === 0) {
-        return "💭 /recall <query> searches project memory. Example: /recall payment";
+        return "◇ /recall <query> searches project memory. Example: /recall payment";
       }
       try {
         const hits = await searchProjectMemoryRecords(memoryStore, needle, {
@@ -13739,7 +13739,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         return formatTuiMemorySearch(needle, hits);
       } catch {
-        return "💭 couldn't search memory just now.";
+        return "◇ couldn't search memory just now.";
       }
     },
 

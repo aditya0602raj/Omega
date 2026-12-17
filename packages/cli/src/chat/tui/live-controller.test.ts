@@ -12417,7 +12417,7 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
     expect(capture.seen.join(" "), "expected the remembered fact to be recalled into the prompt").toContain("Tomasz");
   }, 30000);
 
-  it("surfaces a '💭 recalled' chip when a deliberate user-fact is applied — once, not every turn (R13)", async () => {
+  it("surfaces a safe recalled chip when a deliberate user-fact is applied — once, not every turn (R13)", async () => {
     const memory = new InMemoryMemoryStore();
     // A DELIBERATE fact (the `remember` tool tags "user-fact") — only these surface the chip.
     await memory.put({ scope: "workspace", agentId: "omega-chat", workspaceId: "memchip-proj", content: "The user's name is Tomasz Nowak", tags: ["user-fact"], importance: 0.9 });
@@ -12428,7 +12428,7 @@ describe("live TUI controller — resume (Phase H: turns persist + restore; brai
       workspaceRoot: process.cwd()
     });
     await controller.start(c.handlers);
-    const chips = () => c.messages.filter((m) => m.role === "system" && m.text.includes("💭 recalled"));
+    const chips = () => c.messages.filter((m) => m.role === "system" && m.text.includes("◇ recalled"));
     controller.submit("what is my name?");
     await tick(400);
     expect(chips().length, "expected a recall chip when the fact is first applied").toBe(1);

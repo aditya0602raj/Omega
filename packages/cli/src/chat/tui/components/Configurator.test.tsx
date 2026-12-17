@@ -35,6 +35,13 @@ describe("configuratorInitialIndex (pure)", () => {
 });
 
 describe("Configurator (render)", () => {
+  it("keeps every rendered row within a narrow terminal", () => {
+    const frame = render(
+      <Configurator theme={defaultTuiTheme} title="theme — live preview" options={options} currentName="default" columns={40} onPreview={() => {}} onCommit={() => {}} onCancel={() => {}} />
+    ).lastFrame() ?? "";
+    for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(40);
+  });
+
   it("renders the title, every option, the live-preview line, and marks the current value", () => {
     const { lastFrame } = render(
       <Configurator

@@ -16,6 +16,7 @@ import {
 } from "../auth-menu-offers.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
+import { truncateText } from "../../utils.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
 export {
@@ -167,6 +168,8 @@ export interface AuthOverlayProps extends WithTheme {
   readonly onStrayInput?: (text: string) => void;
   /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
   readonly initialStep?: "main" | "oauth-providers";
+  /** Terminal width used to keep the bordered menu readable in narrow windows. */
+  readonly columns?: number;
 }
 
 /** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
@@ -176,7 +179,8 @@ export function AuthOverlay({
   onCancel,
   reusableOffer,
   onStrayInput,
-  initialStep = "main"
+  initialStep = "main",
+  columns
 }: AuthOverlayProps) {
   const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
@@ -226,11 +230,19 @@ export function AuthOverlay({
       : selectedVendor !== undefined
         ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
         : undefined;
+  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
+  const clip = (text: string, reserve = 0): string => contentWidth === undefined
+    ? text
+    : truncateText(text, Math.max(1, contentWidth - reserve));
+  const footer = typed
+    ? `↑/↓ select · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`
+    : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`;
 
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>
-        {step === "oauth-providers" ? "sign in with a subscription / OAuth" : "log in / add a provider"}
+    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
+      <Text bold color={theme.accent} wrap="truncate-end">
+        {clip(step === "oauth-providers" ? "sign in with a subscription / OAuth" : "log in / add a provider")}
       </Text>
       <Box flexDirection="column" marginTop={1}>
         {methods.map((m, i) => {
@@ -238,35 +250,33 @@ export function AuthOverlay({
           return (
             <Text key={m.method}>
               <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
-              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>{` ${i + 1}. ${m.label} `}</Text>
+              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active} wrap="truncate-end">{` ${i + 1}. ${clip(m.label, 6)} `}</Text>
             </Text>
           );
         })}
       </Box>
       {/* One contextual line for the highlighted method — keeps rows short (no per-row wrapping). */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.muted}>{selected.hint}</Text>
+        <Text color={theme.muted} wrap="truncate-end">{clip(selected.hint)}</Text>
         {availableMethodsLine !== undefined ? (
-          <Text color={theme.dim}>{availableMethodsLine}</Text>
+          <Text color={theme.dim} wrap="truncate-end">{clip(availableMethodsLine)}</Text>
         ) : null}
       </Box>
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
       <Box marginTop={1} flexDirection="column">
-        <Text color={theme.dim}>{"stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it"}</Text>
-        <Text color={theme.dim}>{"org/account is separate: omega account login (email code or --password)"}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip("stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it")}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip("org/account is separate: omega account login (email code or --password)")}</Text>
       </Box>
       {typed ? (
         <Box marginTop={1}>
-          <Text color={refused ? theme.warn : theme.muted}>{refused
+          <Text color={refused ? theme.warn : theme.muted} wrap="truncate-end">{clip(refused
             ? "you were typing, so Enter did not choose — press ↑/↓ to pick a way to log in"
-            : "your typing is kept for your message · press ↑/↓ to pick a way to log in"}</Text>
+            : "your typing is kept for your message · press ↑/↓ to pick a way to log in")}</Text>
         </Box>
       ) : null}
       <Box marginTop={1}>
-        <Text color={theme.dim}>{typed
-          ? `↑/↓ select · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`
-          : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`}</Text>
+        <Text color={theme.dim} wrap="truncate-end">{clip(footer)}</Text>
       </Box>
     </Box>
   );

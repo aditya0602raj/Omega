@@ -75,6 +75,13 @@ describe("authOverlayAction (pure reducer)", () => {
 });
 
 describe("AuthOverlay (render + keystrokes)", () => {
+  it("keeps every rendered row within a narrow terminal", () => {
+    const frame = render(<AuthOverlay theme={defaultTuiTheme} columns={40} onChoose={() => {}} />).lastFrame() ?? "";
+    for (const line of frame.split("\n")) {
+      expect(line.length, line).toBeLessThanOrEqual(40);
+    }
+  });
+
   it("shows API key, Subscription/OAuth picker, Anthropic Console, and Future AGI AI Gateway", () => {
     const { lastFrame } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={() => {}} />);
     const frame = lastFrame() ?? "";
