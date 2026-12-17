@@ -61,6 +61,17 @@ test("the no-network preload fails every fetch before it is sent, and says so on
   }
 });
 
+test("omega doctor's browser tools row, which depends on the machine, reads <readiness>", () => {
+  const cli = new CliSession();
+  try {
+    const ready = "    ✓ browser tools · ready: playwright 1.65.1 · /home/u/.cache/ms-playwright/chromium-1259/chrome-linux/chrome";
+    const missing = "    ✓ browser tools · not ready: playwright 1.65.1 has no Chromium and there is no system Chrome/Chromium/Edge. Run npx -y playwright@1.65.1 install chromium";
+    for (const row of [ready, missing]) assert.equal(cli.normalize(`  core\n${row}\n  model\n`), "  core\n    ✓ browser tools · <readiness>\n  model\n");
+  } finally {
+    cli.dispose();
+  }
+});
+
 test("omega doctor's host sandbox row, which depends on the machine, is left out with its count", () => {
   const row = "    ▲ shell sandbox · chat's shell runs without filesystem isolation (no user namespaces) · fix: omega doctor sandbox lists every fix";
   const two = ["  core", "    ✓ Node.js · Node v22", row, "  model", "", "  ▲ 2 warnings: AI connection, shell sandbox. Next: omega login", ""].join("\n");

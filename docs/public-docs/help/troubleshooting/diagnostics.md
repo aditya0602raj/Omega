@@ -9,7 +9,7 @@ The commands that show what Omega can see on your machine: Node.js, keys, models
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
-In these commands, `omega` is the CLI built in your checkout ([Installation](../../get-started/installation.md#check-your-setup)). In the transcripts, `~` is your home directory, and `v<version>` and `<n>` stand for values that differ on each machine.
+In these commands, `omega` is the CLI built in your checkout ([Installation](../../get-started/installation.md#check-your-setup)). In the transcripts, `~` is your home directory, and `v<version>`, `<n>` and `<readiness>` stand for values that differ on each machine.
 
 ## Run omega doctor first
 
@@ -23,6 +23,7 @@ omega doctor — checking your setup
   core
     ✓ Node.js · Node v<version>
     ✓ update cache · none yet
+    ✓ browser tools · <readiness>
   model
     ▲ AI connection · none connected · fix: omega login
     ✓ chat default model · no user or project chat config — connect defaults apply
@@ -152,8 +153,8 @@ $ cat .omega/chat.config.json
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/diagnostics/transcripts.ts doctor-json -->
 ```text
 protocol: omega-doctor-report/v1
-ok: true  summary: {"ok":9,"warn":1,"fail":0}
-checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok
+ok: true  summary: {"ok":10,"warn":1,"fail":0}
+checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, browser=ok
 exit status 0
 ```
 
