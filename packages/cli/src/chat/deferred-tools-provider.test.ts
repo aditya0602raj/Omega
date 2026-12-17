@@ -73,6 +73,16 @@ describe("chat tool surface: default request", () => {
     expect(systemText(shaped)).toBe("SYSTEM");
   });
 
+  it("keeps the core tools for workspace requests worded without a tool keyword; only a trivial first turn goes lean", () => {
+    for (const text of ["Summarize the README", "What is in this project?", "What is the capital of France?"]) {
+      const shaped = shapeChatToolSurfaceRequest(request([{ role: "user", content: text }]), surface);
+      expect(names(shaped)).toEqual([...CORE, ...MCP, "omega_expand"]);
+      expect(systemText(shaped)).toBe("SYSTEM");
+    }
+    const trivial = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hi" }]), surface);
+    expect(names(trivial)).toEqual(["tool_search", ...MCP, "omega_expand"]);
+  });
+
   it("agrees with the agent id the chat agent is built with", () => {
     expect(CHAT_TOOL_SURFACE_AGENT_ID).toBe(CHAT_AGENT_ID);
   });

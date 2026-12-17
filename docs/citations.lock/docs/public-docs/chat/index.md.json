@@ -20,7 +20,7 @@
       "packages/cli/src/chat/background-tasks.ts:1042-1046": [{ "text": "commands: {", "sha": "86a917fb0327" }],
       "packages/cli/src/chat/background-worktrees.ts:56-75": [{ "text": "const startPoint = input.base?.commit ?? \"HEAD\";", "sha": "1d7df18e6edd" }],
       "packages/cli/src/chat/config.ts:650-703": [{ "text": "}", "sha": "c4bd320a171c" }],
-      "packages/cli/src/chat/deferred-tools-provider.ts:136-197": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "1a638fa3b7d7" }],
+      "packages/cli/src/chat/deferred-tools-provider.ts:141-202": [{ "text": "* - a tool the conversation already called or received a result from (Responses-style providers", "sha": "1a638fa3b7d7" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:264-281": [{ "text": "return createDelegateSocietyTool({", "sha": "f2deca8e5dcd" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:335-352": [{ "text": "const binding = wiring?.memberBinding();", "sha": "cf70ef8dc1ad" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:363-364": [{ "text": "const engineTool = buildEngineTool(options, {", "sha": "b15bec941077" }],
