@@ -304,3 +304,21 @@ test("the README check is part of the repository version check", () => {
     errors.join("\n"),
   );
 });
+
+test("rejects a README that overrides OMEGA_VERSION on a single docker compose command", () => {
+  const readme = [
+    "cp .env.example .env",
+    "OMEGA_VERSION=latest docker compose up -d --wait",
+    "OMEGA_VERSION=1.0.0 docker compose --profile cli run --rm omega-cli help"
+  ].join("\n");
+
+  const errors = checkReadmeVersions("1.0.1", readme);
+  assert.equal(errors.length, 2, errors.join("\n"));
+  assert.match(errors[0], /README\.md:2 overrides OMEGA_VERSION=latest/);
+  assert.match(errors[1], /README\.md:3 overrides OMEGA_VERSION=1\.0\.0/);
+
+  assert.deepEqual(
+    checkReadmeVersions("1.0.1", "cp .env.example .env\ndocker compose up -d --wait\n"),
+    []
+  );
+});

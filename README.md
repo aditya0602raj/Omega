@@ -196,13 +196,13 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `OMEGA_VERSION` picks the release tag; the command below sets it to `latest`, the newest release, because the default in `docker-compose.yml` lags behind new releases) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `OMEGA_VERSION` picks the release tag, and the commands below write `latest`, the newest release, to `.env` once for every command because the default in `docker-compose.yml` lags behind new releases) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
-cp .env.example .env                                   # add your vendor key
-OMEGA_VERSION=latest docker compose up -d --wait      # pulls the newest prebuilt images (:4100 & Studio :4110)
+cp .env.example .env && echo OMEGA_VERSION=latest >> .env # add your vendor key; one release tag for every command below
+docker compose up -d --wait                           # pulls the newest prebuilt images (:4100 & Studio :4110)
 docker compose exec omega-studio cat /data/serve-token # Studio bearer token for :4110 (created on startup)
 docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```
