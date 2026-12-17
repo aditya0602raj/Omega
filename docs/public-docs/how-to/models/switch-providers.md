@@ -103,7 +103,7 @@ AGENT_MODEL=google:gemini-3.5-flash node --import tsx examples/docs/how-to/model
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider from a model string with a colon when no `providers` are given: `packages/core/src/framework.ts:2961-2967`. The prefixes and their key variables: `packages/core/src/models.ts:6850-6860`, `packages/core/src/models.ts:7070-7071`. A missing price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`. Built-in prices: `packages/core/src/spend-budget.ts:109-127`.
+`runAgent` builds the provider from a model string with a colon when no `providers` are given: `packages/core/src/framework.ts:2961-2967`. The prefixes and their key variables: `packages/core/src/models.ts:6859-6869`, `packages/core/src/models.ts:7079-7080`. A missing price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`. Built-in prices: `packages/core/src/spend-budget.ts:109-127`.
 
 </details>
 
@@ -167,7 +167,7 @@ To run on a second vendor only when the first fails, route between them in one r
 
 <details><summary>Source</summary>
 
-The unknown-prefix error: `packages/core/src/models.ts:7096-7098`, `packages/core/src/models.ts:9895-9899`. The key is read when the provider is built, with no check that it is set: `packages/core/src/models.ts:7070-7071`, `packages/core/src/models.ts:7100-7101`. With no key, the Responses and Chat Completions providers send no `authorization` header: `packages/core/src/models.ts:2970-2974`, `packages/core/src/models.ts:1195-1197`. The providers' HTTP error, on the Chat Completions, Responses and Anthropic streams: `packages/core/src/models.ts:1349-1350`, `packages/core/src/models.ts:2581-2603`, `packages/core/src/models.ts:4889`.
+The unknown-prefix error: `packages/core/src/models.ts:7105-7107`, `packages/core/src/models.ts:9937-9941`. The key is read when the provider is built, with no check that it is set: `packages/core/src/models.ts:7079-7080`, `packages/core/src/models.ts:7109-7110`. With no key, the Responses and Chat Completions providers send no `authorization` header: `packages/core/src/models.ts:2970-2974`, `packages/core/src/models.ts:1195-1197`. The providers' HTTP error, on the Chat Completions, Responses and Anthropic streams: `packages/core/src/models.ts:1349-1350`, `packages/core/src/models.ts:2581-2603`, `packages/core/src/models.ts:4889`.
 
 </details>
 

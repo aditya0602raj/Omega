@@ -926,7 +926,7 @@ The manager in `scenario.ts` approves no matter what the brief recommends, becau
 
 <details><summary>Source</summary>
 
-`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:868-878`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8062-8072`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7122-7138`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:225`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:204-212`).
+`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:868-878`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8071-8081`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7131-7147`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:225`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:204-212`).
 
 </details>
 
