@@ -1084,7 +1084,7 @@ A declared limit has this shape:
 
 <details><summary>Source</summary>
 
-The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`, `packages/core/src/vertex-gemini-stream.ts:235-267`. The requests and the thinking settings: `packages/core/src/vertex-gemini-stream.ts:269-443`. The runtime calls `generate()` when `streaming` is `"off"`: `packages/core/src/runtime.ts:9905-9941`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`, `packages/core/src/spend-budget.ts:1476-1500`. The limit shape: `packages/core/src/model-registry/capabilities.ts:228-246`.
+The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`, `packages/core/src/vertex-gemini-stream.ts:235-267`. The requests and the thinking settings: `packages/core/src/vertex-gemini-stream.ts:269-443`. The runtime calls `generate()` when `streaming` is `"off"`: `packages/core/src/runtime.ts:9976-10012`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`, `packages/core/src/spend-budget.ts:1476-1500`. The limit shape: `packages/core/src/model-registry/capabilities.ts:228-246`.
 
 </details>
 
@@ -1234,7 +1234,7 @@ Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `pac
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:925-930`; default and runtime reader: `packages/core/src/models.ts:4509`, `packages/core/src/runtime.ts:11854-11873`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
+Declaration: `packages/core/src/types.ts:925-930`; default and runtime reader: `packages/core/src/models.ts:4509`, `packages/core/src/runtime.ts:11925-11944`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
 
 </details>
 
@@ -1359,7 +1359,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5052-5054`, `packages/core/src/runtime.ts:9584-9587`, `packages/core/src/runtime.ts:9692-9694`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2404-2406`, `packages/core/src/models.ts:6199-6205`, `packages/core/src/models.ts:8723-8729`, `packages/core/src/models.ts:8960-8966`, `packages/core/src/models.ts:10109-10120`, `packages/core/src/models.ts:1409-1412`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5052-5054`, `packages/core/src/runtime.ts:9655-9658`, `packages/core/src/runtime.ts:9763-9765`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2404-2406`, `packages/core/src/models.ts:6199-6205`, `packages/core/src/models.ts:8723-8729`, `packages/core/src/models.ts:8960-8966`, `packages/core/src/models.ts:10109-10120`, `packages/core/src/models.ts:1409-1412`.
 
 </details>
 
@@ -1791,7 +1791,7 @@ A decline has these fields:
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:470-727`. How each provider reads usage: `packages/core/src/models.ts:8590-8658`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6277-6361`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4038-4049`; the decline on the result: `packages/core/src/runtime.ts:9429`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11069-11113`. The error: `packages/core/src/runtime.ts:906-941`.
+The types: `packages/core/src/types.ts:470-727`. How each provider reads usage: `packages/core/src/models.ts:8590-8658`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6277-6361`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4038-4049`; the decline on the result: `packages/core/src/runtime.ts:9500`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11140-11184`. The error: `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

@@ -681,7 +681,7 @@ A real model chooses its own words and calls, so the answers differ from the rec
 
 <details><summary>Source</summary>
 
-An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1710-1711`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7897-7929`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2019-2030`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11041-11062`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5207-5228`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
+An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1710-1711`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7916-7948`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2019-2030`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11112-11133`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5207-5228`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
 
 </details>
 

@@ -43,7 +43,7 @@
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/runtime.ts:5246-5277": [{ "text": "}", "sha": "fffee151696f" }],
-      "packages/core/src/runtime.ts:9691-9694": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
+      "packages/core/src/runtime.ts:9762-9765": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

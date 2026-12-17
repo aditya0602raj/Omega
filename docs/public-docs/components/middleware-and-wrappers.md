@@ -448,7 +448,7 @@ The configured tool-call journal keys each call by the model's arguments, so a r
 
 <details><summary>Source</summary>
 
-The runtime option (`packages/core/src/runtime-middleware.ts:257-268`). One state map per run (`packages/core/src/runtime.ts:3148`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5303-5305`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5933-5938`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7118-7132`), so approval gets the edited call (`packages/core/src/runtime.ts:7119`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8144-8201`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8364-8366`). The journal records name the middleware (`packages/core/src/runtime.ts:7233-7242`, `packages/core/src/runtime.ts:8202-8204`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7361-7362`, `packages/core/src/runtime-middleware.ts:803-816`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:7937`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
+The runtime option (`packages/core/src/runtime-middleware.ts:257-268`). One state map per run (`packages/core/src/runtime.ts:3148`). `beforeModel` runs on the assembled request (`packages/core/src/runtime.ts:5303-5305`), and `afterModel` after `onModelResponse` and before the run acts on the response (`packages/core/src/runtime.ts:5933-5938`). `beforeTool` runs before validation (`packages/core/src/runtime.ts:7118-7132`), so approval gets the edited call (`packages/core/src/runtime.ts:7119`); `afterTool` runs right after the tool, before the journal and the screening (`packages/core/src/runtime.ts:8163-8220`), and its media replaces the call's in the run's budget (`packages/core/src/tool-media-window.ts:92-151`). With `approvalRequired` also set, every call is serial (`packages/core/src/runtime.ts:8416-8418`). The journal records name the middleware (`packages/core/src/runtime.ts:7233-7242`, `packages/core/src/runtime.ts:8221-8223`), and a replay reports the recorded lists (`packages/core/src/runtime.ts:7361-7362`, `packages/core/src/runtime-middleware.ts:803-816`). A composite's step goes through the same middleware (`packages/core/src/runtime.ts:7956`, `packages/core/src/nested-tool-call.ts:194-198`, `packages/core/src/nested-tool-call.ts:252-277`).
 
 </details>
 
@@ -558,7 +558,7 @@ The run's transcript keeps the agent's own instructions; only the request that l
 
 <details><summary>Source</summary>
 
-The run's `metadata` reaches each model request (`packages/core/src/runtime.ts:2868`, `packages/core/src/runtime.ts:2888-2890`, `packages/core/src/types.ts:461-465`), and the system message is the first request message (`packages/core/src/runtime.ts:10356-10362`).
+The run's `metadata` reaches each model request (`packages/core/src/runtime.ts:2868`, `packages/core/src/runtime.ts:2888-2890`, `packages/core/src/types.ts:461-465`), and the system message is the first request message (`packages/core/src/runtime.ts:10427-10433`).
 
 </details>
 

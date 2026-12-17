@@ -319,7 +319,7 @@ A bad choice rejects `runJson` before any model call with `OmegaSubagentModelErr
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4942-4970`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2200-2258`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7661-7663`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11869-11876`.
+`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4942-4970`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2200-2258`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7661-7663`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11940-11947`.
 
 </details>
 
@@ -360,7 +360,7 @@ The fields `output` and `maxRepairs` are the ones `runJson` adds; [Repair turns]
 
 <details><summary>Source</summary>
 
-The structured options inherit the app run options (`packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:688-690`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2204-2205`); both validate the resumed chain (`packages/core/src/framework.ts:1876-1882`, `packages/core/src/framework.ts:2188-2202`, `packages/core/src/framework.ts:8630-8681`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6058-6060`, `packages/core/src/runtime.ts:11820-11829`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1336-1342`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:2009-2011`, `packages/core/src/framework.ts:2088-2089`) and the structured error or raw result (`packages/core/src/framework.ts:2272-2280`).
+The structured options inherit the app run options (`packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:688-690`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2204-2205`); both validate the resumed chain (`packages/core/src/framework.ts:1876-1882`, `packages/core/src/framework.ts:2188-2202`, `packages/core/src/framework.ts:8630-8681`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6058-6060`, `packages/core/src/runtime.ts:11891-11900`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1336-1342`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:2009-2011`, `packages/core/src/framework.ts:2088-2089`) and the structured error or raw result (`packages/core/src/framework.ts:2272-2280`).
 
 </details>
 
@@ -1011,7 +1011,7 @@ A `requireApproval` route that `approveHandoff` does not approve fails with `kin
 
 <details><summary>Source</summary>
 
-`parseRunOutputJson` returns the parse and empty-content errors (`packages/core/src/framework.ts:5267-5278`). A rot detector or `fail_fast` policy ends the run on the tool-calling turn (`packages/core/src/runtime.ts:8720-8726`). `runJson` shares the routing loop of `app.run`, holds the agent that answers last to the contract and sends repair turns to it (`OmegaApp.runJson` and `OmegaApp.routeHandoffs` in `packages/core/src/framework.ts`).
+`parseRunOutputJson` returns the parse and empty-content errors (`packages/core/src/framework.ts:5267-5278`). A rot detector or `fail_fast` policy ends the run on the tool-calling turn (`packages/core/src/runtime.ts:8791-8797`). `runJson` shares the routing loop of `app.run`, holds the agent that answers last to the contract and sends repair turns to it (`OmegaApp.runJson` and `OmegaApp.routeHandoffs` in `packages/core/src/framework.ts`).
 
 </details>
 

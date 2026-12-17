@@ -178,7 +178,7 @@
       "packages/cli/src/chat/tui/turn-error-copy.ts:312-316": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "6c94fc139223" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:47-62": [{ "text": "}", "sha": "47b5f142df1e" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:99-107": [{ "text": "* compact transcript learns the reason.", "sha": "9c9644395db4" }],
-      "packages/core/src/runtime.ts:11030-11062": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }],
+      "packages/core/src/runtime.ts:11101-11133": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }],
       "packages/core/src/tool-search.ts:123-137": [{ "text": "/** Input schema for the `tool_search` callable tool. */", "sha": "bd6a3cee32e3" }],
       "packages/core/src/tool-search.ts:157-163": [{ "text": "function searchResultRow(tool: SearchableTool | undefined, name: string, score: number): JsonObject {", "sha": "4d19dfeb071d" }],
       "packages/core/src/tool-search.ts:183-203": [{ "text": "execute(input: JsonObject): JsonValue {", "sha": "8d71607b4c0a" }],

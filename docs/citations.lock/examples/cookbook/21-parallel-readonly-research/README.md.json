@@ -18,14 +18,14 @@
       "packages/core/src/runtime.ts:6728-6735": [{ "text": "if (contractOutcome.verdict === \"fail\" && contractOutcome.counterexamples.length > 0) {", "sha": "e908672062ee" }],
       "packages/core/src/runtime.ts:6801-6849": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
       "packages/core/src/runtime.ts:7181-7228": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
-      "packages/core/src/runtime.ts:7968-7971": [{ "text": "// Approve with edits: from here on the call runs with the approver's arguments, already checked against the", "sha": "b98fa23a9954" }],
-      "packages/core/src/runtime.ts:8270-8274": [{ "text": "idempotencyKey: journalExecution.idempotencyKey,", "sha": "2a67e02bf065" }],
-      "packages/core/src/runtime.ts:8351-8377": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "2536c50f93bc" }],
-      "packages/core/src/runtime.ts:8382-8385": [{ "text": "const recheckWrappedArguments = async (wrapped: JsonObject): Promise<{ readonly refused: ToolResult } | { readonly runArguments: JsonObject }> => {", "sha": "e97458c21625" }],
+      "packages/core/src/runtime.ts:7987-7990": [{ "text": "// Approve with edits: from here on the call runs with the approver's arguments, already checked against the", "sha": "b98fa23a9954" }],
+      "packages/core/src/runtime.ts:8289-8293": [{ "text": "idempotencyKey: journalExecution.idempotencyKey,", "sha": "2a67e02bf065" }],
+      "packages/core/src/runtime.ts:8384-8433": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "d28f12406ee9" }],
+      "packages/core/src/runtime.ts:8438-8441": [{ "text": "const recheckWrappedArguments = async (wrapped: JsonObject): Promise<{ readonly refused: ToolResult } | { readonly runArguments: JsonObject }> => {", "sha": "e97458c21625" }],
       "packages/core/src/tool-dispatch.ts:34-59": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "7e8d34469ca5" }],
       "packages/core/src/types.ts:1155-1162": [{ "text": "/**", "sha": "d91cdf0f4b84" }],
-      "packages/core/src/types.ts:2021-2030": [{ "text": "/**", "sha": "93e1268f3980" }],
-      "packages/core/src/types.ts:2100-2104": [{ "text": "/**", "sha": "9155a5f04741" }]
+      "packages/core/src/types.ts:2023-2032": [{ "text": "/**", "sha": "93e1268f3980" }],
+      "packages/core/src/types.ts:2102-2106": [{ "text": "/**", "sha": "9155a5f04741" }]
     }
   }
 }

@@ -63,7 +63,7 @@
       "packages/core/src/runtime.ts:3988-4020": [{ "text": "// once). It is added only when that budget could refuse something the bound ledger admits, and", "sha": "948323f39620" }],
       "packages/core/src/runtime.ts:4027-4049": [{ "text": "const onRunCapBlocked = runSpendLedger?.subscribe(async (event) => {", "sha": "472ab153a5d2" }],
       "packages/core/src/runtime.ts:5225-5460": [{ "text": "// CRITICAL: Never withhold tools when the prior thinking-only turn was truncated by output length", "sha": "27dc22ddb9d3" }],
-      "packages/core/src/runtime.ts:9423": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"pressure.observed\", {", "sha": "43bdeb3c2b93" }],
+      "packages/core/src/runtime.ts:9494": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"pressure.observed\", {", "sha": "43bdeb3c2b93" }],
       "packages/core/src/spend-budget.ts:1005-1025": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "9cb5ce2c8b3c" }],
       "packages/core/src/spend-budget.ts:1032-1040": [{ "text": "private async emit(event: OmegaSpendLedgerEvent): Promise<void> {", "sha": "71b4dc242a2c" }],
       "packages/core/src/spend-budget.ts:1062-1111": [{ "text": "export function createSpendBudgetedModelProvider(", "sha": "a3ff7774a531" }],
