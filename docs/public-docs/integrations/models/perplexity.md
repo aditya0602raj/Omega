@@ -22,7 +22,7 @@ Run agents on Perplexity models by writing `perplexity:<model>` as the agent's m
 
 | Capability | Supported | Notes |
 | --- | --- | --- |
-| Tool calls | route tested | A tool-call round trip is tested against a fake server. Perplexity's own docs: do not state it for these models; which models accept `tools` is the model's ([docs](https://docs.perplexity.ai/docs/sonar/migrate-from-sonar)) |
+| Tool calls | not guaranteed | Perplexity's own docs: do not guarantee function calling for these models; this page's streaming snippet omits `tools` ([docs](https://docs.perplexity.ai/docs/sonar/migrate-from-sonar)) |
 | Streaming | yes | The runtime streams by default; the test checks `stream: true` |
 | Structured output | partial | The schema goes into the instructions and, by default, as `response_format`, and `runJson` checks the reply; a 400 or 422 that names the field is sent once more without it; a call the one-key gateway routes sends none unless `nativeStructuredOutput: true` |
 | Errors | yes | An HTTP error rejects the run with Perplexity's status and body (both tested) |
@@ -76,28 +76,23 @@ Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/
 
 ## Minimal example
 
-An agent that must call an `add` tool, then answer:
+> [!NOTE]
+> Sonar models specialize in web-grounded answers with citations and do not guarantee function-calling support. Omit `tools` on live Sonar calls as shown below.
 
-<!-- include: examples/docs/integrations/models/live/perplexity.ts#L3-L26 -->
+A minimal grounded-answer agent using `perplexity:sonar`:
+
+<!-- include: examples/docs/integrations/models/live/perplexity.ts#L3-L18 -->
 ```ts
-import { runAgent, tool } from "@omega/core";
-
-const add = tool({
-  name: "add",
-  description: "Add two numbers.",
-  inputSchema: { a: "number", b: "number" },
-  execute: ({ a, b }: { a: number; b: number }) => ({ sum: a + b })
-});
+import { runAgent } from "@omega/core";
 
 export async function main() {
   const result = await runAgent(
     {
-      name: "Adder",
-      instructions: "Call add, then answer in one sentence.",
-      model: "perplexity:sonar", // (1)
-      tools: [add]
+      name: "Researcher",
+      instructions: "Answer concisely with citations.",
+      model: "perplexity:sonar" // (1)
     },
-    "What is 27 + 15?"
+    "Summarize recent WebAssembly WASI milestones."
   );
   console.log(result.content);
   return result;
@@ -112,7 +107,7 @@ if (process.argv[1] === import.meta.filename) await main();
 > [!NOTE]
 > Tested in CI against a fake OpenAI-compatible server; CI does not call Perplexity.
 
-The test `examples/docs/integrations/models/live/vendor-pages.test.ts` runs this snippet unchanged. Every request is sent to `https://api.perplexity.ai/chat/completions` and redirected to a loopback server; the test checks the key header, `model`, `tools`, `stream: true`, the tool result in the second request, the final answer, and that no `response_format` is sent.
+The test `examples/docs/integrations/models/live/vendor-pages.test.ts` runs this snippet unchanged. Every request is sent to `https://api.perplexity.ai/chat/completions` and redirected to a loopback server; the test checks the key header, `model`, `stream: true`, the final answer, and that neither `tools` nor `response_format` is sent.
 
 > [!CAUTION]
 > This command calls Perplexity with your key, and Perplexity bills the calls.
@@ -128,7 +123,7 @@ node --import tsx examples/docs/integrations/models/live/perplexity.ts
 
 `examples/docs/integrations/models/live/perplexity.live.test.ts` runs the same agent through `liveModelMatrix`. It needs `PERPLEXITY_API_KEY or PPLX_API_KEY` and `OMEGA_LIVE_MATRIX=1`, and is skipped by name without them.
 
-**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a tool call and an error. No call has reached Perplexity.
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The test below runs the snippet against a fake OpenAI-compatible server on loopback and checks the URL, the key header, the body, streaming, a text reply and an error. No call has reached Perplexity.
 
 > [!CAUTION]
 > This command calls Perplexity, and Perplexity bills the calls.

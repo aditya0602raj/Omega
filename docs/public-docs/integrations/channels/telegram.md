@@ -49,24 +49,32 @@ The adapter, the decoder and the poller are `packages/gateway/src/adapters/teleg
 <!-- steps -->
 ### Create a bot
 
-Message @BotFather in Telegram, send `/newbot`, and keep the token it gives you. The token is in every Bot API URL, so keep those URLs out of your logs.
+Message @BotFather with `/newbot` and save the token; keep Bot API URLs out of logs.
 
 ### Find the user ids to admit
 
-A user id is the `from.id` of a message. A runner that denies a sender passes its id in the `denied` event to `onEvent`; the CLI bot prints it.
+A user id is `from.id`; a denied sender's id is passed to `onEvent` (`denied`) and printed by the CLI bot.
 
 ### Register a webhook, or skip to polling
 
-For a webhook, choose a secret token and give Telegram your HTTPS URL and the token. For [long polling](#without-a-public-url-long-polling), register nothing.
+Give Telegram an HTTPS URL and secret token, or skip for [long polling](#without-a-public-url-long-polling).
 
 > [!CAUTION]
-> This changes your bot's settings at Telegram.
+> Changes your bot's webhook at Telegram (`omega channels setup telegram` calls `setWebhook` and overwrites any earlier webhook URL on the bot).
 
-Not run by CI:
+Not run by CI — choose the command for your host:
+
+- Library server (`/gateway/telegram/webhook`):
 
 ```text
 curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
   -d url=https://bot.example.com/gateway/telegram/webhook -d secret_token=<your secret token>
+```
+
+- `omega serve` (`/channels/telegram/<entryId>`):
+
+<!-- verified-by: packages/cli/src/channels-setup.test.ts -->
+```text
 omega channels setup telegram --url https://bot.example.com/channels/telegram/support \
   --token-env TELEGRAM_BOT_TOKEN --secret-env TELEGRAM_SECRET_TOKEN
 ```

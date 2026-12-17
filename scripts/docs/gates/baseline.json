@@ -935,11 +935,6 @@
         "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
       }
     },
-    "docs/public-docs/integrations/memory/kuzu-local.md": {
-      "untested-code/untested-command": {
-        "text: npm install kuzu@0.11.3": 1
-      }
-    },
     "docs/public-docs/integrations/memory/kuzu.md": {
       "untested-code/untested-command": {
         "text: docker run -d --name omega-kuzu -p 8000:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2": 1
