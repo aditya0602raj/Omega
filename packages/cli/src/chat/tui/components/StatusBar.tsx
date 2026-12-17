@@ -258,6 +258,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           <Sep color={theme.muted} />
           <Text color={theme.muted}>{"ctx "}</Text>
           <Text color={ctxColor(pct, theme)}>{`${pct}%`}</Text>
+          {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
+              what a narrow terminal truncates first. */}
+          <Text color={theme.muted}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>
         </>
       ) : null}
       {showSettle ? (
@@ -269,6 +272,11 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
       </Text>
     </Box>
   );
+}
+
+/** `(42k / 200k)`: the context the next call carries against the model's window, as the status bar shows it. */
+export function contextUsageTail(used: number, max: number): string {
+  return `(${fmtTokens(used)} / ${fmtTokens(max)})`;
 }
 
 /**

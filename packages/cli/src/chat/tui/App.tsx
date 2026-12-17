@@ -664,7 +664,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   // W2-06 — a probed `/mcp add` success leaves a one-shot "bridge now? [Y/n/select]" offer; the
   // NEXT submitted line answers it (any non-answer input dismisses it and routes normally).
-  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined);
+  const pendingMcpBridgeRef = useRef<{ readonly name: string; readonly toolNames: readonly string[] } | undefined>(undefined); const sessionVendorRef = useRef<string | undefined>(undefined); const modelRegistrySlash = useRef(createModelRegistrySlash(() => ({ echo: (text) => dispatch({ type: "localEcho", text }), say: (text) => dispatch({ type: "system", text: safeTuiText(text) }), run: (argv) => runModelRegistryArgv(argv, { env: env ?? process.env, ...(workspaceRoot !== undefined ? { cwd: workspaceRoot } : {}), ...(sessionVendorRef.current !== undefined ? { sessionProvider: sessionVendorRef.current } : {}) }) }))).current; // `/model add`, `/models import`, `/provider add`: inline prompts; the next line answers
   const [commandNames, setCommandNames] = useState<readonly string[]>([]);
   const [commandEntries, setCommandEntries] = useState<readonly TuiSlashCommandInfo[]>([]);
   // OT-FIX-TUI-1-d: the maintainer commands and their aliases, in both settings (the lists offer them only with OMEGA_MAINTAINER=1); Enter runs them as typed.
@@ -958,7 +958,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const queuedCount = queuedItems.length;
   // Live mirror of busy, so the (once-registered) scheduled-fire handler can decide enqueue-vs-run without stale state.
   const busyRef = useRef(false);
-  busyRef.current = state.status.busy;
+  busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? "echo" : (state.status.vendor ?? "echo"); // `/model edit <id>` edits this provider's model (on echo, gateway or vertex, --provider names one)
   // `/rewind` · `/checkpoint` · `/delete confirm` rewrite the live model history in place and settle
   // like any command. Armed when one is dispatched; the settle frame reloads the visible transcript
   // from the session record the command just persisted (see the effect after the queue drain).
@@ -2655,7 +2655,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // W2-06 — a probed `/mcp add` left a "bridge now? [Y/n/select]" offer: consume ONLY its answers
     // (Enter/y = bridge live via the existing reconnect, n = keep for the next start, select = list
     // the probed tools first); any other input dismisses the offer and routes normally below.
-    if (pendingMcpBridgeRef.current !== undefined) {
+    if (modelRegistrySlash.answer(line)) return; if (pendingMcpBridgeRef.current !== undefined) {
       const offer = pendingMcpBridgeRef.current;
       const answer = mcpBridgeOfferAnswer(line);
       if (answer === "bridge") {
@@ -3830,7 +3830,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         controller.setBrowserAutonomy(next);
         dispatch({ type: "system", text: formatBrowserAutonomyChange(next) });
       },
-      mcpAdd: (argv) => {
+      modelRegistry: (argv) => { modelRegistrySlash.start(argv, line); }, mcpAdd: (argv) => {
         // Phase MCP — `/mcp add …`: a REAL (gated) config write, human-initiated only. Echo what was typed,
         // parse it, then write through the controller; surface the honest "tools load on next start" note.
         dispatch({ type: "localEcho", text: `/mcp add ${argv.join(" ")}` });
@@ -5266,3 +5266,6 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
       return text;
     });
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";

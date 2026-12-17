@@ -1192,6 +1192,42 @@ google  Google (Gemini)
 
 </details>
 
+## Edit the model and provider list
+
+Add a model or provider the catalog lacks, or correct its numbers, in the model registry, `~/.omega/models.json` ([format](../reference/configuration.md#model-registry-modelsjson)). The picker, `omega models` and compaction read it at once.
+
+<!-- verified-by: packages/cli/src/models-registry-command.test.ts -->
+```bash
+# An OpenAI-compatible endpoint: the key stays in $MY_VLLM_API_KEY; --discover lists its /models
+omega providers add --openai-compatible https://vllm.example.com/v1 --id my-vllm --auth-env MY_VLLM_API_KEY --discover
+# A model with its window, output limit and price (USD per 1M tokens)
+omega models add qwen3-coder-30b --provider my-vllm --context 256k --max-output 32k --input-price 0.1 --output-price 0.4
+# A catalog model with a larger window than the catalog states
+omega models edit claude-sonnet-4-6 --provider anthropic --context 1000000
+# Models from a published list: OpenAI /v1/models, OpenRouter, models.dev or LiteLLM
+omega models import https://openrouter.ai/api/v1/models --only "qwen/*"
+omega models hide "openai/*-preview"
+omega models list --provider my-vllm
+```
+
+| Command | What it does |
+| --- | --- |
+| `omega models add <id> --provider <id>` | Adds a model. `--context` and `--max-output` take tokens (`200000`, `200k`, `1m`); `--input-price` and `--output-price` take USD per 1M tokens, and without them the price shows as unknown. `--tools`, `--vision`, `--reasoning low,high,max`, `--fast-variant <id>`, `--fast-tier <tier>` and `--default-effort <level>` set capabilities. |
+| `omega models edit <id>` | Changes the same fields; on a catalog model it writes an entry that changes only those. `--price-unknown` drops a price; `--compact-at`, `--compact-forecast`, `--compact-strategy` and `--keep-recent` set the model's compaction. |
+| `omega models remove <id>` | Deletes an entry you added. A catalog model cannot be deleted, so it is hidden. `omega models hide` and `unhide` take `provider/model` or a pattern with `*`. |
+| `omega models import <url\|file>` | Reads an OpenAI-compatible `/v1/models` list (vLLM's `max_model_len` becomes the window), OpenRouter's `/api/v1/models` (per-token prices become per-1M), models.dev's `api.json` or LiteLLM's `model_prices_and_context_window.json` (pick one of their providers with `--source-provider`). `--format`, `--provider`, `--only <glob>` and `--dry-run` are optional. A URL must be `https://`; nothing is sent with it, at most 32 MB is read, and only JSON is parsed. A redirect is followed at most 3 times, never from a remote host to this machine or a private network address. |
+| `omega models show <id>`, `validate`, `compaction` | Print an entry, check both files, show or set the compaction settings. |
+| `omega providers add --openai-compatible <base-url>` | Adds a provider. `--auth-env NAME` records the variable that holds the key; `--key-stdin` stores a piped key in the secret store and records only its account id; `--keyless` sends none (the default for a `localhost` URL). `--header Name=Value` or `Name=env:VAR` adds a header. `--discover` lists its `/models` with its own key; a remote provider's redirect to this machine or a private network address is not followed. `--id` may not be a built-in vendor or `gateway`, `vertex`, `echo`, `injected` or `claude-code`. |
+| `omega providers discover <id>`, `list`, `remove <id>` | Discover again later; list custom providers after your accounts; remove one with its models and the key `--key-stdin` stored. |
+| `/model add`, `/model edit`, `/models import`, `/provider add` (TUI) | Run the same commands. Without their arguments they ask for each value in turn; a slash command or `cancel` stops. `/provider add` asks for the name of the variable that holds the key, never the key. `/model edit`, `show` and `remove` without `--provider` act on the model of the provider the chat runs on; on the gateway, Vertex or `echo` they ask you to name one (`--provider <id>` or `<provider>/<model>`). |
+| `--project`, `--json` | Write the project's `.omega/models.json`, which wins over the global file once the folder is trusted (`/trust`); print a receipt. |
+
+<details><summary>Source</summary>
+
+`packages/cli/src/models-registry-command.ts`, `packages/cli/src/connect/model-registry-import.ts`, `packages/cli/src/connect/model-registry-overlay.ts`, `packages/cli/src/chat/tui/model-registry-slash.ts`.
+
+</details>
+
 ## How it behaves under failure
 
 | What happened | What you get |

@@ -28,9 +28,19 @@ When automatic folds are off, line mode prints no forecast, 90% prompt or `autoC
 
 Under `--no-auto-compact`, the `/compact --auto` text or JSON receipt reports the saved setting, not the launch override. With no preferences file or with an empty JSON object, that receipt reports off even though chat without the launch override defaults to automatic folds. If saving fails, the receipt reports failure. Manual `/compact` stays available.
 
+### Set the thresholds
+
+<!-- verified-by: packages/cli/src/models-registry-command.test.ts -->
+```bash
+# Overall: fold at 85%, forecast at 60%, keep the last 6 turns as written (/config shows what is in effect)
+omega models compaction --auto-compact 85 --forecast 60 --strategy keep-recent --keep-recent 6
+# One model: fold at 80%, and keep a one-line gist of each tool result in the summary
+omega models edit claude-sonnet-4-6 --provider anthropic --compact-at 80 --compact-strategy tool-gist
+```
+
 ### Give the summary a focus
 
-Add a heading named `Compact instructions` to a project instruction file listed by `/instructions`. Under it, write what to keep, for example: “Keep the schema decision, its rationale, and the next migration step.” Chat uses that section for manual and automatic folds. An explicit focus such as `/compact preserve the failing test and reproduction steps` takes priority for that fold.
+Add a heading named `Compact instructions` to a project instruction file listed by `/instructions`. Under it, write what to keep, for example: “Keep the schema decision, its rationale, and the next migration step.” Chat uses that section for manual and automatic folds. An explicit focus such as `/compact keep the API design` takes priority for that fold.
 
 ## Check that it works
 

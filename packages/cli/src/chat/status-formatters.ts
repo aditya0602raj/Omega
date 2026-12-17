@@ -2151,6 +2151,8 @@ export interface ChatConfigStatusInput {
   readonly sentinelTokenBudget?: number;
   readonly sentinelCostBudgetUsd?: number;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  /** The model registry overlay's view for the active model (context window, compaction, files). */
+  readonly modelRegistry?: ChatModelRegistryConfigView;
 }
 
 export function formatConfigStatus(input: ChatConfigStatusInput): string {
@@ -2186,7 +2188,8 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     budgets: {
       ...(input.sentinelTokenBudget !== undefined ? { token: input.sentinelTokenBudget } : {}),
       ...(input.sentinelCostBudgetUsd !== undefined ? { usd: input.sentinelCostBudgetUsd } : {})
-    }
+    },
+    ...(input.modelRegistry !== undefined ? { modelRegistry: input.modelRegistry } : {})
   };
   if (input.json) {
     return `${JSON.stringify({
@@ -2225,6 +2228,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     input.sentinelTokenBudget !== undefined || input.sentinelCostBudgetUsd !== undefined
       ? `    budgets            : ${input.sentinelTokenBudget !== undefined ? `${input.sentinelTokenBudget} tokens` : "no token budget"} · ${input.sentinelCostBudgetUsd !== undefined ? `$${input.sentinelCostBudgetUsd}` : "no USD budget"}`
       : "    budgets            : none configured",
+    ...(input.modelRegistry !== undefined ? formatModelRegistryConfigLines(input.modelRegistry) : []),
     ...(configuredLines.length > 0 ? ["    configured defaults:", ...configuredLines] : ["    configured defaults: none"]),
     ""
   ].join("\n");
@@ -4266,3 +4270,20 @@ function renderContextMemoryBlockSendLines(blocks: readonly MemoryBlock[], send:
     })
   ];
 }
+
+/** The `/config` lines for the model registry overlay: the window the status bar measures against, and compaction. */
+export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView): string[] {
+  const c = view.compaction;
+  const files = view.files.length === 0
+    ? "no models.json (omega models add · /model add)"
+    : view.files.map((file) => `${file.path}${file.errors > 0 ? ` (${file.errors} error(s), not applied: omega models validate)` : file.untrusted === true ? " (not applied: this folder is not trusted, /trust)" : ""}`).join(" + ");
+  return [
+    `    context window     : ${formatTokenCount(view.contextWindow)} tokens (${view.contextWindowSource === "overlay" ? "models.json" : "catalog"}) · omega models edit <id> --context <tokens> changes it`,
+    `    compaction         : auto-compact at ${c.autoCompactPercent}% (forecast ${c.forecastPercent}%) · ${c.strategy}${c.keepRecentTurns !== undefined ? ` · keep last ${c.keepRecentTurns} turns` : ""} · from ${c.source} · /compact <focus> folds now`,
+    `    model registry     : ${view.models} model(s), ${view.providers} provider(s), ${view.hidden} hidden · ${files}`
+  ];
+}
+
+// Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
+import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
+import { formatTokenCount } from "../connect/model-registry-overlay.js";

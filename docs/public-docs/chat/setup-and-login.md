@@ -448,6 +448,8 @@ To keep several endpoints, each with its own id, list them in a custom providers
 
 Then `TEAM_VLLM_KEY=... omega chat --backend team-vllm` uses it ([Pick a backend](#pick-a-backend)). An id that names a built-in vendor is ignored.
 
+`omega providers add --openai-compatible <base-url> --auth-env <NAME> --discover` (TUI: `/provider add`) writes such an endpoint and its models to `~/.omega/models.json` instead ([Edit the model and provider list](../components/models-and-providers.md#edit-the-model-and-provider-list)).
+
 <details><summary>Source</summary>
 
 The local vendors are keyless with fixed base URLs, `packages/cli/src/connect/backend.ts:220-366`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4661-4672`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:360-373`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:115-147`, `packages/cli/src/chat/gateway-billed-cost.ts:232-265`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.

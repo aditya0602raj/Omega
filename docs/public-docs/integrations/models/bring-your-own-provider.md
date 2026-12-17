@@ -16,6 +16,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 
 - **The API already has a route:** use it. [Model providers](index.md#choose-a-provider).
 - **A Chat Completions server, with no kit needed:** [`chatCompletionsModel`](openai-compatible.md) is one call.
+- **A Chat Completions server for `omega chat` and the TUI:** `omega providers add --openai-compatible <base-url>` registers it with its models, no code ([Edit the model and provider list](../../components/models-and-providers.md#edit-the-model-and-provider-list)).
 - **Tests that need fixed replies:** a [scripted provider](scripted-and-echo.md#script-the-model).
 
 ## At a glance

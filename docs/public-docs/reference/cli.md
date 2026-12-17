@@ -234,6 +234,10 @@ Aliases: `omega providers`.
 ```text
 omega provider <list|catalog|add|remove|default|capabilities|check>
 omega provider check <vendor>/<model> [--live]   the key a route binds; --live asks the vendor (active, refused or unreachable)
+omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
+    [--project] [--json]  a custom endpoint in ~/.omega/models.json
+omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json
+omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored
 ```
 
 Source: `omega help --all`.
@@ -1463,6 +1467,14 @@ Aliases: `omega models`.
 
 ```text
 omega model list|catalog [--provider <id>] [--grep <text>] [--json]
+omega model add <id> --provider <id> [--context 200k] [--max-output 32k] [--input-price <usd/1M> --output-price <usd/1M>] [--project] [--json]
+omega model edit <id> [--provider <id>] [--context 1m] [--reasoning low,high,max] [--default-effort high] [--compact-at <pct>] [--price-unknown]
+omega model remove <id> [--provider <id>] [--project] [--json]
+omega model import <https-url|file> [--format openai|openrouter|models-dev|litellm] [--provider <id>] [--source-provider <id>] [--only <glob>] [--dry-run]
+omega model hide|unhide <provider/model|glob> [--project] [--json]
+omega model show <id> [--provider <id>] [--json]
+omega model validate [--json]
+omega model compaction [--auto-compact <pct>] [--forecast <pct>] [--strategy summarize|keep-recent|tool-gist] [--keep-recent <n>] [--reset]
 omega model smoke [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--no-challenge] [--out proof.json] [--json]
   Exit codes:
     0  the proof receipt passed

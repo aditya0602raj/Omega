@@ -429,10 +429,10 @@ import { summarizeToolResult } from "./tool-result-summary.js";
 import { answerEvidence } from "./answer-evidence.js";
 import { deriveToolResultState } from "./tool-result-status.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
-import { createContextLedger } from "./context-ledger.js";
+import { createContextLedger } from "./context-ledger.js"; import { overlaySessionVendor } from "../../connect/model-registry-overlay.js";
 // W2-01 — auto-compaction policy (70% forecast · 90% consent/auto-run) on the W1-01 ledger.
 import {
-  COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactSavedOptIn,
+  COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, compactionKeepRecentTurnsFor,
   createAutoCompactionMonitor,
   formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt,
@@ -3877,7 +3877,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // releases the HUD from it and cancels its summary call (interrupt()), input arriving while a
   // released fold is still landing is held (submit()), and it always closes its busy period with
   // its own settle frame — landed, failed or stopped.
-  const autoCompaction = createAutoCompactionMonitor(() => canFoldDefaultHistory(history));
+  const overlayVendor = (): string | undefined => overlaySessionVendor(activeProvider, activeBackend); const autoCompaction = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor())); // the model registry overlay's thresholds for the live provider (read at each evaluation, so a /model switch or edit applies), else 70/90
   const postTurnFold = createPostTurnFoldTracker();
   // Post-turn bookkeeping (merge receipt, transcript checkpoint, governed RSI) runs after the
   // settle frame; this lane keeps each turn's writes landing in order, behind the previous turn's,
@@ -3921,7 +3921,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const runAutoCompactionNotice = (h: TuiEventHandlers, action: AutoCompactionAction): void => {
     if (action.kind === "consent") {
-      h.onMessage({ id: `autocompact-${createIdentifierSuffix()}`, role: "system", text: formatAutoCompactConsentPrompt(action.pct, { disabledForInvocation: options.args.includes("--no-auto-compact") }) });
+      h.onMessage({ id: `autocompact-${createIdentifierSuffix()}`, role: "system", text: formatAutoCompactConsentPrompt(action.pct, { disabledForInvocation: options.args.includes("--no-auto-compact"), foldPct: autoCompactionThresholdsFor(model, overlayVendor()).consentPct }) });
       return;
     }
     if (action.kind === "forecast") {
@@ -7495,7 +7495,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return toolSchemaCharsCache.chars;
         };
         contextHudFields = () => {
-          contextLedger.setModel(model, liveProvider);
+          contextLedger.setModel(model, liveProvider, overlayVendor());
           contextLedger.setCharCounts({
             system: agent !== undefined ? agent.spec.instructions.length : 0,
             // Pinned files are re-read into the prompt each turn — estimate from file size (bytes≈chars).

@@ -343,7 +343,8 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | --- | --- | --- | --- |
 | `/help` | `/?`, `/commands` | see what you can do here | same name |
 | `/new` |  | start a fresh chat | same name |
-| `/model` | `/models` | choose which AI model to use | same name |
+| `/model` | `/models` | choose which AI model to use — `/model add` · `edit` · `import` · `remove` change `~/.omega/models.json` | same name |
+| `/provider` | `/providers` | add or list model providers — `/provider add` (OpenAI-compatible URL) · `list` · `discover` · `remove` | TUI only |
 | `/onboard` | `/getstarted`, `/get-started` | set up Omega — connect a model and pick your defaults (also `/getstarted`) | alias |
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | same name |
 | `/verbose` | `/details`, `/verbosity` | show more or less detail in replies (also `/details`) | same name |

@@ -1018,7 +1018,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "model" || command === "models") {
-    const modelArgs = args.slice(1);
+    const modelArgs = args.slice(1); if (["add", "edit", "remove", "rm", "import", "hide", "unhide", "show", "validate", "compaction"].includes(String(modelArgs[0]))) { const { modelsRegistryCommand } = await import("./models-registry-command.js"); process.exitCode = await modelsRegistryCommand(modelArgs, { stdout: process.stdout, stderr: process.stderr }); return; } // the model registry overlay (~/.omega/models.json)
     const wantsCatalog =
       command === "models"
         ? modelArgs[0] === undefined ||

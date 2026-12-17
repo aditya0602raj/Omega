@@ -23,7 +23,7 @@ import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
 
 export type TuiSlashAction =
   | { readonly kind: "help" }
-  | { readonly kind: "modelPicker"; readonly query?: string }
+  | { readonly kind: "modelPicker"; readonly query?: string } | { readonly kind: "modelRegistry"; readonly argv: readonly string[] } // `/model add|edit|remove|import|…`, `/provider …`: the model registry overlay
   | { readonly kind: "onboarding" }
   /**
    * The view-only clear. `command` names what the user typed when it was not `/clear`: `/cls` is the
@@ -114,7 +114,7 @@ export interface TuiSlashCommandInfo {
 export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/help", summary: "see what you can do here", aliases: ["/?", "/commands"] },
   { name: "/new", summary: "start a fresh chat" },
-  { name: "/model", summary: "choose which AI model to use", aliases: ["/models"] },
+  { name: "/model", summary: "choose which AI model to use — /model add · edit · import · remove change ~/.omega/models.json", aliases: ["/models"] }, { name: "/provider", summary: "add or list model providers — /provider add (OpenAI-compatible URL) · list · discover · remove", aliases: ["/providers"] },
   // `/tour` is NOT an alias of /onboard (W1-11): it routes to the backend capability tour, whose
   // entry (name + real summary) comes from the command palette records. `/onboarding` is NOT an
   // alias either (finding 35): on every surface it is the backend setup STATUS view, never the wizard.
@@ -576,10 +576,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     // D12 — plausible names for the same action that used to dead-end at "(no output)". `/backend` and
     // `/modelswitch` are cross-vendor model/backend switches → the picker already switches across vendors.
     case "/backend":
-    case "/modelswitch": {
+    case "/modelswitch": case "/provider": case "/providers": {
       // Honor `--json` / receipt flags in fullscreen by passing through to the backend receipt handler
       // instead of swallowing `--json` and opening the interactive picker.
-      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      const registryAction = modelRegistrySlashAction(token, slashArgWords(trimmed)); if (registryAction !== undefined) return registryAction; if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
       // `/model` opens the picker; `/model <name>` still opens it, but the App flags an unknown name first.
       const query = slashArgTail(trimmed);
       return query.length > 0 ? { kind: "modelPicker", query } : { kind: "modelPicker" };
@@ -1113,6 +1113,8 @@ export interface TuiSubmitHandlers {
   readonly migrate?: (argv: readonly string[]) => void;
   /** Open the live Gateway/MCP tool explorer (`/tools [query]`). */
   readonly tools?: (query?: string) => void;
+  /** `/model add|edit|remove|import|…` and `/provider …`: the model registry overlay (argv starts `models` or `providers`). */
+  readonly modelRegistry?: (argv: readonly string[]) => void;
   /** Phase MCP — `/mcp add …`: parse the args + write a real (gated) MCP server config. */
   readonly mcpAdd: (argv: readonly string[]) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
@@ -1194,6 +1196,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "subscribe": handlers.subscribe?.(); return "subscribe";
     case "migrate": handlers.migrate?.(action.argv); return "migrate";
     case "tools": handlers.tools?.(action.query); return "tools";
+    case "modelRegistry": if (handlers.modelRegistry !== undefined) { handlers.modelRegistry(action.argv); } else { handlers.backendSlash(`/${action.argv[0] === "models" ? "model" : "provider"} ${action.argv.slice(1).join(" ")}`); } return "modelRegistry";
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpToggle": handlers.mcpToggle?.(action.enable, action.target); return "mcpToggle";
@@ -1631,4 +1634,26 @@ function isLineModeImportArgument(words: readonly string[]): boolean {
   const first = words[0];
   if (first === undefined) return false;
   return /[.\/\\~]/.test(first) || (words.length === 1 && first.toLowerCase() === "status");
+}
+
+/** `/model …` and `/models …` verbs that edit the model registry overlay instead of opening the picker. */
+export const TUI_MODEL_REGISTRY_VERBS = ["add", "edit", "remove", "rm", "import", "hide", "unhide", "show", "validate", "compaction"] as const;
+/** `/provider …` verbs (bare `/provider` lists). */
+export const TUI_PROVIDER_REGISTRY_VERBS = ["add", "list", "discover", "remove", "rm"] as const;
+
+/**
+ * `/model add …`, `/models import …` and the rest of the registry verbs, and every `/provider …` form, as a
+ * `modelRegistry` action; undefined for a `/model <query>` the picker answers.
+ */
+export function modelRegistrySlashAction(token: string, words: readonly string[]): TuiSlashAction | undefined {
+  const verb = words[0]?.toLowerCase();
+  if (token === "/provider" || token === "/providers") {
+    if (verb === undefined) return { kind: "modelRegistry", argv: ["providers", "list"] };
+    if ((TUI_PROVIDER_REGISTRY_VERBS as readonly string[]).includes(verb)) return { kind: "modelRegistry", argv: ["providers", verb, ...words.slice(1)] };
+    return { kind: "usage", command: "/provider", text: "/provider add [--openai-compatible <base-url>] | /provider list | /provider discover <id> | /provider remove <id>" };
+  }
+  if ((token === "/model" || token === "/models") && verb !== undefined && (TUI_MODEL_REGISTRY_VERBS as readonly string[]).includes(verb)) {
+    return { kind: "modelRegistry", argv: ["models", verb, ...words.slice(1)] };
+  }
+  return undefined;
 }

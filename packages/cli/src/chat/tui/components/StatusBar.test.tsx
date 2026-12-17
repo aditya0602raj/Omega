@@ -231,6 +231,8 @@ describe("context figure labelling (WOW-4)", () => {
     );
     const frame = plain(lastFrame() ?? "");
     expect(frame).toContain("ctx 42%");
+    // Usage against the window, not only a percentage (model registry: the window can be set per model).
+    expect(frame).toContain("ctx 42% (42k / 100k)");
   });
 
   it("BUG-014: hides ctx% when running in keylessFallback ('no model — /login') mode", () => {

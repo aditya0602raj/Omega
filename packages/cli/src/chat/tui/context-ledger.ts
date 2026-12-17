@@ -15,6 +15,7 @@
  */
 
 import { modelContextWindow, type ModelProvider } from "@omega/core";
+import { overlaySessionContextWindow } from "../../connect/model-registry-overlay.js";
 
 /** The classic ~4-chars-per-token estimation fallback. */
 const CHARS_PER_TOKEN = 4;
@@ -36,8 +37,14 @@ const CONTEXT_WINDOWS: ReadonlyArray<{ readonly match: RegExp; readonly tokens: 
   { match: /deepseek/i, tokens: 65_536 }, // vendor-documented 64k
 ];
 
-/** Prefer the bound deployment's window. Without a known route, retain the chat display-model fallback. */
-export function contextWindowForModel(model: string, provider?: ModelProvider): number {
+/**
+ * A window set in the model registry overlay (`omega models edit <id> --context <tokens>`) for this model under the
+ * session's `vendor` wins: it is the person's statement about the deployment they use. Otherwise prefer the bound
+ * deployment's window, and without a known route, retain the chat display-model fallback.
+ */
+export function contextWindowForModel(model: string, provider?: ModelProvider, vendor?: string): number {
+  const overlay = overlaySessionContextWindow(model, provider, vendor); // read each call, so an edit applies at once
+  if (overlay !== undefined) return overlay;
   if (provider !== undefined) {
     const route = modelContextWindow(provider);
     if (route.source !== "default") return route.tokens;
@@ -88,8 +95,8 @@ export interface ContextLedgerSnapshot {
 }
 
 export interface ContextLedger {
-  /** Bind the context window to the active model (call whenever the model may have changed). */
-  setModel(model: string, provider?: ModelProvider): void;
+  /** Bind the context window to the active model under the session's vendor (call whenever either may have changed). */
+  setModel(model: string, provider?: ModelProvider, vendor?: string): void;
   /** Replace the per-segment raw character counts (call whenever prompt inputs changed). */
   setCharCounts(counts: ContextLedgerCharCounts): void;
   /** Replace the authoritative prompt-token floor reported by the latest model call. */
@@ -152,8 +159,8 @@ export function createContextLedger(): ContextLedger {
   };
 
   return {
-    setModel(model: string, provider?: ModelProvider): void {
-      max = contextWindowForModel(model, provider);
+    setModel(model: string, provider?: ModelProvider, vendor?: string): void {
+      max = contextWindowForModel(model, provider, vendor);
     },
     setCharCounts(next: ContextLedgerCharCounts): void {
       counts = next;
