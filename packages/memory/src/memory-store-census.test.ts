@@ -197,7 +197,8 @@ const METADATA_ID_POSITIONS: ReadonlyArray<{ readonly path: readonly string[]; r
   { path: ["fact", "sourceRecordIds"], list: true },
   { path: ["fact", "sourceSpans", "[]", "recordId"] },
   { path: ["fact", "eventTime", "sourceRecordId"] },
-  { path: ["fact", "validity", "supersededBy"] }
+  { path: ["fact", "validity", "supersededBy"] },
+  { path: ["sessionId"] }
 ];
 /** `metadata` holding `value` at `path` (nested objects on the way), and a list entry for a list position. */
 function metadataAt(path: readonly string[], value: unknown): Record<string, unknown> {
@@ -527,7 +528,8 @@ describe("the actor census (round 3): every method that takes an operation actor
 const METADATA_ID_KEYS: ReadonlySet<string> = new Set(["supersedes", "supersededBy", "omegaTemporal", "provenance", "contradicts_peer_id", "migratedRecordId", "migratedFromScope", "evalItemId", "toolCallId", "institutional", "alsoRejectedRecordId",
   "source", "fact", // Provenance containers, including session/participant and record-reference positions above.
   "sourceRecordIds", "sourceSpans", // Primitive record list versus span objects containing recordId.
-  "validity" // Source-reported state container: fact.validity.supersededBy is a record id, not a timestamp/comparison key.
+  "validity", // Source-reported state container: fact.validity.supersededBy is a record id, not a timestamp/comparison key.
+  "sessionId" // An owner-bound automatic write's session id, keyed by the bounded session index.
 ]);
 /** Every other key memory code reads off a `metadata` object, with what it holds: no record, block, link, agent, session or scope id. */
 const METADATA_NOT_ID: Readonly<Record<string, string>> = {
