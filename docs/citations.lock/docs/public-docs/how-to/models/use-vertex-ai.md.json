@@ -6,9 +6,9 @@
       "packages/core/src/models.ts:1185-1188": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],
       "packages/core/src/runtime.ts:5222": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }, { "text": "/**", "sha": "51ee521d710b" }],
+      "packages/core/src/vertex-auth.ts:145-165": [{ "text": "const source = async (): Promise<string> => {", "sha": "84e7c28359b2" }],
       "packages/core/src/vertex-auth.ts:181-193": [{ "text": "/**", "sha": "c75b73f09a44" }],
       "packages/core/src/vertex-auth.ts:256-270": [{ "text": "const host = options.location === \"global\" ? \"aiplatform.googleapis.com\" : `${options.location}-aiplatform.googleapis.com`;", "sha": "f25ef8eb76b1" }],
-      "packages/core/src/vertex-auth.ts:82-83": [{ "text": "return String(id);", "sha": "fb503560d424" }],
       "packages/core/src/vertex-auth.ts:89-166": [{ "text": "export function createServiceAccountTokenSource(sa: ServiceAccount, options: TokenSourceOptions = {}): () => Promise<string> {", "sha": "e6cc0248bd33" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }]
     }
