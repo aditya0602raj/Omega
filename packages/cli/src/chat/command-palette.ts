@@ -108,12 +108,12 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/git", "run a governed git command — /git <args>"],
   ["/commit", "ask agent to prepare a governed git commit — /commit [message]"],
   ["/diff", "show recent agent edits from this session"],
-  ["/branch", "ask the agent to create/switch a governed git branch — /branch <name>"],
+  ["/branch", "ask the agent to create/switch a governed git branch — /branch <name> (to branch this conversation, use /fork)"],
   ["/workflows", "list saved workflows and their last runs; /workflows help to save or fix one"],
   ["/simplify", "simplify code with a governed cleanup workflow — /simplify [target]"],
   ["/verify", "build a command-only verification plan - /verify [target]"],
   ["/todos", "to-do list built from this session's checks and tasks (maintainers)"],
-  ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n)"],
+  ["/copy", "copy the latest assistant reply — /copy <n> picks an earlier one (TUI: pager entry n); /copy code [n] copies one code block"],
   ["/paste", "paste clipboard contents into the next prompt"],
   ["/last", "show the latest assistant response"],
   ["/review", "code-review a diff — /review [--uncommitted|--staged|--base [ref]|--commit <ref>|scope]"],
@@ -173,6 +173,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/output-style", "set response output style — /output-style <style|default>"],
   ["/goal", "set or show active session goal — /goal <goal|clear>"],
   ["/side", "add side-channel instruction carried into future turns — /side <note>"],
+  ["/btw", "ask a quick side question; the answer is not added to the conversation — /btw <question>"],
   ["/handoff", "package this session for another person or later pickup"],
   ["/recap", "recap what happened this session"],
   ["/export", "export the current transcript as markdown — /export [workspace-relative-file]"],
@@ -2626,7 +2627,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/map-refresh": "/map-refresh [query] [--json]",
   "/new": "/new [--json] | /reset [--json]",
   "/last": "/last [--json] | /last-reply [--json] | /response [--json] | /answer [--json]",
-  "/copy": "/copy [N] [--json]",
+  "/copy": "/copy [N] [--json] | /copy code [N] [--json]",
   "/retry": "/retry [--json] | /again [--json] | /rerun [--json] | /regenerate [--json]",
   "/clear": "/clear [chat|context|screen] [--json] | /cls [--json]",
   "/compact": "/compact [--dry-run] [--keep-recent <turns>] [instructions] [--json]",
@@ -2683,7 +2684,8 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/share": "/share [list | revoke <id>] [--json]",
   "/bug": "/bug <summary> [--json] | /report-bug <summary> [--json]",
   "/output-style": "/output-style <style|default> [--json] | /style <style|default> [--json]",
-  "/side": "/side <note> [--json] | /btw <note> [--json]"
+  "/side": "/side <note> [--json]",
+  "/btw": "/btw <question> [--json]"
 };
 
 const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly string[]>> = {
@@ -2715,7 +2717,6 @@ const CHAT_COMMAND_STATIC_ALIASES_BY_NAME: Partial<Record<string, readonly strin
   "/workflow": ["/recipe", "/first-task", "/acceptance"],
   "/correct": ["/learn"],
   "/memory": ["/memories"],
-  "/side": ["/btw"],
   "/bug": ["/report-bug"],
   "/output-style": ["/style"],
   "/verbose": ["/details"],
@@ -3014,6 +3015,7 @@ const CHAT_COMMAND_TURN_EFFECT_BY_NAME: Partial<Record<string, ChatCommandTurnEf
   "/architect": "model-turn",
   "/commit": "model-turn",
   "/branch": "model-turn",
+  "/btw": "model-turn",
   "/review": "model-turn",
   "/code-review": "model-turn",
   "/security-review": "model-turn",

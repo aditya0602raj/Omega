@@ -286,7 +286,7 @@ const SLASH_MENU_GROUP_BY_TOKEN: Readonly<Record<string, SlashMenuGroupId>> = {
   "/usage": "session", "/tokens": "session", "/cost": "session", "/memory": "session", "/learned": "session",
   "/correct": "session", "/learn": "session", "/forget": "session", "/audit": "session",
   "/rollback": "session", "/why": "session", "/handoff": "session", "/recap": "session", "/goal": "session",
-  "/side": "session", "/last": "session", "/copy": "session", "/paste": "session", "/delete": "session",
+  "/side": "session", "/btw": "session", "/last": "session", "/copy": "session", "/paste": "session", "/delete": "session",
   "/settings": "settings", "/config": "settings", "/theme": "settings", "/skin": "settings",
   "/indicator": "settings", "/keys": "settings", "/keybindings": "settings", "/keymap": "settings",
   "/vim": "settings", "/mode": "basics", "/permissions": "settings", "/sandbox": "settings",

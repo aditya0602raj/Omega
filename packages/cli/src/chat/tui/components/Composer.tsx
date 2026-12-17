@@ -1,5 +1,6 @@
-import { Box, Text, renderToString, useInput, useStdout } from "ink";
+import { Box, Text, renderToString, useInput, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
+import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -370,6 +371,11 @@ export interface ComposerProps extends WithTheme {
   readonly listPathEntries?: ChatCompletionListPathEntries;
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
+  /**
+   * Keep the terminal's own cursor visible at the insertion point (the hardware cursor option that
+   * `/access on` turns on), for screen magnifiers and readers that follow the cursor.
+   */
+  readonly hardwareCursor?: boolean;
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
   /**
@@ -913,9 +919,11 @@ export function Composer({
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
-  attachmentsEnabled = true
+  attachmentsEnabled = true,
+  hardwareCursor = false
 }: ComposerProps) {
   const [historyIndex, setHistoryIndexState] = useState(0);
+  const cursorRowRef = useRef<DOMElement | null>(null);
   const [cursorOn, setCursorOn] = useState(true);
   const [cursor, setCursorState] = useState(value.length);
   // Every `useLiveState` below is state a KEYPRESS FOLDS — held ↓ in a dropdown, a burst of query
@@ -1867,6 +1875,13 @@ export function Composer({
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
   const visualLines = composerVisualLines(value, curCursor, textWidth);
+  // The hardware cursor sits on the row that holds the caret: the prompt, then the text before it.
+  const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
+  const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;
+  const cursorColumn = cursorRowLine === undefined
+    ? 0
+    : displayWidth(cursorRow === 0 ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT)
+      + displayWidth(cursorRowLine.text.slice(0, cursorRowLine.cursorCol ?? 0));
   // One height for the slash cards of a `/` line still being picked — the command menu, the value list and
   // the did-you-mean card — so the composer never jumps as the matches narrow, a value list opens, or a typo
   // turns the menu into the did-you-mean card. The arguments card of a chosen command keeps its own height:
@@ -1900,6 +1915,7 @@ export function Composer({
 
   return (
     <Box flexDirection="column">
+      {hardwareCursor && cursorRowLine !== undefined ? <HardwareCursor anchor={cursorRowRef} column={cursorColumn} /> : null}
       {slashOpen ? (
         <SlashMenu
           theme={theme}
@@ -1963,7 +1979,7 @@ export function Composer({
           const prefix = isFirst ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT;
           if (empty && isFirst) {
             return (
-              <Box key={index}>
+              <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
                 <Text color={theme.userPrefix}>{prefix}</Text>
                 <Text>
                   <Text color={blockColor}>{cursorGlyph}</Text>
@@ -1974,7 +1990,7 @@ export function Composer({
           }
           const { runs, trailingCursor } = composerLineRuns(vline.text, vline.cursorCol);
           return (
-            <Box key={index}>
+            <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
               <Text color={theme.userPrefix}>{prefix}</Text>
               <Text>
                 {runs.map(renderLineRun)}

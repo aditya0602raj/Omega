@@ -235,11 +235,10 @@ describe("external platform slash commands", () => {
     expect(inventory.parityCoverage.nativeAliasProof).toEqual(expect.objectContaining({
       protocol: "omega-chat-external-platform-native-alias-proof/v0",
       status: "covered",
-      count: 5,
+      count: 4,
       excludedCompatibilityAliases: [],
       rows: expect.arrayContaining([
         expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", proofCommand: "/add-dir <path> --json" }),
-        expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", proofCommand: "/btw <note>" }),
         expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", proofCommand: "/memories --json" }),
         expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", proofCommand: "/rename <title> --json" }),
         expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", proofCommand: "/stats --json" })
@@ -611,7 +610,7 @@ describe("external platform slash commands", () => {
     expect(full.nativeAliasProof).toMatchObject({
       protocol: "omega-chat-external-platform-native-alias-proof/v0",
       status: "covered",
-      count: 5,
+      count: 4,
       safety: {
         commandOnly: true,
         noModelTurn: true,
@@ -652,12 +651,11 @@ describe("external platform slash commands", () => {
       visibleCounts: Record<string, number>;
     };
     expect(aliasOnly.filters).toEqual({ coverage: "native-alias" });
-    expect(aliasOnly.visible).toBe(5);
+    expect(aliasOnly.visible).toBe(4);
     expect(aliasOnly.visible).toBeLessThan(aliasOnly.total);
-    expect(aliasOnly.visibleCounts["native-alias"]).toBe(5);
+    expect(aliasOnly.visibleCounts["native-alias"]).toBe(4);
     expect(aliasOnly.rows).toEqual([
       expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
-      expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
@@ -671,7 +669,7 @@ describe("external platform slash commands", () => {
     expect(compatAliasOnly.filters).toEqual({ coverage: "native-alias", includeCompatibility: true });
     expect(compatAliasOnly.compatibilityOnlyHidden).toBe(0);
     // /install-slack-app is not available in this release, so it is no longer a native alias.
-    expect(compatAliasOnly.rows.map((row) => row.externalCommand)).toEqual(["/add-dir", "/btw", "/memories", "/rename", "/stats"]);
+    expect(compatAliasOnly.rows.map((row) => row.externalCommand)).toEqual(["/add-dir", "/memories", "/rename", "/stats"]);
 
     const workflowOnly = await oneExternalPlatformParity("/platforms --coverage workflow-equivalent --json") as {
       visible: number;

@@ -956,7 +956,8 @@ describe("chat slash-command composition", () => {
 	    expect(palette.find((entry) => entry.name === "/recap")?.aliases).toEqual(["/summary"]);
 	    expect(palette.find((entry) => entry.name === "/history")?.aliases).toEqual(["/transcript", "/search", "/find"]);
 	    expect(palette.find((entry) => entry.name === "/title")?.aliases).toEqual(["/rename"]);
-	    expect(palette.find((entry) => entry.name === "/side")?.aliases).toEqual(["/btw"]);
+	    expect(palette.find((entry) => entry.name === "/side")?.aliases ?? []).not.toContain("/btw");
+	    expect(palette.find((entry) => entry.name === "/btw")).toMatchObject({ name: "/btw", acceptsArgs: true });
 	    expect(palette.find((entry) => entry.name === "/new")?.aliases).toEqual(["/reset"]);
 	    expect(palette.find((entry) => entry.name === "/bug")?.aliases).toEqual(["/report-bug"]);
 	    expect(palette.find((entry) => entry.name === "/export")?.acceptsArgs).toBe(true);
@@ -1105,7 +1106,8 @@ describe("chat slash-command composition", () => {
 	    expect(runtime.registry.resolve("/handover --json")?.command.name).toBe("/handoff");
 	    expect(runtime.registry.resolve("/search hello --json")?.command.name).toBe("/history");
 	    expect(runtime.registry.resolve("/rename Roadmap --json")?.command.name).toBe("/title");
-	    expect(runtime.registry.resolve("/btw preserve safety context --json")?.command.name).toBe("/side");
+	    expect(runtime.registry.resolve("/btw what changed --json")?.command.name).toBe("/btw");
+	    expect(runtime.registry.resolve("/side preserve safety context --json")?.command.name).toBe("/side");
 	    expect(runtime.registry.resolve("/reset --json")?.command.name).toBe("/new");
 	    expect(runtime.registry.resolve("/cost --json")?.command.name).toBe("/cost");
 	    expect(runtime.registry.resolve("/bug external alias drift --json")?.command.name).toBe("/bug");
@@ -1187,7 +1189,7 @@ describe("chat slash-command composition", () => {
 		    await expect(runtime.registry.dispatch("/again --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/response --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/details on --json", runtime.context)).resolves.toBe(true);
-	    await expect(runtime.registry.dispatch("/btw preserve safety context --json", runtime.context)).resolves.toBe(true);
+	    await expect(runtime.registry.dispatch("/side preserve safety context --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/cost --json", runtime.context)).resolves.toBe(true);
 	    await expect(runtime.registry.dispatch("/bug external alias drift --json", runtime.context)).resolves.toBe(true);
 	    expect(runtime.registry.resolve("/proactive 5m inspect CI --json")).toBeUndefined();
@@ -7174,5 +7176,46 @@ describe("/compact --keep-recent <n> keeps whole turns, tool rows included", () 
     await expect(runtime.registry.dispatch("/compact --dry-run --keep 1 --json", runtime.context)).resolves.toBe(true);
     const receipt = (jsonLine(out.text(), "compact") as PlanReceipt).compact;
     expect(receipt.plan).toEqual(expect.objectContaining({ summarizeMessages: 10, keepMessages: 4, summarizeTurns: 4, keepTurns: 1 }));
+  });
+});
+
+describe("/btw in the chat composition", () => {
+  it("runs one side turn on a copy of the history, counts its spend, and saves nothing to the session", async () => {
+    const out = capture();
+    const base = fixtureInput({ out });
+    const spend = createChatSessionSpend({ cost: base.sessionCost, getModel: () => "fixture-provider" });
+    const calls: Array<{ spec: AgentSpec; input: string; history: unknown; options: unknown }> = [];
+    const saves: unknown[] = [];
+    const run = async (spec: AgentSpec, runInput: { input: string; history?: unknown }, options: unknown) => {
+      calls.push({ spec, input: runInput.input, history: runInput.history, options });
+      return { id: "run-side", content: "A side answer.", usage: { inputTokens: 40, outputTokens: 10 } };
+    };
+    const input = {
+      ...base,
+      tools: [
+        { name: "read_file", description: "read", inputSchema: {}, annotations: { readOnly: true }, execute: async () => ({ content: "" }) },
+        { name: "write_file", description: "write", inputSchema: {}, annotations: { readOnly: false }, execute: async () => ({ content: "" }) }
+      ],
+      getSessionSpend: () => spend,
+      sessionStore: { ...base.sessionStore, save: async (record: unknown) => { saves.push(record); } },
+      app: { runtime: { providers: { register: () => undefined }, run } }
+    } as unknown as ChatSlashCompositionInput;
+    const historyBefore = structuredClone(input.history);
+    const runtime = createChatSlashComposition(input);
+
+    await expect(runtime.registry.dispatch("/btw what did you just change? --json", runtime.context)).resolves.toBe(true);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      input: "what did you just change?",
+      history: historyBefore,
+      spec: { tools: ["read_file"], handoffs: [] },
+      options: { strictToolAllowlist: true, suppressEmbodimentEpisodeWrites: true, suppressAdaptiveToolObservations: true }
+    });
+    expect(runtime.context.pendingTurnInput).toBeUndefined();
+    expect(input.history).toEqual(historyBefore);
+    expect(saves).toEqual([]);
+    expect({ inputTokens: base.sessionCost.inputTokens, outputTokens: base.sessionCost.outputTokens }).toEqual({ inputTokens: 52, outputTokens: 18 });
+    expect(jsonLine(out.text(), "sideAnswer")).toMatchObject({ sideAnswer: { answer: "A side answer.", addedToHistory: false, readOnlyTools: ["read_file"] } });
   });
 });

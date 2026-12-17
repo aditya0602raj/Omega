@@ -3011,7 +3011,6 @@ describe("chatCommand (X7 /init + command palette)", () => {
         filters: { coverage: "native-alias" },
         rows: [
           expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
-          expect.objectContaining({ externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
@@ -3855,7 +3854,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       commands: { rows: Array<{ name: string; aliases: string[]; acceptsArgs: boolean; usage: string }> };
     };
     expect(btwParsed.commands.rows).toEqual([
-      expect.objectContaining({ name: "/side", aliases: ["/btw"], acceptsArgs: true, usage: "/side <note> [--json] | /btw <note> [--json]" })
+      expect.objectContaining({ name: "/btw", acceptsArgs: true, usage: "/btw <question> [--json]", turnEffect: "model-turn" })
     ]);
     const learnLine = text.split("\n").find((line) => line.startsWith("{\"commands\":") && line.includes("\"/learn\""));
     expect(learnLine, "a /commands JSON line matching /learn was emitted").toBeDefined();
@@ -9447,7 +9446,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       copiedToClipboard: true,
       modelTurn: false
     });
-    expect(text).toContain("Command not run: /copy only accepts an optional positive response number and --json.");
+    expect(text).toContain("Command not run: /copy only accepts an optional positive response number, code [N], and --json.");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((line) => line.startsWith("{\"commandError\":"));
     expect(errorLine, "a /copy invalid-args JSON line was emitted").toBeDefined();
@@ -9458,8 +9457,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/copy",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["[N]", "--json", "N --json"],
-        examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json"]
+        valid: ["[N]", "--json", "N --json", "code [N]"],
+        examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json", "/copy code", "/copy code 2"]
       })
     });
     expect(provider.lastUserInput).toBe("hello");

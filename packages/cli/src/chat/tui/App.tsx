@@ -240,12 +240,16 @@ import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
 import {
   buildTranscriptEntries,
+  codeBlockChoiceText,
+  codeBlockReceiptJson,
+  codeBlockReceiptLine,
   copyReceiptJson,
   copyReceiptLine,
   parsePagerCommand,
   rawModeJson,
   rawModeReceipt,
   rawModeStatusLine,
+  resolveCodeBlockCopyTarget,
   resolveCopyTarget,
   type CopyDelivery,
   type TranscriptSource,
@@ -467,6 +471,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W2-12 — animation motion level (durable, like /theme). `off` stops every routed animation timer;
   // threaded to the animated components below so `/access on` (and a saved `motion`) yields a still surface.
   const [motionLevel, setMotionLevel] = useState<MotionLevel>(motionOverride ?? seeded.motionLevel);
+  // The hardware cursor option (durable): the terminal's own cursor stays at the composer's insertion
+  // point for screen magnifiers. `/access on` turns it on; `/access off` restores the earlier value.
+  const [hardwareCursor, setHardwareCursor] = useState<boolean>(seeded.hardwareCursor);
   // W2-12 — the notify-settings store `/access` narrows to "focus-only". Same file the live controller's
   // notify router reads per event (so the mute is immediate); file store on real launches, memory on bare
   // mounts/tests so they never touch the user's real notify-settings.json.
@@ -1085,6 +1092,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly theme: string;
     readonly skin: string;
     readonly indicator: string;
+    readonly hardwareCursor: boolean;
     readonly notifyEvents: ReturnType<typeof accessNotifyToggles>;
   } | undefined>(undefined);
   const editDraftInEditor = async (): Promise<void> => {
@@ -2761,7 +2769,26 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       if (pagerCommand.kind === "copy-invalid") {
-        dispatch({ type: "system", text: safeTuiText(`usage: /copy [n] [--json] — n is a transcript entry number (Ctrl-T shows them); bare /copy takes the latest reply. got: ${pagerCommand.args.slice(0, 40)}`) });
+        dispatch({ type: "system", text: safeTuiText(`usage: /copy [n] [--json] — n is a transcript entry number (Ctrl-T shows them); bare /copy takes the latest reply; /copy code [n] copies one code block of it. got: ${pagerCommand.args.slice(0, 40)}`) });
+        return;
+      }
+      if (pagerCommand.kind === "copy-code") {
+        const codeOrdinal = pagerCommand.ordinal;
+        const codeJson = pagerCommand.json === true;
+        void resolveTranscriptSource().then((src) => {
+          const target = resolveCodeBlockCopyTarget(src.entries, codeOrdinal);
+          if (target.kind !== "copy") {
+            const text = codeJson
+              ? codeBlockReceiptJson(target, undefined, codeOrdinal)
+              : target.kind === "choose" ? codeBlockChoiceText(target.blocks, safeTuiText) : target.reason;
+            dispatch({ type: "system", text: safeTuiText(text) });
+            return;
+          }
+          const delivery = deliverCopy(target.block.code);
+          dispatch({ type: "system", text: codeJson
+            ? codeBlockReceiptJson(target, delivery, codeOrdinal)
+            : safeTuiText(codeBlockReceiptLine(target.block, target.total, delivery)) });
+        });
         return;
       }
       const ordinal = pagerCommand.ordinal;
@@ -3078,6 +3105,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             theme: themeName,
             skin: skinName,
             indicator: savedPrefs?.indicator ?? "braille",
+            hardwareCursor,
             notifyEvents: savedNotify?.events !== undefined ? { ...savedNotify.events } : accessNotifyToggles(false),
           };
         }
@@ -3100,6 +3128,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setSkinName(skin?.name ?? appearance.skin);
         setTheme(!noColor && skin !== undefined ? applySkin(baseTheme, skin) : baseTheme);
         setSpinnerFrames(resolveSpinnerFrames(appearance.indicator));
+        const nextHardwareCursor = restored !== undefined ? restored.hardwareCursor : on;
+        setHardwareCursor(nextHardwareCursor);
         // Persist the four appearance knobs to the W1-06 preference store (one merged write) and the
         // notification narrowing to the W2-15 notify-settings store (the live router reads it per event).
         const prefsSaved = persistPreference({
@@ -3107,6 +3137,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme: appearance.theme,
           skin: skin?.name ?? appearance.skin,
           indicator: appearance.indicator,
+          hardwareCursor: nextHardwareCursor,
         });
         const notifySaved = notifySettingsStoreRef.current!.save({ events: notifyEvents });
         // ONE receipt, keyed on the REAL outcome of BOTH writes (finding 22 — "(saved)" only on success).
@@ -3119,7 +3150,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       accessStatus: () => {
         dispatch({ type: "localEcho", text: line });
-        dispatch({ type: "system", text: accessProfileStatusLine({ motion: motionLevel, theme: themeName, skin: skinName }) });
+        dispatch({ type: "system", text: accessProfileStatusLine({ motion: motionLevel, theme: themeName, skin: skinName, hardwareCursor }) });
       },
       keymapConfig: (argv) => {
         dispatch({ type: "localEcho", text: line });
@@ -5062,6 +5093,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(resolvedKeymap.get("history-search") !== undefined ? { historySearchBinding: resolvedKeymap.get("history-search")! } : {})}
           {...(resolvedKeymap.get("clipboard-paste") !== undefined ? { clipboardBinding: resolvedKeymap.get("clipboard-paste")! } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
+          hardwareCursor={hardwareCursor}
           busy={state.status.busy}
           columns={cols}
           placeholder={

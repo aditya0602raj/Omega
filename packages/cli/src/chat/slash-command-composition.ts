@@ -74,6 +74,7 @@ import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createBrowserSlashCommands, type ChatBrowserTakeover } from "./browser-surface.js";
 import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
+import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { createFeedbackSlashCommand } from "./feedback-surface.js";
@@ -745,6 +746,29 @@ export function createChatSlashComposition(
     rich: input.rich,
     state: input.operatorState,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
+  });
+  // `/btw <question>`: one isolated turn on a copy of the history; nothing is written back.
+  const sideQuestionSlashCommand = createSideQuestionSlashCommand<ChatSlashContext>({
+    io: io,
+    json: input.json,
+    getHistory: () => input.history,
+    getTools: () => input.tools,
+    mcpToolNames: input.mcpToolNames,
+    runSideQuestion: async (request) => {
+      const signal = input.getSignal?.();
+      const answer = await runSideQuestionTurn({
+        runtime: input.app.runtime,
+        agent: input.getAgent().spec,
+        request,
+        sessionId: liveSessionId(),
+        workspaceId: input.projectId,
+        ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
+        ...(signal !== undefined ? { signal } : {})
+      });
+      // The side turn is session spend: /cost and the session token and cost budgets count it.
+      input.getSessionSpend?.()?.add(answer.usage);
+      return answer;
+    }
   });
   const terminalPreferenceSlashCommands = createTerminalPreferenceSlashCommands<ChatSlashContext>({
     io: io,
@@ -1888,7 +1912,7 @@ export function createChatSlashComposition(
     privacy: privacySlashCommand,
     // QA #11 parity — `/mode` works in line mode too (same permission posture the TUI switches):
     // it mutates the SAME operatorState.permissionMode the approval gate reads, so the switch is real.
-    operatorControls: [...operatorControlSlashCommands, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }), cdSlashCommand, shareSlashCommand],
+    operatorControls: [...operatorControlSlashCommands, sideQuestionSlashCommand, createPermissionModeSlashCommand<ChatSlashContext>(io, input.json, input.operatorState), createDirectoryTrustLineCommand<ChatSlashContext>({ io, promptIo: input.promptIo, workspaceRoot: input.workspaceRoot, isTty: input.isTty, json: input.json, ...(input.applyDirectoryTrust !== undefined ? { applyDirectoryTrust: input.applyDirectoryTrust } : {}) }), cdSlashCommand, shareSlashCommand],
     sessionLifecycle: sessionLifecycleSlashCommands,
     terminalPreferences: terminalPreferenceSlashCommands,
     agentControl: agentControlSlashCommand,

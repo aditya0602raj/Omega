@@ -1287,8 +1287,8 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/autofix-pr", omegaCommand: "/pr-comments --json | /code-review [scope] | /test | /lint", coverage: "posture", note: "hosted PR autofix requires backend support and stays hidden from end-user slash UX" },
   { externalCommand: "/background", omegaCommand: "/background [researcher|coder] <task>", coverage: "workflow-equivalent", note: "Omega launches bounded local background lanes instead of detaching the whole session" },
   { externalCommand: "/batch", omegaCommand: "/agents --json | /background coder <task> | /tasks --json", coverage: "posture", note: "not available in this release: no hosted batch orchestration; /background and /tasks run here" },
-  { externalCommand: "/branch", omegaCommand: "/branch <name>", coverage: "native", note: "branch workflow is a governed model-backed prompt" },
-  { externalCommand: "/btw", omegaCommand: "/side <note>", coverage: "native-alias", note: "quick aside is carried as side-channel operator context" },
+  { externalCommand: "/branch", omegaCommand: "/fork [session-id]", coverage: "native", note: "branching the conversation is /fork; Omega's /branch <name> makes a governed git branch and points to /fork" },
+  { externalCommand: "/btw", omegaCommand: "/btw <question>", coverage: "native", note: "side question answered from the current context; the exchange is not added to the conversation" },
   { externalCommand: "/cd", omegaCommand: "/cd <path>", coverage: "native", note: "moves the chat to another folder after a directory-trust check and keeps its history (the chat restarts there)" },
   { externalCommand: "/chrome", omegaCommand: "/chrome", coverage: "posture", note: "browser integration setup is inspected without launching Chrome" },
   { externalCommand: "/claude-api", omegaCommand: "/claude-api", coverage: "posture", note: "provider API helper intent maps to local model, MCP, resource, prompt, and skill inspection" },
@@ -1298,7 +1298,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/compact", omegaCommand: "/compact [instructions]", coverage: "native", note: "context compaction is a native chat workflow" },
   { externalCommand: "/config", omegaCommand: "/config [key=value ...] [--help] [--json]", coverage: "native", note: "configuration posture plus session-local direct setting is native and no-turn" },
   { externalCommand: "/context", omegaCommand: "/context [all] --json", coverage: "native", note: "context usage, expanded all-mode, and repair links are native typed receipts" },
-  { externalCommand: "/copy", omegaCommand: "/copy [N] --json", coverage: "native", note: "latest and Nth-latest response copy/fallback posture is native" },
+  { externalCommand: "/copy", omegaCommand: "/copy [N] --json", coverage: "native", note: "latest and Nth-latest response copy, single code-block copy (/copy code [n]), and the fallback posture are native" },
   { externalCommand: "/cost", omegaCommand: "/cost --json", coverage: "native", note: "cost is a native compact usage receipt" },
   { externalCommand: "/debug", omegaCommand: "/debug --json", coverage: "native", note: "debug/runtime posture is native and no-turn" },
   { externalCommand: "/deep-research", omegaCommand: "/background researcher <question> | /resources --json", coverage: "posture", note: "hosted deep research requires backend support and is not exposed as an end-user slash command" },
@@ -1708,9 +1708,6 @@ function buildExternalPlatformNativeAliasProof(
 function nativeAliasProofCommand(externalCommand: string): string {
   if (externalCommand === "/add-dir") {
     return "/add-dir <path> --json";
-  }
-  if (externalCommand === "/btw") {
-    return "/btw <note>";
   }
   if (externalCommand === "/memories" || externalCommand === "/stats") {
     return `${externalCommand} --json`;
