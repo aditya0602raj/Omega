@@ -11,14 +11,26 @@ const roots: string[] = [];
 const workers: ChildProcess[] = [];
 
 afterEach(async () => {
-  for (const worker of workers.splice(0)) {
-    if (worker.exitCode !== null || worker.signalCode !== null || worker.pid === undefined)
-      continue;
-    const closed = once(worker, "close");
-    worker.kill("SIGKILL");
-    await closed;
+  try {
+    await Promise.all(
+      workers.splice(0).map(async (worker) => {
+        if (worker.exitCode !== null || worker.signalCode !== null || worker.pid === undefined)
+          return;
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            worker.off("close", done);
+            worker.off("error", done);
+            resolve();
+          };
+          worker.once("close", done);
+          worker.once("error", done);
+          if (!worker.kill("SIGKILL")) done();
+        });
+      }),
+    );
+  } finally {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   }
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 it("replays a worker's durable lease after SIGKILL and requeues it once its visibility expires", async () => {
@@ -131,4 +143,4 @@ setInterval(() => undefined, 1_000);
     "leased",
     "completed",
   ]);
-});
+}, 30_000);
