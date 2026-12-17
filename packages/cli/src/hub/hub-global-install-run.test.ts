@@ -260,7 +260,8 @@ describe("omega hub run from a globally installed CLI in an isolated empty direc
         ).toBe(0);
         expect(run.text()).toContain("In Lisbon today: sunny, 24 degrees.");
       } finally {
-        process.argv[1] = prevArgv1;
+        if (prevArgv1 === undefined) process.argv.splice(1, 1);
+        else process.argv[1] = prevArgv1;
       }
     },
     60_000,
