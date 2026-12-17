@@ -535,6 +535,10 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
   output(io, args, { store: storePathFromArgs(args), record, ...(masked !== undefined ? { masked } : {}) }, [
     `memory ${record.id} stored (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
+    // The workspace a put took from the folder's name is named, with the flag that reads it back from anywhere else.
+    ...(explicitWorkspaceId === undefined && workspaceId !== undefined
+      ? [`workspace ${maskEchoedValue(workspaceId)} (this folder's name); read it back elsewhere with --workspace-id ${maskEchoedValue(workspaceId)}`]
+      : []),
     ...(masked !== undefined
       ? [`masked personal data in ${masked.fields.join(", ")} (${masked.kinds.join(", ")}). ${masked.optIn}`]
       : [])
@@ -582,7 +586,13 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const kinds = kindsFromArgs(args);
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
-  const workspaceId = valueAfter(args, "--workspace-id");
+  // A search naming no tenant and no scope reads the workspace a plain `memory put` in this folder writes to (the
+  // folder's name), when the store holds a record of it, and says so; otherwise the unnamed-tenant refusal stands.
+  const folderWorkspace = tenancy === "single-org" && flagList(args, "--scope", "--scopes").length === 0 &&
+    Object.values(memoryScopeBindingsFromArgs(args)).every((id) => id === undefined) ? path.basename(process.cwd()) || "workspace" : undefined;
+  const inferredWorkspace = folderWorkspace !== undefined && (await store.list("workspace"))
+    .some((record) => Object.hasOwn(record, "workspaceId") && record.workspaceId === folderWorkspace) ? folderWorkspace : undefined;
+  const workspaceId = valueAfter(args, "--workspace-id") ?? inferredWorkspace;
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
   const tags = tagsFromArgs(args);
@@ -627,7 +637,7 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (strategy !== undefined) queryInput.retrieval = { strategy };
   // Symmetric with `memory put`: an explicitly requested tenant-bound scope with no tenant id is a
   // query that cannot match anything, so it is refused by name instead of returning a silent zero.
-  const bindings = memoryScopeBindingsFromArgs(args);
+  const bindings = { ...memoryScopeBindingsFromArgs(args), ...(inferredWorkspace !== undefined ? { workspace: inferredWorkspace } : {}) };
   const refusal = memoryScopeBindingRefusal({
     command: "memory search",
     explicitScopes: flagList(args, "--scope", "--scopes"),
@@ -697,11 +707,15 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
       query,
       count: results.length,
       results,
+      ...(inferredWorkspace !== undefined ? { inferredWorkspaceId: inferredWorkspace } : {}),
       ...(reachability !== undefined
         ? { unreachableScopes: reachability.unreachable, hint: reachability.message }
         : {})
     },
     [
+      ...(inferredWorkspace !== undefined
+        ? [`searched workspace ${maskEchoedValue(inferredWorkspace)} (this folder's name); --workspace-id picks another`]
+        : []),
       ...lawLine,
       ...results.map((result) => `${result.score.toFixed(2)} ${result.record.id} ${result.record.content}${memorySearchTurnLabel(result.record)}`),
       ...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so
