@@ -4,7 +4,7 @@ import type { McpServerOAuthConfig } from "./mcp-oauth.js";
 import { ownField, splitLiteral } from "../own-fields.js";
 
 /**
- * OME-2201 — OAuth discovery for a URL-only remote MCP server, so `omega mcp add <name> --url <URL>`
+ * OAuth discovery for a URL-only remote MCP server, so `omega mcp add <name> --url <URL>`
  * followed by `omega mcp login <name>` reaches the consent page with no `--oauth-*` flags.
  *
  * Follows the MCP authorization spec:

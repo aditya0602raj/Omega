@@ -403,7 +403,7 @@ describe("omega mcp login/logout (W3-01 — receipted, restart-surviving OAuth)"
   });
 
   // Runs the URL-only block of docs/public-docs/integrations/tools/mcp-options.md ("Sign in with OAuth") offline.
-  it("OME-2201: login on a URL-only server discovers OAuth, registers a client, persists it and reaches consent", async () => {
+  it("login on a URL-only server discovers OAuth, registers a client, persists it and reaches consent", async () => {
     await mcpCommand(["add", "linear", "--url", "https://mcp.linear.app/mcp", "--scope", "project"], io());
     out.length = 0;
     const seen: string[] = [];
@@ -462,7 +462,7 @@ describe("omega mcp login/logout (W3-01 — receipted, restart-surviving OAuth)"
     expect(out.join("")).not.toContain("Discovered OAuth");
   });
 
-  it("OME-2201: a busy pinned redirect port gets an actionable hint, not a bare EADDRINUSE", async () => {
+  it("a busy pinned redirect port gets an actionable hint, not a bare EADDRINUSE", async () => {
     const { createServer } = await import("node:http");
     const holder = createServer();
     await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));

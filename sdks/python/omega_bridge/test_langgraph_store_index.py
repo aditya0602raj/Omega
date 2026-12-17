@@ -922,7 +922,7 @@ agent = builder.compile()
                 status, frames = request(runtime)
                 self.assertEqual(status, 200)
                 self.stage = "result"
-                # The adapter's own failure frame, naming the error's class and secret-masked message (OME-2561); no node ran.
+                # The adapter's own failure frame, naming the error's class and secret-masked message; no node ran.
                 terminal = self.terminal(frames, "error")
                 self.assertEqual(terminal["code"], "adapter_failed")
                 self.assertTrue(terminal["message"].startswith("Adapter execution failed: "), terminal["message"])

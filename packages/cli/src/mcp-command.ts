@@ -64,7 +64,7 @@ export interface McpCommandIo {
   /** W3-01 `omega mcp login` seams (tests drive the OAuth flow offline; prod uses real browser/network). */
   readonly openBrowser?: (url: string) => void | Promise<void>;
   readonly oauthFetch?: typeof fetch;
-  readonly readPaste?: (prompt: string) => Promise<string>; readonly pickOAuthRedirectUri?: () => Promise<string>; // OME-2201 seam: discovery's pinned redirect
+  readonly readPaste?: (prompt: string) => Promise<string>; readonly pickOAuthRedirectUri?: () => Promise<string>; // seam: discovery's pinned redirect
   readonly driveOAuthCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
 }
 
@@ -468,7 +468,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-logout/v1", ...result, receipt: result.receipt?.entryId ?? null })}\n` : `${mcpLogoutReceiptLine(result)}\n`);
       return 0;
     }
-    const resolved = await resolveOrDiscoverMcpOAuth(entry, file, scope, io, out); // OME-2201: URL-only servers discover OAuth
+    const resolved = await resolveOrDiscoverMcpOAuth(entry, file, scope, io, out); // URL-only servers discover OAuth
     if (!resolved.ok) {
       out(`${maskEchoedSpan(resolved.reason)}\n`);
       return 2;
@@ -864,7 +864,7 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environm
 import { writeShortMcpCredentialWarnings } from "./mcp-credential-floor.js";
 
 /**
- * OME-2201 — resolve a login-ready provider; for a URL-only server (no complete `oauth` block) discover the
+ * resolve a login-ready provider; for a URL-only server (no complete `oauth` block) discover the
  * authorization server (RFC 9728 / RFC 8414), register a public client (RFC 7591) when no client id was given,
  * and keep the result on the entry so later logins and token refreshes use the same client. Fields the user
  * configured win over discovered ones. Defined last so the lines above keep their numbers.
@@ -895,7 +895,7 @@ async function resolveOrDiscoverMcpOAuth(
   }
 }
 
-/** OME-2201 — the pinned loopback redirect port is taken: say how to get a new one instead of a bare EADDRINUSE. */
+/** the pinned loopback redirect port is taken: say how to get a new one instead of a bare EADDRINUSE. */
 function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
   if ((error as { code?: unknown } | null)?.code !== "EADDRINUSE") return "";
   const redirect = entry.oauth?.redirectUri ?? "the redirect";

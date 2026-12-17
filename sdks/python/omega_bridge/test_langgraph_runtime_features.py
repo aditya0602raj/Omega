@@ -216,8 +216,8 @@ def cases():
                     frames = self.post(runtime, "retry-fail", payload)
                     terminal = self.terminal(frames, "error")
                     self.assertEqual([f for f in frames if f["kind"] == "update"], [])
-                    # An error outside a model call names its class and secret-masked message
-                    # (OME-2561); the failure surfaces only after every attempt ran.
+                    # An error outside a model call names its class and secret-masked message;
+                    # the failure surfaces only after every attempt ran.
                     self.assertEqual(terminal, {"kind": "error", "message": "Adapter execution failed: ValueError: flaky attempt 3",
                                                 "code": "adapter_failed"})
                 self.assertEqual(len(log_lines(root)), 3)

@@ -521,7 +521,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
   return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} {...(fullscreen ? { fullscreen: true } : {})} />;
 });
 
-// OME-74 sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
+// sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
 const isNetworkOffAdvice = (line: string): boolean => line === ORCHESTRATION_NETWORK_DISABLED_MESSAGE;
 const isOrchestrationOutcomeTool = (name: string | undefined): boolean => name === ORCHESTRATION_OUTCOME_TOOL_NAME;
 const GATE_REFUSAL_HEADLINE_RE = /^Tool \S+ was refused and did not run\. \[[a-z][a-z0-9]*(?:_[a-z0-9]+)+\]$/u;

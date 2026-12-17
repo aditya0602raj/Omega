@@ -2738,7 +2738,7 @@
       "file": "packages/cli/src/connect/foreign-readers.test.ts",
       "kind": "false-positive",
       "reason": "synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued",
-      "reviewed": "2026-12-15 OME-2694 triage: the match read in its file; synthetic test fixture, not a credential"
+      "reviewed": "2026-12-15 triage: the match read in its file; synthetic test fixture, not a credential"
     },
     {
       "tool": "gitleaks",

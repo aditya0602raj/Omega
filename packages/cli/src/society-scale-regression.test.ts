@@ -184,7 +184,7 @@ describe("society elastic recovery and CLI 429 retry", () => {
   });
 });
 
-describe("Ctrl-C on the fixed and tree routes keeps the finished members' work (OME-2451 item 4)", () => {
+describe("Ctrl-C on the fixed and tree routes keeps the finished members' work (item 4)", () => {
   const GOAL = "Compare two rate limiters";
   const FAST_WORK = "Token bucket: refill at rate r up to burst b; FAST_MEMBER_WORK.";
   const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 };

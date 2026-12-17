@@ -324,8 +324,8 @@
       "package": "packages/cli",
       "file": "src/chat/chat-user-id.test.ts",
       "tests": [
-        "OME-1160 chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript",
-        "OME-1160 (iv) dedupe and erase-user on a sealed FileMemoryStore (iv) a dana turn \"My dog is Biscuit.\" whose model remembers the same sentence leaves ONE record; erasing ownerId dana verifies on the first pass"
+        "chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript",
+        "(iv) dedupe and erase-user on a sealed FileMemoryStore (iv) a dana turn \"My dog is Biscuit.\" whose model remembers the same sentence leaves ONE record; erasing ownerId dana verifies on the first pass"
       ],
       "reason": "Fails on main (2 of 41 tests fail). First failure: chat --user: dana and lee in one project (line mode) (iii) a chat with no --user and --session <dana's session id> restores none of dana's transcript: AssertionError: expected '[[{\"role\":\"system\",\"content\":\"# Who y…' not to cont...",
       "owner": "@nik13",
@@ -352,7 +352,7 @@
       "package": "packages/cli",
       "file": "src/chat/compact-too-short.test.ts",
       "tests": [
-        "/compact keeps a span too short to summarize, and counts turns (OME-1135 S5) a long span compacts, and the human output counts turns"
+        "/compact keeps a span too short to summarize, and counts turns (S5) a long span compacts, and the human output counts turns"
       ],
       "reason": "Fails on main (1 of 5 tests fail). First failure: /compact keeps a span too short to summarize, and counts turns a long span compacts, and the human output counts turns: AssertionError: Compacting 3 earlier turns (~1308 tokens)...",
       "owner": "@nik13",
@@ -478,7 +478,7 @@
       "package": "packages/cli",
       "file": "src/chat/memory-blocks-turn.test.ts",
       "tests": [
-        "omega chat sends the project's memory blocks each turn (OME-1160) a chat with no block sends the BASE model request bytes"
+        "omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes"
       ],
       "reason": "Fails on main (1 of 6 tests fail). First failure: omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes: AssertionError: expected 'd786b6b69e677307bc887868191dece06163c…' to be '5b0e72507d249dcb245b739347a80c827cd58…' /...",
       "owner": "@nik13",
@@ -603,7 +603,7 @@
       "package": "packages/cli",
       "file": "src/chat/slash-command-composition.test.ts",
       "tests": [
-        "fullscreen /help and the command registry agree (OME-2202) /help all names every registered command once, and every name it lists runs",
+        "fullscreen /help and the command registry agree /help all names every registered command once, and every name it lists runs",
         "catalog and registry agree (GATE-TUI-001..004) every registered command the operator can discover is in the menu's entry list"
       ],
       "reason": "Fails on main (2 of 138 tests fail): /permission-profile is registered in the command registry without matching entries in /help or the menu list.",
@@ -738,7 +738,7 @@
       "package": "packages/cli",
       "file": "src/chat/tui/live-controller-memory-blocks.test.ts",
       "tests": [
-        "the full-screen omega chat sends the project's memory blocks each turn (OME-1160) a TUI chat with no block sends the BASE model request bytes"
+        "the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes"
       ],
       "reason": "Fails on main (1 of 4 tests fail). First failure: the full-screen omega chat sends the project's memory blocks each turn a TUI chat with no block sends the BASE model request bytes: AssertionError: expected 'dd85e196aad85eaa94617300a8dba1e7ea398…' to be '670ca65061d076920b17c...",
       "owner": "@nik13",
@@ -842,7 +842,7 @@
       "package": "packages/cli",
       "file": "src/chat/tui/resume-compact-notice.test.ts",
       "tests": [
-        "OME-1102: the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row"
+        "the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row"
       ],
       "reason": "Fails on main (1 of 7 tests fail). First failure: the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row: AssertionError: expected false to be true // Object.is equality",
       "owner": "@nik13",
@@ -876,7 +876,7 @@
       "package": "packages/cli",
       "file": "src/chat/turn-author.test.ts",
       "tests": [
-        "OME-1300 creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author"
+        "creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author"
       ],
       "reason": "Fails on main (1 of 8 tests fail). First failure: creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author: AssertionError: expected { …(11) } to match object { status: 'compacted' }",
       "owner": "@nik13",
@@ -1265,7 +1265,7 @@
       "package": "packages/cli",
       "file": "src/memory-command-ome70-block-label-select.test.ts",
       "tests": [
-        "memory block update by label, and the short block id (OME-70) refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing"
+        "memory block update by label, and the short block id refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing"
       ],
       "reason": "Fails on main (1 of 6 tests fail). First failure: memory block update by label, and the short block id refuses when several blocks carry the label (MEMORY_BLOCK_LABEL_AMBIGUOUS) and writes nothing: AssertionError: expected { kind: 'input', …(5) } to match object { kind: 'input'...",
       "owner": "@nik13",
@@ -1310,11 +1310,11 @@
       "package": "packages/cli",
       "file": "src/memory-ome1160-search-user-project.test.ts",
       "tests": [
-        "OME-1160 frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "OME-1160 frozen 2: omega memory search and list take --user and --project list [\"--user-id\",\"lee\",\"--user\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "OME-1160 frozen 2: omega memory search and list take --user and --project list [\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "OME-1160 frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "OME-1160 frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)"
+        "frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
+        "frozen 2: omega memory search and list take --user and --project list [\"--user-id\",\"lee\",\"--user\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
+        "frozen 2: omega memory search and list take --user and --project list [\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
+        "frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
+        "frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)"
       ],
       "reason": "Fails on main (5 of 12 tests fail). First failure: frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line): AssertionError: expected { refusal: { ...",
       "owner": "@nik13",
@@ -1957,7 +1957,7 @@
       "package": "packages/core",
       "file": "src/memory-standing-directives-ome1349.test.ts",
       "tests": [
-        "OME-1349 guard: options off GUARD-1349-OFF-WRITES: written record fields are byte-identical to BASE"
+        "guard: options off GUARD-1349-OFF-WRITES: written record fields are byte-identical to BASE"
       ],
       "flaky": true,
       "reason": "Inherited from main: intermittent on main at 9526fd88 as well (4 of 5 full-file runs fail); the workspace-tests job that runs it is new in this batch. Records written in the same millisecond list in either order, so the hash of the written fields changes between runs.",

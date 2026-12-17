@@ -5,7 +5,7 @@ import {
   parseBearerChallenge,
 } from "./mcp-oauth-discovery.js";
 
-/** OME-2201 — OAuth discovery + dynamic client registration for URL-only remote MCP servers (offline). */
+/** OAuth discovery + dynamic client registration for URL-only remote MCP servers (offline). */
 
 type Route = (init: RequestInit | undefined) => Response | Promise<Response>;
 
