@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1722,
-    "fields": 13787
+    "fields": 13792
   },
   "types": [
     {
@@ -9766,6 +9766,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "extraReadOnlyPaths",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "kernelReadableProtectedPaths",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -15973,6 +15978,7 @@
         "commandApprover",
         "confineShell",
         "extraWritablePaths",
+        "extraReadOnlyPaths",
         "kernelReadableProtectedPaths",
         "confinedDeletePrograms",
         "tempDirectory"
@@ -20276,6 +20282,7 @@
         "isTransient",
         "isAdditionalReplaySafe",
         "resendStreamCutBeforeOutput",
+        "resendStreamCutAfterOutput",
         "resendStreamCutRunBudget",
         "sleep",
         "onRetry",
@@ -35967,7 +35974,8 @@
         "maxDelayMs",
         "jitter",
         "random",
-        "sleep"
+        "sleep",
+        "resendStreamCutAfterOutput"
       ]
     },
     {

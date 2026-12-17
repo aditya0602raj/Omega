@@ -51940,6 +51940,7 @@ export interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;
@@ -51956,11 +51957,6 @@ export interface ModelRetryOptions {
 // @public
 export interface ModelRetryOptions {
     readonly connectionBackoff?: ModelConnectionBackoffOptions;
-}
-
-// @public (undocumented)
-export interface ModelRetryOptions {
-    readonly resendStreamCutAfterOutput?: boolean;
 }
 
 // @public (undocumented)
