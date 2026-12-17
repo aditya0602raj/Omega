@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
+import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import { createTuiTurnQueue, formatQueuePreviewFooter, type TuiTurnQueue } from "./turn-queue.js";
@@ -2813,7 +2814,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
           trustCeremony={ceremony} workspaceRoot={ws} env={env} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-      expect(lastFrame() ?? "").toMatch(/prompt injection/i); // threat model named
+      expect(lastFrame() ?? "").toMatch(/Only trust folders you know/); // the risk named (OME-2701: plain words)
       expect(DIRECTORY_TRUST_TRUSTED_NOTE).toMatch(/Directory trusted/); // copy contract
       // A bare letter is the user talking, never a decision (`consent-gesture.ts`). TUI-B08 (X16): the card
       // opens on "trust this directory" and ONE Enter answers it — for this session only. SAVING it is the
@@ -2826,7 +2827,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       stdin.write("\x1b[A");
       await new Promise((resolve) => setTimeout(resolve, 650));
       stdin.write(" ");
-      await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toContain("[x] remember (space) — saved with a receipt"));
+      await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toContain("[x] remember (space): keep this choice for next time"));
       expect(lastFrame() ?? "").toMatch(/trust check/i); // nothing decided yet
       stdin.write("\r");
       // Waiting on the FRAME closing waits for the render flush (the store write is synchronous).
@@ -2843,11 +2844,11 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
     }
   });
 
-  // T4b — the ceremony REPLACES the composer, and its own hint row promises "your typing is kept for
-  // your next message". It was not: `onStrayInput` was wired for the approval overlay and not for this
-  // one, so a sentence typed at a first-run trust prompt was measured as draft "" once it closed. A
-  // promise the UI makes in words is a contract; this pins it.
-  it("keeps the sentence the ceremony interrupted — it reaches the composer draft", async () => {
+  // T4b, then OME-2700 — the card once parked typing "for your message" and refused Enter with no reason on screen, so
+  // a new user's sentence sat behind it and Enter seemed dead. Typing on the card is now paused: the card says so in
+  // one line (TRUST_TYPING_PAUSED) and the text goes nowhere, so nothing piles up behind the card. A promise the UI
+  // makes in words is a contract; this pins the new one.
+  it("pauses a sentence typed at the card: it says so, decides nothing, and nothing reaches the composer", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-app-trust-draft-"));
     try {
       const env = { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv;
@@ -2859,10 +2860,11 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
       stdin.write("run the tests first");
+      await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain(TRUST_TYPING_PAUSED));
       stdin.write("\x1b"); // Esc → "decide later": the card closes without deciding anything
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-      // the sentence survived the prompt that interrupted it, and is waiting in the composer
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("run the tests first"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(lastFrame() ?? "").not.toContain("run the tests first"); // paused, not parked behind the card
       // TUI-B08 (X15) — reduced for THIS session, and nothing saved (the next launch asks again)
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
       expect(existsSync(path.join(env.OMEGA_HOME!, "directory-trust", "decisions.json"))).toBe(false);

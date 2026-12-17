@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { buildTurnInput, createWebChatServer, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
+import { buildTurnInput, createWebChatServer, WEB_ECHO_NOTICE, WEB_ECHO_TERMINAL_NOTE, WEB_NO_REPLY, webCommand, webMarkdownBlocks, webRenderMarkdown, webRequestForbiddenReason, webThinking, type WebChatServerHandle, type WebMarkdownDocument, type WebMarkdownElement } from "./web-command.js";
 
 /**
  * A vision-capable fixture provider that records the content parts of the last user message.
@@ -54,6 +54,52 @@ describe("omega web — dependency-free web chat GUI", () => {
   afterEach(async () => {
     await handle?.close();
     handle = undefined;
+  });
+
+  it("says plainly when the page runs on the echo test model, and how to connect a real one", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    expect(handle.model).toBe("echo");
+    const echoHtml = await (await fetch(`${handle.url}/`)).text();
+    expect(echoHtml).toContain('id="echo-banner"');
+    expect(echoHtml).toContain(WEB_ECHO_NOTICE);
+    expect(echoHtml).toContain("<code>omega web --backend anthropic</code>");
+    expect(echoHtml).toContain("<code>omega web --backend claude-code --model sonnet</code>");
+    expect(WEB_ECHO_TERMINAL_NOTE).toContain(WEB_ECHO_NOTICE);
+    await handle.close();
+    handle = await createWebChatServer({ provider: new VisionCaptureProvider() });
+    expect(handle.model).toBe("vision-fixture");
+    const realHtml = await (await fetch(`${handle.url}/`)).text();
+    expect(realHtml).not.toContain('id="echo-banner"');
+  });
+
+  it("answers a chat turn on --backend claude-code --model sonnet (the agent names the provider by its id)", async () => {
+    // The claude-code provider's id is `claude-code:sonnet` while the requested model is `sonnet`. The web agent used to
+    // ask for `sonnet`, so every turn failed with "No provider is registered for model 'sonnet'". A fake `claude` on PATH.
+    const bin = mkdtempSync(path.join(tmpdir(), "omega-web-claude-"));
+    try {
+      writeFileSync(
+        path.join(bin, "claude"),
+        "#!/bin/sh\n" +
+          'if [ "$1" = "auth" ]; then echo \'{"loggedIn":true,"authMethod":"claude.ai"}\'; exit 0; fi\n' +
+          "cat > /dev/null\n" +
+          'echo \'{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"web link works"}}}\'\n' +
+          'echo \'{"type":"result","subtype":"success","is_error":false,"result":"web link works","session_id":"s-1"}\'\n',
+        { mode: 0o755 }
+      );
+      handle = await createWebChatServer({ backend: "claude-code", model: "sonnet", env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` } });
+      expect(handle.model).toBe("claude-code:sonnet");
+      const resp = await apiFetch(handle, `/api/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "hello", sessionId: "cc-s" })
+      });
+      const body = await resp.text();
+      expect(body).not.toContain("No provider is registered");
+      expect(resp.status).toBe(200);
+      expect(body).toContain("web link works");
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 
   it("serves a self-contained HTML page (no build step / framework) on GET /", async () => {
@@ -1049,6 +1095,101 @@ describe("omega web — CLI entry (webCommand)", () => {
       expect(await aborted).toBe(true);
     } finally {
       await handle.close();
+    }
+  });
+});
+
+describe("omega web — replies render as markdown, and a pending reply shows dots", () => {
+  /** A minimal DOM double: enough of `document` for the renderer, serialised to HTML-ish text for assertions. */
+  class FakeNode implements WebMarkdownElement {
+    className = "";
+    readonly attrs: Record<string, string> = {};
+    readonly kids: (FakeNode | string)[] = [];
+    readonly listeners: Record<string, () => void> = {};
+    readonly classList = {
+      add: (name: string): void => { if (!this.className.split(" ").includes(name)) this.className = `${this.className} ${name}`.trim(); },
+      remove: (name: string): void => { this.className = this.className.split(" ").filter((c) => c !== name).join(" "); }
+    };
+    constructor(readonly tag: string) {}
+    get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(""); }
+    set textContent(value: string | null) { this.kids.length = 0; if (value) this.kids.push(value); }
+    appendChild(child: unknown): unknown { this.kids.push(child as FakeNode | string); return child; }
+    setAttribute(name: string, value: string): void { this.attrs[name] = value; }
+    addEventListener(type: string, listener: () => void): void { this.listeners[type] = listener; }
+    html(): string {
+      const attrs = [this.className ? ` class="${this.className}"` : "", ...Object.entries(this.attrs).map(([k, v]) => ` ${k}="${v}"`)].join("");
+      return `<${this.tag}${attrs}>${this.kids.map((k) => (typeof k === "string" ? k : k.html())).join("")}</${this.tag}>`;
+    }
+  }
+  const doc: WebMarkdownDocument = { createElement: (tag) => new FakeNode(tag), createTextNode: (text) => text };
+  const render = (text: string): string => {
+    const bubble = new FakeNode("div");
+    webRenderMarkdown(bubble, text, webMarkdownBlocks, (t) => t, doc);
+    return bubble.html();
+  };
+
+  it("renders the reply from the screenshot: bold labels in a bullet list, a paragraph and inline code", () => {
+    const html = render(
+      "Here is what mid-December is like:\n\n- **Temperature:** Highs around 26-28°C.\n- **Sky:** Mostly clear.\n\nRun `omega code-worker chat --task \"x\"`."
+    );
+    expect(html).toBe(
+      '<div class="md"><p>Here is what mid-December is like:</p><ul><li><strong>Temperature:</strong> Highs around 26-28°C.</li>' +
+        "<li><strong>Sky:</strong> Mostly clear.</li></ul><p>Run <code>omega code-worker chat --task \"x\"</code>.</p></div>"
+    );
+    expect(html).not.toContain("**");
+  });
+
+  it("renders headings, numbered lists, quotes, rules, italics, strike and nested items", () => {
+    const html = render("## Plan\n\n1. first *step*\n2. ~~old~~ new\n   - nested\n\n> a quote\n\n---");
+    expect(html).toContain("<h2>Plan</h2>");
+    expect(html).toContain("<ol><li>first <em>step</em></li><li><s>old</s> new</li><li class=\"d1\">nested</li></ol>");
+    expect(html).toContain("<blockquote><p>a quote</p></blockquote>");
+    expect(html).toContain("<hr></hr>");
+  });
+
+  it("renders a fenced code block with its language and a Copy button, and keeps a half-streamed fence as code", () => {
+    const done = render("```ts\nconst a = 1;\n**not bold**\n```");
+    expect(done).toContain('<div class="md-code"><div class="md-code-bar"><span>ts</span><button class="md-copy" type="button">Copy</button></div><pre><code>const a = 1;\n**not bold**</code></pre></div>');
+    expect(render("```py\nprint(1)")).toContain("<pre><code>print(1)</code></pre>");
+  });
+
+  it("renders a GFM table", () => {
+    const html = render("| City | High |\n|---|---:|\n| Bangalore | 27 |\n| Mumbai | **32** |");
+    expect(html).toContain("<thead><tr><th>City</th><th>High</th></tr></thead>");
+    expect(html).toContain("<tbody><tr><td>Bangalore</td><td>27</td></tr><tr><td>Mumbai</td><td><strong>32</strong></td></tr></tbody>");
+  });
+
+  it("links only http(s) URLs, in a new tab with noopener, and leaves other schemes and raw HTML as text", () => {
+    const html = render("See [IMD](https://mausam.imd.gov.in/) or https://example.com/a. Not [this](javascript:alert(1)) <img src=x onerror=alert(1)>");
+    expect(html).toContain('<a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">IMD<span class="ext" aria-hidden="true">↗</span></a>');
+    expect(html).toContain('<a href="https://example.com/a" target="_blank" rel="noopener noreferrer">https://example.com/a<span');
+    expect(html).not.toContain('href="javascript');
+    expect(html).toContain("[this](javascript:alert(1)) <img src=x onerror=alert(1)>"); // a text node, never markup
+  });
+
+  it("puts three pulsing dots in a pending reply bubble", () => {
+    const bubble = new FakeNode("div");
+    webThinking(bubble, doc);
+    expect(bubble.html()).toBe('<div><span class="thinking" role="status" aria-label="Omega is writing a reply"><i></i><i></i><i></i></span></div>');
+  });
+
+  it("serves the renderer, the dots and the empty-reply line to the page, and the chat uses them", async () => {
+    const server = await createWebChatServer({ backend: "echo" });
+    try {
+      const html = await (await fetch(`${server.url}/`)).text();
+      expect(html).toContain("const webMarkdownBlocks = function webMarkdownBlocks(");
+      expect(html).toContain("const webRenderMarkdown = function webRenderMarkdown(");
+      expect(html).toContain('const bubble = add("omega", ""); webThinking(bubble, document);');
+      expect(html).toContain("acc += ev.delta; webReply(bubble, acc);");
+      expect(html).toContain(JSON.stringify(WEB_NO_REPLY));
+      expect(html).toContain(".thinking i {");
+      expect(html).not.toContain("innerHTML");
+      // The served script parses: every function it defines is valid JavaScript on its own.
+      const script = /<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+      expect(script.length).toBeGreaterThan(5000);
+      expect(() => new Function(script)).not.toThrow();
+    } finally {
+      await server.close();
     }
   });
 });

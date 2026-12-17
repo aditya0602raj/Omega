@@ -1387,7 +1387,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onMessage: (message) => {
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
-        if (message.verboseOnly === true && !verboseRef.current) return;
+        if (message.verboseOnly === true && !verboseRef.current) return; if (launchTrustGate !== undefined && message.id.startsWith("reduced-trust-")) return; // the launch card was just answered and its note said this: one notice, not two
         flushStream();
         dispatch({ type: "message", message: reserveMessageId(message) });
       },
@@ -4032,7 +4032,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     };
   }, [state.status, gatewayAuth, gatewayBillingSnap]);
 
-  const brandingHeader = (
+  useChatOnlyNote(isClaudeCodeRoute(state.status.providerId), dispatch); const brandingHeader = (
     <Box marginBottom={1} flexDirection="column">
       {effectiveStatus.gateway !== undefined ? (
         <GatewayStatusHeader theme={theme} status={effectiveStatus} columns={cols} />
@@ -4041,7 +4041,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           but in fixed-height fullscreen only while idle, so an active conversation keeps a compact header. */}
       <Branding
         theme={theme}
-        model={state.status.model}
+        model={state.status.model} chatOnly={isClaudeCodeRoute(state.status.providerId)}
         {...(remoteIdentity === undefined && state.status.branch !== undefined ? { branch: state.status.branch } : {})}
         sandbox={state.status.sandbox}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
@@ -4276,7 +4276,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // T4b — the card REPLACES the composer, exactly like the approval overlay, so without this the
           // sentence the user is typing is destroyed by the prompt that interrupted them. The prompt's own
           // hint promises "your typing is kept for your next message"; this is the wiring that keeps it.
-          onStrayInput={(text) => setInput((draft) => draft + text)}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard
@@ -5126,3 +5125,6 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
+// The claude-code backend is chat only: the welcome box and a one-time note say so (imported last, hoisted).
+import { useChatOnlyNote } from "./use-chat-only-note.js";
+import { isClaudeCodeRoute } from "../claude-code-tool-markup.js";

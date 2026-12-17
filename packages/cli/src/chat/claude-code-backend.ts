@@ -27,6 +27,7 @@ import {
   checkManagedModelPolicy,
   loadManagedSettings,
 } from "./managed-settings.js";
+import { CLAUDE_CODE_NO_TOOLS_NOTE, stripToolMarkup, ToolMarkupFilter } from "./claude-code-tool-markup.js";
 
 /**
  * `--backend claude-code` — streaming chat powered by the user's own, unmodified local Claude Code
@@ -822,7 +823,7 @@ export function createClaudeCodeChatProvider(
     // Isolate chat turns as a pure streaming text model: disable Claude Code's built-in tools,
     // user MCP servers, and user setting sources so ~/.claude/settings.json allow-rules cannot
     // execute commands or file edits outside Omega's sandbox and approval gate. Users who want
-    // Claude Code's native coding agent use `omega code-worker chat --provider claude-code`.
+    // Claude Code's native coding agent use `omega code-worker chat --provider claude-code --task "..."`.
     // Pass `--append-system-prompt` on every turn (including `--resume`) because Claude Code
     // rebuilds its system prompt per invocation.
     const args: string[] = [
@@ -843,7 +844,8 @@ export function createClaudeCodeChatProvider(
       "--model",
       model,
       ...(canResume && resumeSessionId !== undefined ? ["--resume", resumeSessionId] : []),
-      ...(built.systemPrompt !== undefined ? [`--append-system-prompt=${built.systemPrompt}`] : []),
+      // OME-2702 — say up front that no tool runs here, so the model answers in text instead of writing tool calls.
+      `--append-system-prompt=${built.systemPrompt !== undefined ? `${built.systemPrompt}\n\n` : ""}${CLAUDE_CODE_NO_TOOLS_NOTE}`,
     ];
 
     const child = spawnFn(options.claudePath, args, {
@@ -871,6 +873,8 @@ export function createClaudeCodeChatProvider(
     let sawStreamDelta = false;
     let needsBlockSeparator = false;
     let assistantFallbackText = "";
+    // OME-2702 — tool-call markup the model writes anyway is removed from what the user sees, with one plain line.
+    const toolMarkup = new ToolMarkupFilter();
     let resultEvent: Extract<ParsedClaudeCodeStreamEvent, { readonly kind: "result" }> | undefined;
     let turnSessionId = canResume ? resumeSessionId : undefined;
     let aborted = false;
@@ -937,8 +941,9 @@ export function createClaudeCodeChatProvider(
       }
       if (parsed.kind === "text_delta") {
         sawStreamDelta = true;
-        const chunkText = needsBlockSeparator ? `\n\n${parsed.text}` : parsed.text;
+        const chunkText = toolMarkup.push(needsBlockSeparator ? `\n\n${parsed.text}` : parsed.text);
         needsBlockSeparator = false;
+        if (chunkText.length === 0) return;
         if (streamedText.length < MAX_ACCUMULATED_TEXT_CHARS) {
           streamedText += chunkText.slice(0, MAX_ACCUMULATED_TEXT_CHARS - streamedText.length);
         }
@@ -1078,11 +1083,20 @@ export function createClaudeCodeChatProvider(
           return;
         }
 
+        if (sawStreamDelta) {
+          const tail = toolMarkup.flush();
+          if (tail.length > 0) {
+            if (streamedText.length < MAX_ACCUMULATED_TEXT_CHARS) {
+              streamedText += tail.slice(0, MAX_ACCUMULATED_TEXT_CHARS - streamedText.length);
+            }
+            enqueue({ kind: "model.stream.delta", content: tail, metadata: { source: "claude-code.stream", providerId } });
+          }
+        }
         const finalText = sawStreamDelta
           ? streamedText
-          : assistantFallbackText.length > 0
-            ? assistantFallbackText
-            : (resultEvent?.resultText ?? "");
+          : stripToolMarkup(
+              assistantFallbackText.length > 0 ? assistantFallbackText : (resultEvent?.resultText ?? ""),
+            );
 
         if (resultEvent === undefined && !sawStreamDelta && finalText.length === 0) {
           sessions.delete(agentId);

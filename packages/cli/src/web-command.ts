@@ -175,7 +175,7 @@ async function resolveWebProvider(
       unknownLead: "Unsupported omega web backend"
     });
     if (!resolved.ok && resolved.exitCode !== undefined) throw unknownBackendError(resolved.message); // exit 2: a name no command knows
-    if (resolved.ok) return { provider: resolved.provider, model: resolved.model ?? resolved.provider.id };
+    if (resolved.ok) return { provider: resolved.provider, model: resolved.provider.id }; // the agent names its provider by id: `claude-code:sonnet`, not `sonnet`
     if (vendor === undefined && /unknown (model vendor|custom provider)/i.test(resolved.message)) {
       throw new Error(
         `Unsupported omega web backend ${JSON.stringify(backend)}. Choose echo, gateway, vertex, or a supported Omega Connect vendor ` +
@@ -583,7 +583,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const address = server.address() as AddressInfo;
   const port = address.port;
   return {
-    server,
+    server, model,
     port,
     url: `http://${host}:${port}`,
     surfaceParity: attestedWebSurface.attestation,
@@ -1106,7 +1106,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   button:hover:not(:disabled) { opacity: .92; } button:active:not(:disabled) { transform: scale(.97); }
   button:disabled { opacity: .45; cursor: default; }
   #attach { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
-  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } } ${WEB_ECHO_BANNER_CSS} ${WEB_MARKDOWN_CSS}
 </style>
 </head>
 <body>
@@ -1124,7 +1124,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
       <button class="tab" id="tab-ship" type="button">Ship</button>
       <button class="tab" id="tab-trace" type="button">Traces</button>
     </span>
-  </header>
+  </header>${model === "echo" ? webEchoBannerHtml() : ""}
   <div id="home"></div>
   <div id="log"></div>
   <div id="tools"></div>
@@ -1182,7 +1182,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
     add("you", message + (pendingImage ? "  🖼" : ""));
     input.value = ""; send.disabled = true;
     const image = pendingImage; pendingImage = null; attach.textContent = "📎";
-    const bubble = add("omega", "");
+    const bubble = add("omega", ""); webThinking(bubble, document);
     try {
       // Stream tokens live via SSE (data: {delta} … data: {done,reply,usage}).
       const resp = await fetch(apiUrl("/api/chat/stream"), { method: "POST", headers: { "content-type": "application/json" },
@@ -1201,10 +1201,10 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
             const line = frame.split("\\n").find(function(l){ return l.indexOf("data: ") === 0; });
             if (!line) continue;
             let ev; try { ev = JSON.parse(line.slice(6)); } catch (e) { continue; }
-            if (ev.delta) { acc += ev.delta; bubble.textContent = webDisplayText(acc); log.scrollTop = log.scrollHeight; }
+            if (ev.delta) { acc += ev.delta; webReply(bubble, acc); log.scrollTop = log.scrollHeight; }
             else if (ev.error) { bubble.textContent = webDisplayText("error: " + ev.error); }
             else if (ev.done) {
-              if (!acc && ev.reply) bubble.textContent = webDisplayText(ev.reply);
+              if (!acc && ev.reply) webReply(bubble, ev.reply);
               const bits = [];
               if (ev.usage) bits.push(ev.usage.totalTokens + " tok");
               if (ev.recalled) bits.push("recalled " + ev.recalled);
@@ -1214,7 +1214,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
         }
       }
     } catch (err) { bubble.textContent = webDisplayText("error: " + err); }
-    finally { send.disabled = false; input.focus(); }
+    finally { if (bubble.querySelector(".thinking")) { bubble.textContent = WEB_NO_REPLY; bubble.classList.add("no-reply"); } log.scrollTop = log.scrollHeight; send.disabled = false; input.focus(); }
   });
 
   // Each tab is a renderer over the same runtime artifacts.
@@ -1455,7 +1455,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
       });
     } catch (err) { trace.replaceChildren(textElement("div", "meta", "error: " + err)); }
   }
-  function textElement(tag, className, text) { const element = document.createElement(tag); element.className = className; element.textContent = webDisplayText(text); return element; } function appendIconText(target, icon, className, text) { target.appendChild(textElement("span", className, icon)); target.appendChild(document.createTextNode(webDisplayText(text))); } const webDisplayText = ${webDisplayText.toString()}; </script>
+  function textElement(tag, className, text) { const element = document.createElement(tag); element.className = className; element.textContent = webDisplayText(text); return element; } function appendIconText(target, icon, className, text) { target.appendChild(textElement("span", className, icon)); target.appendChild(document.createTextNode(webDisplayText(text))); } const webDisplayText = ${webDisplayText.toString()}; ${webMarkdownScript()} </script>
 </body>
 </html>`;
 }
@@ -1668,10 +1668,10 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     }
   }
   if (process.stdout.isTTY === true) {
-    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n`);
+    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}`);
   } else {
     process.stdout.write(
-      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n` +
+      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}` +
         `  The launch token is left out because this output is not a terminal${tokenFile !== undefined ? `; it was written to ${tokenFile} (mode 0600)` : "; pass --token-file <path> or run in a terminal"}.\n`
     );
   }
@@ -1814,3 +1814,282 @@ function webSessionCookieOf(req: import("node:http").IncomingMessage, cookieName
   }
   return undefined;
 }
+
+// ── Echo test mode is said plainly ──────────────────────────────────────────────────────────────────────────────
+// With no --backend, `omega web` serves the offline echo model, and the page only said `model: echo` in small grey
+// text, so a new user typed questions and got their own words back with no idea why. On echo the page shows a banner
+// and the start line says the same, each naming how to connect a real model. Declared here at the end of the file so
+// the lines above keep the numbers the docs cite; the interface merges into the one declared above.
+
+export interface WebChatServerHandle {
+  /** The model the page names in its header: the provider's id (`echo` for the offline test model). */
+  readonly model: string;
+}
+
+/** The banner's text, also the terminal note's: what echo is, and the two usual ways to connect a model. */
+export const WEB_ECHO_NOTICE = "Test mode: no AI model is connected, so Omega repeats your message back.";
+export const WEB_ECHO_CONNECT_HINT =
+  "To connect one, stop this server (Ctrl-C) and start it again with a backend: run `omega login anthropic --api-key`, then " +
+  "`omega web --backend anthropic`, or use your Claude subscription with `omega web --backend claude-code --model sonnet` (chat only, no tools).";
+
+/** Printed under the start line when the server runs on echo. */
+export const WEB_ECHO_TERMINAL_NOTE = `  ${WEB_ECHO_NOTICE}\n  ${WEB_ECHO_CONNECT_HINT}\n`;
+
+const WEB_ECHO_BANNER_CSS =
+  ".echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); " +
+  "border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } " +
+  ".echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }";
+
+/** The page's echo banner: the notice in bold, then the hint with its commands as code. */
+function webEchoBannerHtml(): string {
+  const hint = escapeHtml(WEB_ECHO_CONNECT_HINT).replace(/`([^`]+)`/gu, "<code>$1</code>");
+  return `\n  <div class="echo-banner" id="echo-banner" role="status"><strong>${escapeHtml(WEB_ECHO_NOTICE)}</strong> ${hint}</div>`;
+}
+
+// ── Replies render as markdown, and a pending reply shows it is coming ──────────────────────────────────────────────
+// The chat put the model's text into the bubble with `textContent`, so `**bold**`, `- ` lists, code fences and tables
+// showed as raw characters. The reply bubble was also created empty, so while the model worked the user saw a blank
+// box. Styled after Falcon AI's chat (the Future AGI app): three pulsing dots until the first token, then markdown.
+// The page stays dependency-free: `webMarkdownBlocks` is a pure parser (tested in Node) and `webRenderMarkdown` builds
+// DOM nodes from its tree with `textContent` only, never `innerHTML`, so model text cannot inject markup. Both are
+// self-contained and are served to the page through `toString()`, the same way `webDisplayText` is.
+
+/** One inline piece of a markdown line. */
+export type WebMarkdownInline =
+  | { readonly t: "text"; readonly text: string }
+  | { readonly t: "code"; readonly text: string }
+  | { readonly t: "b" | "i" | "s"; readonly kids: readonly WebMarkdownInline[] }
+  | { readonly t: "a"; readonly href: string; readonly kids: readonly WebMarkdownInline[] };
+
+/** One block of a markdown reply. */
+export type WebMarkdownBlock =
+  | { readonly t: "p"; readonly kids: readonly WebMarkdownInline[] }
+  | { readonly t: "h"; readonly level: number; readonly kids: readonly WebMarkdownInline[] }
+  | { readonly t: "code"; readonly lang: string; readonly text: string }
+  | { readonly t: "ul" | "ol"; readonly start: number; readonly items: readonly { readonly depth: number; readonly kids: readonly WebMarkdownInline[] }[] }
+  | { readonly t: "quote"; readonly kids: readonly WebMarkdownBlock[] }
+  | { readonly t: "table"; readonly head: readonly (readonly WebMarkdownInline[])[]; readonly rows: readonly (readonly (readonly WebMarkdownInline[])[])[] }
+  | { readonly t: "hr" };
+
+/**
+ * Parse a (possibly half-streamed) markdown reply into blocks: paragraphs, ATX headings, fenced code (an unclosed fence
+ * runs to the end, so a streaming block renders as code at once), bullet and numbered lists (indent gives the depth),
+ * quotes, GFM tables and rules. Inline: `code`, **bold**, *italic*, ~~strike~~, [text](http… link) and bare http(s)
+ * URLs. Any other link scheme stays text. Self-contained: it is served to the page by `toString()`.
+ */
+export function webMarkdownBlocks(text: string): WebMarkdownBlock[] {
+  const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+  const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+  const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w#+.-]*)/;
+  const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+  const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+  const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  function inline(source: string): WebMarkdownInline[] {
+    const out: WebMarkdownInline[] = [];
+    const re = /`([^`\n]+)`|\*\*(?=\S)([^\n]*?\S)\*\*|__(?=\S)([^\n]*?\S)__|~~(?=\S)([^\n]*?\S)~~|\*(?=[^\s*])([^*\n]*?[^\s*])\*|(?<![\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"*_])/g;
+    let last = 0;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(source)) !== null) {
+      if (match.index > last) out.push({ t: "text", text: source.slice(last, match.index) });
+      if (match[1] !== undefined) out.push({ t: "code", text: match[1] });
+      else if (match[2] !== undefined || match[3] !== undefined) out.push({ t: "b", kids: inline(match[2] ?? match[3] ?? "") });
+      else if (match[4] !== undefined) out.push({ t: "s", kids: inline(match[4]) });
+      else if (match[5] !== undefined || match[6] !== undefined) out.push({ t: "i", kids: inline(match[5] ?? match[6] ?? "") });
+      else if (match[7] !== undefined) out.push({ t: "a", href: match[8] ?? "", kids: inline(match[7]) });
+      else out.push({ t: "a", href: match[9] ?? "", kids: [{ t: "text", text: match[9] ?? "" }] });
+      last = re.lastIndex;
+    }
+    if (last < source.length) out.push({ t: "text", text: source.slice(last) });
+    return out;
+  }
+  function cells(line: string): WebMarkdownInline[][] {
+    let row = line.trim();
+    if (row.startsWith("|")) row = row.slice(1);
+    if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+    return row.split(/(?<!\\)\|/).map((cell) => inline(cell.trim().replace(/\\\|/g, "|")));
+  }
+  function isTableStart(index: number): boolean {
+    const head = lines[index];
+    const rule = lines[index + 1];
+    return head !== undefined && rule !== undefined && head.includes("|") && rule.includes("-") && TABLE_RULE.test(rule);
+  }
+  function startsBlock(index: number): boolean {
+    const line = lines[index] ?? "";
+    return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || LIST.test(line) || /^\s*>/.test(line) || isTableStart(index);
+  }
+  const blocks: WebMarkdownBlock[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const fence = FENCE.exec(line);
+    if (fence !== null) {
+      const marker = fence[1] ?? "```";
+      const body: string[] = [];
+      i += 1;
+      while (i < lines.length && !((lines[i] ?? "").trim().startsWith(marker) && (lines[i] ?? "").trim().replace(/[`~]/g, "") === "")) {
+        body.push(lines[i] ?? "");
+        i += 1;
+      }
+      i += 1;
+      blocks.push({ t: "code", lang: fence[2] ?? "", text: body.join("\n") });
+      continue;
+    }
+    if (line.trim() === "") { i += 1; continue; }
+    const heading = HEADING.exec(line);
+    if (heading !== null) { blocks.push({ t: "h", level: (heading[1] ?? "#").length, kids: inline(heading[2] ?? "") }); i += 1; continue; }
+    if (RULE.test(line)) { blocks.push({ t: "hr" }); i += 1; continue; }
+    if (/^\s*>/.test(line)) {
+      const body: string[] = [];
+      while (i < lines.length && /^\s*>/.test(lines[i] ?? "")) { body.push((lines[i] ?? "").replace(/^\s*>\s?/, "")); i += 1; }
+      blocks.push({ t: "quote", kids: webMarkdownBlocks(body.join("\n")) });
+      continue;
+    }
+    if (isTableStart(i)) {
+      const head = cells(line);
+      const rows: WebMarkdownInline[][][] = [];
+      i += 2;
+      while (i < lines.length && (lines[i] ?? "").includes("|") && (lines[i] ?? "").trim() !== "") { rows.push(cells(lines[i] ?? "")); i += 1; }
+      blocks.push({ t: "table", head, rows });
+      continue;
+    }
+    const first = LIST.exec(line);
+    if (first !== null) {
+      const ordered = /\d/.test(first[2] ?? "");
+      const items: { depth: number; text: string }[] = [];
+      while (i < lines.length) {
+        const current = lines[i] ?? "";
+        const item = LIST.exec(current);
+        if (item !== null && (/\d/.test(item[2] ?? "") === ordered || (item[1] ?? "").length > 0)) {
+          items.push({ depth: Math.min(3, Math.floor((item[1] ?? "").length / 2)), text: item[3] ?? "" });
+          i += 1;
+          continue;
+        }
+        const lastItem = items[items.length - 1];
+        if (item === null && lastItem !== undefined && /^\s+\S/.test(current)) { lastItem.text += "\n" + current.trim(); i += 1; continue; }
+        break;
+      }
+      blocks.push({ t: ordered ? "ol" : "ul", start: ordered ? parseInt(first[2] ?? "1", 10) : 1, items: items.map((item) => ({ depth: item.depth, kids: inline(item.text) })) });
+      continue;
+    }
+    const body = [line];
+    i += 1;
+    while (i < lines.length && (lines[i] ?? "").trim() !== "" && !startsBlock(i)) { body.push(lines[i] ?? ""); i += 1; }
+    blocks.push({ t: "p", kids: inline(body.join("\n")) });
+  }
+  return blocks;
+}
+
+/** The DOM surface {@link webRenderMarkdown} uses: the page's `document`, or a test double. */
+export interface WebMarkdownDocument {
+  createElement(tag: string): WebMarkdownElement;
+  createTextNode(text: string): unknown;
+}
+/** The element surface {@link webRenderMarkdown} uses. */
+export interface WebMarkdownElement {
+  className: string;
+  textContent: string | null;
+  appendChild(child: unknown): unknown;
+  setAttribute(name: string, value: string): void;
+  addEventListener(type: string, listener: () => void): void;
+  readonly classList: { add(name: string): void; remove(name: string): void };
+}
+
+/**
+ * Replace `target`'s content with the rendered reply. Text goes in through `textContent` / text nodes only (after
+ * `display`, the page's control-character mask), links only for http(s) hrefs the parser kept, each opening in a new
+ * tab with `noopener`. Code blocks get a language label and a Copy button. Self-contained: served by `toString()`.
+ */
+export function webRenderMarkdown(target: WebMarkdownElement, text: string, parse: (text: string) => readonly WebMarkdownBlock[], display: (text: string) => string, doc: WebMarkdownDocument): void {
+  function el(tag: string, className?: string): WebMarkdownElement {
+    const element = doc.createElement(tag);
+    if (className !== undefined) element.className = className;
+    return element;
+  }
+  function inline(parent: WebMarkdownElement, spans: readonly WebMarkdownInline[]): void {
+    for (const span of spans) {
+      if (span.t === "text") parent.appendChild(doc.createTextNode(display(span.text)));
+      else if (span.t === "code") { const code = el("code"); code.textContent = display(span.text); parent.appendChild(code); }
+      else if (span.t === "a") {
+        const link = el("a");
+        if (/^https?:\/\//i.test(span.href)) { link.setAttribute("href", span.href); link.setAttribute("target", "_blank"); link.setAttribute("rel", "noopener noreferrer"); }
+        inline(link, span.kids);
+        const cue = el("span", "ext"); cue.setAttribute("aria-hidden", "true"); cue.textContent = "↗"; link.appendChild(cue);
+        parent.appendChild(link);
+      } else { const wrap = el(span.t === "b" ? "strong" : span.t === "i" ? "em" : "s"); inline(wrap, span.kids); parent.appendChild(wrap); }
+    }
+  }
+  function blocks(parent: WebMarkdownElement, list: readonly WebMarkdownBlock[]): void {
+    for (const block of list) {
+      if (block.t === "p") { const p = el("p"); inline(p, block.kids); parent.appendChild(p); }
+      else if (block.t === "h") { const h = el("h" + String(Math.min(block.level, 4))); inline(h, block.kids); parent.appendChild(h); }
+      else if (block.t === "hr") parent.appendChild(el("hr"));
+      else if (block.t === "quote") { const quote = el("blockquote"); blocks(quote, block.kids); parent.appendChild(quote); }
+      else if (block.t === "code") {
+        const box = el("div", "md-code");
+        const bar = el("div", "md-code-bar");
+        const lang = el("span"); lang.textContent = display(block.lang || "code"); bar.appendChild(lang);
+        const copy = el("button", "md-copy"); copy.setAttribute("type", "button"); copy.textContent = "Copy";
+        const source = block.text;
+        copy.addEventListener("click", function () {
+          const clip = (globalThis as { navigator?: { clipboard?: { writeText(text: string): Promise<void> } } }).navigator?.clipboard;
+          if (clip === undefined) return;
+          void clip.writeText(source).then(function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy"; }, 2000); }, function () { copy.textContent = "Copy failed"; });
+        });
+        bar.appendChild(copy);
+        const pre = el("pre"); const code = el("code"); code.textContent = display(source); pre.appendChild(code);
+        box.appendChild(bar); box.appendChild(pre); parent.appendChild(box);
+      } else if (block.t === "table") {
+        const wrap = el("div", "md-table"); const table = el("table"); const thead = el("thead"); const headRow = el("tr");
+        for (const cell of block.head) { const th = el("th"); inline(th, cell); headRow.appendChild(th); }
+        thead.appendChild(headRow); table.appendChild(thead);
+        const tbody = el("tbody");
+        for (const row of block.rows) { const tr = el("tr"); for (const cell of row) { const td = el("td"); inline(td, cell); tr.appendChild(td); } tbody.appendChild(tr); }
+        table.appendChild(tbody); wrap.appendChild(table); parent.appendChild(wrap);
+      } else {
+        const listEl = el(block.t);
+        if (block.t === "ol" && block.start !== 1) listEl.setAttribute("start", String(block.start));
+        for (const item of block.items) { const li = el("li", item.depth > 0 ? "d" + String(item.depth) : undefined); inline(li, item.kids); listEl.appendChild(li); }
+        parent.appendChild(listEl);
+      }
+    }
+  }
+  target.classList.add("md");
+  target.textContent = "";
+  blocks(target, parse(text));
+}
+
+/** Put the pending-reply dots in an empty reply bubble (Falcon AI's three pulsing dots). Served by `toString()`. */
+export function webThinking(target: WebMarkdownElement, doc: WebMarkdownDocument): void {
+  target.textContent = "";
+  const dots = doc.createElement("span");
+  dots.className = "thinking";
+  dots.setAttribute("role", "status");
+  dots.setAttribute("aria-label", "Omega is writing a reply");
+  for (let index = 0; index < 3; index += 1) dots.appendChild(doc.createElement("i"));
+  target.appendChild(dots);
+}
+
+/** What the page shows when a turn ends with no reply text at all. */
+export const WEB_NO_REPLY = "No reply came back. Try sending the message again.";
+
+/** The page script that defines the renderer, the dots and the empty-reply line (injected at the end of the script). */
+function webMarkdownScript(): string {
+  return `const webMarkdownBlocks = ${webMarkdownBlocks.toString()}; const webRenderMarkdown = ${webRenderMarkdown.toString()}; const webThinking = ${webThinking.toString()}; const WEB_NO_REPLY = ${JSON.stringify(WEB_NO_REPLY)}; function webReply(bubble, text) { webRenderMarkdown(bubble, text, webMarkdownBlocks, webDisplayText, document); }`;
+}
+
+const WEB_MARKDOWN_CSS =
+  ".bubble.md { white-space: normal; overflow-wrap: anywhere; } .bubble.md > :first-child { margin-top: 0; } .bubble.md > :last-child { margin-bottom: 0; } " +
+  ".bubble.md p { margin: 0 0 10px; white-space: pre-wrap; } .bubble.md h1, .bubble.md h2, .bubble.md h3, .bubble.md h4 { margin: 16px 0 8px; font-weight: 600; line-height: 1.3; } " +
+  ".bubble.md h1 { font-size: 19px; } .bubble.md h2 { font-size: 16.5px; } .bubble.md h3, .bubble.md h4 { font-size: 15px; } " +
+  ".bubble.md ul, .bubble.md ol { margin: 6px 0 10px; padding-left: 22px; } .bubble.md li { margin: 0 0 4px; white-space: pre-wrap; } .bubble.md li.d1 { margin-left: 18px; } .bubble.md li.d2 { margin-left: 36px; } .bubble.md li.d3 { margin-left: 54px; } " +
+  ".bubble.md code { font-family: 'SF Mono', 'Fira Code', Menlo, Consolas, monospace; font-size: .875em; background: var(--panel-2); color: #aeb3ff; border-radius: 4px; padding: 1px 6px; } " +
+  ".md-code { margin: 12px 0; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; } .md-code-bar { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px 5px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); font: 12px 'SF Mono', Menlo, Consolas, monospace; color: var(--faint); } " +
+  ".md-copy { background: none; border: 0; color: var(--faint); font: inherit; cursor: pointer; padding: 2px 6px; border-radius: 5px; } .md-copy:hover { color: var(--fg-2); background: var(--line); } " +
+  ".md-code pre { margin: 0; padding: 12px; overflow-x: auto; background: var(--bg); } .bubble.md .md-code pre code { background: none; color: var(--fg); padding: 0; font-size: 12.5px; line-height: 1.6; white-space: pre; } " +
+  ".bubble.md a { color: #9ea3ff; text-decoration: underline; text-underline-offset: 2px; } .bubble.md a .ext { font-size: .8em; margin-left: 2px; text-decoration: none; display: inline-block; } " +
+  ".bubble.md blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--line-2); color: var(--fg-2); } .bubble.md hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; } " +
+  ".md-table { margin: 12px 0; overflow-x: auto; border: 1px solid var(--line-2); border-radius: 8px; } .bubble.md table { border-collapse: collapse; width: 100%; font-size: 13px; } " +
+  ".bubble.md th { background: var(--panel-2); color: var(--fg-2); font-weight: 600; text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line-2); } .bubble.md td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: top; } .bubble.md tr:last-child td { border-bottom: 0; } " +
+  ".thinking { display: inline-flex; gap: 5px; align-items: center; padding: 6px 0; } .thinking i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: omega-dot-pulse 1.4s ease-in-out infinite; } " +
+  ".thinking i:nth-child(2) { animation-delay: .2s; } .thinking i:nth-child(3) { animation-delay: .4s; } @keyframes omega-dot-pulse { 0%, 80%, 100% { opacity: .3; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } } " +
+  "@media (prefers-reduced-motion: reduce) { .thinking i { animation: none; opacity: .6; } } .bubble.no-reply { color: var(--muted); font-style: italic; }";

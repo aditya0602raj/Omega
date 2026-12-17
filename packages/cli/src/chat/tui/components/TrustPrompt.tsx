@@ -71,8 +71,8 @@ export interface TrustPromptProps extends WithTheme {
   readonly rows?: number;
   readonly onDecide: (choice: TrustPromptChoice) => void;
   /**
-   * T4 — text the user typed while this card was up. The overlay REPLACES the composer, so without this the
-   * sentence they were writing is destroyed by the prompt that interrupted them. Absent ⇒ stray typing is inert.
+   * Not called by this card. OME-2700: typing is paused until the user chooses (the card says so), so nothing typed
+   * here reaches the composer. Kept so callers that hand every overlay the same props still compile.
    */
   readonly onStrayInput?: (text: string) => void;
   /**
@@ -241,7 +241,10 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+/** OME-2700 — what the card says when the user types before choosing. */
+export const TRUST_TYPING_PAUSED = "Answer the trust check first, then type your message.";
+
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -330,22 +333,22 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       selRef.current = next;
       setSel(next);
     } else if (action.kind === "text") {
-      // W5-01 — hand back what the user SAID, not what the terminal wrapped it in. A chunk of nothing but paste
-      // markers or escape bytes is not typing, so it must not arm the Enter barrier either.
+      // OME-2700 — the card owns the keyboard until trust is decided, so typing is paused, not kept: nothing reaches
+      // the composer, nothing is half-accepted, and the card says so. Prose still cannot decide or save a choice:
+      // the highlight falls back to "run reduced" and remember turns off.
       const spoken = sanitizeStrayPromptText(action.text);
       if (spoken === undefined) {
         return;
       }
+      // T4 / T4b still hold: Enter is refused until a navigation key, which lifts the barrier without moving.
       typedRef.current = true;
       setTypedHint(true);
-      setRefusal(undefined);
       markStray();
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
       selRef.current = trustSafeIndex();
       setSel(trustSafeIndex());
-      onStrayInput?.(spoken);
+      setRefusal(TRUST_TYPING_PAUSED);
     } else if (action.kind === "refuse") {
-      setRefusal(action.reason);
+      setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
     }
   });
 
@@ -356,45 +359,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
 
-  // UXC-7 / T4 — identical cell shape for active + inactive so the option widths don't jump as you move through,
-  // and no bracketed letter: a bare letter does not decide, and advertising one that does nothing is worse than none.
-  const options = (
-    <Box flexWrap="wrap">
-      {TRUST_OPTIONS.map((option, i) => {
-        const cell = ` ${TRUST_LABELS[option]} `;
-        return (
-          <Text key={option}>{sel === i ? (
-            <Text color={theme.warn} inverse bold>{cell}</Text>
-          ) : (
-            <Text color={theme.muted}>{cell}</Text>
-          )}</Text>
-        );
-      })}
-    </Box>
-  );
-
   const hint = typedHint
-    ? (compact
-      ? `↑↓/tab hands keys back · ${escWord} · typing kept`
-      : `↑/↓ or tab hands the keys back (choice does not move) · ${escWord} · your typing is kept for your next message`)
-    : trustHintLine(trustKeysLine(selected, compact), escWord, columns !== undefined ? Math.min(columns, 88) - 4 : undefined);
+    ? (compact ? `↑↓ first, then Enter · ${escWord}` : `press ↑ or ↓ first, then Enter · ${escWord}`)
+    : trustHintLine(trustKeysLine(selected, compact), escWord, width !== undefined ? width - 4 : undefined);
 
   const risk = compact
-    ? "Risk: prompt injection — files can steer the model."
-    : "Risk: prompt injection — files here can steer the model; trusting a repo may widen scope.";
-  const always = compact
-    ? "Always: risky shell still asks; cannot self-approve."
-    : "Always: risky shell and deletes still ask; repo rules cannot self-approve.";
-  // The log is OUT of the repo (a clone cannot pre-approve itself); `/trust` changes a saved choice, `/trust reset`
-  // forgets it. $OMEGA_HOME relocates the whole Omega home. A compact card names `/trust reset` where its interior (the
-  // width less the border and padding) holds the line on one row; a narrower one, such as the 40-column card, keeps the
-  // log path and `/trust` so it stays within its 16-line budget with the preview row, and the /help summary of `/trust`
-  // names `/trust reset`.
-  const compactStored = "~/.omega/directory-trust · /trust · /trust reset";
-  const stored = compact
-    ? (Math.min(columns ?? 0, 88) - 4 >= compactStored.length ? compactStored : "~/.omega/directory-trust · /trust")
-    : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
-
+    ? "Files here can steer the model."
+    : "Omega can read, edit and run files here. Only trust folders you know.";
   if (short) {
     const pathBudget = (width ?? 40) * 2;
     const directory = ceremony.directory.length > pathBudget ? `…${ceremony.directory.slice(1 - pathBudget)}` : ceremony.directory;
@@ -414,6 +385,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       </Box>
     );
   }
+  // OME-2701 — the standard confirm card: a question, the folder, one line of risk, the choices, the keys.
+  const inventoryLines = inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows) : [];
   return (
     <Box
       flexDirection="column"
@@ -425,36 +398,34 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     >
       <Box>
         <Text color={theme.warn} bold>{"⚠ "}</Text>
-        <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
+        <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
       </Box>
-      <Text color={theme.muted}>{`directory  ${ceremony.directory}`}</Text>
-      {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
-      <Text color={theme.muted}>{escalation.scopeNote}</Text>
+      <Text color={theme.text}>{ceremony.directory}</Text>
+      {current !== undefined ? <Text color={theme.muted}>{`now ${current}`}</Text> : null}
+      <Text color={theme.muted}>{risk}</Text>
       {escalation.escalated && escalation.reason !== undefined ? (
         <Text color={theme.warn}>{`▲ ${escalation.reason}`}</Text>
       ) : null}
-      {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
-        <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
-      )) : null}
-      <Text color={theme.warn}>{risk}</Text>
-      <Text color={theme.success}>{always}</Text>
-      {options}
-      {refusal !== undefined ? (
-        <Text color={theme.warn}>{refusal}</Text>
-      ) : compact ? null : (
-        <Text color={theme.muted}>{`${TRUST_LABELS[selected]}: ${TRUST_OPTION_GLOSS[selected]}`}</Text>
-      )}
+      {inventoryLines.map((line, index) => (
+        <Text key={`inventory-${index}`} color={theme.muted}>{line}</Text>
+      ))}
+      <Box flexDirection="column" marginTop={1}>
+        {TRUST_OPTIONS.map((option, i) => (
+          <Text key={option} {...(sel === i ? { color: theme.warn, bold: true } : { color: theme.muted })}>
+            {`${sel === i ? "❯" : " "} ${TRUST_LABELS[option]}`}
+            {sel === i && !compact ? <Text color={theme.muted} bold={false}>{`: ${TRUST_OPTION_GLOSS[option]}`}</Text> : null}
+          </Text>
+        ))}
+      </Box>
       {preview !== undefined ? (
         <Box flexDirection="column">
           <Text color={theme.text}>{"would load if trusted (names only; nothing runs):"}</Text>
           {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
         </Box>
       ) : null}
-      <Text color={remember ? theme.warn : theme.muted}>{trustRememberLine({ remember, locked, saved }, compact)}</Text>
-      <Text color={theme.muted}>
-        {compact ? hint : `${hint}  ·  ${ceremony.contractVersion}`}
-      </Text>
-      <Text color={theme.dim}>{stored}</Text>
+      {refusal !== undefined ? <Text color={theme.warn}>{refusal}</Text> : null}
+      <Text color={theme.muted}>{hint}</Text>
+      {locked ? null : <Text color={remember ? theme.warn : theme.muted}>{`[${remember ? "x" : " "}] remember (space): keep this choice for next time`}</Text>}
     </Box>
   );
 }

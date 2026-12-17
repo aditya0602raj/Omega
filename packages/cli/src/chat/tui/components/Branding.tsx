@@ -18,10 +18,17 @@ export interface BrandingProps extends WithTheme {
   readonly mark?: string;
   /** The wordmark — a `/skin` can rebrand it (T2). Defaults to `OMEGA`. */
   readonly wordmark?: string;
+  /**
+   * The session runs on a backend that chats but runs no tools (the claude-code subscription route): the tagline says
+   * so in place of "runs tools", and the "try" examples, which all need tools, are left out.
+   */
+  readonly chatOnly?: boolean;
 }
 
 /** The product's one-line identity, shown once at the top of the session (UXC-4). Plain mechanisms, no mythology. */
 export const BRANDING_TAGLINE = "plans · runs tools · remembers";
+/** The tagline on a chat-only backend ({@link BrandingProps.chatOnly}). */
+export const BRANDING_TAGLINE_CHAT_ONLY = "chat only · this backend can't run tools or edit files";
 
 /** A compact, honest tip line surfacing the highest-value affordances for new operators (O4). */
 export const BRANDING_TIP = "/help commands · @ file · ! shell · /model · ⌃J/⌥⏎ newline";
@@ -57,7 +64,8 @@ export function prettyPath(p: string, home: string = homedir()): string {
  * the transcript scrollback (it scrolls away as the chat grows), so it can be a real first-impression without
  * crowding the live region. Model/sandbox stay in the always-on bottom HUD.
  */
-export function Branding({ theme, branch, cwd, columns, tips = true, quickStart = true, mark = "Ω ", wordmark = "OMEGA" }: BrandingProps) {
+export function Branding({ theme, branch, cwd, columns, tips = true, quickStart: quickStartWanted = true, mark = "Ω ", wordmark = "OMEGA", chatOnly = false }: BrandingProps) {
+  const quickStart = quickStartWanted && !chatOnly;
   const where = [
     ...(cwd !== undefined && cwd.length > 0 ? [prettyPath(cwd)] : []),
     ...(branch !== undefined && branch.length > 0 ? [branch] : [])
@@ -69,7 +77,7 @@ export function Branding({ theme, branch, cwd, columns, tips = true, quickStart 
       <Box>
         <Text color={theme.highlight} bold>{mark}</Text>
         <Text color={theme.brand} bold>{wordmark}</Text>
-        <Text color={theme.muted}>{`   ${BRANDING_TAGLINE}`}</Text>
+        <Text color={theme.muted}>{`   ${chatOnly ? BRANDING_TAGLINE_CHAT_ONLY : BRANDING_TAGLINE}`}</Text>
       </Box>
       {where.length > 0 ? (
         <Box>

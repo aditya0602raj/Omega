@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -161,7 +162,9 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 
-  it("text typed while the card is up is SHOWN under it, then waits in the composer", async () => {
+  // OME-2700 — typing used to be kept out of sight under the card and Enter refused with no visible reason. Now the
+  // card pauses typing, says so, and the composer opens empty once the user chooses.
+  it("typing while the card is up is paused with a visible message and never reaches the composer", async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
@@ -170,16 +173,88 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     stdin.write("list the 2 largest files");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files · kept for your message"));
-    expect(lastFrame() ?? "").toMatch(/trust check/i); // typing decided nothing
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
+    expect(flat(lastFrame())).not.toContain("list the 2 largest files");
+    stdin.write("\r");
+    await sleep(50);
+    expect(lastFrame() ?? "").toMatch(/trust check/i); // Enter after typing still decides nothing
     stdin.write("\x1b");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files"));
-    expect(flat(lastFrame())).not.toContain("kept for your message"); // the composer itself holds it now
+    expect(flat(lastFrame())).not.toContain("list the 2 largest files");
+  });
+
+  it("Backspace on the card decides nothing and does not lift the typing pause (OME-2703)", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("abc");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
+    stdin.write("\x7f");
+    await sleep(50);
+    stdin.write("\r");
+    await sleep(50);
+    expect(lastFrame() ?? "").toMatch(/trust check/i);
+    expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED);
   });
 });
 
 describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust reset)", () => {
+  // The start-up line `omega chat: this directory is running REDUCED …` (ruling 92) was shown right under the launch
+  // card's own note, so a new user read the same thing twice, the second time pointing at a CLI command and
+  // "unless you chose full access". After the card, its note says it once; without a card the line still shows.
+  const REDUCED_START_LINE = "omega chat: this directory is running REDUCED (directory trust), so commands and network tools ask before they run";
+  function controllerEmittingReducedLine(): ChatTuiController {
+    const base = createMockTuiController({ schedule: () => {} });
+    return {
+      ...base,
+      applyDirectoryTrust: () => [],
+      start(h) {
+        void base.start(h);
+        h.onMessage({ id: "reduced-trust-1", role: "system", text: `${REDUCED_START_LINE}, unless you chose full access.` });
+      }
+    };
+  }
+
+  it("Enter on the launch card's 'run reduced' shows one reduced notice, not the start-up line under it as well", async () => {
+    const { ws, env } = setup();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controllerEmittingReducedLine()} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await sleep(50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
+    await sleep(100);
+    expect(flat(lastFrame())).toContain("Commands and network tools ask before they run.");
+    expect(flat(lastFrame())).not.toContain(REDUCED_START_LINE);
+  });
+
+  it("Esc on the launch card also shows only its own note", async () => {
+    const { ws, env } = setup();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controllerEmittingReducedLine()} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(DIRECTORY_TRUST_LATER_NOTE));
+    await sleep(100);
+    expect(flat(lastFrame())).not.toContain(REDUCED_START_LINE);
+  });
+
+  it("with no launch card (the directory was already decided), the start-up line still shows (control)", async () => {
+    const { ws, env } = setup();
+    const { lastFrame } = render(
+      <ChatApp controller={controllerEmittingReducedLine()} initialStatus={STATUS} columns={100} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(REDUCED_START_LINE));
+  });
+
   it("Esc decides later: this session runs reduced at once (instructions rebuilt), nothing is saved", async () => {
     const { ws, env } = setup();
     const { controller, applied } = controllerWithTrustSpy();
@@ -216,7 +291,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     await sleep(50);
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false); // the double Enter did not widen
     expect(flat(lastFrame())).toContain(
-      "Running reduced for this session (nothing saved). The next launch here uses the saved choice, reduced; /trust can change it."
+      "Running reduced for this session (nothing saved). Commands and network tools ask before they run. The next launch here uses the saved choice, reduced; /trust can change it."
     );
     expect(flat(lastFrame())).not.toContain("Directory trusted");
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", posture: "reduced" });
@@ -266,7 +341,8 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
       );
       await submitLine(stdin, lastFrame, "/trust");
       await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-      expect(flat(lastFrame())).toContain(`[ ] remember (space) — off: this session only; next launch: saved ${saved}`);
+      // OME-2701 — the saved choice is named once, on the "now" row.
+      expect(flat(lastFrame())).toContain(`now ${saved} (saved 2026-10-23T10:00:00.000Z)`);
       expect(flat(lastFrame())).not.toContain("asked again next launch");
       await sleep(50);
       stdin.write("\r");
@@ -283,7 +359,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     );
     await submitLine(stdin, lastFrame, "/trust");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("[ ] remember (space) — off: this session only; asked again next launch");
+    expect(flat(lastFrame())).toContain("[ ] remember (space): keep this choice for next time");
     expect(flat(lastFrame())).not.toContain("next launch: saved");
   });
 
