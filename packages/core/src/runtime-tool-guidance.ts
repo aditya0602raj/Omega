@@ -183,6 +183,7 @@ function contentLooksLikeError(content: unknown): boolean {
         // Not valid JSON; check text prefix below.
       }
     }
+    if (/^exitCode=(?:[1-9]\d*|-\d+)\b|^exitCode=\d+\s+timedOut=true\b/.test(trimmed)) return true;
     return STRING_ERROR_PREFIX.test(trimmed);
   }
   if (isPlainRecord(content)) return recordLooksLikeError(content);
@@ -270,7 +271,7 @@ export function buildPreFinishVerifyPrompt(
       `[PRE-FINISH CHECK] Before concluding, perform an independent executed audit against EVERY requirement in the original user request:` +
       ` (1) Deliverables & contracts: verify every required file path, output format/schema, CLI/API name, signature, return shape, numeric tolerance, and side effect.` +
       ` (2) End-to-end & edge-case execution: if ANY requirement, edge case, error path, or post-final-edit behavior has not been directly proven by a clean executed command AFTER your last edit, run a thorough verification command with tools right now instead of relying on memory.` +
-      ` (3) Clean state & unresolved errors:${errorClause} Also check for stray temporary files, stale processes, or unintended regressions.` +
+      ` (3) Clean state & unresolved errors:${errorClause} Also check for stray temporary files or unintended regressions (keep any requested background servers, daemons, or services running).` +
       ` If any check fails or any requirement is unverified, fix and re-verify it with tool calls now. Only conclude without tool calls if EVERY requirement and edge case is already directly proven by executed tool output after your final edit.`
     );
   }

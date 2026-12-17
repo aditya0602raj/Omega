@@ -20,7 +20,7 @@ import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { inheritedThroughPlainLayers, retryPhysicalMaps } from "./model-provider-physical-map.js";
 import { isModelStreamInterruptedError, ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { MODEL_STREAM_STALL_RETRY_STATUS, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledErrorOf, notifyModelStreamStallRetry } from "./model-stream-stall.js";
-import { modelRequestDispatchState } from "./model-provider-http-error.js";
+import { isRefusedModelRequest, modelRequestDispatchState } from "./model-provider-http-error.js";
 import { createModelNoSendAttempt } from "./model-no-send.js";
 import { ownField } from "./own-fields.js";
 import { createOneKeyGatewayReplayScope, isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
@@ -173,6 +173,8 @@ export interface ModelRetryOptions {
    * @default false
    */
   readonly resendStreamCutBeforeOutput?: boolean;
+  /** Opt-in: retry once when a retryable provider stream error (e.g. 529 overloaded / 500 api_error) arrives during reasoning-only output before any text or tool call is committed. @default false */
+  readonly resendMidReasoningStreamError?: boolean;
   /**
    * The most stream-cut resends ({@link ModelRetryOptions.resendStreamCutBeforeOutput}) one Omega run may send across
    * all of its model calls, a non-negative integer. Past it the grant stops for that run: a cut fails the call as it
@@ -389,12 +391,12 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   const baseTransient = options.isTransient ?? isTransientModelError;
   const transient = (error: unknown): boolean => baseTransient(error) || (gatewayGrant?.includeInternalServerError === true && gatewayResendStatus(error, true) === 500 && !isModelTransportFinal(error));
   const replaySafe = (error: unknown, proof: Error | undefined, reasoningOnly = false,
-    attempt?: { closedBeforeResponse(error: unknown): boolean; closedAfterResponse(error: unknown): boolean } & GatewayErrorAttempt, cutGrant = false): boolean | "cut" | "gateway" => {
+    attempt?: { closedBeforeResponse(error: unknown): boolean; closedAfterResponse(error: unknown): boolean; interruptedAfterResponse?(error: unknown): boolean } & GatewayErrorAttempt, cutGrant = false): boolean | "cut" | "gateway" => {
     const dispatched = modelRequestDispatchState(error);
     if (dispatched === true || dispatched === "unknown" || isOneKeyReplayForbidden(error)) return false;
     const chain = errorChain(error);
     if (chain.some((entry) => property(entry, "replaySafe") === false)) return false;
-    if (reasoningOnly) return isInterruptedTransport(chain);
+    if (reasoningOnly) return isInterruptedTransport(chain) || (options.resendMidReasoningStreamError === true && isRefusedModelRequest(error));
     if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true) return true;
     // Check gateway-status grants before fallback refusal rules (`withRefusedRetry`) so 502/503/504 keep budgets
     // and retract events; additional replay rules and stream-cut resends follow (`additionalReplaySafety`).
@@ -706,8 +708,32 @@ function rawCarriesUsage(raw: unknown): boolean {
     field(raw, "usageMetadata") != null || field(raw, "metadata") != null && field(field(raw, "metadata"), "usage") != null;
 }
 
-/** A Chat Completions frame with no model output: no content, reasoning, tool call, finish reason or usage (a role-only frame). */
+function isEmptyAnthropicFrame(raw: unknown): boolean {
+  const type = field(raw, "type");
+  if (type === "ping") return true;
+  if (type === "message_start") {
+    const msg = field(raw, "message");
+    const content = field(msg, "content");
+    return field(msg, "stop_reason") == null && (content == null || (Array.isArray(content) && content.length === 0));
+  }
+  if (type === "content_block_start") {
+    const block = field(raw, "content_block");
+    const btype = field(block, "type");
+    if (btype === "text") return field(block, "text") === "" || field(block, "text") == null;
+    if (btype === "thinking") return field(block, "thinking") === "" || field(block, "thinking") == null;
+  }
+  if (type === "content_block_delta") {
+    const delta = field(raw, "delta");
+    const dtype = field(delta, "type");
+    if (dtype === "text_delta") return field(delta, "text") === "";
+    if (dtype === "thinking_delta") return field(delta, "thinking") === "";
+  }
+  return false;
+}
+
+/** A Chat Completions or Anthropic Messages frame with no model output yet (role-only frame, ping, or empty start envelope). */
 function isEmptyChatFrame(raw: unknown, api: unknown): boolean {
+  if (api === "anthropic.messages") return !rawContainsToolCall(raw) && isEmptyAnthropicFrame(raw);
   return api === "chat.completions" && !rawCarriesUsage(raw) && !rawContainsToolCall(raw) && chatFrameProgress(raw) === undefined;
 }
 
@@ -1299,12 +1325,12 @@ function stallFloorWaitMs(backoff: ConnectionBackoff | undefined, maxDelayMs: nu
 
 function additionalReplaySafety(
   error: unknown,
-  attempt: { closedAfterResponse(error: unknown): boolean } | undefined,
+  attempt: { closedAfterResponse(error: unknown): boolean; interruptedAfterResponse?(error: unknown): boolean } | undefined,
   gatewayEligible: boolean,
   isAdditionalReplaySafe: ((error: unknown) => boolean) | undefined,
   cutGrant: boolean
 ): boolean | "cut" | "gateway" {
   if (gatewayEligible) return "gateway";
   if (isAdditionalReplaySafe?.(error) === true) return true;
-  return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : false;
+  return cutGrant && (attempt?.closedAfterResponse(error) === true || attempt?.interruptedAfterResponse?.(error) === true) ? "cut" : false;
 }

@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer, isPathOnSeparateLinuxMount } from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
@@ -203,7 +203,7 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
     await mkdir(path.join(root, ".omega"), { recursive: true });
     await writeFile(path.join(root, ".omega", "state"), "x\n", "utf8");
 
-    const policy = chatSandboxPolicy(root, { containerFullAccess: true });
+    const policy = chatSandboxPolicy(root, { containerFullAccess: true, isHostMountedPath: () => true });
     expect(policy.commandDenylist).toEqual([]);
     expect(policy.confinedDeletePrograms).toEqual([]);
     expect(policy.inheritEnv).toBe(true);
@@ -212,6 +212,19 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
     for (const store of SANDBOX_DEFAULT_HOME_SECRET_PATHS) {
       expect(policy.antiLeak?.forbiddenPaths).toContain(path.join(os.homedir(), store));
     }
+
+    // Ephemeral container-local home stores (not separately mounted) remain usable, while .omega & Omega vault stay blocked.
+    const ephemeralPolicy = chatSandboxPolicy(root, { containerFullAccess: true, isHostMountedPath: () => false });
+    expect(ephemeralPolicy.antiLeak?.forbiddenPaths).toContain(".omega");
+    expect(ephemeralPolicy.antiLeak?.forbiddenPaths).toContain(path.join(os.homedir(), ".omega"));
+    expect(ephemeralPolicy.antiLeak?.forbiddenPaths).not.toContain(path.join(os.homedir(), ".ssh"));
+    expect(ephemeralPolicy.antiLeak?.forbiddenPaths).not.toContain(path.join(os.homedir(), ".git-credentials"));
+
+    // Separate mount detection blocks host-mounted paths and fails closed when mountinfo is unavailable.
+    expect(isPathOnSeparateLinuxMount("/root/.ssh", ["/", "/proc", "/dev"])).toBe(false);
+    expect(isPathOnSeparateLinuxMount("/root/.ssh", ["/", "/root/.ssh"])).toBe(true);
+    expect(isPathOnSeparateLinuxMount("/home/dev/.aws", ["/", "/home/dev"])).toBe(true);
+    expect(isPathOnSeparateLinuxMount("/root/.ssh", null)).toBe(true);
 
     const sandbox = new LocalSandbox(policy);
     const savedTool = process.env.OMEGA_TEST_TOOLCHAIN_VAR;
@@ -227,6 +240,123 @@ describe("chatSandboxPolicy containerFullAccess mode", () => {
     } finally {
       if (savedTool === undefined) delete process.env.OMEGA_TEST_TOOLCHAIN_VAR; else process.env.OMEGA_TEST_TOOLCHAIN_VAR = savedTool;
       if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey;
+    }
+  });
+});
+
+describe("ReadRootSandbox containerFullAccess filesystem parity", () => {
+  it("allows container filesystem read/write and external cwd while still blocking .omega and home secrets", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } = await import("node:fs");
+    const osMod = await import("node:os");
+    const pathMod = await import("node:path");
+    const { createReadRootSandbox } = await import("./read-root-sandbox.js");
+
+    const base = mkdtempSync(pathMod.join(osMod.tmpdir(), "omega-rrs-sota-"));
+    const ws = pathMod.join(base, "workspace");
+    const outsideDir = pathMod.join(base, "outside");
+    const scratchFile = pathMod.join(outsideDir, "scratch.bin");
+    const writeTarget = pathMod.join(outsideDir, "written.txt");
+    const wsOmegaDir = pathMod.join(ws, ".omega");
+    const wsOmegaFile = pathMod.join(wsOmegaDir, "state");
+    const omegaSymlink = pathMod.join(outsideDir, "omega-link.txt");
+    mkdirSync(wsOmegaDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+    writeFileSync(scratchFile, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    writeFileSync(wsOmegaFile, "secret-state");
+    symlinkSync(wsOmegaFile, omegaSymlink);
+    try {
+      const sb = createReadRootSandbox({ primaryRoot: ws, containerFullAccess: true });
+      const bytes = await sb.readFileBytes(scratchFile, 64);
+      expect(bytes.byteLength).toBe(8);
+      await sb.writeFile(writeTarget, "container-write-ok");
+      expect(await sb.readFile(writeTarget)).toBe("container-write-ok");
+      const pwdInspect = await sb.inspectCommand({ command: "bash", args: ["-c", "pwd"], cwd: outsideDir });
+      expect(pwdInspect.refusal).toBeUndefined();
+      const pwdRun = await sb.run({ command: "bash", args: ["-c", "pwd"], cwd: outsideDir });
+      expect(pwdRun.exitCode).toBe(0);
+      expect(pwdRun.stdout.trim()).toContain("outside");
+      // Anti-leak protection on workspace .omega (direct & via symlink) and home secret stores stays enforced.
+      await expect(sb.readFile(wsOmegaFile)).rejects.toThrow(/protected path/);
+      await expect(sb.writeFile(wsOmegaFile, "overwrite")).rejects.toThrow(/protected path/);
+      await expect(sb.readFile(omegaSymlink)).rejects.toThrow(/protected path/);
+      const homeOmega = pathMod.join(osMod.homedir(), ".omega", "auth.json");
+      await expect(sb.writeFile(homeOmega, "nope")).rejects.toThrow(/protected path/);
+      await sb.dispose();
+
+      // Host mode (containerFullAccess: false) still strictly confines file ops to primaryRoot.
+      const hostSb = createReadRootSandbox({ primaryRoot: ws });
+      await expect(hostSb.readFileBytes(scratchFile, 64)).rejects.toThrow(/escapes root/);
+      await expect(hostSb.writeFile(writeTarget, "nope")).rejects.toThrow(/escapes root/);
+      await hostSb.dispose();
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("chatSandboxPolicy containerFullAccess shared tempDirectory and background services", () => {
+  it('uses tempDirectory: "shared" and preserveBackgroundServices: true in containerFullAccess mode', () => {
+    const policy = chatSandboxPolicy("/tmp/omega-ws-shared-test", { containerFullAccess: true, env: {} });
+    expect(policy.tempDirectory).toBe("shared");
+    expect(policy.preserveBackgroundServices).toBe(true);
+    const optOutPolicy = chatSandboxPolicy("/tmp/omega-ws-shared-test", {
+      containerFullAccess: true,
+      env: { OMEGA_KEEP_CONTAINER_SERVICES: "0" }
+    });
+    expect(optOutPolicy.preserveBackgroundServices).toBeUndefined();
+    const defaultPolicy = chatSandboxPolicy("/tmp/omega-ws-default-test");
+    expect(defaultPolicy.tempDirectory).toBeUndefined();
+    expect(defaultPolicy.preserveBackgroundServices).toBeUndefined();
+  });
+
+  it("preserves detached background processes across LocalSandbox.dispose when preserveBackgroundServices is true", async () => {
+    const root = await workspace();
+    const pidFile = path.join(root, "bg.pid");
+    const sb = new LocalSandbox(chatSandboxPolicy(root, { containerFullAccess: true, env: {} }));
+    expect(sb.preservesBackgroundServices).toBe(true);
+    let pid = 0;
+    try {
+      const r = await sb.run({
+        command: "bash",
+        args: ["-c", `nohup sleep 60 >/dev/null 2>&1 & echo $! > "${pidFile}"`]
+      });
+      expect(r.exitCode).toBe(0);
+      const { readFileSync } = await import("node:fs");
+      pid = Number.parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+      expect(pid).toBeGreaterThan(0);
+      await sb.dispose();
+      // Process must still be alive after sandbox disposal.
+      expect(() => process.kill(pid, 0)).not.toThrow();
+    } finally {
+      if (pid > 0) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      }
+    }
+  });
+
+  it("keeps a backgrounded daemon alive across stdout writes after bash exits without SIGPIPE when preserveBackgroundServices is true", async () => {
+    const root = await workspace();
+    const pidFile = path.join(root, "writer.pid");
+    const sb = new LocalSandbox(chatSandboxPolicy(root, { containerFullAccess: true, env: {}, isHostMountedPath: () => false }));
+    let pid = 0;
+    try {
+      // Intentionally do NOT redirect stdout/stderr so the child inherits the pipes.
+      const r = await sb.run({
+        command: "bash",
+        args: ["-c", `(sleep 0.45; echo "still-alive"; sleep 60) & echo $! > "${pidFile}"`]
+      });
+      expect(r.exitCode).toBe(0);
+      const { readFileSync } = await import("node:fs");
+      pid = Number.parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+      expect(pid).toBeGreaterThan(0);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      // Must NOT have died from SIGPIPE after settleOnExitAfterDrain (250ms).
+      expect(() => process.kill(pid, 0)).not.toThrow();
+      await sb.dispose();
+    } finally {
+      if (pid > 0) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      }
     }
   });
 });

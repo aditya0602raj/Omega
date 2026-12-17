@@ -547,4 +547,52 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(disabled.trim).toBeUndefined();
     expect(disabled.messages).toBe(transcript);
   });
+
+  it("keeps messages[0] byte-immutable on Turn 0 when injecting modelCallBudget opening guidance", async () => {
+    const seenSystemZero: string[] = [];
+    let idx = 0;
+    const provider: ModelProvider = {
+      id: "immutable-sys0",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        seenSystemZero.push(String(req.messages[0]?.content ?? ""));
+        idx += 1;
+        if (idx === 1) return { content: "", toolCalls: [{ id: "t1", name: "shell", arguments: { command: "echo hi" } }] };
+        return { content: "done" };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "hi", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 20,
+      maxModelCalls: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("sys0-agent", provider.id, ["shell"]),
+      { input: "Run echo hi", sessionId: "sys0-immutable" }
+    );
+    expect(out.content).toBe("done");
+    expect(seenSystemZero).toHaveLength(2);
+    expect(seenSystemZero[0]).toBe(seenSystemZero[1]);
+  });
+
+  it("detects plain-text shell exitCode errors and preserves <=32K output cap floor", async () => {
+    const { toolResultLooksLikeError } = await import("./runtime-tool-guidance.js");
+    const { resolvePidBudgetControllerOptionsFromEnv } = await import("./pid-budget-controller.js");
+    expect(toolResultLooksLikeError({ id: "1", name: "shell", ok: true, content: "exitCode=0\nok" })).toBe(false);
+    expect(toolResultLooksLikeError({ id: "2", name: "shell", ok: true, content: "exitCode=1\nboom" })).toBe(true);
+    expect(toolResultLooksLikeError({ id: "3", name: "shell", ok: true, content: "exitCode=0 timedOut=true\npartial" })).toBe(true);
+    const opts32 = resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "32768" });
+    expect(opts32.baseMaxOutputTokens).toBe(32768);
+    expect(opts32.minMaxOutputTokens).toBe(32768);
+    const opts64 = resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "65536" });
+    expect(opts64.baseMaxOutputTokens).toBe(65536);
+    expect(opts64.minMaxOutputTokens).toBe(49152);
+  });
 });

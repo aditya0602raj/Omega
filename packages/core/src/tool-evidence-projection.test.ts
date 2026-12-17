@@ -120,8 +120,7 @@ describe("receipt-only evidence stays out of the model's context", () => {
       expect(write.evidence).not.toHaveProperty("contentPreview");
       expect(read).toMatchObject({ content: "first line\nsecond line\n", evidence: { path: "notes.txt" } });
       expect(read.evidence).not.toHaveProperty("contentPreview");
-      expect(run).toMatchObject({ stdout: "out-text", evidence: { commandLine: ["bash", "-c", "printf 'out-text'"] } });
-      expect(run.evidence).not.toHaveProperty("stdoutPreview");
+      expect(run).toBe("exitCode=0\nout-text");
 
       const kept = output.toolResults.map((result) => (result.content as JsonObject).evidence as JsonObject);
       expect(String(kept[0]?.diff)).toContain("+a line of the memorandum");

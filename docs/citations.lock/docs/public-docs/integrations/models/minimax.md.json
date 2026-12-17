@@ -9,16 +9,16 @@
       "packages/core/src/models.ts:3915-3923": [{ "text": "if (located !== undefined) {", "sha": "3343997f0261" }],
       "packages/core/src/models.ts:4420-4440": [{ "text": "const MODEL_STRING_PROVIDERS = new WeakSet<object>();", "sha": "f4a8a014cf75" }],
       "packages/core/src/models.ts:4482": [{ "text": "/** The `betas` option as declared, and whether the MCP connector adds its beta. */", "sha": "2bb0afb65373" }],
-      "packages/core/src/models.ts:6807-6828": [{ "text": "* with one gate per check.", "sha": "3ef12df895aa" }],
-      "packages/core/src/models.ts:6865-6882": [{ "text": ") as AgentReleaseEvidence;", "sha": "9a913b3976cf" }],
-      "packages/core/src/models.ts:6918-6938": [{ "text": "*/", "sha": "49f7401a3cd3" }],
-      "packages/core/src/models.ts:6952-6954": [{ "text": "* promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of", "sha": "e14cc0199e75" }],
-      "packages/core/src/models.ts:7007-7009": [{ "text": "* model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned", "sha": "a27aa9502231" }],
-      "packages/core/src/models.ts:7010-7058": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
-      "packages/core/src/models.ts:7072-7074": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
-      "packages/core/src/models.ts:7103-7115": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
-      "packages/core/src/models.ts:9785-9790": [{ "text": "function compact<T extends Record<string, unknown>>(value: T): T {", "sha": "8c734f749c8b" }],
-      "packages/core/src/models.ts:9915-9937": [{ "text": "modelSpec: string,", "sha": "bf6ad3ca5884" }]
+      "packages/core/src/models.ts:6816-6837": [{ "text": "* with one gate per check.", "sha": "3ef12df895aa" }],
+      "packages/core/src/models.ts:6874-6891": [{ "text": ") as AgentReleaseEvidence;", "sha": "9a913b3976cf" }],
+      "packages/core/src/models.ts:6927-6947": [{ "text": "*/", "sha": "49f7401a3cd3" }],
+      "packages/core/src/models.ts:6961-6963": [{ "text": "* promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of", "sha": "e14cc0199e75" }],
+      "packages/core/src/models.ts:7016-7018": [{ "text": "* model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned", "sha": "a27aa9502231" }],
+      "packages/core/src/models.ts:7019-7067": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
+      "packages/core/src/models.ts:7081-7083": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
+      "packages/core/src/models.ts:7112-7124": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
+      "packages/core/src/models.ts:9794-9799": [{ "text": "function compact<T extends Record<string, unknown>>(value: T): T {", "sha": "8c734f749c8b" }],
+      "packages/core/src/models.ts:9924-9946": [{ "text": "modelSpec: string,", "sha": "bf6ad3ca5884" }]
     }
   }
 }

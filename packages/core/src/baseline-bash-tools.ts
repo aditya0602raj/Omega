@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { assertFileEditText, readFileEditText } from "./file-edit-text.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOptions } from "./personal-tools.js";
-import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, spillCommandOutput } from "./command-output-spill.js";
+import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
@@ -28,7 +28,18 @@ import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
-import { withoutEvidenceFields } from "./tool-evidence-projection.js";
+function formatShellResultForModel(output: JsonValue): JsonValue {
+  if (typeof output !== "object" || output === null || Array.isArray(output)) return output;
+  const record = output as Record<string, JsonValue>;
+  if (typeof record.exitCode !== "number") return output;
+  const header = record.timedOut === true ? `exitCode=${record.exitCode} timedOut=true` : `exitCode=${record.exitCode}`;
+  const parts: string[] = [header];
+  if (typeof record.stdout === "string" && record.stdout.length > 0) parts.push(record.stdout);
+  if (typeof record.stderr === "string" && record.stderr.length > 0) parts.push(`[stderr]\n${record.stderr}`);
+  if (typeof record.timeoutHint === "string" && record.timeoutHint.length > 0) parts.push(`[timeout]\n${record.timeoutHint}`);
+  if (typeof record.networkIsolation === "string" && record.networkIsolation.length > 0) parts.push(`[network]\n${record.networkIsolation}`);
+  return parts.join("\n");
+}
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
 import type { JsonObject, JsonValue, SandboxRunCommand, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
@@ -216,8 +227,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
   const tools: ToolDefinition[] = [
     defineTool({
       name: "shell", mutating: true,
-      // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
-      projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
+      // Render compact plain text for the model without duplicating evidence.commandLine or JSON-escaping output.
+      projectResultForModel: formatShellResultForModel,
       description:
         "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
         "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
@@ -255,8 +266,10 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           const reserve = context.commandTimeoutReserveMs === undefined ? 120_000 : context.commandTimeoutReserveMs;
           if (!Number.isFinite(context.deadlineAtMs) || !Number.isFinite(reserve) || reserve < 0) throw new RangeError("Invalid command deadline or reserve.");
           const remaining = Math.floor(context.deadlineAtMs - Date.now() - reserve);
-          if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted." };
-          effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
+          if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted.", timeoutHint: "Wall-clock deadline reserve is exhausted; do not invoke further shell commands — finalize and return your response now." };
+          // Never let one foreground command consume the entire remaining run deadline; cap at 50% of remaining (floor 30s, never exceeding remaining).
+          const perCallBudgetCap = Math.min(remaining, Math.max(30_000, Math.floor(remaining * 0.5)));
+          effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, perCallBudgetCap));
         }
         const blockingWatch = observeBlockingShell(context, command); const r = await context.sandbox.run({
           command: "bash",
@@ -278,6 +291,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         });
         const stderr = await spillCommandOutput(context.sandbox, r.stderr, {
           ...saving,
+          budget: options.maxOutputChars ?? COMMAND_STDERR_DEFAULT_CHARS,
           stream: "stderr",
           ...(r.stderrTotalBytes !== undefined ? { writtenBytes: r.stderrTotalBytes } : {})
         });

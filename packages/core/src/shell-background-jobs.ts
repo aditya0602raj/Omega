@@ -84,6 +84,11 @@ export interface RunShellJobsOptions {
   readonly maxRetained?: number;
   /** Receives the table's trace events (`shell.orphan_reaped`, `shell.job.reap_incomplete`). */
   readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
+  /**
+   * When true (or returning true), detached services/jobs survive run completion (`reap()` and
+   * process exit) instead of being terminated. Explicit `shell_kill` still stops a job.
+   */
+  readonly preserveServices?: boolean | (() => boolean);
 }
 
 /** One run's background shell jobs. */
@@ -108,7 +113,7 @@ const DEFAULT_MAX_RETAINED = 32;
 const DEFAULT_WALL_CLOCK_MS = 1_800_000;
 const MIN_WALL_CLOCK_MS = 1_000;
 const MAX_WALL_CLOCK_MS = 14_400_000;
-const MAX_WAIT_MS = 600_000;
+const MAX_WAIT_MS = 60_000;
 const START_SETTLE_MS = 250;
 const KILL_SETTLE_MS = 5_000;
 const DEFAULT_REAP_MS = 10_000;
@@ -322,8 +327,18 @@ class ShellJobTable implements RunShellJobs {
     if (this.closed) this.settleAfterClose(job);
   }
 
+  private shouldPreserveServices(): boolean {
+    const opt = this.options.preserveServices;
+    return typeof opt === "function" ? opt() : opt === true;
+  }
+
   /** A job that settled after the run's end stopped waiting: what it left behind is killed at once. */
   private settleAfterClose(job: ShellJob): void {
+    if (this.shouldPreserveServices()) {
+      job.orphanGroup = undefined;
+      if (![...this.jobs.values()].some((other) => other.state === "running")) liveTables.delete(this);
+      return;
+    }
     if (job.orphanGroup !== undefined) {
       const killed = killRecordedGroup(job.orphanGroup, "SIGKILL");
       job.orphanGroup = undefined;
@@ -341,8 +356,9 @@ class ShellJobTable implements RunShellJobs {
         if (pgid === undefined) return;
         const group = recordGroup(pgid);
         if (group === undefined) return;
-        if (this.closed) killRecordedGroup(group, "SIGKILL");
-        else this.orphans.push({ group, name });
+        if (this.closed) {
+          if (!this.shouldPreserveServices()) killRecordedGroup(group, "SIGKILL");
+        } else this.orphans.push({ group, name });
       }
     };
   }
@@ -367,6 +383,11 @@ class ShellJobTable implements RunShellJobs {
 
   async reap(options: { readonly timeoutMs?: number } = {}): Promise<ShellJobReapReport> {
     this.closed = true;
+    if (this.shouldPreserveServices()) {
+      this.orphans.splice(0);
+      liveTables.delete(this);
+      return { reaped: 0, incomplete: [] };
+    }
     const timeoutMs = typeof options.timeoutMs === "number" && Number.isFinite(options.timeoutMs) && options.timeoutMs >= 0 ? options.timeoutMs : DEFAULT_REAP_MS;
     const running = [...this.jobs.values()].filter((job) => job.state === "running");
     for (const job of running) { job.endedBy ??= "reap"; job.abort.abort(new Error("The run ended.")); }
@@ -398,6 +419,7 @@ class ShellJobTable implements RunShellJobs {
 
   /** Process exit: SIGTERM to every running job and every left-behind group, synchronously. */
   terminateAll(): void {
+    if (this.shouldPreserveServices()) return;
     for (const job of this.jobs.values()) {
       if (job.state === "running") {
         job.endedBy ??= "reap";
@@ -595,7 +617,7 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
             properties: { stdout: { type: "integer", minimum: 0 }, stderr: { type: "integer", minimum: 0 } },
             additionalProperties: false
           },
-          waitMs: { type: "integer", minimum: 0, maximum: MAX_WAIT_MS, description: "Wait up to this long for the job to end (0 to 600000, default 0)." }
+          waitMs: { type: "integer", minimum: 0, maximum: MAX_WAIT_MS, description: "Wait up to this long for the job to end (0 to 60000, default 0). Poll iteratively for longer jobs so you can observe live progress." }
         },
         additionalProperties: false
       },

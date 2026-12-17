@@ -704,7 +704,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4359-4448`, `packages/core/src/runtime.ts:5482-5498`, `packages/core/src/runtime.ts:6446-6498`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4359-4448`, `packages/core/src/runtime.ts:5471-5487`, `packages/core/src/runtime.ts:6435-6487`.
 
 </details>
 
@@ -712,7 +712,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4679-4684`, `packages/core/src/runtime.ts:9227-9229`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:645`, `packages/agent-harness/src/agent/create-harness-agent.ts:726-728`, `packages/agent-harness/src/agent/create-harness-agent.ts:711`, `packages/agent-harness/src/agent/create-harness-agent.ts:728-729`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4679-4684`, `packages/core/src/runtime.ts:9216-9218`.
 
 </details>
 
@@ -750,7 +750,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:100-105`, `packages/core/src/baseline-bash-tools.ts:197-207`, `packages/core/src/personal-tools.ts:451-454`, `packages/core/src/personal-tools.ts:1255-1265`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:347-357`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:111-116`, `packages/core/src/baseline-bash-tools.ts:208-218`, `packages/core/src/personal-tools.ts:451-454`, `packages/core/src/personal-tools.ts:1264-1274`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
 
 </details>
 

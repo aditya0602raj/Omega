@@ -827,3 +827,98 @@ describe("transport-final marker", () => {
     expect(isModelTransportFinal(new Error("500"))).toBe(false);
   });
 });
+
+describe("createRetryingModelProvider - Anthropic empty envelope & mid-reasoning error retries", () => {
+  it("retries mid-reasoning retryable HTTP error (e.g. 529 overloaded_error) when resendMidReasoningStreamError is enabled", async () => {
+    const { ModelProviderHttpError } = await import("./model-provider-http-error.js");
+    const thinking: ModelStreamEvent = { kind: "model.stream.reasoning", content: "step 1" };
+    const text: ModelStreamEvent = { kind: "model.stream.delta", content: "ok" };
+    const completed: ModelStreamEvent = { kind: "model.stream.completed", response: OK };
+    let calls = 0;
+    const stream = vi.fn(async function* (): AsyncIterable<ModelStreamEvent> {
+      calls += 1;
+      if (calls === 1) {
+        yield thinking;
+        throw new ModelProviderHttpError("overloaded", 529);
+      }
+      yield thinking;
+      yield text;
+      yield completed;
+    });
+    const retrying = createRetryingModelProvider(provider(async () => OK, stream), {
+      sleep: noSleep,
+      resendMidReasoningStreamError: true
+    });
+    await expect(collectModelStream(retrying.stream!(REQ))).resolves.toEqual(OK);
+    expect(stream).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries an Anthropic Messages stream cut after message_start/ping before any output under resendStreamCutBeforeOutput", async () => {
+    const { AnthropicMessagesProvider } = await import("./models.js");
+    const { withRefusedRetry } = await import("./models.js");
+    const encoder = new TextEncoder();
+    let calls = 0;
+    const fakeFetch: typeof fetch = async () => {
+      calls += 1;
+      const payload = calls === 1
+        ? [
+            "event: message_start",
+            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"m\",\"stop_reason\":null,\"usage\":{\"input_tokens\":100,\"output_tokens\":0}}}",
+            "",
+            "event: ping",
+            "data: {\"type\":\"ping\"}",
+            "",
+            "event: content_block_start",
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}",
+            "",
+            ""
+          ].join("\n")
+        : [
+            "event: message_start",
+            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m2\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"m\",\"stop_reason\":null,\"usage\":{\"input_tokens\":100,\"output_tokens\":0}}}",
+            "",
+            "event: content_block_start",
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}",
+            "",
+            "event: content_block_delta",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"recovered\"}}",
+            "",
+            "event: content_block_stop",
+            "data: {\"type\":\"content_block_stop\",\"index\":0}",
+            "",
+            "event: message_delta",
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}",
+            "",
+            "event: message_stop",
+            "data: {\"type\":\"message_stop\"}",
+            "",
+            ""
+          ].join("\n");
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(payload));
+          controller.close();
+        }
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    };
+    const inner = new AnthropicMessagesProvider({
+      id: "gw",
+      model: "m",
+      baseUrl: "https://example.test",
+      authMode: "apiKey",
+      token: () => "tok",
+      maxTokens: 1024,
+      fetch: fakeFetch
+    });
+    const retrying = createRetryingModelProvider(inner, withRefusedRetry({
+      maxRetries: 3,
+      sleep: noSleep,
+      resendStreamCutBeforeOutput: true,
+      resendGatewayErrorStatus: true
+    }));
+    const res = await collectModelStream(retrying.stream!({ messages: [{ role: "user", content: "hi" }] }));
+    expect(res.content).toBe("recovered");
+    expect(calls).toBe(2);
+  });
+});

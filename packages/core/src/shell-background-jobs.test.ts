@@ -280,3 +280,33 @@ describe("shell background table edges", () => {
     expect(await call(tools, "shell_output", { jobId, waitMs: 10_000 }, context)).toMatchObject({ state: "exited", stdout: "partial\n" });
   });
 });
+
+describe("RunShellJobs preserveServices option", () => {
+  it("preserves detached background processes across reap() when preserveServices returns true", async () => {
+    const { mkdtemp: mkdtempP, readFile: readFileP, rm: rmP } = await import("node:fs/promises");
+    const osMod = await import("node:os");
+    const pathMod = await import("node:path");
+    const dir = await mkdtempP(pathMod.join(osMod.tmpdir(), "omega-jobs-preserve-"));
+    const pidFile = pathMod.join(dir, "srv.pid");
+    const sandbox = new LocalSandbox({ mode: "local", root: dir, preserveBackgroundServices: true });
+    const jobs = createRunShellJobs({ preserveServices: () => sandbox.preservesBackgroundServices });
+    const tools = createBaselineBashTools({ backgroundJobs: true });
+    const shell = tools.find((tool) => tool.name === "shell")!;
+    let pid = 0;
+    try {
+      const ctx = { sandbox, [RUN_SHELL_JOBS]: jobs } as unknown as ToolExecutionContext;
+      await shell.execute({ command: `nohup sleep 60 >/dev/null 2>&1 & echo $! > "${pidFile}"` }, ctx);
+      pid = Number.parseInt(await readFileP(pidFile, "utf8"), 10);
+      expect(pid).toBeGreaterThan(0);
+      const report = await jobs.reap({ timeoutMs: 2_000 });
+      expect(report.reaped).toBe(0);
+      await sandbox.dispose();
+      expect(() => process.kill(pid, 0)).not.toThrow();
+    } finally {
+      if (pid > 0) {
+        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      }
+      await rmP(dir, { recursive: true, force: true });
+    }
+  });
+});

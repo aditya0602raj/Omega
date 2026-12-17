@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:2968-2974": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
       "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
       "packages/core/src/runtime.ts:2751": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9310-9359": [{ "text": "}", "sha": "062e5467b22d" }],
+      "packages/core/src/runtime.ts:9299-9348": [{ "text": "}", "sha": "062e5467b22d" }],
       "packages/memory/src/stores/memory.ts:13012-13023": [{ "text": "", "sha": "b3f1dd29c09b" }],
       "packages/memory/src/stores/memory.ts:13059-13069": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }, { "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
       "packages/memory/src/stores/memory.ts:4059-4063": [{ "text": "*/", "sha": "c83de44cf775" }],

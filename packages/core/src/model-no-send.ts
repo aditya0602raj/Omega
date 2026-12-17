@@ -1,3 +1,4 @@
+import { isModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { types as utilTypes } from "node:util";
@@ -57,6 +58,7 @@ export function createModelNoSendAttempt(provider: ModelProvider, request: Model
      * caller's to decide: this is evidence about the transport only. An abort, a timeout or an HTTP answer does not count.
      */
     closedAfterResponse: (error: unknown) => attempt.requests === 1 && attempt.wireRequests <= 1 && attempt.responded && isSocketClosure(error),
+    interruptedAfterResponse: (error: unknown) => attempt.requests === 1 && attempt.wireRequests <= 1 && attempt.responded && isModelStreamInterruptedError(error),
     /**
      * True unless the attempt's request body is JSON whose tools are all client-side functions: a provider-executed tool
      * (web search, code execution, computer use, MCP through the provider, file search, tool search, any non-function

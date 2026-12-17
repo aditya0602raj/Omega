@@ -2422,6 +2422,11 @@ export interface Sandbox {
   /** Which kind of sandbox this is: `none`, `local`, `docker` or `remote`. */
   readonly mode: SandboxPolicy["mode"];
   /**
+   * When true, detached services/daemons spawned inside this sandbox (for example inside an isolated
+   * container with full access) survive run completion and sandbox disposal rather than being reaped.
+   */
+  readonly preservesBackgroundServices?: boolean;
+  /**
    * Where tools save output too long to return, for the agent to read back: an absolute path, or one relative to the
    * root. Unset: `.tool-output` at the root. Set it when the root is itself graded or delivered, or when commands do
    * not always run from the root (an absolute folder then resolves from any working directory). Optional.

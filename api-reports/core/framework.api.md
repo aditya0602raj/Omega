@@ -4700,6 +4700,7 @@ interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendMidReasoningStreamError?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;
@@ -8143,6 +8144,7 @@ interface Sandbox {
     listFiles(path: string): Promise<string[]>;
     readonly mode: SandboxPolicy["mode"];
     moveFile?(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
+    readonly preservesBackgroundServices?: boolean;
     readFile(path: string): Promise<string>;
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;

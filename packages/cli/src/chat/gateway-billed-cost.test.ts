@@ -461,3 +461,63 @@ describe("lead ruling 261 (1) — a streamed call costs its final chunk's agentc
     expect(await fetchStub("http://127.0.0.1:1/")).toBe(reply);
   });
 });
+
+describe("createGatewayChatProvider OMEGA_ANTHROPIC_NATIVE", () => {
+  it("OMEGA_ANTHROPIC_NATIVE=1 routes gateway chat over Anthropic /v1/messages with prompt caching and providerId", async () => {
+    const { createGatewayChatProvider, resolveGatewayAnthropicBaseUrl, resolveGatewayAnthropicNative } = await import("./gateway-billed-cost.js");
+    expect(resolveGatewayAnthropicNative({ OMEGA_ANTHROPIC_NATIVE: "1" })).toBe(true);
+    expect(resolveGatewayAnthropicNative({ OMEGA_ANTHROPIC_NATIVE: "0" })).toBe(false);
+    expect(resolveGatewayAnthropicNative({ OMEGA_MODEL_BASE_URL: "https://openrouter.ai/api/v1" })).toBe(true);
+    expect(resolveGatewayAnthropicNative({ OMEGA_MODEL_BASE_URL: "https://openrouter.ai/api/v1", OMEGA_ANTHROPIC_NATIVE: "0" })).toBe(false);
+    expect(resolveGatewayAnthropicNative({ OMEGA_MODEL_BASE_URL: "https://openrouter.ai/api/v1", OMEGA_OPENAI_API_MODE: "responses" })).toBe(false);
+    expect(resolveGatewayAnthropicBaseUrl({ OMEGA_MODEL_BASE_URL: "http://host.docker.internal:18990/v1" })).toBe("http://host.docker.internal:18990");
+    expect(resolveGatewayAnthropicBaseUrl({ OMEGA_MODEL_BASE_URL: "http://127.0.0.1:18993/api/v1" })).toBe("http://127.0.0.1:18993/api");
+
+    let capturedUrl = "";
+    let capturedHeaders: Record<string, string> = {};
+    let capturedBody: Record<string, unknown> = {};
+    const mockFetch: typeof fetch = async (input, init) => {
+      capturedUrl = String(input);
+      const h = new Headers(init?.headers); capturedHeaders = { session_id: h.get("session_id") ?? "" };
+      capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "deepseek/deepseek-v4.1-flash-1214",
+        content: [{ type: "text", text: "ok" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 10, output_tokens: 2, cache_read_input_tokens: 8 }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+
+    const provider = createGatewayChatProvider({
+      OMEGA_MODEL_BASE_URL: "http://127.0.0.1:18993/api/v1",
+      OMEGA_MODEL_API_KEY: "tok-test",
+      OMEGA_MODEL: "deepseek/deepseek-v4.1-flash-1214",
+      OMEGA_MODEL_PROVIDER_ID: "tb41-gateway",
+      OMEGA_ANTHROPIC_NATIVE: "1"
+    }, undefined, { maxRetries: 0, fetch: mockFetch });
+
+    expect(provider.id).toBe("tb41-gateway");
+    const res = await provider.generate({
+      agent: { id: "omega-chat", name: "Omega Chat", instructions: "Be helpful.", model: "tb41-gateway" },
+      messages: [
+        { role: "system", content: "Be helpful." },
+        { role: "user", content: "Say ok" }
+      ],
+      tools: [{ name: "shell", description: "run", inputSchema: { type: "object", properties: {} } }],
+      modalities: ["text"],
+      reasoningEffort: "high",
+      promptCache: { key: "sess-sticky-42" }
+    });
+    expect(res.content).toBe("ok");
+    expect(capturedHeaders.session_id).toBe("sess-sticky-42");
+    expect(capturedBody.metadata).toEqual({ user_id: "sess-sticky-42" });
+    expect(capturedUrl).toBe("http://127.0.0.1:18993/api/v1/messages");
+    expect(capturedBody.thinking).toEqual({ type: "adaptive" });
+    expect(capturedBody.output_config).toEqual({ effort: "high" });
+    expect(Array.isArray(capturedBody.system)).toBe(true);
+    expect((capturedBody.system as Array<Record<string, unknown>>)[0]?.cache_control).toEqual({ type: "ephemeral" });
+  });
+});

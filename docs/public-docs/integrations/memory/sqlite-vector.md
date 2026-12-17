@@ -152,7 +152,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:10330-10331`, under the heading written at `packages/memory/src/stores/memory.ts:5657-5683`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9272-9300`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:242-254`, and the result goes into the system prompt at `packages/core/src/runtime.ts:10319-10320`, under the heading written at `packages/memory/src/stores/memory.ts:5657-5683`. With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a `session` record; screening or persistence can skip the write (`packages/core/src/runtime.ts:9261-9289`). This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-sqlite-vector.ts:294-315`; a nonempty `tags` filter requires a record to carry at least one of the given tags at `packages/memory/src/types.ts:916-920`.
 
 </details>
 

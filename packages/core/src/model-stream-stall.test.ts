@@ -266,3 +266,77 @@ describe("model stream-idle guard", () => {
     expect((events as Array<{ kind: string }>).some((event) => event.kind === "run.finished")).toBe(false);
   });
 });
+
+describe("modelCall SSE comment-only keepalive filtering", () => {
+  it("does not clear firstByteTimeoutMs when only SSE comment keepalives arrive", async () => {
+    const { modelCall } = await import("./model-call-deadline.js");
+    const encoder = new TextEncoder();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const fakeFetch: typeof fetch = async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(": OPENROUTER PROCESSING\n\n"));
+          timer = setInterval(() => {
+            try { controller.enqueue(encoder.encode(": OPENROUTER PROCESSING\n\n")); } catch { /* closed */ }
+          }, 15);
+        },
+        cancel() {
+          if (timer !== undefined) clearInterval(timer);
+        }
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    };
+    const call = modelCall(
+      fakeFetch,
+      undefined,
+      { firstByteTimeoutMs: 70, streamIdleTimeoutMs: 70 },
+      undefined,
+      { providerId: "test-sse" }
+    );
+    const res = await call.fetch("https://example.test/v1/messages");
+    const reader = res.body!.getReader();
+    await expect((async () => {
+      while (true) {
+        const next = await reader.read();
+        if (next.done) break;
+      }
+    })()).rejects.toThrow(/stall|first-byte/i);
+    if (timer !== undefined) clearInterval(timer);
+  });
+
+  it("does not reset streamIdleTimeoutMs when only SSE comment keepalives arrive after first data", async () => {
+    const { modelCall } = await import("./model-call-deadline.js");
+    const encoder = new TextEncoder();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const fakeFetch: typeof fetch = async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode("event: message_start\ndata: {}\n\n"));
+          timer = setInterval(() => {
+            try { controller.enqueue(encoder.encode(": ping\n\n")); } catch { /* closed */ }
+          }, 15);
+        },
+        cancel() {
+          if (timer !== undefined) clearInterval(timer);
+        }
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    };
+    const call = modelCall(
+      fakeFetch,
+      undefined,
+      { firstByteTimeoutMs: 70, streamIdleTimeoutMs: 70 },
+      undefined,
+      { providerId: "test-sse-idle" }
+    );
+    const res = await call.fetch("https://example.test/v1/messages");
+    const reader = res.body!.getReader();
+    await expect((async () => {
+      while (true) {
+        const next = await reader.read();
+        if (next.done) break;
+      }
+    })()).rejects.toThrow(/stall|idle/i);
+    if (timer !== undefined) clearInterval(timer);
+  });
+});

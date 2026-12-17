@@ -9,11 +9,11 @@
       "packages/core/src/models.ts:2866-2876": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "02026a07dba8" }],
       "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2396": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
-      "packages/core/src/runtime.ts:5582-5585": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
-      "packages/core/src/runtime.ts:8257-8266": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
-      "packages/core/src/runtime.ts:9338-9342": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
-      "packages/core/src/runtime.ts:9681-9683": [{ "text": "if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);", "sha": "1583b15adb1b" }],
-      "packages/core/src/runtime.ts:9848-9854": [{ "text": "return output;", "sha": "3eaf1aa8cbdf" }],
+      "packages/core/src/runtime.ts:5571-5574": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
+      "packages/core/src/runtime.ts:8246-8255": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
+      "packages/core/src/runtime.ts:9327-9331": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
+      "packages/core/src/runtime.ts:9670-9672": [{ "text": "if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);", "sha": "1583b15adb1b" }],
+      "packages/core/src/runtime.ts:9837-9843": [{ "text": "return output;", "sha": "3eaf1aa8cbdf" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "a16106f771c8" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

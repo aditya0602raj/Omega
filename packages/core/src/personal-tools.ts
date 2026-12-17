@@ -938,6 +938,15 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           if (isDirectoryReadError(error)) {
             throw new Error(directoryReadResult("view_image", filePath).error);
           }
+          const detail = error instanceof Error ? error.message : "";
+          if (detail.includes("Sandbox anti-leak policy forbids")) {
+            throw new Error(`view_image: ${detail}`);
+          }
+          if (detail.includes("Sandbox path escapes root")) {
+            throw new Error(
+              `view_image: ${detail}. Copy or save the image inside the active workspace or allowed scratch directory and retry.`
+            );
+          }
           throw new Error(`view_image: file not found or unreadable: ${filePath}`);
         }
         if (bytes.byteLength > VIEW_IMAGE_MAX_BYTES) {

@@ -3183,7 +3183,7 @@ export class OmegaRuntime {
       );
       throw error;
     }
-    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)) }); // this run's background shell jobs, reaped in `finally`; their two event kinds are plain strings outside `TraceEventKind`
+    let sandboxForCleanup: Sandbox | undefined; const runShellJobs = createRunShellJobs({ onEvent: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind as string as TraceEvent["kind"], data)), preserveServices: () => sandboxForCleanup?.preservesBackgroundServices === true }); // this run's background shell jobs, reaped in `finally`; their two event kinds are plain strings outside `TraceEventKind`
     let unsubscribeSpendLedger: (() => void) | undefined;
     let executedVerifierSandbox: Sandbox | undefined;
     let primaryFailed = false;
@@ -5288,23 +5288,12 @@ export class OmegaRuntime {
         if (modelCallBudgetContent.length > 0 && modelCallBudget !== undefined) {
           if (modelCallBudget.markMidpointSent) modelCallBudgetMidpointSent = true;
           if (modelCallBudget.markLowBudgetSent) modelCallBudgetLowSent = true;
-          if (
-            modelCallBudget.phase === "opening" &&
-            turnMessages.length > 0 &&
-            turnMessages[0]!.role === "system" &&
-            typeof turnMessages[0]!.content === "string"
-          ) {
-            const [firstSystem, ...restMessages] = turnMessages;
-            turnMessages = [
-              { ...firstSystem!, content: `${firstSystem!.content}\n\n${modelCallBudgetContent}` },
-              ...restMessages
-            ];
-          } else {
-            turnMessages = [...turnMessages, {
-              role: "system" as const,
-              content: modelCallBudgetContent
-            }];
-          }
+          // Append as a suffix system turn hint rather than mutating turnMessages[0] so the
+          // leading system prompt prefix stays byte-immutable for provider KV prompt caching.
+          turnMessages = [...turnMessages, {
+            role: "system" as const,
+            content: modelCallBudgetContent
+          }];
           await inputTrace.record(traceEvent(traceId, runId, "runtime.budget_warning", {
             turn,
             phase: modelCallBudget.phase ?? "budget",

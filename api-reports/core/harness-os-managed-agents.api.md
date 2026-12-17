@@ -7688,6 +7688,7 @@ interface Sandbox {
     listFiles(path: string): Promise<string[]>;
     readonly mode: SandboxPolicy["mode"];
     moveFile?(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
+    readonly preservesBackgroundServices?: boolean;
     readFile(path: string): Promise<string>;
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;

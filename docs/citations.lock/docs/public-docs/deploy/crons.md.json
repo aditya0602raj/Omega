@@ -43,7 +43,6 @@
       "packages/studio-protocol/src/crons.ts:473-570": [{ "text": "export function parseStudioCronCreate(value: unknown): StudioCronCreate {", "sha": "34e517ca687c" }],
       "packages/studio-protocol/src/crons.ts:535-570": [{ "text": "/** Checks own update fields, sharing create's schedule/timezone parser and the legacy pause refusal. */", "sha": "ce95ecf239c4" }],
       "packages/studio-protocol/src/crons.ts:57-133": [{ "text": "/** The sentences of the refusals, as the server and `omega deploy cron` print them. */", "sha": "ebf651323730" }],
-      "packages/studio-protocol/src/thread.ts:501-549": [{ "text": "/** A run request plus an optional `entry`. On a thread the entry must be the thread's own. */", "sha": "7bffaaa69eb2" }],
       "packages/studio-protocol/src/thread.ts:504-552": [{ "text": "export function parseStudioEntryRunRequest(value: unknown, options: StudioEntryRunRequestOptions = {}): StudioCronRunRequest {", "sha": "53d4aea2b1cd" }],
       "packages/studio/src/routes/threads.ts:66-80": [{ "text": "const key = idempotencyKeyOf(req.headers);", "sha": "da040397775a" }],
       "packages/studio/src/runs/crons-shared.ts:87-140": [{ "text": "export function planCronUpdate(row: StudioCronRow, update: ReturnType<typeof parseStudioCronUpdate>, now: number): CronUpdatePlan {", "sha": "cc8542059cea" }],

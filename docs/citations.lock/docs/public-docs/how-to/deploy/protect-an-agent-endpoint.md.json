@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/deploy/protect-an-agent-endpoint.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9306-9320": [{ "text": "turn,", "sha": "64b0423d5ae6" }],
-      "packages/core/src/runtime.ts:9341-9356": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
+      "packages/core/src/runtime.ts:9295-9309": [{ "text": "turn,", "sha": "64b0423d5ae6" }],
+      "packages/core/src/runtime.ts:9330-9345": [{ "text": "hadHint: observed.hint !== undefined", "sha": "de5ab7fa258a" }],
       "packages/memory/src/stores/memory.ts:13059-13069": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }]
     }
   }

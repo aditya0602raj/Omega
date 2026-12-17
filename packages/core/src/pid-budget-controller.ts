@@ -186,7 +186,8 @@ export function resolvePidBudgetControllerOptionsFromEnv(
       const parsed = parsePositiveIntEnv(rawMaxOut);
       if (parsed !== undefined) {
         envBaseMax = parsed;
-        envMinMax = Math.max(2_048, Math.round(parsed * 0.75));
+        // Thinking models count reasoning + tool-call tokens inside max_tokens; never choke a <=32K cap below itself.
+        envMinMax = parsed <= 32_768 ? parsed : Math.max(32_768, Math.round(parsed * 0.75));
       }
     }
   }

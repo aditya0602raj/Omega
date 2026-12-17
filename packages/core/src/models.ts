@@ -4963,7 +4963,12 @@ export class AnthropicMessagesProvider implements ModelProvider {
   private async sendOnce(request: ModelRequest, stream: boolean, call: ModelCall, count?: AnthropicCountSink): Promise<{ readonly response: Response; readonly tokens: readonly string[]; readonly token: string; readonly headers: Readonly<Record<string, string>> }> {
     const { body: withTokens, tokens } = await this.withMcpTokens(count === undefined ? this.body(request, stream, false, true) : this.countBody(request, count));
     const body = JSON.stringify(withTokens);
-    const { headers, token } = await this.buildHeaders(stream);
+    const { headers: baseHeaders, token } = await this.buildHeaders(stream);
+    const rawCacheKey = promptCacheKeyField(request).prompt_cache_key;
+    const cacheKey = typeof rawCacheKey === "string" && rawCacheKey.length > 0 ? rawCacheKey : undefined;
+    const headers = cacheKey !== undefined && !isAnthropicApiBaseUrl(this.baseUrl) && baseHeaders["session_id"] === undefined
+      ? { ...baseHeaders, session_id: cacheKey }
+      : baseHeaders;
     const response = await call.fetch(`${this.baseUrl}/v1/messages${count === undefined ? "" : "/count_tokens"}`, {
       method: "POST",
       headers,
@@ -5430,7 +5435,11 @@ export class AnthropicMessagesProvider implements ModelProvider {
       ...(topP !== undefined ? { top_p: topP } : {}),
       ...(this.topK !== undefined ? { top_k: this.topK } : {}),
       ...(stop !== undefined ? { stop_sequences: [...(stop as readonly string[])] } : {}),
-      ...(this.userId !== undefined ? { metadata: { user_id: this.userId } } : {}),
+      ...(() => {
+        const rawKey = promptCacheKeyField(request).prompt_cache_key;
+        const effectiveUserId = this.userId ?? (typeof rawKey === "string" && rawKey.length > 0 ? rawKey : undefined);
+        return effectiveUserId !== undefined ? { metadata: { user_id: effectiveUserId } } : {};
+      })(),
       ...(this.contextManagement !== undefined ? { context_management: this.contextManagement } : {}),
       ...(fastSpeed ? { speed: "fast" } : {}),
       ...(stream ? { stream: true } : {})

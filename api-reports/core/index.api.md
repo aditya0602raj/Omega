@@ -17702,7 +17702,7 @@ export interface CollectModelStreamOptions {
 }
 
 // @public
-export const COMMAND_OUTPUT_DEFAULT_CHARS = 25000;
+export const COMMAND_OUTPUT_DEFAULT_CHARS = 10000;
 
 // @public
 export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES: number;
@@ -17720,7 +17720,7 @@ export const COMMAND_OUTPUT_SPILL_MAX_BYTES: number;
 export const COMMAND_OUTPUT_SPILL_MAX_FILES = 100;
 
 // @public
-export const COMMAND_STDERR_DEFAULT_CHARS = 15000;
+export const COMMAND_STDERR_DEFAULT_CHARS = 4000;
 
 // @public
 export type CommandExec = (spec: CommandSpec, opts: {
@@ -45712,6 +45712,7 @@ export class LocalSandbox implements Sandbox {
     deleteFile(filePath: string): Promise<void>;
     describeConfinement(): SandboxConfinementReport;
     describeTempDirectory(): SandboxTempDirectoryReport;
+    // (undocumented)
     dispose(): Promise<void>;
     protected fileToolReadRoots(): readonly string[];
     inspectCommand(command: SandboxRunCommand): Promise<SandboxCommandInspection>;
@@ -45721,6 +45722,7 @@ export class LocalSandbox implements Sandbox {
     readonly mode: "local";
     moveFile(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
     protected planShellConfinement(input: SandboxShellConfinementInput): SandboxShellConfinement;
+    get preservesBackgroundServices(): boolean;
     readFile(filePath: string): Promise<string>;
     readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array>;
     realPath(filePath: string): Promise<string>;
@@ -45739,6 +45741,8 @@ export type LocalSandboxPolicy = SandboxPolicy & {
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
     readonly extraWritablePaths?: readonly string[];
+    readonly extraReadOnlyPaths?: readonly string[];
+    readonly preserveBackgroundServices?: boolean;
     readonly kernelReadableProtectedPaths?: readonly string[];
     readonly confinedDeletePrograms?: readonly string[];
     readonly tempDirectory?: SandboxTempDirectoryMode;
@@ -51846,6 +51850,7 @@ export interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendMidReasoningStreamError?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;
@@ -80058,9 +80063,11 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
     readonly extraWritablePaths: "refuse";
+    readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
+    readonly preserveBackgroundServices: "ignore";
     readonly dockerExecutable: "ignore";
     readonly memory: "ignore";
     readonly cpus: "ignore";
@@ -83714,6 +83721,7 @@ export interface RunShellJobs {
 export interface RunShellJobsOptions {
     readonly maxRetained?: number;
     readonly onEvent?: (kind: "shell.orphan_reaped" | "shell.job.reap_incomplete", data: JsonObject) => void | Promise<void>;
+    readonly preserveServices?: boolean | (() => boolean);
 }
 
 // @public
@@ -84764,6 +84772,7 @@ export interface Sandbox {
     listFiles(path: string): Promise<string[]>;
     readonly mode: SandboxPolicy["mode"];
     moveFile?(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
+    readonly preservesBackgroundServices?: boolean;
     readFile(path: string): Promise<string>;
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;

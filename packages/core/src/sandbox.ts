@@ -431,6 +431,19 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    */
   readonly extraWritablePaths?: readonly string[];
   /**
+   * Absolute directories outside `root` that read-only sandbox operations (`readFile`, `readFileBytes`)
+   * may read (for example, OS temp scratch directories). Writes, deletes, moves, and shell working
+   * directories stay confined to `root`, and both anti-leak and canonical symlink containment remain
+   * enforced on every read.
+   */
+  readonly extraReadOnlyPaths?: readonly string[];
+  /**
+   * When true, detached background processes/services started by commands inside an isolated
+   * container survive `dispose()` instead of being tagged and reaped on exit. Explicit `shell_kill`
+   * still terminates tracked jobs. Default false.
+   */
+  readonly preserveBackgroundServices?: boolean;
+  /**
    * Protected secret paths that a confined command may read (writes stay denied), for a toolchain
    * that must read a credentials file, without turning `confineShell` off.
    *
@@ -548,6 +561,7 @@ export class LocalSandbox implements Sandbox {
   /** Always `local`. */
   readonly mode = "local" as const;
   private readonly root: string;
+  private readonly extraReadOnlyRoots: readonly string[];
   private readonly policy: LocalSandboxPolicy;
   private readonly antiLeak: SandboxAntiLeakPolicy | undefined;
   private readonly commandApproval: OmegaWorkerCommandApprovalPolicy | undefined;
@@ -570,6 +584,12 @@ export class LocalSandbox implements Sandbox {
   constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {
     this.policy = typeof rootOrPolicy === "string" ? { mode: "local", root: rootOrPolicy } : rootOrPolicy;
     this.root = path.resolve(typeof rootOrPolicy === "string" ? rootOrPolicy : ownField(rootOrPolicy, "root") ?? process.cwd());
+    const rawExtraReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
+    this.extraReadOnlyRoots = Array.isArray(rawExtraReadOnly)
+      ? [...new Set(rawExtraReadOnly
+          .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
+          .map((entry) => path.resolve(entry)))]
+      : [];
     this.antiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
@@ -739,8 +759,15 @@ export class LocalSandbox implements Sandbox {
    * temp directory, so dispose a sandbox after its commands have finished. Without a call, the
    * directory lasts until the process exits.
    */
+  get preservesBackgroundServices(): boolean {
+    return ownField(this.policy, "preserveBackgroundServices") === true;
+  }
+
   async dispose(): Promise<void> {
-    await reapLocalSandboxCommandGroups(this); await this.tempDirectory.release();
+    if (!this.preservesBackgroundServices) {
+      await reapLocalSandboxCommandGroups(this);
+    }
+    await this.tempDirectory.release();
     this.currentTempDirectory = undefined;
     // The `egress` proxy closes too; the next command starts it again.
     await this.egressProxy?.close();
@@ -794,9 +821,14 @@ export class LocalSandbox implements Sandbox {
         timeoutMs,
         maxOutputBytes, onSpawn: (pid: number) => notifySandboxSpawn(command, { pid }),
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
-        env: ownCopy({ ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
+        env: ownCopy(
+          this.preservesBackgroundServices
+            ? { ...(ownField(confined, "env") ?? env) }
+            : { ...(ownField(confined, "env") ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }
+        ),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone.
-        ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
+        ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}),
+        ...(this.preservesBackgroundServices ? { preserveBackgroundServices: true } : { onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine) }),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
@@ -1190,11 +1222,11 @@ export class LocalSandbox implements Sandbox {
     }));
   }
 
-  /** Reads a UTF-8 file inside the root. Throws for a path outside it or one `antiLeak` forbids. */
+  /** Reads a UTF-8 file inside the root (or an allowed read-only root). Throws for a path outside allowed roots or one `antiLeak` forbids. */
   async readFile(filePath: string): Promise<string> {
-    const resolved = this.resolveInsideRoot(filePath);
+    const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
-    await this.assertCanonicalPathInsideRoot(filePath, resolved, true);
+    await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
     return readFile(resolved, "utf8");
   }
 
@@ -1457,9 +1489,9 @@ export class LocalSandbox implements Sandbox {
 
   /** Raw bytes under the same read governance as {@link readFile}, optionally bounded at I/O. */
   async readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array> {
-    const resolved = this.resolveInsideRoot(filePath);
+    const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
-    await this.assertCanonicalPathInsideRoot(filePath, resolved, true);
+    await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
     if (maxBytes === undefined) return readFile(resolved);
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
       throw new Error(`Sandbox byte-read maxBytes must be a positive safe integer; received ${maxBytes}.`);
@@ -1579,9 +1611,33 @@ export class LocalSandbox implements Sandbox {
     return resolved;
   }
 
+  private resolveReadablePath(inputPath: string): { readonly resolved: string; readonly allowedRoot: string } {
+    const resolved = path.resolve(this.root, inputPath);
+    if (isPathInsideRoot(this.root, resolved)) {
+      return { resolved, allowedRoot: this.root };
+    }
+    if (path.isAbsolute(inputPath)) {
+      for (const extraRoot of this.extraReadOnlyRoots) {
+        if (isPathInsideRoot(extraRoot, resolved)) {
+          return { resolved, allowedRoot: extraRoot };
+        }
+      }
+    }
+    throw new Error(`Sandbox path escapes root: ${inputPath}`);
+  }
+
   private async assertCanonicalPathInsideRoot(requested: string, resolved: string, mustExist: boolean): Promise<void> {
+    await this.assertCanonicalPathInsideAllowedRoot(requested, resolved, this.root, mustExist);
+  }
+
+  private async assertCanonicalPathInsideAllowedRoot(
+    requested: string,
+    resolved: string,
+    allowedRoot: string,
+    mustExist: boolean
+  ): Promise<void> {
     const [canonicalRoot, canonicalTarget] = await Promise.all([
-      canonicalizeFromNearestExistingAncestor(this.root, false),
+      canonicalizeFromNearestExistingAncestor(allowedRoot, false),
       canonicalizeFromNearestExistingAncestor(resolved, false)
     ]);
     if (!isPathInsideRoot(canonicalRoot, canonicalTarget)) {
@@ -5938,7 +5994,9 @@ function assertSandboxForbiddenCommandTokens(
 
 interface SpawnOptions {
   /** Kill the command's whole process group when it exits, so nothing it started outlives it (Linux network namespace). */
-  readonly reapGroup?: boolean; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists. */ readonly onSpawn?: (pid: number) => void;
+  readonly reapGroup?: boolean;
+  /** Keep pipes drained (not destroyed) after exit so detached daemons are not killed by SIGPIPE/EPIPE. */
+  readonly preserveBackgroundServices?: boolean; /** Gets the child's pid, its process group's id, once it is spawned detached; a function it returns is called when the command settles. */ readonly onSpawned?: (pid: number) => (() => void) | undefined; /** Told the spawned process id (its process group id too), once it exists. */ readonly onSpawn?: (pid: number) => void;
   /** Linux `egress`: gets the parent's end of the channel the command's bridge reads as fd 3, once the child is spawned. */
   readonly channel?: (stream: Duplex) => void;
   readonly command: string;
@@ -6242,7 +6300,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       settleWithObservers(result);
     };
     child.on("close", settleWithCode);
-    settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled);
+    settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled, options.preserveBackgroundServices === true);
 
     // When spawn fails with EMFILE/ENFILE/EAGAIN, Node returns a child without pipes
     // and emits "error" on the next tick. Guard stream access so we wait for that error
@@ -7460,7 +7518,7 @@ const SANDBOX_PIPE_DRAIN_AFTER_EXIT_MS = 250;
  * later output is dropped. The background process keeps running: the sandbox's `dispose()` reaps it. A command whose
  * pipes close within the bound settles on `close`, as before. `afterSettle` runs once the command has settled either way.
  */
-function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, settle: (code: number | null) => void, afterSettle?: () => void): void {
+function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, settle: (code: number | null) => void, afterSettle?: () => void, preserveBackgroundServices = false): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   child.once("exit", (code) => {
     if (settled()) return;
@@ -7472,8 +7530,14 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
           if (stream === null || stream === undefined) continue;
           stream.removeAllListeners("data");
           stream.on("error", () => undefined);
-          stream.destroy();
+          if (preserveBackgroundServices) {
+            (stream as { unref?: () => void }).unref?.();
+            (stream as { resume?: () => void }).resume?.();
+          } else {
+            stream.destroy();
+          }
         }
+        if (preserveBackgroundServices) child.unref();
         afterSettle?.();
       });
     }, SANDBOX_PIPE_DRAIN_AFTER_EXIT_MS);

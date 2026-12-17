@@ -163,7 +163,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10330-10333`, `packages/memory/src/stores/memory.ts:5657-5683`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9245-9320`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10319-10322`, `packages/memory/src/stores/memory.ts:5657-5683`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9234-9309`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 

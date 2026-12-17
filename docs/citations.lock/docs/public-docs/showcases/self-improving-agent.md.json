@@ -25,8 +25,8 @@
       "packages/core/src/runtime-tool-forge.ts:977": [{ "text": "private _forgesUsed = 0;", "sha": "b76946895ce7" }],
       "packages/core/src/runtime.ts:4464-4466": [{ "text": "}", "sha": "4d1552e082ef" }],
       "packages/core/src/runtime.ts:4721-4735": [{ "text": "", "sha": "4f1e3623fc2c" }],
-      "packages/core/src/runtime.ts:8529-8538": [{ "text": "});", "sha": "ed0951ab80fd" }],
-      "packages/core/src/runtime.ts:8688-8726": [{ "text": "isOrUndetermined(toolAnnotation(tool, \"repeatPolicy\"), \"reuse-until-mutation\") ||", "sha": "36f1dc240c5a" }],
+      "packages/core/src/runtime.ts:8518-8527": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:8677-8715": [{ "text": "isOrUndetermined(toolAnnotation(tool, \"repeatPolicy\"), \"reuse-until-mutation\") ||", "sha": "36f1dc240c5a" }],
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
     }

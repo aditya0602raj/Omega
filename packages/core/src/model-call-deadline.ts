@@ -255,9 +255,26 @@ export function modelCall(
     vendorReaders.add(reader);
     let bodyController: ReadableStreamDefaultController<Uint8Array> | undefined;
     let ended = false;
+    const isEventStream = response.headers.get("content-type")?.toLowerCase().includes("text/event-stream") === true;
+    const sseDecoder = isEventStream ? new TextDecoder("utf-8", { ignoreBOM: true }) : undefined;
+    let sseAtLineStart = true;
+    const isSseKeepaliveOnlyChunk = (chunk: Uint8Array): boolean => {
+      if (sseDecoder === undefined || chunk.byteLength === 0) return false;
+      const text = sseDecoder.decode(chunk, { stream: true });
+      const startedAtBoundary = sseAtLineStart;
+      if (text.length > 0) sseAtLineStart = text.endsWith("\n") || text.endsWith("\r");
+      if (!startedAtBoundary || !sseAtLineStart) return false;
+      return text.split(/\r?\n/u).every((line) => line === "" || line.startsWith(":"));
+    };
+    let stopPersistentIdle: (() => void) | undefined;
+    const clearPersistentIdle = (): void => {
+      stopPersistentIdle?.();
+      stopPersistentIdle = undefined;
+    };
     /** The vendor's body is done with: stop tracking it and give its lock back, as a plain read to the end would. */
     const end = (): void => {
       firstByteSeen();
+      clearPersistentIdle();
       vendorReaders.delete(reader);
       if (ended) return;
       ended = true;
@@ -275,11 +292,16 @@ export function modelCall(
       },
       async pull(streamController) {
         let next: ReadableStreamReadResult<Uint8Array>;
-        // After the first byte, each read waits on the vendor under the stream idle limit.
-        const stopIdle = firstByteArrived && response.ok && stall.idleMs !== undefined && !controller.signal.aborted ? stallTimer("idle", stall.idleMs) : undefined;
+        // After the first substantive byte, wait under the stream idle limit; SSE comment-only
+        // keepalive chunks (e.g. `: ping` / `: OPENROUTER PROCESSING`) do not reset the stall timer.
+        if (firstByteArrived && response.ok && stall.idleMs !== undefined && !controller.signal.aborted && stopPersistentIdle === undefined) {
+          stopPersistentIdle = stallTimer("idle", stall.idleMs);
+        }
+        let sawSubstantiveBytes = false;
         try {
           next = await waitOnVendor(() => reader.read());
-          if (!next.done && next.value.byteLength > 0) {
+          if (!next.done && next.value.byteLength > 0 && !isSseKeepaliveOnlyChunk(next.value)) {
+            sawSubstantiveBytes = true;
             firstByteArrived = true;
             firstByteSeen();
           }
@@ -292,7 +314,7 @@ export function modelCall(
           }
           return;
         } finally {
-          stopIdle?.();
+          if (sawSubstantiveBytes) clearPersistentIdle();
         }
         if (ended) return;
         if (next.done) {

@@ -149,7 +149,11 @@ export interface ChatSandboxPolicyOptions {
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
   const containerFullAccess = options.containerFullAccess === true; const antiLeak: SandboxAntiLeakPolicy = {
     forbiddenPaths: containerFullAccess
-      ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
+      ? [
+          ".omega",
+          ...chatContainerMountedHomeSecretPaths(options.isHostMountedPath),
+          ...chatOmegaVaultPaths(root, options.env)
+        ]
       : chatForbiddenPaths(root),
     forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
     // Reading every Git object and runtime-state artifact before and after each terminal command
@@ -161,6 +165,8 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
   return {
     mode: "local",
     root,
+    ...(containerFullAccess ? { tempDirectory: "shared" as const } : {}),
+    ...(containerFullAccess && (options.env?.["OMEGA_KEEP_CONTAINER_SERVICES"] ?? process.env["OMEGA_KEEP_CONTAINER_SERVICES"]) !== "0" ? { preserveBackgroundServices: true } : {}),
     inheritEnv: containerFullAccess,
     // `git status` refreshes the stat cache in .git/index, which the .git mutation check reports as a
     // write, so `!git status` failed in a fresh checkout. Git's own switch for readers that must not
@@ -332,7 +338,7 @@ export function chatOwnShell(
 }
 
 // Declared last (interfaces merge, imports are hoisted) so doc-cited line numbers above stay unchanged.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 
 export interface ChatSandboxPolicyOptions {
   /**
@@ -342,9 +348,85 @@ export interface ChatSandboxPolicyOptions {
    * and provider-credential env scrubbing remain enforced.
    */
   readonly containerFullAccess?: boolean;
+  /**
+   * Test seam: reports whether a home credential store path is separately mounted from the container
+   * root (for example a host bind-mount). Defaults to inspecting `/proc/self/mountinfo` on Linux
+   * (failing closed on other platforms or when mountinfo cannot be read).
+   */
+  readonly isHostMountedPath?: (candidatePath: string) => boolean;
 }
 
 /** True when running inside an isolated Linux OCI/Docker container (`/.dockerenv` or `/run/.containerenv`). */
+
+function unescapeMountInfoField(field: string): string {
+  return field.replace(/\\([0-7]{3})/gu, (_m, oct: string) => String.fromCharCode(Number.parseInt(oct, 8)));
+}
+
+function readLinuxMountPoints(): readonly string[] | undefined {
+  if (process.platform !== "linux") return undefined;
+  try {
+    const raw = readFileSync("/proc/self/mountinfo", "utf8");
+    const points: string[] = [];
+    for (const line of raw.split("\n")) {
+      if (!line) continue;
+      const fields = line.split(" ");
+      if (fields.length < 5 || !fields[4]) continue;
+      points.push(unescapeMountInfoField(fields[4]));
+    }
+    return points.length > 0 ? points : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function canonicalizeNearestExisting(targetPath: string): string {
+  let current = path.resolve(targetPath);
+  const tail: string[] = [];
+  while (true) {
+    try {
+      const real = realpathSync(current);
+      return tail.length > 0 ? path.join(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(targetPath);
+      tail.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
+ * In an isolated container with `containerFullAccess`, Omega's own vault paths are always blocked.
+ * Generic home credential paths (`~/.ssh`, `~/.git-credentials`, `~/.aws`, etc.) stay blocked when
+ * they reside on a separate mount point (such as a host bind-mount into a devcontainer), and fail
+ * closed on non-Linux hosts or when `/proc/self/mountinfo` is unreadable. When a path lives purely
+ * on the container's own ephemeral `/` filesystem, the container can create and use its own keys.
+ */
+export function isPathOnSeparateLinuxMount(
+  candidatePath: string,
+  mountPoints?: readonly string[] | null
+): boolean {
+  const resolvedMounts = mountPoints === undefined ? readLinuxMountPoints() : mountPoints;
+  if (resolvedMounts === undefined || resolvedMounts === null) return true;
+  const resolved = canonicalizeNearestExisting(candidatePath);
+  for (const mp of resolvedMounts) {
+    if (mp === "/" || mp === "") continue;
+    if (resolved === mp || resolved.startsWith(`${mp}/`)) return true;
+  }
+  return false;
+}
+
+function chatContainerMountedHomeSecretPaths(
+  isHostMounted?: (candidatePath: string) => boolean
+): string[] {
+  const candidates = chatHomeSecretPaths();
+  if (isHostMounted !== undefined) {
+    return candidates.filter((entry) => isHostMounted(entry));
+  }
+  const mountPoints = readLinuxMountPoints();
+  return candidates.filter((entry) => isPathOnSeparateLinuxMount(entry, mountPoints ?? null));
+}
+
 export function isIsolatedLinuxContainer(
   platform: NodeJS.Platform = process.platform,
   hasMarker: (markerPath: string) => boolean = existsSync

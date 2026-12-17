@@ -13,10 +13,10 @@
       "packages/core/src/models.ts:1599": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
       "packages/core/src/models.ts:1600-1610": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "aa5581c2ea27" }],
       "packages/core/src/models.ts:294-302": [{ "text": "/**", "sha": "81d986e1921c" }],
-      "packages/core/src/models.ts:6839-6849": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7059-7072": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
-      "packages/core/src/models.ts:7073-7087": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
-      "packages/core/src/models.ts:7932-7949": [{ "text": "));", "sha": "0071b8968fe3" }],
+      "packages/core/src/models.ts:6848-6858": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:7068-7081": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
+      "packages/core/src/models.ts:7082-7096": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
+      "packages/core/src/models.ts:7941-7958": [{ "text": "));", "sha": "0071b8968fe3" }],
       "packages/core/src/models.ts:932-943": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/spend-budget.ts:1017-1021": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }

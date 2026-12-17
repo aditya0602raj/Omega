@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/set-model-parameters.md": {
-      "packages/core/src/model-call-deadline.ts:76-327": [{ "text": "/**", "sha": "b44530e09eb1" }],
+      "packages/core/src/model-call-deadline.ts:76-349": [{ "text": "/**", "sha": "6903c575a90d" }],
       "packages/core/src/model-provider-http-error.ts:126-130": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "272350436126" }],
       "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "057e3f25a266" }],
       "packages/core/src/models.ts:1595-1599": [{ "text": "...(request.parallelToolCalls !== undefined && hasTools", "sha": "5a7dc6bc1daa" }],
@@ -14,10 +14,10 @@
       "packages/core/src/models.ts:3183-3187": [{ "text": "throw new Error(`Model provider ${this.id} cannot honor toolChoice \"required\" without a declared tool.`);", "sha": "6b0b72ed5843" }],
       "packages/core/src/models.ts:3185-3192": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "41b4071aa2c0" }],
       "packages/core/src/models.ts:3267-3274": [{ "text": "...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),", "sha": "b000a729c21a" }],
-      "packages/core/src/models.ts:5228-5258": [{ "text": "...serverTools.map((server) => String(server.name)),", "sha": "1b5c61d9f1e5" }],
-      "packages/core/src/models.ts:5259-5270": [{ "text": "const lastIdx = systemBlocks.length - 1;", "sha": "2635820800d0" }],
-      "packages/core/src/models.ts:5330-5356": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "dda1bd6b936b" }],
-      "packages/core/src/models.ts:6869-6965": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
+      "packages/core/src/models.ts:5233-5263": [{ "text": "...serverTools.map((server) => String(server.name)),", "sha": "1b5c61d9f1e5" }],
+      "packages/core/src/models.ts:5264-5275": [{ "text": "const lastIdx = systemBlocks.length - 1;", "sha": "2635820800d0" }],
+      "packages/core/src/models.ts:5335-5361": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "dda1bd6b936b" }],
+      "packages/core/src/models.ts:6878-6974": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
       "packages/core/src/models.ts:793-800": [{ "text": "/**", "sha": "5c6145023145" }],
       "packages/core/src/models.ts:848-856": [{ "text": "/**", "sha": "33a9cb8ae2aa" }],
       "packages/core/src/models.ts:979-992": [{ "text": "result += codePoint;", "sha": "46444309d8e5" }],

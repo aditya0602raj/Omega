@@ -32,8 +32,8 @@
       "packages/core/src/mcp.ts:4709-4771": [{ "text": "duration: \"per-call\"", "sha": "c0812bd3262c" }],
       "packages/core/src/models.ts:1576-1579": [{ "text": ")),", "sha": "a3ecce800c6e" }],
       "packages/core/src/models.ts:3092-3095": [{ "text": "private responsesBody(request: ModelRequest, stream = false): JsonObject {", "sha": "15629f252a2c" }],
-      "packages/core/src/models.ts:5118-5121": [{ "text": "...base,", "sha": "8d3e5700e876" }],
-      "packages/core/src/runtime.ts:10163-10179": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/models.ts:5123-5126": [{ "text": "...base,", "sha": "8d3e5700e876" }],
+      "packages/core/src/runtime.ts:10152-10168": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
       "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }]
     }
   }
