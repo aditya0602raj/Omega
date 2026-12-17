@@ -2615,6 +2615,12 @@ export interface PersistenceWriteOptions {
 }
 
 // @public
+export class PostgresQueryTimeoutError extends Error {
+    constructor(timeoutMs: number);
+    readonly timeoutMs: number;
+}
+
+// @public
 export interface PreemptibleProcessKernel extends AgentProcessKernel {
     preempt(id: string, reason: string): AgentProcessRecord;
 }

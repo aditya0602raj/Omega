@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1721,
-    "fields": 13776
+    "fields": 13779
   },
   "types": [
     {
@@ -39236,6 +39236,7 @@
       "reachedFrom": "TenantLeasePostgresStoreOptions.client (documented by a fields region)",
       "fields": [
         "query",
+        "queryAsync",
         "close"
       ]
     },
@@ -39250,7 +39251,8 @@
         "client",
         "schema",
         "tablePrefix",
-        "psqlCommand"
+        "psqlCommand",
+        "queryTimeoutMs"
       ]
     },
     {
@@ -41300,7 +41302,8 @@
         "client",
         "schema",
         "table",
-        "psqlCommand"
+        "psqlCommand",
+        "queryTimeoutMs"
       ]
     },
     {

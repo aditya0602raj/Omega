@@ -735,7 +735,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_OPENCODE_ORG_ID` | `packages/cli/src/connect/providers.ts:441` | `@omega/cli` |
 | `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:522`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+4 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_PGVECTOR_BRIDGE` | `packages/memory/src/backends/memory-pgvector-client.ts:162` | `@omega/memory` |
-| `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:557` | `@omega/core` |
+| `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:192`; named at `packages/core/src/openai-responses-adapter.ts:37` | `@omega/core` |
 | `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
 | `OMEGA_REPLAY_REASONING_RECENT_TURNS` | `packages/cli/src/chat/gateway-billed-cost.ts:452` | `@omega/cli` |

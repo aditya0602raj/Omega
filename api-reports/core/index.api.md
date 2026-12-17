@@ -73804,6 +73804,12 @@ export interface PostgresQueryable {
 }
 
 // @public
+export class PostgresQueryTimeoutError extends Error {
+    constructor(timeoutMs: number);
+    readonly timeoutMs: number;
+}
+
+// @public
 export class PostgresRecordManager implements RecordManager {
     constructor(options: {
         client: PostgresQueryable;
@@ -97463,6 +97469,7 @@ export interface TenantLeasePostgresQueryClient {
     close?(): void;
     // (undocumented)
     query(sql: string, params?: readonly unknown[]): readonly Record<string, unknown>[];
+    queryAsync?(sql: string, params?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
 }
 
 // @public (undocumented)
@@ -97470,6 +97477,7 @@ export interface TenantLeasePostgresStoreOptions {
     readonly client?: TenantLeasePostgresQueryClient;
     readonly connectionString?: string;
     readonly psqlCommand?: string;
+    readonly queryTimeoutMs?: number;
     readonly schema?: string;
     readonly tablePrefix?: string;
 }
@@ -97528,6 +97536,7 @@ export interface TenantLeaseStore {
     readFenced(tenantId: string, afterSeq?: number): readonly FencedJournalEntry[];
     release(input: TenantLeaseReleaseInput): void;
     renew(input: TenantLeaseRenewInput): TenantLeaseRecord | undefined;
+    renewAsync?(input: TenantLeaseRenewInput): Promise<TenantLeaseRecord | undefined>;
     readonly supportsMultiWriter: boolean;
 }
 
@@ -106202,6 +106211,14 @@ export interface WorkQueue {
 }
 
 // @public
+export type WorkQueueAppendIfCurrentResult = {
+    readonly appended: true;
+} | {
+    readonly appended: false;
+    readonly newer: readonly WorkQueueEvent[];
+};
+
+// @public
 export class WorkQueueError extends Error {
     constructor(code: WorkQueueErrorCode, message: string, details?: JsonObject);
     // (undocumented)
@@ -106232,6 +106249,7 @@ export interface WorkQueueEvent {
 // @public
 export interface WorkQueueEventStore {
     append(event: WorkQueueEvent): void;
+    appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
     close?(): void;
     load(): readonly WorkQueueEvent[];
     loadAfter?(seq: number): readonly WorkQueueEvent[];
@@ -106305,6 +106323,7 @@ export interface WorkQueuePostgresEventStoreOptions {
     readonly client?: WorkQueuePostgresQueryClient;
     readonly connectionString?: string;
     readonly psqlCommand?: string;
+    readonly queryTimeoutMs?: number;
     readonly schema?: string;
     readonly table?: string;
 }
