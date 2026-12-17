@@ -6,19 +6,19 @@
       "packages/core/src/model-registry/models-dev-providers.ts:129": [{ "text": "{\"id\":\"minimax\",\"name\":\"MiniMax (minimax.io)\",\"npm\":\"@ai-sdk/anthropic\",\"api\":\"https://api.minimax.io/anthropic/v1\",\"env\":[\"MINIMAX_API_KEY\"],\"doc\":\"https://platform.minimax.io/docs/guides/quickstart\",\"protocol\":\"anthropic\",\"baseUrl\":\"https://api.minimax.io/anthropic\",\"urlEnv\":[],\"keyEnv\":[\"MINIMAX_API_KEY\"]},", "sha": "ac41a1835d42" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:3890-3898": [{ "text": "if (located !== undefined) {", "sha": "3343997f0261" }],
-      "packages/core/src/models.ts:4395-4415": [{ "text": "const MODEL_STRING_PROVIDERS = new WeakSet<object>();", "sha": "f4a8a014cf75" }],
-      "packages/core/src/models.ts:4457": [{ "text": "/** The `betas` option as declared, and whether the MCP connector adds its beta. */", "sha": "2bb0afb65373" }],
-      "packages/core/src/models.ts:6775-6796": [{ "text": "* with one gate per check.", "sha": "3ef12df895aa" }],
-      "packages/core/src/models.ts:6833-6850": [{ "text": ") as AgentReleaseEvidence;", "sha": "9a913b3976cf" }],
-      "packages/core/src/models.ts:6886-6906": [{ "text": "*/", "sha": "49f7401a3cd3" }],
-      "packages/core/src/models.ts:6920-6922": [{ "text": "* promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of", "sha": "e14cc0199e75" }],
-      "packages/core/src/models.ts:6975-6977": [{ "text": "* model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned", "sha": "a27aa9502231" }],
-      "packages/core/src/models.ts:6978-7026": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
-      "packages/core/src/models.ts:7040-7042": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
-      "packages/core/src/models.ts:7071-7083": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
-      "packages/core/src/models.ts:9751-9756": [{ "text": "function compact<T extends Record<string, unknown>>(value: T): T {", "sha": "8c734f749c8b" }],
-      "packages/core/src/models.ts:9881-9903": [{ "text": "modelSpec: string,", "sha": "bf6ad3ca5884" }]
+      "packages/core/src/models.ts:3897-3905": [{ "text": "if (located !== undefined) {", "sha": "3343997f0261" }],
+      "packages/core/src/models.ts:4402-4422": [{ "text": "const MODEL_STRING_PROVIDERS = new WeakSet<object>();", "sha": "f4a8a014cf75" }],
+      "packages/core/src/models.ts:4464": [{ "text": "/** The `betas` option as declared, and whether the MCP connector adds its beta. */", "sha": "2bb0afb65373" }],
+      "packages/core/src/models.ts:6782-6803": [{ "text": "* with one gate per check.", "sha": "3ef12df895aa" }],
+      "packages/core/src/models.ts:6840-6857": [{ "text": ") as AgentReleaseEvidence;", "sha": "9a913b3976cf" }],
+      "packages/core/src/models.ts:6893-6913": [{ "text": "*/", "sha": "49f7401a3cd3" }],
+      "packages/core/src/models.ts:6927-6929": [{ "text": "* promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of", "sha": "e14cc0199e75" }],
+      "packages/core/src/models.ts:6982-6984": [{ "text": "* model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned", "sha": "a27aa9502231" }],
+      "packages/core/src/models.ts:6985-7033": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
+      "packages/core/src/models.ts:7047-7049": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
+      "packages/core/src/models.ts:7078-7090": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
+      "packages/core/src/models.ts:9758-9763": [{ "text": "function compact<T extends Record<string, unknown>>(value: T): T {", "sha": "8c734f749c8b" }],
+      "packages/core/src/models.ts:9888-9910": [{ "text": "modelSpec: string,", "sha": "bf6ad3ca5884" }]
     }
   }
 }

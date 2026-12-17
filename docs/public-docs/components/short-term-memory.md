@@ -158,7 +158,7 @@ The first run sends only the first question. The second run sends the first ques
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:675-681`, `packages/core/src/framework.ts:618-636`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:2751-2758`, `packages/core/src/framework.ts:2772-2779`, `packages/core/src/framework.ts:2798-2816`, `packages/core/src/framework.ts:2713-2725`, `packages/core/src/framework.ts:5123-5129`, `packages/core/src/runtime.ts:5249`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:603-605`, `packages/core/src/framework.ts:642-643`, `packages/core/src/framework.ts:679-685`, `packages/core/src/framework.ts:622-640`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:2758-2765`, `packages/core/src/framework.ts:2779-2786`, `packages/core/src/framework.ts:2805-2823`, `packages/core/src/framework.ts:2720-2732`, `packages/core/src/framework.ts:5195-5201`, `packages/core/src/runtime.ts:5252`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -166,7 +166,7 @@ The first run sends only the first question. The second run sends the first ques
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:675-681`, `packages/core/src/types.ts:1468-1475`, `packages/core/src/framework.ts:2713-2725`, `packages/core/src/framework.ts:2751-2758`, `packages/core/src/framework.ts:2772-2779`, `packages/core/src/framework.ts:2798-2816`, `packages/core/src/framework.ts:4974-4985`, `packages/core/src/framework.ts:5373-5380`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-108`.
+`packages/core/src/framework.ts:642-643`, `packages/core/src/framework.ts:679-685`, `packages/core/src/types.ts:1468-1475`, `packages/core/src/framework.ts:2720-2732`, `packages/core/src/framework.ts:2758-2765`, `packages/core/src/framework.ts:2779-2786`, `packages/core/src/framework.ts:2805-2823`, `packages/core/src/framework.ts:5046-5057`, `packages/core/src/framework.ts:5445-5452`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-108`.
 
 </details>
 
@@ -174,7 +174,7 @@ The first run sends only the first question. The second run sends the first ques
 
 <details><summary>Source</summary>
 
-The inherited field and session forwarding are in `packages/core/src/framework.ts:670-672`, `packages/core/src/framework.ts:2743-2779` and `packages/core/src/framework.ts:2798-2816`; routing, filtering and the single-agent structured path are in `packages/core/src/framework.ts:1996-2015`, `packages/core/src/framework.ts:5069-5096` and `packages/core/src/framework.ts:2258-2262`.
+The inherited field and session forwarding are in `packages/core/src/framework.ts:674-676`, `packages/core/src/framework.ts:2750-2786` and `packages/core/src/framework.ts:2805-2823`; routing, filtering and the single-agent structured path are in `packages/core/src/framework.ts:2003-2022`, `packages/core/src/framework.ts:5141-5168` and `packages/core/src/framework.ts:2265-2269`.
 
 </details>
 
@@ -194,7 +194,7 @@ These are per-call options, not session-construction defaults.
 
 <details><summary>Source</summary>
 
-The inherited session options and per-call forwarding (`packages/core/src/framework.ts:638-681`, `packages/core/src/framework.ts:2713-2725`, `packages/core/src/framework.ts:2744-2758`, `packages/core/src/framework.ts:2767-2779`). Selected-plan types and frozen copies (`packages/core/src/runtime-selected-tool-plan.ts:4-54`), timing and rejection (`packages/core/src/runtime.ts:6050-6052`, `packages/core/src/runtime.ts:11777-11786`). Receipt defaults and normalization (`packages/core/src/society-receipt-carry.ts:97-106`, `packages/core/src/society-receipt-carry.ts:181-210`), checkpoint output (`packages/core/src/runtime.ts:1322-1345`), initial-agent-only forwarding (`packages/core/src/framework.ts:1868-1874`, `packages/core/src/framework.ts:1900-1906`) and structured-run refusal (`packages/core/src/framework.ts:2196-2197`). Handoff resume validation and contract (`packages/core/src/framework.ts:8554-8605`), prior-hop counting (`packages/core/src/framework.ts:1921-1927`) and the reported chain (`packages/core/src/framework.ts:8628-8642`). Signing and verifying pending handoffs (`packages/core/src/framework-handoff-pending.ts:26-42`, `packages/core/src/framework.ts:2001-2003`, `packages/core/src/framework.ts:2080`).
+The inherited session options and per-call forwarding (`packages/core/src/framework.ts:642-685`, `packages/core/src/framework.ts:2720-2732`, `packages/core/src/framework.ts:2751-2765`, `packages/core/src/framework.ts:2774-2786`). Selected-plan types and frozen copies (`packages/core/src/runtime-selected-tool-plan.ts:4-54`), timing and rejection (`packages/core/src/runtime.ts:6054-6056`, `packages/core/src/runtime.ts:11804-11813`). Receipt defaults and normalization (`packages/core/src/society-receipt-carry.ts:97-106`, `packages/core/src/society-receipt-carry.ts:181-210`), checkpoint output (`packages/core/src/runtime.ts:1322-1345`), initial-agent-only forwarding (`packages/core/src/framework.ts:1875-1881`, `packages/core/src/framework.ts:1907-1913`) and structured-run refusal (`packages/core/src/framework.ts:2203-2204`). Handoff resume validation and contract (`packages/core/src/framework.ts:8626-8677`), prior-hop counting (`packages/core/src/framework.ts:1928-1934`) and the reported chain (`packages/core/src/framework.ts:8700-8714`). Signing and verifying pending handoffs (`packages/core/src/framework-handoff-pending.ts:26-42`, `packages/core/src/framework.ts:2008-2010`, `packages/core/src/framework.ts:2087`).
 
 </details>
 
@@ -205,7 +205,7 @@ The inherited session options and per-call forwarding (`packages/core/src/framew
 
 <details><summary>Source</summary>
 
-Declaration and forwarding: `packages/core/src/framework.ts:599-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:675-681`, `packages/core/src/framework.ts:618-636`; session storage and per-call options: `packages/core/src/framework.ts:2712-2725`, `packages/core/src/framework.ts:2751-2758`, `packages/core/src/framework.ts:2772-2779`, `packages/core/src/framework.ts:2798-2816`. Refusal detection before response handling: `packages/core/src/runtime.ts:5610-5615`, `packages/core/src/runtime.ts:5646-5650`, `packages/core/src/runtime.ts:5923-5924`; structured validation and error propagation: `packages/core/src/framework.ts:2285-2299`, `packages/core/src/framework.ts:7732-7763`.
+Declaration and forwarding: `packages/core/src/framework.ts:603-620`, `packages/core/src/framework.ts:642-643`, `packages/core/src/framework.ts:679-685`, `packages/core/src/framework.ts:622-640`; session storage and per-call options: `packages/core/src/framework.ts:2719-2732`, `packages/core/src/framework.ts:2758-2765`, `packages/core/src/framework.ts:2779-2786`, `packages/core/src/framework.ts:2805-2823`. Refusal detection before response handling: `packages/core/src/runtime.ts:5613-5618`, `packages/core/src/runtime.ts:5649-5653`, `packages/core/src/runtime.ts:5927-5928`; structured validation and error propagation: `packages/core/src/framework.ts:2292-2306`, `packages/core/src/framework.ts:7804-7835`.
 
 </details>
 
@@ -213,7 +213,7 @@ Declaration and forwarding: `packages/core/src/framework.ts:599-616`, `packages/
 
 <details><summary>Source</summary>
 
-Inherited option and session forwarding: `packages/core/src/framework.ts:599-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:675-681`, `packages/core/src/framework.ts:618-636`, `packages/core/src/framework.ts:2712-2725`, `packages/core/src/framework.ts:2751-2758`, `packages/core/src/framework.ts:2772-2779`, `packages/core/src/framework.ts:2798-2816`. Policy contract and precedence: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`, `packages/core/src/tools.ts:837-866`; runtime propagation without model feedback: `packages/core/src/runtime.ts:7993-8038`.
+Inherited option and session forwarding: `packages/core/src/framework.ts:603-620`, `packages/core/src/framework.ts:642-643`, `packages/core/src/framework.ts:679-685`, `packages/core/src/framework.ts:622-640`, `packages/core/src/framework.ts:2719-2732`, `packages/core/src/framework.ts:2758-2765`, `packages/core/src/framework.ts:2779-2786`, `packages/core/src/framework.ts:2805-2823`. Policy contract and precedence: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`, `packages/core/src/tools.ts:837-866`; runtime propagation without model feedback: `packages/core/src/runtime.ts:7997-8042`.
 
 </details>
 
@@ -221,7 +221,7 @@ Inherited option and session forwarding: `packages/core/src/framework.ts:599-616
 
 <details><summary>Source</summary>
 
-Option inheritance and per-call session forwarding: `packages/core/src/framework.ts:599-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:675-681`, `packages/core/src/framework.ts:618-636`, `packages/core/src/framework.ts:2712-2725`, `packages/core/src/framework.ts:2751-2758`, `packages/core/src/framework.ts:2772-2779`, `packages/core/src/framework.ts:2798-2816`. Execution starts after approval and authorization: `packages/core/src/runtime.ts:7440-7452`; validation precedes retry: `packages/core/src/tools.ts:673-691`. Defaults, eligibility, exhaustion and cancellation: `packages/core/src/tool-retry.ts:8-63`, `packages/core/src/tool-retry.ts:93-118`.
+Option inheritance and per-call session forwarding: `packages/core/src/framework.ts:603-620`, `packages/core/src/framework.ts:642-643`, `packages/core/src/framework.ts:679-685`, `packages/core/src/framework.ts:622-640`, `packages/core/src/framework.ts:2719-2732`, `packages/core/src/framework.ts:2758-2765`, `packages/core/src/framework.ts:2779-2786`, `packages/core/src/framework.ts:2805-2823`. Execution starts after approval and authorization: `packages/core/src/runtime.ts:7444-7456`; validation precedes retry: `packages/core/src/tools.ts:673-691`. Defaults, eligibility, exhaustion and cancellation: `packages/core/src/tool-retry.ts:8-63`, `packages/core/src/tool-retry.ts:93-118`.
 
 </details>
 
@@ -243,7 +243,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2698-2714`); per-call forwarding (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2741-2748`, `packages/core/src/framework.ts:2762-2769`, `packages/core/src/framework.ts:2788-2805`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/framework.ts:5363-5366`); validation and runtime behavior (`packages/core/src/contexts.ts:4930-4958`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11826-11833`.
+Session construction stores identity only (`packages/core/src/framework.ts:2705-2721`); per-call forwarding (`packages/core/src/framework.ts:603-638`, `packages/core/src/framework.ts:2748-2755`, `packages/core/src/framework.ts:2769-2776`, `packages/core/src/framework.ts:2795-2812`, `packages/core/src/framework.ts:5178-5185`, `packages/core/src/framework.ts:5435-5438`); validation and runtime behavior (`packages/core/src/contexts.ts:4941-4969`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11853-11860`.
 
 </details>
 
@@ -428,7 +428,7 @@ The summary message also carries `metadata: { omegaContextPinned: true }`. The r
 
 <details><summary>Source</summary>
 
-The session stores its identity fields and `metadata` (`packages/core/src/framework.ts:2713-2725`) and combines them with each call's options, allowing call options to override defaults and merging metadata (`packages/core/src/framework.ts:2798-2816`). A `user`, `workspace` or `org` record is recalled only by a query that carries the same id (`packages/memory/src/stores/memory.ts:13027-13049`). A pinned session names its agent as the first argument of `app.run` (`packages/core/src/framework.ts:2753-2755`). The generated id is `createId("session")` (`packages/core/src/framework.ts:2717`). `app.getAgent` throws `Unknown agent` (`packages/core/src/framework.ts:1807-1821`). The runtime places `history` between the system message and the input (`packages/core/src/runtime.ts:10315-10319`). OpenAI's Responses provider joins every system and developer message into `instructions` (`packages/core/src/models.ts:8063-8066`, `packages/core/src/models.ts:8143`), and the Anthropic provider joins them into `system` (`packages/core/src/models.ts:5572-5575`, `packages/core/src/models.ts:5655`). The Chat Completions provider converts each message on its own, so every system message is sent (`packages/core/src/models.ts:7806-7819`, `packages/core/src/models.ts:8062-8083`). The Responses provider sends a tool result as a `function_call_output` item and replays an assistant turn's tool calls as `function_call` items (`packages/core/src/models.ts:8067-8074`, `packages/core/src/models.ts:8110-8128`). The summary message and its pin flag are built in `assembleOrganizedContext` (`packages/core/src/context-budget.ts:299-318`).
+The session stores its identity fields and `metadata` (`packages/core/src/framework.ts:2716-2728`) and combines them with each call's options, allowing call options to override defaults and merging metadata (`packages/core/src/framework.ts:2801-2819`). A `user`, `workspace` or `org` record is recalled only by a query that carries the same id (`packages/memory/src/stores/memory.ts:13027-13049`). A pinned session names its agent as the first argument of `app.run` (`packages/core/src/framework.ts:2756-2758`). The generated id is `createId("session")` (`packages/core/src/framework.ts:2720`). `app.getAgent` throws `Unknown agent` (`packages/core/src/framework.ts:1810-1824`). The runtime places `history` between the system message and the input (`packages/core/src/runtime.ts:10316-10320`). OpenAI's Responses provider joins every system and developer message into `instructions` (`packages/core/src/models.ts:8070-8073`, `packages/core/src/models.ts:8150`), and the Anthropic provider joins them into `system` (`packages/core/src/models.ts:5579-5582`, `packages/core/src/models.ts:5662`). The Chat Completions provider converts each message on its own, so every system message is sent (`packages/core/src/models.ts:7813-7826`, `packages/core/src/models.ts:8069-8090`). The Responses provider sends a tool result as a `function_call_output` item and replays an assistant turn's tool calls as `function_call` items (`packages/core/src/models.ts:8074-8081`, `packages/core/src/models.ts:8117-8135`). The summary message and its pin flag are built in `assembleOrganizedContext` (`packages/core/src/context-budget.ts:299-318`).
 
 </details>
 
@@ -685,7 +685,7 @@ Within a single long run, such as an agent that calls many tools, the transcript
 
 <details><summary>Source</summary>
 
-The `"session"` preset expands to scopes `session` and `agent`, `topK` 6 and both write flags (`packages/core/src/framework.ts:7574-7575`). The automatic writes store the input and the final answer with `scope: "session"` (`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`). Recall searches the policy's scopes with the run's session id and identity (`packages/core/src/contexts.ts:239-253`). The token estimate is 0.25 tokens per character plus 4 per message (`packages/core/src/context-budget.ts:38-52`). The partition keeps tool units together and pulls out a prior summary (`packages/core/src/context-budget.ts:239-268`).
+The `"session"` preset expands to scopes `session` and `agent`, `topK` 6 and both write flags (`packages/core/src/framework.ts:7646-7647`). The automatic writes store the input and the final answer with `scope: "session"` (`packages/core/src/runtime.ts:9294-9307`, `packages/core/src/runtime.ts:9328-9343`). Recall searches the policy's scopes with the run's session id and identity (`packages/core/src/contexts.ts:240-254`). The token estimate is 0.25 tokens per character plus 4 per message (`packages/core/src/context-budget.ts:38-52`). The partition keeps tool units together and pulls out a prior summary (`packages/core/src/context-budget.ts:239-268`).
 
 </details>
 

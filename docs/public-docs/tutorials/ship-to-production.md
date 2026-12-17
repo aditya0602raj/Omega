@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5397-5409`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2953-2959`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5469-5481`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2960-2966`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
 
 </details>
 
@@ -324,7 +324,7 @@ The test also replays a change that skips the policy check. Its answers still re
 
 <details><summary>Source</summary>
 
-`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:870-911`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1093-1190`.
+`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:873-914`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1096-1193`.
 
 </details>
 
@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2341-2382`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2345-2389`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
 
 </details>
 
@@ -613,7 +613,7 @@ The test also checks the Dockerfile's build stage, user, port and `HOST`. The im
 
 <details><summary>Source</summary>
 
-The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-54`.
+The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-59`.
 
 </details>
 

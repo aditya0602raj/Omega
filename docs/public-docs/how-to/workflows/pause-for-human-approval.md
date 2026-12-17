@@ -102,7 +102,7 @@ export const release = defineWorkflow({
 
 <details><summary>Source</summary>
 
-An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:3267-3268`), and the workflow runs such an agent with a strict tool allowlist (`packages/core/src/workflow.ts:2648-2656`). The approval step waits when no decision is supplied and otherwise records `{ approved, reason }` (`packages/core/src/workflow.ts:3977-4040`). Fallback edges: `packages/core/src/workflow-scheduling.ts:106-112`.
+An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:3270-3271`), and the workflow runs such an agent with a strict tool allowlist (`packages/core/src/workflow.ts:2648-2656`). The approval step waits when no decision is supplied and otherwise records `{ approved, reason }` (`packages/core/src/workflow.ts:3977-4040`). Fallback edges: `packages/core/src/workflow-scheduling.ts:106-112`.
 
 </details>
 

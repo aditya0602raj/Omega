@@ -104,7 +104,7 @@ export async function main(maxRunUsd = 0.01) {
 
 <details><summary>Source</summary>
 
-The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3930-3944`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4037-4048`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
+The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3931-3945`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-921`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1005-1007`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`), and the run adds it up (`packages/core/src/runtime.ts:4038-4049`). The error and its fields: `packages/core/src/spend-budget.ts:1596-1619`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1469-1500`).
 
 </details>
 
@@ -189,7 +189,7 @@ A token-only policy with no price refuses as `capability` (`packages/core/src/sp
 
 <details><summary>Source</summary>
 
-The Responses provider's image bound (`packages/core/src/models.ts:2342-2381`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4489-4515`, `packages/core/src/models.ts:5753-5779`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
+The Responses provider's image bound (`packages/core/src/models.ts:2346-2388`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4496-4522`, `packages/core/src/models.ts:5760-5786`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
 
 </details>
 

@@ -137,7 +137,7 @@ With no `edges`, `defineWorkflow` connects the steps in order, so each step runs
 
 <details><summary>Source</summary>
 
-`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3860-3862`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3887-3896`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4904-4912`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2856-2859`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4234-4241`.
+`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3863-3865`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3887-3896`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4904-4912`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2856-2859`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4234-4241`.
 
 </details>
 
@@ -199,7 +199,7 @@ The runner does not store checkpoints: its trace records each checkpoint's ids a
 
 <details><summary>Source</summary>
 
-The `after_superstep` checkpoint is taken and emitted at `packages/core/src/workflow.ts:1938-1950`, and `emit` awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`. A checkpoint's contents are built at `packages/core/src/workflow.ts:4704-4725`, and its trace record at `packages/core/src/workflow.ts:4727-4747` carries ids and step lists. A throw inside the run returns a `failed` run at `packages/core/src/workflow.ts:2029-2067`. `runWorkflow` hands `onEvent` to its runner at `packages/core/src/framework.ts:2410-2421`.
+The `after_superstep` checkpoint is taken and emitted at `packages/core/src/workflow.ts:1938-1950`, and `emit` awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`. A checkpoint's contents are built at `packages/core/src/workflow.ts:4704-4725`, and its trace record at `packages/core/src/workflow.ts:4727-4747` carries ids and step lists. A throw inside the run returns a `failed` run at `packages/core/src/workflow.ts:2029-2067`. `runWorkflow` hands `onEvent` to its runner at `packages/core/src/framework.ts:2413-2424`.
 
 </details>
 

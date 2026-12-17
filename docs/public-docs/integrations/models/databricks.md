@@ -177,7 +177,7 @@ OMEGA_LIVE_MATRIX=1 DATABRICKS_HOST=<value> DATABRICKS_TOKEN=<value> node --impo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6833-6850`, `packages/core/src/models.ts:7040-7042`, `packages/core/src/models.ts:7071-7083`.
+`packages/core/src/models.ts:6840-6857`, `packages/core/src/models.ts:7047-7049`, `packages/core/src/models.ts:7078-7090`.
 
 </details>
 
@@ -195,7 +195,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6775-6796`, `packages/core/src/models.ts:6978-7026`, `packages/core/src/models.ts:9757-9761`, `packages/core/src/models.ts:9881-9903`. Responses-only option refusal: `packages/core/src/models.ts:6886-6906`, `packages/core/src/models.ts:6920-6922`, `packages/core/src/models.ts:6975-6977`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6782-6803`, `packages/core/src/models.ts:6985-7033`, `packages/core/src/models.ts:9764-9768`, `packages/core/src/models.ts:9888-9910`. Responses-only option refusal: `packages/core/src/models.ts:6893-6913`, `packages/core/src/models.ts:6927-6929`, `packages/core/src/models.ts:6982-6984`.
 
 </details>
 

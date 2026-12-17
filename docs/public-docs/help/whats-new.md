@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10086-10091`
+- `packages/core/src/models.ts:5173-5182`
+- `packages/core/src/models.ts:10093-10098`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:101-131`
-- `packages/core/src/models.ts:4488-4488`
+- `packages/core/src/models.ts:4495-4495`
 
 </details>
 
@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:45-54`
-- `packages/cli/src/society-run-command.ts:236-344`
+- `packages/cli/src/society-run-command.ts:237-345`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2356`
-- `packages/core/src/mcp.ts:2405-2411`
+- `packages/core/src/mcp.ts:2371`
+- `packages/core/src/mcp.ts:2420-2426`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3458-3462`
-- `packages/core/src/mcp.ts:4222-4238`
+- `packages/core/src/mcp.ts:3474-3478`
+- `packages/core/src/mcp.ts:4238-4254`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

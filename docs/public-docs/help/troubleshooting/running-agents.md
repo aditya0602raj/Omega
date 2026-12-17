@@ -220,7 +220,7 @@ export async function main(question = "What is the capital of Portugal?") {
 
 <details><summary>Source</summary>
 
-The checks and their messages: `packages/core/src/framework.ts:5211-5245`, `packages/core/src/framework.ts:7865-7877`. The repair turns: `packages/core/src/framework.ts:7775-7806`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5383-5405`, `packages/core/src/framework.ts:5407-5414`.
+The checks and their messages: `packages/core/src/framework.ts:5240-5274`, `packages/core/src/framework.ts:7894-7906`. The repair turns: `packages/core/src/framework.ts:7804-7835`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5412-5434`, `packages/core/src/framework.ts:5436-5443`.
 
 </details>
 
