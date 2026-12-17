@@ -71,7 +71,7 @@ Three take your `agent({...})` directly: `runAgent`, `createOmega` and `defineTe
 
 <details><summary>Source</summary>
 
-`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2950-2975`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4164-4182`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:1948`.
+`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2950-2975`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4174-4192`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:1955`.
 
 </details>
 
@@ -114,7 +114,7 @@ In an [agent room](../orchestration/agent-rooms.md), agents and people address a
 
 <details><summary>Source</summary>
 
-`runSociety` runs one subtask at a time unless `maxConcurrentSubtasks` is raised: `packages/core/src/society-runtime.ts:2978`. The verified tree's decisions: `packages/core/src/verified-task-tree.ts:284-305`; its defaults, `concurrency` 4: `packages/core/src/verified-task-tree.ts:363-366`. Lineage refusal: `packages/core/src/task-tree-lifecycle.ts:352-361`. One deadline for a society tree: `packages/core/src/society-tree.ts:2111`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. One ledger for every paid society provider: `packages/core/src/society-runtime.ts:2800-2816`. The delegation tool is sequential unless you set `maxConcurrentSubtasks`: `packages/core/src/delegate-society-tool.ts:355-360`. Child teams of a society tree run at once: `packages/core/src/society-tree.ts:1405-1409`.
+`runSociety` runs one subtask at a time unless `maxConcurrentSubtasks` is raised: `packages/core/src/society-runtime.ts:2988`. The verified tree's decisions: `packages/core/src/verified-task-tree.ts:284-305`; its defaults, `concurrency` 4: `packages/core/src/verified-task-tree.ts:363-366`. Lineage refusal: `packages/core/src/task-tree-lifecycle.ts:352-361`. One deadline for a society tree: `packages/core/src/society-tree.ts:2111`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. One ledger for every paid society provider: `packages/core/src/society-runtime.ts:2807-2823`. The delegation tool is sequential unless you set `maxConcurrentSubtasks`: `packages/core/src/delegate-society-tool.ts:355-360`. Child teams of a society tree run at once: `packages/core/src/society-tree.ts:1405-1409`.
 
 </details>
 
@@ -301,7 +301,7 @@ The handoff tool is offered to agents with a `handoffs` list (`packages/core/src
 
 <details><summary>Source</summary>
 
-`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1656-1662`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3034-3038`, `packages/core/src/society-runtime.ts:3253-3280`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3301-3304`, `packages/core/src/tb-task-decomposition.ts:791-820`). A team runs its agents in order: `packages/core/src/framework.ts:3797-3809`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
+`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1663-1669`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3044-3048`, `packages/core/src/society-runtime.ts:3263-3290`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3311-3314`, `packages/core/src/tb-task-decomposition.ts:791-820`). A team runs its agents in order: `packages/core/src/framework.ts:3797-3809`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
 
 </details>
 

@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1716,
-    "fields": 13739
+    "fields": 13740
   },
   "types": [
     {
@@ -37422,6 +37422,7 @@
       "fields": [
         "enabled",
         "queueFilePath",
+        "inMemory",
         "resume",
         "workerId",
         "recordMessages",

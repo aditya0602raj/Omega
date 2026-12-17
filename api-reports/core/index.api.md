@@ -90351,6 +90351,7 @@ export interface SocietyDurableDispatchReceipt {
 export interface SocietyDurableDispatchRuntimeOptions {
     readonly defaultPriority?: WorkQueueItemPriority;
     readonly enabled?: boolean;
+    readonly inMemory?: boolean;
     readonly queueFilePath?: string;
     readonly recordMessages?: boolean;
     readonly resume?: boolean;
