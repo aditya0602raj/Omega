@@ -8736,6 +8736,10 @@ export class OmegaRuntime {
                 },
                 {
                   onArgumentsEdit: async (editedCall) => {
+                    // Calling `next` with edited arguments requests the execution, as the terminal below does: a wrapper that
+                    // fails while the edit is being re-checked is not a failure from before the tool ran.
+                    if (toolFailureRaised) return settledBeforeExecution();
+                    executionRequested = true;
                     const checked = await recheckWrappedArguments(editedCall.arguments);
                     return "refused" in checked ? checked.refused : undefined;
                   },
