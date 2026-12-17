@@ -13,6 +13,7 @@ import { chatCommand } from "../chat-command.js";
 import type { ModelProvider } from "@omega/core";
 import {
   buildScrubbedCrashReport,
+  classifyTelemetryErrorClass,
   clearTelemetryQueue,
   createTelemetryClient,
   ensureTelemetryInstallId,
@@ -113,6 +114,14 @@ async function startCaptureServer(
 }
 
 describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
+  it("classifies named Google provider statuses instead of collapsing them into other", () => {
+    expect(classifyTelemetryErrorClass('{"status":"RESOURCE_EXHAUSTED"}')).toBe("rate_limit");
+    expect(classifyTelemetryErrorClass('{"status":"UNAVAILABLE"}')).toBe("5xx");
+    expect(classifyTelemetryErrorClass('{"status":"DEADLINE_EXCEEDED"}')).toBe("5xx");
+    expect(classifyTelemetryErrorClass('{"status":"PERMISSION_DENIED"}')).toBe("auth");
+    expect(classifyTelemetryErrorClass('{"status":"UNAUTHENTICATED"}')).toBe("auth");
+  });
+
   it("enforces strict per-event property allow-list so prompts, paths, args, keys, and URLs are never emitted", () => {
     const fakeSecret = ["sk", "ant", "api03", "a".repeat(24)].join("-");
     const sanitized = sanitizeTelemetryProperties("tui_turn_completed", {

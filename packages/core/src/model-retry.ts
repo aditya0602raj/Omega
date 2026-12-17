@@ -88,7 +88,14 @@ const RETRYABLE_HTTP2_CODES = new Set([
 ]);
 
 const ABORT_CODES = new Set(["ABORT_ERR", "ERR_ABORTED", "UND_ERR_ABORTED"]);
-const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|overloaded|server is busy|service unavailable|bad gateway|gateway time|\b(?:408|409|429|5\d\d)\b/i;
+const NAMED_PROVIDER_STATUS_CODES: Readonly<Record<string, number>> = Object.freeze({
+  ABORTED: 409,
+  DEADLINE_EXCEEDED: 504,
+  INTERNAL: 500,
+  RESOURCE_EXHAUSTED: 429,
+  UNAVAILABLE: 503,
+});
+const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|resource.?exhausted|deadline.?exceeded|overloaded|server is busy|service unavailable|unavailable|bad gateway|gateway time|\b(?:408|409|429|5\d\d)\b/i;
 const CLIENT_ERROR_MESSAGE_PATTERN = /\b4(?:0[01345]|22)\b|invalid_request|unauthorized|forbidden|not_found|bad request/i;
 
 export interface ModelRetryOptions {
@@ -803,11 +810,15 @@ function errorChain(root: unknown, read = property): unknown[] {
   return chain;
 }
 
-/** An HTTP status from the error's fields: 100 to 599, from `status`, `statusCode`, `httpStatus`, `code`, `response.status`. */
+/** An HTTP status from the error's fields: 100 to 599, from numeric aliases or named provider statuses. */
 function statusFrom(error: unknown): number | undefined {
   for (const value of [property(error, "status"), property(error, "statusCode"), property(error, "httpStatus"), property(error, "code"), property(property(error, "response"), "status")]) {
     // A numeric `code` below 100 is a DOMException's legacy code (20 for an abort, 23 for a timeout), not HTTP.
     if (typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599) return value;
+    if (typeof value === "string") {
+      const namedStatus = NAMED_PROVIDER_STATUS_CODES[value.trim().toUpperCase()];
+      if (namedStatus !== undefined) return namedStatus;
+    }
   }
   return undefined;
 }
