@@ -429,6 +429,21 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
 });
 
 /** Ruling 717: assert the CURRENT screen, never a highlighted row left in scrollback. */
+describe.skipIf(process.platform === "win32")("/model refresh in a real terminal", () => {
+  it("answers in the transcript and opens no picker; with the refresh switched off it sends no request", async () => {
+    // freshMachine sets OMEGA_MODELS_DEV_REFRESH=0, the same switch as OMEGA_OFFLINE=1 for the model list.
+    const session = await chatAtComposer(freshMachine(), 120, 40);
+    try {
+      await submitSlash(session, "/model refresh");
+      const screen = await session.until("model list not refreshed: offline mode", 60_000);
+      expect(screen).not.toContain("select model");
+      expect(screen).not.toContain("Unknown model");
+    } finally {
+      await session.close();
+    }
+  }, 600_000);
+});
+
 describe.skipIf(process.platform === "win32")("ModelPicker fits the terminal", () => {
   it.each([24, 20, 60])("80x%i: the header and highlight stay visible from first vendor to login and back", async (rows) => {
     const session = await chatAtComposer(freshMachine(), 80, rows);
@@ -452,7 +467,9 @@ describe.skipIf(process.platform === "win32")("ModelPicker fits the terminal", (
       if (rows === 60) {
         // The original tall rendering carries every row; no window markers or omissions at this size.
         expect(initial).not.toMatch(/select model · \d+/u);
-        for (let i = 1; i < login; i += 1) expect(initial).toMatch(new RegExp(`[●○] ${i}\\. `, "u"));
+        // Every vendor row, then the "↻ refresh model list" row, then the login row.
+        for (let i = 1; i < login - 1; i += 1) expect(initial).toMatch(new RegExp(`[●○] ${i}\\. `, "u"));
+        expect(initial).toContain(`${login - 1}. ↻ refresh model list`);
       }
       for (let i = 2; i <= login; i += 1) {
         const screen = await movePicker(session, DOWN, i - 1);

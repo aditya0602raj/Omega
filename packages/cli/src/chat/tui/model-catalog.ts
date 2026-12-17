@@ -12,7 +12,7 @@
 import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
 import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
-import { catalogModelIdsForVendor, catalogRatesForVendor } from "../../connect/models-dev.js";
+import { catalogModelIdsForVendor, catalogRatesForVendor, isNewCatalogModel } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import {
@@ -110,6 +110,13 @@ export interface ModelCatalogRow {
   readonly id: string;
   readonly custom: boolean;
   readonly cost?: ModelCostEstimate;
+  /** A model refresh added this id recently (connect/model-list-refresh.ts); the picker marks it "new". */
+  readonly isNew?: true;
+  /**
+   * No rate is known for this id, so the picker says "price unknown" wherever it would show a price (a
+   * new row, or any row when costs are shown) instead of a figure. Never set for a priced model.
+   */
+  readonly priceUnknown?: true;
 }
 
 /**
@@ -128,11 +135,20 @@ export function modelRowsForVendor(
   // any priced model, not only the two hand-priced house entries. An explicit `rates` (e.g. the
   // ratified billing table) still wins.
   const rateTable = rates ?? ratesForVendor(vendor);
+  const now = Date.now();
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
     if (isCustomModelEntry(id)) {
       return { id, custom: true };
     }
     const cost = estimateModelDailyCost(id, usageVolume, rateTable);
-    return cost !== undefined ? { id, custom: false, cost } : { id, custom: false };
+    // A rate is known only when the table carries this exact id; there is no family or prefix guess.
+    const priced = Object.hasOwn(rateTable, id);
+    return {
+      id,
+      custom: false,
+      ...(cost !== undefined ? { cost } : {}),
+      ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
+      ...(priced ? {} : { priceUnknown: true as const })
+    };
   });
 }

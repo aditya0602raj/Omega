@@ -1456,7 +1456,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
 function tuiNativeUsage(name: string): string {
   switch (name) {
     case "/model":
-      return "/model [model]";
+      return "/model [model|refresh]";
     case "/onboard":
       return "/onboard | /getstarted";
     case "/verbose":

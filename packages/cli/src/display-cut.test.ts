@@ -732,6 +732,24 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
+"connect/model-list-refresh.ts",
+"const shown = names.slice(0, NAMED_ADDED).join(\", \");",
+"not-display",
+1,
+[
+"BC-351"
+]
+],
+[
+"connect/models-dev.ts",
+"out[vendor] = clean.slice(0, VENDOR_MODEL_CAP);",
+"not-display",
+1,
+[
+"BC-352"
+]
+],
+[
 "connect/vendor-argument.ts",
 "return names.length <= 1 ? names.join(\"\") : `${names.slice(0, -1).join(\", \")} and ${names.at(-1)!}`;",
 "not-display",

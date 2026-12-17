@@ -1481,7 +1481,7 @@ omega model route-policy rollback <policyRecordId> --rehearsal rollback.rehearsa
 omega model route-policy compare-production <policyRecordId> --trace-file .omega/production-traces.json [--min-observed-calls 10] [--max-fallback-rate 0.2] [--out route-policy.compare.json] [--json]
 omega model route-policy drift-worker [policyRecordId] --trace-file .omega/production-traces.json [--worker-run-store .omega/model-route-drift-worker-runs.json] [--dispatch-alerts] [--json]
 omega model route-policy drift-worker-runs [--worker-run-store .omega/model-route-drift-worker-runs.json] [--json]
-omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider
+omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider; omega models refresh [--json] re-fetches it now
 ```
 
 Source: `omega help --all`.

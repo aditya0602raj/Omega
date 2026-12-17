@@ -200,7 +200,7 @@ Pass these with `-e NAME` (the value comes from your shell) or `--env-file`:
 | --- | --- |
 | `NODE_NO_WARNINGS` | `1` hides Node.js warnings on stderr. The CLI drops the SQLite one itself. |
 | [`OMEGA_NO_UPDATE_CHECK`](../reference/env.md#network-and-updates) | Any non-empty value turns off the update check that `omega chat` starts. |
-| [`OMEGA_OFFLINE`](../reference/env.md#network-and-updates) | `1` keeps full-screen `omega chat` from downloading the models.dev catalog. |
+| [`OMEGA_OFFLINE`](../reference/env.md#network-and-updates) | `1` keeps full-screen `omega chat` from refreshing its model list (the models.dev catalog and each connected provider's own model list). |
 | [`OPENAI_API_KEY`](../reference/env.md#model-endpoints), [`ANTHROPIC_API_KEY`](../reference/env.md#model-endpoints), other vendor keys | The key that `--backend <vendor>` uses for `omega run`, `omega chat` and `omega web`. |
 | [`OMEGA_MODEL_BASE_URL`](../reference/env.md#model-endpoints), [`OMEGA_MODEL`](../reference/env.md#model-endpoints), [`OMEGA_MODEL_API_KEY`](../reference/env.md#model-endpoints) | An OpenAI-compatible endpoint for `--backend gateway`, such as a model server you run. |
 | [`OMEGA_STORE_KEY`](../reference/env.md#stores-and-paths) | Encrypts the run, session and approval stores under `.omega/`. Unset, the container makes `/home/node/.omega/store.key`, which `--rm` deletes, and with that key gone the store it wrote cannot be read again. Make one with `openssl rand -base64 32`, save it, and pass the same value to every container that shares the store. |

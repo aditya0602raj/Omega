@@ -181,7 +181,7 @@ import {
   type TrustCeremonyModel,
 } from "../directory-trust.js";
 import { startTuiModelSwitch, typedModelName } from "./model-switch-action.js";
-const loadModelsDev = () => import("../../connect/models-dev.js");
+const loadModelListRefresh = () => import("../../connect/model-list-refresh.js");
 import {
   renderWorkflowModeInspect,
   renderWorkflowModeSetReceipt,
@@ -1285,13 +1285,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     return () => { live = false; };
   }, [remoteIdentity]);
 
-  // Best-effort refresh of the models.dev catalog on mount so the model picker shows an up-to-date model
-  // list (not just the bundled snapshot) for an online user. Fire-and-forget: the picker reads the SYNC
-  // accessor, which serves the bundled snapshot until this refresh lands, then the fresher ids. Never
-  // blocks and never throws (loadModelsDevCatalog is fail-soft).
+  // Best-effort model-list refresh on mount (models.dev plus each connected provider's own list, at most every
+  // 6 hours; connect/model-list-refresh.ts) so the picker shows new models without a release. Fire-and-forget:
+  // the picker reads the SYNC accessor, which serves the cached/bundled list until this refresh lands, then the
+  // fresher ids. Never blocks and never throws (refreshModelList is fail-soft; OMEGA_OFFLINE=1 makes no request).
   useEffect(() => {
     if (remoteIdentity === undefined) {
-      void loadModelsDev().then((m) => m.loadModelsDevCatalog());
+      void loadModelListRefresh().then((m) => m.refreshModelList({ trigger: "startup" }));
     }
   }, [remoteIdentity]);
 
@@ -2851,7 +2851,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     routeChatSubmit(line, {
       help: () => { dispatch({ type: "localEcho", text: line }); dispatch({ type: "system", text: renderTuiHelp(commandEntries) }); },
       trust: (reset) => { dispatch({ type: "localEcho", text: line }); runTrustCommand(reset); },
-      modelPicker: (query) => {
+      modelPicker: (query) => { if (isModelListRefreshQuery(query)) { dispatch({ type: "localEcho", text: line }); void runModelListRefresh(dispatch, () => controller.refreshModelOptions?.()); return; } // `/model refresh`, `/models refresh`
         const activeGw = loadGatewayAuth(env) ?? gatewayAuth;
         const wantsGatewayPicker =
           activeGw !== undefined &&
@@ -4628,6 +4628,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({ type: "showModelPicker", show: false });
             setAuthOverlayOpen(true);
           }}
+          // The "↻ refresh model list" row: refresh now, keep the picker open, and put the outcome in the transcript too.
+          onRefresh={() => runModelListRefresh(dispatch, () => controller.refreshModelOptions?.())}
           // F31 / F26 — Enter on the model the list opened on, or Esc out of it, changes nothing: no
           // rebind, no "saved for this project" write — and says so in one line, like /theme does.
           onKeep={(_vendor, modelId) => {
@@ -5229,3 +5231,29 @@ import { PendingLoginLine } from "./components/PendingLoginLine.js";
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { BackgroundTray } from "./components/BackgroundTray.js";
 import { useLiveActivity } from "./use-live-activity.js";
+
+/** `/model refresh` or `/models refresh`: the picker query is the one word `refresh` (any case). */
+function isModelListRefreshQuery(query: string | undefined): boolean {
+  return query !== undefined && query.trim().toLowerCase() === "refresh";
+}
+
+/**
+ * Refresh the model list now (connect/model-list-refresh.ts) and report the outcome in the transcript:
+ * "model list updated: +N new (…)", or why nothing changed. Resolves to the same text for the picker's
+ * refresh row; never rejects. `afterRefresh` re-reads the picker's provider rows (a local Ollama it found);
+ * it runs only after a refresh that reached the network, so OMEGA_OFFLINE=1 sends no request from here either.
+ */
+function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?: () => void): Promise<string> {
+  dispatch({ type: "system", text: "refreshing the model list…" });
+  return loadModelListRefresh()
+    .then(async (m) => {
+      const result = await m.refreshModelList({ trigger: "manual" });
+      return { text: m.formatModelListRefresh(result), reachedNetwork: result.status === "refreshed" || result.status === "failed" };
+    })
+    .catch(() => ({ text: "model list refresh failed: kept the previous list.", reachedNetwork: false }))
+    .then(({ text, reachedNetwork }) => {
+      dispatch({ type: "system", text });
+      if (reachedNetwork) afterRefresh?.();
+      return text;
+    });
+}

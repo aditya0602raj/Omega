@@ -1025,7 +1025,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
           (String(modelArgs[0]).startsWith("--") &&
             modelArgs[0] !== "--help" &&
             modelArgs[0] !== "-h") ||
-          modelArgs[0] === "list" ||
+          modelArgs[0] === "list" || modelArgs[0] === "refresh" ||
           modelArgs[0] === "catalog"
         : modelArgs[0] === "list" || modelArgs[0] === "catalog";
     if (wantsCatalog) {
@@ -10145,7 +10145,7 @@ ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
 ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu, (smoke) => // its exit codes go under it, not under the family's last line
   [smoke, ...modelSmokeExitCodeHelp().map((line) => `    ${line}`)].join("\n"))}
-  omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider
+  omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider; omega models refresh [--json] re-fetches it now
   omega speech-provider check --speech-provider audio-compatible --speech-base-url url [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]
   omega trace communication-review --trace-file .omega/traces.json [--trace-id trace] [--check] [--json]
   omega trace list --trace-file <path> [--limit <n>] [--offset <n>] [--json]

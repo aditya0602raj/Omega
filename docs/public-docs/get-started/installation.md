@@ -267,14 +267,14 @@ Beyond configured destinations, Omega contacts these automatically. It also send
 | Check | When | Contacts | Turn it off |
 | --- | --- | --- | --- |
 | Update check | At `omega chat` launch (not with `--json`), at most once a day, in a detached background process | In a source checkout, a `git fetch` of the checkout's own remote. For any other install, only a release server you configure; there is no default one | `OMEGA_NO_UPDATE_CHECK=1` |
-| Model catalog | At full-screen `omega chat` launch, when the cached catalog is more than an hour old | `https://models.dev/api.json` | `OMEGA_OFFLINE=1` or `OMEGA_MODELS_DEV_REFRESH=0` |
+| Model list | At full-screen `omega chat` launch, at most every 6 hours; `/model refresh` and `omega models refresh` on demand | `https://models.dev/api.json`, and each connected provider's own model list (OpenAI, OpenRouter, Gemini, Anthropic with an API key, a local Ollama); a key goes only to its own provider | `OMEGA_OFFLINE=1` or `OMEGA_MODELS_DEV_REFRESH=0` |
 | [Future AGI tracing](../integrations/observability/futureagi.md) | With `OMEGA_TRACE_EXPORT_MODE` unset, both `FI_API_KEY` and `FI_SECRET_KEY` enable export for automatically traced runtimes. Omega Agents additionally requires `OMEGA_AGENTS_TRACE=fi` in SDK `options.env` or the CLI's shell environment | `https://api.futureagi.com/tracer/v1/traces`, or `FI_BASE_URL`. The trace includes prompts and tool input and output, redacted | `OMEGA_FI_TRACING=off`; `OMEGA_FI_CAPTURE_CONTENT=false` sends no content |
 
 Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or other non-interactive commands.
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:59`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

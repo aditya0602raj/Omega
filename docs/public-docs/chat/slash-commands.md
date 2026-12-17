@@ -399,6 +399,12 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 31, and `1` to `9` pick one of the first nine before you type the key.
 
+### Keep the model list current
+
+The model list is the models.dev catalog plus the list each connected provider gives: OpenAI, OpenRouter, Gemini, Anthropic (with an API key) and a local Ollama. The full-screen chat refreshes it in the background at launch, at most every 6 hours. To refresh now, type `/model refresh` (or `/models refresh`), pick **↻ refresh model list** in `/model`, or run `omega models refresh` in a shell. Each says what it found, such as `model list updated: +2 new (<model>, <model>)`.
+
+A model a refresh added reads `new` in its provider's list for 7 days, and a model with no known price reads `price unknown`. The first answer from each source is kept as the baseline, so nothing is marked new until that source answers again. A refresh that fails keeps the previous list, and `OMEGA_OFFLINE=1` makes no request. An API key goes only to its own provider. A ChatGPT sign-in keeps the Codex model list, and no Anthropic sign-in (OAuth) token is ever sent.
+
 ### Local servers
 
 Opening `/model`, or the setup chooser on a first launch, asks each local server which models it has. Ollama is asked at `GET /api/tags` on `OLLAMA_HOST` (default `http://localhost:11434`), and LM Studio at `GET http://localhost:1234/v1/models`. No key is sent, and each answer is awaited for one second at most.

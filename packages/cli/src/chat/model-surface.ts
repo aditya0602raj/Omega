@@ -138,7 +138,7 @@ export function createModelSlashCommands<Ctx>(
       summary: "show or switch the model mid-session - /model <name> (also /backend)",
       acceptsArgs: true,
       source: "builtin",
-      run: async (line) => {
+      run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/model refresh` (and `/backend refresh`)
         const parsed = parseModelArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json, {
@@ -194,7 +194,7 @@ export function createModelSlashCommands<Ctx>(
       summary: "show model/provider and how to switch",
       acceptsArgs: true,
       source: "builtin",
-      run: (line) => {
+      run: async (line) => { if (await writeModelListRefresh(input, line)) return; // `/models refresh`
         const parsed = parseModelsArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json));
@@ -518,4 +518,22 @@ function formatModelArgumentError(
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");
+}
+
+/**
+ * `/model refresh`, `/models refresh` (and `/backend refresh`): refresh the model list now
+ * (connect/model-list-refresh.ts) and print "model list updated: +N new (…)", or the result as JSON with
+ * `--json`. True when the line asked for a refresh. The model receipt is not reused for this: a refresh makes
+ * network requests, and the receipt's `safety.networkCall: false` says the model commands make none.
+ */
+async function writeModelListRefresh(input: ModelSlashCommandInput, line: string): Promise<boolean> {
+  const args = line.trim().split(/\s+/).slice(1);
+  const words = args.filter((arg) => arg !== "--json");
+  if (words.length !== 1 || words[0]!.toLowerCase() !== "refresh") {
+    return false;
+  }
+  const { formatModelListRefresh, refreshModelList } = await import("../connect/model-list-refresh.js");
+  const result = await refreshModelList({ trigger: "manual", ...(input.io.env !== undefined ? { env: input.io.env } : {}) });
+  writeOut(input.io, input.json || args.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : `${formatModelListRefresh(result)}\n`);
+  return true;
 }
