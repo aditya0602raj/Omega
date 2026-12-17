@@ -41,6 +41,15 @@ import { createSocietyPlanningDeadline, societyPlanningTimeoutResult, type Socie
 import { formSociety } from "./society-emergence.js";
 import type { ToolSynthesisProposal } from "./tool-forge.js";
 import { createDefaultBidder } from "./society-default-bidder.js";
+import {
+  compactRecalledMemory,
+  compressDeltaHandoff,
+  createSeenLineHashes,
+  DEFAULT_COMPACT_RECALL_BUDGET_CHARS,
+  DEFAULT_LEAN_HANDOFF_BUDGET_CHARS,
+  deduplicateMeshInbox,
+  MIN_LEAN_HANDOFF_SHARE_CHARS,
+} from "./society-lean-coordination.js";
 import { createSocietyDissentRecorder, type SocietyDissentOutcome, type SocietyDissentRuntimeOptions } from "./society-dissent-wiring.js";
 import type {
   SocietyCandidate,
@@ -1122,7 +1131,11 @@ export function clipArtifactWithMarker(artifact: string, limit: number): string 
   return `${artifact.slice(0, head)}${marker}${artifact.slice(artifact.length - (limit - head))}`;
 }
 
-function renderDependencyHandoff(handoff: SocietyRuntimeDependencyHandoff, limit: number = MIN_DEPENDENCY_ARTIFACT_CHARS): string {
+function renderDependencyHandoff(
+  handoff: SocietyRuntimeDependencyHandoff,
+  limit: number = MIN_LEAN_HANDOFF_SHARE_CHARS,
+  seenLineHashes?: Set<string>,
+): string {
   if (handoff.state === undefined) {
     return `Dependency ${handoff.depId} is missing from the progress ledger. Treat this as an incomplete handoff and recover the needed evidence before finalizing.`;
   }
@@ -1135,10 +1148,15 @@ function renderDependencyHandoff(handoff: SocietyRuntimeDependencyHandoff, limit
     ].filter((part) => part.length > 0).join("\n");
   }
   const outcome = classifyArtifact(artifact);
-  const clipped = clipArtifactWithMarker(artifact, limit);
   if (outcome.ok) {
-    return `Dependency ${handoff.depId} artifact:\n${clipped}`;
+    const compacted = compressDeltaHandoff(artifact, {
+      depId: handoff.depId,
+      maxChars: limit,
+      ...(seenLineHashes !== undefined ? { seenLineHashes } : {}),
+    });
+    return `Dependency ${handoff.depId} artifact:\n${compacted.text}`;
   }
+  const clipped = clipArtifactWithMarker(artifact, limit);
   return [
     `Dependency ${handoff.depId} state=${handoff.state}; recoverable ${outcome.kind} handoff:`,
     clipped,
@@ -2650,12 +2668,18 @@ const SOCIETY_INTEGRATOR_INSTRUCTIONS =
 /** The model integrator's input: the goal, each part's artifact (each within its share of the handoff budget), the parts not done and the conflicts. */
 function societyIntegratorInput(input: SocietyIntegrationInput): string {
   const withArtifacts = input.parts.filter((part) => part.artifact !== undefined);
-  const share = Math.max(MIN_DEPENDENCY_ARTIFACT_CHARS, Math.floor(DEPENDENCY_CONTEXT_BUDGET_CHARS / Math.max(1, withArtifacts.length)));
+  const share = Math.max(MIN_LEAN_HANDOFF_SHARE_CHARS, Math.floor(DEFAULT_LEAN_HANDOFF_BUDGET_CHARS / Math.max(1, withArtifacts.length)));
+  const seen = createSeenLineHashes(input.goal);
   return [
     `GOAL: ${input.goal}`,
     ...(input.successCriteria.length > 0 ? [`SUCCESS CRITERIA (all required): ${JSON.stringify(input.successCriteria)}`] : []),
-    ...withArtifacts.map((part) =>
-      `RESULT OF ${part.subtaskId} (${part.role}, ${part.state}, by ${part.assignee}): ${part.objective}\n${clipArtifactWithMarker(part.artifact ?? "", share)}`),
+    ...withArtifacts.map((part) => {
+      const raw = part.artifact ?? "";
+      const body = raw.length > share
+        ? compressDeltaHandoff(raw, { depId: part.subtaskId, maxChars: share, seenLineHashes: seen }).text
+        : raw;
+      return `RESULT OF ${part.subtaskId} (${part.role}, ${part.state}, by ${part.assignee}): ${part.objective}\n${body}`;
+    }),
     ...(input.unfinishedSubtasks.length > 0
       ? [`PARTS NOT DONE:\n${input.unfinishedSubtasks.map((part) => `- ${part.subtaskId} (${part.state}): ${part.reason}`).join("\n")}`]
       : []),
@@ -4251,15 +4275,20 @@ export async function runSociety(
               : {}),
           };
         });
+      const handoffSeen = createSeenLineHashes(goal);
+      const perDepLimit = Math.max(
+        MIN_LEAN_HANDOFF_SHARE_CHARS,
+        Math.floor(DEFAULT_LEAN_HANDOFF_BUDGET_CHARS / Math.max(1, dependencyHandoffs.length)),
+      );
       const dependencyArtifacts = dependencyHandoffs
-        .map((handoff) => renderDependencyHandoff(
-          handoff,
-          Math.max(MIN_DEPENDENCY_ARTIFACT_CHARS, Math.floor(DEPENDENCY_CONTEXT_BUDGET_CHARS / Math.max(1, dependencyHandoffs.length))),
-        ))
+        .map((handoff) => renderDependencyHandoff(handoff, perDepLimit, handoffSeen))
         .filter((part: string) => part.length > 0);
       const dependencyContext = dependencyArtifacts.length > 0
         ? `Prior completed subtask artifacts:\n${dependencyArtifacts.join("\n\n---\n\n")}`
         : "";
+      if (recalledContext.length > DEFAULT_COMPACT_RECALL_BUDGET_CHARS) {
+        recalledContext = compactRecalledMemory(recalledContext, handoffSeen, DEFAULT_COMPACT_RECALL_BUDGET_CHARS);
+      }
       const workerInput = [
         subtaskObjective,
         `Subtask contract:\n${subtaskContractContext}`,
@@ -4275,7 +4304,8 @@ export async function runSociety(
       const workerInputWithCapabilities = workerInput;
       // OPEN MESH: prepend any cross-society messages addressed to this worker so peer-to-peer (incl.
       // cross-branch) communication actually shapes its work — not just gets logged.
-      const meshInboxBlock = meshBus !== undefined ? renderMeshInbox(meshBus.read !== undefined ? meshBus.read(toId, societyId, subtaskId) : meshBus.inbox(toId)) : "";
+      const rawMeshInbox = meshBus !== undefined ? renderMeshInbox(meshBus.read !== undefined ? meshBus.read(toId, societyId, subtaskId) : meshBus.inbox(toId)) : "";
+      const meshInboxBlock = rawMeshInbox.length > 0 ? deduplicateMeshInbox(rawMeshInbox) : "";
       const workerInputWithMesh = meshInboxBlock.length > 0
         ? `${meshInboxBlock}\n\n${workerInputWithCapabilities}`
         : workerInputWithCapabilities;

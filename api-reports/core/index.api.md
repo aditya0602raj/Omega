@@ -14922,6 +14922,9 @@ export function buildStrictSeccompProfileJson(options?: {
 }): string;
 
 // @public
+export function buildStructuredWaveMerge(parts: readonly IntegratorSkipCandidatePart[]): string;
+
+// @public
 export function buildSynthesisReceipt(input: SynthesisReceiptInput): SynthesisReceipt;
 
 // @public
@@ -18167,6 +18170,9 @@ export interface CompactInteractiveWorkerSessionOptions {
 // @public
 export function compactOmegaInteractiveWorkerSession(session: OmegaInteractiveWorkerSession, options?: CompactInteractiveWorkerSessionOptions): OmegaInteractiveWorkerTranscriptCompaction;
 
+// @public
+export function compactRecalledMemory(recalled: string, seenLineHashes?: Set<string>, maxChars?: number): string;
+
 // @public (undocumented)
 export function compareAgentReleaseRecords(baseline: AgentReleaseRecord, candidate: AgentReleaseRecord, options?: AgentReleaseScorecardComparisonOptions): AgentReleaseScorecardComparison;
 
@@ -18513,6 +18519,16 @@ export interface CompositionTaskNeed {
 
 // @public
 export const COMPOUND_FILE_FORMAT = "compound document (OLE2) file";
+
+// @public
+export function compressDeltaHandoff(artifact: string, options: CompressDeltaHandoffOptions): DeltaHandoffResult;
+
+// @public
+export interface CompressDeltaHandoffOptions {
+    readonly depId: string;
+    readonly maxChars: number;
+    readonly seenLineHashes?: Set<string>;
+}
 
 // @public
 export function computeDeliverableId(kind: DeliverableKind, spec: unknown): string;
@@ -25493,6 +25509,9 @@ export function createSecretBroker(options: SecretBrokerOptions): SecretBroker;
 export function createSecretPatternSkillScan(): (artifact: OmegaSkillArtifact) => SkillScanResult;
 
 // @public
+export function createSeenLineHashes(baselineText: string): Set<string>;
+
+// @public
 export function createSelfCorrectingQueryEngine(options: SelfCorrectingQueryEngineOptions): SelfCorrectingQueryEngine;
 
 // @public (undocumented)
@@ -25599,6 +25618,9 @@ export function createSocietyBudgetGovernor(limits?: SocietyBudgetLimits): Socie
 
 // @public
 export function createSocietyBudgetPressure(deps: SocietyBudgetPressureDeps): WorkPressurePort;
+
+// @public
+export function createSocietyCallBudget(limit: number): SocietyCallBudget;
 
 // @public
 export function createSocietyCapabilityPlane(options: SocietyCapabilityPlaneOptions): SocietyCapabilityPlane;
@@ -27708,6 +27730,9 @@ export function dedupeSubtasksByObjective<T extends {
 }>(subtasks: readonly T[], onDiagnostic?: DecompositionDiagnosticSink): T[];
 
 // @public
+export function deduplicateMeshInbox(inboxBlock: string): string;
+
+// @public
 export function deepClone<T>(value: T): T;
 
 // @public
@@ -27809,6 +27834,9 @@ export const DEFAULT_AGE_UP_MS = 300000;
 export const DEFAULT_AGENT_PROCESS_MAX_RETRIES = 3;
 
 // @public
+export const DEFAULT_COMPACT_RECALL_BUDGET_CHARS = 1200;
+
+// @public
 export const DEFAULT_CONFORMANCE_OUTPUT_CAP_BYTES = 1000;
 
 // @public
@@ -27837,6 +27865,9 @@ export const DEFAULT_FAN_OUT_POLICY: FanOutPolicy;
 
 // @public
 export const DEFAULT_IMPROVEMENT_THRESHOLD = 0.85;
+
+// @public
+export const DEFAULT_LEAN_HANDOFF_BUDGET_CHARS = 3600;
 
 // @public
 export const DEFAULT_LEASE_VISIBILITY_MS = 30000;
@@ -27947,6 +27978,9 @@ export const DEFAULT_SERVICE_MAX_LOG_BYTES: number;
 
 // @public
 export const DEFAULT_SERVICE_READINESS_TIMEOUT_MS = 10000;
+
+// @public
+export const DEFAULT_SKIP_REWRITE_MAX_CHARS = 3200;
 
 // @public
 export const DEFAULT_SOCIETY_ASK_REPLY_TIMEOUT_MS = 60000;
@@ -28896,6 +28930,15 @@ export interface DeliverableVersionSummary {
 }
 
 // @public
+export interface DeltaHandoffResult {
+    readonly artifactSha8: string;
+    readonly compressed: boolean;
+    readonly lazyRef?: string;
+    readonly originalChars: number;
+    readonly text: string;
+}
+
+// @public
 export class DeniedToolUnavailableError extends Error {
     constructor(
     agentId: string,
@@ -29078,6 +29121,9 @@ export function deriveProviderTextMessage(origin: object, target: Message, piece
 
 // @public
 export function deriveResponsesEndpointUrl(baseUrl: string): string;
+
+// @public
+export function deriveRosterRolesFromCandidates(candidates: readonly SocietyCandidate[]): readonly SocietyRole[];
 
 // @public
 export function deriveSandboxKernelRules(input: SandboxKernelRulesInput): SandboxKernelRules;
@@ -41771,6 +41817,20 @@ export interface InstalledOmegaPlugin {
 export function instructionDiff(before: string, after: string, maxLines?: number): string[];
 
 // @public
+export interface IntegratorSkipCandidatePart {
+    // (undocumented)
+    readonly artifact?: string;
+    // (undocumented)
+    readonly assignee: string;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly state: string;
+    // (undocumented)
+    readonly subtaskId: string;
+}
+
+// @public
 export interface InteractionParticipant {
     readonly displayName: string;
     readonly id: string;
@@ -47913,6 +47973,134 @@ export function mapStep(id: string, workflowLike: OmegaWorkflowLike, options?: O
 export function mapWithConcurrency<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]>;
 
 // @public
+export interface MarbleAgentSpec {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly name?: string;
+    // (undocumented)
+    readonly profile: string;
+}
+
+// @public
+export interface MarbleExecutedSubtask {
+    // (undocumented)
+    readonly artifact: string;
+    // (undocumented)
+    readonly assignee: string;
+    // (undocumented)
+    readonly communication: string;
+    // (undocumented)
+    readonly objective: string;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly subtaskId: string;
+}
+
+// @public
+export interface MarbleIsolationCanaries {
+    // (undocumented)
+    readonly otherSocietyCanary?: string;
+    // (undocumented)
+    readonly otherTenantCanary?: string;
+}
+
+// @public
+export interface MarbleIsolationLeak {
+    // (undocumented)
+    readonly canary: "tenant-b" | "other-society";
+    // (undocumented)
+    readonly where: string;
+}
+
+// @public
+export interface MarbleSocietyTaskInput {
+    // (undocumented)
+    readonly agents: readonly MarbleAgentSpec[];
+    // (undocumented)
+    readonly executeSubtask: (dispatch: MarbleSubtaskDispatch) => Promise<MarbleSubtaskExecution>;
+    // (undocumented)
+    readonly goal: string;
+    // (undocumented)
+    readonly integratorMode?: SocietyIntegratorMode;
+    // (undocumented)
+    readonly isolationCanaries?: MarbleIsolationCanaries;
+    // (undocumented)
+    readonly maxCalls?: number;
+    // (undocumented)
+    readonly maxConcurrentSubtasks?: number;
+    // (undocumented)
+    readonly maxTokens?: number;
+    // (undocumented)
+    readonly modelProvider: ModelProvider;
+    // (undocumented)
+    readonly persistence?: SharedMemoryPlanePersistence;
+    // (undocumented)
+    readonly societyId?: string;
+    // (undocumented)
+    readonly tenantId?: string;
+}
+
+// @public
+export interface MarbleSocietyTaskResult {
+    // (undocumented)
+    readonly budgetExhausted: boolean;
+    // (undocumented)
+    readonly callBudgetUsed: number | null;
+    // (undocumented)
+    readonly executedSubtasks: readonly MarbleExecutedSubtask[];
+    // (undocumented)
+    readonly finalAnswer: string;
+    // (undocumented)
+    readonly formation: SocietyFormationRecord | null;
+    // (undocumented)
+    readonly leakedCanaries: readonly MarbleIsolationLeak[];
+    // (undocumented)
+    readonly meshCommunications: readonly string[];
+    // (undocumented)
+    readonly runError: string | null;
+    // (undocumented)
+    readonly societySpend: SocietySpend | null;
+    // (undocumented)
+    readonly status: string;
+    // (undocumented)
+    readonly telemetry: SocietyRunTelemetry | null;
+    // (undocumented)
+    readonly tokenBudgetUsed: number | null;
+    // (undocumented)
+    readonly waves: readonly SocietyRunWave[];
+}
+
+// @public
+export interface MarbleSubtaskDispatch {
+    // (undocumented)
+    readonly assignee: string;
+    // (undocumented)
+    readonly dependencyContext: string;
+    // (undocumented)
+    readonly dependsOn: readonly string[];
+    // (undocumented)
+    readonly meshInbox: string;
+    // (undocumented)
+    readonly objective: string;
+    // (undocumented)
+    readonly recalledMemory: string;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly subtaskId: string;
+}
+
+// @public
+export interface MarbleSubtaskExecution {
+    // (undocumented)
+    readonly artifact: string;
+    // (undocumented)
+    readonly communication?: string;
+}
+
+// @public
 export function marginalProgressAllocator(goals: readonly MultiGoalSpec[], progress: ReadonlyMap<string, GoalProgress>, totalSlots: number, explorationFloor?: number): Map<string, number>;
 
 // @public
@@ -50472,6 +50660,9 @@ export const MIN_DECK_SLIDES = 4;
 
 // @public
 export const MIN_GOAL_ROLES = 2;
+
+// @public
+export const MIN_LEAN_HANDOFF_SHARE_CHARS = 1000;
 
 // @public
 export const MIN_SHARED_CLAIM_TOKENS = 2;
@@ -83212,6 +83403,9 @@ export interface RunLocalRsiResult<G> {
 }
 
 // @public
+export function runMarbleSocietyTask(input: MarbleSocietyTaskInput): Promise<MarbleSocietyTaskResult>;
+
+// @public
 export function runModelGradedEval(rows: readonly OmegaWeakTaskDatasetRow[], modelId: string, options?: CreateModelGradedEvaluatorOptions): Promise<ModelGradedEvalResult>;
 
 // @public
@@ -88373,6 +88567,9 @@ export interface ShopifyToolsOptions {
 }
 
 // @public
+export function shortArtifactHash(text: string): string;
+
+// @public
 export function shouldDeferParallelMutations(options: {
     readonly completionAuditActive: boolean;
     readonly headlessAutonomous: boolean;
@@ -88382,7 +88579,13 @@ export function shouldDeferParallelMutations(options: {
 export function shouldRun(lastMs: number | null | undefined, nowMs: number, intervalMs: number): boolean;
 
 // @public
+export function shouldSkipRedundantIntegratorRewrite(parts: readonly IntegratorSkipCandidatePart[], unfinishedCount: number, conflictsCount: number, maxDirectChars?: number): boolean;
+
+// @public
 export function shouldTick(nowMs: number, lastTickAt: string | undefined, minIntervalMs: number, idle: boolean): boolean;
+
+// @public
+export function shouldUseRosterDerivedRoles(candidates: readonly SocietyCandidate[]): boolean;
 
 // @public
 export function shq(value: string): string;
@@ -89675,6 +89878,20 @@ export interface SocietyBudgetSnapshot {
     readonly reservedTokens: number;
     // (undocumented)
     readonly totalAllocatedCostUsd: number;
+}
+
+// @public
+export interface SocietyCallBudget {
+    // (undocumented)
+    exhausted(): boolean;
+    // (undocumented)
+    readonly limit: number;
+    // (undocumented)
+    record(calls?: number): void;
+    // (undocumented)
+    remaining(): number;
+    // (undocumented)
+    used(): number;
 }
 
 // @public
