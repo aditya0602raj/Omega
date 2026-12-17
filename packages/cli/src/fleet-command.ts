@@ -166,13 +166,13 @@ async function runList(args: readonly string[], io: FleetCommandIo): Promise<num
     if (surface === "os") return httpRequest(ctx, "GET", "/os/agents", { query });
     if (surface === "workspace") {
       const r = await httpRequest(ctx, "GET", "/workspace/workforce", { query });
-      if (!r.ok && FALLBACK_STATUSES.has(r.status)) {
+      if (!r.ok && isFallbackResponse(r)) {
         return httpRequest(ctx, "GET", "/workspace/workforce/agents", { query });
       }
       return r;
     }
     const r = await httpRequest(ctx, "GET", "/studio/v1/assistants", { query });
-    if (!r.ok && FALLBACK_STATUSES.has(r.status)) {
+    if (!r.ok && isFallbackResponse(r)) {
       return httpRequest(ctx, "GET", "/studio/v1/entries");
     }
     return r;
@@ -533,7 +533,7 @@ async function runRuns(args: readonly string[], io: FleetCommandIo): Promise<num
     if (surface === "workspace" || (surface === "os" && agent === undefined)) {
       if (agent !== undefined) {
         const wf = await httpRequest(ctx, "GET", `/workspace/workforce/agents/${seg(agent)}/runs`, { query });
-        if (wf.ok || !FALLBACK_STATUSES.has(wf.status)) return wf;
+        if (wf.ok || !isFallbackResponse(wf)) return wf;
       }
       return httpRequest(ctx, "GET", "/workspace/conversations", { query: agent !== undefined ? { ...query, agentId: agent } : query });
     }
@@ -1414,7 +1414,7 @@ async function trySurfaces(
     const res = await fn(order[i]!);
     if (res.ok) return res;
     last = res;
-    if (i < order.length - 1 && FALLBACK_STATUSES.has(res.status)) continue;
+    if (i < order.length - 1 && isFallbackResponse(res)) continue;
     return res;
   }
   return last;
@@ -1719,4 +1719,21 @@ function sanitizeLine(text: string): string {
 
 function sanitizeBlock(text: string): string {
   return sanitizeExternalTerminalText(text);
+}
+
+const ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest";
+
+function extractResponseErrorCode(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const nested = isRecord(value.error) ? value.error : undefined;
+  return (
+    firstString(nested ?? {}, ["code"]) ??
+    firstString(value, ["code"]) ??
+    (typeof value.error === "string" ? value.error : undefined)
+  );
+}
+
+function isFallbackResponse(res: HttpResult): boolean {
+  if (FALLBACK_STATUSES.has(res.status)) return true;
+  return res.status === 403 && extractResponseErrorCode(res.value) === ROUTE_NOT_IN_MANIFEST_CODE;
 }
