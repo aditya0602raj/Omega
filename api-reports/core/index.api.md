@@ -16900,6 +16900,9 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
 export function classifyManagedObservationKind(kind: TraceEventKind): ManagedObservationClass;
 
 // @public
+export function classifyMcpToolFailure(text: string, hardError: boolean): McpToolFailureClassification;
+
+// @public
 export function classifyModelsDevApi(api: ModelsDevApi): ModelsDevProvider[];
 
 // @public
@@ -17433,6 +17436,9 @@ export const CODEX_MODEL_ALLOWLIST: readonly string[];
 
 // @public
 export function codexResponsesTransportFlags(model: string): ResponsesTransportFlags;
+
+// @public
+export function coerceMcpToolParameters(parameters: Readonly<Record<string, unknown>>, schema: Readonly<Record<string, unknown>> | undefined): Record<string, unknown>;
 
 // @public
 export const COHERE_API_KEY_ENV = "COHERE_API_KEY";
@@ -18163,6 +18169,9 @@ export interface CompactInteractiveWorkerSessionOptions {
     // (undocumented)
     readonly metadata?: JsonObject;
 }
+
+// @public
+export function compactMcpToolResult(content: string, options?: McpCompactOptions): string;
 
 // @public
 export function compactOmegaInteractiveWorkerSession(session: OmegaInteractiveWorkerSession, options?: CompactInteractiveWorkerSessionOptions): OmegaInteractiveWorkerTranscriptCompaction;
@@ -48218,6 +48227,18 @@ export interface McpClientInfo {
     readonly version: string;
 }
 
+// @public (undocumented)
+export interface McpCompactOptions {
+    // (undocumented)
+    readonly digestMode?: boolean;
+    // (undocumented)
+    readonly losslessThresholdChars?: number;
+    // (undocumented)
+    readonly maxChars?: number;
+    // (undocumented)
+    readonly queryTokens?: readonly string[];
+}
+
 // @public
 export interface McpCompletionArgument {
     // (undocumented)
@@ -48382,6 +48403,24 @@ export interface McpPingOptions {
     readonly timeoutMs?: number;
 }
 
+// @public (undocumented)
+export interface McpPlannedCall {
+    // (undocumented)
+    readonly parameters: Record<string, unknown>;
+    // (undocumented)
+    readonly tool: string;
+}
+
+// @public (undocumented)
+export interface McpProbeFanoutSplit<T extends McpPlannedCall = McpPlannedCall> {
+    // (undocumented)
+    readonly deferredByTool: ReadonlyMap<string, readonly T[]>;
+    // (undocumented)
+    readonly immediate: readonly T[];
+    // (undocumented)
+    readonly probes: readonly T[];
+}
+
 // @public
 export interface McpProgress {
     // (undocumented)
@@ -48524,6 +48563,14 @@ export type McpSamplingRequest = JsonObject & {
     systemPrompt?: string;
     modelPreferences?: JsonObject;
 };
+
+// @public (undocumented)
+export interface McpScoredEntry<T extends string = string> {
+    // (undocumented)
+    readonly id: T;
+    // (undocumented)
+    readonly score: number;
+}
 
 // @public
 export interface McpServedPrompt {
@@ -49175,6 +49222,26 @@ export interface McpToolBridgeTrustProviderEvidence {
 // @public (undocumented)
 export type McpToolBridgeTrustProviderStatus = "verified" | "review_required" | "failed";
 
+// @public (undocumented)
+export interface McpToolCoercionResult {
+    // (undocumented)
+    readonly coercedParameters: Record<string, unknown>;
+    // (undocumented)
+    readonly errors: readonly string[];
+    // (undocumented)
+    readonly resolvedToolKey: string;
+    // (undocumented)
+    readonly valid: boolean;
+}
+
+// @public (undocumented)
+export interface McpToolFailureClassification {
+    // (undocumented)
+    readonly permanent: boolean;
+    // (undocumented)
+    readonly rateLimited: boolean;
+}
+
 // @public
 export interface McpToolInputRounds {
     readonly call: (request: {
@@ -49210,6 +49277,72 @@ export interface McpToolServerOptions {
     readonly toolTimeoutMs?: number;
     readonly unannotatedTools?: "allow" | "ask";
     readonly version?: string;
+}
+
+// @public (undocumented)
+export interface McpVirtualRouteOptions {
+    // (undocumented)
+    readonly extraQueryTerms?: readonly string[];
+    // (undocumented)
+    readonly maxTools?: number;
+    // (undocumented)
+    readonly pinnedServers?: readonly string[];
+    // (undocumented)
+    readonly pinnedTools?: readonly string[];
+    // (undocumented)
+    readonly topServers?: number;
+    // (undocumented)
+    readonly warmPinnedOnly?: boolean;
+}
+
+// @public
+export class McpVirtualRouter {
+    constructor(tools: readonly McpVirtualToolDescriptor[], options?: McpVirtualRouterOptions);
+    formatOtherServersCatalog(routedToolKeys: readonly string[]): string;
+    formatRoutedSchemas(toolKeys: readonly string[]): string;
+    getCatalog(): ReadonlyMap<string, McpVirtualToolDescriptor>;
+    getServers(): readonly string[];
+    rankServers(query: string): readonly McpScoredEntry[];
+    route(query: string, options?: McpVirtualRouteOptions): McpVirtualRouteResult;
+    scoreTools(query: string): readonly McpScoredEntry[];
+}
+
+// @public (undocumented)
+export interface McpVirtualRouteResult {
+    // (undocumented)
+    readonly otherServersCatalog: string;
+    // (undocumented)
+    readonly routedServers: readonly string[];
+    // (undocumented)
+    readonly routedToolKeys: readonly string[];
+    // (undocumented)
+    readonly serverScores: readonly McpScoredEntry[];
+}
+
+// @public (undocumented)
+export interface McpVirtualRouterOptions {
+    // (undocumented)
+    readonly b?: number;
+    // (undocumented)
+    readonly defaultMaxTools?: number;
+    // (undocumented)
+    readonly defaultTopServers?: number;
+    // (undocumented)
+    readonly k1?: number;
+}
+
+// @public
+export interface McpVirtualToolDescriptor {
+    // (undocumented)
+    readonly description?: string;
+    // (undocumented)
+    readonly inputSchema?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly originalName: string;
+    // (undocumented)
+    readonly server: string;
 }
 
 // @public
@@ -86702,6 +86835,9 @@ export function selectPolicyVersionsToSupersede<T extends VersionedPolicyRecordL
 export function selectPreemption(running: readonly PreemptibleRunningSlot[], queued: readonly WorkQueueItem[], now: number, thresholds: PreemptionThresholds): PreemptionDecision | null;
 
 // @public
+export function selectProbeBeforeFanoutBatch<T extends McpPlannedCall>(calls: readonly T[], succeededTools: ReadonlySet<string>, probeThreshold?: number): McpProbeFanoutSplit<T>;
+
+// @public
 export function selectRecombinationPair<G>(population: readonly Lineage<G>[], distance: (a: Lineage<G>, b: Lineage<G>) => number): readonly [Lineage<G>, Lineage<G>] | undefined;
 
 // @public (undocumented)
@@ -97914,6 +98050,9 @@ export function tokenBudget(n: number): TerminationCondition;
 export type TokenEstimator = (messages: readonly Message[]) => number;
 
 // @public
+export function tokenizeMcpQuery(text: string): string[];
+
+// @public
 export interface TokenSourceOptions {
     readonly fetch?: typeof fetch;
     readonly now?: () => number;
@@ -101361,6 +101500,9 @@ export { validateGroundTruthReceipt }
 
 // @public
 export function validateMachineSpec(spec: MachineSpec): MachineSpec;
+
+// @public
+export function validateMcpToolCall(toolKey: string, parameters: unknown, catalog: ReadonlyMap<string, McpVirtualToolDescriptor>): McpToolCoercionResult;
 
 // @public (undocumented)
 export function validateModelSelection(model: string, configured: readonly ConfiguredModel[], field?: OmegaModelSelectionError["field"]): ConfiguredModel;

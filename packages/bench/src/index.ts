@@ -65,3 +65,5 @@ export * from "./weak-task-feeder.js";
 export * from "./work-agent-evals/index.js";
 export * from "./tui-corpus-runner.js";
 export { runTuiCorpusCommand, type TuiCorpusCommandDependencies } from "./tui-corpus-command.js";
+
+export * from "./mcp-virtual-router-bridge.js";
