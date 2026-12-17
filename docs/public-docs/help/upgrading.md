@@ -33,7 +33,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/contexts.ts:170`
 - `packages/core/src/contexts.ts:166`
 - `packages/core/src/agent-memory-selection-reasoning.ts:82-87`
-- `packages/core/src/models.ts:7159`
+- `packages/core/src/models.ts:7161`
 
 </details>
 
@@ -772,7 +772,7 @@ To call forged tools in an unattended worker, run it without `--forge-governed` 
 
 <details><summary>Source</summary>
 
-A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:7922` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
+A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:7937` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
 
 </details>
 
@@ -874,7 +874,7 @@ The first prints `omega code-worker has no provider: the --provider name given (
 
 <details><summary>Source</summary>
 
-The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10496-10502`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:741-748`, its card's name: `packages/cli/src/chat/startup-runtime.ts:750-758`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:49-55`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:87-106`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:65-70`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:104-106`; a vendor's setup, `packages/cli/src/setup-command.ts:134-278`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:58-120`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
+The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10681-10687`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:741-748`, its card's name: `packages/cli/src/chat/startup-runtime.ts:750-758`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:49-55`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:87-106`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:65-70`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:104-106`; a vendor's setup, `packages/cli/src/setup-command.ts:134-278`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:58-120`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
 
 </details>
 
@@ -1005,7 +1005,7 @@ With the old code, the refunds agent is offered no tools and cannot call `issue_
 
 <details><summary>Source</summary>
 
-An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1876`, `packages/core/src/framework.ts:2196`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2656`, `packages/core/src/workflow.ts:5265-5283`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8435`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2762-2766`).
+An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1877`, `packages/core/src/framework.ts:2197`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2656`, `packages/core/src/workflow.ts:5265-5283`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8439`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2762-2766`).
 
 </details>
 
@@ -1063,7 +1063,7 @@ The old code's match fails, so the failure escapes it. The error is still an `Er
 
 <details><summary>Source</summary>
 
-The repair loop and the error: `packages/core/src/framework.ts:7804-7835`, `packages/core/src/structured-output-repair.ts:19-75`. The default of one repair turn: `packages/core/src/structured-output-repair.ts:8-9`.
+The repair loop and the error: `packages/core/src/framework.ts:7808-7839`, `packages/core/src/structured-output-repair.ts:19-75`. The default of one repair turn: `packages/core/src/structured-output-repair.ts:8-9`.
 
 </details>
 
@@ -1119,7 +1119,7 @@ The export's default is the allowlist: `packages/core/src/tracing.ts:311`; the s
 
 - the `X-Api-Key` and `X-Secret-Key` headers instead of `authorization: Bearer <apiKey>`;
 - an OTLP `resourceSpans` body with `project_name` and `project_type` instead of the `toOpenTelemetryGenAIExport` object;
-- the run's prompts, answers and tool input and output, redacted, unless `captureContent` is `false`.
+- structure, timing, names, token counts and ids by default; set `captureContent: true` (or `OMEGA_FI_CAPTURE_CONTENT=true`) to also include redacted prompts, answers and tool input and output.
 
 Code that used it to post to another collector should post the earlier body itself:
 
@@ -1137,13 +1137,13 @@ The headers and the environment keys: `packages/core/src/futureagi-exporter.ts:5
 
 ### Runs trace to Future AGI when its keys are set
 
-*Changelog: 2026-10-04.* With `OMEGA_TRACE_EXPORT_MODE` unset, a process with both `FI_API_KEY` and `FI_SECRET_KEY` set sends every run's trace to Future AGI, prompts and tool payloads included, with no tracing code: `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI attach the sink themselves. A process without both keys does not contact Future AGI. If you set those keys for another reason, such as Future AGI's evaluation SDK, and do not want traces sent, turn it off:
+*Changelog: 2026-10-04; updated in 1.0.2.* With `OMEGA_TRACE_EXPORT_MODE` unset, a process with both `FI_API_KEY` and `FI_SECRET_KEY` set sends every run's structural trace (span names, timings, models, token counts and ids) to Future AGI with no tracing code: `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI attach the sink themselves. A process without both keys does not contact Future AGI. If you set those keys for another reason, such as Future AGI's evaluation SDK, and do not want traces sent, turn it off:
 
 ```text title="Not run by CI"
 export OMEGA_FI_TRACING=off
 ```
 
-To keep tracing on and send no prompts, answers or tool payloads, set `OMEGA_FI_CAPTURE_CONTENT=false` instead. [Future AGI tracing](../integrations/observability/futureagi.md#configuration) lists the variables, and its tests check that a run with `OMEGA_FI_TRACING=off` sends nothing.
+**1.0.2 upgrade note:** Future AGI trace content capture (`OMEGA_FI_CAPTURE_CONTENT` / `captureContent`) now defaults to **off (`false`)** rather than on. Teams upgrading from 1.0.1 that use Future AGI Observe evaluations or prompt/answer views must set `OMEGA_FI_CAPTURE_CONTENT=true` (or `captureContent: true`) to keep sending prompts, answers and tool payloads. [Future AGI tracing](../integrations/observability/futureagi.md#configuration) lists the variables, and its tests check that a run with `OMEGA_FI_TRACING=off` sends nothing.
 
 <details><summary>Source</summary>
 
@@ -1220,7 +1220,7 @@ Tool input is checked against the same bounds: `createOmega` and `runAgent` turn
 
 <details><summary>Source</summary>
 
-The tool input check and its message: `packages/core/src/tools.ts:631-665`. The bounds on numbers: `packages/core/src/tool-contract.ts:400-407`. `createOmega` turns the check on for a list of tools unless `validateToolInput` is `false`: `packages/core/src/framework.ts:5483-5495`.
+The tool input check and its message: `packages/core/src/tools.ts:631-665`. The bounds on numbers: `packages/core/src/tool-contract.ts:400-407`. `createOmega` turns the check on for a list of tools unless `validateToolInput` is `false`: `packages/core/src/framework.ts:5487-5499`.
 
 </details>
 
@@ -1236,7 +1236,7 @@ This app does not see a tool added there: it was built from `toolkit.tools`, a c
 
 <details><summary>Source</summary>
 
-In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10147-10163`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5483-5495`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
+In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10163-10179`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5487-5499`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ A tool made with `tool()` does not throw here: with no `inputSchema` it gets a s
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each tool it is given: `packages/core/src/framework.ts:5483-5495`. `tool()` fills in an empty object schema that allows no other properties: `packages/core/src/framework.ts:3384-3390` and `packages/core/src/framework.ts:5320-5326`.
+The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each tool it is given: `packages/core/src/framework.ts:5487-5499`. `tool()` fills in an empty object schema that allows no other properties: `packages/core/src/framework.ts:3388-3394` and `packages/core/src/framework.ts:5324-5330`.
 
 </details>
 
@@ -1293,7 +1293,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:49-84`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:117-119` and `packages/cli/src/chat/backend-resolution.ts:360-369`. The gate's exit code: `packages/cli/src/cli-main.ts:7013-7054`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:970-982`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:49-84`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:117-119` and `packages/cli/src/chat/backend-resolution.ts:360-369`. The gate's exit code: `packages/cli/src/cli-main.ts:7069-7110`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:970-982`.
 
 </details>
 

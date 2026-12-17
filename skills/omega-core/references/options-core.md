@@ -1610,7 +1610,7 @@ Fields: `seed`, `nowIso`.
 
 Import from `@future-agi/omega-agent-harness`; declared in `packages/agent-harness/src/agent/create-harness-agent.ts`; reached from `createHarnessAgent(options) (@future-agi/omega-agent-harness API imported by a docs example)`.
 
-Fields: `profile`, `model`, `apiKey`, `provider`, `instructions`, `extraTools`, `traceSinks`, `sandboxFor`, `dedicatedTaskContainer`, `executedVerifierSandboxFor`, `executedVerificationIsolationPolicy`, `extraToolsFor`, `workdirRoot`, `env`, `modelPriceTable`, `browserOriginPolicy`, `actionFollowThrough`, `trajectDb`, `trajectSurface`, `skills`.
+Fields: `profile`, `model`, `apiKey`, `provider`, `instructions`, `extraTools`, `traceSinks`, `sandboxFor`, `sandboxKind`, `sandboxContainerImage`, `dedicatedTaskContainer`, `executedVerifierSandboxFor`, `executedVerificationIsolationPolicy`, `extraToolsFor`, `workdirRoot`, `env`, `modelPriceTable`, `browserOriginPolicy`, `actionFollowThrough`, `trajectDb`, `trajectSurface`, `skills`.
 
 ## CreateLearningBoardOptions
 
@@ -1863,36 +1863,6 @@ Fields: `providerDefaults`, `reasoningEffort`, `reasoningModel`, `openRouter`, `
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/syscall/table.ts`; reached from `createSyscallTable(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `policy`, `auditLog`, `grantsFor`, `nowIso`, `recordUnprivileged`.
-
-## CrewDefinition
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/crew-tasks.ts`; reached from `defineCrew(definition) (@future-agi/omega-core API imported by a docs example)`.
-
-Fields: `app`, `tasks`.
-
-## CrewResult
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/crew-tasks.ts`; reached from `defineCrew().kickoff() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
-
-Fields: `output`, `tasks`.
-
-## CrewRunOptions
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/crew-tasks.ts`; reached from `defineCrew().kickoff(runOptions) (@future-agi/omega-core API imported by a docs example)`.
-
-Fields: `orgId (from RunInput)`, `workspaceId (from RunInput)`, `sessionId (from RunInput)`, `metadata (from RunInput)`, `userId (from RunInput)`, `signal (from RunInput)`, `traceParent (from RunInput)`, `executionId`.
-
-## CrewTask
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/crew-tasks.ts`; reached from `CrewDefinition.tasks (documented by a fields region)`.
-
-Fields: `id`, `agent`, `description`, `expectedOutput`, `context`, `outputSchema`, `maxRetries`, `guardrail`, `guardrailMaxRetries`, `asyncExecution`.
-
-## CrewTaskResult
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/crew-tasks.ts`; reached from `CrewResult.tasks (documented by a fields region)`.
-
-Fields: `id`, `agentId`, `output`, `attempts`.
 
 ## CuriosityObserveInput
 
@@ -4208,7 +4178,7 @@ Fields: `shouldCache`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/model-retry.ts`; reached from `seed type`.
 
-Fields: `maxRetries`, `totalRetryBudgetMs`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `maxRetryAfterMs`, `isTransient`, `isAdditionalReplaySafe`, `resendStreamCutBeforeOutput`, `resendStreamCutRunBudget`, `sleep`, `onRetry`, `onRetryResume`, `resendGatewayErrorStatus (from ModelRetryOptions)`, `resendGatewayErrorRunBudget (from ModelRetryOptions)`, `connectionBackoff (from ModelRetryOptions)`.
+Fields: `maxRetries`, `totalRetryBudgetMs`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `maxRetryAfterMs`, `isTransient`, `isAdditionalReplaySafe`, `resendStreamCutBeforeOutput`, `resendStreamCutRunBudget`, `sleep`, `onRetry`, `onRetryResume`, `resendGatewayErrorStatus (from ModelRetryOptions)`, `resendGatewayErrorRunBudget (from ModelRetryOptions)`, `resendInternalServerErrorStatus (from ModelRetryOptions)`, `connectionBackoff (from ModelRetryOptions)`.
 
 ## ModelRouteOptimizationOptions
 
@@ -4784,7 +4754,7 @@ Fields: `id`, `kind`, `resolve`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `chatCompletionsModel(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `id`, `baseUrl`, `reasoningEffort (from ChatCompletionsCompatibleOptions)`, `token (from ChatCompletionsCompatibleOptions)`, `fetch (from ChatCompletionsCompatibleOptions)`, `timeoutMs (from ChatCompletionsCompatibleOptions)`, `model (from ChatCompletionsCompatibleOptions)`, `limits (from ChatCompletionsCompatibleOptions)`, `openRouter (from ChatCompletionsCompatibleOptions)`, `apiKey (from ChatCompletionsCompatibleOptions)`, `webSearchOptions (from ChatCompletionsCompatibleOptions)`, `totalTimeoutMs (from ChatCompletionsCompatibleOptions)`, `defaultHeaders (from ChatCompletionsCompatibleOptions)`, `streamOptions (from ChatCompletionsCompatibleOptions)`, `strictTools (from ChatCompletionsCompatibleOptions)`, `extraBody (from ChatCompletionsCompatibleOptions)`, `requestThinkingDisableExtraBody (from ChatCompletionsCompatibleOptions)`, `thoughtSignatureFallback (from ChatCompletionsCompatibleOptions)`, `replayReasoningContent (from ChatCompletionsCompatibleOptions)`, `replayReasoningRecentTurns (from ChatCompletionsCompatibleOptions)`, `thinkingOnlyReask (from ChatCompletionsCompatibleOptions)`, `toolResultImageBridge (from ChatCompletionsCompatibleOptions)`, `pdfAsImageUrl (from ChatCompletionsCompatibleOptions)`, `toolChoiceNoneAsText (from ChatCompletionsCompatibleOptions)`, `imageDetailPolicy (from ChatCompletionsCompatibleOptions)`, `defaultMaxOutputTokens (from ChatCompletionsCompatibleOptions)`, `nativeStructuredOutput (from OmegaNativeStructuredOutputOptions)`, `emptyReasoningEffort (from ChatCompletionsRouteOptions)`, `pdfAsFilePart (from ChatCompletionsRouteOptions)`.
+Fields: `id`, `baseUrl`, `retry`, `reasoningEffort (from ChatCompletionsCompatibleOptions)`, `token (from ChatCompletionsCompatibleOptions)`, `fetch (from ChatCompletionsCompatibleOptions)`, `timeoutMs (from ChatCompletionsCompatibleOptions)`, `model (from ChatCompletionsCompatibleOptions)`, `limits (from ChatCompletionsCompatibleOptions)`, `openRouter (from ChatCompletionsCompatibleOptions)`, `apiKey (from ChatCompletionsCompatibleOptions)`, `webSearchOptions (from ChatCompletionsCompatibleOptions)`, `totalTimeoutMs (from ChatCompletionsCompatibleOptions)`, `defaultHeaders (from ChatCompletionsCompatibleOptions)`, `streamOptions (from ChatCompletionsCompatibleOptions)`, `strictTools (from ChatCompletionsCompatibleOptions)`, `extraBody (from ChatCompletionsCompatibleOptions)`, `requestThinkingDisableExtraBody (from ChatCompletionsCompatibleOptions)`, `thoughtSignatureFallback (from ChatCompletionsCompatibleOptions)`, `replayReasoningContent (from ChatCompletionsCompatibleOptions)`, `replayReasoningRecentTurns (from ChatCompletionsCompatibleOptions)`, `thinkingOnlyReask (from ChatCompletionsCompatibleOptions)`, `toolResultImageBridge (from ChatCompletionsCompatibleOptions)`, `pdfAsImageUrl (from ChatCompletionsCompatibleOptions)`, `toolChoiceNoneAsText (from ChatCompletionsCompatibleOptions)`, `imageDetailPolicy (from ChatCompletionsCompatibleOptions)`, `defaultMaxOutputTokens (from ChatCompletionsCompatibleOptions)`, `nativeStructuredOutput (from OmegaNativeStructuredOutputOptions)`, `emptyReasoningEffort (from ChatCompletionsRouteOptions)`, `pdfAsFilePart (from ChatCompletionsRouteOptions)`.
 
 ## OmegaChatModelProviderConfig
 
@@ -4854,7 +4824,7 @@ Fields: `taskId`, `epochId`, `stepId`, `idempotencyKey`, `stepKind`, `status`, `
 
 ## OmegaDurableTaskJournalPruneFilter
 
-Import from `@omega/core`; declared in `packages/core/src/durable-task-journal-store.ts`; reached from `new FileOmegaDurableTaskJournalStore().prune(filter) (@omega/core API imported by a docs example)`.
+Import from `@future-agi/omega-core`; declared in `packages/core/src/durable-task-journal-store.ts`; reached from `new FileOmegaDurableTaskJournalStore().prune(filter) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `taskId`, `epochId`, `olderThanIso`, `terminalOnly`.
 
@@ -4916,7 +4886,7 @@ Fields: `availableSecrets`, `receipts`, `workflowRun`, `evalResult`, `simulation
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `gatewayModel(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `id`, `model`, `baseUrl`, `apiKey`, `env`, `apiMode`, `promptCacheKey`, `reasoningEffort (from ChatCompletionsCompatibleOptions)`, `token (from ChatCompletionsCompatibleOptions)`, `fetch (from ChatCompletionsCompatibleOptions)`, `timeoutMs (from ChatCompletionsCompatibleOptions)`, `limits (from ChatCompletionsCompatibleOptions)`, `openRouter (from ChatCompletionsCompatibleOptions)`, `webSearchOptions (from ChatCompletionsCompatibleOptions)`, `totalTimeoutMs (from ChatCompletionsCompatibleOptions)`, `defaultHeaders (from ChatCompletionsCompatibleOptions)`, `streamOptions (from ChatCompletionsCompatibleOptions)`, `strictTools (from ChatCompletionsCompatibleOptions)`, `extraBody (from ChatCompletionsCompatibleOptions)`, `requestThinkingDisableExtraBody (from ChatCompletionsCompatibleOptions)`, `thoughtSignatureFallback (from ChatCompletionsCompatibleOptions)`, `replayReasoningContent (from ChatCompletionsCompatibleOptions)`, `replayReasoningRecentTurns (from ChatCompletionsCompatibleOptions)`, `thinkingOnlyReask (from ChatCompletionsCompatibleOptions)`, `toolResultImageBridge (from ChatCompletionsCompatibleOptions)`, `pdfAsImageUrl (from ChatCompletionsCompatibleOptions)`, `toolChoiceNoneAsText (from ChatCompletionsCompatibleOptions)`, `imageDetailPolicy (from ChatCompletionsCompatibleOptions)`, `defaultMaxOutputTokens (from ChatCompletionsCompatibleOptions)`, `nativeStructuredOutput (from OmegaNativeStructuredOutputOptions)`, `emptyReasoningEffort (from ChatCompletionsRouteOptions)`, `pdfAsFilePart (from ChatCompletionsRouteOptions)`.
+Fields: `id`, `model`, `baseUrl`, `apiKey`, `env`, `apiMode`, `promptCacheKey`, `reasoningEffort (from ChatCompletionsCompatibleOptions)`, `token (from ChatCompletionsCompatibleOptions)`, `fetch (from ChatCompletionsCompatibleOptions)`, `timeoutMs (from ChatCompletionsCompatibleOptions)`, `retry (from OmegaChatCompletionsModelOptions)`, `limits (from ChatCompletionsCompatibleOptions)`, `openRouter (from ChatCompletionsCompatibleOptions)`, `webSearchOptions (from ChatCompletionsCompatibleOptions)`, `totalTimeoutMs (from ChatCompletionsCompatibleOptions)`, `defaultHeaders (from ChatCompletionsCompatibleOptions)`, `streamOptions (from ChatCompletionsCompatibleOptions)`, `strictTools (from ChatCompletionsCompatibleOptions)`, `extraBody (from ChatCompletionsCompatibleOptions)`, `requestThinkingDisableExtraBody (from ChatCompletionsCompatibleOptions)`, `thoughtSignatureFallback (from ChatCompletionsCompatibleOptions)`, `replayReasoningContent (from ChatCompletionsCompatibleOptions)`, `replayReasoningRecentTurns (from ChatCompletionsCompatibleOptions)`, `thinkingOnlyReask (from ChatCompletionsCompatibleOptions)`, `toolResultImageBridge (from ChatCompletionsCompatibleOptions)`, `pdfAsImageUrl (from ChatCompletionsCompatibleOptions)`, `toolChoiceNoneAsText (from ChatCompletionsCompatibleOptions)`, `imageDetailPolicy (from ChatCompletionsCompatibleOptions)`, `defaultMaxOutputTokens (from ChatCompletionsCompatibleOptions)`, `nativeStructuredOutput (from OmegaNativeStructuredOutputOptions)`, `emptyReasoningEffort (from ChatCompletionsRouteOptions)`, `pdfAsFilePart (from ChatCompletionsRouteOptions)`.
 
 ## OmegaGoogleSpeechProviderOptions
 
@@ -5858,7 +5828,7 @@ Fields: `id`, `kind`, `label`, `condition`, `config`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/framework.ts`; reached from `createOmega().resumeWorkflow(options)`.
 
-Fields: `orgId (from AgentWorkflowRunInput)`, `workspaceId (from AgentWorkflowRunInput)`, `sessionId (from AgentWorkflowRunInput)`, `metadata (from AgentWorkflowRunInput)`, `breakpoints (from OmegaWorkflowRunOptions)`, `userId (from AgentWorkflowRunInput)`, `now (from OmegaWorkflowRunOptions)`, `signal (from AgentWorkflowRunInput)`, `traceParent (from AgentWorkflowRunInput)`, `agents (from OmegaWorkflowRunOptions)`, `drain (from AgentWorkflowRunInput)`, `maxConcurrency (from AgentWorkflowRunnerOptions)`, `maxSendItems (from AgentWorkflowRunnerOptions)`, `subgraphs (from AgentWorkflowRunnerOptions)`, `childCheckpointsRunId (from AgentWorkflowRunnerOptions)`, `nodeCache (from OmegaWorkflowRunOptions)`, `childCheckpoints (from OmegaWorkflowRunOptions)`, `maxSupersteps (from OmegaWorkflowRunOptions)`, `onEvent (from OmegaWorkflowRunOptions)`, `stepHooks (from OmegaWorkflowRunOptions)`, `askedRunObserver (from OmegaWorkflowRunOptions)`, `askAgentHandleScope (from OmegaWorkflowRunOptions)`, `checkpoint (from AgentWorkflowResumeOptions)`, `previousSteps (from AgentWorkflowResumeOptions)`, `previousCheckpoints (from AgentWorkflowResumeOptions)`, `pauseAtStart (from AgentWorkflowResumeOptions)`, `runId (from AgentWorkflowResumeOptions)`, `allowGraphChange (from AgentWorkflowResumeOptions)`, `allowUnfingerprintedCheckpoint (from AgentWorkflowResumeOptions)`.
+Fields: `orgId (from AgentWorkflowRunInput)`, `workspaceId (from AgentWorkflowRunInput)`, `sessionId (from AgentWorkflowRunInput)`, `metadata (from AgentWorkflowRunInput)`, `breakpoints (from OmegaWorkflowRunOptions)`, `userId (from AgentWorkflowRunInput)`, `now (from OmegaWorkflowRunOptions)`, `signal (from AgentWorkflowRunInput)`, `agents (from OmegaWorkflowRunOptions)`, `traceParent (from AgentWorkflowRunInput)`, `drain (from AgentWorkflowRunInput)`, `maxConcurrency (from AgentWorkflowRunnerOptions)`, `maxSendItems (from AgentWorkflowRunnerOptions)`, `subgraphs (from AgentWorkflowRunnerOptions)`, `childCheckpointsRunId (from AgentWorkflowRunnerOptions)`, `nodeCache (from OmegaWorkflowRunOptions)`, `childCheckpoints (from OmegaWorkflowRunOptions)`, `maxSupersteps (from OmegaWorkflowRunOptions)`, `onEvent (from OmegaWorkflowRunOptions)`, `stepHooks (from OmegaWorkflowRunOptions)`, `askedRunObserver (from OmegaWorkflowRunOptions)`, `askAgentHandleScope (from OmegaWorkflowRunOptions)`, `checkpoint (from AgentWorkflowResumeOptions)`, `previousSteps (from AgentWorkflowResumeOptions)`, `previousCheckpoints (from AgentWorkflowResumeOptions)`, `pauseAtStart (from AgentWorkflowResumeOptions)`, `runId (from AgentWorkflowResumeOptions)`, `allowGraphChange (from AgentWorkflowResumeOptions)`, `allowUnfingerprintedCheckpoint (from AgentWorkflowResumeOptions)`.
 
 ## OmegaWorkflowRetryOptions
 
@@ -8546,7 +8516,7 @@ Fields: `siteUrl`, `username`, `applicationPassword`, `getCredentials`, `token`,
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/work-agent/types.ts`; reached from `defineWorkAgent(config) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `name`, `rootDir`, `autonomy`, `budgetDefaults`, `now`, `newId`.
+Fields: `name`, `rootDir`, `sandbox`, `autonomy`, `budgetDefaults`, `now`, `newId`.
 
 ## WorkflowCheckpointerOptions
 

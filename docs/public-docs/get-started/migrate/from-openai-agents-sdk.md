@@ -392,7 +392,7 @@ A handoff route can require approval with `handoffPolicies`. `app.run` asks the 
 
 <details><summary>Source</summary>
 
-The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1892-2051`), which routes a handoff whose policy requires approval only when `approveHandoff` approves it (`packages/core/src/framework.ts:1995-1996`, `packages/core/src/framework.ts:8247-8303`).
+The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1893-2052`), which routes a handoff whose policy requires approval only when `approveHandoff` approves it (`packages/core/src/framework.ts:1996-1997`, `packages/core/src/framework.ts:8251-8307`).
 
 </details>
 
@@ -700,7 +700,7 @@ To let a model split a task across several workers and check their results, use 
 >
 <details><summary>Source</summary>
 
-The handoff tool's schema, an agent id and a reason: `packages/core/src/runtime.ts:10373-10414`. A voice turn runs speech-to-text, the agent and text-to-speech: `packages/core/src/speech.ts:778-785`. A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4194-4224`, `packages/core/src/society-runtime.ts:4196-4224`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4338-4349`, `packages/core/src/society-runtime.ts:7504-7512`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:2989`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4464-4489`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4490-4516`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
+The handoff tool's schema, an agent id and a reason: `packages/core/src/runtime.ts:10389-10430`. A voice turn runs speech-to-text, the agent and text-to-speech: `packages/core/src/speech.ts:778-785`. A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4194-4224`, `packages/core/src/society-runtime.ts:4196-4224`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4338-4349`, `packages/core/src/society-runtime.ts:7504-7512`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:2989`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4464-4489`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4490-4516`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-159`).
 
 </details>
 

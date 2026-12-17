@@ -144,7 +144,7 @@ const readJob = (waitMs: number, id = "r1"): Step => (jobId) => call("shell_outp
 async function gateRun(script: readonly Step[]): Promise<{ readonly report: VerifyGateReport | undefined; readonly states: string[] }> {
   const provider = new ScriptedProvider([...script, done]);
   const profile = fullProfile({ organs: leanProfile().organs, webSearch: false, toolConcurrency: 1 });
-  const result = await createHarnessAgent({ profile, provider }).runTask({
+  const result = await createHarnessAgent({ profile, provider, sandboxKind: "local" }).runTask({
     taskId: "gate-background", goal: "Write answer.txt and check it.", workdir: workspace(), maxTurns: 12,
     allowedTools: ["file_write", "shell", "shell_output", "shell_kill"]
   });

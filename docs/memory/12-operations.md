@@ -1364,7 +1364,7 @@ read at 4 580 ms and two vector reads at ~6 750 ms each) and no single one of th
 
 <details><summary>Source</summary>
 
-The `PsqlBridgeOptions.timeoutMs` default: `packages/memory/src/backends/memory-pgvector-client.ts:149`.
+The `PsqlBridgeOptions.timeoutMs` default: `packages/memory/src/backends/memory-pgvector-client.ts:159`.
 
 </details>
 
@@ -1420,13 +1420,17 @@ lexical and graph terms only, with a top score of 5.5 against the healthy arm's 
 path. `memoryConnectorServesVectorSearch` answers whether a
 store is *configured* to serve; nothing answers whether the last query actually was served.
 
-**And watch the transport before you watch the database.** The default bridge is one `psql`
-process per statement with a **30 s per-statement** timeout, which makes it the most
-load-sensitive component on this path, and it fails by throwing rather than by slowing down. On a
-saturated machine (load average 67, ten containers) a no-op `docker exec … psql -c "select 1;"`
-measured **30.604 s** — enough to trip the default on its own — and **0.308 s** twelve minutes
-later at load average 46. A hundredfold swing with no change to the database, the store or the
-query. Supply your own pooled `PgVectorQueryClient` for anything you intend to keep up.
+**And watch the transport before you watch the database.** By default `createPsqlBridge` runs one
+`psql` subprocess per statement (so libpq settings such as `.pgpass`, `sslrootcert` and `PG*` env
+apply). With `OMEGA_PGVECTOR_BRIDGE=tcp`, TCP PostgreSQL URLs without a custom wrapper command use
+an opt-in built-in bounded TCP wire connection pool instead (one per bridge, sized by `maxConnections`,
+default `4`, or `OMEGA_PGVECTOR_MAX_CONNECTIONS`; it does not read libpq settings). On the `psql` path
+(the default, `commandArgs` wrappers such as `docker exec … psql`, Unix-socket URLs), concurrent
+subprocesses are capped by the same `maxConnections`, shared per process and connection string, so high
+agent concurrency queues cleanly instead of hitting PostgreSQL `max_connections` ("too many clients
+already"). Note that a `psql` subprocess fallback still pays process-spawn overhead per statement
+(on a saturated host a `docker exec … psql` call can exceed the 30 s per-statement timeout); use a
+direct TCP `connectionString` or supply a pooled `PgVectorQueryClient` for production workloads.
 
 <details><summary>Source</summary>
 

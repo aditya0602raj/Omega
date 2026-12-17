@@ -18,7 +18,7 @@ import { resolveStoreLexicalRecall } from "../memory-lexical-default.js";
 import { resolveStoreSelector } from "../memory-selection-default.js";
 import type { MemorySelector } from "../memory-selection.js";
 import { resolveMemoryVectorSearchOptions, type MemoryVectorSearchRequest, type MemoryVectorSearchResponse, type MemoryVectorSource } from "../memory-vector-capability.js";
-import { createPsqlBridge, type PgVectorQueryClient, type PsqlBridgeOptions } from "./memory-pgvector-client.js";
+import { createPsqlBridge, isSessionPerQueryClient, type PgVectorQueryClient, type PsqlBridgeOptions } from "./memory-pgvector-client.js";
 import { pgVectorAdmissionFilter, pgVectorAdmissionPredicate, readPgVectorCandidates, writePgVectorTerms } from "./memory-pgvector-candidates.js";
 import {
   pgVectorSupportsIterativeScan,
@@ -279,7 +279,7 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
       // The scan settings a filtered HNSW read may use depend on the server's pgvector (memory-pgvector-scan.ts).
       this.scan = {
         iterative: pgVectorSupportsIterativeScan(await readPgVectorExtensionVersion(this.client)),
-        ...this.annScan, sessionPerQuery: this.options.client === undefined // the store's own psql bridge: a new session per query
+        ...this.annScan, sessionPerQuery: isSessionPerQueryClient(this.client) // true only for per-statement psql subprocess bridge
       };
     }
   }

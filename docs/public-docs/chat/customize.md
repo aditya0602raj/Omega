@@ -151,7 +151,7 @@ The project cannot loosen five things:
 
 <details><summary>Source</summary>
 
-The two paths and the load are `packages/cli/src/chat/config.ts:381-536`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:579-688`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:712-752`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:547-577`.
+The two paths and the load are `packages/cli/src/chat/config.ts:383-538`, and the merge with its floors is `mergeChatConfigs`, `packages/cli/src/chat/config.ts:581-690`. Config values become launch flags only where no flag was given: `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:714-754`. `"memoryBlocks": false` becomes `--no-memory-blocks` for `omega chat` alone: `augmentChatArgsWithMemoryBlocksConfig`, `packages/cli/src/chat/memory-block-flag.ts:14-16`. The version stamp is `migrateProjectChatConfigFile`, `packages/cli/src/chat/config.ts:549-579`.
 
 </details>
 
@@ -392,7 +392,7 @@ Other commands that shape answers for the session: `/effort low|medium|high|xhig
 
 <details><summary>Source</summary>
 
-The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:74-122`, parsed at `packages/cli/src/chat/config.ts:272-374` and `packages/cli/src/chat/config.ts:1020-1048`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:242-244`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:487-499`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:31-51`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:162-197`: `packages/cli/src/chat/config.ts:381-383`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:69-71` and `packages/cli/src/chat/tui/keymap.ts:134-136`. Effort reaches the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:29-43`.
+The config keys are `ChatConfig`, `ChatTerminalPreferencesConfig` and `ChatBrowserConfig`, `packages/cli/src/chat/config.ts:76-124`, parsed at `packages/cli/src/chat/config.ts:274-376` and `packages/cli/src/chat/config.ts:1022-1050`. The title seeds the session title at `packages/cli/src/chat/operator-state.ts:242-244`. `preactionDeny` becomes the default-deny authorizer at `packages/cli/src/chat/omega-runtime.ts:487-499`. Notification settings are `NotifySettings`, `packages/cli/src/chat/notify-sinks.ts:39-47`. Full-screen preferences are `TuiPreferences`, `packages/cli/src/chat/tui/preferences.ts:31-51`. `backgrounds` is filled at `packages/cli/src/chat/tui/terminal-background.ts:67-76` and `packages/cli/src/chat/tui/terminal-background.ts:283-296`, and read when the query gets no answer and `COLORFGBG` says nothing at `packages/cli/src/chat/tui/terminal-background.ts:229-244`. Every file above resolves its directory through `connectHomeDir`, `packages/cli/src/connect/store.ts:162-197`: `packages/cli/src/chat/config.ts:383-385`, `packages/cli/src/chat/notify-sinks.ts:63-65`, `packages/cli/src/chat/tui/preferences.ts:69-71` and `packages/cli/src/chat/tui/keymap.ts:134-136`. Effort reaches the model request through `createChatReasoningEffortProvider`, `packages/cli/src/chat/reasoning-effort-provider.ts:29-43`.
 
 </details>
 
@@ -408,7 +408,7 @@ The docs tests check the first three and the last one.
 
 <details><summary>Source</summary>
 
-Parse failures become warnings at `packages/cli/src/chat/config.ts:166-199`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:766-791`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:120-151`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
+Parse failures become warnings at `packages/cli/src/chat/config.ts:168-201`; a corrupt project file refuses writes at `packages/cli/src/chat/config.ts:768-793`. The preferences store falls back at `packages/cli/src/chat/tui/preferences.ts:120-151`, and the notification store quarantines at `packages/cli/src/chat/notify-sinks.ts:2-19`.
 
 </details>
 

@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4326-4332`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6814-6824`, `packages/core/src/models.ts:7034-7047`, `packages/core/src/models.ts:7048-7062`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2962-2966`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4330-4336`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6814-6824`, `packages/core/src/models.ts:7034-7047`, `packages/core/src/models.ts:7048-7062`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2963-2967`.
 
 </details>
 
@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1600-1610`. The tool message: `packages/core/src/models.ts:7905-7922`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1600-1610`. The tool message: `packages/core/src/models.ts:7907-7924`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
 
 </details>
 

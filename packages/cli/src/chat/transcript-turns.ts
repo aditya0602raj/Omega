@@ -33,9 +33,30 @@ function isTaggedSyntheticTurn(message: Message): boolean {
  * controller wrote to the model as a user row (a steering row, which a resume hides from the user).
  * A steering row is known by its origin tag first, and by its exact header for rows saved untagged.
  */
+const RUNTIME_GENERATED_ORIGINS = new Set(["runtime", "system", "gate", "steering"]);
+
+/**
+ * True for a synthetic `role: "user"` row written by the controller (steering notes, completion
+ * gates, or `/compact` summaries), identified by origin metadata or exact steering headers.
+ */
+export function isRuntimeGeneratedUserMessage(message: Message): boolean {
+  if (message.role !== "user") return false;
+  if (isCompactionSummaryMessage(message) || isTaggedSyntheticTurn(message)) return true;
+  if (message.metadata !== undefined) {
+    if (ownField(message.metadata, "runtimeContinuation") === true || ownField(message.metadata, "steering") === true) {
+      return true;
+    }
+    const origin = ownField(message.metadata, "origin");
+    if (typeof origin === "string" && RUNTIME_GENERATED_ORIGINS.has(origin)) {
+      return true;
+    }
+  }
+  return typeof message.content === "string" && isRuntimeSteeringText(message.content);
+}
+
 export function opensTranscriptTurn(message: Message): boolean {
-  if (message.role !== "user" || isCompactionSummaryMessage(message) || isTaggedSyntheticTurn(message)) return false;
-  return typeof message.content !== "string" || !isRuntimeSteeringText(message.content);
+  if (message.role !== "user") return false;
+  return !isRuntimeGeneratedUserMessage(message);
 }
 
 /** The number of turns a summary row folded, when the fold recorded it. */

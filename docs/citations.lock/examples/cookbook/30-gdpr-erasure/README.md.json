@@ -5,9 +5,9 @@
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2139-2145": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:707-752": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so", "sha": "0a1cba7c5637" }],
-      "packages/core/src/runtime.ts:10296-10300": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
-      "packages/core/src/runtime.ts:9256-9284": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
-      "packages/core/src/runtime.ts:9291-9304": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
+      "packages/core/src/runtime.ts:10312-10316": [{ "text": "if (requestFailed && onFailure !== undefined) await failed();", "sha": "16cea5713e3e" }],
+      "packages/core/src/runtime.ts:9272-9300": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "ae1b06e8f2c6" }],
+      "packages/core/src/runtime.ts:9307-9320": [{ "text": "reason: review.decision.reason", "sha": "fd2600caab70" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:18": [{ "text": "const unverifiable: Check = async () => ({ referencesGone: false, auditContentResidual: true }), notOwned: Check = async () => ({ referencesGone: false, auditContentResidual: true, notOwned: true });", "sha": "dcc546bb2b01" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:36-61": [{ "text": "export function registerTenantErasureCheck(", "sha": "1b579d7b2e5d" }],
       "packages/memory/src/memory-deletion.ts:112-117": [{ "text": "try {", "sha": "2e7a96c171ac" }],

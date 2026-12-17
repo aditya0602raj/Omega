@@ -98,7 +98,7 @@ Each row links the Omega page that documents the feature, and the Mastra page it
 
 <details><summary>Source</summary>
 
-A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`), and `runOmegaVoiceTurn` transcribes the audio, runs your function and synthesizes its answer (`packages/core/src/speech.ts:785-828`). `DefineAgentOptions` has no voice field (`packages/core/src/framework.ts:305-437`).
+A speech provider has `transcribe` and `synthesize` (`packages/core/src/speech.ts:127-146`), and `runOmegaVoiceTurn` transcribes the audio, runs your function and synthesizes its answer (`packages/core/src/speech.ts:785-828`). `DefineAgentOptions` has no voice field (`packages/core/src/framework.ts:306-438`).
 
 </details>
 
@@ -697,7 +697,7 @@ Save the waiting run in a durable run store yourself; to continue after a restar
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2313-2330`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:997-1013`).
+`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2314-2331`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:997-1013`).
 
 </details>
 
@@ -758,11 +758,11 @@ These have the same Omega code whichever framework you come from. The LangChain 
 >
 <details><summary>Source</summary>
 
-The workflow cycle check (`packages/core/src/workflow-validation.ts:474-476`). A guardrail check runs on the new input and the final answer only (`packages/core/src/runtime.ts:2113-2121`, `packages/core/src/runtime.ts:9185-9223`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4123-4169`, `packages/core/src/society-runtime.ts:4142-4169`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4285-4315`, `packages/core/src/society-runtime.ts:7505-7512`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:2989`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4463-4489`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4490-4516`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-158`). A subtask runs only under the lease its own item was granted, and a refused one fails unrun (`packages/core/src/society-runtime.ts:6089-6102`, `packages/core/src/society-runtime.ts:6367-6381`); with `durableDispatch.resume`, a subtask the queue file shows completed, for the same work, reuses its recorded artifact (`packages/core/src/society-runtime.ts:5994-6000`, `packages/core/src/society-runtime.ts:5886-5924`, `packages/core/src/society-runtime.ts:6253-6277`).
+The workflow cycle check (`packages/core/src/workflow-validation.ts:474-476`). A guardrail check runs on the new input and the final answer only (`packages/core/src/runtime.ts:2113-2121`, `packages/core/src/runtime.ts:9201-9239`). A society member built from a `workerProvider` receives enabled `askMember` tools and adopted capability tools (`packages/core/src/society-runtime.ts:4123-4169`, `packages/core/src/society-runtime.ts:4142-4169`), run with the approval settings of `memberApproval` and no others (`packages/core/src/society-runtime.ts:4285-4315`, `packages/core/src/society-runtime.ts:7505-7512`); `maxConcurrentSubtasks` defaults to 1 (`packages/core/src/society-runtime.ts:2989`); success criteria are checked against tool evidence only when `workerCriterionVerifier` is set (`packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4463-4489`), and otherwise only when they quote exact text, against the member's artifact (`packages/core/src/society-runtime.ts:4490-4516`). The built-in prices: `packages/core/src/spend-budget.ts:124-127`; an unpriced model under a USD cap is refused in block mode (`packages/core/src/spend-budget.ts:155-158`). A subtask runs only under the lease its own item was granted, and a refused one fails unrun (`packages/core/src/society-runtime.ts:6089-6102`, `packages/core/src/society-runtime.ts:6367-6381`); with `durableDispatch.resume`, a subtask the queue file shows completed, for the same work, reuses its recorded artifact (`packages/core/src/society-runtime.ts:5994-6000`, `packages/core/src/society-runtime.ts:5886-5924`, `packages/core/src/society-runtime.ts:6253-6277`).
 
 
 Tracing to a file and OTLP export (the file sink, the exporter's state, and its `track` and `close`): `packages/core/src/file-trace-sink.ts:45-64`, `packages/core/src/otel-egress.ts:459-481`, `packages/core/src/otel-egress.ts:778-816`.
-Suspend and resume, with its test (the example's tool, workflow and `main`, and its test; the last range, in `framework.ts`, is handoff routing): `examples/docs/get-started/migrate/mg1/mastra/suspend.ts:15-37`, `examples/docs/get-started/migrate/mg1/mastra/suspend.ts:40-49`, `examples/docs/get-started/migrate/mg1/mastra/suspend.test.ts:20-59`, `packages/core/src/framework.ts:1928-2051`.
+Suspend and resume, with its test (the example's tool, workflow and `main`, and its test; the last range, in `framework.ts`, is handoff routing): `examples/docs/get-started/migrate/mg1/mastra/suspend.ts:15-37`, `examples/docs/get-started/migrate/mg1/mastra/suspend.ts:40-49`, `examples/docs/get-started/migrate/mg1/mastra/suspend.test.ts:20-59`, `packages/core/src/framework.ts:1929-2052`.
 
 </details>
 

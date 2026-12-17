@@ -379,7 +379,8 @@ describe("omega doctor sandbox: the full detail", () => {
     expect(report.protocol).toBe("omega-doctor-sandbox/v1");
     expect(report.networkNone).toMatchObject({ enforceable: false, backend: "refused" });
     expect(report.project).toEqual({ file: path.join(root, "omega.agent.json"), mode: "local", network: "none" });
-    expect(Object.keys(report)).toEqual(["protocol", "networkNone", "project", "chatShellMountNamespace", "line"]);
+    // chatShellAvailability is an additive field of the v1 document: whether chat's shell can start on this host now.
+    expect(Object.keys(report)).toEqual(["protocol", "networkNone", "project", "chatShellMountNamespace", "chatShellAvailability", "line"]);
     expect(report.line).toBe(LINE_REFUSED);
   });
 

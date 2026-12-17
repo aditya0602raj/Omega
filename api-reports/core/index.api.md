@@ -51855,6 +51855,7 @@ export interface ModelRetryOptions {
 export interface ModelRetryOptions {
     readonly resendGatewayErrorRunBudget?: number;
     readonly resendGatewayErrorStatus?: boolean;
+    readonly resendInternalServerErrorStatus?: boolean;
 }
 
 // @public
@@ -81029,6 +81030,9 @@ export interface ResolvedWorkspaceArtifactHarvestOptions {
     readonly skipHidden: boolean;
 }
 
+// @internal
+export function resolveEgressOnlyTraceSink(env?: Readonly<Record<string, string | undefined>>): TraceSink;
+
 // @public
 export function resolveEnvProxyUrl(target: string | URL, env?: NodeJS.ProcessEnv): URL | undefined;
 
@@ -103515,6 +103519,7 @@ export interface WorkAgentConfig {
     readonly newId?: (prefix: string) => string;
     readonly now?: () => number;
     readonly rootDir?: string;
+    readonly sandbox?: HarnessConfig["sandbox"];
 }
 
 // @public

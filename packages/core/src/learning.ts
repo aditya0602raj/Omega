@@ -1468,7 +1468,15 @@ export class ContinualLearningEngine {
 
   async captureToolResults(agent: AgentSpec, results: ToolResult[]): Promise<LearningItem[]> {
     const captured: LearningItem[] = [];
-    for (const result of results) {
+    const seenCounts = results.length > 64 ? new Map<string, number>() : undefined;
+    const slice = results.length > 64 ? results.slice(-64) : results;
+    for (const result of slice) {
+      if (seenCounts !== undefined) {
+        const key = `${result.name}:${result.ok ? "ok" : "err"}`;
+        const count = seenCounts.get(key) ?? 0;
+        if (count >= 4) continue;
+        seenCounts.set(key, count + 1);
+      }
       const signal: LearningSignal = result.ok
         ? {
             kind: "tool_success",

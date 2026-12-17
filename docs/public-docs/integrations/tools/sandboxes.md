@@ -505,7 +505,7 @@ command ran in it: true, exit code 0, out.txt says "built"
 
 <details><summary>Source</summary>
 
-How the harness picks the provider (`packages/core/src/harness-os/sdk/internal.ts:105-141`, `packages/core/src/harness-os/sdk/define-harness.ts:116`); a process's workspace, `ctx.exec` and `ctx.artifacts.store` (`packages/core/src/harness-os/sdk/define-agent-process.ts:189-281`).
+How the harness picks the provider (`packages/core/src/harness-os/sdk/internal.ts:111-147`, `packages/core/src/harness-os/sdk/define-harness.ts:116`); a process's workspace, `ctx.exec` and `ctx.artifacts.store` (`packages/core/src/harness-os/sdk/define-agent-process.ts:189-281`).
 
 </details>
 

@@ -43,7 +43,7 @@ Run agents on any model OpenRouter routes to by writing `openrouter:<provider>/<
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6819`. The first colon splits the prefix from the model name: `packages/core/src/models.ts:7021-7023`. The provider the prefix builds: `packages/core/src/models.ts:7083-7102`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8014-8034`. Images: `packages/core/src/models.ts:7643-7652`. Declines: `packages/core/src/models.ts:1020-1034`, `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8869-8878`. Usage: `packages/core/src/models.ts:8563-8631`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5406-5434`; `runJson` checks the reply, `packages/core/src/framework.ts:5240-5261`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6819`. The first colon splits the prefix from the model name: `packages/core/src/models.ts:7021-7023`. The provider the prefix builds: `packages/core/src/models.ts:7083-7102`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8016-8036`. Images: `packages/core/src/models.ts:7645-7654`. Declines: `packages/core/src/models.ts:1020-1034`, `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8871-8880`. Usage: `packages/core/src/models.ts:8565-8633`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5410-5438`; `runJson` checks the reply, `packages/core/src/framework.ts:5244-5265`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -99,7 +99,7 @@ stand-in saw: POST /api/v1/chat/completions, model qwen/qwen3-coder, the key as 
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7064-7065`, `packages/core/src/models.ts:1183-1188`. `runAgent` builds the provider: `packages/core/src/framework.ts:2960-2966`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7064-7065`, `packages/core/src/models.ts:1183-1188`. `runAgent` builds the provider: `packages/core/src/framework.ts:2961-2967`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -234,7 +234,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7111-7134`, `packages/core/src/models.ts:6869-6870`, `packages/core/src/models.ts:7137-7145`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:740-775`, `packages/core/src/models.ts:1116-4579`, `packages/core/src/models.ts:9964-9969`.
+`packages/core/src/models.ts:7111-7134`, `packages/core/src/models.ts:6869-6870`, `packages/core/src/models.ts:7137-7145`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:740-775`, `packages/core/src/models.ts:1116-4579`, `packages/core/src/models.ts:9966-9971`.
 
 </details>
 
@@ -289,7 +289,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6844-6940`, `packages/core/src/models.ts:6814-6824`, `packages/core/src/models.ts:7064-7065`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2960-2966`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1085-1102`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9940-9986`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
+The options and where the key is read: `packages/core/src/models.ts:6844-6940`, `packages/core/src/models.ts:6814-6824`, `packages/core/src/models.ts:7064-7065`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2961-2967`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1085-1102`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9942-9988`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
 
 </details>
 
@@ -404,7 +404,7 @@ The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1556-1611`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8633-8641`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:161-380`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1235-1289`, `packages/core/src/models.ts:8563-8631`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1488-1503`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:65-105`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`.
+The body fields the provider can send: `packages/core/src/models.ts:1556-1611`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8635-8643`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:161-380`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1235-1289`, `packages/core/src/models.ts:8565-8633`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1488-1503`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:65-105`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`.
 
 </details>
 

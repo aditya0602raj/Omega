@@ -57,7 +57,7 @@ Error: Tool already registered: get_order
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1780-1811`).
+`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1781-1812`).
 
 </details>
 
@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7033-7042`.
+`packages/core/src/runtime.ts:7048-7057`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2586-2591` and `packages/core/src/runtime.ts:4772-4782`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6835-6851` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2586-2591` and `packages/core/src/runtime.ts:4773-4783`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6850-6866` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:358-396`, `packages/cli/src/chat/mcp-probe.ts:192-197`, `packages/cli/src/chat/mcp-probe.ts:247-275`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:390-428`, `packages/cli/src/chat/mcp-probe.ts:192-197`, `packages/cli/src/chat/mcp-probe.ts:247-275`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1087-1098`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:930-947`, `packages/cli/src/chat/mcp-bridge.ts:95-112`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1131-1142`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:941-963`, `packages/cli/src/chat/mcp-bridge.ts:95-112`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:373-395`. Chat configuration: `packages/cli/src/chat/config.ts:631-649`.
+Scoped probe: `packages/cli/src/mcp-command.ts:405-427`. Chat configuration: `packages/cli/src/chat/config.ts:633-651`.
 
 </details>
 
@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:152-168`, `packages/cli/src/plugin-command.ts:476-481`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:100-102`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:152-168`, `packages/cli/src/plugin-command.ts:476-481`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:101-103`.
 
 </details>
 
@@ -358,7 +358,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:10935-10939`); with no handler, the call is refused (`packages/core/src/runtime.ts:10147-10163`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:10951-10955`); with no handler, the call is refused (`packages/core/src/runtime.ts:10163-10179`).
 
 </details>
 
@@ -487,7 +487,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:29-33`, `packages/cli/src/mcp-command.ts:128-131`, `packages/cli/src/doctor/checks.ts:235-237`.
+`packages/cli/src/mcp-command.ts:30-34`, `packages/cli/src/mcp-command.ts:135-138`, `packages/cli/src/doctor/checks.ts:235-237`.
 
 </details>
 

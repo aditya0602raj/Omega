@@ -448,7 +448,7 @@ A workflow does not validate its input or output against a schema, as a flow doe
 
 <details><summary>Source</summary>
 
-`DefineWorkflowOptions` has no input or output schema field (`packages/core/src/framework.ts:990-1028`).
+`DefineWorkflowOptions` has no input or output schema field (`packages/core/src/framework.ts:991-1029`).
 
 </details>
 

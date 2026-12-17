@@ -114,7 +114,7 @@ const CITES = [
   ["cookbook", "a failed poll sleeps and retries with no output", "packages/gateway/src/adapters/telegram.ts:367-385", "const loop = async (): Promise<void> => {"],
   ["gateway", "the gate and `authorize` branches (", "packages/gateway/src/runner.ts:165-182", "if (options.gate !== undefined) {"],
   ["gateway", "the per-session queue (", "packages/gateway/src/runner.ts:193-200", "const prior = tails.get(sessionKey)"],
-  ["gateway", "The `\"session\"` preset recalls", "packages/core/src/framework.ts:7675-7677", "if (preset === \"session\") {"],
+  ["gateway", "The `\"session\"` preset recalls", "packages/core/src/framework.ts:7679-7681", "if (preset === \"session\") {"],
   ["gateway", "share the persisted salt (", "packages/gateway/src/fs-stores.ts:114-127", "export function gatewayPairingSalt("],
   ["gateway", "share the persisted salt (", "packages/gateway/src/fs-stores.ts:143-145", "export function createFsPairingStore("],
   ["gateway", "The files are", "packages/gateway/src/fs-stores.ts:67", "return jsonArrayPersistence<PairingRecord>(path.join(gatewayHomeDir(env), \"gateway-pairing.json\"))"],

@@ -42,7 +42,7 @@ Run agents on Mistral's models by writing `mistral:<model>` as the agent's model
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6823`. The provider the prefix builds: `packages/core/src/models.ts:7083-7102`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8014-8034`. Images: `packages/core/src/models.ts:7643-7652`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8869-8878`. Usage: `packages/core/src/models.ts:8563-8631`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5406-5434`; `runJson` checks the reply, `packages/core/src/framework.ts:7800-7835`; the request body has a `response_format` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6823`. The provider the prefix builds: `packages/core/src/models.ts:7083-7102`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8016-8036`. Images: `packages/core/src/models.ts:7645-7654`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8871-8880`. Usage: `packages/core/src/models.ts:8565-8633`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5410-5438`; `runJson` checks the reply, `packages/core/src/framework.ts:7804-7839`; the request body has a `response_format` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -98,7 +98,7 @@ stand-in saw: POST /v1/chat/completions, model mistral-large-latest, the key as 
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7064-7065`, `packages/core/src/models.ts:1183-1188`. `runAgent` builds the provider: `packages/core/src/framework.ts:2962-2966`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7064-7065`, `packages/core/src/models.ts:1183-1188`. `runAgent` builds the provider: `packages/core/src/framework.ts:2963-2967`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -267,7 +267,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6844-6940`, `packages/core/src/models.ts:6809-6824`, `packages/core/src/models.ts:7064-7065`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2962-2966`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1085-1102`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9940-9986`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
+The options and where the key is read: `packages/core/src/models.ts:6844-6940`, `packages/core/src/models.ts:6809-6824`, `packages/core/src/models.ts:7064-7065`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2963-2967`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1085-1102`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9942-9988`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
 
 </details>
 
@@ -369,7 +369,7 @@ The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1556-1611`. What it reads from a reply: `packages/core/src/models.ts:1235-1289`, `packages/core/src/models.ts:8563-8631`. The error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`.
+The body fields the provider can send: `packages/core/src/models.ts:1556-1611`. What it reads from a reply: `packages/core/src/models.ts:1235-1289`, `packages/core/src/models.ts:8565-8633`. The error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`.
 
 </details>
 

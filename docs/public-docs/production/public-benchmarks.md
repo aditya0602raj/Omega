@@ -946,7 +946,7 @@ Generation 3 ran but wrote no `results.json`, so it counts as executed, not eval
 
 <details><summary>Source</summary>
 
-The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:9922-9925`).
+The manifest (`packages/bench/src/sia-reference.ts:219-290`). The inspection and its findings (`packages/bench/src/sia-reference.ts:292-341`, `packages/bench/src/sia-reference.ts:723-750`). The import, generation status and summary (`packages/bench/src/sia-reference.ts:343-390`, `packages/bench/src/sia-reference.ts:545-589`). The gate (`packages/bench/src/sia-reference.ts:392-454`, `packages/bench/src/sia-reference.ts:591-627`). The commands (`packages/cli/src/cli-main.ts:10107-10110`).
 
 </details>
 

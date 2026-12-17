@@ -299,6 +299,8 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
     return pickNonEmpty(entry.apiKey, entry.accessToken, entry.token);
   };
 
+  const explicitBackendRaw = pickNonEmpty(env["OMEGA_ACP_BACKEND"], env["OMEGA_BACKEND"])?.toLowerCase();
+  const explicitBackend = explicitBackendRaw === "google" ? "gemini" : explicitBackendRaw;
   const explicitModel = pickNonEmpty(options.model, env["OMEGA_ACP_MODEL"], env["OMEGA_MODEL"]);
 
   // 1. Custom OpenAI-compatible gateway / proxy via OMEGA_MODEL_BASE_URL
@@ -321,6 +323,7 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
   if (
     openAiBaseUrl &&
     openAiKey &&
+    (explicitBackend === undefined || explicitBackend === "openai") &&
     (!explicitModel || explicitModel.startsWith("openai:") || !explicitModel.includes(":"))
   ) {
     const modelName = explicitModel?.startsWith("openai:")
@@ -337,8 +340,27 @@ export function resolveOmegaAcpProvider(options: OmegaAcpBackendOptions = {}): M
 
   // 3. Explicit vendor:model or inferred vendor from env / connect.json
   const providerCandidates: Array<{ readonly spec: string; readonly apiKey?: string }> = [];
-  if (explicitModel) {
-    const spec = explicitModel.includes(":") ? explicitModel : `openai:${explicitModel}`;
+  const defaultModelForBackend = (backend: string): string => {
+    switch (backend) {
+      case "anthropic":
+      case "claude":
+        return "claude-sonnet-4-6";
+      case "gemini":
+        return "gemini-2.5-flash";
+      case "openrouter":
+        return "anthropic/claude-sonnet-4";
+      case "groq":
+        return "llama-3.3-70b-versatile";
+      case "openai":
+      default:
+        return "gpt-4o-mini";
+    }
+  };
+  if (explicitModel || (explicitBackend !== undefined && explicitBackend !== "gateway")) {
+    const vendorPrefix = explicitBackend !== undefined && explicitBackend !== "gateway" ? explicitBackend : "openai";
+    const spec = explicitModel
+      ? (explicitModel.includes(":") ? explicitModel : `${vendorPrefix}:${explicitModel}`)
+      : `${vendorPrefix}:${defaultModelForBackend(vendorPrefix)}`;
     const vendor = spec.slice(0, spec.indexOf(":")).toLowerCase();
     const keyFromStore = storedKey(vendor);
     providerCandidates.push({

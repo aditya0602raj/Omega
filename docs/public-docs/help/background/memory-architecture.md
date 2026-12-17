@@ -242,7 +242,7 @@ Each driver is auditable in its own files, and a backend adds nothing to `node_m
 
 <details><summary>Source</summary>
 
-`packages/memory/package.json` (no `dependencies`); the optional-dependency rules: `packages/memory/src/memory-optional-dependency.ts:1-40`, the error at `packages/memory/src/memory-optional-dependency.ts:69`; the clients: `packages/memory/src/backends/memory-redis-client.ts:12-21`, `packages/memory/src/backends/memory-mongodb-client.ts:6-11`, `packages/memory/src/backends/memory-pgvector-client.ts:1-15`; SigV4 over `fetch`: `packages/memory/src/backends/memory-neptune-analytics.ts:129`; Neo4j's Query API: `packages/memory/src/backends/memory-neo4j.ts:36-46`.
+`packages/memory/package.json` (no `dependencies`); the optional-dependency rules: `packages/memory/src/memory-optional-dependency.ts:1-40`, the error at `packages/memory/src/memory-optional-dependency.ts:69`; the clients: `packages/memory/src/backends/memory-redis-client.ts:12-21`, `packages/memory/src/backends/memory-mongodb-client.ts:6-11`, `packages/memory/src/backends/memory-pgvector-client.ts:1-16`; SigV4 over `fetch`: `packages/memory/src/backends/memory-neptune-analytics.ts:129`; Neo4j's Query API: `packages/memory/src/backends/memory-neo4j.ts:36-46`.
 
 </details>
 

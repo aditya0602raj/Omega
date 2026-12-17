@@ -43,7 +43,7 @@ Run agents on a model you deployed in Azure OpenAI or Azure AI Foundry by writin
 
 <details><summary>Source</summary>
 
-The route and the variables it reads: `packages/core/src/models.ts:7056`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:22`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:136-142`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8014-8039`, `packages/core/src/models.ts:7643-7652`, `packages/core/src/models.ts:8748-8820`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8869-8878`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
+The route and the variables it reads: `packages/core/src/models.ts:7056`, `packages/core/src/azure-openai-provider.ts:205-230`. The URL, the `api-version` default and the v1 endpoint: `packages/core/src/azure-openai-endpoint.ts:22`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The `api-key` header and the bearer token: `packages/core/src/azure-openai-endpoint.ts:136-142`. What the provider supports and how it bills: `packages/core/src/azure-openai-provider.ts:118-125`. The body, tool names, images, streaming and usage are the Chat Completions provider's: `packages/core/src/azure-openai-provider.ts:156-166`, `packages/core/src/models.ts:8016-8041`, `packages/core/src/models.ts:7645-7654`, `packages/core/src/models.ts:8750-8822`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8871-8880`. The body fields Azure adds: `packages/core/src/azure-openai-provider.ts:259-268`. The rows are asserted by `packages/core/src/azure-openai.test.ts:1-405` and `examples/docs/integrations/models/im2/azure-openai.test.ts:1-96`.
 
 </details>
 
@@ -83,7 +83,7 @@ Run the [live smoke test](#live-smoke-test). A pass means all three are right.
 
 <details><summary>Source</summary>
 
-The endpoint is required and read when the provider is built: `packages/core/src/azure-openai-provider.ts:212-217`. No header is sent without a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. How the endpoint picks the API, and the refused endpoints: `packages/core/src/azure-openai-endpoint.ts:84-122`. `runAgent` builds the provider: `packages/core/src/framework.ts:2962-2966`.
+The endpoint is required and read when the provider is built: `packages/core/src/azure-openai-provider.ts:212-217`. No header is sent without a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. How the endpoint picks the API, and the refused endpoints: `packages/core/src/azure-openai-endpoint.ts:84-122`. `runAgent` builds the provider: `packages/core/src/framework.ts:2963-2967`.
 
 </details>
 
@@ -220,7 +220,7 @@ AZURE_OPENAI_DEPLOYMENT=my-gpt-4o node --import tsx --test examples/docs/integra
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:6844-6940`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:9942-9953`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
+The options: `packages/core/src/models.ts:6844-6940`. What the route passes on: `packages/core/src/azure-openai-provider.ts:205-230`. The provider keeps the `fetch` it was built with: `packages/core/src/azure-openai-provider.ts:161`. The `oneKey` option: `packages/core/src/models.ts:9944-9955`. Azure's exclusion and the explicit gateway route: `packages/core/src/one-key-gateway.ts:518-579`.
 
 </details>
 
@@ -299,7 +299,7 @@ The test checks that the token reaches the request as a bearer with no `api-key`
 
 <details><summary>Source</summary>
 
-The options and the provider: `packages/core/src/azure-openai-provider.ts:45-100`, `packages/core/src/azure-openai-provider.ts:118-198`. `createAzureOpenAIProvider` builds it: `packages/core/src/azure-openai.ts:34-36`. A token wins over a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. `response_format` and `max_completion_tokens`: `packages/core/src/azure-openai-provider.ts:259-268`. The hard-budget estimate counts both: `packages/core/src/azure-openai-provider.ts:169-181`. `runJson` checks the reply: `packages/core/src/framework.ts:7804-7835`.
+The options and the provider: `packages/core/src/azure-openai-provider.ts:45-100`, `packages/core/src/azure-openai-provider.ts:118-198`. `createAzureOpenAIProvider` builds it: `packages/core/src/azure-openai.ts:34-36`. A token wins over a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. `response_format` and `max_completion_tokens`: `packages/core/src/azure-openai-provider.ts:259-268`. The hard-budget estimate counts both: `packages/core/src/azure-openai-provider.ts:169-181`. `runJson` checks the reply: `packages/core/src/framework.ts:7808-7839`.
 
 </details>
 
@@ -437,7 +437,7 @@ The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `pack
 
 <details><summary>Source</summary>
 
-What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1556-1611`. What the provider reads from a reply: `packages/core/src/models.ts:1235-1289`, `packages/core/src/models.ts:8563-8631`.
+What the route reads: `packages/core/src/azure-openai-provider.ts:205-230`. The body fields: `packages/core/src/azure-openai-provider.ts:259-268`, `packages/core/src/models.ts:1556-1611`. What the provider reads from a reply: `packages/core/src/models.ts:1235-1289`, `packages/core/src/models.ts:8565-8633`.
 
 </details>
 

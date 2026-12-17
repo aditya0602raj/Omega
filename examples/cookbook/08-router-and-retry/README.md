@@ -139,7 +139,7 @@ A bare provider, as here, carries no hints, so only the number of modalities it 
 
 <details><summary>Source</summary>
 
-The options and route hints: `packages/core/src/framework.ts:1525-1542`, `packages/core/src/framework.ts:1598-1649`. The call loop, the failure record and both error messages: `packages/core/src/framework.ts:4481-4508`, `packages/core/src/framework.ts:4936-4938`. The preset weights: `packages/core/src/framework.ts:4700-4733`. Modality filtering, ranking and the score: `packages/core/src/framework.ts:4780-4830`. The routed request's metadata: `packages/core/src/framework.ts:4832-4853`.
+The options and route hints: `packages/core/src/framework.ts:1526-1543`, `packages/core/src/framework.ts:1599-1650`. The call loop, the failure record and both error messages: `packages/core/src/framework.ts:4485-4512`, `packages/core/src/framework.ts:4940-4942`. The preset weights: `packages/core/src/framework.ts:4704-4737`. Modality filtering, ranking and the score: `packages/core/src/framework.ts:4784-4834`. The routed request's metadata: `packages/core/src/framework.ts:4836-4857`.
 
 </details>
 
@@ -175,7 +175,7 @@ The router stamps each response with its routing decision, and the runtime copie
 
 <details><summary>Source</summary>
 
-The router's evidence on the response: `packages/core/src/framework.ts:4855-4878`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:5973-5983`, `packages/core/src/runtime.ts:11053-11097`.
+The router's evidence on the response: `packages/core/src/framework.ts:4859-4882`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:5977-5987`, `packages/core/src/runtime.ts:11069-11113`.
 
 </details>
 

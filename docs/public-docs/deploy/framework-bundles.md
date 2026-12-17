@@ -117,7 +117,7 @@ omega framework status .omega/framework/support-desk/omega.framework.json --requ
 
 <details><summary>Source</summary>
 
-`prepareFramework` builds the bundle, turns it into files unless `files` is `false`, and checks them when there is a manifest (`packages/core/src/framework.ts:2591-2621`). Agent specs retain their ids (`packages/core/src/framework.ts:3906`); agent file paths and the default manifest name are set at `packages/core/src/framework.ts:3968-3975` and `packages/core/src/framework.ts:4014`. The check compares each listed file's fingerprint with the manifest (`packages/core/src/framework.ts:4200-4209`). The plan's commands and their receipt paths: `packages/core/src/framework.ts:6301-6431`, `packages/core/src/framework.ts:6686-6688`. `status` exits 1 on a failed receipt, and with `--require-complete` on an unfinished plan (`packages/cli/src/framework-command.ts:172`).
+`prepareFramework` builds the bundle, turns it into files unless `files` is `false`, and checks them when there is a manifest (`packages/core/src/framework.ts:2592-2622`). Agent specs retain their ids (`packages/core/src/framework.ts:3910`); agent file paths and the default manifest name are set at `packages/core/src/framework.ts:3972-3979` and `packages/core/src/framework.ts:4018`. The check compares each listed file's fingerprint with the manifest (`packages/core/src/framework.ts:4204-4213`). The plan's commands and their receipt paths: `packages/core/src/framework.ts:6305-6435`, `packages/core/src/framework.ts:6690-6692`. `status` exits 1 on a failed receipt, and with `--require-complete` on an unfinished plan (`packages/cli/src/framework-command.ts:172`).
 
 </details>
 
@@ -247,7 +247,7 @@ The release plan names its receipt files after the bundle id, under `.omega/fram
 
 <details><summary>Source</summary>
 
-The id: `packages/core/src/framework.ts:3894`, with the slug rule at `packages/core/src/framework.ts:7739-7742`. Metadata merging: `packages/core/src/framework.ts:7558-7565`.
+The id: `packages/core/src/framework.ts:3898`, with the slug rule at `packages/core/src/framework.ts:7743-7746`. Metadata merging: `packages/core/src/framework.ts:7562-7569`.
 
 </details>
 
@@ -296,7 +296,7 @@ Pass `agents` to ship part of an app. Leave it out when the app holds exactly wh
 
 <details><summary>Source</summary>
 
-The app's agents are the default (`packages/core/src/framework.ts:2594`). Explicit, workflow and inline workflow agents are merged by id, and an empty bundle is refused (`packages/core/src/framework.ts:3902-3911`).
+The app's agents are the default (`packages/core/src/framework.ts:2595`). Explicit, workflow and inline workflow agents are merged by id, and an empty bundle is refused (`packages/core/src/framework.ts:3906-3915`).
 
 </details>
 
@@ -335,7 +335,7 @@ The generated suites add their own judges on top of yours: every agent run must 
 
 <details><summary>Source</summary>
 
-Default and validated cases: `packages/core/src/framework.ts:6801-6819`. The agent suite and its judges: `packages/core/src/framework.ts:6821-6876`. The workflow case judges: `packages/core/src/framework.ts:6911-6938`.
+Default and validated cases: `packages/core/src/framework.ts:6805-6823`. The agent suite and its judges: `packages/core/src/framework.ts:6825-6880`. The workflow case judges: `packages/core/src/framework.ts:6915-6942`.
 
 </details>
 
@@ -375,7 +375,7 @@ An object you pass replaces that default whole. A field you leave out takes the 
 
 <details><summary>Source</summary>
 
-The bundle's defaults and where they are replaced: `packages/core/src/framework.ts:7539-7556`, `packages/core/src/framework.ts:7261`, `packages/core/src/framework.ts:7296`. The optimizers' own defaults: `packages/core/src/optimization.ts:328-336`, `packages/core/src/workflow-optimization.ts:1235-1242`.
+The bundle's defaults and where they are replaced: `packages/core/src/framework.ts:7543-7560`, `packages/core/src/framework.ts:7265`, `packages/core/src/framework.ts:7300`. The optimizers' own defaults: `packages/core/src/optimization.ts:328-336`, `packages/core/src/workflow-optimization.ts:1235-1242`.
 
 </details>
 
@@ -424,7 +424,7 @@ A bundle profile does not change what a run records: a run records the society t
 
 <details><summary>Source</summary>
 
-Which profile applies: `packages/core/src/framework.ts:6711-6723`. The profile becomes judges of the workflow suite: `packages/core/src/framework.ts:6878-6909`. The efficiency check's budget (`packages/core/src/framework.ts:7059-7064`) adds the records a governed run writes (`packages/core/src/workflow-deliberation-records.ts:69-79`).
+Which profile applies: `packages/core/src/framework.ts:6715-6727`. The profile becomes judges of the workflow suite: `packages/core/src/framework.ts:6882-6913`. The efficiency check's budget (`packages/core/src/framework.ts:7063-7068`) adds the records a governed run writes (`packages/core/src/workflow-deliberation-records.ts:69-79`).
 
 </details>
 
@@ -470,7 +470,7 @@ Use `files: false` when you need only `bundle`, for example to run `proof` or to
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2596-2606`.
+`packages/core/src/framework.ts:2597-2607`.
 
 </details>
 
@@ -538,7 +538,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The proof runs after the bundle is built (`packages/core/src/framework.ts:2607-2609`), with the bundle's workflow suites added when the plan has none (`packages/core/src/framework.ts:3647-3669`). The evidence: `packages/core/src/framework.ts:3671-3707`. An empty plan: `packages/core/src/framework.ts:2514-2516`.
+The proof runs after the bundle is built (`packages/core/src/framework.ts:2608-2610`), with the bundle's workflow suites added when the plan has none (`packages/core/src/framework.ts:3651-3673`). The evidence: `packages/core/src/framework.ts:3675-3711`. An empty plan: `packages/core/src/framework.ts:2515-2517`.
 
 </details>
 
@@ -591,7 +591,7 @@ Receipts of the release plan go under `.omega/framework/`, whatever `basePath` i
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:3962-4027` and `packages/core/src/framework.ts:6725-6738`. Receipt paths: `packages/core/src/framework.ts:6686-6688`.
+`packages/core/src/framework.ts:3966-4031` and `packages/core/src/framework.ts:6729-6742`. Receipt paths: `packages/core/src/framework.ts:6690-6692`.
 
 </details>
 

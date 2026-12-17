@@ -171,6 +171,7 @@ export async function main() {
   const config = {
     name: "release-desk",
     rootDir: join(root, "state"),
+    sandbox: "local" as const,
     sandboxOptions: { baseDir: join(root, "sandboxes") }
   };
   const definition: SocietyDefinition = {
@@ -206,7 +207,6 @@ export async function main() {
     sameProcesses,
     refused
   };
-}
 ```
 
 <!-- annotations -->
@@ -255,7 +255,8 @@ export async function main() {
   const root = tempRoot();
   const harness = await defineHarness({
     name: "release-desk",
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const crew = harness.defineSociety({
     name: "release-crew",
@@ -293,7 +294,6 @@ export async function main() {
     moved,
     after
   };
-}
 ```
 
 <!-- annotations -->
@@ -835,7 +835,8 @@ export async function main() {
   const harness = await defineHarness({
     name: "release-desk",
     rootDir: join(root, "state"), // (1)
-    sandboxOptions: { baseDir: join(root, "sandboxes") }
+    sandboxOptions: { baseDir: join(root, "sandboxes") },
+    sandbox: "local"
   }).start();
   const crew = harness.defineSociety({
     name: "release-crew",
@@ -861,7 +862,6 @@ export async function main() {
   console.log(`durable societies: ${durable.join(", ")}`);
   await harness.stop();
   return { root, crew, first, second };
-}
 ```
 
 <!-- annotations -->

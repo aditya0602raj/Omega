@@ -114,7 +114,7 @@ The planner is built with `tools: []`, so it is offered no tools. The solver and
 
 <details><summary>Source</summary>
 
-`defineTeam` and `inputFrom`: `packages/core/src/framework.ts:3771-3846`. The node input: `packages/core/src/workflow.ts:3668-3674`. One user message: `packages/core/src/workflow.ts:3797-3807`. `tools: []` in an agent step: `packages/core/src/workflow.ts:2644-2656`.
+`defineTeam` and `inputFrom`: `packages/core/src/framework.ts:3775-3850`. The node input: `packages/core/src/workflow.ts:3668-3674`. One user message: `packages/core/src/workflow.ts:3797-3807`. `tools: []` in an agent step: `packages/core/src/workflow.ts:2644-2656`.
 
 </details>
 
@@ -169,7 +169,7 @@ The spec copy in the graph names its tools but does not carry their code. Since 
 
 <details><summary>Source</summary>
 
-The embedded spec is what runs: `packages/core/src/workflow.ts:3156-3163`. The recorded step output: `packages/core/src/workflow.ts:2723-2730`. Tool registration in `runWorkflow`: `packages/core/src/framework.ts:2394-2396`. The team's agents ride beside the graph: `packages/core/src/framework.ts:3825-3831`, read back at `packages/core/src/framework.ts:5579-5584`.
+The embedded spec is what runs: `packages/core/src/workflow.ts:3156-3163`. The recorded step output: `packages/core/src/workflow.ts:2723-2730`. Tool registration in `runWorkflow`: `packages/core/src/framework.ts:2395-2397`. The team's agents ride beside the graph: `packages/core/src/framework.ts:3829-3835`, read back at `packages/core/src/framework.ts:5583-5588`.
 
 </details>
 
@@ -198,7 +198,7 @@ The embedded spec is what runs: `packages/core/src/workflow.ts:3156-3163`. The r
 
 <details><summary>Source</summary>
 
-The template root and interpolation: `packages/core/src/workflow.ts:4864-4912`. Step `input` in `defineWorkflow`: `packages/core/src/framework.ts:5644-5652`. Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the run has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/workflow.ts:2646`. The team protocol goes into metadata: `packages/core/src/framework.ts:3781-3784`, `packages/core/src/framework.ts:3823`.
+The template root and interpolation: `packages/core/src/workflow.ts:4864-4912`. Step `input` in `defineWorkflow`: `packages/core/src/framework.ts:5648-5656`. Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the run has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/workflow.ts:2646`. The team protocol goes into metadata: `packages/core/src/framework.ts:3785-3788`, `packages/core/src/framework.ts:3827`.
 
 </details>
 

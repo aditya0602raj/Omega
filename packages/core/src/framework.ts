@@ -1,3 +1,4 @@
+import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
 import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
@@ -2980,6 +2981,9 @@ export async function runAgent(
   const providers = built !== undefined ? [built] : appOptions.providers;
   const app = createOmega({
     ...appOptions,
+    ...(ownField(appOptions, "trace") === undefined
+      ? { trace: ownField(appOptions, "autoTracing") === false ? { record() {} } : resolveEgressOnlyTraceSink() }
+      : {}),
     ...(providers !== undefined ? { providers } : {}),
     agents: [resolved],
     defaultAgent: resolved.spec.id

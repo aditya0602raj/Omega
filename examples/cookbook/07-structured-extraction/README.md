@@ -99,7 +99,7 @@ export const invoiceOutput = jsonObjectOutput(
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` builds its schema with `jsonObjectSchema` (`packages/core/src/framework.ts:3504-3517`), which marks every key required and sets `additionalProperties: false` (`packages/core/src/framework.ts:3448-3475`). `parse` runs after validation and its result is `value` (`packages/core/src/framework.ts:5240-5261`).
+`jsonObjectOutput` builds its schema with `jsonObjectSchema` (`packages/core/src/framework.ts:3508-3521`), which marks every key required and sets `additionalProperties: false` (`packages/core/src/framework.ts:3452-3479`). `parse` runs after validation and its result is `value` (`packages/core/src/framework.ts:5244-5265`).
 
 </details>
 
@@ -131,7 +131,7 @@ That is the whole mechanism: the contract is text in the prompt. Omega sends the
 
 <details><summary>Source</summary>
 
-`agent()` passes the instructions through `appendOutputContract` (`packages/core/src/framework.ts:3262`), which writes the heading, the description, the instruction line and the schema (`packages/core/src/framework.ts:5403-5434`).
+`agent()` passes the instructions through `appendOutputContract` (`packages/core/src/framework.ts:3266`), which writes the heading, the description, the instruction line and the schema (`packages/core/src/framework.ts:5407-5438`).
 
 </details>
 
@@ -171,7 +171,7 @@ With `maxRepairs: 0` there is no repair turn inside `runJson`: a bad reply costs
 
 <details><summary>Source</summary>
 
-`runJson` and what it returns: `packages/core/src/framework.ts:2181-2186`, `packages/core/src/framework.ts:2296-2311`. Parsing and the extraction order: `packages/core/src/framework.ts:5263-5274`, `packages/core/src/json-reply.ts:33-70`. The validation error: `packages/core/src/framework.ts:5253-5258`, `packages/core/src/framework.ts:7893-7905`. `maxRepairs`: `packages/core/src/framework.ts:7767-7776`.
+`runJson` and what it returns: `packages/core/src/framework.ts:2182-2187`, `packages/core/src/framework.ts:2297-2312`. Parsing and the extraction order: `packages/core/src/framework.ts:5267-5278`, `packages/core/src/json-reply.ts:33-70`. The validation error: `packages/core/src/framework.ts:5257-5262`, `packages/core/src/framework.ts:7897-7909`. `maxRepairs`: `packages/core/src/framework.ts:7771-7780`.
 
 </details>
 
@@ -196,7 +196,7 @@ export async function classifyDocument(app, text) {
 
 <details><summary>Source</summary>
 
-A contract block written earlier is replaced, not appended to (`packages/core/src/framework.ts:5416-5429`), and the call-level contract is applied to the agent for that run (`packages/core/src/framework.ts:5440`).
+A contract block written earlier is replaced, not appended to (`packages/core/src/framework.ts:5420-5433`), and the call-level contract is applied to the agent for that run (`packages/core/src/framework.ts:5444`).
 
 </details>
 
@@ -224,7 +224,7 @@ A contract block written earlier is replaced, not appended to (`packages/core/sr
 
 <details><summary>Source</summary>
 
-The bounds, `pattern`, `format` and the combinators are checked by the tool-input validator, and other keywords are not (`packages/core/src/framework.ts:4479-4489`, `packages/core/src/framework.ts:4531-4533`). `runJson` routes through the loop `app.run` uses (`packages/core/src/framework.ts:2268`) and forwards the run options, such as the stream callback and `maxToolCalls` (`packages/core/src/framework.ts:4733-4740`).
+The bounds, `pattern`, `format` and the combinators are checked by the tool-input validator, and other keywords are not (`packages/core/src/framework.ts:4483-4493`, `packages/core/src/framework.ts:4535-4537`). `runJson` routes through the loop `app.run` uses (`packages/core/src/framework.ts:2269`) and forwards the run options, such as the stream callback and `maxToolCalls` (`packages/core/src/framework.ts:4737-4744`).
 
 </details>
 

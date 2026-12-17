@@ -774,11 +774,16 @@ function formatMcpInventoryAction(
       ? Math.min(Math.max(...inventory.servers.map((server) => server.name.length)), 20)
       : 0;
     const rows = serversWithAuth.map((server) => {
-      const dot = server.trusted ? s.success("●") : s.muted("·");
+      const dot = server.status === "disabled" ? s.muted("○") : server.trusted ? s.success("●") : s.muted("·");
       const name = s.accent(server.name.padEnd(nameWidth));
+      const pluginTag = server.pluginId !== undefined ? ` · plugin: ${server.pluginId}` : "";
+      if (server.status === "disabled") {
+        const meta = s.muted(`${server.transport} · ${server.trusted ? "trusted" : "gated"} · disabled · 0 tool(s)${pluginTag}`);
+        return `   ${dot} ${name}  ${meta}`;
+      }
       const authTag = mcpAuthStateTag(server.auth);
       const auth = server.auth.state === "ready" ? s.muted(authTag) : s.warn(authTag);
-      const meta = s.muted(`${server.transport} · ${server.trusted ? "trusted" : "gated"} · ${server.outage?.state ?? server.status} · ${server.tools.length} tool(s) · `);
+      const meta = s.muted(`${server.transport} · ${server.trusted ? "trusted" : "gated"} · ${server.outage?.state ?? server.status} · ${server.tools.length} tool(s)${pluginTag} · `);
       return `   ${dot} ${name}  ${meta}${auth}`;
     });
     return [
@@ -843,7 +848,11 @@ function formatMcpInventoryAction(
     ["transport", server.transport],
     ["trust", server.trusted ? "trusted" : "gated"],
     ["status", server.outage?.state ?? server.status],
+    ...(server.pluginId !== undefined ? [["source", `plugin ${server.pluginId} (managed by plugin — run: omega plugins disable ${server.pluginId})`]] : []),
     ["tools", server.tools.length > 0 ? server.tools.join(", ") : "none bridged"],
+    ...(server.cachedDiagnostic !== undefined && server.cachedDiagnostic.toolNames.length > 0
+      ? [["cached tools", `${server.cachedDiagnostic.toolNames.join(", ")} (cached — inactive while disabled)`]]
+      : []),
     ["config", `command=${server.config.commandConfigured ? "yes" : "no"} · url=${server.config.urlConfigured ? "yes" : "no"} · args=${server.config.argCount} · env keys=${server.config.envKeys.length} · headers=${server.config.headerNames.length}`]
   ] as const;
   const labelWidth = Math.max(...detailRows.map(([label]) => label.length));
@@ -907,6 +916,41 @@ function formatMcpToggleReceipt(
       "",
       `  ${s.muted(`receipt ${MCP_CONTROL_PROTOCOL}  ·  release ${formatMcpReleaseLink(releaseLink)}`)}`,
       `  ${s.muted(next.join("  ·  "))}`,
+      ""
+    ].join("\n");
+  }
+  const pluginServer = inventory.servers.find((server) => server.name.toLowerCase() === target.toLowerCase() && server.pluginId !== undefined);
+  if (pluginServer !== undefined) {
+    const pluginCmd = `omega plugins ${enable ? "enable" : "disable"} ${pluginServer.pluginId}`;
+    const pluginNote = `"${pluginServer.name}" is managed by plugin ${pluginServer.pluginId} — run: ${pluginCmd}`;
+    const releaseLink = mcpReleaseLink(`/mcp ${verb} ${target} --json`);
+    const receipt = cleanObject({
+      protocol: MCP_CONTROL_PROTOCOL,
+      command: `/mcp ${verb} ${target} --json`,
+      action,
+      status: "plugin-managed",
+      target: pluginServer.name,
+      pluginId: pluginServer.pluginId,
+      configKept: true,
+      configMutation: false,
+      toolCountDelta: 0,
+      appliedLive: false,
+      takesEffect: "none",
+      note: pluginNote,
+      releaseLink,
+      next: [pluginCmd, "/mcp list --json"]
+    });
+    if (json) {
+      return `${JSON.stringify({ mcpControl: receipt })}\n`;
+    }
+    return [
+      "",
+      `  ${sectionRule(`mcp ${verb} · managed by plugin`, width, s)}`,
+      `     ${s.muted("server")}   ${pluginServer.name} (plugin: ${pluginServer.pluginId})`,
+      `     ${s.muted("note")}     ${pluginNote}`,
+      "",
+      `  ${s.muted(`receipt ${MCP_CONTROL_PROTOCOL}  ·  release ${formatMcpReleaseLink(releaseLink)}`)}`,
+      `  ${s.muted([pluginCmd, "/mcp list --json"].join("  ·  "))}`,
       ""
     ].join("\n");
   }

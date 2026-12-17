@@ -1563,7 +1563,7 @@ A journal store (`OmegaDurableTaskJournalStore`) has three methods: `save(record
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:43-122`, `packages/core/src/durable-task-journal-store.ts:155-218`, `packages/core/src/durable-task-journal-store.ts:220-298`, `packages/core/src/durable-task-journal-store.ts:327-381`.
+`packages/core/src/durable-task-journal-store.ts:43-134`, `packages/core/src/durable-task-journal-store.ts:239-482`, `packages/core/src/durable-task-journal-store.ts:484-562`, `packages/core/src/durable-task-journal-store.ts:591-645`.
 
 </details>
 

@@ -5774,6 +5774,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // toggle below), so `/mcp list` read from the snapshot said "mcp servers · 0 … none configured"
         // right after a successful add. Same pure read (and project-MCP security floor) as startup;
         // an unreadable config falls back to the snapshot rather than showing nothing.
+        let pluginMcpServersRef: readonly ChatMcpServerConfig[] = [];
         const liveMcpServerConfig = (): readonly ChatMcpServerConfig[] => {
           const base = (() => {
             try {
@@ -5784,7 +5785,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           })();
           // Also include bridged plugin-installed MCP servers so `/mcp` displays them alongside user-configured servers.
           const seen = new Set(base.map((sv) => sv.name.toLowerCase()));
-          const extra = (rt.config.mcpServers ?? []).filter((sv) => !seen.has(sv.name.toLowerCase()));
+          const extra = pluginMcpServersRef.filter((sv) => !seen.has(sv.name.toLowerCase()));
           return extra.length > 0 ? [...base, ...extra] : base;
         };
         model = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
@@ -6010,6 +6011,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const mcpDiagnosticsByName = new Map<string, ChatMcpBridgeDiagnostic>(
           toolRuntime.mcpDiagnostics.map((d) => [d.name, d] as const)
         );
+        pluginMcpServersRef = toolRuntime.pluginMcpServers ?? [];
         const liveMcpDiagnostics = (): readonly ChatMcpBridgeDiagnostic[] => [...mcpDiagnosticsByName.values()];
         const disabledMcpToolOffers = new Set<string>();
         const mcpLessonWrites = new Set<Promise<unknown>>();
@@ -7074,6 +7076,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const disk = configuredServers("user", cmdIo);
           const server = disk.find((sv) => sv.name.toLowerCase() === wantedName.toLowerCase());
           if (server === undefined) {
+            const pluginServer = pluginMcpServersRef.find((sv) => sv.name.toLowerCase() === wantedName.toLowerCase() && sv.pluginId !== undefined);
+            if (pluginServer !== undefined) {
+              const verb = enabled ? "enable" : "disable";
+              return {
+                ok: false,
+                note: `"${pluginServer.name}" is managed by plugin ${pluginServer.pluginId} — run: omega plugins ${verb} ${pluginServer.pluginId}`
+              };
+            }
             return { ok: false, note: `no configured MCP server named "${wantedName}" — /mcp list shows what's configured` };
           }
           const currentlyEnabled = server.enabled !== false;
@@ -7438,11 +7448,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           setupConfigured: rt.config.setup?.completedAt !== undefined, preactionDeny: omega.preactionDeny,
           ...(options.io.env !== undefined ? { env: options.io.env } : {}),
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
-          getAgentId: () => agent!.spec.id, getModel: () => model, getProviderId: () => activeProviderId,
+          getAgentId: () => agent!.spec.id, getModel: () => model,
+          getProviderId: () => activeProviderId,
           getTurn: () => turn, getHistory: () => history, getCost: () => sessionCost, getSentinel: () => sentinel.status,
           getBackgroundTasks: () => background.tasks, getLastRunId: () => lastRunOutput?.id,
           getLastTraceEvents: () => lastTraceSink?.events.length ?? 0, getRealtimeAttachment: () => realtimeAttachment,
-          getPinnedContexts: () => pinnedContexts, getOperator: () => operatorSnapshot(operatorState)
+          getPinnedContexts: () => pinnedContexts, getOperator: () => operatorSnapshot(operatorState),
+          ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {})
         });
 
         const liveEnv = options.io.env ?? process.env;
@@ -7510,7 +7522,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           surfaceCommands: tuiNativeHelpCommands(),
           workspaceRoot: options.workspaceRoot, projectId: session.projectId, sessionId: session.sessionId,
           ...(userId !== undefined ? { userId } : {}),
-          config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider, chatVendor: rt.chatVendor, app: omega.app, tools,
+          config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider,
+          ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
+          chatVendor: rt.chatVendor, app: omega.app, tools,
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,
           getMcpServers: liveMcpServerConfig, getMcpDiagnostics: liveMcpDiagnostics,
           getMcpSmartRouting: liveMcpSmartRoutingFn,

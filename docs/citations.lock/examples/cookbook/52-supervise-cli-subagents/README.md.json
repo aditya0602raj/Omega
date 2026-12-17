@@ -31,9 +31,9 @@
       "packages/core/src/subagents.ts:782-931": [{ "text": "", "sha": "ca83fa7b8aed" }],
       "packages/core/src/subagents.ts:933-989": [{ "text": "", "sha": "2c426df653e3" }],
       "packages/core/src/worker-recovery-execution.ts:241": [{ "text": "const at = optionalText(deps.now) ?? plan.at ?? nowIso();", "sha": "aff2b9434ef1" }, { "text": "const at = optionalText(deps.now) ?? plan.at ?? nowIso();", "sha": "aff2b9434ef1" }],
-      "packages/core/src/worker-recovery-execution.ts:257-298": [{ "text": "const redeliveryId = recoveryRedeliveryId(plan.fingerprint, original.id);", "sha": "127f10b45dda" }],
-      "packages/core/src/worker-recovery-execution.ts:272-283": [{ "text": "const created = await deps.mailbox.appendDelivery(", "sha": "45398ba63024" }],
-      "packages/core/src/worker-recovery-plan.ts:193-213": [{ "text": "* Map a durable {@link OmegaInteractiveWorkerSession} snapshot to the minimal recovery input.", "sha": "a28c06424a95" }],
+      "packages/core/src/worker-recovery-execution.ts:257-298": [{ "text": "const redeliveryId = recoveryRedeliveryId(plan.fingerprint, original.id);", "sha": "ffffa4dc97de" }],
+      "packages/core/src/worker-recovery-execution.ts:281-292": [{ "text": "const created = await deps.mailbox.appendDelivery(", "sha": "45398ba63024" }],
+      "packages/core/src/worker-recovery-plan.ts:215-235": [{ "text": "* Map a durable {@link OmegaInteractiveWorkerSession} snapshot to the minimal recovery input.", "sha": "a28c06424a95" }],
       "packages/core/src/worker-recovery-plan.ts:25-26": [{ "text": "/** Default: an active/ready worker idle longer than this (ms) is presumed orphaned. 5 minutes. */", "sha": "651dd3af91c8" }],
       "packages/core/src/worker-recovery-plan.ts:84-136": [{ "text": "*/", "sha": "9bc054533b5c" }]
     }

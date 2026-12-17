@@ -41,7 +41,7 @@ import { buildM1Readiness } from "./readiness-surface.js";
 import { createAuthSlashCommands } from "./auth-surface.js";
 import { createHealthSlashCommands } from "./health-surface.js";
 import type { SocietyLaneTreeSummary } from "./society-lane-tree.js";
-import type { ChatDebugFailure } from "./status-formatters.js";
+import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-formatters.js";
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
@@ -213,6 +213,7 @@ export interface ChatSlashCompositionInput {
    * read it. Absent ⇒ the startup `--backend` (line mode, whose vendor never changes mid-session).
    */
   readonly getActiveRoute?: () => ChatActiveRoute;
+  readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
@@ -374,6 +375,7 @@ export function createChatSlashComposition(
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
     getBackend: liveRouteBackend,
+    ...(input.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: input.getShellReadinessFailure } : {}),
     getTurn: input.getTurn,
     getHistoryMessages: () => input.history.length,
     getCost: () => input.sessionCost,
@@ -502,7 +504,7 @@ export function createChatSlashComposition(
       preactionDeny: input.preactionDeny,
       operator: operatorSnapshot(input.operatorState),
       config: input.config,
-      mcpServerCount: input.config.mcpServers?.length ?? 0,
+      mcpServerCount: (input.getMcpServers?.() ?? input.config.mcpServers ?? []).length,
       mcpToolCount: input.mcpToolNames.size,
       ...(input.sentinelTokenBudget !== undefined ? { sentinelTokenBudget: input.sentinelTokenBudget } : {}),
       ...(input.sentinelCostBudgetUsd !== undefined ? { sentinelCostBudgetUsd: input.sentinelCostBudgetUsd } : {})

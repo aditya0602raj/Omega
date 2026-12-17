@@ -52,7 +52,8 @@ async function run(tools: GuardedTool[], responses: ModelResponse[], goal: strin
   try {
     return await createHarnessAgent({
       profile: leanProfile({ maxTurns: 8, ...(writeGuard === undefined ? {} : { writeGuard }) } as never),
-      provider: scripted(responses), env: {}, extraTools: tools
+      provider: scripted(responses), env: {}, extraTools: tools,
+      sandboxKind: "local"
     }).runTask({ taskId: "wg", goal, workdir, allowedTools: tools.map((t) => t.name) });
   } finally { rmSync(workdir, { recursive: true, force: true }); }
 }

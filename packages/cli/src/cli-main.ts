@@ -86,6 +86,7 @@ import { FAMILIES_WITH_OWN_SUBCOMMAND_HELP, PATHS_WITH_OWN_HELP, REFERENCE_NAME,
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
 import {
   PROJECT_CAPABILITIES_FILENAME,
+  findProjectCapabilitiesFile,
   loadProjectCapabilities,
   registerProjectCapabilities
 } from "./project-capabilities.js";
@@ -1637,14 +1638,28 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const runMcp = await import("./run-mcp.js"), mcp = await runMcp.bridgeRunMcpServers(args, capabilities.tools, runAgent); mcpRefusals.use(mcp?.refusals); // user-scope `omega mcp` servers: on when the spec names a tool nothing else provides (--mcp config: on for every run; --no-mcp: off)
   if (hasFlag(args, "--durable")) {
     const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
-    const submitReason = valueAfter(args, "--reason"), submitOptions = { ...(hasFlag(args, "--no-mcp") ? { metadata: { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } } : {}), ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {}) }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; --retries saves the run-level retry policy
+    const resolvedSpecPath = path.resolve(specPath);
+    const resolvedCapabilitiesPath = findProjectCapabilitiesFile({
+      specPath,
+      explicit: valueAfter(args, "--capabilities")
+    });
+    const submitMetadata: Record<string, string> = {
+      ...(hasFlag(args, "--no-mcp") ? { [runMcp.RUN_MCP_MODE_METADATA_KEY]: "off" } : {}),
+      [RUN_PROJECT_SPEC_METADATA_KEY]: resolvedSpecPath,
+      ...(resolvedCapabilitiesPath !== undefined ? { [RUN_PROJECT_CAPABILITIES_METADATA_KEY]: path.resolve(resolvedCapabilitiesPath) } : {})
+    };
+    const submitReason = valueAfter(args, "--reason"), submitOptions = {
+      ...(Object.keys(submitMetadata).length > 0 ? { metadata: submitMetadata } : {}),
+      ...(retryArgs.retry !== undefined ? { retry: retryArgs.retry } : {})
+    }; // --no-mcp is saved on the record, so the worker that claims the run starts no MCP server for it; project spec/capabilities paths let a worker started outside the project find its declarations
+    const isQueuedOrPaused = hasFlag(args, "--queued") || hasFlag(args, "--paused");
     const record = await withDurableRunStore(runStorePath, async (store) => {
       const controller = new DurableRunController({
         runtime,
         trace: teeWithDefaultTraceEgress(trace),
         store
       });
-      return hasFlag(args, "--queued") || hasFlag(args, "--paused")
+      return isQueuedOrPaused
         ? controller.submit(mcp?.agent ?? runAgent, { input }, {
           paused: hasFlag(args, "--paused"), ...submitOptions,
           ...(submitReason !== undefined ? { reason: submitReason } : {})
@@ -1662,7 +1677,13 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       });
       return;
     }
-    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n`);
+    const capsArg = resolvedCapabilitiesPath !== undefined && path.dirname(path.resolve(resolvedCapabilitiesPath)) !== path.resolve(process.cwd())
+      ? ` --capabilities ${path.relative(process.cwd(), resolvedCapabilitiesPath) || resolvedCapabilitiesPath}`
+      : "";
+    const drainHint = isQueuedOrPaused && capsArg !== ""
+      ? `Drain with: omega worker --run-store ${runStorePath}${capsArg} --max-runs 1\n`
+      : "";
+    process.stdout.write(`${withOutputTruncationNotice(renderContent(record.output?.content ?? ""), record.output)}\nDurable run: ${record.id}\nRun store: ${runStorePath}\n${drainHint}`);
     if (record.status === "failed") process.stderr.write(`omega run: the run failed: ${record.error ?? "no reason recorded"}\n`);
     return;
   }
@@ -5994,15 +6015,50 @@ async function worker(args: string[]): Promise<number> {
 
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
+  const runMcp = await import("./run-mcp.js"), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const explicitCapabilitiesPath = valueAfter(args, "--capabilities");
+  const queuedRuns = await store.list("queued");
+  const workerCapabilities = await resolveWorkerCapabilitiesForQueuedRuns({
+    base: capabilities,
+    explicitCapabilitiesPath,
+    runStorePath,
+    queuedRuns
+  });
+  const missingContext = await preflightWorkerQueuedCapabilities({
+    queuedRuns,
+    capabilities: workerCapabilities,
+    runStorePath,
+    args,
+    runMcp
+  });
+  if (missingContext !== undefined && missingContext.blockedRuns < queuedRuns.length) {
+    // Other queued runs can still run: name the undeclared ones and keep draining (one bad run must not block the queue).
+    process.stderr.write(`${missingContext.warning}\n${missingContext.hint}\n`);
+  } else if (missingContext !== undefined) {
+    if (hasFlag(args, "--json")) {
+      writeJson({
+        store: runStorePath,
+        provider: provider.id,
+        dispatched: 0,
+        stoppedReason: "missing_project_capabilities",
+        error: missingContext.message,
+        missing: missingContext.missing,
+        hint: missingContext.hint
+      });
+    } else {
+      process.stderr.write(`${missingContext.message}\n${missingContext.hint}\n`);
+    }
+    return 2;
+  }
   const runtime = new OmegaRuntime({
     providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under the --model value (worker-provider-alias.ts)
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
-    ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
+    ...workerCapabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
     maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
   });
   // User-scope `omega mcp` servers start the first time a claimed run's spec names a tool nothing else provides; the worker's `--no-mcp`, or a run saved with `omega run --no-mcp`, starts none.
-  const runMcp = await import("./run-mcp.js"), mcp = runMcp.bridgeWorkerMcpServers(args, capabilities.tools), store = await durableRunStoreFromPath(runStorePath); // one run store, shared by the controller and the stored-mode read
+  const mcp = runMcp.bridgeWorkerMcpServers(args, workerCapabilities.tools);
   if (mcp !== undefined) {
     const baseRun = runtime.run.bind(runtime);
     runtime.run = (async (agent: AgentSpec, input: Parameters<typeof runtime.run>[1], options?: Parameters<typeof runtime.run>[2]) => {
@@ -7899,6 +7955,9 @@ async function requiredBenchRepairCheckpoint(
 }
 
 /** Project-declared capabilities for the spec named by `--spec` / `--capabilities` (OMEGA-QA-006). */
+const RUN_PROJECT_CAPABILITIES_METADATA_KEY = "omegaProjectCapabilitiesPath";
+const RUN_PROJECT_SPEC_METADATA_KEY = "omegaSpecPath";
+
 async function projectRuntimeCapabilities(args: string[]): Promise<{
   readonly tools: ToolRegistry;
   readonly skills?: SkillRegistry;
@@ -7907,6 +7966,132 @@ async function projectRuntimeCapabilities(args: string[]): Promise<{
     specPath: valueAfter(args, "--spec"),
     explicit: valueAfter(args, "--capabilities")
   });
+}
+
+function inferProjectDirFromRunStorePath(runStorePath: string): string | undefined {
+  const resolvedStore = path.resolve(runStorePath);
+  const storeDir = path.dirname(resolvedStore);
+  if (path.basename(storeDir) === ".omega") {
+    return path.dirname(storeDir);
+  }
+  return storeDir;
+}
+
+async function resolveWorkerCapabilitiesForQueuedRuns(input: {
+  readonly base: { readonly tools: ToolRegistry; readonly skills?: SkillRegistry };
+  readonly explicitCapabilitiesPath: string | undefined;
+  readonly runStorePath: string;
+  readonly queuedRuns: readonly import("@omega/core").DurableRunRecord[];
+}): Promise<{ readonly tools: ToolRegistry; readonly skills?: SkillRegistry }> {
+  if (input.explicitCapabilitiesPath !== undefined || input.queuedRuns.length === 0) {
+    return input.base;
+  }
+  const candidateFiles = new Set<string>();
+  for (const run of input.queuedRuns) {
+    const meta = run.metadata;
+    if (meta !== undefined && typeof meta === "object") {
+      const capMeta = Object.hasOwn(meta, RUN_PROJECT_CAPABILITIES_METADATA_KEY) ? meta[RUN_PROJECT_CAPABILITIES_METADATA_KEY] : undefined;
+      if (typeof capMeta === "string" && capMeta.trim().length > 0 && existsSync(capMeta)) {
+        candidateFiles.add(path.resolve(capMeta));
+      }
+      const specMeta = Object.hasOwn(meta, RUN_PROJECT_SPEC_METADATA_KEY) ? meta[RUN_PROJECT_SPEC_METADATA_KEY] : undefined;
+      if (typeof specMeta === "string" && specMeta.trim().length > 0) {
+        const besideSpec = findProjectCapabilitiesFile({ specPath: specMeta });
+        if (besideSpec !== undefined) candidateFiles.add(path.resolve(besideSpec));
+      }
+    }
+  }
+  const inferredProjectDir = inferProjectDirFromRunStorePath(input.runStorePath);
+  if (inferredProjectDir !== undefined) {
+    const besideStore = path.resolve(inferredProjectDir, PROJECT_CAPABILITIES_FILENAME);
+    if (existsSync(besideStore)) {
+      candidateFiles.add(besideStore);
+    }
+  }
+  if (candidateFiles.size === 0) {
+    return input.base;
+  }
+  let skills = input.base.skills;
+  for (const file of candidateFiles) {
+    try {
+      const source = await loadProjectCapabilities({ explicit: file });
+      if (source === undefined) continue;
+      const registration = registerProjectCapabilities(input.base.tools, source);
+      if (registration.skills !== undefined) {
+        if (skills === undefined) {
+          skills = registration.skills;
+        } else {
+          const existing = new Set(skills.list().map((item) => item.name));
+          for (const skill of registration.skills.list()) {
+            if (!existing.has(skill.name)) {
+              skills.register(skill);
+              existing.add(skill.name);
+            }
+          }
+        }
+      }
+    } catch {
+      // Leave invalid/unreadable auxiliary manifests to surface through preflight diagnostics.
+    }
+  }
+  return {
+    tools: input.base.tools,
+    ...(skills !== undefined ? { skills } : {})
+  };
+}
+
+async function preflightWorkerQueuedCapabilities(input: {
+  readonly queuedRuns: readonly import("@omega/core").DurableRunRecord[];
+  readonly capabilities: { readonly tools: ToolRegistry; readonly skills?: SkillRegistry };
+  readonly runStorePath: string;
+  readonly args: string[];
+  readonly runMcp: typeof import("./run-mcp.js");
+}): Promise<{ readonly message: string; readonly warning: string; readonly hint: string; readonly blockedRuns: number; readonly missing: { readonly runId: string; readonly tools: readonly string[]; readonly skills: readonly string[] } } | undefined> {
+  if (input.queuedRuns.length === 0) return undefined;
+  const workerNoMcp = hasFlag(input.args, "--no-mcp");
+  const blocked: { readonly run: import("@omega/core").DurableRunRecord; readonly tools: readonly string[]; readonly skills: readonly string[] }[] = [];
+  for (const run of input.queuedRuns) {
+    const registeredTools = new Set(input.capabilities.tools.list().map((t) => t.name));
+    const registeredSkills = new Set((input.capabilities.skills?.list() ?? []).map((s) => s.name));
+    const missingTools = (run.agent.tools ?? []).filter((name) => !registeredTools.has(name));
+    const missingSkills = (run.agent.skills ?? []).filter((name) => !registeredSkills.has(name));
+    if (missingTools.length === 0 && missingSkills.length === 0) {
+      continue;
+    }
+    const meta = run.metadata;
+    const runMcpOff = workerNoMcp || (meta !== undefined && typeof meta === "object" && Object.hasOwn(meta, input.runMcp.RUN_MCP_MODE_METADATA_KEY) && meta[input.runMcp.RUN_MCP_MODE_METADATA_KEY] === "off");
+    if (runMcpOff && missingSkills.length === 0) {
+      continue;
+    }
+    if (missingSkills.length === 0 && missingTools.length > 0 && !runMcpOff) {
+      const { loadChatConfig } = await import("./chat/config.js");
+      const enabledMcp = (loadChatConfig(process.cwd(), process.env).mcpServers ?? []).filter((s) => s.enabled !== false);
+      if (enabledMcp.length > 0) {
+        continue;
+      }
+    }
+    blocked.push({ run, tools: missingTools, skills: missingSkills });
+  }
+  const first = blocked[0];
+  if (first === undefined) return undefined;
+  const inferredDir = inferProjectDirFromRunStorePath(input.runStorePath);
+  const suggestedCapPath = inferredDir !== undefined
+    ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) || path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
+    : PROJECT_CAPABILITIES_FILENAME;
+  const missingOf = (entry: (typeof blocked)[number]): string => {
+    const parts: string[] = [];
+    if (entry.tools.length > 0) parts.push(`unregistered tool(s): ${entry.tools.join(", ")}`);
+    if (entry.skills.length > 0) parts.push(`unregistered skill(s): ${entry.skills.join(", ")}`);
+    return parts.join("; ");
+  };
+  const describe = (entry: (typeof blocked)[number]): string => `${entry.run.id} (${missingOf(entry)})`;
+  return {
+    message: `omega worker: left queued run ${first.run.id} untouched — missing project declarations (${missingOf(first)}).`,
+    warning: `omega worker: queued run(s) missing project declarations will fail when claimed: ${blocked.map(describe).join(", ")}; draining the other queued runs.`,
+    hint: `Pass --capabilities ${suggestedCapPath} (or run omega worker inside the project directory containing ${PROJECT_CAPABILITIES_FILENAME}).`,
+    blockedRuns: blocked.length,
+    missing: { runId: first.run.id, tools: first.tools, skills: first.skills }
+  };
 }
 
 function summarizeTask(task: TerminalBenchTask): JsonObject {
@@ -10045,7 +10230,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
-  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
+  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}

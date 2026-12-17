@@ -1122,6 +1122,9 @@ export function hexLiteral(value: string): string;
 // @public
 export function isBoltStructure(value: unknown): value is BoltStructure;
 
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
+
 // @public
 type JsonObject = {
     [key: string]: JsonValue;

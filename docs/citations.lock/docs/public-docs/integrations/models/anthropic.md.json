@@ -34,7 +34,7 @@
       "packages/core/src/models.ts:7034-7047": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
       "packages/core/src/models.ts:7091-7096": [{ "text": "function openRouterProviderOption(", "sha": "738727e612b8" }],
       "packages/core/src/models.ts:7137-7150": [{ "text": "`createProviderFromModel: '${vendor}:' sends no native structured-output format, so nativeStructuredOutput: true cannot apply. ` +", "sha": "cfed1b154724" }],
-      "packages/core/src/models.ts:9940-9986": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
+      "packages/core/src/models.ts:9942-9988": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "6ab3073846f8" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],

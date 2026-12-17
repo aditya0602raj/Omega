@@ -402,7 +402,7 @@ export interface ImportMcpToolsOptions {
    * Believe the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` the server sets. A hint it leaves
    * out takes its default from the MCP specification (2025-06-18, schema `ToolAnnotations`): not read-only, destructive,
    * not idempotent, open-world. When `false`, every tool gets those defaults: `high` risk, destructive and open-world, so it
-   * needs approval at the default `approvalRiskThreshold`. When `true`, a tool marked read-only and not destructive is `low` risk with the approval policy `never`.
+   * needs approval at the default `approvalRiskThreshold`. When `true`, a tool marked read-only and not destructive is `low` risk with the approval policy `never`. Tools that omit annotations (or are not both `readOnlyHint: true` and `destructiveHint: false`) still require an `approveTool` handler on `runAgent`/`OmegaRuntime` even when `trustedServer: true`.
    *
    * @default false
    */

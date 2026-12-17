@@ -19,7 +19,7 @@
       "packages/core/src/harness-os/runtime/types.ts:53": [{ "text": "export const HARNESS_OS_PLANES = [\"processes\", \"memory\", \"artifacts\", \"realtime\", \"promotions\"] as const;", "sha": "f039ca095444" }],
       "packages/core/src/harness-os/runtime/types.ts:537-538": [{ "text": "/** The durable OS work queue (ONE queue; tenantId = societyId gives cross-society fairness). */", "sha": "9312dbd5652f" }],
       "packages/core/src/harness-os/runtime/types.ts:93-109": [{ "text": "/**", "sha": "82d18cb8a69c" }],
-      "packages/core/src/harness-os/sdk/internal.ts:176-185": [{ "text": "/** Throw `artifacts_unavailable` (with the fix) when no artifact FS exists (no rootDir / plane disabled). */", "sha": "d70c6074313b" }],
+      "packages/core/src/harness-os/sdk/internal.ts:182-191": [{ "text": "/** Throw `artifacts_unavailable` (with the fix) when no artifact FS exists (no rootDir / plane disabled). */", "sha": "d70c6074313b" }],
       "packages/core/src/harness-os/sdk/types.ts:56-69": [{ "text": "export interface HarnessBudgetDefaults {", "sha": "2dd3a3c82bc1" }],
       "packages/core/src/harness-os/sdk/types.ts:59-67": [{ "text": "readonly maxWallMs?: number;", "sha": "b6c41a592082" }],
       "packages/core/src/harness-os/sdk/types.ts:638-640": [{ "text": "*   `path_escape` for a `files` path outside the workspace).", "sha": "b83880ed19ac" }],
@@ -27,7 +27,7 @@
       "packages/core/src/harness-os/syscall/table.ts:1-27": [{ "text": "/**", "sha": "e93f7734971e" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
       "packages/core/src/runtime.ts:1933-1945": [{ "text": "* consecutive inline audio parts with the same media type as one recording, one request: raw PCM", "sha": "bb00e2c651fd" }],
-      "packages/core/src/runtime.ts:7706-7716": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "f2542379bacc" }],
+      "packages/core/src/runtime.ts:7725-7735": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "f2542379bacc" }],
       "packages/core/src/task-tree-lifecycle.ts:4-18": [{ "text": "export const ORGAN_HOOK_CONTRACT_VERSION = \"omega-organ-hook/v1\" as const;", "sha": "06bea192e3fb" }],
       "packages/memory/src/event-log/event-log.ts:1-4": [{ "text": "/**", "sha": "21a1b2e5dd07" }]
     }

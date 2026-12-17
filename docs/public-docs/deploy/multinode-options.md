@@ -906,7 +906,7 @@ export async function main(root: string, client: MemoryPostgresQueryClient, psql
   const rootDir = join(root, "state"); // (1)
   const postgresEventLog = { client, schema: "desk", table: "memory_events" }; // (2)
 
-  const config = { name: "desk", rootDir, sandboxOptions, memory: { postgresEventLog } };
+  const config = { name: "desk", rootDir, sandbox: "local" as const, sandboxOptions, memory: { postgresEventLog } };
   const first = await defineHarness(config).start();
   first.os.memory.append({
     kind: "observe",
@@ -928,12 +928,13 @@ export async function main(root: string, client: MemoryPostgresQueryClient, psql
         connectionString: "postgres://omega:s3cret@db.internal:5432/omega", // (4)
         psqlCommand // (5)
       }
-    }
+    },
+    sandbox: "local"
   }).start();
   await viaPsql.stop();
 
   const refusal = (memory: object, withRoot: boolean) =>
-    defineHarness({ name: "desk", sandboxOptions, ...(withRoot ? { rootDir } : {}), memory })
+    defineHarness({ name: "desk", sandboxOptions, ...(withRoot ? { rootDir } : {}), memory, sandbox: "local" })
       .start()
       .then(() => "started", (error: Error) => error.message);
   return {
@@ -942,7 +943,6 @@ export async function main(root: string, client: MemoryPostgresQueryClient, psql
     noRootDir: await refusal({ postgresEventLog }, false), // (6)
     alsoSqlite: await refusal({ postgresEventLog, sqliteEventLogPath: join(root, "m.db") }, true)
   };
-}
 ```
 
 <!-- annotations -->

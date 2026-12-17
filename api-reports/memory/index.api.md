@@ -7529,6 +7529,9 @@ export function isSealedMemoryFile(raw: string): boolean;
 // @public
 export function isSessionDigestQuestion(text: string): boolean;
 
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
+
 // @public
 export function isTemporalOrUpdateQuery(query: string): boolean;
 

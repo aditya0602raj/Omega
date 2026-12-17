@@ -24,7 +24,8 @@ describe("retry jitter documentation", () => {
       "isTransient", "isAdditionalReplaySafe", "resendStreamCutBeforeOutput", "resendStreamCutRunBudget", "sleep", "onRetry",
       "onRetryResume",
       // Later ModelRetryOptions declarations in model-retry.ts add these, so the manifest names where each comes from.
-      ...["resendGatewayErrorStatus", "resendGatewayErrorRunBudget", "connectionBackoff"]
+      ...["resendGatewayErrorStatus", "resendGatewayErrorRunBudget",
+      "resendInternalServerErrorStatus", "connectionBackoff"]
         .map((name) => ({ name, from: "ModelRetryOptions", in: "packages/core/src/model-retry.ts" }))
     ]);
     assert.equal(list.counts.fields, list.types.reduce((sum, type) => sum + type.fields.length, 0));

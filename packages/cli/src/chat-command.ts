@@ -1760,7 +1760,8 @@ async function runChatCommand(
     getLastTraceEvents: () => lastTraceSink?.events.length ?? 0,
     getRealtimeAttachment: () => realtimeAttachment,
     getPinnedContexts: () => pinnedContexts,
-    getOperator: () => operatorSnapshot(operatorState)
+    getOperator: () => operatorSnapshot(operatorState),
+    ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {})
   });
   const {
     context: slashCtx,
@@ -1794,6 +1795,15 @@ async function runChatCommand(
     mcpToolNames,
     mcpNotes,
     mcpDiagnostics,
+    getMcpServers: () => {
+      const configured = config.mcpServers ?? [];
+      const pluginServers = toolRuntime.pluginMcpServers ?? [];
+      if (pluginServers.length === 0) return configured;
+      const seen = new Set(configured.map((sv) => sv.name.toLowerCase()));
+      const extra = pluginServers.filter((sv) => !seen.has(sv.name.toLowerCase()));
+      return extra.length > 0 ? [...configured, ...extra] : configured;
+    },
+    ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
     getMcpSmartRouting: () => toolRuntime.mcpSmartRouting,
     verifyTree: verifyTreeController,
     trajectDb: trajectDbBridge,
@@ -1920,7 +1930,9 @@ async function runChatCommand(
   let steerContext: SteerContext | undefined;
   let oneShotFailed = false;
   let hardBudgetExitCode: number | undefined;
-  let structuredIoExitCode: number | undefined; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
+  let structuredIoExitCode: number | undefined;
+  let lastTurnFailed = false;
+  let explicitExit = false; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
   let homeShortcutArmed = !json && isTty && turn === 0 && history.length === 0;
   let exitAfterActiveTurnCommand = false;
   const bufferedLineQueue = createChatBufferedLineQueueController();
@@ -1950,6 +1962,7 @@ async function runChatCommand(
       }
     },
     onLoopCommand: () => {
+      explicitExit = true;
       exitAfterActiveTurnCommand = true;
     }
   }); setup.release = undefined; try { // closed by the `finally` after the loop: the MCP children and lanes are stopped on a throw too
@@ -2116,7 +2129,7 @@ async function runChatCommand(
     }
     if (operatorInput && !jsonlTypedMessage) {
       activeTurnCommands.noteLineDequeued(line);
-      if (CHAT_COMMAND_QUIT_COMMANDS.has(line.toLowerCase())) break;
+      if (CHAT_COMMAND_QUIT_COMMANDS.has(line.toLowerCase())) { explicitExit = true; break; }
     }
     await tickLineModeSchedules(); // W2-08 — tick only after checking for operator quit
     if (stopping) break;
@@ -2732,6 +2745,7 @@ async function runChatCommand(
         responseDetail: "failed",
         readiness: "blocked"
       });
+      lastTurnFailed = true;
       oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
@@ -2766,6 +2780,7 @@ async function runChatCommand(
 
     // S5 Glass Mind — update lastRunOutput for /why (item 2+3). Updated only on success so /why
     // always attributes the most recent COMPLETED run, not an interrupted or errored one.
+    lastTurnFailed = false;
     lastRunOutput = run;
 
     // Phase 2B capture→promote→store: if this turn carried a correction AND learning is enabled,
@@ -2831,6 +2846,7 @@ async function runChatCommand(
           toolResults: run.toolResults
         }).catch(() => undefined)
       : undefined;
+    const trajectDroppedBefore = trajectDbBridge.getStatus().droppedRemoteRecords;
     const recordedTrajectory = echoBackendOnly
       ? undefined
       : await trajectDbBridge.recordTurn({
@@ -2942,7 +2958,10 @@ async function runChatCommand(
       ...(settledTurn.usage !== undefined ? { turnUsage: settledTurn.usage } : {}),
       ...(settledTurn.societyStops !== undefined ? { societyStops: settledTurn.societyStops } : {}),
       sessionCost, ...takeReducedRunRefusals(reducedRunStop), traceEvents: turnTraceEvents,
-      ...(clthFusionTelemetry !== undefined ? { fusion: clthFusionTelemetry } : {})
+      ...(clthFusionTelemetry !== undefined ? { fusion: clthFusionTelemetry } : {}),
+      ...(!echoBackendOnly && trajectDbBridge.getStatus().droppedRemoteRecords > trajectDroppedBefore
+        ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
+        : {})
     });
     legacyTurnAwaitingRecord = undefined;
     {
@@ -3190,7 +3209,8 @@ async function runChatCommand(
   }
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
-  return oneShotFailed || pipedJsonTurnFailed ? 1 : 0;
+  const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
+  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed ? 1 : 0;
 }
 
 /**

@@ -198,7 +198,7 @@ Unless the app sets `approvalRequired`, only a tool's annotations make it ask. A
 
 <details><summary>Source</summary>
 
-The file tools refuse paths outside the root (`packages/core/src/sandbox.ts:1572-1589`). `LocalSandbox` defaults `inheritEnv` to `false` (`packages/core/src/sandbox.ts:860-863`): it starts from `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` when present (`packages/core/src/sandbox.ts:6675-6683`), then applies configured `env`, `secretEnv` and command environment values; `inheritEnv: true` copies the host environment (`packages/core/src/sandbox.ts:6647-6673`). When configured, `commandApproval` grades the command line and its simple commands, with `moderate` as the default auto-approval ceiling (`packages/core/src/worker-command-approval.ts:291-331`); a denied command or a command requiring approval with no `commandApprover` is refused, unless `commandApproval.ask` is `"approveTool"` and the run has an approval gate, which then decides it (`packages/core/src/sandbox.ts:1644-1672`). `auto` confinement uses the host mechanism when available (`packages/core/src/sandbox-shell-confinement.ts:63-71`); seatbelt writable roots include the workspace, configured extra paths and scratch directories (`packages/core/src/sandbox-shell-confinement.ts:511-515`). The toolkit options are documented at `packages/core/src/agent-toolkit.ts:48-69` and `packages/core/src/baseline-bash-tools.ts:55-64`. `fullAccess` defaults to `true` and sets the toolkit's shell, file, edit and network approval policies to `never` (`packages/core/src/agent-toolkit.ts:215-228`). A required approval with no handler is refused (`packages/core/src/runtime.ts:10123-10139`). Unannotated tools are allowed by default, but `unannotatedTools: "ask"` requests approval, and the application's `approvalRequired` hook can add an approval requirement (`packages/core/src/runtime.ts:2400-2401`, `packages/core/src/runtime.ts:10882-10915`, `packages/core/src/runtime.ts:10005-10007`).
+The file tools refuse paths outside the root (`packages/core/src/sandbox.ts:1572-1589`). `LocalSandbox` defaults `inheritEnv` to `false` (`packages/core/src/sandbox.ts:860-863`): it starts from `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` when present (`packages/core/src/sandbox.ts:6675-6683`), then applies configured `env`, `secretEnv` and command environment values; `inheritEnv: true` copies the host environment (`packages/core/src/sandbox.ts:6647-6673`). When configured, `commandApproval` grades the command line and its simple commands, with `moderate` as the default auto-approval ceiling (`packages/core/src/worker-command-approval.ts:291-331`); a denied command or a command requiring approval with no `commandApprover` is refused, unless `commandApproval.ask` is `"approveTool"` and the run has an approval gate, which then decides it (`packages/core/src/sandbox.ts:1644-1672`). `auto` confinement uses the host mechanism when available (`packages/core/src/sandbox-shell-confinement.ts:63-71`); seatbelt writable roots include the workspace, configured extra paths and scratch directories (`packages/core/src/sandbox-shell-confinement.ts:511-515`). The toolkit options are documented at `packages/core/src/agent-toolkit.ts:48-69` and `packages/core/src/baseline-bash-tools.ts:55-64`. `fullAccess` defaults to `true` and sets the toolkit's shell, file, edit and network approval policies to `never` (`packages/core/src/agent-toolkit.ts:215-228`). A required approval with no handler is refused (`packages/core/src/runtime.ts:10139-10155`). Unannotated tools are allowed by default, but `unannotatedTools: "ask"` requests approval, and the application's `approvalRequired` hook can add an approval requirement (`packages/core/src/runtime.ts:2400-2401`, `packages/core/src/runtime.ts:10898-10931`, `packages/core/src/runtime.ts:10021-10023`).
 
 </details>
 
@@ -299,7 +299,7 @@ A denial is an ordinary failed tool result: the model reads your `reason` as the
 
 <details><summary>Source</summary>
 
-A rejected approval becomes a failed tool result whose `error` is the handler's reason (`packages/core/src/runtime.ts:10998-11019`). The order of the checks on a call, with approval before `execute` and the sandbox: [The order of checks on every call](../components/tools.md#the-order-of-checks-on-every-call).
+A rejected approval becomes a failed tool result whose `error` is the handler's reason (`packages/core/src/runtime.ts:11041-11062`). The order of the checks on a call, with approval before `execute` and the sandbox: [The order of checks on every call](../components/tools.md#the-order-of-checks-on-every-call).
 
 </details>
 
@@ -328,7 +328,8 @@ export async function startHarness(home: string) {
   return defineHarness({
     name: "coding-desk",
     rootDir: join(home, "state"), // (1)
-    sandboxOptions: { baseDir: join(home, "workspaces") }
+    sandboxOptions: { baseDir: join(home, "workspaces") },
+    sandbox: "local"
   }).start();
 }
 
@@ -373,7 +374,6 @@ export async function main(model = "openai:gpt-4o-mini", home = tempDir("omega-c
   } finally {
     await harness.stop();
   }
-}
 ```
 
 <!-- annotations -->
