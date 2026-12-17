@@ -17716,7 +17716,7 @@ export interface CollectModelStreamOptions {
 }
 
 // @public
-export const COMMAND_OUTPUT_DEFAULT_CHARS = 25000;
+export const COMMAND_OUTPUT_DEFAULT_CHARS = 10000;
 
 // @public
 export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES: number;
@@ -17734,7 +17734,7 @@ export const COMMAND_OUTPUT_SPILL_MAX_BYTES: number;
 export const COMMAND_OUTPUT_SPILL_MAX_FILES = 100;
 
 // @public
-export const COMMAND_STDERR_DEFAULT_CHARS = 15000;
+export const COMMAND_STDERR_DEFAULT_CHARS = 4000;
 
 // @public
 export type CommandExec = (spec: CommandSpec, opts: {
@@ -45823,6 +45823,7 @@ export type LocalSandboxPolicy = SandboxPolicy & {
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
     readonly extraWritablePaths?: readonly string[];
+    readonly extraReadOnlyPaths?: readonly string[];
     readonly kernelReadableProtectedPaths?: readonly string[];
     readonly confinedDeletePrograms?: readonly string[];
     readonly tempDirectory?: SandboxTempDirectoryMode;
@@ -80163,6 +80164,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
     readonly extraWritablePaths: "refuse";
+    readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";

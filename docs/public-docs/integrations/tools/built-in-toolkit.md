@@ -39,7 +39,7 @@ Give an agent tools to read, write and search files, run commands and fetch URLs
 
 <details><summary>Source</summary>
 
-The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:449-1259`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:197-577`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
+The file tools call the sandbox's file operations, the extraction tools parse in-process, and `terminal_exec` calls `sandbox.run` (`packages/core/src/personal-tools.ts:449-1268`). `shell`, `grep`, `find_files` and `fetch_url` run `bash` in the sandbox, with `rg`, `grep`, `find` or `curl` (`packages/core/src/baseline-bash-tools.ts:197-578`, and `fetch_url` with its destination checks at `packages/core/src/fetch-url-tool.ts:170-337`). The default profile sets the approvals to `never` (`packages/core/src/agent-toolkit.ts:216-227`).
 
 **Run the live tests.** The examples use recorded model replies. Two live tests add a real network fetch and a real model; CI runs neither:
 
@@ -162,7 +162,7 @@ Read-only file tools carry `risk: "high"` with an approval mode of `never`. Thei
 
 <details><summary>Source</summary>
 
-The file and terminal tools are `packages/core/src/personal-tools.ts:449-1259`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:144-181`, `packages/core/src/personal-tools.ts:1307-1342`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:197-577`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-180`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
+The file and terminal tools are `packages/core/src/personal-tools.ts:449-1268`, with their risk and permissions from `OMEGA_BUILTIN_PERSONAL_TOOLS` (`packages/core/src/personal-tools.ts:144-181`, `packages/core/src/personal-tools.ts:1316-1351`). The shell-backed tools are `packages/core/src/baseline-bash-tools.ts:197-578`, and `fetch_url` is `packages/core/src/fetch-url-tool.ts:170-337`. `tool_search` is `packages/core/src/agent-toolkit.ts:177-202`, ranked by `packages/core/src/tool-search.ts:37-39` and `packages/core/src/tool-search.ts:89-121`; `forge_tool` is `packages/core/src/agent-toolkit.ts:113-175`, and `compose_tool` and its composites are `packages/core/src/agent-toolkit-compose.ts:41-180`, with their annotations from `packages/core/src/attached-tool-annotations.ts:52-101`.
 
 </details>
 
@@ -203,7 +203,7 @@ tool_search          query*, limit
 
 <details><summary>Source</summary>
 
-The schemas are declared with the tools: `file_read` at `packages/core/src/personal-tools.ts:550-581`, `terminal_exec` at `packages/core/src/personal-tools.ts:1196-1214`, `grep` at `packages/core/src/baseline-bash-tools.ts:294-313`, `edit_file` at `packages/core/src/baseline-bash-tools.ts:498-522` and `fetch_url` at `packages/core/src/fetch-url-tool.ts:225-235`. The search's default limit is `packages/core/src/tool-search.ts:37`.
+The schemas are declared with the tools: `file_read` at `packages/core/src/personal-tools.ts:550-581`, `terminal_exec` at `packages/core/src/personal-tools.ts:1205-1223`, `grep` at `packages/core/src/baseline-bash-tools.ts:295-314`, `edit_file` at `packages/core/src/baseline-bash-tools.ts:499-523` and `fetch_url` at `packages/core/src/fetch-url-tool.ts:225-235`. The search's default limit is `packages/core/src/tool-search.ts:37`.
 
 </details>
 
@@ -275,7 +275,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 
 <details><summary>Source</summary>
 
-`createCoreAgentToolkit` joins the two sets at `packages/core/src/baseline-bash-tools.ts:670-683`, as `createFullAccessAgentToolkit` does before it adds its own tools (`packages/core/src/agent-toolkit.ts:229-274`), and the register functions are `packages/core/src/baseline-bash-tools.ts:664-668` and `packages/core/src/personal-tools.ts:1300-1305`. Neither factory reads `fullAccess`: each approval option replaces one tool's `on-risk` default directly (`packages/core/src/personal-tools.ts:1009`, `packages/core/src/personal-tools.ts:1097`, `packages/core/src/personal-tools.ts:1160`, `packages/core/src/personal-tools.ts:1220`, `packages/core/src/baseline-bash-tools.ts:241`, `packages/core/src/baseline-bash-tools.ts:539`, `packages/core/src/fetch-url-tool.ts:247`).
+`createCoreAgentToolkit` joins the two sets at `packages/core/src/baseline-bash-tools.ts:671-684`, as `createFullAccessAgentToolkit` does before it adds its own tools (`packages/core/src/agent-toolkit.ts:229-274`), and the register functions are `packages/core/src/baseline-bash-tools.ts:665-669` and `packages/core/src/personal-tools.ts:1309-1314`. Neither factory reads `fullAccess`: each approval option replaces one tool's `on-risk` default directly (`packages/core/src/personal-tools.ts:1018`, `packages/core/src/personal-tools.ts:1106`, `packages/core/src/personal-tools.ts:1169`, `packages/core/src/personal-tools.ts:1229`, `packages/core/src/baseline-bash-tools.ts:241`, `packages/core/src/baseline-bash-tools.ts:540`, `packages/core/src/fetch-url-tool.ts:247`).
 
 </details>
 
@@ -296,8 +296,8 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `enableToolSearch` | `boolean` | No | — | Register the dynamic `tool_search`. DEFAULT true. |
 | `forgeSandbox` | `Sandbox` | No | — | Run forged code in this sandbox instead of in-process: `forge_tool`'s smoke test and every call of a tool the toolkit forges, or of a forged tool it attaches from `forgedToolStore`, run as a `node` script there (see `executeForgedToolInSandbox`), including stored tools that were forged in-process; a stored tool whose code defines no function is not attached. Build it env-scrubbed (`inheritEnv: false`). When absent, forged code runs in-process, as before. |
 | `attachTo` | `ToolAttachTarget` | No | — | A registry to also add every tool the toolkit attaches later (forged, composed or synced), such as the `ToolRegistry` you pass to `createOmega({ tools })`, so the app can call them. Register `toolkit.tools` into it yourself first; those are not added again. A tool later unregistered from `toolkit.registry` (a rolled-back forge) is removed from it only when it has an `unregister` method; a `ToolRegistry` has none, so the tool stays callable there. |
-| `maxStdoutChars` | `number` | No | `25000` | Characters of `terminal_exec` stdout (default 25000) and stderr (default 15000) returned inline; 80% of each is the head, so the defaults keep the first 20,000 and 12,000 characters. An output over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
-| `maxStderrChars` | `number` | No | `15000` | — |
+| `maxStdoutChars` | `number` | No | `10000` | Characters of `terminal_exec` stdout (default 10000) and stderr (default 4000) returned inline; 60% of each is the head, so the defaults keep the first 6,000 and 2,400 characters. An output over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
+| `maxStderrChars` | `number` | No | `4000` | — |
 | `fileReadToolName` | `string` | No | `file_read` | What this agent's file-reading tool is called (default `file_read`). The notice on an over-budget `terminal_exec` output names it for reading the rest; set it when the host renames `file_read`. |
 | `maxContentChars` | `number` | No | `40000` | — |
 | `maxListEntries` | `number` | No | — | — |
@@ -310,7 +310,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `enableViewImage` | `boolean` | No | — | Register `view_image` only when the active model transport preserves image-bearing tool results. |
 | `terminalExecShellLines` | `"refuse"` \| `"shell"` | No | `"refuse"` | What `terminal_exec` does when `command` is a whole shell line with no `args` (`npm test 2>&1 \| tail`, `a && b`). A plain word list such as `npm test` is always split into its argv and spawned directly, on every surface. |
 | `maxBinaryWriteBytes` | `number` | No | — | Largest decoded file `file_write` takes as base64 (`encoding: "base64"`). Default 16 MiB; at most 32 MiB, the managed exec-workspace transport's per-file bound. Larger binaries come from a script. |
-| `maxOutputChars` | `number` | No | — | Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default 25000, shown as a 20,000-character head and a 5,000-character tail). A shell stream over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
+| `maxOutputChars` | `number` | No | — | Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default 10000, shown as a 6,000-character head and a 4,000-character tail). A shell stream over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
 | `salienceCompression` | `boolean` | No | — | Enable salience-preserving structured compression on shell streams (collapses progress bars and repetitive template lines and extracts mid-log diagnostic hunks while saving the full raw stream). Default false. |
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
@@ -339,7 +339,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 
 <details><summary>Source</summary>
 
-Inherited from `packages/core/src/baseline-bash-tools.ts:59-60` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The schema and execution checks are `packages/core/src/baseline-bash-tools.ts:504-542`; preflight and partial-write reporting are `packages/core/src/baseline-bash-tools.ts:690-719`.
+Inherited from `packages/core/src/baseline-bash-tools.ts:59-60` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The schema and execution checks are `packages/core/src/baseline-bash-tools.ts:505-543`; preflight and partial-write reporting are `packages/core/src/baseline-bash-tools.ts:691-720`.
 
 </details>
 
@@ -347,7 +347,7 @@ Inherited from `packages/core/src/baseline-bash-tools.ts:59-60` by `packages/cor
 
 <details><summary>Source</summary>
 
-Inherited from `packages/core/src/baseline-bash-tools.ts:84-89` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:541-543`; snapshot creation, bounds and failure handling are `packages/core/src/baseline-bash-tools.ts:586-614`.
+Inherited from `packages/core/src/baseline-bash-tools.ts:84-89` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:542-544`; snapshot creation, bounds and failure handling are `packages/core/src/baseline-bash-tools.ts:587-615`.
 
 </details>
 
@@ -355,7 +355,7 @@ Inherited from `packages/core/src/baseline-bash-tools.ts:84-89` by `packages/cor
 
 <details><summary>Source</summary>
 
-Inherited from `packages/core/src/baseline-bash-tools.ts:90-97` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:541-543`; authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:613-650`.
+Inherited from `packages/core/src/baseline-bash-tools.ts:90-97` by `packages/core/src/agent-toolkit.ts:43-47` and forwarded at `packages/core/src/agent-toolkit.ts:215-230`. The multi-file branch is `packages/core/src/baseline-bash-tools.ts:542-544`; authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:614-651`.
 
 </details>
 
@@ -462,8 +462,8 @@ A policy of `always` asks on every call; `on-risk` asks when the tool's risk rea
 
 These options bound a call's output and duration, so one call cannot flood the model or hang the run:
 
-- `maxStdoutChars` (default 25,000) and `maxStderrChars` (default 15,000) cap the output `terminal_exec` returns. Over-cap output returns as a notice, its head (80% of the cap) and its tail. The whole output is saved in the sandbox's `toolOutputDir`, else `.tool-output/` at the root, for the model to read. Output at most 512 characters over its cap returns whole.
-- `maxOutputChars` caps `grep` matches and `fetch_url` bodies (default 20,000) and each `shell` stream (default 25,000, cut and saved the same way). It does not bound `find_files`, which the call's `maxResults` limits instead.
+- `maxStdoutChars` (default 10,000) and `maxStderrChars` (default 4,000) cap the output `terminal_exec` returns. Over-cap output returns as a notice, its head (60% of the cap) and its tail. The whole output is saved in the sandbox's `toolOutputDir`, else `.tool-output/` at the root, for the model to read. Output at most 512 characters over its cap returns whole.
+- `maxOutputChars` caps `grep` matches and `fetch_url` bodies (default 20,000) and each `shell` stream (default 10,000, cut and saved the same way). It does not bound `find_files`, which the call's `maxResults` limits instead.
 - `fileReadToolName` (default `file_read`) names the tool a cut-output notice directs the model to for reading the saved copy. Set it when your host renames `file_read`. A wrong name points the model at an unavailable tool; the copy is still saved.
 - `maxContentChars` (default 40,000) sets the window `file_read` and the extraction tools return when the call specifies no size. The `maxListEntries` option (default 200) sets how many entries `file_list` returns when the call specifies no count; a call can ask for up to 1,000. Both tools report omissions.
 - `defaultTimeoutMs` (default 60,000) sets how long a command runs before stopping, unless a `terminal_exec` or `shell` call sets its own `timeoutMs`. `findFilesTimeoutMs` bounds `find_files` alone, and defaults to `defaultTimeoutMs`. A timed-out search returns the paths found so far with `timedOut: true` and a hint to narrow the glob.
@@ -499,7 +499,7 @@ export async function main(root: string) {
 ```
 
 <!-- annotations -->
-1. The 1,000 characters of output come back as a notice, then the first 32 and the last 8: the head gets 80% of the cap. The notice names the file under `.tool-output/` that holds all 1,000. Standard error is cut to 25 the same way.
+1. The 1,000 characters of output come back as a notice, then the first 24 and the last 16: the head gets 60% of the cap. The notice names the file under `.tool-output/` that holds all 1,000. Standard error is cut to 25 the same way.
 2. The shell's 1,000 characters come back cut the same way, to 30.
 3. A 50-character line comes back as a 20-character window, with `truncated: true` and a note on how to read the rest.
 4. Two of five entries, with `truncated: true` and `totalEntries: 5`.
@@ -683,8 +683,8 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `maxStdoutChars` | `number` | No | `25000` | Characters of `terminal_exec` stdout (default 25000) and stderr (default 15000) returned inline; 80% of each is the head, so the defaults keep the first 20,000 and 12,000 characters. An output over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
-| `maxStderrChars` | `number` | No | `15000` | — |
+| `maxStdoutChars` | `number` | No | `10000` | Characters of `terminal_exec` stdout (default 10000) and stderr (default 4000) returned inline; 60% of each is the head, so the defaults keep the first 6,000 and 2,400 characters. An output over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
+| `maxStderrChars` | `number` | No | `4000` | — |
 | `fileReadToolName` | `string` | No | `file_read` | What this agent's file-reading tool is called (default `file_read`). The notice on an over-budget `terminal_exec` output names it for reading the rest; set it when the host renames `file_read`. |
 | `maxContentChars` | `number` | No | `40000` | — |
 | `maxListEntries` | `number` | No | — | — |
@@ -708,7 +708,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `maxOutputChars` | `number` | No | — | Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default 25000, shown as a 20,000-character head and a 5,000-character tail). A shell stream over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
+| `maxOutputChars` | `number` | No | — | Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default 10000, shown as a 6,000-character head and a 4,000-character tail). A shell stream over its cap comes back as its head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/` at the root) for the model to read. |
 | `salienceCompression` | `boolean` | No | — | Enable salience-preserving structured compression on shell streams (collapses progress bars and repetitive template lines and extracts mid-log diagnostic hunks while saving the full raw stream). Default false. |
 | `fileReadToolName` | `string` | No | `file_read` | What this agent's file-reading tool is called (default `file_read`). The notice on an over-budget shell output names it for reading the rest; set it when the host renames `file_read`. |
 | `defaultTimeoutMs` | `number` | No | — | Default command timeout in ms (default 60000). |
@@ -739,7 +739,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 
 <details><summary>Source</summary>
 
-The two option types are `packages/core/src/personal-tools.ts:71-112` and `packages/core/src/baseline-bash-tools.ts:36-83`, and `createCoreAgentToolkit` passes one options object to both factories (`packages/core/src/baseline-bash-tools.ts:676-683`).
+The two option types are `packages/core/src/personal-tools.ts:71-112` and `packages/core/src/baseline-bash-tools.ts:36-83`, and `createCoreAgentToolkit` passes one options object to both factories (`packages/core/src/baseline-bash-tools.ts:677-684`).
 
 </details>
 
@@ -747,7 +747,7 @@ The two option types are `packages/core/src/personal-tools.ts:71-112` and `packa
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/baseline-bash-tools.ts:59-60`; schema and execution checks are `packages/core/src/baseline-bash-tools.ts:504-542`, and preflight, writes and failures are `packages/core/src/baseline-bash-tools.ts:690-719`.
+The declaration is `packages/core/src/baseline-bash-tools.ts:59-60`; schema and execution checks are `packages/core/src/baseline-bash-tools.ts:505-543`, and preflight, writes and failures are `packages/core/src/baseline-bash-tools.ts:691-720`.
 
 </details>
 
@@ -755,7 +755,7 @@ The declaration is `packages/core/src/baseline-bash-tools.ts:59-60`; schema and 
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/baseline-bash-tools.ts:84-89`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:541-543`, and snapshot handling, limits and failures are `packages/core/src/baseline-bash-tools.ts:586-614`.
+The declaration is `packages/core/src/baseline-bash-tools.ts:84-89`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:542-544`, and snapshot handling, limits and failures are `packages/core/src/baseline-bash-tools.ts:587-615`.
 
 </details>
 
@@ -763,7 +763,7 @@ The declaration is `packages/core/src/baseline-bash-tools.ts:84-89`; the multi-f
 
 <details><summary>Source</summary>
 
-The declaration and host obligations are `packages/core/src/baseline-bash-tools.ts:90-97`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:541-543`, and authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:613-650`.
+The declaration and host obligations are `packages/core/src/baseline-bash-tools.ts:90-97`; the multi-file branch is `packages/core/src/baseline-bash-tools.ts:542-544`, and authorization, execution, readback and result construction are `packages/core/src/baseline-bash-tools.ts:614-651`.
 
 </details>
 

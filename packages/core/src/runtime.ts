@@ -5288,23 +5288,12 @@ export class OmegaRuntime {
         if (modelCallBudgetContent.length > 0 && modelCallBudget !== undefined) {
           if (modelCallBudget.markMidpointSent) modelCallBudgetMidpointSent = true;
           if (modelCallBudget.markLowBudgetSent) modelCallBudgetLowSent = true;
-          if (
-            modelCallBudget.phase === "opening" &&
-            turnMessages.length > 0 &&
-            turnMessages[0]!.role === "system" &&
-            typeof turnMessages[0]!.content === "string"
-          ) {
-            const [firstSystem, ...restMessages] = turnMessages;
-            turnMessages = [
-              { ...firstSystem!, content: `${firstSystem!.content}\n\n${modelCallBudgetContent}` },
-              ...restMessages
-            ];
-          } else {
-            turnMessages = [...turnMessages, {
-              role: "system" as const,
-              content: modelCallBudgetContent
-            }];
-          }
+          // Append as a suffix system turn hint rather than mutating turnMessages[0] so the
+          // leading system prompt prefix stays byte-immutable for provider KV prompt caching.
+          turnMessages = [...turnMessages, {
+            role: "system" as const,
+            content: modelCallBudgetContent
+          }];
           await inputTrace.record(traceEvent(traceId, runId, "runtime.budget_warning", {
             turn,
             phase: modelCallBudget.phase ?? "budget",
@@ -5674,10 +5663,11 @@ export class OmegaRuntime {
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
+          !verifyGateMaySendBack &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          (verifyGate === undefined || (verifyGateFallbackUsed && verifyGateNudges === 0)) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -7742,7 +7732,7 @@ export class OmegaRuntime {
                 );
                 let modelBoundPayload = heldMetadataField(existing, "reviewerResponded") === true
                   ? await this.screenModelBoundToolResult(replayedContent as JsonValue, call, traceId, runId)
-                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context);
+                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true);
                 if (heldMetadataField(existing, "reviewerResponded") !== true) { // a reviewer's response is human-authored, not tool output
                   const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
                   throwIfRuntimeAborted(runSignal);
@@ -8659,7 +8649,7 @@ export class OmegaRuntime {
           let modelBoundPayload: JsonValue = result.ok
             ? heldMetadataField(result, "repeatSuppressed") === true
               ? result.content
-              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context)
+              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true)
             : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
           // Guardrail `tool_result` stage: reads exactly what the model would read (after the projection and the secret screen).
           const resultGuard = await guardTool("tool_result", modelBoundPayload, call);
@@ -10443,9 +10433,10 @@ export class OmegaRuntime {
     traceId: string,
     runId: string,
     /** The run's context object: a flagged result taints it (run-injection-taint.ts). */
-    context: RuntimeContext
+    context: RuntimeContext,
+    rawStringToolResults = false
   ): Promise<JsonValue> {
-    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults });
+    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults, rawStringToolResults });
     if (projection.projectionError !== undefined) {
       await this.trace.record(traceEvent(traceId, runId, "tool.projection_failed", {
         name: call.name,
