@@ -759,7 +759,7 @@ describe("omega setup (frictionless detection)", () => {
       expect.objectContaining({ backend: "google", source: "env", startCommand: "omega chat --backend google" })
     ]);
     expect(parsed.setupOnboarding.supportedVendors).toEqual(expect.arrayContaining([
-      expect.objectContaining({ vendor: "google", apiKeyEnv: "GEMINI_API_KEY", defaultModel: "gemini-2.5-flash", aliases: ["gemini"] }),
+      expect.objectContaining({ vendor: "google", apiKeyEnv: "GEMINI_API_KEY", defaultModel: "gemini-3.5-flash-lite", aliases: ["gemini"] }),
       expect.objectContaining({ vendor: "groq", apiKeyEnv: "GROQ_API_KEY" }),
       expect.objectContaining({ vendor: "openrouter", apiKeyEnv: "OPENROUTER_API_KEY" }),
       expect.objectContaining({ vendor: "xai", apiKeyEnv: "XAI_API_KEY", aliases: ["grok"] }),
@@ -812,7 +812,7 @@ describe("omega setup (frictionless detection)", () => {
     );
     expect(out.text()).toContain("Stored google API key.\n");
     // The store saved google as the default backend, so a bare `omega chat` uses it.
-    expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat\n");
+    expect(out.text()).toContain("Ready. Model: gemini-3.5-flash-lite (change with /model). Next: omega chat\n");
   });
 
   it("headless --answers --dry-run --check emits setup parity receipts without writing or leaking secrets", async () => {
