@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/built-in-toolkit.md": {
-      "packages/core/src/agent-toolkit-compose.ts:150-170": [{ "text": "// Each field counts only as the input's own property: a value inherited from a prototype is not the caller's.", "sha": "0763d331c20b" }],
-      "packages/core/src/agent-toolkit-compose.ts:41-180": [{ "text": "*/", "sha": "d8e7bbf37c64" }],
+      "packages/core/src/agent-toolkit-compose.ts:150-172": [{ "text": "// Each field counts only as the input's own property: a value inherited from any prototype is not the caller's.", "sha": "848b62a6cad7" }],
+      "packages/core/src/agent-toolkit-compose.ts:41-182": [{ "text": "*/", "sha": "83d3ecec03fb" }],
       "packages/core/src/agent-toolkit-compose.ts:41-75": [{ "text": "*/", "sha": "05ef248201ad" }],
       "packages/core/src/agent-toolkit-compose.ts:92-105": [{ "text": "*/", "sha": "b0b213ae2e94" }],
       "packages/core/src/agent-toolkit-forge.ts:213": [{ "text": "const named = declaredField(requested, \"approval\"), governed = named === undefined ? governedForgedToolApproval(registry) : undefined;", "sha": "a2611352d878" }],
@@ -102,9 +102,9 @@
       "packages/core/src/personal-tools.ts:450-455": [{ "text": "", "sha": "21de3ff31ea5" }],
       "packages/core/src/personal-tools.ts:550-581": [{ "text": "}", "sha": "7832acbba913" }],
       "packages/core/src/personal-tools.ts:71-112": [{ "text": "export interface CorePersonalToolOptions {", "sha": "d1c32e21ca83" }, { "text": "export interface CorePersonalToolOptions {", "sha": "d1c32e21ca83" }],
-      "packages/core/src/runtime.ts:6674-6682": [{ "text": ": \"Before finishing, run a command that checks the change you made (tests, a build, or running the program on an example), then finish.\"", "sha": "4f5a219dc061" }],
-      "packages/core/src/runtime.ts:7035-7065": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
-      "packages/core/src/runtime.ts:7946": [{ "text": "await journalResponse.store.save({ ...claim, status: \"succeeded\", result: content });", "sha": "b9aa0c03d00a" }],
+      "packages/core/src/runtime.ts:6674-6682": [{ "text": "? \"Before finishing, check the current state against every requirement in the request, complete any missing or mismatched change, and then give your final answer.\"", "sha": "d49294c0f082" }],
+      "packages/core/src/runtime.ts:7035-7065": [{ "text": "(maxToolCalls !== undefined && admittedToolCalls >= maxToolCalls)", "sha": "7a286138198e" }],
+      "packages/core/src/runtime.ts:8119": [{ "text": "try { await journalResponse.store.save({ ...claim, status: \"started\" }); } catch (claimErr) { if (isStartedTransitionConflictError(claimErr)) { throw new OmegaRunInProgressError(journalResponse.taskId, { stepId: journalResponse.identity.stepId, cause: claimErr }); } throw claimErr; }", "sha": "196686d791c1" }],
       "packages/core/src/sandbox.ts:505-537": [{ "text": "/**", "sha": "8d475cb1e18c" }],
       "packages/core/src/sandbox.ts:548-561": [{ "text": "/**", "sha": "c64335663ff7" }],
       "packages/core/src/sandbox.ts:6356-6359": [{ "text": "stderrObserver.enqueue(stderr.push(chunk));", "sha": "aecfb6f5a10a" }],

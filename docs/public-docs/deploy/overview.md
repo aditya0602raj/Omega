@@ -17,7 +17,7 @@
 
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, also supporting the packaging comparison below. These are source references, not runtime-test results.
 
-- **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:908-955`; `packages/cli/src/dev/dev-command.ts:320-328`.
+- **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:908-957`; `packages/cli/src/dev/dev-command.ts:320-328`.
 - **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1377`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
 - **Image build and export:** `packages/cli/src/deploy-build.ts:124-148`; `packages/cli/src/deploy-dockerfile.ts:19-71`.
 - **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:38-54`; `packages/agent-server/src/deploy/control-plane.ts:191-209`.
@@ -126,7 +126,7 @@ The historical `foreign-sources.ts` references were at `82cc3618627587ca24f202b7
 - **Long-term store bounds and authorization:** `packages/agent-server/src/serve/memory-store.ts:96-98`; `packages/agent-server/src/serve/memory-store.ts:356-421`; `packages/agent-server/src/serve/memory-store.ts:38-57`; `packages/agent-server/src/serve/memory-store.ts:487-499`; `packages/agent-server/src/serve/agent-server.ts:139-142`; `packages/agent-server/src/serve/agent-server.ts:516-517`; `packages/agent-server/src/serve/auth/project-auth.ts:109-116`; `packages/agent-server/src/serve/auth/store-policy.ts:22-49`.
 - **Store search and indexing:** `packages/agent-server/src/serve/memory-store.ts:547-598`; `packages/agent-server/src/serve/memory-store-config.ts:8-31`; `packages/agent-server/src/serve/memory-store-index.ts:9-38`.
 - **Store upgrade guidance:** `packages/agent-server/src/serve/memory-store.ts:203-212`; `packages/agent-server/src/serve/memory-store.ts:520-529`. The migration adds nullable history/duration and revision/index fields; current writes maintain that metadata. The backup and older-writer warning is migration guidance, not a tested downgrade guarantee.
-- **Studio deployment targets and status:** `packages/cli/src/dev/dev-start.ts:109-135`; `packages/studio/src/routes/deploy.ts:18-63`. The earlier local-only HTTP-to-CLI health/URL acceptance case is defined in `packages/cli/src/dev/dev-deploy.live.test.ts:218-229`; it does not establish execution of the self-hosted path.
+- **Studio deployment targets and status:** `packages/cli/src/dev/dev-start.ts:109-135`; `packages/studio/src/routes/deploy.ts:18-66`. The earlier local-only HTTP-to-CLI health/URL acceptance case is defined in `packages/cli/src/dev/dev-deploy.live.test.ts:218-229`; it does not establish execution of the self-hosted path.
 - **Additional native adapter scopes:** `sdks/python/omega_bridge/fixtures/langgraph-python/tests/test_langgraph.py:638-671`; `sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/runtime_child_check.py:480-496`.
 
 The selected LangGraph.js path is scoped to local Docker. The framework checks do not establish remote deployment, package publication or live-provider compatibility.

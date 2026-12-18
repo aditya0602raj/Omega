@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/how-to/agents/cancel-a-run.md": {
       "packages/core/src/framework.ts:2720-2733": [{ "text": "/** Workspace id every run carries. */", "sha": "8018a3de6f57" }],
-      "packages/core/src/runtime.ts:11191-11199": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }, { "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
+      "packages/core/src/runtime.ts:11429-11437": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }, { "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
       "packages/core/src/runtime.ts:3972-3975": [{ "text": "if (earlyRecall) throwIfRuntimeAborted(runSignal);", "sha": "7c0d3d601e91" }],
       "packages/core/src/runtime.ts:4766": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }, { "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
-      "packages/core/src/runtime.ts:8216": [{ "text": "...(runSignal !== undefined ? { signal: runSignal } : {}),", "sha": "6ff2d74aeaf9" }],
-      "packages/core/src/runtime.ts:8435-8472": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/runtime.ts:8400": [{ "text": "...(runSignal !== undefined ? { signal: runSignal } : {}),", "sha": "6ff2d74aeaf9" }],
+      "packages/core/src/runtime.ts:8619-8656": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/types.ts:1518-1522": [{ "text": "/**", "sha": "b777b49bfae7" }],
       "packages/core/src/types.ts:1779-1787": [{ "text": "/**", "sha": "919e030e5602" }, { "text": "/**", "sha": "919e030e5602" }]
     }

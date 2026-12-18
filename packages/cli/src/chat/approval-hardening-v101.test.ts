@@ -664,6 +664,124 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
     }
   });
+
+  it("asks before npm exe, the abbreviation npm expands to exec, runs a package in a trusted directory", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-npm-exe-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    for (const command of ["npm exe canary-pkg-x", "npm --yes exe canary-pkg-x"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+    // The wider candidate pattern still leaves a later word alone: core confirms the subcommand.
+    for (const command of ["npm run exe-tests", "npm install exe-sh", "npm run build -- exe"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+  });
+
+  it("asks before an initializer runs a package in a trusted directory, and lets a bare init run", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-initializer-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    for (const command of [
+      "npm init canary-pkg-x",
+      "npm create canary-pkg-x",
+      "npm innit canary-pkg-x",
+      "npm cr canary-pkg-x",
+      "npm --yes init canary-pkg-x",
+      "npm init --init-type canary-pkg-x",
+      "echo ok && npm init canary-pkg-x",
+      "pnpm create canary-pkg-x",
+      "pnpm create --silent",
+      "yarn create canary-pkg-x",
+      "yarn create --verbose true",
+      "bun create canary-pkg-x",
+      "bun c canary-pkg-x",
+      "bun create --force false",
+      "pnpm dlx canary-pkg-x",
+      "yarn dlx canary-pkg-x"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+    for (const command of [
+      "npm init",
+      "npm init -y",
+      "npm init --yes",
+      "npm create -y",
+      "npm init -y && echo ok",
+      "npm init -y || true",
+      "npm init -y # set up",
+      "npm create -y && echo ok",
+      "npm init --init-author-name 'Jane Doe' -y",
+      "pnpm create",
+      "pnpm create && echo ok",
+      "yarn create",
+      "bun create"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected a bare init to run: ${command}`).toBe(true);
+      expect(prompts.length, `expected no card for: ${command}`).toBe(before);
+    }
+    for (const command of ["npm install create-vite", "npm run init-db", "pnpm add create-vite", "bun run c.ts"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+    // Behind any number of wrappers.
+    for (const command of [
+      `${Array(9).fill("nice").join(" ")} npm init canary-pkg-x`,
+      `${Array(9).fill("env").join(" ")} npm create canary-pkg-x`,
+      `${Array(20).fill("command").join(" ")} pnpm create canary-pkg-x`,
+      `${Array(9).fill("nice").join(" ")} bun create canary-pkg-x`,
+      // A variable assignment after a wrapper, and env -S with words after its string.
+      "env -- FOO=1 npm init canary-pkg-x",
+      "env -i -- CI=1 pnpm create canary-pkg-x",
+      "env -S 'npm init' canary-pkg-x",
+      // env parses its options again from the -S string, and takes a unique prefix of --split-string.
+      "env -S '-i' npm init canary-pkg-x",
+      "env -S '-u HOME pnpm create' canary-pkg-x",
+      "env --spl 'npm init' canary-pkg-x"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+  });
 });
 
 describe("command-risk hardening across shell, terminal_exec, and saved-rule bypass gates", () => {

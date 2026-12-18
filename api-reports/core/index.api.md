@@ -1494,6 +1494,9 @@ export function actionLessonMemoryAppend(lesson: TransferableActionLesson): Mana
 // @public (undocumented)
 export function activeOmegaWorktreeLeaseRecords(records: readonly OmegaDelegatedWorkArtifactRecord[]): OmegaDelegatedWorkArtifactRecord[];
 
+// @public
+export function activeSpendBudgetLedger(): OmegaSpendBudgetLedger | undefined;
+
 // @public (undocumented)
 export interface AdaptiveContinuationDecision {
     readonly commandDiversity: number;
@@ -9039,6 +9042,12 @@ export interface AgentWorkflowNode {
 }
 
 // @public (undocumented)
+export interface AgentWorkflowNode {
+    readonly history?: readonly Message[];
+    readonly maxToolCalls?: number;
+}
+
+// @public (undocumented)
 export type AgentWorkflowNodeKind = "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map";
 
 // @public
@@ -10081,6 +10090,18 @@ export function applyFileEdits(raw: string, edits: readonly FileEditRequest[]): 
 
 // @public
 export function applyFileEditsForReview(raw: string, edits: readonly FileEditRequest[]): CoreFileEditReview;
+
+// @public
+export interface ApplyLearnedSkillsOptions extends LoadLearnedSkillsOptions {
+    // (undocumented)
+    readonly toolOptions?: LoadSkillToolOptions;
+}
+
+// @public
+export function applyLearnedSkillsToAgentSpec(agent: AgentSpec, tools: ToolRegistry, options: ApplyLearnedSkillsOptions): Promise<{
+    readonly agent: AgentSpec;
+    readonly skillSet: LearnedSkillSet;
+}>;
 
 // @public (undocumented)
 export function applyLearningArtifactReview(review: LearningArtifactReviewRecord, options?: LearningArtifactApplicationOptions): Promise<LearningArtifactApplicationResult>;
@@ -22937,6 +22958,9 @@ export function createLlmChainFilter(options: LlmChainFilterOptions): DocumentCo
 export function createLlmListwiseReranker(options: LlmListwiseRerankerOptions): DocumentCompressor;
 
 // @public
+export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], options?: LoadSkillToolOptions): ToolDefinition;
+
+// @public
 export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment;
 
 // @public
@@ -25493,6 +25517,9 @@ export function createSapAiCoreProviderFromModelSpec(modelSpec: string, model: s
     readonly apiKey?: string;
     readonly fetch?: typeof fetch;
 } & ModelCallDeadlineOptions): SapAiCoreChatProvider;
+
+// @public
+export function createScopedSpendBudgetedModelProvider(provider: ModelProvider, options?: ScopedSpendBudgetProviderOptions): ModelProvider;
 
 // @public
 export function createSearxngSearchPort(options: {
@@ -31015,6 +31042,9 @@ export interface DurableRunWorkerResult {
 }
 
 // @public
+export function durableSuppliedDedupeKey(result: ToolResult): string | undefined;
+
+// @public
 export function durableToolEvidenceId(result: ToolResult): string | undefined;
 
 // @public (undocumented)
@@ -31895,6 +31925,9 @@ export const EMPTY_SANDBOX_KERNEL_RULES: SandboxKernelRules;
 
 // @public (undocumented)
 export function emptyAgentBuilderFirstRunEvidencePacket(): AgentBuilderFirstRunEvidencePacket;
+
+// @public
+export function emptyLearnedSkillSet(): LearnedSkillSet;
 
 // @public
 export function emptyManagedSandboxMeter(): ManagedSandboxMeter;
@@ -43740,6 +43773,59 @@ export function layersNeeded(n: number, spanOfControl?: number): number;
 // @public
 export function leafChunks(chunks: readonly HierarchicalChunk[]): HierarchicalChunk[];
 
+// @public
+export const LEARNED_SKILL_BODY_MAX_CHARS = 16000;
+
+// @public
+export interface LearnedSkillEntry {
+    // (undocumented)
+    readonly admission?: string;
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly ignoredPermissionKeys?: readonly string[];
+    // (undocumented)
+    readonly kind: LearnedSkillKind;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly source: string;
+}
+
+// @public
+export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string;
+
+// @public
+export type LearnedSkillKind = "learned skill" | "runbook" | "skill file";
+
+// @public
+export interface LearnedSkillSet {
+    // (undocumented)
+    readonly entries: readonly LearnedSkillEntry[];
+    // (undocumented)
+    readonly indexText: string;
+    // (undocumented)
+    readonly skipped: readonly LearnedSkillSkip[];
+    // (undocumented)
+    readonly tools: readonly ToolDefinition[];
+}
+
+// @public
+export interface LearnedSkillSkip {
+    // (undocumented)
+    readonly kind: LearnedSkillKind;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly source: string;
+}
+
 // @public (undocumented)
 export type LearningArchitectureLens = "cognitive" | "social" | "management" | "ecological" | "philosophical" | "dharmic" | "systems";
 
@@ -45631,6 +45717,9 @@ export interface LlmTripletExtractorOptions {
 }
 
 // @public
+export const LOAD_SKILL_TOOL_NAME = "load_skill";
+
+// @public
 export function loadAgentDefinitions(dir: string): AgentDefinitionLoadResult;
 
 // @public
@@ -45712,6 +45801,21 @@ export function loadGoogleDriveFiles(options: GoogleDriveLoaderOptions): Promise
 export function loadHtml(html: string, options?: HtmlDocumentOptions): LoadedDocument[];
 
 // @public
+export function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet>;
+
+// @public
+export interface LoadLearnedSkillsOptions {
+    readonly admitTool?: (toolName: string) => boolean;
+    readonly durable?: boolean;
+    readonly off?: boolean;
+    readonly reviewStorePath?: string;
+    readonly runbookStorePath?: string;
+    readonly skillDirs?: readonly string[];
+    readonly skillStorePath?: string;
+    readonly workspaceRoot: string;
+}
+
+// @public
 export function loadMicrosoft365Files(options: Microsoft365LoaderOptions): Promise<LoadedDocument[]>;
 
 // @public
@@ -45747,6 +45851,14 @@ export function loadSitemap(sitemapUrl: string, options?: SitemapLoaderOptions):
 
 // @public
 export function loadSitemapUrls(sitemapUrl: string, options?: SitemapLoaderOptions): Promise<SitemapEntry[]>;
+
+// @public
+export interface LoadSkillToolOptions {
+    // (undocumented)
+    readonly maxBodyChars?: number;
+    // (undocumented)
+    readonly source?: string;
+}
 
 // @public
 export function loadTextFile(path: string, options?: TextFileOptions): Promise<LoadedDocument[]>;
@@ -84264,10 +84376,11 @@ export interface RuntimeMiddleware {
         readonly output: RunOutput["content"];
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
-    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit>;
+    readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
-    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareContext) => Promise<ToolResult>;
+    readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareToolWrapContext) => Promise<ToolResult>;
     readonly wrapToolExecution?: (call: ToolCall, next: () => Promise<ToolResult>, context: RuntimeMiddlewareToolExecutionContext) => Promise<ToolResult>;
 }
 
@@ -84312,6 +84425,11 @@ export interface RuntimeMiddlewareToolCallEdit {
 }
 
 // @public
+export interface RuntimeMiddlewareToolCallResult {
+    readonly result: ToolResult;
+}
+
+// @public
 export interface RuntimeMiddlewareToolExecutionContext extends RuntimeMiddlewareContext {
     readonly tool?: ToolDefinition;
 }
@@ -84328,6 +84446,11 @@ export interface RuntimeMiddlewareToolResultContext extends RuntimeMiddlewareCon
     readonly call: ToolCall;
     readonly retry?: () => Promise<ToolResult>;
     readonly signal?: AbortSignal;
+}
+
+// @public
+export interface RuntimeMiddlewareToolWrapContext extends RuntimeMiddlewareContext {
+    readonly declareToolExecuted?: () => void;
 }
 
 // @public
@@ -86271,6 +86394,12 @@ export interface ScopedSessionStateView {
     flush(): Promise<void>;
     get(key: string): Promise<JsonValue | undefined>;
     set(key: string, value: JsonValue): void;
+}
+
+// @public
+export interface ScopedSpendBudgetProviderOptions {
+    readonly defaultLedger?: OmegaSpendBudgetLedger;
+    readonly signal?: AbortSignal;
 }
 
 // @public
@@ -98359,6 +98488,9 @@ interface ToolDefinition_2<I = unknown, O = unknown> {
 }
 
 // @public
+export function toolDidNotRun(result: ToolResult): boolean;
+
+// @public
 export interface ToolEmulationRequest {
     // (undocumented)
     readonly input: JsonObject;
@@ -103559,6 +103691,9 @@ export function withSemanticResponseCache(provider: ModelProvider, cache: Semant
 
 // @public
 export function withSpecialistRoles(formation: SocietyFormationRecord, specialistRoles: readonly SocietyRole[] | undefined): SocietyFormationRecord;
+
+// @public
+export function withSpendBudgetLedger<T>(ledger: OmegaSpendBudgetLedger, fn: () => T): T;
 
 // @public
 export function withStepRetry<const D extends readonly AnyDef_2[], S extends object = Record<string, unknown>>(handler: EventWorkflowHandler<D, S>, policy?: StepRetryPolicy): EventWorkflowHandler<D, S>;

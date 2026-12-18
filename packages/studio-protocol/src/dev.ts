@@ -92,8 +92,28 @@ export const STUDIO_DEV_EVENT_KINDS: readonly StudioDevEvent["kind"][] = [
 
 /** Server-only deploy adapter events; accessToken is never part of a polling snapshot. */
 export type StudioDeployPhase = "bundling" | "building" | "starting" | "health";
-/** A phase update, deployment URL or access token emitted by a server-side deploy adapter. */
-export type StudioDeployEvent = { readonly phase: StudioDeployPhase } | { readonly url: string } | { readonly accessToken: string };
+/** A phase update, deployment URL, access token or structured refusal emitted by a server-side deploy adapter. */
+export type StudioDeployEvent =
+  | { readonly phase: StudioDeployPhase }
+  | { readonly url: string }
+  | { readonly accessToken: string }
+  | {
+      readonly refusal: {
+        readonly reason:
+          | "local_path_dependency"
+          | "workspace_dependency"
+          | "runtime_alias_dependency"
+          | "missing_lockfile"
+          | "lockfile_mismatch"
+          | "multiple_lockfiles"
+          | "unsupported_package_manager"
+          | "docker_missing"
+          | "docker_permission_denied"
+          | "docker_unreachable";
+        readonly dependency?: string;
+        readonly packageManager?: "npm" | "pnpm" | "yarn";
+      };
+    };
 /** A server-side deployment operation that emits updates and resolves to an exit code (0 for success). */
 export type StudioDeploy = (emit: (event: StudioDeployEvent) => void) => Promise<number>;
 /** The deployment attempt, state, progress messages and URL returned by the Studio deploy API. */
@@ -106,4 +126,6 @@ export interface StudioDeploySnapshot {
   readonly state: "idle" | "running" | "succeeded" | "failed";
   readonly logs: readonly string[];
   readonly url: string | null;
+  /** Fixed, sanitized refusal explanation when state is "failed" and the deploy adapter reported a structured refusal. */
+  readonly failureReason?: string;
 }

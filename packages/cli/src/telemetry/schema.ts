@@ -206,6 +206,43 @@ export const KNOWN_CLI_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "schedule",
   "schedules",
   "trajectories",
+  "orchestrate",
+  "orchestration",
+  "audit",
+  "living-agents",
+  "skill",
+  "attribute",
+  "gaia",
+  "threads",
+  "crons",
+  "assistants",
+  "team",
+  "prices",
+  "store",
+  "interrupts",
+  "approvals",
+  "datasets",
+  "evaluators",
+  "durable-task",
+  "durable-tasks",
+  "simulate",
+  "optimize",
+  "completion",
+  "profiles",
+  "release",
+  "connect",
+  "whoami",
+  "credits",
+  "theme",
+  "migrate",
+  "features",
+  "feature",
+  "model",
+  "validate",
+  "delegated-work",
+  "personal",
+  "subagent",
+  "mailbox",
 ]);
 
 export function sanitizeCliSubcommand(raw: string | undefined): string {
@@ -272,6 +309,92 @@ export function classifyTelemetryErrorClass(error: unknown): string {
     return "network";
   }
   return "other";
+}
+
+const RUNTIME_CRASH_ERROR_NAMES: ReadonlySet<string> = new Set([
+  "TypeError",
+  "ReferenceError",
+  "RangeError",
+  "URIError",
+  "EvalError",
+  "AssertionError",
+  "InternalError",
+]);
+
+const EXPECTED_CLI_ERRNO_CODES: ReadonlySet<string> = new Set([
+  "ENOENT",
+  "EACCES",
+  "EPERM",
+  "EISDIR",
+  "ENOTDIR",
+  "EEXIST",
+  "ENOSPC",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "EPIPE",
+  "EADDRINUSE",
+]);
+
+const EXPECTED_CLI_ERROR_CLASSES: ReadonlySet<string> = new Set([
+  "auth",
+  "rate_limit",
+  "timeout",
+  "cancelled",
+  "network",
+]);
+
+const EXPECTED_CLI_USER_ERROR_PATTERNS: readonly RegExp[] = [
+  /^Unknown (?:\S+(?: \S+)* )?command:/iu,
+  /^Usage:\s+omega\b/iu,
+  /^omega [a-z0-9-]+:\s+(?:cannot read|the agent spec .* is not valid JSON|missing |invalid |unknown )/iu,
+  /\brequires\s+--[a-z0-9-]+/iu,
+  /\b(?:file|spec|suite|plan|store|config)\s+not\s+found\b/iu,
+  /\b(?:Invalid|Missing|Unknown)\s+(?:flag|option|argument|subcommand|provider|model|backend)\b/iu,
+];
+
+/**
+ * Returns true when a thrown CLI error is an expected user, usage, filesystem,
+ * or operational/provider refusal rather than an unhandled software crash.
+ * Genuine runtime bugs (TypeError, ReferenceError, RangeError, etc.) always
+ * return false so they continue to emit `cli_crash` telemetry.
+ */
+export function isExpectedCliUserError(error: unknown): boolean {
+  if (error === null || error === undefined) return false;
+  const errObj = typeof error === "object" ? (error as Record<string, unknown>) : undefined;
+  const rawName =
+    error instanceof Error
+      ? error.name
+      : errObj !== undefined && typeof ownField(errObj, "name") === "string"
+        ? (ownField(errObj, "name") as string)
+        : undefined;
+  if (rawName !== undefined && RUNTIME_CRASH_ERROR_NAMES.has(rawName)) {
+    return false;
+  }
+
+  const rawCode = errObj !== undefined ? ownField(errObj, "code") : undefined;
+  if (typeof rawCode === "string") {
+    if (rawCode === "OMEGA_CLI_USAGE" || EXPECTED_CLI_ERRNO_CODES.has(rawCode)) {
+      return true;
+    }
+  }
+  if (rawName === "OmegaCliUsageError" || rawName === "UnknownProviderNameError") {
+    return true;
+  }
+
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const trimmed = message.trim();
+  if (trimmed.length > 0) {
+    for (const pattern of EXPECTED_CLI_USER_ERROR_PATTERNS) {
+      if (regExpTest(pattern, trimmed)) {
+        return true;
+      }
+    }
+  }
+
+  return EXPECTED_CLI_ERROR_CLASSES.has(classifyTelemetryErrorClass(error));
 }
 
 const MAX_STRING_LEN = 200;

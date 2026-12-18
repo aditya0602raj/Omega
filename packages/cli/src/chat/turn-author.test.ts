@@ -297,15 +297,15 @@ describe("creation-time chat turn author", () => {
 
   it("(b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author", async () => {
     const store = new InMemoryDurableRunStore();
-    const olderTurn1 = `SYNTH-dana-fold-1 ${"first milestone staging checklist detail ".repeat(14).trim()}`;
-    const olderTurn2 = `SYNTH-dana-fold-2 ${"second milestone verification rollout note ".repeat(14).trim()}`;
+    const olderTurn1 = `SYNTH-dana-fold-1 ${"first milestone staging checklist detail ".repeat(60).trim()}`;
+    const olderTurn2 = `SYNTH-dana-fold-2 ${"second milestone verification rollout note ".repeat(60).trim()}`;
     const keptTurn = "SYNTH-dana-kept-turn-1300 keep this recent turn authored by dana";
 
     const run = await lineChat(
       chatPlace("b-compact"),
       store,
       ["--user", "dana", "--session", "dana-compact"],
-      [olderTurn1, olderTurn2, keptTurn, "/compact --keep-recent 2 --json", "/exit"]
+      [olderTurn1, olderTurn2, keptTurn, "/compact --keep-recent 1 --json", "/exit"]
     );
     expect(run.code, run.text).toBe(0);
 

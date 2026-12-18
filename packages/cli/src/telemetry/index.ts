@@ -43,6 +43,7 @@ export {
   bucketDurationMs,
   classifyEndpointKind,
   classifyTelemetryErrorClass,
+  isExpectedCliUserError,
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   type TelemetryEventName,
