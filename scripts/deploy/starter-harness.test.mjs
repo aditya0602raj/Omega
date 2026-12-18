@@ -10,7 +10,10 @@ import {
   verifyStarterMissingSecret,
 } from "./starter-harness.mjs";
 
-test("all 5 runnable framework starters exist with valid omega.studio.json and match matrix-results.json", () => {
+const EXACT_NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
+const EXACT_PYPI_PIN = /^[a-z0-9._-]+==\d+\.\d+\.\d+(?:[a-z0-9._-]*)?$/iu;
+
+test("all 5 runnable framework starters declare pinned framework deps, real imports, and match matrix-results.json", () => {
   assert.equal(STARTER_REGISTRY.length, 5);
   const spec = loadMatrixSpec(DEFAULT_MATRIX_PATH);
   for (const starter of STARTER_REGISTRY) {
@@ -27,6 +30,55 @@ test("all 5 runnable framework starters exist with valid omega.studio.json and m
       manifest.bridge?.env?.includes("OPENAI_BASE_URL"),
       `${starter.id} bridge.env must declare OPENAI_BASE_URL`,
     );
+
+    const depManifestPath = path.join(dir, starter.manifestFile);
+    assert.ok(existsSync(depManifestPath), `missing ${starter.manifestFile} for ${starter.id}`);
+    if (starter.runtime === "node") {
+      const pkg = JSON.parse(readFileSync(depManifestPath, "utf8"));
+      const deps = pkg.dependencies ?? {};
+      for (const expectedPkg of starter.expectedPackages) {
+        const version = deps[expectedPkg];
+        assert.equal(
+          typeof version,
+          "string",
+          `${starter.id} package.json must declare ${expectedPkg}`,
+        );
+        assert.match(
+          version,
+          EXACT_NPM_VERSION,
+          `${starter.id} must pin exact version for ${expectedPkg} (got ${version})`,
+        );
+      }
+      const entryText = readFileSync(path.join(dir, "server.mjs"), "utf8");
+      assert.ok(
+        !entryText.includes("fetch("),
+        `${starter.id} must invoke real framework API, not raw fetch()`,
+      );
+    } else {
+      const reqLines = readFileSync(depManifestPath, "utf8")
+        .split(/\r?\n/u)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith("#"));
+      assert.ok(reqLines.length > 0, `${starter.id} requirements.txt must not be empty`);
+      for (const line of reqLines) {
+        assert.match(
+          line,
+          EXACT_PYPI_PIN,
+          `${starter.id} requirements.txt must use exact == pin (got ${line})`,
+        );
+      }
+      for (const expectedPkg of starter.expectedPackages) {
+        assert.ok(
+          reqLines.some((line) => line.toLowerCase().startsWith(`${expectedPkg.toLowerCase()}==`)),
+          `${starter.id} requirements.txt must pin ${expectedPkg}`,
+        );
+      }
+      const entryText = readFileSync(path.join(dir, "server.py"), "utf8");
+      assert.ok(
+        !entryText.includes("urllib.request"),
+        `${starter.id} must invoke real framework API, not stdlib urllib.request`,
+      );
+    }
   }
   const specStarters = spec.starters ?? [];
   assert.equal(specStarters.length, STARTER_REGISTRY.length);
@@ -39,25 +91,35 @@ test("all 5 runnable framework starters exist with valid omega.studio.json and m
 });
 
 for (const starter of STARTER_REGISTRY) {
-  test(`starter ${starter.id} boots via @omega/agent-server, forwards --secret, calls provider, and answers /studio/v1`, async () => {
+  test(`starter ${starter.id} deploys via real deployLocalDocker --secret forwarding, invokes real framework, and answers /studio/v1`, async () => {
     const result = await verifyStarter(starter);
     assert.equal(result.passed, true, JSON.stringify(result));
     assert.equal(result.secretsAccepted, true);
+    assert.equal(result.secretForwardedByNameOnly, true);
+    assert.equal(result.undeclaredSecretWithheld, true);
+    assert.equal(result.recordLeakFree, true);
+    assert.equal(result.runtimeMatched, true);
+    assert.equal(result.runtime, starter.expectedRuntime);
     assert.equal(result.healthStatus, 200);
     assert.equal(result.entryReady, true);
     assert.equal(result.runStatus, "succeeded");
     assert.equal(result.modelCalls, 1);
-    assert.equal(result.providerCalls, 3);
+    assert.ok(
+      result.providerCalls >= 3,
+      `expected >=3 provider calls, got ${result.providerCalls}`,
+    );
     assert.equal(result.providerAuthMatched, true);
     assert.equal(result.replayPreserved, true);
     assert.match(result.outputText, /OK from mock provider/);
   });
 }
 
-test("starters fail closed when OPENAI_API_KEY secret is omitted (0 provider calls)", async () => {
-  for (const starter of [STARTER_REGISTRY[0], STARTER_REGISTRY[1]]) {
+for (const starter of STARTER_REGISTRY) {
+  test(`starter ${starter.id} fails closed when OPENAI_API_KEY secret is omitted in real deploy pipeline (0 provider calls)`, async () => {
     const result = await verifyStarterMissingSecret(starter);
+    assert.equal(result.cliRefusedMissingSecret, true, JSON.stringify(result));
+    assert.equal(result.secretAbsentFromContainer, true, JSON.stringify(result));
     assert.equal(result.failedClosed, true, JSON.stringify(result));
     assert.equal(result.providerCalls, 0);
-  }
-});
+  });
+}

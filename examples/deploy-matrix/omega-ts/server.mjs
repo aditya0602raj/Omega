@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { agent, ChatCompletionsCompatibleProvider, runAgent } from "@future-agi/omega-core";
 
 const FRAMEWORK = "omega-ts";
 const STARTER_ID = "omega-ts";
@@ -18,14 +19,13 @@ function extractUserText(value) {
   return JSON.stringify(value ?? "");
 }
 
-function buildMessages(run) {
-  const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+function buildHistory(run) {
+  const history = [];
   for (const turn of Array.isArray(run.history) ? run.history : []) {
     const role = turn?.role === "assistant" ? "assistant" : "user";
-    messages.push({ role, content: extractUserText(turn?.content) });
+    history.push({ role, content: extractUserText(turn?.content) });
   }
-  messages.push({ role: "user", content: extractUserText(run.input) });
-  return messages;
+  return history;
 }
 
 async function runOmegaAgent(run) {
@@ -37,36 +37,54 @@ async function runOmegaAgent(run) {
   }
   const baseUrl = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/u, "");
   const model = (process.env.OPENAI_MODEL ?? "gpt-4o-mini").trim() || "gpt-4o-mini";
-  const endpoint = `${baseUrl}/chat/completions`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ model, messages: buildMessages(run) }),
+
+  const provider = new ChatCompletionsCompatibleProvider({
+    id: "openai",
+    model,
+    baseUrl,
+    apiKey,
   });
-  if (!response.ok) {
-    throw new Error(`Model provider returned HTTP ${response.status} from ${endpoint}.`);
+  const starterAgent = agent({
+    id: "agent",
+    name: "omega-ts-starter",
+    instructions: SYSTEM_PROMPT,
+    model: provider.id,
+  });
+
+  const result = await runAgent(
+    starterAgent,
+    {
+      input: extractUserText(run.input),
+      history: buildHistory(run),
+    },
+    {
+      providers: [provider],
+      autoTracing: false,
+    },
+  );
+
+  const text = typeof result.content === "string" ? result.content : "";
+  if (text.length === 0) {
+    throw new Error("Omega runtime returned empty assistant content.");
   }
-  const data = await response.json();
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || text.length === 0) {
-    throw new Error("Model provider response missing choices[0].message.content.");
-  }
-  const usage = data?.usage ?? {};
+  const promptTokens = Number(result.usage?.inputTokens ?? 0);
+  const completionTokens = Number(result.usage?.outputTokens ?? 0);
+  const totalTokens = Number(result.usage?.totalTokens ?? promptTokens + completionTokens);
+  const modelCalls = Number(result.usage?.modelCalls ?? 1) || 1;
+
   return {
     text,
     framework: FRAMEWORK,
     starter: STARTER_ID,
-    model: typeof data?.model === "string" ? data.model : model,
-    modelCalls: 1,
-    providerEndpoint: endpoint,
+    runtime: "@future-agi/omega-core",
+    model,
+    modelCalls,
+    providerEndpoint: `${baseUrl}/chat/completions`,
     usage: {
-      modelCalls: 1,
-      promptTokens: Number(usage.prompt_tokens ?? 0),
-      completionTokens: Number(usage.completion_tokens ?? 0),
-      totalTokens: Number(usage.total_tokens ?? 0),
+      modelCalls,
+      promptTokens,
+      completionTokens,
+      totalTokens,
     },
   };
 }

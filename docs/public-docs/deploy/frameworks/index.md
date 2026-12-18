@@ -28,7 +28,7 @@ Use this page to check what each adapter runs. The LangGraph.js deploy path uses
 
 ## Runnable deploy starters
 
-Five runnable starters live under `examples/deploy-matrix/`. Each starter declares `bridge.env` for provider credentials, accepts `--secret OPENAI_API_KEY` (with optional `OPENAI_BASE_URL` and `OPENAI_MODEL`), calls an OpenAI-compatible `/v1/chat/completions` endpoint, and answers `/studio/v1/runs` through `@omega/agent-server`.
+Five runnable starters live under `examples/deploy-matrix/`. Each starter ships a pinned dependency manifest (`package.json` or `requirements.txt`), invokes its framework API against an OpenAI-compatible `/v1/chat/completions` endpoint, declares `bridge.env` for provider credentials, accepts `--secret OPENAI_API_KEY` (with optional `OPENAI_BASE_URL` and `OPENAI_MODEL`), and answers `/studio/v1/runs` through `@omega/agent-server`.
 
 The automated starter harness runs against a deterministic local mock HTTP provider and checks deploy preflight, `--secret` argument parsing, secret forwarding, `/studio/v1/entries`, `/studio/v1/runs`, multi-turn thread replay, and fail-closed errors when `OPENAI_API_KEY` is omitted. Because the harness uses a local mock HTTP provider rather than a live cloud provider over `--local-docker`, `Deployment-verified (live)` remains `Not yet` for every starter and framework until a live Docker provider run is recorded.
 

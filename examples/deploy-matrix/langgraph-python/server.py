@@ -5,13 +5,20 @@ import json
 import os
 import sys
 import threading
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import TypedDict
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+from langgraph.graph import END, START, StateGraph
 
 FRAMEWORK = "langgraph"
 STARTER_ID = "langgraph-python"
 SYSTEM_PROMPT = "You are a LangGraph Python starter agent responding concisely via /studio/v1."
+
+
+class GraphState(TypedDict):
+    messages: list[BaseMessage]
 
 
 def extract_text(value: object) -> str:
@@ -30,7 +37,7 @@ def extract_text(value: object) -> str:
     return json.dumps(value)
 
 
-def call_model_node(state: dict[str, object]) -> dict[str, object]:
+def invoke_graph(run: dict[str, object]) -> dict[str, object]:
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
@@ -38,53 +45,60 @@ def call_model_node(state: dict[str, object]) -> dict[str, object]:
         )
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
-    endpoint = f"{base_url}/chat/completions"
-    payload = json.dumps({"model": model, "messages": state["messages"]}).encode("utf-8")
-    req = urllib.request.Request(
-        endpoint,
-        data=payload,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
+
+    llm = ChatOpenAI(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        max_retries=0,
     )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(f"Model provider returned HTTP {err.code} from {endpoint}.") from err
-    choices = body.get("choices") or []
-    message = choices[0].get("message", {}) if choices else {}
-    text = message.get("content")
-    if not isinstance(text, str) or not text:
-        raise RuntimeError("Model provider response missing choices[0].message.content.")
-    usage = body.get("usage") or {}
+
+    def call_model(state: GraphState) -> GraphState:
+        reply = llm.invoke(state["messages"])
+        return {"messages": [*state["messages"], reply]}
+
+    builder: StateGraph = StateGraph(GraphState)
+    builder.add_node("call_model", call_model)
+    builder.add_edge(START, "call_model")
+    builder.add_edge("call_model", END)
+    graph = builder.compile()
+
+    messages: list[BaseMessage] = [SystemMessage(content=SYSTEM_PROMPT)]
+    for turn in run.get("history") or []:
+        if isinstance(turn, dict):
+            content = extract_text(turn.get("content"))
+            if turn.get("role") == "assistant":
+                messages.append(AIMessage(content=content))
+            else:
+                messages.append(HumanMessage(content=content))
+    messages.append(HumanMessage(content=extract_text(run.get("input"))))
+
+    result_state = graph.invoke({"messages": messages})
+    reply = result_state["messages"][-1]
+    text = reply.content if isinstance(reply.content, str) else json.dumps(reply.content)
+    if not text:
+        raise RuntimeError("LangGraph ChatOpenAI node returned empty content.")
+    usage = getattr(reply, "usage_metadata", None) or {}
+    prompt_tokens = int(usage.get("input_tokens", 0) or 0)
+    completion_tokens = int(usage.get("output_tokens", 0) or 0)
+    total_tokens = int(usage.get("total_tokens", prompt_tokens + completion_tokens) or 0)
+
     return {
         "text": text,
         "framework": FRAMEWORK,
         "starter": STARTER_ID,
+        "runtime": "langgraph",
         "node": "call_model",
-        "model": body.get("model") if isinstance(body.get("model"), str) else model,
+        "model": model,
         "modelCalls": 1,
-        "providerEndpoint": endpoint,
+        "providerEndpoint": f"{base_url}/chat/completions",
         "usage": {
             "modelCalls": 1,
-            "promptTokens": int(usage.get("prompt_tokens", 0) or 0),
-            "completionTokens": int(usage.get("completion_tokens", 0) or 0),
-            "totalTokens": int(usage.get("total_tokens", 0) or 0),
+            "promptTokens": prompt_tokens,
+            "completionTokens": completion_tokens,
+            "totalTokens": total_tokens,
         },
     }
-
-
-def invoke_graph(run: dict[str, object]) -> dict[str, object]:
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    for turn in run.get("history") or []:
-        if isinstance(turn, dict):
-            role = "assistant" if turn.get("role") == "assistant" else "user"
-            messages.append({"role": role, "content": extract_text(turn.get("content"))})
-    messages.append({"role": "user", "content": extract_text(run.get("input"))})
-    return call_model_node({"messages": messages})
 
 
 class Bridge(BaseHTTPRequestHandler):

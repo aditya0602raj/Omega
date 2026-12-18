@@ -5,9 +5,12 @@ import json
 import os
 import sys
 import threading
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+os.environ.setdefault("CREWAI_TELEMETRY_OPT_OUT", "true")
+os.environ.setdefault("OTEL_SDK_DISABLED", "true")
+
+from crewai import Agent, Crew, LLM, Process, Task
 
 FRAMEWORK = "crewai"
 STARTER_ID = "crewai-python"
@@ -36,49 +39,71 @@ def kickoff_crew(run: dict[str, object]) -> dict[str, object]:
         )
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
-    endpoint = f"{base_url}/chat/completions"
 
-    messages = [{"role": "system", "content": CREW_ROLE}]
+    transcript_lines: list[str] = []
     for turn in run.get("history") or []:
         if isinstance(turn, dict):
             role = "assistant" if turn.get("role") == "assistant" else "user"
-            messages.append({"role": role, "content": extract_text(turn.get("content"))})
-    messages.append({"role": "user", "content": extract_text(run.get("input"))})
+            transcript_lines.append(f"{role}: {extract_text(turn.get('content'))}")
+    user_input = extract_text(run.get("input"))
+    if transcript_lines:
+        prompt = (
+            "Conversation history:\n"
+            + "\n".join(transcript_lines)
+            + f"\n\nLatest user message:\n{user_input}"
+        )
+    else:
+        prompt = user_input
 
-    payload = json.dumps({"model": model, "messages": messages}).encode("utf-8")
-    req = urllib.request.Request(
-        endpoint,
-        data=payload,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
+    llm = LLM(
+        model=f"openai/{model}",
+        api_key=api_key,
+        base_url=base_url,
     )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(f"Model provider returned HTTP {err.code} from {endpoint}.") from err
-    choices = body.get("choices") or []
-    message = choices[0].get("message", {}) if choices else {}
-    text = message.get("content")
-    if not isinstance(text, str) or not text:
-        raise RuntimeError("Model provider response missing choices[0].message.content.")
-    usage = body.get("usage") or {}
+    specialist = Agent(
+        role="CrewAI Starter Specialist",
+        goal="Respond concisely to the user's request.",
+        backstory=CREW_ROLE,
+        llm=llm,
+        allow_delegation=False,
+        verbose=False,
+    )
+    task = Task(
+        description=prompt,
+        expected_output="A concise assistant reply.",
+        agent=specialist,
+    )
+    crew = Crew(
+        agents=[specialist],
+        tasks=[task],
+        process=Process.sequential,
+        verbose=False,
+        tracing=False,
+    )
+    result = crew.kickoff()
+    text = (getattr(result, "raw", None) or str(result)).strip()
+    if not text:
+        raise RuntimeError("CrewAI kickoff returned empty output.")
+
+    usage = getattr(result, "token_usage", None)
+    prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+    total_tokens = int(getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0)
+
     return {
         "text": text,
         "framework": FRAMEWORK,
         "starter": STARTER_ID,
+        "runtime": "crewai",
         "crew": "starter-crew",
-        "model": body.get("model") if isinstance(body.get("model"), str) else model,
+        "model": model,
         "modelCalls": 1,
-        "providerEndpoint": endpoint,
+        "providerEndpoint": f"{base_url}/chat/completions",
         "usage": {
             "modelCalls": 1,
-            "promptTokens": int(usage.get("prompt_tokens", 0) or 0),
-            "completionTokens": int(usage.get("completion_tokens", 0) or 0),
-            "totalTokens": int(usage.get("total_tokens", 0) or 0),
+            "promptTokens": prompt_tokens,
+            "completionTokens": completion_tokens,
+            "totalTokens": total_tokens,
         },
     }
 

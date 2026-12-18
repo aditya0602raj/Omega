@@ -1,13 +1,17 @@
 """OpenAI Agents Python runnable deploy starter over omega-bridge/1."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
 import threading
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from agents import Agent, OpenAIChatCompletionsModel, RunConfig, Runner, set_tracing_disabled
+from openai import AsyncOpenAI
+
+set_tracing_disabled(True)
 
 FRAMEWORK = "openai-agents"
 STARTER_ID = "openai-agents-python"
@@ -36,49 +40,63 @@ def runner_run(run: dict[str, object]) -> dict[str, object]:
         )
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
-    endpoint = f"{base_url}/chat/completions"
 
-    messages = [{"role": "system", "content": AGENT_INSTRUCTIONS}]
+    input_items: list[dict[str, str]] = []
     for turn in run.get("history") or []:
         if isinstance(turn, dict):
             role = "assistant" if turn.get("role") == "assistant" else "user"
-            messages.append({"role": role, "content": extract_text(turn.get("content"))})
-    messages.append({"role": "user", "content": extract_text(run.get("input"))})
+            input_items.append({"role": role, "content": extract_text(turn.get("content"))})
+    input_items.append({"role": "user", "content": extract_text(run.get("input"))})
 
-    payload = json.dumps({"model": model, "messages": messages}).encode("utf-8")
-    req = urllib.request.Request(
-        endpoint,
-        data=payload,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(f"Model provider returned HTTP {err.code} from {endpoint}.") from err
-    choices = body.get("choices") or []
-    message = choices[0].get("message", {}) if choices else {}
-    text = message.get("content")
-    if not isinstance(text, str) or not text:
-        raise RuntimeError("Model provider response missing choices[0].message.content.")
-    usage = body.get("usage") or {}
+    async def _execute():
+        client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            max_retries=0,
+        )
+        try:
+            chat_model = OpenAIChatCompletionsModel(
+                model=model,
+                openai_client=client,
+            )
+            starter_agent = Agent(
+                name="openai-agents-starter",
+                instructions=AGENT_INSTRUCTIONS,
+                model=chat_model,
+            )
+            return await Runner.run(
+                starter_agent,
+                input_items,
+                run_config=RunConfig(tracing_disabled=True),
+            )
+        finally:
+            await client.close()
+
+    result = asyncio.run(_execute())
+    text = str(result.final_output or "").strip()
+    if not text:
+        raise RuntimeError("OpenAI Agents Runner.run returned empty final_output.")
+
+    usage = getattr(getattr(result, "context_wrapper", None), "usage", None)
+    prompt_tokens = int(getattr(usage, "input_tokens", 0) or 0)
+    completion_tokens = int(getattr(usage, "output_tokens", 0) or 0)
+    total_tokens = int(getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0)
+    model_calls = int(getattr(usage, "requests", 1) or 1)
+
     return {
         "text": text,
         "framework": FRAMEWORK,
         "starter": STARTER_ID,
+        "runtime": "openai-agents",
         "runner": "Runner.run",
-        "model": body.get("model") if isinstance(body.get("model"), str) else model,
-        "modelCalls": 1,
-        "providerEndpoint": endpoint,
+        "model": model,
+        "modelCalls": model_calls,
+        "providerEndpoint": f"{base_url}/chat/completions",
         "usage": {
-            "modelCalls": 1,
-            "promptTokens": int(usage.get("prompt_tokens", 0) or 0),
-            "completionTokens": int(usage.get("completion_tokens", 0) or 0),
-            "totalTokens": int(usage.get("total_tokens", 0) or 0),
+            "modelCalls": model_calls,
+            "promptTokens": prompt_tokens,
+            "completionTokens": completion_tokens,
+            "totalTokens": total_tokens,
         },
     }
 

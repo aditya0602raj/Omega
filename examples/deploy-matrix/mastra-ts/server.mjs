@@ -1,7 +1,11 @@
 import { createServer } from "node:http";
+import { createOpenAI } from "@ai-sdk/openai";
+import { Agent } from "@mastra/core/agent";
 
 const FRAMEWORK = "mastra";
 const STARTER_ID = "mastra-ts";
+const SYSTEM_PROMPT =
+  "You are a Mastra TypeScript starter agent responding concisely via /studio/v1.";
 
 function extractText(value) {
   if (typeof value === "string") return value;
@@ -15,67 +19,54 @@ function extractText(value) {
   return JSON.stringify(value ?? "");
 }
 
-class MastraStarterAgent {
-  constructor({ name, instructions }) {
-    this.name = name;
-    this.instructions = instructions;
-  }
-
-  async generate(messages) {
-    const apiKey = (process.env.OPENAI_API_KEY ?? "").trim();
-    if (!apiKey) {
-      throw new Error(
-        "OPENAI_API_KEY is required; forward it with --secret OPENAI_API_KEY or set OPENAI_API_KEY in the runtime environment.",
-      );
-    }
-    const baseUrl = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(
-      /\/+$/u,
-      "",
+async function runMastraAgent(messages) {
+  const apiKey = (process.env.OPENAI_API_KEY ?? "").trim();
+  if (!apiKey) {
+    throw new Error(
+      "OPENAI_API_KEY is required; forward it with --secret OPENAI_API_KEY or set OPENAI_API_KEY in the runtime environment.",
     );
-    const model = (process.env.OPENAI_MODEL ?? "gpt-4o-mini").trim() || "gpt-4o-mini";
-    const endpoint = `${baseUrl}/chat/completions`;
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "system", content: this.instructions }, ...messages],
-      }),
-    });
-    if (!response.ok) {
-      throw new Error(`Model provider returned HTTP ${response.status} from ${endpoint}.`);
-    }
-    const data = await response.json();
-    const text = data?.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || text.length === 0) {
-      throw new Error("Model provider response missing choices[0].message.content.");
-    }
-    const usage = data?.usage ?? {};
-    return {
-      text,
-      framework: FRAMEWORK,
-      starter: STARTER_ID,
-      agentName: this.name,
-      model: typeof data?.model === "string" ? data.model : model,
-      modelCalls: 1,
-      providerEndpoint: endpoint,
-      usage: {
-        modelCalls: 1,
-        promptTokens: Number(usage.prompt_tokens ?? 0),
-        completionTokens: Number(usage.completion_tokens ?? 0),
-        totalTokens: Number(usage.total_tokens ?? 0),
-      },
-    };
   }
-}
+  const baseUrl = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/u, "");
+  const model = (process.env.OPENAI_MODEL ?? "gpt-4o-mini").trim() || "gpt-4o-mini";
 
-const agent = new MastraStarterAgent({
-  name: "mastra-starter-agent",
-  instructions: "You are a Mastra TypeScript starter agent responding concisely via /studio/v1.",
-});
+  const openai = createOpenAI({
+    apiKey,
+    baseURL: baseUrl,
+  });
+  const starterAgent = new Agent({
+    id: "mastra-starter-agent",
+    name: "mastra-starter-agent",
+    instructions: SYSTEM_PROMPT,
+    model: openai.chat(model),
+  });
+
+  const result = await starterAgent.generate(messages);
+  const text = typeof result?.text === "string" ? result.text : "";
+  if (text.length === 0) {
+    throw new Error("Mastra Agent.generate returned empty text.");
+  }
+  const usage = result?.usage ?? {};
+  const promptTokens = Number(usage.inputTokens ?? usage.promptTokens ?? 0);
+  const completionTokens = Number(usage.outputTokens ?? usage.completionTokens ?? 0);
+  const totalTokens = Number(usage.totalTokens ?? promptTokens + completionTokens);
+
+  return {
+    text,
+    framework: FRAMEWORK,
+    starter: STARTER_ID,
+    runtime: "@mastra/core",
+    agentName: starterAgent.name,
+    model,
+    modelCalls: 1,
+    providerEndpoint: `${baseUrl}/chat/completions`,
+    usage: {
+      modelCalls: 1,
+      promptTokens,
+      completionTokens,
+      totalTokens,
+    },
+  };
+}
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -137,7 +128,7 @@ const server = createServer(async (req, res) => {
     messages.push({ role: "user", content: extractText(run.input) });
     res.writeHead(200, { "content-type": "text/event-stream" });
     try {
-      const output = await agent.generate(messages);
+      const output = await runMastraAgent(messages);
       res.write(`event: message\ndata: ${JSON.stringify({ text: output.text })}\n\n`);
       res.write(`event: final\ndata: ${JSON.stringify({ output })}\n\n`);
     } catch (error) {
