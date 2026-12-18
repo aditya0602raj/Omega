@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 117,
+  "maxEntries": 114,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1054,44 +1054,6 @@
       "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/action-follow-through-answer-room.test.ts",
-      "tests": [
-        "answer room for writes prompted by action follow-through writes once and answers when the refit leaves one call"
-      ],
-      "reason": "Fails on main (1 of 12 tests fail). First failure: answer room for writes prompted by action follow-through writes once and answers when the refit leaves one call: AssertionError: expected { role: 'system', …(1) } to match object { role: 'tool', …(2) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/agent-memory-recall-money.test.ts",
-      "tests": [
-        "selector failure provenance on Route B SECURITY-03: deadline zero settlement survives a shared overrun across 2 adjacent ledgers",
-        "selector failure provenance on Route B SECURITY-03: deadline zero settlement survives a shared overrun across 3 adjacent ledgers"
-      ],
-      "reason": "Fails on main (2 of 23 tests fail). First failure: selector failure provenance on Route B SECURITY-03: deadline zero settlement survives a shared overrun across 2 adjacent ledgers: AssertionError: expected [ { …(3) } ] to have a length of +0 but got 1",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/composite-reserved-names.test.ts",
-      "tests": [
-        "compose_tool reads only the input's own fields name: an inherited name is no name",
-        "compose_tool reads only the input's own fields steps: inherited steps are no steps",
-        "compose_tool reads only the input's own fields description: an inherited description is not used",
-        "compose_tool reads only the input's own fields a step's tool: an inherited tool is no tool, and the step is named",
-        "compose_tool reads only the input's own fields a step's argsFrom: an inherited argsFrom is not used, so the step reads the previous result"
-      ],
-      "reason": "Fails on main (5 of 14 tests fail). First failure: compose_tool reads only the input's own fields name: an inherited name is no name: AssertionError: expected { ok: true, name: 'read_it', …(4) } to deeply equal { ok: false, …(1) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
     },
     {
