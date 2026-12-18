@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 182,
+  "maxEntries": 177,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1107,43 +1107,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/project-structure-launch-checklist.test.ts",
-      "reason": "Fails on main (8 of 8 tests fail). First failure: Project structure, the launch checklist block prints the page's block on Linux where a local sandbox holds none: AssertionError: expected -1 to be greater than -1",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/provider-flag-exact-exits.test.ts",
-      "reason": "Fails on main (35 of 99 tests fail). First failure: lead ruling 497 (1): each sentence on when setup and connect --provider exit 0 or 2 with no terminal says what the code does every surface makes each claim in its own words, and none keeps a wording of bb094e718b that the code does not b...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/provider-flag-vendor-path.test.ts",
-      "reason": "Fails on main (36 of 160 tests fail). First failure: lead ruling 410 Q1: omega setup and omega connect --provider <a vendor> set up that vendor, or exit 2 naming the command that does the command the refusal names stores the key (omega login anthropic --api-key --key <stand-in>), and then ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/provider-local-server-and-providerless.test.ts",
-      "tests": [
-        "A: setup and connect --provider ollama|lmstudio name the local server to start and the chat command, never a key login ollama ready (a stand-in key set, or stored): neither flag exits 0 as before; --add or --force says it is ready, then exits 2 naming the server, never a login",
-        "A: setup and connect --provider ollama|lmstudio name the local server to start and the chat command, never a key login lmstudio ready (a stand-in key set, or stored): neither flag exits 0 as before; --add or --force says it is ready, then exits 2 naming the server, never a login",
-        "A: setup and connect --provider ollama|lmstudio name the local server to start and the chat command, never a key login controls: a vendor that needs a key keeps naming its omega login, with or without --add or --force, ready or not"
-      ],
-      "reason": "Fails on main (3 of 24 tests fail). First failure: A: setup and connect --provider ollama|lmstudio name the local server to start and the chat command, never a key login ollama ready (a stand-in key set, or stored): neither flag exits 0 as before; --add or --force says it is ready, then ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/provider-name-entry-points.test.ts",
       "tests": [
         "lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the = form ignored)",
@@ -1180,14 +1143,6 @@
         "omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command"
       ],
       "reason": "Fails on main (1 of 7 tests fail). First failure: omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command: AssertionError: expected '[omega] Upgraded local user data to v…' not to conta...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/run-spec-safety.test.ts",
-      "reason": "Fails on main (13 of 29 tests fail). First failure: omega run the sandbox root `omega run` on a fresh omega init project, from another folder, runs and leaves the workspace in the project: AssertionError: expected '' to contain 'Echo: hi'",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
