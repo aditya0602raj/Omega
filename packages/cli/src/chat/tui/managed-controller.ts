@@ -887,6 +887,10 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
         if (action === "cancel" || action === "stop") {
           cancelConfirmed = true;
           pendingSteer = undefined;
+          // Keep the authoritative confirmation in the pinned status line as well as the transcript.
+          // A fullscreen viewport can clip settled cards and transcript messages above the composer;
+          // the operator must still see that the requested control actually took effect.
+          emitStatus({ statusLabel: `managed ${action} confirmed from authoritative status` });
         }
         return { ok: true, action, reconciled: true, note: `managed ${action} confirmed from authoritative status` };
       }

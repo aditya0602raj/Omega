@@ -201,6 +201,7 @@ class InputAction:
     columns: int = 0
     timeout: float = 5.0
     latest: bool = False
+    metric: str | None = None
 
 
 @dataclass(frozen=True)
@@ -320,6 +321,7 @@ def run_under_script(
     timeout: float = 45.0,
     rows: int = 30,
     columns: int = 110,
+    timing: dict[str, object] | None = None,
 ) -> PtyRun:
     """Run script with a real parent terminal, isolated process group, and deterministic input."""
     recording.parent.mkdir(parents=True, exist_ok=True)
@@ -354,6 +356,8 @@ def run_under_script(
     active_rows = rows
     active_columns = columns
     stderr_bytes = b""
+    started_at = time.monotonic()
+    last_submit_at: float | None = None
     try:
         for action in actions:
             time.sleep(action.delay)
@@ -361,6 +365,8 @@ def run_under_script(
                 break
             if action.kind == "write":
                 os.write(master, action.data)
+                if action.data == b"\r":
+                    last_submit_at = time.monotonic()
             elif action.kind == "resize":
                 set_winsize(master, action.rows, action.columns)
                 os.killpg(process.pid, signal.SIGWINCH)
@@ -376,6 +382,8 @@ def run_under_script(
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.02)
+                if contains(captured, action.data, active_rows, active_columns) and timing is not None and action.metric is not None:
+                    timing[action.metric] = round((time.monotonic() - (last_submit_at or started_at)) * 1000)
                 if not contains(captured, action.data, active_rows, active_columns):
                     if process.poll() is not None:
                         raise PtyProcessExited(
