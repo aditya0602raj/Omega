@@ -148,7 +148,7 @@ def interrupter_actions() -> list[InputAction]:
             submit(),
             write(b"\x1b"),
             wait_for("type a task"),
-            write("follow-up after Esc"),
+            write("follow-up after Esc", delay=0.3),
             submit(),
             wait_for("Echo: follow-up after Esc"),
         ]
