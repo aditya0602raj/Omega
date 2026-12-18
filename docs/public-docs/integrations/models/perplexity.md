@@ -22,7 +22,7 @@ Run agents on Perplexity models by writing `perplexity:<model>` as the agent's m
 
 | Capability | Supported | Notes |
 | --- | --- | --- |
-| Tool calls | not guaranteed | Perplexity's own docs: do not guarantee function calling for these models; this page's streaming snippet omits `tools` ([docs](https://docs.perplexity.ai/docs/sonar/migrate-from-sonar)) |
+| Tool calls | not guaranteed | Perplexity's own docs: do not guarantee function calling for these models; this page's streaming snippet omits `tools` ([docs](https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar)) |
 | Streaming | yes | The runtime streams by default; the test checks `stream: true` |
 | Structured output | partial | The schema goes into the instructions and, by default, as `response_format`, and `runJson` checks the reply; a 400 or 422 that names the field is sent once more without it; a call the one-key gateway routes sends none unless `nativeStructuredOutput: true` |
 | Errors | yes | An HTTP error rejects the run with Perplexity's status and body (both tested) |
@@ -65,7 +65,7 @@ Put the Perplexity model name after the prefix. Omega keeps no list of Perplexit
 
 ## What was checked
 
-Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/docs/sonar/migrate-from-sonar). "Not verified" means the page was empty, did not state the item, or did not match.
+Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar). "Not verified" means the page was empty, did not state the item, or did not match.
 
 | Item | State | What the docs say |
 | --- | --- | --- |
