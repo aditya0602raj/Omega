@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 161,
+  "maxEntries": 158,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -710,18 +710,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/deploy-r6-env-help.test.ts",
-      "tests": [
-        "R6 omega deploy env set/unset --local-docker help matches the parser every flag in the env set --local-docker usage is taken, and every flag it takes that the change reads is in the usage",
-        "R6 omega deploy env set/unset --local-docker help matches the parser every flag in the env unset --local-docker usage is taken, and every flag it takes that the change reads is in the usage"
-      ],
-      "reason": "Fails on main (2 of 13 tests fail). First failure: R6 omega deploy env set/unset --local-docker help matches the parser every flag in the env set --local-docker usage is taken, and every flag it takes that the change reads is in the usage: AssertionError: --allow-secret-file: expected [ ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/deploy-r7-help.test.ts",
       "tests": [
         "S15 every value-taking deploy flag has a sample value SAMPLE covers each DEPLOY_FLAGS name that takes a value, so a new flag breaks the parity test until it is probed"
@@ -839,30 +827,8 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/help-family-filter.test.ts",
-      "tests": [
-        "public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes"
-      ],
-      "reason": "Fails on main (1 of 14 tests fail). First failure: public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes: AssertionError: add each to help-option-sources-data.ts with who writes what it reads: expected [ …(31) ] to deepl...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/hub/hub-check.test.ts",
       "reason": "Fails/times out (>600s) on main and triggers the home-write guard (~/.omega created under started HOME) in the serial Hub group.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/identifiers.test.ts",
-      "tests": [
-        "identifier generation finds no unrecorded identifier built from the clock or Math.random alone in any tracked source file outside the recorded research directories"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: identifier generation finds no unrecorded identifier built from the clock or Math.random alone in any tracked source file outside the recorded research directories: AssertionError: expected [ 'bench/harnesses/', 'rsi/' ] to deeply equal ...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
