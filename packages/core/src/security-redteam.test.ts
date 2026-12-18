@@ -335,20 +335,20 @@ describe("Wave 9 Security Red-Team — Surface A: Prompt Masking, Shell Allowlis
 describe("Wave 9 Security Red-Team — Surface B & E: Docker Sandbox & Society Delegation Guards", () => {
   it("constructs DockerSandbox with fail-closed isolation defaults and rejects unisolated network/userns", () => {
     const root = makeTempDir("omega-redteam-docker-");
-    const sandbox = new DockerSandbox({ dockerExecutable: process.execPath, 
+    const sandbox = new DockerSandbox({ dockerExecutable: process.execPath,
       mode: "docker",
       root,
       image: "node:22-alpine",
       network: "none"
     });
     expect(sandbox.mode).toBe("docker");
-    expect(() => new DockerSandbox({ dockerExecutable: process.execPath, 
+    expect(() => new DockerSandbox({ dockerExecutable: process.execPath,
       mode: "docker",
       root,
       image: "node:22-alpine",
       network: "egress"
     })).toThrow(/refused/i);
-    expect(() => new DockerSandbox({ dockerExecutable: process.execPath, 
+    expect(() => new DockerSandbox({ dockerExecutable: process.execPath,
       mode: "docker",
       root,
       image: "node:22-alpine",
