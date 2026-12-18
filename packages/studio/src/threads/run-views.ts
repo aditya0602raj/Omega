@@ -76,7 +76,7 @@ async function readRunViewAs(state: StudioServerState, runId: string, mode: RunV
   }
   const linked = await withLink(state, view!, mode);
   if (mode !== "inspection") return linked;
-  const projected = await withProjectedRunSteers(state, await projectRunAsks(state, linked, events, executionId), events);
+  const projected = await withPendingApprovalStatus(state, await withProjectedRunSteers(state, await projectRunAsks(state, linked, events, executionId), events));
   if (state.calls?.contentLane !== "off") return projected;
   const notes = await reviewerNotesForThread(state, { runId: projected.id, threadId: projected.threadId });
   return notes?.redact(projected) ?? projected;
@@ -289,4 +289,12 @@ function listItemWithLink(
 function fromActive(snapshot: StudioActiveRun): StudioRun {
   const { executionId: _executionId, eventOffset: _eventOffset, approvals: _approvals, ...run } = snapshot;
   return run;
+}
+
+/** Reports `waiting` on GET /studio/v1/runs/{id} while an active run has a pending tool approval interrupt. */
+async function withPendingApprovalStatus(state: StudioServerState, view: StudioRunView): Promise<StudioRunView> {
+  if (view.status !== "running") return view;
+  const interrupts = state.controls.interrupts;
+  const rows = interrupts.external === undefined ? interrupts.store.forRun(view.id) : await interrupts.external.forRun(view.id);
+  return rows.some((row) => row.kind === "tool" && row.status === "pending") ? { ...view, status: "waiting" } : view;
 }

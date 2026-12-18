@@ -194,7 +194,7 @@ describe("tool approvals and tool call events (function model, deterministic)", 
     });
     expect(interrupt.tool!.inputSchema).toMatchObject({ properties: { path: { type: "string" }, content: { type: "string" } } });
     expect((await call(server, "GET", "/studio/v1/interrupts")).body.pending).toBe(1);
-    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("running");
+    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("waiting");
     // Nothing is written while the call waits.
     expect(existsSync(path.join(outbox, NOTE.file))).toBe(false);
     expect(writes(outbox)).toEqual([]);
@@ -273,7 +273,7 @@ describe("tool approvals and tool call events (function model, deterministic)", 
     expect(pending.body.interrupts.map((row: StudioInterrupt) => row.status)).toEqual(["pending"]);
     expect((await call<StudioReceiptList>(server, "GET", `/studio/v1/receipts?runId=${encodeURIComponent(runId)}`)).body.receipts
       .map((receipt) => receipt.action)).toEqual(["run.start"]);
-    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("running");
+    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("waiting");
     expect(writes(outbox)).toEqual([]);
     const fits = { path: NOTE.file, content: "y".repeat(CONTENT_MAX) };
     const decided = await resolve(server, interrupt.id, { decision: "approve", edits: fits });
