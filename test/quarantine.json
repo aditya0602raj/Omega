@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 224,
+  "maxEntries": 216,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -102,40 +102,6 @@
     },
     {
       "package": "packages/agent-server",
-      "file": "src/deploy/local-deploy-key-hardening.test.ts",
-      "tests": [
-        "KF-3: the key is made at mode 0600 inside a 0700 directory, even when the Omega home already exists a 0775 Omega home (group or others can write it) is refused: no key is made there, and an existing one is not read",
-        "KF-3: the key is made at mode 0600 inside a 0700 directory, even when the Omega home already exists a 0730 Omega home (group or others can write it) is refused: no key is made there, and an existing one is not read"
-      ],
-      "reason": "Fails on main (2 of 18 tests fail). First failure: KF-3: the key is made at mode 0600 inside a 0700 directory, even when the Omega home already exists a 0775 Omega home (group or others can write it) is refused: no key is made there, and an existing one is not read: AssertionError: expec...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/deploy/local-docker-front-cutover.test.ts",
-      "tests": [
-        "same-port managed redeploy behind a front a front-less same-port managed redeploy makes exactly the Docker calls it made before fronts"
-      ],
-      "reason": "Fails on main (1 of 72 tests fail). First failure: same-port managed redeploy behind a front a front-less same-port managed redeploy makes exactly the Docker calls it made before fronts: AssertionError: expected [ …(19) ] to deeply equal [ …(18) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/deploy/local-docker-managed-run-store.test.ts",
-      "tests": [
-        "managed deployLocalDocker with runStore postgres an unmanaged postgres deployment redeployed managed adopts it, leaving the Postgres store untouched"
-      ],
-      "reason": "Fails on main (1 of 5 tests fail). First failure: managed deployLocalDocker with runStore postgres an unmanaged postgres deployment redeployed managed adopts it, leaving the Postgres store untouched: AssertionError: expected [ { …(2) } ] to deeply equal []",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
       "file": "src/deploy/managed-pending-retry.test.ts",
       "tests": [
         "the previousState closure reads the previous boot with its own credential, anchored at its captured receipt"
@@ -158,36 +124,6 @@
     },
     {
       "package": "packages/agent-server",
-      "file": "src/serve/ask-agent-serve-asked-runs.test.ts",
-      "tests": [
-        "serve ask_agent: the asked agent's run creates no child record for a refused or limit-stopped ask"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: serve ask_agent: the asked agent's run creates no child record for a refused or limit-stopped ask: AssertionError: expected [ { callId: 'ask-1', …(7) }, …(1) ] to have a length of 1 but got 2",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/ask-agent-serve-pending-run-links.test.ts",
-      "reason": "Fails on main (2 of 2 tests fail). First failure: run detail names the retained child in flight and after the timeout on the local lane: AssertionError: expected [ { callId: 'ask-1', …(7) }, …(1) ] to match object [ { askCallId: 'ask-1', …(1) } ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/langgraph-wire-assistants.test.ts",
-      "tests": [
-        "assistants on a real agent server answers an assistant's subgraphs: {} for an entry with none, by graph id and by preset id, and refuses what it cannot carry"
-      ],
-      "reason": "Fails on main (1 of 20 tests fail). First failure: assistants on a real agent server answers an assistant's subgraphs: {} for an entry with none, by graph id and by preset id, and refuses what it cannot carry: AssertionError: expected { status: 404, …(3) } to match object { status: 404, ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
       "file": "src/serve/langgraph-wire-messages.test.ts",
       "tests": [
         "the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture"
@@ -199,33 +135,11 @@
     },
     {
       "package": "packages/agent-server",
-      "file": "src/serve/langgraph-wire-thread-join.test.ts",
-      "tests": [
-        "the thread join stream on a real agent server returns the mode and recovery step in HTTP 422 detail"
-      ],
-      "reason": "Fails on main (1 of 18 tests fail). First failure: the thread join stream on a real agent server returns the mode and recovery step in HTTP 422 detail: AssertionError: expected { Object (detail) } to deeply equal { Object (detail) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
       "file": "src/serve/mcp-servers-refusal.test.ts",
       "tests": [
         "serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing"
       ],
       "reason": "Fails on main (1 of 4 tests fail). First failure: serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing: AssertionError: expected 200 to be 400 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/mounts/a2a-card-conformance.test.ts",
-      "tests": [
-        "Agent Card origin defaults derives the loopback default from the bound socket, not from the host string"
-      ],
-      "reason": "Fails on main (1 of 65 tests fails): loopback origin default request fails with fetch failed (ECONNREFUSED).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
       "reviewBy": "2027-03-16"
