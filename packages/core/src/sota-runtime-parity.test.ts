@@ -452,15 +452,20 @@ describe("SOTA Runtime Parity Fixes", () => {
       expect(noMatchGrep.exitCode).toBe(0);
 
       // Force the POSIX `find` fallback by disabling loginShell and using a PATH without `rg`
-      writeFileSync(join(dir, ".env"), "SECRET=1\n");
-      mkdirSync(join(dir, ".hidden"), { recursive: true });
-      writeFileSync(join(dir, ".hidden", "x.ts"), "export const h = 1;\n");
+      // (Ubuntu runners often install `rg` into `/usr/bin/rg`, so build a minimal bin dir without it).
       const noRgBin = mkdtempSync(join(tmpdir(), "omega-no-rg-bin-"));
       try {
-        for (const bin of ["bash", "sh", "find", "head"]) {
-          const target = ["/usr/bin/" + bin, "/bin/" + bin].find((candidate) => existsSync(candidate));
-          if (target !== undefined) symlinkSync(target, join(noRgBin, bin));
+        for (const cmd of ["sh", "bash", "find", "sort", "head", "sed", "tr", "awk", "cut", "xargs", "env"]) {
+          for (const candidate of [`/usr/bin/${cmd}`, `/bin/${cmd}`]) {
+            if (existsSync(candidate)) {
+              symlinkSync(candidate, join(noRgBin, cmd));
+              break;
+            }
+          }
         }
+        writeFileSync(join(dir, ".env"), "SECRET=1\n");
+        mkdirSync(join(dir, ".hidden"), { recursive: true });
+        writeFileSync(join(dir, ".hidden", "x.ts"), "export const h = 1;\n");
         const noRgTools = createBaselineBashTools({ loginShell: false });
         const noRgFind = noRgTools.find((t) => t.name === "find_files")!;
         const findOnlyCtx = {

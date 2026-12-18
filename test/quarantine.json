@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 152,
+  "maxEntries": 140,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1376,52 +1376,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/model-retry-gateway-error-guards.test.ts",
-      "tests": [
-        "gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502: AssertionError: expected undefined to be 502 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-retry-stream-cut-n3.test.ts",
-      "tests": [
-        "stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once"
-      ],
-      "reason": "Fails on main (1 of 27 tests fail). First failure: stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once: AssertionError: expected undefined to be an instance of TypeError",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-stream-cut-resend-run-budget.test.ts",
-      "tests": [
-        "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (b): budget 2 across the turns and tool rounds of one run; the 3rd cut gives up with one budget event",
-        "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (a): a wrapModelCall that sends next() from a setTimeout callback counts every resend against the run's budget",
-        "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (a): a wrapModelCall that sends next() from a queue drained outside the run counts every resend against the run's budget"
-      ],
-      "reason": "Fails on main (3 of 8 tests fail). First failure: stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (b): budget 2 across the turns and tool rounds of one run; the 3rd cut gives up with one budget event: AssertionError: expected undefined...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/pcae-kernel.test.ts",
-      "tests": [
-        "PCAE v1 Proof-Carrying Agent Execution Kernel verifies financial conservation, PII non-interference, numeric/date bounds, and custom predicates in <1 ms"
-      ],
-      "reason": "Fails on main (1 of 3 tests fail). First failure: PCAE v1 Proof-Carrying Agent Execution Kernel verifies financial conservation, PII non-interference, numeric/date bounds, and custom predicates in <1 ms: AssertionError: expected 1.82909 to be less than 1",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/pollution-red/ppoll-annot-clean-fuzz.test.ts",
       "tests": [
         "PPOLL-ANNOT clean-prototype digests (recorded at 706c56c75) repeatAndConcurrency: the repeat guard, the offer filter, the mutation epoch, the projection and tool concurrency"
@@ -1458,40 +1412,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/prebuilt-middleware.test.ts",
-      "tests": [
-        "prebuilt middleware regression coverage re-summarizes a same-length prefix whose content changed within a run"
-      ],
-      "reason": "Fails on main (1 of 22 tests fail). First failure: prebuilt middleware regression coverage re-summarizes a same-length prefix whose content changed within a run: AssertionError: expected [ { role: 'user', …(1) }, …(2) ] to deeply equal [ { role: 'user', …(1) }, …(2) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/provider-billing-source-builtins.test.ts",
-      "tests": [
-        "built-in funding declarations are complete at every public construction surface enumerates every exported concrete ModelProvider class without a vendor hand list",
-        "built-in funding declarations are complete at every public construction surface enumerates every exported physical factory and preset from its source signature"
-      ],
-      "reason": "Fails on main (2 of 8 tests fail). First failure: built-in funding declarations are complete at every public construction surface enumerates every exported concrete ModelProvider class without a vendor hand list: AssertionError: OpenAIResponsesAdaptiveProvider: expected undefined to be ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/run-json-budget-first-repair.test.ts",
-      "tests": [
-        "budget-first recall during runJson repair BFR-R4-OFF-REPAIR-DESCRIPTORS: an inactive repair drops an accessor retrieval without reading it (RTL2)"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail). First failure: budget-first recall during runJson repair BFR-R4-OFF-REPAIR-DESCRIPTORS: an inactive repair drops an accessor retrieval without reading it (RTL2): AssertionError: expected \"spy\" to not be called at all, but actually been called 2 times\u001b[90m",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/runs-retry-default-deny.test.ts",
       "tests": [
         "durable run retry is default-deny (memory) retries a 5xx marked replaySafe true and succeeds on attempt 2",
@@ -1520,18 +1440,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/sandbox-remote-policy.test.ts",
-      "tests": [
-        "table: every key of the antiLeak and commandApproval types and the local-only policy keys has a disposition local-only policy keys: every key is mapped",
-        "table: every key of the antiLeak and commandApproval types and the local-only policy keys has a disposition every key mapped 'refuse' is refused when set, 'ignore' is accepted, and every 'enforced' one is accepted"
-      ],
-      "reason": "Fails on main (2 of 30 tests fail). First failure: table: every key of the antiLeak and commandApproval types and the local-only policy keys has a disposition local-only policy keys: every key is mapped: AssertionError: expected [ Array(13) ] to deeply equal [ Array(12) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/security-redteam.test.ts",
       "tests": [
         "Wave 9 Security Red-Team — Surface A: Prompt Masking, Shell Allowlist & Path/Symlink Containment blocks shell injection, wrapper bypasses, and LD_PRELOAD/BASH_ENV in LocalSandbox commandAllowlist"
@@ -1543,30 +1451,8 @@
     },
     {
       "package": "packages/core",
-      "file": "src/sota-runtime-parity.test.ts",
-      "tests": [
-        "SOTA Runtime Parity Fixes baseline-bash-tools grep propagates real searcher errors and find_files prunes .git/node_modules"
-      ],
-      "reason": "Fails on main (1 of 13 tests fail). First failure: SOTA Runtime Parity Fixes baseline-bash-tools grep propagates real searcher errors and find_files prunes .git/node_modules: AssertionError: expected 'ripgrep' to be 'find' // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/summary-buffer-audit.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (1/1 fail). Keep quarantined until decoupled: documents the conditions for a rewind to cause repeat summarization: Error: ENOENT: no such file or directory, open '<repo>/docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/thinking-only-reask-turn-limit.test.ts",
-      "tests": [
-        "thinking-only re-ask keeps the run's caps the nudge count is per turn: a second thinking-only turn after a tool turn is re-asked again"
-      ],
-      "reason": "Fails on main (1 of 5 tests fail). First failure: thinking-only re-ask keeps the run's caps the nudge count is per turn: a second thinking-only turn after a tool turn is re-asked again: AssertionError: expected 2 to be 4 // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -1590,29 +1476,6 @@
         "a media refusal after the context-overflow guard cut the run (f) the dropped turns stay dropped, with no orphaned tool result, and the receipt survives"
       ],
       "reason": "Fails on main (2 of 19 tests fail). First failure: a streaming provider that refuses media inside a tool_result (h) a stream interrupted first has no HTTP status: no degrade, and the run fails with that error: Error: STACK_TRACE_ERROR",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/tools-inherited-input.test.ts",
-      "tests": [
-        "ToolRegistry validates the snapshot that its body receives a schema-valid 100000-element JSON array still validates and executes"
-      ],
-      "reason": "Fails on main (1 of 38 tests fail). First failure: ToolRegistry validates the snapshot that its body receives a schema-valid 100000-element JSON array still validates and executes: AssertionError: expected { id: 'large-input-call', …(4) } to be undefined",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/trim-messages.test.ts",
-      "tests": [
-        "trimMessages counts replayed OpenRouter reasoning_details like the repository estimator",
-        "trimMessages keeps reasoning_details on the calls it returns, and adds no empty reasoningContent"
-      ],
-      "reason": "Fails on main (2 of 120 tests fail). First failure: trimMessages counts replayed OpenRouter reasoning_details like the repository estimator: TypeError: meta.reasoningDetails is not iterable",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
