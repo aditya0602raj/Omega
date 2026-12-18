@@ -75,8 +75,9 @@ def story_actions() -> list[InputAction]:
 
 
 def _has(clean: str, *needles: str) -> bool:
-    lowered = clean.lower()
-    return all(needle.lower() in lowered for needle in needles)
+    # The TUI wraps long system lines at the terminal width and pads the break with spaces.
+    lowered = " ".join(clean.lower().split())
+    return all(" ".join(needle.lower().split()) in lowered for needle in needles)
 
 
 def classify_story_transcript(raw: str) -> list[Result]:

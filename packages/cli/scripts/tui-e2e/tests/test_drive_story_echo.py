@@ -67,6 +67,12 @@ class DriveStoryEchoTests(unittest.TestCase):
         self.assertEqual(results["story.cancel-esc"], "pass")
         self.assertEqual(results["story.error"], "pass")
 
+    def test_trust_response_matches_when_the_terminal_wraps_it(self) -> None:
+        wrapped = STORY_TRUST_RESPONSE.replace(" asks again", "                \n asks again")
+        raw = f"New directory — trust check\n{wrapped}\n"
+        results = {item.id: item.status for item in classify_story_transcript(raw)}
+        self.assertEqual(results["story.trust-esc"], "pass")
+
     def test_classify_is_honest_when_cancel_never_appears(self) -> None:
         raw = (
             "type a task, or /help\n"
