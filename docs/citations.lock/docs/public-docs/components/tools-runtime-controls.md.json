@@ -8,7 +8,7 @@
       "packages/core/src/runtime.ts:4776-4777": [{ "text": "}", "sha": "18ed9cfac43a" }],
       "packages/core/src/runtime.ts:6439-6486": [{ "text": "if (declinedToolTurn) {", "sha": "ef5c13899b5e" }],
       "packages/core/src/runtime.ts:7212-7215": [{ "text": "// second mutating call in one assistant turn is deferred. Fixed texts, value-free events.", "sha": "6b9ab655d926" }],
-      "packages/core/src/runtime.ts:7552-7568": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "75dea2019341" }],
+      "packages/core/src/runtime.ts:7557-7574": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "7cac3639ee4f" }],
       "packages/core/src/tool-guards.ts:16-27": [{ "text": "export function warnInactiveRepeatPolicy(tool: ToolDefinition): void {", "sha": "b2ba8d8d518d" }]
     }
   }

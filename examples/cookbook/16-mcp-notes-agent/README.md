@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:10987-11020`; the denial with no handler: `packages/core/src/runtime.ts:10224-10240`. An `isError` result throws: `packages/core/src/mcp.ts:4749-4787`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11223-11256`; the denial with no handler: `packages/core/src/runtime.ts:10458-10474`. An `isError` result throws: `packages/core/src/mcp.ts:4749-4787`.
 
 </details>
 

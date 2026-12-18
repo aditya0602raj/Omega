@@ -114,7 +114,7 @@ Validation runs before any approval gate, so a person is not asked about a call 
 
 <details><summary>Source</summary>
 
-`tool()` expands the map form into an object schema with every key required and `additionalProperties: false` (`packages/core/src/framework.ts:3308-3313`, `packages/core/src/framework.ts:3391-3393`, `packages/core/src/framework.ts:5280-5309`). The runtime validates each call and sends a refusal to the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7127-7170`), before it asks for approval (`packages/core/src/runtime.ts:7571-7575`); the message is built in `packages/core/src/tools.ts:645-653`.
+`tool()` expands the map form into an object schema with every key required and `additionalProperties: false` (`packages/core/src/framework.ts:3308-3313`, `packages/core/src/framework.ts:3391-3393`, `packages/core/src/framework.ts:5280-5309`). The runtime validates each call and sends a refusal to the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7127-7170`), before it asks for approval (`packages/core/src/runtime.ts:7577-7581`); the message is built in `packages/core/src/tools.ts:645-653`.
 
 </details>
 

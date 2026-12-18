@@ -97,7 +97,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:243-255`, `packages/core/src/contexts.ts:332-337`). The two automatic writes are `packages/core/src/runtime.ts:9371-9420`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2963-2967`).
+Recall searches the policy's `scopes` with the run's `sessionId`, `userId`, `orgId` and `workspaceId`. It asks for `topK` records, or more under budget-first recall, which then keeps the records that fit its token budget (`packages/core/src/contexts.ts:243-255`, `packages/core/src/contexts.ts:332-337`). The two automatic writes are `packages/core/src/runtime.ts:9605-9654`. With no `providers`, `runAgent` builds the provider from a `vendor:model` string (`packages/core/src/framework.ts:2963-2967`).
 
 </details>
 

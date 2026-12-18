@@ -133,7 +133,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:9919-9929`, `packages/core/src/runtime.ts:8538-8552`, `packages/core/src/runtime.ts:8561-8591`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:10153-10163`, `packages/core/src/runtime.ts:8763-8777`, `packages/core/src/runtime.ts:8786-8823`.
 
 </details>
 
@@ -560,7 +560,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:181-353`. The system prompt: `packages/core/src/runtime.ts:9546-9552`. The `memory.recalled` event: `packages/core/src/runtime.ts:9496-9535`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8646-8649`.
+The recall search and the pack: `packages/core/src/contexts.ts:181-353`. The system prompt: `packages/core/src/runtime.ts:9780-9786`. The `memory.recalled` event: `packages/core/src/runtime.ts:9730-9769`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8880-8883`.
 
 </details>
 
@@ -809,7 +809,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:8506-8531`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10421-10431`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10571-10581`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7169`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:241-271`. The automatic writes await `put`: `packages/core/src/runtime.ts:8702-8756`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10655-10665`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10805-10815`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7169`.
 
 </details>
 

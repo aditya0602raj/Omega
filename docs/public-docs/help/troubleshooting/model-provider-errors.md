@@ -108,7 +108,7 @@ Model provider openai:gpt-4o-mini failed: 404 {"error":{"message":"The model `gp
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7066-7068`, `packages/core/src/models.ts:7131-7147`).
+`createProviderFromModel` splits the string at the first colon and passes the rest as `model`, unchecked (`packages/core/src/models.ts:7078-7080`, `packages/core/src/models.ts:7143-7159`).
 
 </details>
 
@@ -181,7 +181,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2965-2967`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7017-7044`, `packages/core/src/models.ts:7047-7050`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:251-252`).
+`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2965-2967`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:7029-7056`, `packages/core/src/models.ts:7059-7062`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:251-252`).
 
 </details>
 
@@ -259,7 +259,7 @@ export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60
 
 <details><summary>Source</summary>
 
-The default idle limit is `packages/core/src/models.ts:302`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:76-327`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:6926-6938`, `packages/core/src/models.ts:7074`).
+The default idle limit is `packages/core/src/models.ts:302`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:76-327`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:6938-6950`, `packages/core/src/models.ts:7086`).
 
 </details>
 
@@ -315,7 +315,7 @@ export async function main(fetchThroughProxy: typeof fetch) {
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7090`, `packages/core/src/models.ts:7125`, `packages/core/src/models.ts:7125`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1109`, `packages/core/src/models.ts:2354`, `packages/core/src/models.ts:4524`).
+`createProviderFromModel` passes `fetch` to the provider it builds (`packages/core/src/models.ts:7102`, `packages/core/src/models.ts:7137`, `packages/core/src/models.ts:7137`), which keeps `options.fetch ?? globalModelFetch()` from then on (`packages/core/src/models.ts:1109`, `packages/core/src/models.ts:2354`, `packages/core/src/models.ts:4524`).
 
 </details>
 
