@@ -355,7 +355,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10070-10083`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:902-926`.
+Option contract: `packages/core/src/models.ts:10070-10083`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 

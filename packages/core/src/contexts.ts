@@ -4118,21 +4118,32 @@ export async function assembleRepairedContextPack(
     // A failed scope must not let a sibling recall outlive the run. An async callback also
     // captures synchronous adapter failures without losing the already-started operations.
     const signal = ownField(request.input, "signal");
-    const settled = await Promise.allSettled(memoryPolicy.scopes.map(async (scope) => {
+    const repairIdentity = {
+      ...(ownField(request.input, "userId") !== undefined ? { ownerId: ownField(request.input, "userId")! } : {}),
+      ...(ownField(request.input, "orgId") !== undefined ? { orgId: ownField(request.input, "orgId")! } : {}),
+      ...(ownField(request.input, "workspaceId") !== undefined ? { workspaceId: ownField(request.input, "workspaceId")! } : {}),
+      agentId: request.agent.id,
+      sessionId: request.context.sessionId
+    };
+    const findLiveRepair = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+    let listed: MemoryRecord[];
+    if (typeof findLiveRepair === "function" && !Object.hasOwn(request.memory, "list")) {
       signal?.throwIfAborted();
-      // As the run: the store applies the run's tenant rule, and the admission below stays the second check.
-      return request.memory.list(scope, { identity: {
-        ...(ownField(request.input, "userId") !== undefined ? { ownerId: ownField(request.input, "userId")! } : {}),
-        ...(ownField(request.input, "orgId") !== undefined ? { orgId: ownField(request.input, "orgId")! } : {}),
-        ...(ownField(request.input, "workspaceId") !== undefined ? { workspaceId: ownField(request.input, "workspaceId")! } : {}),
-        agentId: request.agent.id,
-        sessionId: request.context.sessionId
-      } });
-    }));
-    const listed = settled.flatMap((result) => {
-      if (result.status === "rejected") throw result.reason;
-      return result.value;
-    });
+      listed = await (findLiveRepair as (q: { readonly ids: readonly string[]; readonly identity: typeof repairIdentity }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { ids: [...wanted], identity: repairIdentity }
+      );
+    } else {
+      const settled = await Promise.allSettled(memoryPolicy.scopes.map(async (scope) => {
+        signal?.throwIfAborted();
+        // As the run: the store applies the run's tenant rule, and the admission below stays the second check.
+        return request.memory.list(scope, { identity: repairIdentity });
+      }));
+      listed = settled.flatMap((result) => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+      });
+    }
     const kinds = request.options?.kinds !== undefined ? [...request.options.kinds] : memoryPolicy.kinds;
     admitted = admittedMemoryRecords(listed.filter((record) => wanted.has(record.id)), {
       text: query,

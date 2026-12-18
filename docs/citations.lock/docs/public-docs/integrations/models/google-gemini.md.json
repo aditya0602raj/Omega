@@ -20,9 +20,9 @@
       "packages/core/src/models.ts:8985-8987": [{ "text": "}", "sha": "84139ea794d1" }],
       "packages/core/src/models.ts:912-917": [{ "text": "/**", "sha": "1c3ee307b273" }],
       "packages/core/src/models.ts:918-925": [{ "text": "/**", "sha": "4e5aae6aee3d" }],
+      "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/vertex-auth.ts:281-285": [{ "text": "// Gemini 3.x 400s a replayed tool turn when any function call lacks a thought_signature — including the", "sha": "db93e85d8d2b" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

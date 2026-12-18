@@ -213,7 +213,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:894-918`, with the refusal at `packages/core/src/workflow-runs.ts:896-898`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:5090-5126`.
+`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:894-918`, with the refusal at `packages/core/src/workflow-runs.ts:896-898`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:5095-5131`.
 
 </details>
 
@@ -241,7 +241,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3947-3974`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1759`.
+A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3947-3974`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1863`.
 
 </details>
 

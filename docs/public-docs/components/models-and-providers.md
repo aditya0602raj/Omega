@@ -161,7 +161,7 @@ The declaration: `packages/core/src/models.ts:6926-6927`, `packages/core/src/mod
 
 <details><summary>Source</summary>
 
-Option declaration: `packages/core/src/models.ts:10070-10084`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
+Option declaration: `packages/core/src/models.ts:10070-10084`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:1017-1021`.
 
 </details>
 
@@ -531,7 +531,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1526-1650`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4679-4834`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4443-4620`, `packages/core/src/framework.ts:4917-4942`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5967-5985`, `packages/core/src/runtime.ts:11369-11413`.
+The options: `packages/core/src/framework.ts:1526-1650`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4679-4834`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4443-4620`, `packages/core/src/framework.ts:4917-4942`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5967-5985`, `packages/core/src/runtime.ts:11370-11414`.
 
 </details>
 
@@ -1140,7 +1140,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9988-9991`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5256`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9989-9992`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5256`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
 
 </details>
 
@@ -1248,7 +1248,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9949-9957`, `packages/core/src/runtime.ts:9988-9991`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4889`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-327`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4511`, `packages/core/src/framework.ts:4931-4933`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9949-9957`, `packages/core/src/runtime.ts:9989-9992`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4889`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-327`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4511`, `packages/core/src/framework.ts:4931-4933`.
 
 </details>
 

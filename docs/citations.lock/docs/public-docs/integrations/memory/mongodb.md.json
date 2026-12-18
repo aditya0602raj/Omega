@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/mongodb.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10610-10613": [{ "text": "throw error;", "sha": "bc12c7bfe88e" }],
+      "packages/core/src/runtime.ts:10611-10614": [{ "text": "throw error;", "sha": "bc12c7bfe88e" }],
       "packages/core/src/runtime.ts:9524-9600": [{ "text": "fok: review.fok,", "sha": "0348adf1ecd7" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:221": [{ "text": "});", "sha": "29576b54e255" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:283-291": [{ "text": "parseBooleanQueryParam(parsed.searchParams.get(\"tlsAllowInvalidCertificates\")) === true", "sha": "8f27698aed86" }],
@@ -28,10 +28,10 @@
       "packages/memory/src/backends/memory-mongodb.ts:472-474": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-mongodb.ts:53-59": [{ "text": "* ## Collection shape (all under one injectable prefix, default `omega_memory`)", "sha": "d52ed73991af" }],
       "packages/memory/src/backends/memory-mongodb.ts:74-95": [{ "text": "export interface MongoStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "19c6171e7567" }],
-      "packages/memory/src/stores/memory.ts:10362-10370": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:10504-10512": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5657-5683": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/stores/memory.ts:5799-5825": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

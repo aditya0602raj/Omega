@@ -1904,6 +1904,7 @@ export interface DreamRollbackResult {
     readonly restoredAt: string;
     // (undocumented)
     readonly restoredRecordCount: number;
+    readonly skippedRecordIds?: readonly string[];
 }
 
 // @public
@@ -2059,6 +2060,7 @@ export interface DreamUndoSnapshot {
     readonly capturedAt: string;
     readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
     readonly erasedByDreamRecordIds?: readonly string[];
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
@@ -2068,6 +2070,7 @@ export interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 
@@ -2433,8 +2436,10 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     save(receipt: DreamReceipt): Promise<void>;
 }
 
-// @public
+// @public (undocumented)
 export interface FileDreamReceiptStoreOptions {
+    readonly key?: string | Uint8Array;
+    readonly keyFile?: string;
     readonly keyStore?: object;
 }
 

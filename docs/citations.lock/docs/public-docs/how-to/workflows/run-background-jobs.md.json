@@ -5,9 +5,9 @@
     "docs/public-docs/how-to/workflows/run-background-jobs.md": {
       "packages/cli/src/cli-main.ts:1530-1560": [{ "text": "", "sha": "095660294e90" }],
       "packages/cli/src/cli-main.ts:1531": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
-      "packages/cli/src/cli-main.ts:5868-5941": [{ "text": "", "sha": "ad06cdfbb2a9" }],
-      "packages/cli/src/cli-main.ts:5899": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
-      "packages/cli/src/cli-main.ts:5953-5959": [{ "text": "for (const action of recovery.actions) {", "sha": "eb4042dc27b8" }],
+      "packages/cli/src/cli-main.ts:5873-5946": [{ "text": "", "sha": "ad06cdfbb2a9" }],
+      "packages/cli/src/cli-main.ts:5904": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
+      "packages/cli/src/cli-main.ts:5958-5964": [{ "text": "for (const action of recovery.actions) {", "sha": "eb4042dc27b8" }],
       "packages/core/src/agent-contract.ts:1006-1013": [{ "text": "} catch {", "sha": "a120da29656a" }],
       "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runs.ts:1091-1143": [{ "text": "} catch (error) {", "sha": "2e882987f196" }, { "text": "} catch (error) {", "sha": "2e882987f196" }],
@@ -20,7 +20,7 @@
       "packages/core/src/runs.ts:581-744": [{ "text": "export class FileDurableRunStore implements DurableRunStore {", "sha": "2f6b0d1b8c0c" }],
       "packages/core/src/runs.ts:791-915": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "9835feb22765" }, { "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "9835feb22765" }],
       "packages/core/src/runs.ts:925-1226": [{ "text": "async dispatch(id: string, options: DurableRunDispatchOptions = {}): Promise<DurableRunRecord> {", "sha": "3efe5602d695" }],
-      "packages/core/src/sqlite.ts:1533-1544": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
+      "packages/core/src/sqlite.ts:1637-1648": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
     }
   }
 }

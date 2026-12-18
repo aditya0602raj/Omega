@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { withoutDurableRunSignal } from "./runs-file-input.js";
 import path from "node:path";
@@ -280,11 +281,86 @@ export class SqliteMemoryStore implements MemoryConnector {
     return searchSqliteMemory(load(), query, this.legs, selection, async () => load());
   }
 
+  async [Symbol.for("omega.memory.applyDreamRollback")](patch: {
+    readonly deleteIds: readonly string[];
+    readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
+    readonly restorePurged: readonly MemoryRecord[];
+  }): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+  for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id"); // the one boundary, before any statement
+  for (const item of patch.restoreUpdated) memoryCallId(item.id, "applyDreamRollback", "record id");
+  for (const rec of patch.restorePurged) memoryCallId(rec.id, "applyDreamRollback", "record id");
+  const stableStringify = (value: unknown): string => {
+    if (value === null) return "null";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : stableStringify(v))).join(",") + "]";
+    if (typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      const parts: string[] = [];
+      for (const k of Object.keys(obj).sort()) {
+        const desc = Object.getOwnPropertyDescriptor(obj, k);
+        if (desc === undefined || !Object.hasOwn(desc, "value") || desc.value === undefined) continue;
+        parts.push(JSON.stringify(k) + ":" + stableStringify(desc.value));
+      }
+      return "{" + parts.join(",") + "}";
+    }
+    return "null";
+  };
+    const skipped: string[] = [];
+    this.transaction(() => {
+      for (const id of patch.deleteIds) {
+        this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(id);
+      }
+      for (const item of patch.restoreUpdated) {
+        const curr = this.memoryRecord(item.id);
+        const erased = this.db.prepare("SELECT 1 FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(item.id) !== undefined;
+        if (curr === undefined || erased || (item.afterSha256 !== undefined && createHash("sha256").update(stableStringify(curr)).digest("hex") !== item.afterSha256)) {
+          skipped.push(item.id);
+          continue;
+        }
+        this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(item.id);
+        this.insertMemoryRecord(item.before);
+      }
+      for (const rec of patch.restorePurged) {
+        if (this.memoryRecord(rec.id) !== undefined) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(rec.id);
+        this.insertMemoryRecord(rec);
+      }
+    });
+    return { skippedRecordIds: skipped };
+  }
+
+
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
-    const rows = () => // read only after the options: a multi-tenant store refuses a call with no identity first
-      scope === undefined
+    const rows = () => {
+      // Push down narrow indexed predicates when identity is supplied and allTenants is not requested.
+      const given = options !== null && typeof options === "object";
+      const allTenants = given ? ownField(options, "allTenants") : undefined;
+      const identity = given ? ownField(options, "identity") : undefined;
+      if (allTenants !== true && identity !== null && typeof identity === "object") {
+        const clauses: string[] = [];
+        const params: unknown[] = [];
+        if (scope !== undefined) {
+          clauses.push("scope = ?");
+          params.push(scope);
+        }
+        const orgId = ownField(identity, "orgId");
+        if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+          // Include org-less records (org_id IS NULL) and global records so memoryCallerList
+          // applies the exact visibility law (e.g. org-less user notes for an org-tagged owner).
+          clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
+          params.push(orgId);
+        }
+        if (clauses.length > 0) {
+          return this.db.prepare(`SELECT * FROM omega_memory WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`).all(...params);
+        }
+      }
+      return scope === undefined
         ? this.db.prepare("SELECT * FROM omega_memory ORDER BY created_at ASC, rowid ASC").all()
         : this.db.prepare("SELECT * FROM omega_memory WHERE scope = ? ORDER BY created_at ASC, rowid ASC").all(scope);
+    };
     return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope); // S4c round 3: a row that is not a record is reported
   }
 

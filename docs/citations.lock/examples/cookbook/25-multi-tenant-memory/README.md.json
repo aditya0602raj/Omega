@@ -13,11 +13,11 @@
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
       "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11202-11228": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
-      "packages/memory/src/stores/memory.ts:12759-12810": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
-      "packages/memory/src/stores/memory.ts:13005-13010": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
-      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
-      "packages/memory/src/stores/memory.ts:3581-3594": [{ "text": "if (this.embedder === undefined) {", "sha": "994334ec54fc" }]
+      "packages/memory/src/stores/memory.ts:11344-11370": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
+      "packages/memory/src/stores/memory.ts:12901-12952": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
+      "packages/memory/src/stores/memory.ts:13147-13152": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
+      "packages/memory/src/stores/memory.ts:13169-13221": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
+      "packages/memory/src/stores/memory.ts:3647-3700": [{ "text": "if (this.embedder === undefined) {", "sha": "2c303726a9f4" }]
     }
   }
 }

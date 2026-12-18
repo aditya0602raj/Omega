@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4312-4324`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9987`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4312-4324`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9988`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 

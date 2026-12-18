@@ -3243,6 +3243,42 @@ export * from "./memory-read-log.js";
 export type { MemoryFileDocumentList, MemoryFileLoadReport, MemoryFileUnreadableEntry } from "./memory-file-document.js";
 
 /** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
+
+interface DreamRollbackStorePatch {
+  readonly deleteIds: readonly string[];
+  readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
+  readonly restorePurged: readonly MemoryRecord[];
+  readonly actor?: { readonly agentId?: string; readonly userId?: string };
+}
+
+function canonicalRecordSha256ForRollback(record: MemoryRecord): string {
+  const stableStringify = (value: unknown): string => {
+    if (value === null) return "null";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : stableStringify(v))).join(",") + "]";
+    if (typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      const parts: string[] = [];
+      for (const k of Object.keys(obj).sort()) {
+        const desc = Object.getOwnPropertyDescriptor(obj, k);
+        if (desc === undefined || !Object.hasOwn(desc, "value") || desc.value === undefined) continue;
+        parts.push(JSON.stringify(k) + ":" + stableStringify(desc.value));
+      }
+      return "{" + parts.join(",") + "}";
+    }
+    return "null";
+  };
+  return createHash("sha256").update(stableStringify(record)).digest("hex");
+}
+
+/** A dream rollback's record ids, through the one boundary before the store is read or written. */
+function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
+  for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id");
+  for (const item of patch.restoreUpdated) memoryCallId(item.id, "applyDreamRollback", "record id");
+  for (const record of patch.restorePurged) memoryCallId(record.id, "applyDreamRollback", "record id");
+}
+
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
   readonly perSearchSelector = true as const;
   /** `restoreSnapshot` compares `expectedStateFingerprint` after its last await; a consolidation apply may rely on it. */
@@ -3587,6 +3623,46 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     publishMemoryVectorBatch(records, index, this.records, this.embeddingIndex, previous);
     return this.embeddingIndex.size;
   }
+
+  async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    checkDreamRollbackIds(patch);
+    const skipped: string[] = [];
+    for (const id of patch.deleteIds) {
+      if (this.records.delete(id)) {
+        this.embeddingIndex.delete(id);
+        this.gistEmbeddingIndex.delete(id);
+        this.lexicalRecall?.index.remove(id);
+        this.recallPool.remove(id);
+      }
+    }
+    for (const item of patch.restoreUpdated) {
+      const curr = this.records.get(item.id);
+      if (curr === undefined || (item.afterSha256 !== undefined && canonicalRecordSha256ForRollback(curr) !== item.afterSha256)) {
+        skipped.push(item.id);
+        continue;
+      }
+      this.records.set(item.id, structuredClone(item.before));
+      this.embeddingIndex.delete(item.id);
+      this.gistEmbeddingIndex.delete(item.id);
+      this.lexicalRecall?.index.remove(item.id);
+    }
+    if (patch.restorePurged.length > 0) {
+      forgetMemoryHeldErasedIds(this, this.erasedPlaces, patch.restorePurged.map((r) => r.id));
+      for (const rec of patch.restorePurged) {
+        if (this.records.has(rec.id)) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.records.set(rec.id, structuredClone(rec));
+        this.embeddingIndex.delete(rec.id);
+        this.gistEmbeddingIndex.delete(rec.id);
+      }
+    }
+    this.mutationEpoch = {};
+    boundedIndexByStore.delete(this);
+    return { skippedRecordIds: skipped };
+  }
+
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
     const listed = await this.listUnlogged(scope, options);
@@ -4093,8 +4169,44 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         after: memoryRecordToJson(saved)
       });
     }, opts);
-    return deduplicated ?? saved;
+    const result = deduplicated ?? saved;
+    boundedIndexByStore.delete(this);
+    return result;
   }
+
+  async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    checkDreamRollbackIds(patch);
+    const skipped: string[] = [];
+    await this.load();
+    await this.flush(() => {
+      for (const id of patch.deleteIds) {
+        if (this.records.delete(id)) {
+          this.recallPool.remove(id);
+        }
+      }
+      for (const item of patch.restoreUpdated) {
+        const curr = this.records.get(item.id);
+        if (curr === undefined || this.erased.has(item.id) || (item.afterSha256 !== undefined && canonicalRecordSha256ForRollback(curr) !== item.afterSha256)) {
+          skipped.push(item.id);
+          continue;
+        }
+        this.records.set(item.id, structuredClone(item.before));
+      }
+      for (const rec of patch.restorePurged) {
+        if (this.records.has(rec.id)) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.erased.delete(rec.id);
+        this.erasedPlaces.delete(rec.id);
+        this.erasedCounts.delete(rec.id);
+        this.records.set(rec.id, structuredClone(rec));
+      }
+    });
+    boundedIndexByStore.delete(this);
+    return { skippedRecordIds: skipped };
+  }
+
 
   /** See {@link InMemoryMemoryStore.get}; refreshes from the file before reading the record. */
   async get(id: string, opts?: { readonly identity?: MemoryScopeIdentity }): Promise<MemoryRecord | undefined> {
@@ -18741,6 +18853,7 @@ function selectBoundedCandidates(
       }
       if (matchesFilters(record)) out.push(record);
     }
+    out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
     return out;
   }
   if (bindingKeys !== undefined) {
@@ -18752,7 +18865,8 @@ function selectBoundedCandidates(
         if (matchesFilters(record)) out.push(record);
       }
     }
-    return out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
+    out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
+    return out;
   }
   const out: MemoryRecord[] = [];
   for (const record of records.values()) {

@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2961-2971": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10313": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/runtime.ts:11225-11258": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
-      "packages/core/src/runtime.ts:11243-11246": [{ "text": "/** With any declared schema route, capture ALL native targets before selecting a schema. Otherwise do nothing. */", "sha": "e00f9b3384d8" }],
-      "packages/core/src/runtime.ts:11341-11362": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:10314": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:11226-11259": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:11244-11247": [{ "text": "/** With any declared schema route, capture ALL native targets before selecting a schema. Otherwise do nothing. */", "sha": "e00f9b3384d8" }],
+      "packages/core/src/runtime.ts:11342-11363": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:1906": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2380": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5116-5127": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],

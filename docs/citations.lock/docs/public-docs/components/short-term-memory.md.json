@@ -8,7 +8,7 @@
       "packages/core/src/context-budget.ts:299-318": [{ "text": "export function assembleOrganizedContext(input: AssembleOrganizedContextInput): readonly Message[] {", "sha": "627dc88e7cfc" }],
       "packages/core/src/context-budget.ts:38-52": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "8952ba5bf93f" }],
       "packages/core/src/contexts.ts:241-255": [{ "text": "const recallStartedAt = Date.now();", "sha": "59d3b9d426a3" }],
-      "packages/core/src/contexts.ts:4942-4970": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
+      "packages/core/src/contexts.ts:4953-4981": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
       "packages/core/src/framework-handoff-pending.ts:26-42": [{ "text": "/** `record` with its `digest`, and its `signature` when a key is given. */", "sha": "f11c26b5afe1" }],
       "packages/core/src/framework.ts:1811-1825": [{ "text": "} else {", "sha": "94f9e7594142" }],
       "packages/core/src/framework.ts:1876-1882": [{ "text": "*/", "sha": "424b0e3e0ccc" }],
@@ -68,9 +68,9 @@
       "packages/core/src/parallel-tool-calls.ts:4-8": [{ "text": "export function rejectParallelToolCalls(request: ModelRequest, providerId: string): void {", "sha": "938caf4987fa" }],
       "packages/core/src/runtime-run-context.ts:8-20": [{ "text": "export function readRunContext(options: object): object | undefined {", "sha": "9f643dee3619" }],
       "packages/core/src/runtime-selected-tool-plan.ts:4-54": [{ "text": "/** The allocator's actual pre-turn state, shared by identity with an approval checkpoint. */", "sha": "bc6601c5c816" }],
-      "packages/core/src/runtime.ts:10629-10633": [{ "text": "* redacted) record in a non-thenable box, or traces `memory.write.rejected` and throws when the gate refuses it.", "sha": "187e112f1a6d" }],
-      "packages/core/src/runtime.ts:12120-12129": [{ "text": "/**", "sha": "0c0c704377e5" }],
-      "packages/core/src/runtime.ts:12169-12176": [{ "text": "", "sha": "3e37deff1ca3" }],
+      "packages/core/src/runtime.ts:10630-10634": [{ "text": "* redacted) record in a non-thenable box, or traces `memory.write.rejected` and throws when the gate refuses it.", "sha": "187e112f1a6d" }],
+      "packages/core/src/runtime.ts:12155-12164": [{ "text": "/**", "sha": "0c0c704377e5" }],
+      "packages/core/src/runtime.ts:12204-12211": [{ "text": "", "sha": "3e37deff1ca3" }],
       "packages/core/src/runtime.ts:1322-1345": [{ "text": "}", "sha": "d5b267579b06" }],
       "packages/core/src/runtime.ts:1361-1366": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/runtime.ts:1444-1449": [{ "text": "/**", "sha": "7635b8b87910" }],
@@ -92,7 +92,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1478-1485": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:13027-13049": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
+      "packages/memory/src/stores/memory.ts:13169-13191": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
     }
   }
 }
