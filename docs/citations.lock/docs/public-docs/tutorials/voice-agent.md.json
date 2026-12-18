@@ -33,7 +33,7 @@
       "packages/core/src/speech.ts:889-920": [{ "text": "if (segmentation !== \"response\") {", "sha": "d1ad4d39bdff" }],
       "packages/core/src/speech.ts:907": [{ "text": "const latencyDecision = now !== undefined ? governVoiceTurnLatency(input, ids, samples) : undefined;", "sha": "e67a68da3cba" }],
       "packages/core/src/speech.ts:990": [{ "text": "const latencyDecision = now !== undefined ? governVoiceTurnLatency(input, ids, samples) : undefined;", "sha": "e67a68da3cba" }],
-      "packages/core/src/vertex-auth.ts:204-212": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
+      "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "packages/core/src/vertex-auth.ts:30-44": [{ "text": "export function vertexGeminiProviderId(model: string, location: string, alias?: string): string {", "sha": "13712990dfd8" }],
       "packages/core/src/vertex-credentials.ts:3-36": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "2d714c410391" }],
       "packages/core/src/voice-turn-sentences.ts:133-155": [{ "text": "case \"model\": {", "sha": "c2ba258bf891" }],

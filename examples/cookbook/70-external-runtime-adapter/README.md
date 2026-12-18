@@ -268,7 +268,7 @@ An edge with no condition always fires, unless its `kind` is `"fallback"`. Witho
 
 <details><summary>Source</summary>
 
-The approval node (`packages/core/src/workflow.ts:3977-4040`) and its decisions (`packages/core/src/workflow.ts:4023-4042`); edges without a condition (`packages/core/src/workflow-scheduling.ts:90-94`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2648-2656`).
+The approval node (`packages/core/src/workflow.ts:3987-4050`) and its decisions (`packages/core/src/workflow.ts:4033-4052`); edges without a condition (`packages/core/src/workflow-scheduling.ts:90-94`); `tools: []` on an agent step (`packages/core/src/workflow.ts:2650-2658`).
 
 </details>
 

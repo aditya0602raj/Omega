@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6859-6869`, `packages/core/src/models.ts:7079-7092`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7101-7104`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7105-7107`), which throws for an id it does not have (`packages/core/src/models.ts:9937-9941`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6871-6881`, `packages/core/src/models.ts:7091-7104`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7113-7116`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7117-7119`), which throws for an id it does not have (`packages/core/src/models.ts:9949-9953`).
 
 </details>
 
@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-4o-mini').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7069-7071`.
+`packages/core/src/models.ts:7081-7083`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:6859-6869` and `packages/core/src/models.ts:7079-7080`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1195-1198`, `packages/core/src/models.ts:2974`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7080`, `packages/core/src/models.ts:5067`).
+The variables are `packages/core/src/models.ts:6871-6881` and `packages/core/src/models.ts:7091-7092`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1195-1198`, `packages/core/src/models.ts:2974`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7092`, `packages/core/src/models.ts:5067`).
 
 </details>
 

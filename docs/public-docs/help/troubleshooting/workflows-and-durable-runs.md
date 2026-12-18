@@ -80,7 +80,7 @@ Output: {"waiting":{"kind":"approval","nodeId":"sign-off","reason":"A release ma
 
 <details><summary>Source</summary>
 
-`resolveAgent` (`packages/core/src/workflow.ts:3155-3177`).
+`resolveAgent` (`packages/core/src/workflow.ts:3165-3187`).
 
 </details>
 
@@ -218,7 +218,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-`executeWaitNode` (`packages/core/src/workflow.ts:3926-3975`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4157-4166`).
+`executeWaitNode` (`packages/core/src/workflow.ts:3936-3985`) and the lookup, `resumeKey` first and then the step's id (`packages/core/src/workflow.ts:4167-4176`).
 
 </details>
 
@@ -239,7 +239,7 @@ Error: Checkpoint workflow_checkpoint_<id> references unknown workflow node: rep
 
 <details><summary>Source</summary>
 
-`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4452-4465`).
+`validateResumeCheckpoint` (`packages/core/src/workflow.ts:4462-4475`).
 
 </details>
 
@@ -427,7 +427,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:685-711`.
+`packages/core/src/durable-task-journal-store.ts:685-724`.
 
 </details>
 
@@ -477,7 +477,7 @@ export async function main(bankUp: () => boolean) {
 
 <details><summary>Source</summary>
 
-The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:685-711`).
+The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:685-724`).
 
 </details>
 

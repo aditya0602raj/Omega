@@ -358,7 +358,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11015-11019`); with no handler, the call is refused (`packages/core/src/runtime.ts:10226-10242`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11249-11253`); with no handler, the call is refused (`packages/core/src/runtime.ts:10458-10474`).
 
 </details>
 

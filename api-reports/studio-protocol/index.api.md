@@ -4825,6 +4825,12 @@ export type StudioDeployEvent = {
     readonly url: string;
 } | {
     readonly accessToken: string;
+} | {
+    readonly refusal: {
+        readonly reason: "local_path_dependency" | "workspace_dependency" | "runtime_alias_dependency" | "missing_lockfile" | "lockfile_mismatch" | "multiple_lockfiles" | "unsupported_package_manager" | "docker_missing" | "docker_permission_denied" | "docker_unreachable";
+        readonly dependency?: string;
+        readonly packageManager?: "npm" | "pnpm" | "yarn";
+    };
 };
 
 // @public
@@ -4884,6 +4890,7 @@ export interface StudioDeploySnapshot {
     // (undocumented)
     readonly attempt: number;
     readonly attemptId?: string;
+    readonly failureReason?: string;
     // (undocumented)
     readonly logs: readonly string[];
     // (undocumented)

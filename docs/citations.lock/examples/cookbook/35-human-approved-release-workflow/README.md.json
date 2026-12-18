@@ -16,9 +16,9 @@
       "packages/core/src/framework.ts:5764-5766": [{ "text": "}", "sha": "4a72f0b6ce4e" }],
       "packages/core/src/workflow-runs.ts:613": [{ "text": "export class FileWorkflowRunStore implements WorkflowRunStore {", "sha": "41c9f9e3e012" }],
       "packages/core/src/workflow-runs.ts:972": [{ "text": "export function workflowApprovalQueue(records: readonly WorkflowRunRecord[]): readonly WorkflowApprovalRequest[] {", "sha": "d823a1954178" }],
-      "packages/core/src/workflow.ts:3761-3770": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
-      "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
-      "packages/core/src/workflow.ts:3990-4011": [{ "text": "const required = booleanConfig(node, \"required\") ?? true;", "sha": "62a5cc3f5460" }]
+      "packages/core/src/workflow.ts:3771-3780": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
+      "packages/core/src/workflow.ts:3987-4050": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
+      "packages/core/src/workflow.ts:4000-4021": [{ "text": "const required = booleanConfig(node, \"required\") ?? true;", "sha": "62a5cc3f5460" }]
     }
   }
 }

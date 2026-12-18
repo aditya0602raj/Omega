@@ -9,6 +9,7 @@
     "bench:fan-out-overhead": "node bench/fan-out-overhead/run.mjs",
     "test:bench-fan-out-overhead": "node --test \"bench/fan-out-overhead/*.test.mjs\"",
     "test:bench": "python3 -m unittest discover -s bench/tests -v && python3 -m unittest discover -s bench/sources/tests -v",
+    "test:tui-harness": "python3 -m unittest discover -s packages/cli/scripts/tui-e2e/tests -v",
     "test:demo-rsi-f": "node --import tsx --test examples/demos/rsi-f/demo.test.ts",
     "test:demos": "node scripts/run-demo-tests.mjs",
     "test:quarantined": "node scripts/workspace-tests.mjs --quarantined",

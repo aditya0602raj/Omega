@@ -5260,9 +5260,6 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // decision D1). No Claude Code system block is ever added: the `oauth` mode used to lead
     // with one, and Anthropic does not permit third-party applications to route requests
     // through Claude plan credentials, so no mode here needs it.
-    if (system) {
-      systemBlocks.push({ type: "text", text: system });
-    }
     // An explicit breakpoint list replaces (rather than extends) the provider default; [] disables it.
     // The default marks a conversation's first request that offers tools (an agent loop) or any later request.
     const requestedBreakpoints = promptCacheBreakpoints(request);
@@ -5271,9 +5268,24 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ? ["system", "tools", "lastMessage"] : []
     );
     const cacheTtl = this.cacheTtl();
-    if (breakpoints.includes("system") && systemBlocks.length > 0) {
-      const lastIdx = systemBlocks.length - 1;
-      systemBlocks[lastIdx] = { ...(systemBlocks[lastIdx] as JsonObject), cache_control: anthropicCacheControl(cacheTtl) };
+    if (system) {
+      const stablePrefixLen = stableSystemPrefixLengthOf(request.messages, system);
+      if (breakpoints.includes("system") && stablePrefixLen !== undefined) {
+        systemBlocks.push({
+          type: "text",
+          text: system.slice(0, stablePrefixLen),
+          cache_control: anthropicCacheControl(cacheTtl)
+        });
+        // Preserve the exact system prompt bytes when blocks are joined with "\n":
+        // stableSystemPrefixLengthOf requires a "\n" at stablePrefixLen and non-empty text after it.
+        systemBlocks.push({ type: "text", text: system.slice(stablePrefixLen + 1) });
+      } else {
+        systemBlocks.push({
+          type: "text",
+          text: system,
+          ...(breakpoints.includes("system") ? { cache_control: anthropicCacheControl(cacheTtl) } : {})
+        });
+      }
     }
     if (request.toolChoice === "required" && anthropicToolList.length === 0) {
       throw new Error(`Model provider ${this.id} cannot honor toolChoice "required" without a declared tool.`);
@@ -10398,6 +10410,27 @@ function withoutTrailingSlashes(text: string): string {
   let end = text.length;
   while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
   return text.slice(0, end);
+}
+
+/**
+ * When the runtime attaches recalled memory after a static instructions/skills prefix, it records
+ * `stableSystemPrefixLength` on the system message metadata so Anthropic prompt caching marks the
+ * stable prefix block while leaving per-input recalled memory uncached in a following block.
+ */
+function stableSystemPrefixLengthOf(messages: readonly Message[], system: string): number | undefined {
+  const firstSystem = messages.find((msg) => msg.role === "system" || msg.role === "developer");
+  if (firstSystem === undefined || firstSystem.metadata === undefined) return undefined;
+  const len = ownField(firstSystem.metadata, "stableSystemPrefixLength");
+  if (
+    typeof len !== "number" ||
+    !Number.isSafeInteger(len) ||
+    len <= 0 ||
+    len + 1 >= system.length ||
+    system.charCodeAt(len) !== 10
+  ) {
+    return undefined;
+  }
+  return len;
 }
 
 async function* readChatCompletionsSseData(
