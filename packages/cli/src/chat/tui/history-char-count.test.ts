@@ -5,13 +5,16 @@ import { createHistoryCharCount } from "./history-char-count.js";
 function recount(history: readonly Message[]): number {
   return history.reduce((sum, message) => {
     if (typeof message.content === "string") return sum + message.content.length;
-    return sum + message.content
-      .map((part) => (part.type === "text" ? part.text : ""))
-      .join("").length;
+    return (
+      sum + message.content.map((part) => (part.type === "text" ? part.text : "")).join("").length
+    );
   }, 0);
 }
 
-function assertMatches(history: readonly Message[], count: ReturnType<typeof createHistoryCharCount>): void {
+function assertMatches(
+  history: readonly Message[],
+  count: ReturnType<typeof createHistoryCharCount>,
+): void {
   expect(count.value).toBe(recount(history));
 }
 
@@ -19,11 +22,14 @@ describe("history character count", () => {
   it("stays equal to a full recount across transcript mutations", () => {
     const history: Message[] = [
       { role: "user", content: "hello" },
-      { role: "assistant", content: [
-        { type: "text", text: "world" },
-        { type: "event", name: "progress", payload: {} },
-        { type: "text", text: "!" },
-      ] },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "world" },
+          { type: "event", name: "progress", payload: {} },
+          { type: "text", text: "!" },
+        ],
+      },
       { role: "system", content: "" },
     ];
     const count = createHistoryCharCount(history);

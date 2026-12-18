@@ -23,7 +23,7 @@ export function classifyCapture({ name, view, expect, exploratory }) {
     name,
     status: matched ? "pass" : "fail",
     expected: String(expect),
-    ...(matched ? {} : { reason: "captured screen did not match the expected marker" })
+    ...(matched ? {} : { reason: "captured screen did not match the expected marker" }),
   };
 }
 
@@ -34,7 +34,12 @@ export function classifyLeg({ leg, captures, exploratory, error }) {
   }
   const failed = captures.find((capture) => capture.status === "fail");
   if (failed !== undefined) {
-    return { leg, status: "fail", captures, reason: `${failed.name}: ${failed.reason ?? failed.expected}` };
+    return {
+      leg,
+      status: "fail",
+      captures,
+      reason: `${failed.name}: ${failed.reason ?? failed.expected}`,
+    };
   }
   if (captures.some((capture) => capture.status === "pass")) {
     return { leg, status: "pass", captures };
@@ -43,7 +48,12 @@ export function classifyLeg({ leg, captures, exploratory, error }) {
   if (reason.length > 0) {
     return { leg, status: "exploratory", captures, reason };
   }
-  return { leg, status: "fail", captures, reason: "leg produced no asserted or exploratory captures" };
+  return {
+    leg,
+    status: "fail",
+    captures,
+    reason: "leg produced no asserted or exploratory captures",
+  };
 }
 
 export function buildRunReport({ output, legs }) {
@@ -53,6 +63,6 @@ export function buildRunReport({ output, legs }) {
     status,
     exitCode: status === "fail" ? 1 : 0,
     output,
-    legs
+    legs,
   };
 }

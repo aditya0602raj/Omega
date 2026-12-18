@@ -14,7 +14,11 @@ function messageTextLength(message: Message): number {
   if (typeof content === "string") return content.length;
   if (!Array.isArray(content)) return 0;
   return content
-    .map((part) => (typeof part === "object" && part !== null && "text" in part ? String((part as { readonly text: unknown }).text) : ""))
+    .map((part) =>
+      typeof part === "object" && part !== null && "text" in part
+        ? String((part as { readonly text: unknown }).text)
+        : "",
+    )
     .join("").length;
 }
 
@@ -37,7 +41,9 @@ export function createHistoryCharCount(initial: readonly Message[] = []): Histor
 
   replace(initial);
   return {
-    get value(): number { return total; },
+    get value(): number {
+      return total;
+    },
     append,
     appendMany(messages): void {
       for (const message of messages) append(message);

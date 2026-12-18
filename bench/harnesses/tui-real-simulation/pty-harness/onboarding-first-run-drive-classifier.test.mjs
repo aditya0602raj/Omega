@@ -1,10 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRunReport, classifyCapture, classifyLeg } from "./onboarding-first-run-drive-classifier.mjs";
+import {
+  buildRunReport,
+  classifyCapture,
+  classifyLeg,
+} from "./onboarding-first-run-drive-classifier.mjs";
 
 test("classifies matching and mismatching captures", () => {
-  assert.equal(classifyCapture({ name: "welcome", view: "how do you want to start?", expect: /how do you want to start\?/i }).status, "pass");
-  assert.equal(classifyCapture({ name: "wrong", view: "different screen", expect: /how do you want to start\?/i }).status, "fail");
+  assert.equal(
+    classifyCapture({
+      name: "welcome",
+      view: "how do you want to start?",
+      expect: /how do you want to start\?/i,
+    }).status,
+    "pass",
+  );
+  assert.equal(
+    classifyCapture({
+      name: "wrong",
+      view: "different screen",
+      expect: /how do you want to start\?/i,
+    }).status,
+    "fail",
+  );
 });
 
 test("requires an expectation or an explicit exploratory reason", () => {
@@ -13,7 +31,11 @@ test("requires an expectation or an explicit exploratory reason", () => {
     /requires a RegExp expectation or an exploratory reason/u,
   );
   assert.equal(
-    classifyCapture({ name: "observation", view: "anything", exploratory: "backend response is not deterministic keyless" }).status,
+    classifyCapture({
+      name: "observation",
+      view: "anything",
+      exploratory: "backend response is not deterministic keyless",
+    }).status,
     "exploratory",
   );
 });
