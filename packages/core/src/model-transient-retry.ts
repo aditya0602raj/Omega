@@ -373,13 +373,18 @@ export async function retryTransientModelCall<T>(
     } catch (error) {
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
-      if (isOneKeyReplayForbidden(error)) throw error;
-      if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
-      const dispatched = modelRequestDispatchState(error);
-      if (dispatched === true || dispatched === "unknown") throw error;
-      if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
-      if (canRetryError !== undefined && !canRetryError(error)) throw error;
-      const errorClass = transientModelErrorClass(error);
+      let errorClass: TransientModelErrorClass | undefined;
+      try {
+        if (isOneKeyReplayForbidden(error)) throw error;
+        if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
+        const dispatched = modelRequestDispatchState(error);
+        if (dispatched === true || dispatched === "unknown") throw error;
+        if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
+        if (canRetryError !== undefined && !canRetryError(error)) throw error;
+        errorClass = transientModelErrorClass(error);
+      } catch {
+        throw error;
+      }
       if (errorClass === undefined) throw error;
       const cap = modelRetryDelayMs(retries, policy.baseDelayMs, policy.maxDelayMs);
       const delayMs = policy.jitter === "full" ? Math.floor(policy.random() * cap) : cap;
