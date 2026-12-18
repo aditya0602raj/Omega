@@ -498,3 +498,229 @@ test(
     }
   },
 );
+
+test("rejects duplicate or active OMEGA_VERSION and OMEGA_SANDBOX_IMAGE assignments in .env.example", () => {
+  const validCompose = [
+    "services:",
+    "  omega-server:",
+    "    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.5.0}",
+    "  omega-studio:",
+    "    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.5.0}",
+    "  omega-cli:",
+    "    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.5.0}",
+    "  omega-sandbox:",
+    "    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.5.0}}",
+    "  omega-computer-use:",
+    "    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.5.0}",
+  ].join("\n");
+  const validDockerfiles = { Dockerfile: "ARG OMEGA_VERSION=1.5.0\n" };
+  const run = (envExampleText) =>
+    checkDockerComposeVersions({
+      version: "1.5.0",
+      composeText: validCompose,
+      envExampleText,
+      dockerfiles: validDockerfiles,
+    });
+
+  // Valid .env.example passes cleanly.
+  assert.deepEqual(run("# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n"), []);
+
+  // Later active drifted OMEGA_VERSION after commented template line fails.
+  const laterDriftedVersion = run(
+    "# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\nOMEGA_VERSION=0.9.0\n",
+  );
+  assert.ok(
+    laterDriftedVersion.some((e) => /defines OMEGA_VERSION 2 times \(lines 1, 3\)/.test(e)),
+    laterDriftedVersion.join("\n"),
+  );
+  assert.ok(
+    laterDriftedVersion.some((e) => /\.env\.example:3 sets active "OMEGA_VERSION=0\.9\.0"/.test(e)),
+    laterDriftedVersion.join("\n"),
+  );
+
+  // Later active matching OMEGA_VERSION after commented template line also fails.
+  const laterMatchingVersion = run(
+    "# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\nOMEGA_VERSION=1.5.0\n",
+  );
+  assert.ok(
+    laterMatchingVersion.some((e) => /\.env\.example:3 sets active "OMEGA_VERSION=1\.5\.0"/.test(e)),
+    laterMatchingVersion.join("\n"),
+  );
+
+  // Standalone active matching OMEGA_VERSION fails (must stay commented).
+  const standaloneActiveVersion = run("OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n");
+  assert.equal(standaloneActiveVersion.length, 1, standaloneActiveVersion.join("\n"));
+  assert.match(
+    standaloneActiveVersion[0],
+    /\.env\.example has "OMEGA_VERSION=1\.5\.0", expected "# OMEGA_VERSION=1\.5\.0"/,
+  );
+
+  // Later export and colon dotenv forms of OMEGA_VERSION fail too.
+  for (const line of [
+    "export OMEGA_VERSION=9.9.9",
+    "OMEGA_VERSION: 9.9.9",
+    "OMEGA_VERSION = 9.9.9",
+  ]) {
+    const errs = run(`# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n${line}\n`);
+    assert.ok(
+      errs.some((e) => /sets active/.test(e)),
+      `expected active rejection for "${line}", got: ${errs.join("; ")}`,
+    );
+  }
+
+  // Duplicate commented OMEGA_VERSION lines fail.
+  const duplicateCommentedVersion = run(
+    "# OMEGA_VERSION=1.5.0\n# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n",
+  );
+  assert.ok(
+    duplicateCommentedVersion.some((e) => /defines OMEGA_VERSION 2 times \(lines 1, 2\)/.test(e)),
+    duplicateCommentedVersion.join("\n"),
+  );
+
+  // Later active sandbox override after empty OMEGA_SANDBOX_IMAGE= fails.
+  for (const override of [
+    "OMEGA_SANDBOX_IMAGE=omega-sandbox:dev",
+    "export OMEGA_SANDBOX_IMAGE=omega-agent-sandbox:latest",
+    "OMEGA_SANDBOX_IMAGE: omega-sandbox:dev",
+  ]) {
+    const errs = run(`# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n${override}\n`);
+    assert.ok(
+      errs.some((e) => /defines OMEGA_SANDBOX_IMAGE 2 times \(lines 2, 3\)/.test(e)),
+      `expected duplicate sandbox rejection for "${override}", got: ${errs.join("; ")}`,
+    );
+    assert.ok(
+      errs.some((e) => /\.env\.example:3 has/.test(e)),
+      `expected line-3 sandbox rejection for "${override}", got: ${errs.join("; ")}`,
+    );
+  }
+
+  // Duplicate commented or duplicate empty OMEGA_SANDBOX_IMAGE lines fail.
+  const duplicateCommentedSandbox = run(
+    "# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n# OMEGA_SANDBOX_IMAGE=omega-sandbox:dev\n",
+  );
+  assert.ok(
+    duplicateCommentedSandbox.some((e) =>
+      /defines OMEGA_SANDBOX_IMAGE 2 times \(lines 2, 3\)/.test(e),
+    ),
+    duplicateCommentedSandbox.join("\n"),
+  );
+  const duplicateEmptySandbox = run(
+    "# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\nOMEGA_SANDBOX_IMAGE=\n",
+  );
+  assert.ok(
+    duplicateEmptySandbox.some((e) => /defines OMEGA_SANDBOX_IMAGE 2 times \(lines 2, 3\)/.test(e)),
+    duplicateEmptySandbox.join("\n"),
+  );
+});
+
+test("rejects duplicate compose services or images, inline comment spoofing, and drifted later Dockerfile ARG OMEGA_VERSION", () => {
+  const validEnv = "# OMEGA_VERSION=1.5.0\nOMEGA_SANDBOX_IMAGE=\n";
+  const baseLines = [
+    "services:",
+    "  omega-server:",
+    "    image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.5.0}",
+    "  omega-studio:",
+    "    image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.5.0}",
+    "  omega-cli:",
+    "    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.5.0}",
+    "  omega-sandbox:",
+    "    image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.5.0}}",
+    "  omega-computer-use:",
+    "    image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.5.0}",
+  ];
+
+  // Duplicate service declaration and duplicate image: override in docker-compose.yml fail.
+  const dupComposeErrors = checkDockerComposeVersions({
+    version: "1.5.0",
+    composeText: [
+      ...baseLines,
+      "    image: omega-computer:0.9.0",
+      "  omega-cli:",
+      "    image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.5.0}",
+    ].join("\n"),
+    envExampleText: validEnv,
+    dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.5.0\n" },
+  });
+  assert.ok(
+    dupComposeErrors.some((e) => /docker-compose\.yml declares service "omega-cli" 2 times/.test(e)),
+    dupComposeErrors.join("\n"),
+  );
+  assert.ok(
+    dupComposeErrors.some((e) => /service "omega-computer-use" declares image: 2 times/.test(e)),
+    dupComposeErrors.join("\n"),
+  );
+  assert.ok(
+    dupComposeErrors.some((e) => /image "omega-computer:0\.9\.0" must use ghcr\.io/.test(e)),
+    dupComposeErrors.join("\n"),
+  );
+
+  // Inline comment containing ${OMEGA_VERSION:-1.5.0} cannot spoof a pinned image tag.
+  const spoofedCompose = baseLines
+    .join("\n")
+    .replace(
+      "image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.5.0}",
+      "image: ghcr.io/future-agi/omega-server:1.0.0 # ${OMEGA_VERSION:-1.5.0}",
+    );
+  const spoofErrors = checkDockerComposeVersions({
+    version: "1.5.0",
+    composeText: spoofedCompose,
+    envExampleText: validEnv,
+    dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.5.0\n" },
+  });
+  assert.equal(spoofErrors.length, 1, spoofErrors.join("\n"));
+  assert.match(spoofErrors[0], /omega-server:1\.0\.0.*must default to/);
+
+  // Duplicate image in docker-compose.build.yml (earlier GHCR tag masked by later :dev) fails.
+  const dupBuildErrors = checkDockerComposeVersions({
+    version: "1.5.0",
+    composeText: baseLines.join("\n"),
+    buildComposeText: [
+      "services:",
+      "  omega-server:",
+      "    build: .",
+      "    image: ghcr.io/future-agi/omega-server:1.5.0",
+      "    image: omega-server:dev",
+      "  omega-studio:",
+      "    build: .",
+      "    image: omega-studio:dev",
+      "  omega-cli:",
+      "    build: .",
+      "    image: omega-cli:dev",
+      "  omega-sandbox:",
+      "    build: .",
+      "    image: omega-sandbox:dev",
+      "  omega-computer-use:",
+      "    build: .",
+      "    image: omega-computer:dev",
+    ].join("\n"),
+    envExampleText: validEnv,
+    dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.5.0\n" },
+  });
+  assert.ok(
+    dupBuildErrors.some((e) =>
+      /docker-compose\.build\.yml service "omega-server" declares image: 2 times/.test(e),
+    ),
+    dupBuildErrors.join("\n"),
+  );
+  assert.ok(
+    dupBuildErrors.some((e) =>
+      /must tag local builds as :dev \(got "ghcr\.io\/future-agi\/omega-server:1\.5\.0"\)/.test(e),
+    ),
+    dupBuildErrors.join("\n"),
+  );
+
+  // Later drifted ARG OMEGA_VERSION in a multi-stage Dockerfile fails.
+  const driftedDockerfileErrors = checkDockerComposeVersions({
+    version: "1.5.0",
+    composeText: baseLines.join("\n"),
+    envExampleText: validEnv,
+    dockerfiles: {
+      Dockerfile: "ARG OMEGA_VERSION=1.5.0\nFROM node:22\nARG OMEGA_VERSION=0.9.0\n",
+    },
+  });
+  assert.equal(driftedDockerfileErrors.length, 1, driftedDockerfileErrors.join("\n"));
+  assert.match(
+    driftedDockerfileErrors[0],
+    /Dockerfile declares ARG OMEGA_VERSION=0\.9\.0, expected 1\.5\.0/,
+  );
+});
