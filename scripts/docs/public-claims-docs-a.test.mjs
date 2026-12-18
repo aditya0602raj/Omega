@@ -469,7 +469,7 @@ test("the omega-core skill and the docs MCP server do not call Omega pre-release
 test("README headlines the TrajectDB median on its cohort and describes TrajectDB as a separate Apache-2.0 project", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
   assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
-  assert.match(readme, /\*\*1\.94× median\*\*/);
+  assert.match(readme, /\*\*1\.94× per-query median\*\*/);
   assert.match(
     readme,
     /\[TrajectDB\]\(https:\/\/github\.com\/future-agi\/trajectdb\) is a separate Apache-2\.0 project in its own repository \(`future-agi\/trajectdb`\), not part of this repository; Omega ships a client for it\./
@@ -478,11 +478,11 @@ test("README headlines the TrajectDB median on its cohort and describes TrajectD
   assert.doesNotMatch(readme, /(?:closed-source|private[- ]beta)[^.\n]*TrajectDB/i);
   assert.doesNotMatch(readme, /TrajectDB v1\.12\.0/);
 
-  const headlinedTail = readme.replace("**1.94× median**", "**138.6× Cold P95**");
+  const headlinedTail = readme.replace("**1.94× per-query median**", "**138.6× Cold P95**");
   assert.notEqual(headlinedTail, readme);
   assert.ok(validateReadmeBenchmarkClaims(headlinedTail).some((e) => /138\.6x needle-query tail/.test(e)));
   const oss = readme.replace(
-    "Omega posts frontier SOTA scores across",
+    "Omega reports frontier sealed internal benchmark evaluations across",
     "We measure the open-source Omega runtime, harnesses, and native Rust TrajectDB across"
   );
   assert.notEqual(oss, readme);
