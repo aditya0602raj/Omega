@@ -507,9 +507,21 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
           return;
         }
         const workflow = contextWorkflow(input);
-        const force = parsed.args.includes("--force");
-        const jsonFlag = parsed.json || parsed.args.includes("--json");
-        const targetPath = parsed.args.filter((a) => a !== "--force" && a !== "--json").join(" ");
+        let start = 0;
+        let end = parsed.args.length;
+        let force = false;
+        let jsonFlag = parsed.json;
+        while (start < end && (parsed.args[start] === "--force" || parsed.args[start] === "--json")) {
+          if (parsed.args[start] === "--force") force = true;
+          else jsonFlag = true;
+          start += 1;
+        }
+        while (end > start && (parsed.args[end - 1] === "--force" || parsed.args[end - 1] === "--json")) {
+          if (parsed.args[end - 1] === "--force") force = true;
+          else jsonFlag = true;
+          end -= 1;
+        }
+        const targetPath = parsed.args.slice(start, end).join(" ");
         await handleSaveLatestAssistant(
           targetPath,
           input.getLatestAssistantMessage(),
