@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5037-5066`. Usage from the stream: `packages/core/src/models.ts:6285-6396`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5125-5368`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7070-7082`.
+The headers: `packages/core/src/models.ts:5037-5066`. Usage from the stream: `packages/core/src/models.ts:6297-6408`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5125-5380`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7082-7094`.
 
 </details>
 
@@ -185,7 +185,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 <details><summary>Source</summary>
 
-`maxTokens` and its default: `packages/core/src/models.ts:3315-3321`. The token is resolved before every request: `packages/core/src/models.ts:5037-5038`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5254-5269`. No temperature while thinking: `packages/core/src/models.ts:5360`.
+`maxTokens` and its default: `packages/core/src/models.ts:3315-3321`. The token is resolved before every request: `packages/core/src/models.ts:5037-5038`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5254-5269`. No temperature while thinking: `packages/core/src/models.ts:5372`.
 
 </details>
 
@@ -269,7 +269,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7070-7083`, `packages/core/src/models.ts:7127-7132`, `packages/core/src/models.ts:7173-7186`.
+`packages/core/src/models.ts:7082-7095`, `packages/core/src/models.ts:7139-7144`, `packages/core/src/models.ts:7185-7198`.
 
 </details>
 
@@ -348,7 +348,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7070-7082`. The options: `packages/core/src/models.ts:3265-3532`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10016-10062`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7082-7094`. The options: `packages/core/src/models.ts:3265-3532`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10028-10074`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
 
 </details>
 
@@ -417,7 +417,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5761-5794`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5796-5822`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5284-5290`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5773-5806`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5808-5834`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5296-5302`.
 
 </details>
 

@@ -10091,7 +10091,7 @@ export function applyFileEdits(raw: string, edits: readonly FileEditRequest[]): 
 // @public
 export function applyFileEditsForReview(raw: string, edits: readonly FileEditRequest[]): CoreFileEditReview;
 
-// @public (undocumented)
+// @public
 export interface ApplyLearnedSkillsOptions extends LoadLearnedSkillsOptions {
     // (undocumented)
     readonly toolOptions?: LoadSkillToolOptions;
@@ -31044,7 +31044,7 @@ export interface DurableRunWorkerResult {
 // @public
 export function durableSuppliedDedupeKey(result: ToolResult): string | undefined;
 
-// @public (undocumented)
+// @public
 export function durableToolEvidenceId(result: ToolResult): string | undefined;
 
 // @public (undocumented)
@@ -43773,7 +43773,7 @@ export function leafChunks(chunks: readonly HierarchicalChunk[]): HierarchicalCh
 // @public
 export const LEARNED_SKILL_BODY_MAX_CHARS = 16000;
 
-// @public (undocumented)
+// @public
 export interface LearnedSkillEntry {
     // (undocumented)
     readonly admission?: string;
@@ -43796,10 +43796,10 @@ export interface LearnedSkillEntry {
 // @public
 export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string;
 
-// @public (undocumented)
+// @public
 export type LearnedSkillKind = "learned skill" | "runbook" | "skill file";
 
-// @public (undocumented)
+// @public
 export interface LearnedSkillSet {
     // (undocumented)
     readonly entries: readonly LearnedSkillEntry[];
@@ -43811,7 +43811,7 @@ export interface LearnedSkillSet {
     readonly tools: readonly ToolDefinition[];
 }
 
-// @public (undocumented)
+// @public
 export interface LearnedSkillSkip {
     // (undocumented)
     readonly kind: LearnedSkillKind;
@@ -45800,7 +45800,7 @@ export function loadHtml(html: string, options?: HtmlDocumentOptions): LoadedDoc
 // @public
 export function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet>;
 
-// @public (undocumented)
+// @public
 export interface LoadLearnedSkillsOptions {
     readonly admitTool?: (toolName: string) => boolean;
     readonly durable?: boolean;
@@ -45849,7 +45849,7 @@ export function loadSitemap(sitemapUrl: string, options?: SitemapLoaderOptions):
 // @public
 export function loadSitemapUrls(sitemapUrl: string, options?: SitemapLoaderOptions): Promise<SitemapEntry[]>;
 
-// @public (undocumented)
+// @public
 export interface LoadSkillToolOptions {
     // (undocumented)
     readonly maxBodyChars?: number;
@@ -84363,7 +84363,6 @@ export interface RuntimeMiddleware {
     readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;
-    // (undocumented)
     readonly wrapToolCall?: (call: ToolCall, next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>, context: RuntimeMiddlewareToolWrapContext) => Promise<ToolResult>;
     readonly wrapToolExecution?: (call: ToolCall, next: () => Promise<ToolResult>, context: RuntimeMiddlewareToolExecutionContext) => Promise<ToolResult>;
 }

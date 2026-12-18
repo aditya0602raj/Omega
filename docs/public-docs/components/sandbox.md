@@ -243,7 +243,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2423-2500`). Which members each class implements (`packages/core/src/sandbox.ts:502-530`, `packages/core/src/sandbox.ts:879`, `packages/core/src/sandbox.ts:1324-1628`, `packages/core/src/sandbox.ts:2434-2516`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9557-9583`).
+The interface (`packages/core/src/types.ts:2423-2500`). Which members each class implements (`packages/core/src/sandbox.ts:502-530`, `packages/core/src/sandbox.ts:879`, `packages/core/src/sandbox.ts:1324-1628`, `packages/core/src/sandbox.ts:2434-2516`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9791-9817`).
 
 </details>
 

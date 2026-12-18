@@ -388,7 +388,7 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 
 <details><summary>Source</summary>
 
-\`packages/core/src/models.ts:6865-6882\`, \`packages/core/src/models.ts:7072-7074\`, \`packages/core/src/models.ts:7103-7115\`.
+\`packages/core/src/models.ts:6877-6894\`, \`packages/core/src/models.ts:7084-7086\`, \`packages/core/src/models.ts:7115-7127\`.
 
 </details>
 
@@ -406,7 +406,7 @@ ${customization}
 
 <details><summary>Source</summary>
 
-${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3915-3923\`, \`packages/core/src/models.ts:4420-4440\`, \`packages/core/src/models.ts:4482\`, \`packages/core/src/models.ts:6807-6828\`, \`packages/core/src/models.ts:7010-7058\`, \`packages/core/src/models.ts:9785-9790\`, \`packages/core/src/models.ts:9915-9937\`. Responses-only option refusal: \`packages/core/src/models.ts:6918-6938\`, \`packages/core/src/models.ts:6952-6954\`, \`packages/core/src/models.ts:7007-7009\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6807-6828\`, \`packages/core/src/models.ts:7010-7058\`, \`packages/core/src/models.ts:9791-9795\`, \`packages/core/src/models.ts:9915-9937\`. Responses-only option refusal: \`packages/core/src/models.ts:6918-6938\`, \`packages/core/src/models.ts:6952-6954\`, \`packages/core/src/models.ts:7007-7009\`.`}
+${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3915-3923\`, \`packages/core/src/models.ts:4420-4440\`, \`packages/core/src/models.ts:4482\`, \`packages/core/src/models.ts:6819-6840\`, \`packages/core/src/models.ts:7022-7070\`, \`packages/core/src/models.ts:9797-9802\`, \`packages/core/src/models.ts:9927-9949\`. Responses-only option refusal: \`packages/core/src/models.ts:6930-6950\`, \`packages/core/src/models.ts:6964-6966\`, \`packages/core/src/models.ts:7019-7021\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6819-6840\`, \`packages/core/src/models.ts:7022-7070\`, \`packages/core/src/models.ts:9803-9807\`, \`packages/core/src/models.ts:9927-9949\`. Responses-only option refusal: \`packages/core/src/models.ts:6930-6950\`, \`packages/core/src/models.ts:6964-6966\`, \`packages/core/src/models.ts:7019-7021\`.`}
 
 </details>
 

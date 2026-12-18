@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7701-7779`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4000-4021`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7701-7779`.
 
 </details>
 

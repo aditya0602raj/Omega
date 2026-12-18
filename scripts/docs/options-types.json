@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1722,
-    "fields": 13787
+    "fields": 13788
   },
   "types": [
     {
@@ -35947,6 +35947,7 @@
         "beforeModel",
         "afterModel",
         "wrapModelCall",
+        "externalToolExecution",
         "wrapToolCall",
         "wrapToolExecution",
         "beforeTool",
