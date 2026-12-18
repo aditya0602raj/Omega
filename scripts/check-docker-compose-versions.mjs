@@ -154,22 +154,46 @@ export function resolveDockerComposeVersion({
   };
 }
 
+function parseYamlScalar(raw) {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.length >= 2)
+  ) {
+    const quote = trimmed[0];
+    const endIdx = trimmed.indexOf(quote, 1);
+    if (endIdx !== -1) {
+      return trimmed.slice(1, endIdx);
+    }
+  }
+  return trimmed.replace(/\s+#.*$/u, "").trim();
+}
+
 function parseComposeServices(composeText) {
   const services = new Map();
   let inServices = false;
   let current = null;
-  for (const rawLine of composeText.split(/\r?\n/u)) {
+  const lines = composeText.split(/\r?\n/u);
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i];
     if (/^\s*(?:#.*)?$/u.test(rawLine)) continue;
     if (!rawLine.startsWith(" ")) {
-      inServices = /^services:\s*$/u.test(rawLine);
+      inServices = /^services:\s*(?:#.*)?$/u.test(rawLine);
       current = null;
       continue;
     }
     if (!inServices) continue;
-    const svcMatch = rawLine.match(/^  ([A-Za-z0-9_-]+):\s*$/u);
+    const svcMatch = rawLine.match(/^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$/u);
     if (svcMatch) {
-      current = { name: svcMatch[1], hasBuild: false, image: undefined };
-      services.set(current.name, current);
+      const name = svcMatch[1];
+      const existing = services.get(name);
+      if (existing) {
+        existing.lines.push(i + 1);
+        current = existing;
+      } else {
+        current = { name, lines: [i + 1], hasBuild: false, images: [] };
+        services.set(name, current);
+      }
       continue;
     }
     if (!current) continue;
@@ -178,7 +202,7 @@ function parseComposeServices(composeText) {
     } else {
       const imgMatch = rawLine.match(/^    image:\s*(.+?)\s*$/u);
       if (imgMatch) {
-        current.image = imgMatch[1].replace(/^["']|["']$/gu, "");
+        current.images.push({ line: i + 1, value: parseYamlScalar(imgMatch[1]) });
       }
     }
   }
@@ -241,7 +265,7 @@ export function checkDockerComposeVersions({
   for (let i = 0; i < composeLines.length; i += 1) {
     const match = composeLines[i].match(/^\s*image:\s*(.+?)\s*$/u);
     if (!match) continue;
-    const raw = match[1].replace(/^["']|["']$/gu, "");
+    const raw = parseYamlScalar(match[1]);
     if (!raw.includes("ghcr.io/future-agi/omega-")) continue;
     ghcrImages.push({ line: i + 1, value: raw });
 
@@ -261,7 +285,25 @@ export function checkDockerComposeVersions({
   const baseServices = parseComposeServices(composeText);
   for (const serviceName of PUBLISHED_COMPOSE_SERVICES) {
     const svc = baseServices.get(serviceName);
-    if (svc?.hasBuild) {
+    if (!svc) continue;
+    if (svc.lines.length > 1) {
+      errors.push(
+        `docker-compose.yml declares service "${serviceName}" ${svc.lines.length} times (lines ${svc.lines.join(", ")})`,
+      );
+    }
+    if (svc.images.length > 1) {
+      errors.push(
+        `docker-compose.yml service "${serviceName}" declares image: ${svc.images.length} times (lines ${svc.images.map((img) => img.line).join(", ")})`,
+      );
+    }
+    for (const img of svc.images) {
+      if (!img.value.includes("ghcr.io/future-agi/omega-")) {
+        errors.push(
+          `docker-compose.yml:${img.line} service "${serviceName}" image "${img.value}" must use ghcr.io/future-agi/omega-* with \${OMEGA_VERSION:-${version}} (matching ${expectedSourceLabel})`,
+        );
+      }
+    }
+    if (svc.hasBuild) {
       errors.push(
         `docker-compose.yml service "${serviceName}" must not declare build: (move local builds to docker-compose.build.yml with :dev tags so \`docker compose up --build\` does not overwrite GHCR release tags)`,
       );
@@ -272,41 +314,138 @@ export function checkDockerComposeVersions({
     const buildServices = parseComposeServices(buildComposeText);
     for (const serviceName of PUBLISHED_COMPOSE_SERVICES) {
       const svc = buildServices.get(serviceName);
+      if (svc && svc.lines.length > 1) {
+        errors.push(
+          `docker-compose.build.yml declares service "${serviceName}" ${svc.lines.length} times (lines ${svc.lines.join(", ")})`,
+        );
+      }
+      if (svc && svc.images.length > 1) {
+        errors.push(
+          `docker-compose.build.yml service "${serviceName}" declares image: ${svc.images.length} times (lines ${svc.images.map((img) => img.line).join(", ")})`,
+        );
+      }
       if (!svc || !svc.hasBuild) {
         errors.push(
           `docker-compose.build.yml service "${serviceName}" must declare a build: section`,
         );
       }
-      if (
-        !svc?.image ||
-        !svc.image.endsWith(":dev") ||
-        imageRegistryHost(svc.image) === "ghcr.io"
-      ) {
+      if (!svc || svc.images.length === 0) {
         errors.push(
-          `docker-compose.build.yml service "${serviceName}" must tag local builds as :dev (got "${svc?.image ?? "missing"}")`,
+          `docker-compose.build.yml service "${serviceName}" must tag local builds as :dev (got "missing")`,
+        );
+      } else {
+        for (const img of svc.images) {
+          if (!img.value.endsWith(":dev") || imageRegistryHost(img.value) === "ghcr.io") {
+            errors.push(
+              `docker-compose.build.yml service "${serviceName}" must tag local builds as :dev (got "${img.value}")`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const envLines = envExampleText.split(/\r?\n/u);
+  const expectedEnvVersion = `# OMEGA_VERSION=${version}`;
+  const envVersionMatches = [];
+  const envSandboxMatches = [];
+  for (let i = 0; i < envLines.length; i += 1) {
+    const line = envLines[i];
+    if (/^\s*(?:#+[ \t]*)?(?:export[ \t]+)?OMEGA_VERSION[ \t]*[=:]/u.test(line)) {
+      envVersionMatches.push({
+        line: i + 1,
+        text: line.trim(),
+        active: !/^\s*#/u.test(line),
+      });
+    }
+    if (/^\s*(?:#+[ \t]*)?(?:export[ \t]+)?OMEGA_SANDBOX_IMAGE[ \t]*[=:]/u.test(line)) {
+      envSandboxMatches.push({
+        line: i + 1,
+        text: line.trim(),
+        active: !/^\s*#/u.test(line),
+      });
+    }
+  }
+
+  if (envVersionMatches.length === 0) {
+    errors.push(`.env.example is missing ${expectedEnvVersion}`);
+  } else if (envVersionMatches.length === 1) {
+    if (envVersionMatches[0].text !== expectedEnvVersion) {
+      errors.push(
+        `.env.example has "${envVersionMatches[0].text}", expected "${expectedEnvVersion}"`,
+      );
+    }
+  } else {
+    errors.push(
+      `.env.example defines OMEGA_VERSION ${envVersionMatches.length} times (lines ${envVersionMatches.map((m) => m.line).join(", ")}); expected a single commented "${expectedEnvVersion}"`,
+    );
+    for (const match of envVersionMatches) {
+      if (match.active) {
+        errors.push(
+          `.env.example:${match.line} sets active "${match.text}", expected only commented "${expectedEnvVersion}"`,
+        );
+      } else if (match.text !== expectedEnvVersion) {
+        errors.push(
+          `.env.example:${match.line} has "${match.text}", expected "${expectedEnvVersion}"`,
         );
       }
     }
   }
 
-  const envSandboxLine = envExampleText
-    .split(/\r?\n/u)
-    .find((line) => /^\s*OMEGA_SANDBOX_IMAGE=/u.test(line));
-  const expectedEnvSandbox = `OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:${version}`;
-  if (!envSandboxLine) {
-    errors.push(`.env.example is missing ${expectedEnvSandbox}`);
-  } else if (envSandboxLine.trim() !== expectedEnvSandbox) {
-    errors.push(`.env.example has "${envSandboxLine.trim()}", expected "${expectedEnvSandbox}"`);
+  if (envSandboxMatches.length === 0) {
+    errors.push(
+      `.env.example is missing OMEGA_SANDBOX_IMAGE= (leave empty so omega-sandbox follows \${OMEGA_VERSION:-${version}})`,
+    );
+  } else if (envSandboxMatches.length === 1) {
+    if (envSandboxMatches[0].text !== "OMEGA_SANDBOX_IMAGE=") {
+      errors.push(
+        `.env.example has "${envSandboxMatches[0].text}", expected "OMEGA_SANDBOX_IMAGE=" (leave empty so overriding OMEGA_VERSION aligns omega-sandbox with every other profile)`,
+      );
+    }
+  } else {
+    errors.push(
+      `.env.example defines OMEGA_SANDBOX_IMAGE ${envSandboxMatches.length} times (lines ${envSandboxMatches.map((m) => m.line).join(", ")}); expected a single empty "OMEGA_SANDBOX_IMAGE="`,
+    );
+    for (const match of envSandboxMatches) {
+      if (match.text !== "OMEGA_SANDBOX_IMAGE=") {
+        errors.push(
+          `.env.example:${match.line} has "${match.text}", expected only empty "OMEGA_SANDBOX_IMAGE="`,
+        );
+      }
+    }
+  }
+
+  for (let i = 0; i < envLines.length; i += 1) {
+    for (const match of envLines[i].matchAll(/\$\{OMEGA_VERSION:-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\}/gu)) {
+      if (match[1] !== version) {
+        errors.push(
+          `.env.example:${i + 1} references ${match[0]}, expected \${OMEGA_VERSION:-${version}} (matching ${expectedSourceLabel})`,
+        );
+      }
+    }
+    for (const match of envLines[i].matchAll(
+      /ghcr\.io\/future-agi\/(omega-[a-z0-9-]+):(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu,
+    )) {
+      if (match[2] !== version) {
+        errors.push(
+          `.env.example:${i + 1} pins ${match[1]}:${match[2]}, expected ${match[1]}:${version} (matching ${expectedSourceLabel})`,
+        );
+      }
+    }
   }
 
   for (const [relPath, content] of Object.entries(dockerfiles)) {
-    const match = content.match(/^ARG\s+OMEGA_VERSION=(.+)$/mu);
-    if (!match) {
+    const matches = [...content.matchAll(/^\s*ARG\s+OMEGA_VERSION=(.+)$/gmu)];
+    if (matches.length === 0) {
       errors.push(`${relPath} is missing ARG OMEGA_VERSION=${version}`);
-    } else if (match[1].trim() !== version) {
-      errors.push(
-        `${relPath} declares ARG OMEGA_VERSION=${match[1].trim()}, expected ${version}`,
-      );
+    } else {
+      for (const match of matches) {
+        if (match[1].trim() !== version) {
+          errors.push(
+            `${relPath} declares ARG OMEGA_VERSION=${match[1].trim()}, expected ${version}`,
+          );
+        }
+      }
     }
   }
 

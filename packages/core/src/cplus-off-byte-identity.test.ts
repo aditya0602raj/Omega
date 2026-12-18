@@ -14,8 +14,8 @@ import { SqliteMemoryStore } from "./sqlite.js";
 import type { AgentSpec, MemoryRecord, RuntimeContext } from "./types.js";
 
 const PINS: Record<string, string> = {
-  // Re-pinned after #347: setupMemorySchema adds omega_memory_scope_session_idx and omega_memory_meta_session_idx, the two indexes behind SqliteMemoryStore.listSessionRecords. No C+ option is involved and no column, table or migration changes.
-  sqliteSchema: "f89b6385eb8fb7212875b5c14a35c4f8c1c3e67969f8692241533e1fa29c8ff2",
+  // Re-pinned after bounded-read index additions: setupMemorySchema adds partial indexes omega_memory_meta_source_session_idx and omega_memory_session_digest_idx for bounded provenance and session-digest lookups. No C+ option is involved and no column, table or migration changes.
+  sqliteSchema: "68cc900ef79e2f21f3bb983ede6e7e65d313132c3f1de58b099e0c70c8c0dbc0",
   sqliteRows: "af4764fcb89bad6701a0bab282f88ac6bbe162a73563e4b9523ac3967751443c",
   // Re-pinned for current main search/ranking output (schema and stored-row pins remain unchanged; no C+ option is set).
   sqliteSearchAndSnapshot: "3be5b6fbea66ae66f814197dec030fc4f2adc2894a63193c7a853f5429ad0f4d",

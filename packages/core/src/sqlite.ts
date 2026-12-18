@@ -239,34 +239,6 @@ interface SqliteModule {
   readonly DatabaseSync: new (databasePath: string, options?: { timeout?: number; defensive?: boolean }) => SqliteDatabase;
 }
 
-const SQLITE_SCOPE_BINDING_COLUMNS = [
-  ["user", "ownerId", "owner_id"],
-  ["workspace", "workspaceId", "workspace_id"],
-  ["org", "orgId", "org_id"],
-  ["agent", "agentId", "agent_id"],
-  ["session", "sessionId", "session_id"]
-] as const;
-
-/**
- * The rows an identity's scope bindings can name: `global`, then each scope whose binding id the identity holds. A superset
- * of what `memoryCallerList` admits (the visibility law needs the scope's binding id to match), so the exact law still runs
- * on the result. `undefined` when the identity names no binding id, or one that is not a string: the caller reads as before.
- */
-function sqliteIdentityBindingClause(identity: unknown): { readonly sql: string; readonly params: readonly string[] } | undefined {
-  if (identity === null || typeof identity !== "object") return undefined;
-  const selects = ["SELECT rowid FROM omega_memory WHERE scope = 'global'"];
-  const params: string[] = [];
-  for (const [scope, field, column] of SQLITE_SCOPE_BINDING_COLUMNS) {
-    const id: unknown = ownField(identity, field);
-    if (id === undefined) continue;
-    if (typeof id !== "string") return undefined;
-    selects.push(`SELECT rowid FROM omega_memory WHERE ${column} = ? AND scope = '${scope}'`);
-    params.push(id);
-  }
-  return params.length === 0 ? undefined : { sql: `rowid IN (${selects.join(" UNION ALL ")})`, params };
-}
-
-
 export class SqliteMemoryStore implements MemoryConnector {
   /** `restoreSnapshot` compares `expectedStateFingerprint` inside its `BEGIN IMMEDIATE` transaction; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;
@@ -2604,6 +2576,7 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
     CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
     CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind); CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id); CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
+    CREATE INDEX IF NOT EXISTS omega_memory_meta_source_session_idx ON omega_memory(json_extract(metadata_json, '$.source.sessionId')) WHERE json_extract(metadata_json, '$.source.sessionId') IS NOT NULL;
     CREATE INDEX IF NOT EXISTS omega_memory_session_digest_idx ON omega_memory(owner_id, scope) WHERE json_extract(metadata_json, '$.sessionDigest') IS NOT NULL;
     CREATE TABLE IF NOT EXISTS omega_memory_blocks (
       id TEXT PRIMARY KEY,
@@ -4410,6 +4383,43 @@ interface SqliteBoundedQueryInternal {
   readonly limit?: number;
 }
 
+const SQLITE_SCOPE_BINDING_COLUMNS = [
+  ["user", "ownerId", "owner_id"],
+  ["workspace", "workspaceId", "workspace_id"],
+  ["org", "orgId", "org_id"],
+  ["agent", "agentId", "agent_id"],
+  ["session", "sessionId", "session_id"]
+] as const;
+
+function sqliteIdentityBindingClause(
+  identity: unknown,
+  scope: MemoryScope | undefined
+): { readonly sql: string; readonly params: readonly string[]; readonly includesScope: boolean } | undefined {
+  if (scope === "global") return { sql: "scope = 'global'", params: [], includesScope: true };
+  if (identity === null || typeof identity !== "object") return undefined;
+  if (scope !== undefined) {
+    for (const [candidateScope, field, column] of SQLITE_SCOPE_BINDING_COLUMNS) {
+      if (candidateScope !== scope) continue;
+      const id: unknown = ownField(identity as Record<string, unknown>, field);
+      if (id === undefined) return { sql: "1 = 0", params: [], includesScope: true };
+      if (typeof id !== "string") return undefined;
+      return { sql: `scope = ? AND ${column} = ?`, params: [scope, id], includesScope: true };
+    }
+    return undefined;
+  }
+  const selects = ["SELECT rowid FROM omega_memory WHERE scope = 'global'"];
+  const params: string[] = [];
+  for (const [candidateScope, field, column] of SQLITE_SCOPE_BINDING_COLUMNS) {
+    const id: unknown = ownField(identity as Record<string, unknown>, field);
+    if (id === undefined) continue;
+    if (typeof id !== "string") return undefined;
+    selects.push(`SELECT rowid FROM omega_memory WHERE ${column} = ? AND scope = '${candidateScope}'`);
+    params.push(id);
+  }
+  if (params.length === 0) return { sql: "scope = 'global'", params: [], includesScope: false };
+  return { sql: `rowid IN (${selects.join(" UNION ALL ")})`, params, includesScope: false };
+}
+
 function attachSqliteFindLive(store: SqliteMemoryStore, db: SqliteDatabase, tenancy: MemoryTenancy): SqliteMemoryStore {
   Object.defineProperty(store, SQLITE_MEMORY_FIND_LIVE_SYMBOL, {
     value: (query: SqliteBoundedQueryInternal) => findLiveSqliteMemoryStore(db, tenancy, query),
@@ -4459,32 +4469,57 @@ async function findLiveSqliteMemoryStore(
   const identity = ownField(query, "identity");
   const limit = ownField(query, "limit");
   if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
-  if (ids !== undefined) {
-    if (!Array.isArray(ids)) throw new TypeError("A memory findLive expects ids as an array of record ids.");
-    for (const id of ids) memoryCallId(id, "findLive", "record id");
-  }
   if (content !== undefined && typeof content !== "string") {
     throw new TypeError("A memory findLive compares content as a string.");
   }
   if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
     throw new TypeError("A memory findLive compares trimmedContent as a string.");
   }
+  if (hasSessionDigest !== undefined && typeof hasSessionDigest !== "boolean") {
+    throw new TypeError("A memory findLive compares hasSessionDigest as a boolean.");
+  }
+  let uniqueIds: string[] | undefined;
+  if (ids !== undefined) {
+    if (!Array.isArray(ids)) {
+      throw new TypeError("A memory findLive takes ids as an array of strings.");
+    }
+    const seen = new Set<string>();
+    uniqueIds = [];
+    for (const id of ids) {
+      memoryCallId(id, "findLive", "record id");
+      if (!seen.has(id)) {
+        seen.add(id);
+        uniqueIds.push(id);
+      }
+    }
+  }
   const load = (): MemoryRecord[] => {
     const filterTrimmed = (records: MemoryRecord[]): MemoryRecord[] =>
       trimmedContent === undefined
         ? records
         : records.filter((record) => typeof record.content === "string" && record.content.trim() === trimmedContent);
-    if (ids !== undefined) {
-      if (ids.length === 0) return [];
+    if (uniqueIds !== undefined) {
+      if (uniqueIds.length === 0) return [];
+      const extraClauses: string[] = [];
+      const extraParams: unknown[] = [];
+      if (scope !== undefined) {
+        extraClauses.push("scope = ?");
+        extraParams.push(scope);
+      }
+      if (content !== undefined) {
+        extraClauses.push("content = ?");
+        extraParams.push(content);
+      }
+      if (hasSessionDigest === true) {
+        extraClauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
+      }
+      const extraSql = extraClauses.length > 0 ? ` AND ${extraClauses.join(" AND ")}` : "";
       const rows: Record<string, unknown>[] = [];
-      for (let i = 0; i < ids.length; i += 400) {
-        const chunk = ids.slice(i, i + 400);
+      for (let i = 0; i < uniqueIds.length; i += 400) {
+        const chunk = uniqueIds.slice(i, i + 400);
         const placeholders = chunk.map(() => "?").join(", ");
-        const sql = scope === undefined
-          ? `SELECT * FROM omega_memory WHERE id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`
-          : `SELECT * FROM omega_memory WHERE scope = ? AND id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`;
-        const params = scope === undefined ? chunk : [scope, ...chunk];
-        rows.push(...(db.prepare(sql).all(...params) as Record<string, unknown>[]));
+        const sql = `SELECT * FROM omega_memory WHERE id IN (${placeholders})${extraSql} ORDER BY created_at ASC, rowid ASC`;
+        rows.push(...(db.prepare(sql).all(...chunk, ...extraParams) as Record<string, unknown>[]));
       }
       return filterTrimmed(rows.map(memoryFromRow).filter(memoryRowReadable));
     }
@@ -4513,15 +4548,27 @@ async function findLiveSqliteMemoryStore(
       const sql =
         `SELECT * FROM omega_memory WHERE session_id = ?${extraSql} ` +
         `UNION ALL ` +
-        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND session_id IS NULL${extraSql}`;
-      const unionParams = [sessionId, ...extraParams, sessionId, ...extraParams];
+        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND session_id IS NULL${extraSql} ` +
+        `UNION ALL ` +
+        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.source.sessionId') = ? AND session_id IS NULL AND json_extract(metadata_json, '$.sessionId') IS NULL${extraSql}`;
+      const unionParams = [sessionId, ...extraParams, sessionId, ...extraParams, sessionId, ...extraParams];
       return filterTrimmed(
         (db.prepare(sql).all(...unionParams) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable)
       );
     }
     const clauses: string[] = [];
     const params: unknown[] = [];
-    if (scope !== undefined) {
+    const binding = allTenants === true
+      ? (scope === "global" ? { sql: "scope = 'global'", params: [] as readonly string[], includesScope: true } : undefined)
+      : sqliteIdentityBindingClause(identity, scope);
+    if (binding !== undefined) {
+      clauses.push(binding.sql);
+      params.push(...binding.params);
+      if (scope !== undefined && !binding.includesScope) {
+        clauses.push("scope = ?");
+        params.push(scope);
+      }
+    } else if (scope !== undefined) {
       clauses.push("scope = ?");
       params.push(scope);
     }
@@ -4537,11 +4584,6 @@ async function findLiveSqliteMemoryStore(
       if (tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
         clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
         params.push(orgId);
-      }
-      const binding = sqliteIdentityBindingClause(identity);
-      if (binding !== undefined) {
-        clauses.push(binding.sql);
-        params.push(...binding.params);
       }
       if (hasSessionDigest === true) {
         const ownerId = ownField(identity, "ownerId");

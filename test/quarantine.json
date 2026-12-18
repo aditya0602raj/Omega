@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 113,
+  "maxEntries": 112,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1040,17 +1040,6 @@
       "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/file-store-lost-record-ki55.test.ts",
-      "tests": [
-        "a read that finishes while a save is changing its state FileAgentMailboxStore keeps the session that was being saved"
-      ],
-      "reason": "Fails on main (1 of 10 tests fails): FileAgentMailboxStore concurrent save/read test times out at 5 s.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
     },
     {

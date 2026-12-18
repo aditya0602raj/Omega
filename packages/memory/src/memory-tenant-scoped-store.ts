@@ -414,6 +414,8 @@ interface TenantViewBoundedQueryInternal {
   readonly sessionId?: string;
   readonly content?: string;
   readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
   readonly identity?: MemoryScopeIdentity;
   readonly allTenants?: boolean;
   readonly limit?: number;
@@ -447,6 +449,8 @@ function exposeTenantFindLive(
       const sessionId = ownField(raw, "sessionId");
       const content = ownField(raw, "content");
       const trimmedContent = ownField(raw, "trimmedContent");
+      const hasSessionDigest = ownField(raw, "hasSessionDigest");
+      const ids = ownField(raw, "ids");
       const limit = ownField(raw, "limit");
       if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
       if (content !== undefined && typeof content !== "string") {
@@ -455,12 +459,25 @@ function exposeTenantFindLive(
       if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
         throw new TypeError("A memory findLive compares trimmedContent as a string.");
       }
+      if (hasSessionDigest !== undefined && typeof hasSessionDigest !== "boolean") {
+        throw new TypeError("A memory findLive compares hasSessionDigest as a boolean.");
+      }
+      let validatedIds: readonly string[] | undefined;
+      if (ids !== undefined) {
+        if (!Array.isArray(ids)) {
+          throw new TypeError("A memory findLive takes ids as an array of strings.");
+        }
+        for (const id of ids) memoryCallId(id, "findLive", "record id");
+        validatedIds = [...(ids as readonly string[])];
+      }
       const load = async (): Promise<MemoryRecord[]> => {
         const scopedQuery: TenantViewBoundedQueryInternal = {
           ...(scope !== undefined ? { scope } : {}),
           ...(sessionId !== undefined ? { sessionId: sessionId as string } : {}),
           ...(content !== undefined ? { content } : {}),
           ...(trimmedContent !== undefined ? { trimmedContent } : {}),
+          ...(hasSessionDigest !== undefined ? { hasSessionDigest } : {}),
+          ...(validatedIds !== undefined ? { ids: validatedIds } : {}),
           identity: { ...identity }
         };
         const found = await (

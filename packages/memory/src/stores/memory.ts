@@ -3272,36 +3272,6 @@ function canonicalRecordSha256ForRollback(record: MemoryRecord): string {
   return createHash("sha256").update(stableStringify(record)).digest("hex");
 }
 
-const MEMORY_SCOPE_BINDING_FIELDS = [
-  ["user", "ownerId"],
-  ["workspace", "workspaceId"],
-  ["org", "orgId"],
-  ["agent", "agentId"],
-  ["session", "sessionId"]
-] as const;
-
-function recordBindingKeyForBoundedIndex(record: MemoryRecord): string | undefined {
-  if (record.scope === "global") return "global";
-  for (const [scope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
-    if (record.scope !== scope) continue;
-    const id = ownField(record, field);
-    return typeof id === "string" ? `${scope}\u0000${id}` : undefined;
-  }
-  return undefined;
-}
-
-function memoryIdentityBindingKeys(identity: unknown): string[] | undefined {
-  if (identity === null || typeof identity !== "object") return undefined;
-  const keys = ["global"];
-  for (const [scope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
-    const id: unknown = ownField(identity, field);
-    if (id === undefined) continue;
-    if (typeof id !== "string") return undefined;
-    keys.push(`${scope}\u0000${id}`);
-  }
-  return keys.length === 1 ? undefined : keys;
-}
-
 /** A dream rollback's record ids, through the one boundary before the store is read or written. */
 function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
   for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id");
@@ -18592,16 +18562,19 @@ interface BoundedIndexState {
   nextOrder: number;
 }
 
+const MEMORY_SCOPE_BINDING_FIELDS = [
+  ["user", "ownerId"],
+  ["workspace", "workspaceId"],
+  ["org", "orgId"],
+  ["agent", "agentId"],
+  ["session", "sessionId"]
+] as const;
+
 const boundedIndexByStore = new WeakMap<object, BoundedIndexState>();
 
 function checkBoundedQueryIds(query: MemoryBoundedQueryInternal): void {
   const sessionId = ownField(query, "sessionId");
   if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
-  const ids = ownField(query, "ids");
-  if (ids !== undefined) {
-    if (!Array.isArray(ids)) throw new TypeError("A memory findLive expects ids as an array of record ids.");
-    for (const id of ids) memoryCallId(id, "findLive", "record id");
-  }
   const content = ownField(query, "content");
   if (content !== undefined && typeof content !== "string") {
     throw new TypeError("A memory findLive compares content as a string.");
@@ -18610,24 +18583,74 @@ function checkBoundedQueryIds(query: MemoryBoundedQueryInternal): void {
   if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
     throw new TypeError("A memory findLive compares trimmedContent as a string.");
   }
+  const hasSessionDigest = ownField(query, "hasSessionDigest");
+  if (hasSessionDigest !== undefined && typeof hasSessionDigest !== "boolean") {
+    throw new TypeError("A memory findLive compares hasSessionDigest as a boolean.");
+  }
+  const ids = ownField(query, "ids");
+  if (ids !== undefined) {
+    if (!Array.isArray(ids)) {
+      throw new TypeError("A memory findLive takes ids as an array of strings.");
+    }
+    for (const id of ids) memoryCallId(id, "findLive", "record id");
+  }
 }
 
 function recordSessionKeyForBoundedIndex(record: MemoryRecord): string | undefined {
   const own = ownField(record, "sessionId");
   if (own !== undefined && own !== null) return typeof own === "string" ? own : undefined;
   const meta = ownField(record, "metadata");
-  const nested = meta !== null && typeof meta === "object" ? ownField(meta, "sessionId") : undefined;
-  return typeof nested === "string" ? nested : undefined;
+  if (meta === null || typeof meta !== "object") return undefined;
+  const nested = ownField(meta, "sessionId");
+  if (nested !== undefined && nested !== null) return typeof nested === "string" ? nested : undefined;
+  const source = ownField(meta, "source");
+  const sourceSession = source !== null && typeof source === "object" ? ownField(source, "sessionId") : undefined;
+  return typeof sourceSession === "string" ? sourceSession : undefined;
 }
 
-function recordHasSessionDigest(record: MemoryRecord): boolean {
+function recordHasSessionDigestForBoundedIndex(record: MemoryRecord): boolean {
   const meta = ownField(record, "metadata");
   return meta !== null && typeof meta === "object" && ownField(meta, "sessionDigest") !== undefined;
 }
 
+function recordBindingKeyForBoundedIndex(record: MemoryRecord): string | undefined {
+  if (record.scope === "global") return "global";
+  for (const [scope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+    if (record.scope !== scope) continue;
+    const id = ownField(record, field);
+    return typeof id === "string" ? `${scope}\u0000${id}` : undefined;
+  }
+  return undefined;
+}
+
+function memoryIdentityBindingKeys(identity: unknown, scope: MemoryScope | undefined): string[] | undefined {
+  if (scope === "global") return ["global"];
+  if (identity === null || typeof identity !== "object") return undefined;
+  if (scope !== undefined) {
+    for (const [candidateScope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+      if (candidateScope !== scope) continue;
+      const id: unknown = ownField(identity as Record<string, unknown>, field);
+      if (id === undefined) return [];
+      if (typeof id !== "string") return undefined;
+      return [`${scope}\u0000${id}`];
+    }
+    return undefined;
+  }
+  const keys = ["global"];
+  for (const [candidateScope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+    const id: unknown = ownField(identity as Record<string, unknown>, field);
+    if (id === undefined) continue;
+    if (typeof id !== "string") return undefined;
+    keys.push(`${candidateScope}\u0000${id}`);
+  }
+  return keys;
+}
+
 function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
   state.order.set(record, state.nextOrder++);
-  if (recordHasSessionDigest(record)) state.digests.add(record);
+  if (recordHasSessionDigestForBoundedIndex(record)) {
+    state.digests.add(record);
+  }
   const bindingKey = recordBindingKeyForBoundedIndex(record);
   if (bindingKey !== undefined) {
     let bindingBucket = state.byBinding.get(bindingKey);
@@ -18774,20 +18797,25 @@ function selectBoundedCandidates(
   trimmedContent: string | undefined,
   hasSessionDigest: boolean | undefined,
   ids: readonly string[] | undefined,
-  bindings: readonly string[] | undefined
+  bindingKeys: readonly string[] | undefined
 ): MemoryRecord[] {
   const matchesFilters = (record: MemoryRecord): boolean => {
     if (scope !== undefined && record.scope !== scope) return false;
     if (content !== undefined && record.content !== content) return false;
     if (trimmedContent !== undefined && (typeof record.content !== "string" || record.content.trim() !== trimmedContent)) return false;
-    if (hasSessionDigest === true && !recordHasSessionDigest(record)) return false;
+    if (hasSessionDigest === true && !recordHasSessionDigestForBoundedIndex(record)) return false;
     return true;
   };
   if (ids !== undefined) {
     const out: MemoryRecord[] = [];
+    const seen = new Set<string>();
     for (const id of ids) {
-      const record = records.get(id);
-      if (record !== undefined && matchesFilters(record)) out.push(record);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const hit = records.get(id);
+      if (hit === undefined) continue;
+      if (sessionId !== undefined && recordSessionKeyForBoundedIndex(hit) !== sessionId) continue;
+      if (matchesFilters(hit)) out.push(hit);
     }
     return out;
   }
@@ -18816,23 +18844,28 @@ function selectBoundedCandidates(
     return out;
   }
   if (hasSessionDigest === true) {
+    const allowedBindings = bindingKeys !== undefined ? new Set(bindingKeys) : undefined;
     const out: MemoryRecord[] = [];
     for (const record of state.digests) {
+      if (allowedBindings !== undefined) {
+        const key = recordBindingKeyForBoundedIndex(record);
+        if (key === undefined || !allowedBindings.has(key)) continue;
+      }
       if (matchesFilters(record)) out.push(record);
     }
-    out.sort((a, b) => (state.order.get(a) ?? 0) - (state.order.get(b) ?? 0));
+    out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
     return out;
   }
-  if (bindings !== undefined) {
+  if (bindingKeys !== undefined) {
     const out: MemoryRecord[] = [];
-    for (const key of bindings) {
+    for (const key of bindingKeys) {
       const bucket = state.byBinding.get(key);
       if (bucket === undefined) continue;
       for (const record of bucket) {
         if (matchesFilters(record)) out.push(record);
       }
     }
-    out.sort((a, b) => (state.order.get(a) ?? 0) - (state.order.get(b) ?? 0));
+    out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
     return out;
   }
   const out: MemoryRecord[] = [];
@@ -18861,12 +18894,14 @@ async function findLiveBoundedFromStore(
   const allTenants = ownField(query, "allTenants");
   const identity = ownField(query, "identity");
   const limit = ownField(query, "limit");
-  const bindings = allTenants === true ? undefined : memoryIdentityBindingKeys(identity);
+  const bindingKeys = allTenants === true
+    ? (scope === "global" ? ["global"] : undefined)
+    : memoryIdentityBindingKeys(identity, scope);
   const load = async (): Promise<MemoryRecord[]> => {
     if (beforeRead !== undefined) await beforeRead();
     const records = getRecords();
     const state = ensureStoreBoundedIndex(store, records, getEpoch(), getAdoptions());
-    return selectBoundedCandidates(state, records, scope, sessionId, content, trimmedContent, hasSessionDigest, ids, bindings);
+    return selectBoundedCandidates(state, records, scope, sessionId, content, trimmedContent, hasSessionDigest, ids, bindingKeys);
   };
   const opts: MemoryListOptions = {
     ...(identity !== undefined ? { identity } : {}),

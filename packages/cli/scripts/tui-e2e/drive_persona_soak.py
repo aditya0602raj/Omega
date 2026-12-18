@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run concurrent, credential-free echo TUI journeys for several user personas."""
+"""Run concurrent TUI journeys for several user personas, echo by default."""
 from __future__ import annotations
 
 import argparse
@@ -29,6 +29,7 @@ from drive import (
     resolve_node_executable,
     resolve_repo_root,
     run_under_script,
+    terminal_snapshot,
 )
 
 SCHEMA = "omega.tui-e2e.persona-soak.v1"
@@ -42,6 +43,12 @@ LONG_INPUT_BYTES = 20 * 1024
 BRACKETED_PASTE_START = b"\x1b[200~"
 BRACKETED_PASTE_END = b"\x1b[201~"
 CANCEL_MARKERS = ("interrupted", "cancelled work", "cancel confirmed")
+TUI_ERROR_MARKERS = (
+    "Message failed:",
+    "Message stopped:",
+    "was refused and did not run",
+    "was declined",
+)
 
 CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))"
 UNICODE_PROMPT = "你好 🚀 مرحبا שלום"
@@ -71,9 +78,9 @@ class ProcessRow:
     rss_kb: int
 
 
-def wait_for(marker: str, timeout: float = 30.0) -> InputAction:
+def wait_for(marker: str, timeout: float = 30.0, metric: str | None = None) -> InputAction:
     """Wait on the newest committed frame so stale redraws cannot satisfy a journey step."""
-    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True)
+    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True, metric=metric)
 
 
 def write(value: str | bytes, delay: float = 0.0) -> InputAction:
@@ -97,15 +104,15 @@ def bracketed_paste(value: str) -> list[InputAction]:
     return [write(BRACKETED_PASTE_START), write(value), write(BRACKETED_PASTE_END)]
 
 
-def coder_actions() -> list[InputAction]:
-    return start_actions() + bracketed_paste(CODE_PASTE) + [submit(), wait_for("Echo: def greet")] + finish_actions()
+def coder_actions(response_marker: str = "Echo: def greet") -> list[InputAction]:
+    return start_actions() + bracketed_paste(CODE_PASTE) + [submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
-def non_coder_actions() -> list[InputAction]:
+def non_coder_actions(response_marker: str = "Echo: Why is the sky blue?") -> list[InputAction]:
     prompt = "Why is the sky blue?"
     return (
         start_actions()
-        + [write(prompt), submit(), wait_for(f"Echo: {prompt}"), write("/help"), submit(), wait_for("commands")]
+        + [write(prompt), submit(), wait_for(response_marker, timeout=60.0, metric="firstToken"), write("/help"), submit(), wait_for("commands")]
         + finish_actions()
     )
 
@@ -131,16 +138,16 @@ def slash_heavy_actions() -> list[InputAction]:
     )
 
 
-def unicode_actions() -> list[InputAction]:
-    return start_actions() + [write(UNICODE_PROMPT), submit(), wait_for("Echo: 你好")] + finish_actions()
+def unicode_actions(response_marker: str = "Echo: 你好") -> list[InputAction]:
+    return start_actions() + [write(UNICODE_PROMPT), submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
-def narrow_actions() -> list[InputAction]:
+def narrow_actions(response_marker: str = "Echo: narrow question") -> list[InputAction]:
     prompt = "narrow question"
-    return start_actions() + [write(prompt), submit(), wait_for(f"Echo: {prompt}")] + finish_actions()
+    return start_actions() + [write(prompt), submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
-def interrupter_actions() -> list[InputAction]:
+def interrupter_actions(response_marker: str = "Echo: follow-up after Esc") -> list[InputAction]:
     return (
         start_actions()
         + [
@@ -150,16 +157,16 @@ def interrupter_actions() -> list[InputAction]:
             wait_for("type a task"),
             write("follow-up after Esc", delay=0.3),
             submit(),
-            wait_for("Echo: follow-up after Esc"),
+            wait_for(response_marker, timeout=60.0, metric="firstToken"),
         ]
         + finish_actions()
     )
 
 
-def burst_typist_actions() -> list[InputAction]:
+def burst_typist_actions(response_marker: str = "Echo: burst typist prompt") -> list[InputAction]:
     prompt = "burst typist prompt"
     keystrokes = [write(character) for character in prompt]
-    return start_actions() + keystrokes + [submit(), wait_for(f"Echo: {prompt}")] + finish_actions()
+    return start_actions() + keystrokes + [submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
 def long_input_actions() -> list[InputAction]:
@@ -284,22 +291,47 @@ class ProcessTreeSampler:
         self.sample_once()
 
 
-def tui_command(node: str, root: Path, workspace: str) -> list[str]:
-    """Use only the local lean echo route; this lane never contacts a model provider."""
-    return cli_command(
-        node,
-        root,
-        "chat",
-        "--tui",
-        "--fullscreen",
-        "--local",
-        "--lean",
-        "--no-onboarding",
-        "--backend",
-        "echo",
-        "--workspace",
-        workspace,
-    )
+def tui_command(node: str, root: Path, workspace: str, backend: str = "echo", model: str | None = None) -> list[str]:
+    """Build the chat command without inspecting or transforming the inherited environment."""
+    if backend == "echo":
+        command = cli_command(
+            node,
+            root,
+            "chat",
+            "--tui",
+            "--fullscreen",
+            "--local",
+            "--lean",
+            "--no-onboarding",
+            "--backend",
+            "echo",
+        )
+        if model is not None:
+            command.extend(["--model", model])
+        command.extend(["--workspace", workspace])
+        return command
+    command = cli_command(node, root, "chat", "--tui", "--fullscreen", "--no-onboarding")
+    command.extend(["--backend", backend])
+    if model is not None:
+        command.extend(["--model", model])
+    command.extend(["--workspace", workspace])
+    return command
+
+
+def persona_actions(persona: Persona, backend: str) -> list[InputAction]:
+    """Keep echo's exact journey, replacing only response-specific waits for real backends."""
+    actions = persona.actions()
+    if backend == "echo":
+        return actions
+    model_actions: list[InputAction] = []
+    for action in actions:
+        marker = action.data.decode("utf-8", "replace") if action.kind == "wait_for" else ""
+        if action.kind == "wait_for" and (marker.startswith("Echo:") or marker == "done in"):
+            # No text marks a real model's first token reliably, so only the settled turn is timed.
+            model_actions.append(wait_for("done in", timeout=60.0, metric="turnTime"))
+        else:
+            model_actions.append(action)
+    return model_actions
 
 
 def tracked_command(command: list[str], pid_file: Path) -> list[str]:
@@ -314,20 +346,37 @@ def tracked_command(command: list[str], pid_file: Path) -> list[str]:
     ]
 
 
-def classify_transcript(persona: Persona, raw: str, exit_code: int | None) -> list[dict[str, str]]:
+def classify_transcript(
+    persona: Persona,
+    raw: str,
+    exit_code: int | None,
+    backend: str = "echo",
+) -> list[dict[str, str]]:
     clean = clean_stream(raw)
+    latest = "\n".join(terminal_snapshot(raw, persona.rows, persona.columns)).lower()
+    searchable = clean.lower()
     results: list[dict[str, str]] = []
     for milestone in persona.milestones:
-        present = all(marker.lower() in clean.lower() for marker in milestone.markers)
+        response_milestone = any(
+            suffix in milestone.id for suffix in (".response", ".answer", ".first-response", ".follow-up")
+        )
+        if backend != "echo" and response_milestone:
+            present = "done in" in latest and not any(marker.lower() in latest for marker in TUI_ERROR_MARKERS)
+            detail = "settled turn observed without an error or refusal card"
+        else:
+            present = all(marker.lower() in clean.lower() for marker in milestone.markers)
+            detail = "response marker observed"
         if present:
             status = "pass"
-            detail = "response marker observed"
         elif milestone.unsupported_if_missing:
             status = "unsupported"
             detail = "echo completed or was interrupted before this response marker"
         else:
             status = "fail"
-            detail = "response marker missing"
+            if backend != "echo" and response_milestone:
+                detail = "settled turn missing or an error/refusal card was observed"
+            else:
+                detail = "response marker missing"
         results.append({"id": milestone.id, "status": status, "detail": detail})
     results.append(
         {
@@ -349,6 +398,8 @@ def run_session(
     ordinal: int,
     persona: Persona,
     timeout: float,
+    backend: str = "echo",
+    model: str | None = None,
 ) -> dict[str, object]:
     session_id = f"wave-{wave:02d}-{persona.name}-{ordinal:02d}"
     recording = output_dir / f"{session_id}.raw"
@@ -363,6 +414,7 @@ def run_session(
     exit_code: int | None = None
     error: str | None = None
     timed_out = False
+    timing: dict[str, object] = {}
     sampler = ProcessTreeSampler(pid_file)
     try:
         with tempfile.TemporaryDirectory(prefix=f"omega-persona-{persona.name}-", dir="/tmp") as workspace:
@@ -372,12 +424,13 @@ def run_session(
                 run = run_under_script(
                     platform=platform,
                     recording=recording,
-                    command=tracked_command(tui_command(node, root, workspace), pid_file),
-                    actions=persona.actions(),
+                    command=tracked_command(tui_command(node, root, workspace, backend, model), pid_file),
+                    actions=persona_actions(persona, backend),
                     env=environment,
                     timeout=timeout,
                     rows=persona.rows,
                     columns=persona.columns,
+                    timing=timing,
                 )
             except PtyMilestoneTimeout as exc:
                 error = str(exc)
@@ -402,19 +455,23 @@ def run_session(
         raw = run.terminal_output
     if run is not None:
         exit_code = run.exit_code
-    milestones = classify_transcript(persona, raw, exit_code)
+    milestones = classify_transcript(persona, raw, exit_code, backend)
     if error is not None and all(item["status"] == "pass" for item in milestones):
         milestones.append({"id": "session.error", "status": "fail", "detail": error})
     return {
         "sessionId": session_id,
         "wave": wave,
         "persona": persona.name,
+        "backend": backend,
+        "model": model,
         "terminal": {"rows": persona.rows, "columns": persona.columns},
         "milestones": milestones,
         "timeout": timed_out,
         "exitCode": exit_code,
         "peakRssKb": sampler.peak_rss_kb,
         "rssSamples": sampler.samples,
+        "firstTokenMs": timing.get("firstToken"),
+        "turnTimeMs": timing.get("turnTime"),
         "durationMs": round((time.monotonic() - started) * 1000),
         "transcriptSha256": hashlib.sha256(clean_stream(raw).encode("utf-8")).hexdigest(),
         **({"error": error} if error is not None else {}),
@@ -435,6 +492,14 @@ def session_failed(session: dict[str, object]) -> bool:
 
 
 def wave_summary(wave: int, sessions: list[dict[str, object]], duration_ms: int, load: list[float] | None) -> dict[str, object]:
+    by_backend: dict[str, dict[str, object]] = {}
+    for session in sessions:
+        backend = str(session.get("backend", "echo"))
+        bucket = by_backend.setdefault(backend, {"sessions": 0, "passedSessions": 0, "failedSessions": 0, "peakRssKb": 0})
+        bucket["sessions"] += 1
+        bucket["passedSessions"] += int(not session_failed(session))
+        bucket["failedSessions"] += int(session_failed(session))
+        bucket["peakRssKb"] = max(int(bucket["peakRssKb"]), int(session["peakRssKb"]))
     return {
         "wave": wave,
         "sessions": len(sessions),
@@ -447,6 +512,7 @@ def wave_summary(wave: int, sessions: list[dict[str, object]], duration_ms: int,
         "peakRssKb": max((int(session["peakRssKb"]) for session in sessions), default=0),
         "durationMs": duration_ms,
         "loadAverage": load,
+        "byBackend": by_backend,
     }
 
 
@@ -460,10 +526,21 @@ def print_wave_summary(summary: dict[str, object]) -> None:
         f"load={summary['loadAverage']}",
         flush=True,
     )
+    for backend, values in sorted(summary["byBackend"].items()):
+        print(
+            "WAVE_BACKEND "
+            f"wave={summary['wave']} backend={backend} sessions={values['sessions']} "
+            f"passed={values['passedSessions']} failed={values['failedSessions']} "
+            f"peak_rss_kb={values['peakRssKb']}",
+            flush=True,
+        )
 
 
-def run_soak(root: Path, node: str, output_dir: Path, waves: int, concurrency: int, timeout: float) -> tuple[dict[str, object], int]:
+def run_soak(root: Path, node: str, output_dir: Path, waves: int, concurrency: int, timeout: float, backend: str = "echo", model: str | None = None, personas: tuple[str, ...] | None = None) -> tuple[dict[str, object], int]:
     platform = host_platform()
+    selected = tuple(persona for persona in PERSONAS if personas is None or persona.name in personas)
+    if not selected:
+        raise ValueError("--personas did not select any known persona")
     all_sessions: list[dict[str, object]] = []
     summaries: list[dict[str, object]] = []
     started_at = time.time()
@@ -471,7 +548,7 @@ def run_soak(root: Path, node: str, output_dir: Path, waves: int, concurrency: i
         wave_started = time.monotonic()
         jobs = [
             (persona, ordinal)
-            for persona in PERSONAS
+            for persona in selected
             for ordinal in range(1, concurrency + 1)
         ]
         with ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix=f"tui-wave-{wave}") as pool:
@@ -486,6 +563,8 @@ def run_soak(root: Path, node: str, output_dir: Path, waves: int, concurrency: i
                     ordinal=ordinal,
                     persona=persona,
                     timeout=timeout,
+                    backend=backend,
+                    model=model,
                 )
                 for persona, ordinal in jobs
             ]
@@ -496,14 +575,15 @@ def run_soak(root: Path, node: str, output_dir: Path, waves: int, concurrency: i
         print_wave_summary(summary)
     report = {
         "schema": SCHEMA,
-        "backend": "echo",
+        "backend": backend,
+        "model": model,
         "startedAt": started_at,
         "finishedAt": time.time(),
         "configuration": {
             "waves": waves,
-            "personas": [persona.name for persona in PERSONAS],
+            "personas": [persona.name for persona in selected],
             "concurrencyPerPersona": concurrency,
-            "sessionsPerWave": len(PERSONAS) * concurrency,
+            "sessionsPerWave": len(selected) * concurrency,
             "timeoutSeconds": timeout,
             "platform": platform,
         },
@@ -519,6 +599,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--waves", type=int, default=DEFAULT_WAVES)
     parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+    parser.add_argument("--personas", help="comma-separated persona names (default: all)")
+    parser.add_argument("--backend", default="echo", help="chat backend (default: echo)")
+    parser.add_argument("--model", help="model passed through to omega chat")
     parser.add_argument("--skip-build", action="store_true")
     args = parser.parse_args(argv)
     if args.waves < 1 or args.concurrency < 1 or args.timeout <= 0:
@@ -527,7 +610,12 @@ def main(argv: list[str] | None = None) -> int:
     node = resolve_node_executable()
     args.out.mkdir(parents=True, exist_ok=True)
     ensure_built(root, args.skip_build, node)
-    report, status = run_soak(root, node, args.out, args.waves, args.concurrency, args.timeout)
+    personas = tuple(item.strip() for item in args.personas.split(",") if item.strip()) if args.personas else None
+    known_personas = {persona.name for persona in PERSONAS}
+    unknown = sorted(set(personas or ()) - known_personas)
+    if unknown:
+        parser.error(f"unknown persona(s): {', '.join(unknown)}")
+    report, status = run_soak(root, node, args.out, args.waves, args.concurrency, args.timeout, args.backend, args.model, personas)
     receipt_path = args.out / "persona-soak.json"
     receipt_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(receipt_path)

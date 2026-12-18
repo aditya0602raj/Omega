@@ -5475,18 +5475,25 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     sessionId: request.context.sessionId
   };
   const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
+  const needsAllVisibleRecords = barMemOpts !== undefined || (alwaysAttach && ownDataValue(request.options, "factResolveAuto") === true);
   const findLive = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
-  const useBoundedDigestLookup =
-    barMemOpts === undefined &&
-    typeof findLive === "function" &&
-    !Object.hasOwn(request.memory, "list");
+  const hasFindLive = typeof findLive === "function";
+  const useBoundedDigestLookup = !needsAllVisibleRecords && hasFindLive;
   let listed: MemoryRecord[];
   let digests: MemoryRecord[];
   try {
     // The store's own tenant rule first, then the caller's own scopes and exactly the caller's owner (or none).
     listed = useBoundedDigestLookup
-      ? await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(request.memory, { hasSessionDigest: true, identity })
-      : await request.memory.list(undefined, { identity });
+      ? await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+          request.memory,
+          { hasSessionDigest: true, identity }
+        )
+      : hasFindLive
+        ? await (findLive as (q: { readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+            request.memory,
+            { identity }
+          )
+        : await request.memory.list(undefined, { identity });
     digests = listed.filter((record) => sessionDigestOf(record) !== undefined
       && memoryPolicy.scopes.includes(record.scope) && (ownField(record, "ownerId") ?? null) === (ownerId ?? null));
   } catch {

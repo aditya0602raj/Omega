@@ -9943,7 +9943,7 @@ export class OmegaRuntime {
         // An automatic write the screen refuses is skipped (traced), never failing a completed run.
         let record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
         try {
-          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
+          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => ((await findLiveMemoryRecordsIfSupported(this.memory, { scope: screened.scope, identity: screened })) ?? await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
         } catch {
           return;
         }
@@ -10050,7 +10050,13 @@ export class OmegaRuntime {
           // through gatedPut: derived records cannot become inputs to their own extraction.
           writeGate: false,
           store: {
-            list: (scope, identity) => this.memory.list(scope, identity),
+            list: async (scope, options) => {
+              const bounded = await findLiveMemoryRecordsIfSupported(this.memory, {
+                ...(scope !== undefined ? { scope } : {}),
+                ...(options?.identity !== undefined ? { identity: options.identity } : {})
+              });
+              return bounded !== undefined ? [...bounded] : this.memory.list(scope, options);
+            },
             delete: (id, identity) => this.memory.delete(id, identity),
             ...(factStore.applyConsolidationWrite === undefined ? {} : {
               applyConsolidationWrite: async (candidate: Omit<MemoryRecord, "createdAt" | "updatedAt">) => {
@@ -11831,8 +11837,10 @@ async function applyMemoryWriteGate(
     ...(ownField(candidate, "sessionId") !== undefined ? { sessionId: ownField(candidate, "sessionId")! } : {})
   };
   // A candidate naming no owner, workspace, org, agent or session id sees only `global` records, so only those are read;
-  // otherwise the store narrows by the candidate's scope bindings (findLive), never reading every record.
-  const namesNoBinding = (["ownerId", "orgId", "workspaceId", "agentId", "sessionId"] as const).every((field) => ownField(candidateIdentity, field) === undefined);
+  // otherwise the store narrows by the candidate's scope bindings (findLive), never scanning every tenant's records.
+  const namesNoBinding = (["ownerId", "orgId", "workspaceId", "agentId", "sessionId"] as const).every(
+    (field) => ownField(candidateIdentity, field) === undefined
+  );
   const scopedRows = multiTenant && (typeof orgId !== "string" || orgId === "")
     ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", allTenants: true })) ?? await store.list("global", { allTenants: true })
     : namesNoBinding
