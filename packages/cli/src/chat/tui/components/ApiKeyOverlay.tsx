@@ -4,6 +4,7 @@ import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
@@ -138,7 +139,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
   const start = apiKeyVendorWindowStart(vendorSel, vendors.length);
   const shown = vendors.slice(start, start + API_KEY_OVERLAY_VISIBLE_VENDORS);
   const below = vendors.length - start - shown.length;
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string): string => contentWidth === undefined ? text : truncateText(text, contentWidth);
   return (

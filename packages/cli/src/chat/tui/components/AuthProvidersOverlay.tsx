@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface AuthProvidersOverlayProps extends WithTheme {
   readonly providers: readonly PublicProviderSummary[];
@@ -84,7 +85,7 @@ export function AuthProvidersOverlay({
     { isActive: onSwitch !== undefined || onRefresh !== undefined || onRemove !== undefined || onClose !== undefined }
   );
 
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const connectedCount = providers.filter((p) => p.connected).length;
 
   return (
