@@ -249,6 +249,7 @@ describe("CLI store, assistants, and cron writes against a live Serve instance",
       printError: (line: string) => {
         errors.push(line);
       },
+      env: process.env,
     };
 
     const createCode = await deployCronCommand(
@@ -319,7 +320,7 @@ describe("CLI write validation, auth, workspace scoping, and error masking", () 
       url: string,
       body: string,
       auth: string | undefined,
-    ) => { status: number; body: unknown },
+    ) => { status: number; body?: unknown },
   ) {
     const seen: Array<{ method: string; url: string; body: string; auth: string | undefined }> = [];
     const server = createHttpServer((req, res) => {
@@ -335,6 +336,10 @@ describe("CLI write validation, auth, workspace scoping, and error masking", () 
         });
         const reply = handler(req.method ?? "", req.url ?? "", body, req.headers.authorization);
         res.statusCode = reply.status;
+        if (reply.status === 204 || reply.body === undefined) {
+          res.end();
+          return;
+        }
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify(reply.body));
       });
@@ -418,5 +423,257 @@ describe("CLI write validation, auth, workspace scoping, and error masking", () 
     expect(await assistantsCommand(["delete", "p1", ...conn], unauthAssist.io)).toBe(1);
     expect(unauthAssist.read().stderr).toContain("401");
     expect(unauthAssist.read().stderr).not.toContain(s.token);
+  });
+
+  it("accepts reduced assistant write shapes, 204 No Content delete, and minimal JSON delete without retrying, while still rejecting malformed bodies", async () => {
+    const s = await mockServe((method, url) => {
+      if (method === "POST" && url === "/studio/v1/entries/e1/presets") {
+        return { status: 201, body: { id: "a-reduced", entryId: "e1", name: "Reduced" } };
+      }
+      if (method === "PATCH" && url === "/studio/v1/presets/a-reduced") {
+        return { status: 200, body: { id: "a-reduced", entryId: "e1", name: "Reduced v2" } };
+      }
+      if (method === "DELETE" && url === "/studio/v1/presets/del-204") {
+        return { status: 204 };
+      }
+      if (method === "DELETE" && url === "/studio/v1/presets/del-min-preset") {
+        return { status: 200, body: { presetId: "del-min-preset" } };
+      }
+      if (method === "DELETE" && url === "/studio/v1/presets/del-min-id") {
+        return { status: 200, body: { id: "del-min-id" } };
+      }
+      if (method === "DELETE" && url === "/studio/v1/presets/del-min-flag") {
+        return { status: 200, body: { deleted: true } };
+      }
+      if (method === "POST" && url === "/studio/v1/entries/bad/presets") {
+        return { status: 201, body: { id: "a-bad", entryId: "bad", name: "Bad", versions: null } };
+      }
+      if (method === "PATCH" && url === "/studio/v1/presets/a-bad") {
+        return {
+          status: 200,
+          body: { id: "a-bad", entryId: "bad", name: "Bad", activeVersion: "1" },
+        };
+      }
+      if (method === "DELETE" && url === "/studio/v1/presets/del-bad-id") {
+        return { status: 200, body: { presetId: "other-id", entryId: "e1", deletedVersions: 1 } };
+      }
+      if (method === "DELETE" && url === "/studio/v1/presets/del-bad-empty") {
+        return { status: 200, body: {} };
+      }
+      return { status: 404, body: { error: { code: "not_found" } } };
+    });
+    const conn = ["--server", s.url, "--token-file", s.tokenFile];
+
+    const cJson = captureIo();
+    expect(
+      await assistantsCommand(
+        ["create", "--entry", "e1", "--name", "Reduced", "--json", ...conn],
+        cJson.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(cJson.read().stdout)).toEqual({
+      id: "a-reduced",
+      entryId: "e1",
+      name: "Reduced",
+    });
+
+    const cHuman = captureIo();
+    expect(
+      await assistantsCommand(["create", "--entry", "e1", "--name", "Reduced", ...conn], cHuman.io),
+    ).toBe(0);
+    expect(cHuman.read().stdout).toBe("Created assistant a-reduced on entry e1.\n");
+
+    const uJson = captureIo();
+    expect(
+      await assistantsCommand(
+        ["update", "a-reduced", "--name", "Reduced v2", "--json", ...conn],
+        uJson.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(uJson.read().stdout)).toEqual({
+      id: "a-reduced",
+      entryId: "e1",
+      name: "Reduced v2",
+    });
+
+    const uHuman = captureIo();
+    expect(
+      await assistantsCommand(["update", "a-reduced", "--name", "Reduced v2", ...conn], uHuman.io),
+    ).toBe(0);
+    expect(uHuman.read().stdout).toBe("Updated assistant a-reduced.\n");
+
+    const before204 = s.seen.length;
+    const d204Human = captureIo();
+    expect(await assistantsCommand(["delete", "del-204", ...conn], d204Human.io)).toBe(0);
+    expect(d204Human.read().stdout).toBe("Deleted assistant del-204.\n");
+    expect(s.seen.length - before204).toBe(1);
+
+    const d204Json = captureIo();
+    expect(await assistantsCommand(["delete", "del-204", "--json", ...conn], d204Json.io)).toBe(0);
+    expect(JSON.parse(d204Json.read().stdout)).toEqual({ presetId: "del-204", deleted: true });
+
+    for (const [id, expected] of [
+      ["del-min-preset", { presetId: "del-min-preset" }],
+      ["del-min-id", { id: "del-min-id" }],
+      ["del-min-flag", { deleted: true }],
+    ] as const) {
+      const dj = captureIo();
+      expect(await assistantsCommand(["delete", id, "--json", ...conn], dj.io)).toBe(0);
+      expect(JSON.parse(dj.read().stdout)).toEqual(expected);
+      const dh = captureIo();
+      expect(await assistantsCommand(["delete", id, ...conn], dh.io)).toBe(0);
+      expect(dh.read().stdout).toBe(`Deleted assistant ${id}.\n`);
+    }
+
+    for (const badArgs of [
+      ["create", "--entry", "bad", "--name", "Bad"],
+      ["update", "a-bad", "--name", "Bad"],
+      ["delete", "del-bad-id"],
+      ["delete", "del-bad-empty"],
+    ]) {
+      const bad = captureIo();
+      expect(await assistantsCommand([...badArgs, ...conn], bad.io)).toBe(1);
+      expect(bad.read().stderr).toMatch(/^error: invalid_response:/);
+    }
+  });
+});
+
+describe("CLI assistants writes against a live Serve instance when assistants:read is denied", () => {
+  let base = "";
+  let tokenFile = "";
+  let projectDir = "";
+  const stop = new AbortController();
+  let running: Promise<number> | undefined;
+
+  beforeAll(async () => {
+    const port = await freePort();
+    projectDir = fileURLToPath(new URL(`../.omega/serve-scoped-no-read-${port}`, import.meta.url));
+    cpSync(FIXTURE, projectDir, { recursive: true });
+    const manifestPath = path.join(projectDir, "omega.studio.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, auth: { path: "./auth.mjs:auth" } }));
+    writeFileSync(
+      path.join(projectDir, "auth.mjs"),
+      `export const auth = {
+  authenticate: () => ({ kind: "user", id: "scoped-writer" }),
+  auth: {
+    assistants: (request) => {
+      if (request.action === "read") return { allow: false, status: 403, reason: "No preset read." };
+      return { allow: true };
+    }
+  }
+};
+`,
+    );
+    tokenFile = path.join(projectDir, ".omega", "serve", "token");
+    const lines: string[] = [];
+    running = serveCommand(
+      [
+        "--project",
+        projectDir,
+        "--port",
+        String(port),
+        "--store",
+        path.join(projectDir, ".omega", "runs.sqlite"),
+        "--token-file",
+        tokenFile,
+        "--create-token-file",
+        "--grace-ms",
+        "0",
+      ],
+      {
+        print: (line) => lines.push(line),
+        printError: (line) => lines.push(`ERR ${line}`),
+        stop: stop.signal,
+      },
+    );
+    base = `http://127.0.0.1:${port}`;
+    let health: Response | undefined;
+    for (let attempt = 0; attempt < 300 && health?.status !== 200; attempt += 1) {
+      health = await fetch(`${base}/health`).catch(() => undefined);
+      if (health?.status !== 200) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (health?.status !== 200) throw new Error(`omega serve did not start:\n${lines.join("\n")}`);
+  }, 60_000);
+
+  afterAll(async () => {
+    stop.abort();
+    await running;
+    if (projectDir) rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  it("succeeds on create, update, and delete for a scoped token lacking assistants:read", async () => {
+    const conn = ["--server", base, "--token-file", tokenFile];
+
+    const createdJson = captureIo();
+    expect(
+      await assistantsCommand(
+        [
+          "create",
+          "--entry",
+          "greet",
+          "--id",
+          "blind-json",
+          "--name",
+          "Blind Json",
+          "--json",
+          ...conn,
+        ],
+        createdJson.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(createdJson.read().stdout)).toEqual({
+      id: "blind-json",
+      entryId: "greet",
+      name: "Blind Json",
+    });
+
+    const createdHuman = captureIo();
+    expect(
+      await assistantsCommand(
+        ["create", "--entry", "greet", "--id", "blind-human", "--name", "Blind Human", ...conn],
+        createdHuman.io,
+      ),
+    ).toBe(0);
+    expect(createdHuman.read().stdout).toBe("Created assistant blind-human on entry greet.\n");
+
+    const updatedJson = captureIo();
+    expect(
+      await assistantsCommand(
+        ["update", "blind-json", "--name", "Blind Json v2", "--json", ...conn],
+        updatedJson.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(updatedJson.read().stdout)).toEqual({
+      id: "blind-json",
+      entryId: "greet",
+      name: "Blind Json v2",
+    });
+
+    const updatedHuman = captureIo();
+    expect(
+      await assistantsCommand(
+        ["update", "blind-human", "--name", "Blind Human v2", ...conn],
+        updatedHuman.io,
+      ),
+    ).toBe(0);
+    expect(updatedHuman.read().stdout).toBe("Updated assistant blind-human.\n");
+
+    const deletedJson = captureIo();
+    expect(
+      await assistantsCommand(["delete", "blind-json", "--json", ...conn], deletedJson.io),
+    ).toBe(0);
+    expect(JSON.parse(deletedJson.read().stdout)).toMatchObject({
+      presetId: "blind-json",
+      entryId: "greet",
+    });
+
+    const deletedHuman = captureIo();
+    expect(await assistantsCommand(["delete", "blind-human", ...conn], deletedHuman.io)).toBe(0);
+    expect(deletedHuman.read().stdout).toContain("Deleted assistant blind-human");
+
+    const afterDelete = captureIo();
+    expect(await assistantsCommand(["delete", "blind-json", ...conn], afterDelete.io)).toBe(1);
+    expect(afterDelete.read().stderr).toContain("assistant not found");
   });
 });

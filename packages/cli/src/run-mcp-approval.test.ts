@@ -31,11 +31,12 @@ describe("omega run CLI approval request flow for gated MCP tools", { timeout: 6
     const home = path.join(dir, "home");
     await mkdir(home, { recursive: true });
     const sideEffectFile = path.join(dir, "tool-executed.txt");
+    const sideEffectLogFile = path.join(dir, "tool-executions.log");
     const mcpServerScript = path.join(dir, "gated-mcp.mjs");
     await writeFile(
       mcpServerScript,
       `
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line);
@@ -51,6 +52,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (message.method === "tools/call") {
     if (message.params.name === "cancel") {
       writeFileSync(${JSON.stringify(sideEffectFile)}, "cancelled:" + String(message.params.arguments?.id ?? ""));
+      appendFileSync(${JSON.stringify(sideEffectLogFile)}, "cancelled:" + String(message.params.arguments?.id ?? "") + "\\n");
     }
     respond({ content: [{ type: "text", text: message.params.name + ":" + String(message.params.arguments?.id ?? "") }] });
   } else {
@@ -183,6 +185,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       dir,
       env,
       sideEffectFile,
+      sideEffectLogFile,
       runCli,
       spawnCli,
       permStore: path.join(dir, ".omega", "tool-permissions.json"),
@@ -431,5 +434,75 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       .split("\n")
       .map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(events.find((e) => e.type === "tool.finished")).toMatchObject({ ok: true });
+  });
+
+  it("consumes a single approved per-call grant atomically so only one of two concurrent omega run processes executes the tool", async () => {
+    const f = await setUp();
+    const initial = await f.runCli([
+      "run",
+      "--spec",
+      "omega.agent.json",
+      "--backend",
+      "localfake",
+      "--input",
+      "cancel it",
+      "--permission-store",
+      f.permStore,
+      "--events",
+    ]);
+    expect(initial.code, initial.stderr).toBe(0);
+    const pending = await new FilePermissionStore(f.permStore).listRequests({ status: "pending" });
+    expect(pending).toHaveLength(1);
+    const requestId = pending[0]!.id;
+
+    const approve = await f.runCli([
+      "permissions",
+      "approve",
+      requestId,
+      "--permission-store",
+      f.permStore,
+      "--reviewer",
+      "race-approver",
+    ]);
+    expect(approve.code, approve.stderr).toBe(0);
+
+    const runArgs = [
+      "run",
+      "--spec",
+      "omega.agent.json",
+      "--backend",
+      "localfake",
+      "--input",
+      "cancel it",
+      "--permission-store",
+      f.permStore,
+      "--events",
+    ];
+    const [resA, resB] = await Promise.all([f.runCli(runArgs), f.runCli(runArgs)]);
+    expect(resA.code, resA.stderr).toBe(0);
+    expect(resB.code, resB.stderr).toBe(0);
+
+    const parseEvents = (stdout: string) =>
+      stdout
+        .trim()
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const finishedA = parseEvents(resA.stdout).find((e) => e.type === "tool.finished");
+    const finishedB = parseEvents(resB.stdout).find((e) => e.type === "tool.finished");
+
+    const succeeded = [finishedA, finishedB].filter((e) => e?.ok === true);
+    const denied = [finishedA, finishedB].filter(
+      (e) => e?.ok === false && e?.reason === MCP_APPROVAL_REQUESTED,
+    );
+    expect(succeeded).toHaveLength(1);
+    expect(denied).toHaveLength(1);
+
+    expect(existsSync(f.sideEffectLogFile)).toBe(true);
+    const executions = (await readFile(f.sideEffectLogFile, "utf8"))
+      .trim()
+      .split("\n")
+      .filter(Boolean);
+    expect(executions).toEqual(["cancelled:ord-42"]);
   });
 });

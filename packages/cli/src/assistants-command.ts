@@ -29,6 +29,29 @@ function validAssistant(value: unknown): boolean {
   return text(field(value, "id")) && text(field(value, "entryId")) && typeof field(value, "name") === "string"
     && Number.isSafeInteger(field(value, "activeVersion")) && Array.isArray(field(value, "versions"));
 }
+/** Reduced preset view returned by Serve to callers without `assistants:read`: exact `{ id, entryId, name }`. */
+function validReducedAssistant(value: unknown): boolean {
+  return object(value) && Object.keys(value).length === 3
+    && text(field(value, "id")) && text(field(value, "entryId")) && typeof field(value, "name") === "string";
+}
+function validAssistantResponse(value: unknown): boolean {
+  return validAssistant(value) || validReducedAssistant(value);
+}
+function validDeleteAssistantResponse(value: unknown, id: string): boolean {
+  if (!object(value)) return false;
+  const presetId = field(value, "presetId");
+  const rawId = field(value, "id");
+  const entryId = field(value, "entryId");
+  const deletedVersions = field(value, "deletedVersions");
+  const deleted = field(value, "deleted");
+  if (presetId !== undefined && presetId !== id) return false;
+  if (rawId !== undefined && rawId !== id) return false;
+  if (entryId !== undefined && typeof entryId !== "string") return false;
+  if (deletedVersions !== undefined && (typeof deletedVersions !== "number" || !Number.isSafeInteger(deletedVersions) || deletedVersions < 0)) return false;
+  if (deleted !== undefined && deleted !== true) return false;
+  if (presetId === id && typeof entryId === "string" && typeof deletedVersions === "number") return true;
+  return deleted === true || presetId === id || rawId === id;
+}
 function summary(assistant: unknown): Record<string, unknown> {
   return Object.fromEntries(FIELDS.filter((key) => object(assistant) && Object.hasOwn(assistant, key)).map((key) => [key, field(assistant, key)]));
 }
@@ -78,7 +101,7 @@ async function catalogs(context: StudioReadContext): Promise<unknown[]> {
   for (const entryId of entryIds) {
     const path = `/entries/${segment(entryId)}/presets`;
     const presets = field(await context.get(path), "presets");
-    if (!Array.isArray(presets) || !presets.every(validAssistant)) {
+    if (!Array.isArray(presets) || !presets.every(validAssistantResponse)) {
       throw new InvalidResponseError(`GET /studio/v1${path} answered without a list of assistants. Check that the URL is an Omega agent server.`);
     }
     found.push(...presets);
@@ -165,9 +188,11 @@ const command: StudioReadCommand = {
         ...(options.has("--default") ? { default: true } : {})
       };
       const answer = await context.post(path, body, { acceptStatus: 201, errorCode: true });
-      if (!validAssistant(answer)) throw new InvalidResponseError(`POST /studio/v1${path} returned an invalid assistant response.`);
+      if (!validAssistantResponse(answer)) throw new InvalidResponseError(`POST /studio/v1${path} returned an invalid assistant response.`);
       if (options.has("--json")) return context.json(answer);
-      return context.line(`Created assistant ${field(answer, "id") as string} on entry ${field(answer, "entryId") as string} (version ${field(answer, "activeVersion") as number}).`);
+      const activeVersion = field(answer, "activeVersion");
+      const versionSuffix = typeof activeVersion === "number" ? ` (version ${activeVersion})` : "";
+      return context.line(`Created assistant ${field(answer, "id") as string} on entry ${field(answer, "entryId") as string}${versionSuffix}.`);
     }
     if (action === "update") {
       const { options } = context;
@@ -188,9 +213,11 @@ const command: StudioReadCommand = {
         if (error instanceof RemoteStatusError && error.status === 404) throw new RemoteError("assistant not found");
         throw error;
       }
-      if (!validAssistant(answer)) throw new InvalidResponseError(`PATCH /studio/v1${path} returned an invalid assistant response.`);
+      if (!validAssistantResponse(answer)) throw new InvalidResponseError(`PATCH /studio/v1${path} returned an invalid assistant response.`);
       if (options.has("--json")) return context.json(answer);
-      return context.line(`Updated assistant ${field(answer, "id") as string} (version ${field(answer, "activeVersion") as number}).`);
+      const activeVersion = field(answer, "activeVersion");
+      const versionSuffix = typeof activeVersion === "number" ? ` (version ${activeVersion})` : "";
+      return context.line(`Updated assistant ${field(answer, "id") as string}${versionSuffix}.`);
     }
     if (action === "delete") {
       const { options } = context;
@@ -198,18 +225,22 @@ const command: StudioReadCommand = {
       const path = `/presets/${segment(id)}`;
       const query = options.has("--delete-threads") ? { deleteThreads: "true" } : undefined;
       let answer: unknown;
-      try { answer = await context.delete(path, query, { errorCode: true }); }
+      try { answer = await context.delete(path, query, { acceptStatus: 204, errorCode: true }); }
       catch (error) {
         if (error instanceof RemoteStatusError && error.status === 404) throw new RemoteError("assistant not found");
         throw error;
       }
-      const deletedVersions = field(answer, "deletedVersions");
-      if (!object(answer) || field(answer, "presetId") !== id || typeof field(answer, "entryId") !== "string"
-        || typeof deletedVersions !== "number" || !Number.isSafeInteger(deletedVersions) || deletedVersions < 0) {
+      if (answer === undefined) {
+        if (options.has("--json")) return context.json({ presetId: id, deleted: true });
+        return context.line(`Deleted assistant ${id}.`);
+      }
+      if (!validDeleteAssistantResponse(answer, id)) {
         throw new InvalidResponseError(`DELETE /studio/v1${path} returned an invalid assistant delete response.`);
       }
       if (options.has("--json")) return context.json(answer);
-      return context.line(`Deleted assistant ${id} (${deletedVersions} version(s)).`);
+      const deletedVersions = field(answer, "deletedVersions");
+      const versionSuffix = typeof deletedVersions === "number" ? ` (${deletedVersions} version(s))` : "";
+      return context.line(`Deleted assistant ${id}${versionSuffix}.`);
     }
     const { options } = context;
     const name = options.get("--name"), metadata = parseMetadata(options.get("--metadata"));
@@ -230,7 +261,7 @@ const command: StudioReadCommand = {
     if (options.has("--json")) return context.json({ assistants: shown.map(summary) });
     if (!shown.length) return "(no assistants)\n";
     const rows = shown.map((assistant) => context.line([field(assistant, "id"), field(assistant, "entryId"), field(assistant, "name"),
-      field(assistant, "activeVersion"), field(assistant, "default") === true ? "default" : "-"].join("  ")));
+      field(assistant, "activeVersion") ?? "-", field(assistant, "default") === true ? "default" : "-"].join("  ")));
     return ["ID  ENTRY  NAME  VERSION  DEFAULT\n", ...rows].join("");
   }
 };

@@ -480,46 +480,50 @@ export function createRunMcpApprovalHandler(options: {
   const json = options.json === true;
   const storeArg = options.storePath === DEFAULT_RUN_PERMISSION_STORE ? "" : ` --permission-store ${shellWord(options.storePath, undefined)}`;
 
-  const stableJson = (value: unknown): string => {
-    if (value === null || typeof value !== "object") return JSON.stringify(value);
-    if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-    const entries = Object.keys(value as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${stableJson((value as Record<string, unknown>)[k])}`);
-    return `{${entries.join(",")}}`;
+  const consumeQueuedGrant = async (
+    approval: ToolApprovalRequest,
+    context: RuntimeContext,
+    requiredRequestId?: string
+  ): Promise<ToolApprovalDecision | undefined> => {
+    const consumed = await store.consumePerCallGrant({
+      toolName: approval.toolName,
+      agentId: context.agent.id,
+      arguments: approval.arguments,
+      ...(context.userId !== undefined ? { userId: context.userId } : {}),
+      ...(context.workspaceId !== undefined ? { workspaceId: context.workspaceId } : {}),
+      reason: "Consumed by omega run CLI approval.",
+      match: (grant, reqRecord) => {
+        if (requiredRequestId !== undefined) return grant.requestId === requiredRequestId;
+        const metadata = reqRecord !== undefined && Object.hasOwn(reqRecord, "metadata") ? reqRecord.metadata : undefined;
+        return metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
+      }
+    });
+    if (consumed === undefined) return undefined;
+    return {
+      approved: true,
+      reason: "Approved via queued CLI permission grant.",
+      ...(consumed.reviewerId !== undefined ? { reviewerId: consumed.reviewerId } : {}),
+      metadata: {
+        permissionGrantId: consumed.id,
+        permissionRequestId: consumed.requestId,
+        duration: consumed.duration
+      },
+      ...(consumed.approvedArguments !== undefined ? { arguments: consumed.approvedArguments } : {})
+    };
   };
 
   return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
     const activeGrant = await controller.activeGrantForToolApproval(approval, context);
     if (activeGrant !== undefined) {
-      return controller.resolveToolApproval(approval, context);
+      if (activeGrant.duration !== "per-call") {
+        return controller.resolveToolApproval(approval, context);
+      }
+      const consumedActive = await consumeQueuedGrant(approval, context, activeGrant.requestId);
+      if (consumedActive !== undefined) return consumedActive;
     }
 
-    const candidates = await store.listGrants({ status: "active", toolName: approval.toolName, agentId: context.agent.id });
-    for (const grant of candidates) {
-      if (grant.duration !== "per-call") continue;
-      if (grant.expiresAt !== undefined && Date.parse(grant.expiresAt) <= Date.now()) continue;
-      if (grant.userId !== undefined && grant.userId !== context.userId) continue;
-      if (grant.workspaceId !== undefined && grant.workspaceId !== context.workspaceId) continue;
-      const reqRecord = await store.getRequest(grant.requestId);
-      if (reqRecord === undefined || reqRecord.metadata?.omegaRunMcpReview !== true) continue;
-      const scope = grant.argumentScope ?? "exact";
-      if (scope === "exact" && stableJson(grant.arguments) !== stableJson(approval.arguments)) continue;
-      if (scope === "keys" && grant.matchKeys !== undefined) {
-        const matched = grant.matchKeys.every((k) => stableJson(grant.arguments?.[k]) === stableJson(approval.arguments[k]));
-        if (!matched) continue;
-      }
-      await controller.revokeGrant(grant.id, "Consumed by omega run CLI approval.");
-      return {
-        approved: true,
-        reason: "Approved via queued CLI permission grant.",
-        ...(grant.reviewerId !== undefined ? { reviewerId: grant.reviewerId } : {}),
-        metadata: {
-          permissionGrantId: grant.id,
-          permissionRequestId: grant.requestId,
-          duration: grant.duration
-        },
-        ...(grant.approvedArguments !== undefined ? { arguments: grant.approvedArguments } : {})
-      };
-    }
+    const consumed = await consumeQueuedGrant(approval, context);
+    if (consumed !== undefined) return consumed;
 
     const decision = await controller.resolveToolApproval(approval, context, { metadata: { omegaRunMcpReview: true } });
     if (decision.approved) return decision;
@@ -544,17 +548,19 @@ export function createRunMcpApprovalHandler(options: {
       const current = await store.getRequest(requestId);
       if (current === undefined || current.status === "pending") continue;
       if (current.status === "approved") {
+        const consumedWaited = await consumeQueuedGrant(approval, context, requestId);
+        if (consumedWaited !== undefined) return consumedWaited;
         const covered = await controller.activeGrantForToolApproval(approval, context);
-        if (covered !== undefined) {
+        if (covered !== undefined && covered.duration !== "per-call") {
           return controller.resolveToolApproval(approval, context);
         }
         return {
-          approved: true,
-          reason: current.decisionReason ?? "Permission request approved.",
+          approved: false,
+          reason: `Permission grant for request ${requestId} was already consumed or revoked.`,
           ...(current.reviewerId !== undefined ? { reviewerId: current.reviewerId } : {}),
           metadata: {
             permissionRequestId: requestId,
-            permissionStatus: "approved"
+            permissionStatus: "consumed"
           }
         };
       }

@@ -64,8 +64,8 @@ export interface StudioReadContext {
   put(path: string, body: unknown, options?: { readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
   /** PATCH a JSON body to a path under `/studio/v1`; sent once, and only a 200 answer is accepted. */
   patch(path: string, body: unknown, options?: { readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
-  /** DELETE a path under `/studio/v1` (with optional query parameters); sent once, and only a 200 answer is accepted. */
-  delete(path: string, query?: Readonly<Record<string, string>>, options?: { readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
+  /** DELETE a path under `/studio/v1` (with optional query parameters); sent once (pass `acceptStatus: 204` to accept no-content answers). */
+  delete(path: string, query?: Readonly<Record<string, string>>, options?: { readonly acceptStatus?: number; readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
   /** One masked JSON line. */
   json(value: unknown): string;
   /** One masked, printable line for a person, cut at 320 characters unless `cut` is false (a line meant to be copied). */
