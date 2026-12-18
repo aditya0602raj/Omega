@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 211,
+  "maxEntries": 208,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2450,36 +2450,6 @@
       "reason": "Fails on main (2 of 6 tests fail). First failure: an Omega Agents run cut at the model's output limit (R605) keeps outputTruncation on the durable run output and its step, as the harness result has it: AssertionError: expected { status: 'budget_exhausted', …(13) } to match object { outp...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/258",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-ui",
-      "file": "src/app/chat-noun-census.test.ts",
-      "tests": [
-        "says chat, the rail's noun, in every user-visible string an existing test does not pin"
-      ],
-      "reason": "Fails on main (1 of 3 tests fail). First failure: says chat, the rail's noun, in every user-visible string an existing test does not pin: AssertionError: expected [ …(3) ] to deeply equal []",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/259",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-ui",
-      "file": "src/failure/failure-retry.test.tsx",
-      "reason": "Fails on main (5 of 5 tests fail). First failure: a mounted rate-limit failure requires an explicit retry never forks or navigates when the recorded wait expires (primary=false): TypeError: Cannot read properties of null (reading 'useContext')",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/259",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-ui",
-      "file": "src/home/ux-home-card-styles.test.tsx",
-      "tests": [
-        "omega dev's and omega init's quieter output is written down the docs name NODE_DEBUG=omega-studio and the once-per-start notice"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: omega dev's and omega init's quieter output is written down the docs name NODE_DEBUG=omega-studio and the once-per-start notice: AssertionError: expected [] to have a length of 1 but got +0",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/259",
       "reviewBy": "2027-03-16"
     },
     {
