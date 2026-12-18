@@ -2,12 +2,15 @@ import { spawnSync } from "node:child_process";
 import { linkSync, mkdirSync, writeFileSync } from "node:fs";
 import { chmod, link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { LocalSandbox } from "./sandbox.js";
 import {
+  LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   planLinuxMountConfinement,
+  setLinuxMountProbeForTests,
   setLinuxProcNetUnixPathForTests
 } from "./sandbox-linux-mount-confinement.js";
 
@@ -15,8 +18,23 @@ const LINUX = process.platform === "linux";
 const createdDirs: string[] = [];
 const servers: Server[] = [];
 
+const OK_PROBE = {
+  ok: true as const,
+  mount: "/usr/bin/mount",
+  setpriv: "/usr/bin/setpriv",
+  shell: "/bin/sh",
+  stat: "/usr/bin/stat",
+  unshare: "/usr/bin/unshare"
+};
+
 async function scratch(prefix: string): Promise<string> {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), prefix)));
+  createdDirs.push(dir);
+  return dir;
+}
+
+async function homeScratch(prefix: string): Promise<string> {
+  const dir = await realpath(await mkdtemp(path.join(homedir(), prefix)));
   createdDirs.push(dir);
   return dir;
 }
@@ -42,6 +60,7 @@ function staleSocket(socketPath: string): void {
 
 afterEach(async () => {
   setLinuxProcNetUnixPathForTests(undefined);
+  setLinuxMountProbeForTests(undefined);
   while (servers.length > 0) {
     const srv = servers.pop()!;
     await new Promise<void>((resolve) => srv.close(() => resolve()));
@@ -128,18 +147,113 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
     expect(avgMs).toBeLessThan(coldMs);
   });
 
-  it("still reports unreadable directories under a reachable census root in skipped", async () => {
+  it("fails closed (socketCensusComplete: false) and refuses confinement when a reachable child directory is unreadable", async () => {
     if (process.getuid?.() === 0) return;
-    const census = await scratch("omega-scale-unreadable-");
+    const census = await homeScratch(".omega-scale-unreadable-child-");
     const locked = path.join(census, "locked");
+    const nestedParent = path.join(census, "nested");
+    const searchOnly = path.join(nestedParent, "search-only");
     await mkdir(locked);
+    await mkdir(searchOnly, { recursive: true });
+    const workspace = await scratch("omega-scale-ws-");
+
+    // Warm the cache while readable: normal readable roots remain complete.
+    const warm = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+    expect(warm.socketCensusComplete).toBe(true);
+
+    // 1. Caller-owned mode-0000 direct child directory fails closed and is recorded in skipped.
     await chmod(locked, 0o000);
     try {
-      const workspace = await scratch("omega-scale-ws-");
-      const plan = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
-      expect(plan.skipped.some((entry) => entry.path === locked)).toBe(true);
+      const planLocked = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+      expect(planLocked.socketCensusComplete).toBe(false);
+      expect(planLocked.skipped.some((entry) => entry.path === locked)).toBe(true);
     } finally {
       await chmod(locked, 0o700).catch(() => {});
+    }
+
+    // Recovers cleanly once readable again (incomplete census is never cached).
+    const recovered = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+    expect(recovered.socketCensusComplete).toBe(true);
+
+    // 2. Execute-only (0111) nested child directory fails closed too (traversable without listing).
+    await chmod(searchOnly, 0o111);
+    try {
+      const planSearchOnly = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+      expect(planSearchOnly.socketCensusComplete).toBe(false);
+      expect(planSearchOnly.skipped.some((entry) => entry.path === searchOnly)).toBe(true);
+    } finally {
+      await chmod(searchOnly, 0o700).catch(() => {});
+    }
+
+    // 3. LocalSandbox refuses command execution when a reachable kept /tmp dir contains an unreadable child.
+    setLinuxMountProbeForTests(OK_PROBE);
+    const keptTmpDir = await scratch("omega-scale-kept-child-");
+    const keptLockedChild = path.join(keptTmpDir, "locked-child");
+    await mkdir(keptLockedChild);
+    await chmod(keptLockedChild, 0o000);
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: workspace,
+      network: "full",
+      confineShell: "auto",
+      extraWritablePaths: [keptTmpDir]
+    });
+    try {
+      await expect(
+        sandbox.run({ command: process.execPath, args: ["-e", "process.exit(0)"] })
+      ).rejects.toThrow(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    } finally {
+      await chmod(keptLockedChild, 0o700).catch(() => {});
+      await sandbox.dispose();
+    }
+  });
+
+  it("fails closed (socketCensusComplete: false) and refuses confinement when a reachable census root itself cannot be listed", async () => {
+    if (process.getuid?.() === 0) return;
+    const census = await homeScratch(".omega-scale-unlistable-root-");
+    const workspace = await scratch("omega-scale-ws-");
+
+    // Warm the cache while readable.
+    const warm = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+    expect(warm.socketCensusComplete).toBe(true);
+
+    // Mode 0000 and mode 0111 unlistable census roots both fail closed and are reported in skipped.
+    for (const mode of [0o000, 0o111]) {
+      await chmod(census, mode);
+      try {
+        const plan = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+        expect(plan.socketCensusComplete).toBe(false);
+        expect(plan.skipped.some((entry) => entry.path === census)).toBe(true);
+      } finally {
+        await chmod(census, 0o700).catch(() => {});
+      }
+    }
+
+    // Recovers cleanly once readable again, and absent (ENOENT) roots remain benign.
+    const recovered = planLinuxMountConfinement({
+      root: workspace,
+      socketCensusRoots: [census, path.join(census, "does-not-exist")]
+    });
+    expect(recovered.socketCensusComplete).toBe(true);
+
+    // LocalSandbox refuses command execution when an operator-kept /tmp census root itself is unlistable.
+    setLinuxMountProbeForTests(OK_PROBE);
+    const lockedRoot = await scratch("omega-scale-kept-root-");
+    await chmod(lockedRoot, 0o000);
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: workspace,
+      network: "full",
+      confineShell: "auto",
+      extraWritablePaths: [lockedRoot]
+    });
+    try {
+      await expect(
+        sandbox.run({ command: process.execPath, args: ["-e", "process.exit(0)"] })
+      ).rejects.toThrow(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    } finally {
+      await chmod(lockedRoot, 0o700).catch(() => {});
+      await sandbox.dispose();
     }
   });
 
