@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7082-7087`, `packages/cli/src/chat/tui/live-controller.ts:7095-7103`, `packages/cli/src/chat/tui/live-controller.ts:7119-7127`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6698`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7090-7095`, `packages/cli/src/chat/tui/live-controller.ts:7103-7111`, `packages/cli/src/chat/tui/live-controller.ts:7127-7135`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6706`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7045-7052`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7148-7159`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7053-7060`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7156-7167`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:405-412`, `packages/cli/src/chat/tui/live-controller.ts:7029-7032`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:405-412`, `packages/cli/src/chat/tui/live-controller.ts:7037-7040`.
 
 </details>
 
@@ -358,7 +358,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11249-11253`); with no handler, the call is refused (`packages/core/src/runtime.ts:10458-10474`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11251-11255`); with no handler, the call is refused (`packages/core/src/runtime.ts:10460-10476`).
 
 </details>
 

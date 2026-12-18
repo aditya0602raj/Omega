@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
       ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "72f18ac42a41" }],
-      "package.json:64": [{ "text": "\"check:corpus-prereqs\": \"node bench/harnesses/tui-real-simulation/pty-harness/check-corpus-prereqs.mjs\",", "sha": "58a07d3426d7" }],
+      "package.json:65": [{ "text": "\"check:corpus-prereqs\": \"node bench/harnesses/tui-real-simulation/pty-harness/check-corpus-prereqs.mjs\",", "sha": "58a07d3426d7" }],
       "packages/core/src/framework.ts:1706-1707": [{ "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }],
       "packages/core/src/framework.ts:1710-1711": [{ "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }],
       "packages/core/src/framework.ts:2019-2030": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
@@ -16,10 +16,10 @@
       "packages/core/src/models.ts:3254": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
       "packages/core/src/models.ts:5046": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
       "packages/core/src/models.ts:8050-8059": [{ "text": "));", "sha": "402248994467" }],
-      "packages/core/src/runtime.ts:11339-11360": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:11341-11362": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],
-      "packages/core/src/runtime.ts:6667-6669": [{ "text": "}));", "sha": "67b7b1367e87" }],
-      "packages/core/src/runtime.ts:8047-8104": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
+      "packages/core/src/runtime.ts:6668-6670": [{ "text": "}));", "sha": "67b7b1367e87" }],
+      "packages/core/src/runtime.ts:8048-8105": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
       "packages/core/src/shared-memory-plane.ts:1-20": [{ "text": "/**", "sha": "735032d94423" }],
       "packages/core/src/tools.ts:567-591": [{ "text": "/**", "sha": "40054322770f" }],
       "packages/core/src/verified-tree-memory.ts:1-13": [{ "text": "/**", "sha": "3de62f6a843f" }],

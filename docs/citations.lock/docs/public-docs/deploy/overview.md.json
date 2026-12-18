@@ -86,7 +86,7 @@
       "packages/studio/src/project/foreign-sources.ts:277-286": [{ "text": "if (runtime === undefined) throw new Error(\"The installed Node bridge runtime is missing; build or reinstall Omega.\");", "sha": "96553caca1b9" }],
       "packages/studio/src/project/foreign-sources.ts:346-388": [{ "text": "/**", "sha": "e476fdb3589c" }],
       "packages/studio/src/project/manifest.ts:147-157": [{ "text": "const imported = declarations.length === 0 && manifest.bridge === undefined ? importedLangGraphBridge(root, manifest.foreignSources) : undefined;", "sha": "1d48094376da" }],
-      "packages/studio/src/routes/deploy.ts:18-63": [{ "text": "export function createStudioDeploy(run?: StudioDeploy, target?: \"self-hosted\") {", "sha": "a3e9cb0b8f77" }],
+      "packages/studio/src/routes/deploy.ts:18-66": [{ "text": "export function createStudioDeploy(run?: StudioDeploy, target?: \"self-hosted\") {", "sha": "77ceeb94cba4" }],
       "packages/studio/src/routes/history.ts:217-227": [{ "text": "Object.defineProperty(own, key, { value: metadata[key], enumerable: true, writable: true, configurable: true });", "sha": "3e7cd7332183" }],
       "packages/studio/src/routes/history.ts:26-171": [{ "text": "", "sha": "bcf0a657d12f" }],
       "packages/studio/src/routes/run-actions.ts:121-156": [{ "text": "}", "sha": "ad069ecc3dd1" }],

@@ -226,7 +226,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11573"
+      "packages/core/src/runtime.ts:11575"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:77"
@@ -5220,7 +5220,7 @@
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/framework.ts:4345",
-        "packages/core/src/model-transient-retry.ts:243",
+        "packages/core/src/model-transient-retry.ts:282",
         "packages/core/src/models.ts:7135"
       ],
       "named": [],

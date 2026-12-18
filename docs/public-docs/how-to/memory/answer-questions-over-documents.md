@@ -84,7 +84,7 @@ export const handbookQa = agent({
 
 <details><summary>Source</summary>
 
-The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10561-10564`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5760`, `packages/memory/src/stores/memory.ts:5962`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9602-9615`, `packages/core/src/runtime.ts:9636-9651`).
+The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10563-10566`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:5760`, `packages/memory/src/stores/memory.ts:5962`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9604-9617`, `packages/core/src/runtime.ts:9638-9653`).
 
 </details>
 
@@ -115,7 +115,7 @@ export function withSources(result: RunOutput) {
 
 <details><summary>Source</summary>
 
-`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9714-9716`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
+`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9716-9718`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
 
 </details>
 
