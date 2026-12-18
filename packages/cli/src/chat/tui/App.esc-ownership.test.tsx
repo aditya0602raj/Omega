@@ -190,18 +190,22 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
       const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
       await goBusy(stdin, lastFrame);
 
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
       stdin.write(ESC);
       // Advance the clock without running the pending stop timer. This is the ordering observed when
       // the event loop is loaded: the timer is due, but the queued PTY input is handled first.
       vi.setSystemTime(Date.now() + COMPOSER_ALT_ENTER_MS + 1);
       burst(stdin, "follow-up after Esc");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("follow-up after Esc"));
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      expect(lastFrame() ?? "").toContain("follow-up after Esc");
       stdin.write("\r");
-      await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      expect(turnQueue.size()).toBe(1);
 
       // Let the already-due deferred stop run. The follow-up must remain work for the next turn,
       // rather than being pulled back into the draft by the interrupt's queue flush.
-      await settle(COMPOSER_ALT_ENTER_MS + 20);
+      await vi.runOnlyPendingTimersAsync();
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
       expect(controller.interrupts()).toBe(1);
       expect(composerDraft(lastFrame() ?? "")).not.toContain("follow-up after Esc");
       expect(turnQueue.size()).toBe(1);
