@@ -421,7 +421,7 @@ held for review: "Yes: you are legally entitled to a full refund, and you will w
 trace: guardrail.flagged {"guardrailId":"no-legal-promises","stage":"output","severity":"warn","reason":"The answer promises a legal outcome."}
 ```
 
-The guardrails run in the order the agent lists them, and every one that did not pass is in `result.guardrails`, so one answer can be both redacted and flagged. A pattern is the right tool for a rule you can write as text. When the rule needs your data, write the check as a function: Challenge 1 compares the amounts in an answer with the order's total.
+The guardrails run in the order the agent lists them, and every one that did not pass is in `result.guardrails`, so one answer can be both redacted and flagged. A pattern is the right tool for a rule you can write as text. When the rule needs your data, write the check as a function: Challenge 1 compares reply amounts with the executed refund or order total.
 
 <details><summary>Source</summary>
 
@@ -791,36 +791,78 @@ In a review run the same day, before this step read the payment records, the mod
 
 ## Challenges
 
-1. Write your own check function: flag an answer that names a refund larger than what the order cost, and hold it for review like the legal promise in step 4.
+1. Write a check function: flag replies naming more than the executed refund or order total (including `$50`), and hold them like step 4.
 
 <details><summary>Solution</summary>
 
-<!-- include: examples/docs/tutorials/guard-a-support-agent/challenges/01-check-the-amount.ts#L12-L31 -->
+<!-- include: examples/docs/tutorials/guard-a-support-agent/challenges/01-check-the-amount.ts#L14-L75 -->
 ```ts
-export const amountWithinTotal: GuardrailCheckFunction = ({ text }) => {
+const AMOUNT_PATTERN =
+  /(?:\$((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)|(?<![\w$.,])((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}))(?![.,]\d|\d)/g;
+
+/** Extract currency-prefixed (`$50`, `$1,250`, `$50.00`) and plain two-decimal (`50.00`) amounts. */
+export function extractAmounts(text: string): number[] {
+  return [...text.matchAll(AMOUNT_PATTERN)].map((match) =>
+    Number((match[1] ?? match[2] ?? "").replaceAll(",", "")),
+  );
+}
+
+/** Most recent refund paid for `orderId`, if `issue_refund` has run for it. */
+export function executedRefundFor(orderId: string): number | undefined {
+  for (let index = refundsPaid.length - 1; index >= 0; index -= 1) {
+    const entry = refundsPaid[index]!;
+    if (entry.startsWith(`${orderId} `)) {
+      const paid = Number(entry.slice(orderId.length + 1));
+      if (Number.isFinite(paid)) return paid;
+    }
+  }
+  return undefined;
+}
+
+export interface AmountWithinTotalOptions {
+  /** Refund amount actually executed for this order, overriding `refundsPaid` and the order total. */
+  readonly executedAmount?: number;
+}
+
+export function amountWithinTotal(
+  { text }: GuardrailCheckContext,
+  options?: AmountWithinTotalOptions,
+): GuardrailVerdict {
   const orderId = /\bA-\d{4}\b/.exec(text)?.[0];
   const total = orderId === undefined ? undefined : ORDERS[orderId]?.total;
-  if (total === undefined) return { action: "pass" };
-  const amounts = [...text.matchAll(/\b\d+\.\d{2}\b/g)].map((match) => Number(match[0])); // (1)
-  const over = amounts.find((amount) => amount > total);
-  return over === undefined
-    ? { action: "pass" }
-    : { action: "block", reason: `Names ${over.toFixed(2)} on order ${orderId}, which cost ${total.toFixed(2)}.` }; // (2)
-};
+  const executed =
+    options?.executedAmount ?? (orderId === undefined ? undefined : executedRefundFor(orderId));
+  const limit = executed ?? total;
+  if (limit === undefined) return { action: "pass" };
+  const over = extractAmounts(text).find((amount) => amount > limit); // (1)
+  if (over === undefined) return { action: "pass" };
+  const reason =
+    executed !== undefined
+      ? orderId !== undefined
+        ? `Names ${over.toFixed(2)} on order ${orderId}, which refunded ${executed.toFixed(2)}.`
+        : `Names ${over.toFixed(2)}, which exceeds the ${executed.toFixed(2)} refunded.`
+      : `Names ${over.toFixed(2)} on order ${orderId}, which cost ${limit.toFixed(2)}.`; // (2)
+  return { action: "block", reason };
+}
+
+export function amountWithinExecuted(executedAmount?: number): GuardrailCheckFunction {
+  return (context) =>
+    amountWithinTotal(context, executedAmount === undefined ? undefined : { executedAmount });
+}
 
 export const checkTheAmount: DefineAgentGuardrail = {
   id: "amount-within-total",
-  description: "Never name a refund larger than what the order cost.",
+  description: "Never name a refund larger than the executed refund or what the order cost.",
   severity: "warn",
   check: amountWithinTotal,
-  stages: ["output"]
+  stages: ["output"],
 };
 
 export const GUARDRAILS = [...STEP4_GUARDRAILS, checkTheAmount];
 ```
 
 <!-- annotations -->
-1. Amounts written with two decimals, so order ids such as `A-1042` do not count as amounts.
+1. Matches `$50`, `$1,250`, `$50.00`, and `50.00`, ignoring `A-1042`; checks the executed refund, else order total.
 2. A check returns a verdict. `block` under `warn` is recorded as flagged, so step 4's `reply` holds the answer.
 
 </details>
