@@ -247,7 +247,7 @@ export class SqliteMemoryStore implements MemoryConnector {
 
   static async open(databasePath: string, options: SqliteMemoryStoreOptions = {}): Promise<SqliteMemoryStore> {
     const tenancy = resolveMemoryTenancy(options.tenancy), db = await openDatabase(databasePath, options, (opened) => { setupMemorySchema(opened); setupSqliteMemoryErasedSchema(opened); }); // checked first
-    const resolvedPath = databasePath === ":memory:" || databasePath === "" || databasePath.startsWith("file:") ? undefined : path.resolve(databasePath); return new SqliteMemoryStore(db, sqliteMemoryLegs(options), tenancy, resolvedPath);
+    const resolvedPath = databasePath === ":memory:" || databasePath === "" || databasePath.startsWith("file:") ? undefined : path.resolve(databasePath); return attachSqliteFindLive(new SqliteMemoryStore(db, sqliteMemoryLegs(options), tenancy, resolvedPath), db, tenancy);
   }
 
   async put(
@@ -255,14 +255,14 @@ export class SqliteMemoryStore implements MemoryConnector {
     opts?: MemoryStoreMutationOptions
   ): Promise<MemoryRecord> {
     let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.legs); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
-    this.transaction(() => {
+    await runSqliteWriteCooperatively(this, () => this.transaction(() => {
       if (this.legs.ingestSeq === true) saved = withIngestSeq(saved, claimSqliteIngestSeq(this.ingestSeqState, Number(asRow(this.db.prepare("PRAGMA data_version").get()).data_version ?? 0), () => this.listRecordsSync())); this.insertMemoryRecord(saved); // the opt-in ingest sequence, read and stamped inside the write transaction
       this.recordOperation("record.put", {
         ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
         memoryId: saved.id, loggedOrg: ownField(saved, "orgId"),
         after: memoryRecordToJson(saved)
       });
-    });
+    }));
     return saved;
   }
 
@@ -2499,7 +2499,7 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id);
     CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
     CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
-    CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind);
+    CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind); CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id); CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
     CREATE TABLE IF NOT EXISTS omega_memory_blocks (
       id TEXT PRIMARY KEY,
       label TEXT NOT NULL,
@@ -4289,4 +4289,133 @@ async function notifySqliteErasureListeners(store: object, id: string, dbPath: s
   const enqueue = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.enqueueDeferredErasureScrub")];
   if (typeof enqueue === "function" && (enqueue as (task: () => Promise<void>) => boolean)(run)) return;
   await run();
+}
+
+const SQLITE_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+interface SqliteBoundedQueryInternal {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly identity?: MemoryListOptions["identity"];
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
+function attachSqliteFindLive(store: SqliteMemoryStore, db: SqliteDatabase, tenancy: MemoryTenancy): SqliteMemoryStore {
+  Object.defineProperty(store, SQLITE_MEMORY_FIND_LIVE_SYMBOL, {
+    value: (query: SqliteBoundedQueryInternal) => findLiveSqliteMemoryStore(db, tenancy, query),
+    configurable: true
+  });
+  return store;
+}
+
+const sqliteWriteBurstState = new WeakMap<object, { tail: Promise<void>; sliceStart: number }>();
+
+async function runSqliteWriteCooperatively<T>(store: object, fn: () => T): Promise<T> {
+  let state = sqliteWriteBurstState.get(store);
+  if (state === undefined) {
+    state = { tail: Promise.resolve(), sliceStart: 0 };
+    sqliteWriteBurstState.set(store, state);
+  }
+  const prev = state.tail;
+  let release!: () => void;
+  state.tail = new Promise<void>((resolve) => { release = resolve; });
+  await prev;
+  try {
+    const now = performance.now();
+    if (state.sliceStart === 0) {
+      state.sliceStart = now;
+    } else if (now - state.sliceStart >= 15) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      state.sliceStart = performance.now();
+    }
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+async function findLiveSqliteMemoryStore(
+  db: SqliteDatabase,
+  tenancy: MemoryTenancy,
+  query: SqliteBoundedQueryInternal
+): Promise<MemoryRecord[]> {
+  const scope = ownField(query, "scope");
+  const sessionId = ownField(query, "sessionId");
+  const content = ownField(query, "content");
+  const trimmedContent = ownField(query, "trimmedContent");
+  const allTenants = ownField(query, "allTenants");
+  const identity = ownField(query, "identity");
+  const limit = ownField(query, "limit");
+  if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+  if (content !== undefined && typeof content !== "string") {
+    throw new TypeError("A memory findLive compares content as a string.");
+  }
+  if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
+    throw new TypeError("A memory findLive compares trimmedContent as a string.");
+  }
+  const load = (): MemoryRecord[] => {
+    const filterTrimmed = (records: MemoryRecord[]): MemoryRecord[] =>
+      trimmedContent === undefined
+        ? records
+        : records.filter((record) => typeof record.content === "string" && record.content.trim() === trimmedContent);
+    if (sessionId !== undefined) {
+      const extraClauses: string[] = [];
+      const extraParams: unknown[] = [];
+      if (scope !== undefined) {
+        extraClauses.push("scope = ?");
+        extraParams.push(scope);
+      }
+      if (content !== undefined) {
+        extraClauses.push("content = ?");
+        extraParams.push(content);
+      }
+      if (identity !== undefined && allTenants !== true) {
+        const orgId = ownField(identity, "orgId");
+        if (tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+          extraClauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
+          extraParams.push(orgId);
+        }
+      }
+      const extraSql = extraClauses.length > 0 ? ` AND ${extraClauses.join(" AND ")}` : "";
+      const sql =
+        `SELECT * FROM omega_memory WHERE session_id = ?${extraSql} ` +
+        `UNION ALL ` +
+        `SELECT * FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ? AND session_id IS NULL${extraSql}`;
+      const unionParams = [sessionId, ...extraParams, sessionId, ...extraParams];
+      return filterTrimmed(
+        (db.prepare(sql).all(...unionParams) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable)
+      );
+    }
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (scope !== undefined) {
+      clauses.push("scope = ?");
+      params.push(scope);
+    }
+    if (content !== undefined) {
+      clauses.push("content = ?");
+      params.push(content);
+    }
+    if (identity !== undefined && allTenants !== true) {
+      const orgId = ownField(identity, "orgId");
+      if (tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+        clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
+        params.push(orgId);
+      }
+    }
+    const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+    const sql = `SELECT * FROM omega_memory${where} ORDER BY created_at ASC, rowid ASC`;
+    return filterTrimmed(
+      (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(memoryFromRow).filter(memoryRowReadable)
+    );
+  };
+  const opts: MemoryListOptions = {
+    ...(identity !== undefined ? { identity } : {}),
+    ...(allTenants !== undefined ? { allTenants } : {})
+  };
+  const listed = await memoryCallerList(opts, load, tenancy, scope);
+  return limit !== undefined && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
 }
