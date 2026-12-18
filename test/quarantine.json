@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 227,
+  "maxEntries": 224,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2581,38 +2581,6 @@
       "reason": "Fails intermittently on GitHub Actions ubuntu-24.04 runners during the full studio shard (1 of 8 tests fails because the worker inherits extra parent file descriptors such as fd142 and fd145); passes in isolation and locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-adapter-bridge",
-      "file": "src/python-tracing-env.test.ts",
-      "tests": [
-        "Pydantic OTLP environment boundary binds the installed helper and explicit runtime instrumentor pin"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: Pydantic OTLP environment boundary binds the installed helper and explicit runtime instrumentor pin: AssertionError: expected 'traceai-pydantic-ai==0.2.0\\ncertifi>=…' to be 'traceai-pydantic-ai==0.2.0\\n' // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/257",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-adapter-bridge",
-      "file": "src/python-tracing-relay.test.ts",
-      "reason": "Fails on main (2 of 2 tests fail). First failure: Future AGI keys activate Pydantic AI auto-instrumentation through the bridge relay exports real native spans under the incoming parent with parent-added platform auth and no FI_* in the child: AssertionError: cloud prerequisite TRACE_PYD...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/257",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-adapter-bridge",
-      "file": "src/trace-relay.test.ts",
-      "tests": [
-        "real Python OTLP SDK through startBridgeProcess real SDK emits valid protobuf and agent finishes with collector success",
-        "real Python OTLP SDK through startBridgeProcess real SDK emits valid protobuf and agent finishes with collector failure",
-        "real Python OTLP SDK through startBridgeProcess real SDK emits valid protobuf and agent finishes with collector hang"
-      ],
-      "reason": "Fails on main (3 of 45 tests fail). First failure: real Python OTLP SDK through startBridgeProcess real SDK emits valid protobuf and agent finishes with collector success: AssertionError: cloud prerequisite TRACE_RELAY_PYTHON must name pinned SDK venv; absence is NOT_RUN, never a skipped...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/257",
       "reviewBy": "2027-03-16"
     },
     {
