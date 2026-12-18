@@ -45,6 +45,21 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     }
   });
 
+  it("peeks the side usage the sentinel has not seen yet, without taking it", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    expect(spend.peekPendingBilled()).toBeUndefined();
+    spend.add(usage);
+    const peeked = spend.peekPendingBilled();
+    expect(peeked?.totalTokens).toBe(1_100);
+    expect(peeked?.totalCostUsd).toBe(cost.usd);
+    expect(spend.takePending()).toEqual({ inputTokens: 1_000, outputTokens: 100 });
+    expect(spend.peekPendingBilled()).toBeUndefined();
+    spend.add(usage);
+    spend.markPendingBilled();
+    expect(spend.peekPendingBilled()).toBeUndefined();
+  });
+
   it("does not replay side usage after it has been added to the billed sentinel", () => {
     const cost = freshCost();
     const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });

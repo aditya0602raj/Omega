@@ -7418,6 +7418,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sentinel.status.totalTokens === 0 &&
             sentinel.status.totalCostUsd === 0
           ) return undefined;
+          // A side lane's spend is already in the session totals but reaches the sentinel only at the next
+          // settle; a checkpoint taken in between must count it as billed too, or a resume undercounts it.
+          const unreplayed = sessionSpendFn()?.peekPendingBilled();
           return {
             protocol: "omega-chat-session-usage/v1",
             version: 1,
@@ -7427,8 +7430,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             priced: sessionCost.priced,
             unpricedTurns: sessionCost.unpricedTurns ?? 0,
             unpricedReasons: [...(sessionCost.unpricedReasons ?? [])],
-            billedTotalTokens: sentinel.status.totalTokens,
-            billedTotalCostUsd: sentinel.status.totalCostUsd
+            billedTotalTokens: sentinel.status.totalTokens + (unreplayed?.totalTokens ?? 0),
+            billedTotalCostUsd: sentinel.status.totalCostUsd + (unreplayed?.totalCostUsd ?? 0)
           };
         };
         const applyUsageAccounting = (usage: ChatUsageAccounting | undefined): void => {

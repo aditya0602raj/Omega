@@ -233,6 +233,11 @@ export interface ChatSessionSpend {
   takePending(onPrice?: (price: { readonly usd?: number; readonly unpricedReason?: string }) => void): { readonly inputTokens: number; readonly outputTokens: number } | undefined;
   /** Mark pending side usage as already added to the billed sentinel; the next take does not replay it. */
   markPendingBilled(): void;
+  /**
+   * The side usage the billed sentinel has not seen yet (it replays at the next settle), without taking it —
+   * the same amount `blockReason` adds to the sentinel's totals. `undefined` when nothing is pending.
+   */
+  peekPendingBilled(): { readonly totalTokens: number; readonly totalCostUsd: number } | undefined;
   /** Take the budget each society stopped at since the last settle or take (`settleTurn` takes them too). */
   takeSocietyStops(): readonly string[];
   /**
@@ -341,6 +346,10 @@ export function createChatSessionSpend(input: {
     },
     markPendingBilled() {
       pendingBilled = true;
+    },
+    peekPendingBilled() {
+      if (pendingBilled || !pending.any) return undefined;
+      return { totalTokens: pending.inputTokens + pending.outputTokens, totalCostUsd: pending.usd };
     },
     blockReason,
     society(options) {
