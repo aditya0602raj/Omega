@@ -4540,7 +4540,7 @@ export class OmegaRuntime {
       let middlewareModelNudgePending = false;
       // True while no hard spend limit is already reached, so a re-ask is not sent into a refusal.
       const thinkingOnlyReaskSpendLeft = (): boolean => {
-        for (const ledger of [hardSpendLedger, runSpendLedger]) {
+        for (const ledger of [hardSpendLedger, runSpendLedger, spendBudgetLedgerForProvider(registeredProvider)]) {
           if (ledger === undefined) continue;
           const spent = ledger.snapshot();
           const reserved = ledger.reservedSnapshot();
@@ -6547,6 +6547,7 @@ export class OmegaRuntime {
             !finalizationOnly &&
             tools.length > 0 &&
             modelResponseOutputTruncation(response) !== undefined &&
+            thinkingOnlyReaskSpendLeft() &&
             outputTruncationRecoveries < 2 &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&

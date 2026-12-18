@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 135,
+  "maxEntries": 132,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1589,41 +1589,6 @@
       "reason": "Fails intermittently on GitHub Actions ubuntu-24.04 runners during the full studio shard (1 of 8 tests fails because the worker inherits extra parent file descriptors such as fd142 and fd145); passes in isolation and locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-adapter-omega-agents",
-      "file": "src/output-truncation.test.ts",
-      "tests": [
-        "an Omega Agents run cut at the model's output limit (R605) keeps outputTruncation on the durable run output and its step, as the harness result has it",
-        "an Omega Agents run cut at the model's output limit (R605) keeps the output-limit stop on the finished observation with the content lane off (metadata, not content)"
-      ],
-      "reason": "Fails on main (2 of 6 tests fail). First failure: an Omega Agents run cut at the model's output limit (R605) keeps outputTruncation on the durable run output and its step, as the harness result has it: AssertionError: expected { status: 'budget_exhausted', …(13) } to match object { outp...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/258",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/workflow-graph-provider",
-      "file": "src/approval-resume.test.ts",
-      "tests": [
-        "graph approval and checkpoint consumption are serialized a delayed saveIf cannot strand an acknowledged decision (approved=false)",
-        "graph approval and checkpoint consumption are serialized a delayed save cannot strand an acknowledged decision (approved=false)"
-      ],
-      "reason": "Fails on main (2 of 10 tests fail). First failure: graph approval and checkpoint consumption are serialized a delayed saveIf cannot strand an acknowledged decision (approved=false): AssertionError: expected { status: 'failed', …(5) } to match object { Object (status, output) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/260",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/workflow-graph-provider",
-      "file": "src/approvals.test.ts",
-      "tests": [
-        "@omega/workflow-graph-provider approvals applies a rejection the same way: the step records approved false and who decided"
-      ],
-      "reason": "Fails on main (1 of 25 tests fail). First failure: @omega/workflow-graph-provider approvals applies a rejection the same way: the step records approved false and who decided: AssertionError: expected { …(12) } to match object { Object (status, output) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/260",
       "reviewBy": "2027-03-16"
     }
   ]
