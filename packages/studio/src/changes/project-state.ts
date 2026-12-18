@@ -6,7 +6,7 @@
 // any of those records does; the change hub reads the project again only when it moves.
 
 import { studioProjectState, type StudioChangeRun, type StudioInterrupt, type StudioProjectState } from "@omega/studio-protocol";
-import { toolWaitingRunIds } from "../calls/tool-waits.js";
+import { readOpenInterruptRows, readToolWaitingRunIds } from "../calls/tool-waits.js";
 import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
 import type { StudioServerState } from "../routes/route.js";
 import { runSummaries } from "../threads/run-views.js";
@@ -21,7 +21,7 @@ export async function readStudioProjectState(state: StudioServerState): Promise<
   await state.controls.recover();
   await interrupts.syncAll();
   const summaries = await runSummaries(state);
-  const waits = toolWaitingRunIds(interrupts.store);
+  const waits = await readToolWaitingRunIds(interrupts);
   const attempts = await state.devStore.runStore.index.attempts();
   const links = state.devStore.threads.links();
   const linkOf = new Map(links.map((link) => [link.runId, link]));
@@ -36,14 +36,21 @@ export async function readStudioProjectState(state: StudioServerState): Promise<
   });
   const lineage = await state.devStore.lineageRecords.all();
   const threads = state.devStore.threads.list().map((row) => threadView(row, runsOf.get(row.id) ?? [], summaries, waits, lineage));
-  const pending = interrupts.store.list(["pending", "resolving"]).map((row) => interrupts.view(row));
+  const openRows = await readOpenInterruptRows(interrupts);
+  const pending = interrupts.external === undefined
+    ? openRows.map((row) => interrupts.view(row))
+    : await Promise.all(openRows.map((row) => interrupts.viewRow(row)));
   return studioProjectState({ runs, threads, interrupts: pending });
 }
 
 /** One string that moves whenever a run's lifecycle, a waiting interrupt, a thread or a run link does. */
 export async function studioChangeSignature(state: StudioServerState): Promise<string> {
+  const { interrupts } = state.controls;
+  const interruptSig = interrupts.external === undefined
+    ? interrupts.store.changeSignature()
+    : `${await interrupts.external.changeSignature()}|${interrupts.store.changeSignature()}`;
   return [
-    await state.devStore.runStore.index.changeSignature(), state.controls.interrupts.store.changeSignature(), state.devStore.threads.changeSignature()
+    await state.devStore.runStore.index.changeSignature(), interruptSig, state.devStore.threads.changeSignature()
   ].join("|");
 }
 

@@ -5,7 +5,7 @@
 // Lists come newest first. Nothing here writes, except recovering a run whose owner is gone as interrupted.
 
 import {
-  isJsonObject, parseStudioCheckpoint, StudioProtocolError, studioPresetRunOf, studioShownRunStatus, studioSubagentModelOf, type JsonObject, type JsonValue, type StudioActiveRun, type StudioRun, type StudioRunListItem, type StudioRunRequestView, type StudioRunSummary, type StudioRunView, type StudioThreadRunState
+  isJsonObject, parseStudioCheckpoint, StudioProtocolError, studioPresetRunOf, studioRunRecordStatus, studioSubagentModelOf, type JsonObject, type JsonValue, type StudioActiveRun, type StudioRun, type StudioRunListItem, type StudioRunRequestView, type StudioRunSummary, type StudioRunView, type StudioThreadRunState
 } from "@omega/studio-protocol";
 import type { AgentWorkflow } from "@omega/core";
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
@@ -24,7 +24,7 @@ import { projectRunAsks } from "./run-ask-inspection.js";
 import { withProjectedRunSteers } from "./run-steer-inspection.js";
 import { runControlViewFields } from "../runs/run-control.js";
 import { reviewerNotesForRun, reviewerNotesForThread } from "../content-lane/reviewer-notes.js";
-import { isToolWaitRow, runToolWaits } from "../calls/tool-waits.js";
+import { readShownRunStatus } from "../calls/tool-waits.js";
 
 type RunViewMode = "public" | "planning" | "seed" | "inspection";
 
@@ -293,13 +293,8 @@ function fromActive(snapshot: StudioActiveRun): StudioRun {
 }
 
 /** Reports `waiting` on GET /studio/v1/runs/{id} while an active run has a tool approval interrupt waiting for a person. */
-async function withPendingApprovalStatus(state: StudioServerState, view: StudioRunView): Promise<StudioRunView> {
-  if (view.status !== "running") return view;
-  const interrupts = state.controls?.interrupts;
-  if (interrupts === undefined) return view;
-  const waiting = interrupts.external === undefined
-    ? runToolWaits(interrupts.store, view.id).length > 0
-    : (await interrupts.external.forRun(view.id)).some(isToolWaitRow);
-  const status = studioShownRunStatus(view.status, waiting);
-  return status === view.status ? view : { ...view, status };
+export async function withPendingApprovalStatus(state: StudioServerState, view: StudioRunView): Promise<StudioRunView> {
+  const status = await readShownRunStatus(state.controls?.interrupts, view.id, view.status);
+  if (status === view.status) return view;
+  return { ...view, status, ...(view.recordStatus === undefined ? {} : { recordStatus: studioRunRecordStatus(status) }) };
 }
