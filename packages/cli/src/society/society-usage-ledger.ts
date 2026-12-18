@@ -40,7 +40,7 @@ export interface SocietySpendSession {
    * Told about each call's usage as it is recorded, so the session total moves while the society runs. Leave it
    * out when the caller adds the turn's `usage` to the session itself once the turn returns.
    */
-  readonly add?: (usage: ModelUsage) => void;
+  readonly add?: (usage: ModelUsage, source?: "society") => void;
   /**
    * Why no further member call may start, given this society's own usage so far (`session token budget`,
    * `session cost budget`), or `undefined` while the session is within its budgets.

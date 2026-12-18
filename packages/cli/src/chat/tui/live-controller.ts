@@ -7462,14 +7462,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
-          onAdd: (usage, billed) => {
+          onAdd: (usage, billed, source) => {
             refreshSessionCost();
-            const tokens = usageTokenCount(usage);
-            observeSideSpendFn({
-              ...(tokens !== undefined ? { tokens } : {}),
-              ...(billed?.usd !== undefined ? { costUsd: billed.usd } : {}),
-              ...(billed?.unpricedReason !== undefined ? { costUnpricedReason: billed.unpricedReason } : {})
-            });
+            // Society usage is settled as one aggregate in Phase Z below. Observing each member/planner/
+            // synthesis callback here as side spend would bill those same calls once more when the aggregate
+            // reaches the sentinel. Other side lanes are observed immediately because they have no aggregate
+            // settlement at the lead turn boundary.
+            if (source !== "society") {
+              const tokens = usageTokenCount(usage);
+              observeSideSpendFn({
+                ...(tokens !== undefined ? { tokens } : {}),
+                ...(billed?.usd !== undefined ? { costUsd: billed.usd } : {}),
+                ...(billed?.unpricedReason !== undefined ? { costUnpricedReason: billed.unpricedReason } : {})
+              });
+            }
             markPendingBilledFn();
             handlers?.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             checkpointUsageFn();

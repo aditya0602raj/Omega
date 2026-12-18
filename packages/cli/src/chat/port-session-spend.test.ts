@@ -55,6 +55,24 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(cost.outputTokens).toBe(100);
   });
 
+  it("marks live society usage for aggregate sentinel settlement", () => {
+    const cost = freshCost();
+    let observedTokens = 0;
+    const spend = createChatSessionSpend({
+      cost,
+      getModel: () => "vertex:gemini-3.5-flash",
+      onAdd: (value, _billed, source) => {
+        if (source !== "society") observedTokens += (value.inputTokens ?? 0) + (value.outputTokens ?? 0);
+      },
+    });
+    spend.society({ live: true }).add?.(usage);
+    spend.markPendingBilled();
+    expect(observedTokens, "member usage waits for the society aggregate").toBe(0);
+    expect(spend.takePending()).toBeUndefined();
+    observedTokens += usage.inputTokens! + usage.outputTokens!;
+    expect(observedTokens).toBe(1_100);
+  });
+
   it("takes already-priced side dollars without repricing them after a model switch", () => {
     const cost = freshCost();
     let providerId = "vertex:gemini-3.5-flash";

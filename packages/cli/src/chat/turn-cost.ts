@@ -211,11 +211,13 @@ export const SESSION_COST_BUDGET_REASON = "session cost budget";
  * are `add`ed here as they finish: they reach the session cost at once, and the next `settleTurn` folds them into
  * that turn's sentinel reading. `blockReason` is the session budget a society checks before each member call.
  */
+export type ChatSessionSpendSource = "side" | "society";
+
 export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
   /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
-  add(usage: TurnUsageTokens | undefined): void;
+  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
@@ -255,7 +257,7 @@ export function createChatSessionSpend(input: {
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined) => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource) => void;
   /**
    * The sentinel's running totals (S2-spend-b, lead ruling 312 (3b)): the billed tokens, the lead's reported
    * `totalTokens` with its thinking tokens included (`mergeTurnUsage`), and the USD the sentinel priced. With it the
@@ -297,7 +299,7 @@ export function createChatSessionSpend(input: {
   };
   const spend: ChatSessionSpend = {
     cost,
-    add(usage) {
+    add(usage, source = "side") {
       if (usage === undefined) return;
       const billed = addToCost(usage);
       pending.inputTokens += tokens(usage.inputTokens);
@@ -308,7 +310,7 @@ export function createChatSessionSpend(input: {
         pending.priced = true;
       }
       if (billed?.unpricedReason !== undefined) pending.unpricedReason ??= billed.unpricedReason;
-      input.onAdd?.(usage, billed);
+      input.onAdd?.(usage, billed, source);
     },
     settleTurn(lead) {
       const leadCost = lead === undefined ? undefined : addToCost(lead);
@@ -344,7 +346,7 @@ export function createChatSessionSpend(input: {
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
       return options?.live === true
-        ? { add: (usage) => spend.add(usage), blockReason: () => blockReason(), stopped }
+        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
     },
   };
