@@ -345,8 +345,7 @@ export interface DeploymentControlPlane {
     // (undocumented)
     deleteAlert?(id: string, alertId: string): Promise<string>;
     domains?(id: string): Promise<readonly DeploymentDomain[]>;
-    envNames?(id: string): Promise<DeploymentEnvNames> /** Optional for older custom clients; the HTTP client always supports it. The same read as envNames, keeping the plain settings' values; a name listed in secretRefs is a secret and its value is never kept. */;
-    // (undocumented)
+    envNames?(id: string): Promise<DeploymentEnvNames>;
     envSettings?(id: string): Promise<DeploymentEnvSettings>;
     events?(id: string): Promise<DeploymentEvents>;
     find(name: string): Promise<DeploymentSummary>;

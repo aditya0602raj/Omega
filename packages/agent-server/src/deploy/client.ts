@@ -592,9 +592,8 @@ export interface DeploymentControlPlane {
   redeploy?(id: string, options: DeploymentRedeployOptions): Promise<DeploymentDetail>;
   delete(id: string, options?: DeploymentChangeOptions): Promise<DeploymentDeleteReceipt>;
   /** Optional for older custom clients; the HTTP client always supports it. The live revision's names, never values. */
-  envNames?(
-    id: string,
-  ): Promise<DeploymentEnvNames> /** Optional for older custom clients; the HTTP client always supports it. The same read as envNames, keeping the plain settings' values; a name listed in secretRefs is a secret and its value is never kept. */;
+  envNames?(id: string): Promise<DeploymentEnvNames>;
+  /** Optional for older custom clients; the HTTP client always supports it. The same read as envNames, keeping the plain settings' values; a name listed in secretRefs is a secret and its value is never kept. */
   envSettings?(id: string): Promise<DeploymentEnvSettings>;
   /** Optional for older custom clients; the HTTP client always supports it. One fenced settings change: a new revision. */
   changeEnv?(
