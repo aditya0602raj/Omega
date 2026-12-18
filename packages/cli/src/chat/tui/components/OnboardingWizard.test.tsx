@@ -562,7 +562,7 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(cancelled.state.mode).toBe("choose");
   });
 
-  it.each([24, 34])("OME-2837: connectors step keeps its chrome visible at %i terminal rows", (rows) => {
+  it.each([24, 34])("connectors step keeps its chrome visible at %i terminal rows", (rows) => {
     const { lastFrame } = render(
       <OnboardingWizard
         theme={defaultTuiTheme}
@@ -582,7 +582,7 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(frame.split("\n").length).toBeLessThanOrEqual(rows);
   });
 
-  it("OME-2837: moving to the last connector keeps it visible and windows out the first", async () => {
+  it("moving to the last connector keeps it visible and windows out the first", async () => {
     const view = render(
       <OnboardingWizard
         theme={defaultTuiTheme}

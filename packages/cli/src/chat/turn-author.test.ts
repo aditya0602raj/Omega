@@ -41,7 +41,7 @@ const SKEPTIC = {
 } as const;
 const SIDE_AGENTS = ["harness-skeptic", "omega-executed-spec-verifier", "chat-model-skeptic-verifier"];
 
-const scratch = mkdtempSync(path.join(tmpdir(), "omega-ome1300-turn-author-"));
+const scratch = mkdtempSync(path.join(tmpdir(), "omega-ref1300-turn-author-"));
 const tempDirs: string[] = [];
 afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
@@ -205,7 +205,7 @@ async function seedEraseFixture(
   danaTranscript: readonly Record<string, JsonValue>[],
   leeTranscript: readonly Record<string, JsonValue>[]
 ): Promise<EraseFixture> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1300-erase-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1300-erase-"));
   tempDirs.push(dir);
   const memory = path.join(dir, "memory.json");
   const sessions = path.join(dir, "chat-sessions.json");

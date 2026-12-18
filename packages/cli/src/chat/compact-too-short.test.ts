@@ -84,7 +84,7 @@ describe("/compact keeps a span too short to summarize, and counts turns (S5)", 
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-short-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-short-"));
     workspace = path.join(parent, "cobalt-ws");
     mkdirSync(workspace);
   });

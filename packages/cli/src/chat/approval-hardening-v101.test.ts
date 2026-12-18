@@ -241,7 +241,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
 
   it("gates terminal_exec stdin for ruby/awk/lua/Rscript/tclsh and shell heredoc python3 with opaque_or_egress_shape", async () => {
     const prompts: ChatConfirmRequest[] = [];
-    const ws = makeTempDir("omega-ome1542-");
+    const ws = makeTempDir("omega-ref1542-");
     const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
     const approve = makeChatApproveTool(
       { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
@@ -281,8 +281,8 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
   });
 
   it("saved durable rule for python3 still asks when stdin is present, exposes stdin in card detail, and forwards stdin through sandboxSpawnForRequest", async () => {
-    const ws = makeTempDir("omega-ome1542-durable-");
-    const fakeOmegaHome = makeTempDir("omega-ome1542-home-");
+    const ws = makeTempDir("omega-ref1542-durable-");
+    const fakeOmegaHome = makeTempDir("omega-ref1542-home-");
     const prevOmegaHome = process.env["OMEGA_HOME"];
     process.env["OMEGA_HOME"] = fakeOmegaHome;
     try {
@@ -332,10 +332,10 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
   });
 
   it("CLI path census covers every CLI credential/key/state path function under default HOME and custom OMEGA_HOME/XDG_CONFIG_HOME", async () => {
-    const ws = makeTempDir("omega-ome1545-ws-");
-    const fakeHome = makeTempDir("omega-ome1545-home-");
-    const customOmegaHome = makeTempDir("omega-ome1545-custom-omega-");
-    const customXdgConfig = makeTempDir("omega-ome1545-custom-xdg-");
+    const ws = makeTempDir("omega-ref1545-ws-");
+    const fakeHome = makeTempDir("omega-ref1545-home-");
+    const customOmegaHome = makeTempDir("omega-ref1545-custom-omega-");
+    const customXdgConfig = makeTempDir("omega-ref1545-custom-xdg-");
 
     const checkScenario = async (label: string, env: NodeJS.ProcessEnv) => {
       const prevHome = process.env["HOME"];
@@ -419,7 +419,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
   });
 
   it("AC3: /permissions labels each host by source, excludes once-approved and unused allowlist hosts from Allowed without asking, and records hosts in full-access", async () => {
-    const ws = makeTempDir("omega-ome1577-ws-");
+    const ws = makeTempDir("omega-ref1577-ws-");
     const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
     const hostSources = new Map<string, Set<EgressHostSource>>();
     let mode: "default" | "full-access" = "default";
