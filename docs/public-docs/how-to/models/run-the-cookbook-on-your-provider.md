@@ -368,7 +368,7 @@ GROQ_API_KEY=... ANTHROPIC_API_KEY=... OPENAI_API_KEY=... \
 
 <details><summary>Source</summary>
 
-The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6861`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1929-1934`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:250`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:11005-11008`, and `approveTool` answers it: `packages/core/src/runtime.ts:10224-10229`.
+The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6861`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1929-1934`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:250`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:11007-11010`, and `approveTool` answers it: `packages/core/src/runtime.ts:10226-10231`.
 
 </details>
 

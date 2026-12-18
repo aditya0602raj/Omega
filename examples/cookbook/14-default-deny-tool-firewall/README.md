@@ -122,7 +122,7 @@ export function createSupportTools(actions = []) {
 
 <details><summary>Source</summary>
 
-A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:10994-10999`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7674-7683`).
+A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:10996-11001`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7675-7684`).
 
 </details>
 
@@ -158,7 +158,7 @@ export function supportPolicy({ refundLimitUsd = 50 } = {}) {
 
 <details><summary>Source</summary>
 
-The three steps, the default lease id and the default-deny reason: `packages/core/src/pre-action-authorization.ts:80`. What `authorize` receives: `OmegaPreActionAuthorizationInput`, `packages/core/src/pre-action-authorization.ts:18`. Validation runs before the authorizer (`packages/core/src/runtime.ts:7127-7145`).
+The three steps, the default lease id and the default-deny reason: `packages/core/src/pre-action-authorization.ts:80`. What `authorize` receives: `OmegaPreActionAuthorizationInput`, `packages/core/src/pre-action-authorization.ts:18`. Validation runs before the authorizer (`packages/core/src/runtime.ts:7128-7146`).
 
 </details>
 
@@ -240,7 +240,7 @@ For each call, the runtime asks the firewall and records a `tool.preaction.autho
 
 <details><summary>Source</summary>
 
-Composition, first deny wins, and the joined allow: `packages/core/src/pre-action-authorization.ts:134`, with the fields left out when empty at `packages/core/src/pre-action-authorization.ts:159-163`. The trace event and the blocked result: `packages/core/src/runtime.ts:7657-7709`.
+Composition, first deny wins, and the joined allow: `packages/core/src/pre-action-authorization.ts:134`, with the fields left out when empty at `packages/core/src/pre-action-authorization.ts:159-163`. The trace event and the blocked result: `packages/core/src/runtime.ts:7658-7710`.
 
 </details>
 
@@ -259,7 +259,7 @@ Each call passes these checks in order, and the first that refuses it stops it. 
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/core/src/runtime.ts:6862-6892`), validation (`packages/core/src/runtime.ts:7127-7170`), approval (`packages/core/src/runtime.ts:7571-7575`), the authorizer (`packages/core/src/runtime.ts:7657`) and the syscall table (`packages/core/src/runtime.ts:7730`).
+The allowlist check (`packages/core/src/runtime.ts:6863-6893`), validation (`packages/core/src/runtime.ts:7128-7171`), approval (`packages/core/src/runtime.ts:7572-7576`), the authorizer (`packages/core/src/runtime.ts:7658`) and the syscall table (`packages/core/src/runtime.ts:7731`).
 
 </details>
 

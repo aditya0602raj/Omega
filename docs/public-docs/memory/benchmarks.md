@@ -103,7 +103,7 @@ The baseline listed five things to fix. Two are done: the graph's default was se
 
 <details><summary>Source</summary>
 
-The baseline, its corrections and its recipe are in BASELINE-2026-07-28.md. The LongMemEval retrieval grader's label is set in `packages/bench/src/memory-eval-run.ts:670-692`.
+The baseline, its corrections and its recipe are in BASELINE-2026-07-28.md. The LongMemEval retrieval grader's label is set in `packages/bench/src/memory-eval-run.ts:714-736`.
 
 </details>
 

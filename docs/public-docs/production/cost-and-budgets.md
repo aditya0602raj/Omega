@@ -770,7 +770,7 @@ The fields of a usage report are on [Model provider options](../components/model
 
 <details><summary>Source</summary>
 
-The run's usage (`packages/core/src/runtime.ts:4027-4049`, `packages/core/src/runtime.ts:9484`). The spend events, recorded only under a `block`-mode budget (`packages/core/src/runtime.ts:1979-1989`, `packages/core/src/runtime.ts:3988-4020`). A settled response carries its charge as `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). Settlement of partial or missing usage (`packages/core/src/spend-usage.ts:26-89`, `packages/core/src/spend-budget.ts:936-949`). `runJson`'s runs and their summed usage (`packages/core/src/framework.ts:7804-7839`, `packages/core/src/structured-output-repair.ts:124-133`). The `byModel` rows and their whole-picodollar sums (`packages/studio/src/summary/run-totals.ts:56-96`, `packages/studio/src/summary/run-totals.ts:146-152`, `packages/studio/src/summary/run-totals.ts:195`, `packages/studio-protocol/src/prices.ts:109-112`, `packages/studio-protocol/src/run-totals.ts:110-113`).
+The run's usage (`packages/core/src/runtime.ts:4027-4049`, `packages/core/src/runtime.ts:9486`). The spend events, recorded only under a `block`-mode budget (`packages/core/src/runtime.ts:1979-1989`, `packages/core/src/runtime.ts:3988-4020`). A settled response carries its charge as `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). Settlement of partial or missing usage (`packages/core/src/spend-usage.ts:26-89`, `packages/core/src/spend-budget.ts:936-949`). `runJson`'s runs and their summed usage (`packages/core/src/framework.ts:7804-7839`, `packages/core/src/structured-output-repair.ts:124-133`). The `byModel` rows and their whole-picodollar sums (`packages/studio/src/summary/run-totals.ts:56-96`, `packages/studio/src/summary/run-totals.ts:146-152`, `packages/studio/src/summary/run-totals.ts:195`, `packages/studio-protocol/src/prices.ts:109-112`, `packages/studio-protocol/src/run-totals.ts:110-113`).
 
 </details>
 
@@ -864,7 +864,7 @@ The nested-model tool ledger check, the other-ledger refusal and the calls to `a
 
 <details><summary>Source</summary>
 
-Per-route budgeting and the error a router does not fall back past (`packages/core/src/spend-budget.ts:1074-1081`, `packages/core/src/framework.ts:4917-4938`). The CLI's route commands and their default store (`packages/cli/src/model-command.ts:240-275`, `packages/cli/src/model-command.ts:1050-1087`, `packages/cli/src/model-command.ts:1614-1616`). `omega run`'s store, opt-out and stderr line (`packages/cli/src/run-route-policy.ts:31-65`, `packages/cli/src/cli-main.ts:1479-1498`).
+Per-route budgeting and the error a router does not fall back past (`packages/core/src/spend-budget.ts:1074-1081`, `packages/core/src/framework.ts:4917-4938`). The CLI's route commands and their default store (`packages/cli/src/model-command.ts:240-275`, `packages/cli/src/model-command.ts:1050-1087`, `packages/cli/src/model-command.ts:1614-1616`). `omega run`'s store, opt-out and stderr line (`packages/cli/src/run-route-policy.ts:31-65`, `packages/cli/src/cli-main.ts:1481-1500`).
 
 </details>
 

@@ -272,7 +272,7 @@ Choose `deny` and enter `/scripts inspect <runId>` in the original workspace. If
 
 <details><summary>Source</summary>
 
-Card warning: `packages/cli/src/chat/orchestration-script-card.ts:263-280`. Journal comparison: `packages/cli/src/chat/orchestration-script-journal.ts:985-1036`. Binding check: `packages/cli/src/chat/orchestration-script-run.ts:243-259` and `packages/cli/src/chat/orchestration-script-run.ts:755-761`.
+Card warning: `packages/cli/src/chat/orchestration-script-card.ts:263-280`. Journal comparison: `packages/cli/src/chat/orchestration-script-journal.ts:985-1044`. Binding check: `packages/cli/src/chat/orchestration-script-run.ts:243-259` and `packages/cli/src/chat/orchestration-script-run.ts:755-761`.
 
 </details>
 
@@ -319,7 +319,7 @@ Plan mode: `packages/cli/src/chat/approval-gate.ts:540-542`, `packages/cli/src/c
 
 Full-screen review and choice: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:661-748`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:760-807` and `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:834-841`. Card order and key handling: `packages/cli/src/chat/tui/components/approval-keys.ts:30-49`, `packages/cli/src/chat/tui/components/approval-keys.ts:80-91`, `packages/cli/src/chat/tui/components/approval-keys.ts:255-304` and `packages/cli/src/chat/tui/consent-gesture.ts:168-186`, `packages/cli/src/chat/tui/consent-gesture.ts:234-308`. Line-mode choices and input: `packages/cli/src/chat/approval-gate.ts:2296-2314` and `packages/cli/src/chat/approval-gate.ts:2329-2338`.
 
-Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:88` and `packages/cli/src/chat/tui/turn-error-copy.ts:259`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:744-752`. Tool result and attribution: `packages/core/src/runtime.ts:11092-11124`.
+Plan-mode prefix and display code: `packages/cli/src/chat/operator-state.ts:88` and `packages/cli/src/chat/tui/turn-error-copy.ts:259`. Line-mode display: `packages/cli/src/chat/stream-records.ts:109-117` and `packages/cli/src/chat/stream-records.ts:744-752`. Tool result and attribution: `packages/core/src/runtime.ts:11094-11126`.
 
 </details>
 
