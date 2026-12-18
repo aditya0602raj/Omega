@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 208,
+  "maxEntries": 200,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2277,91 +2277,6 @@
     },
     {
       "package": "packages/studio",
-      "file": "src/receipts/receipt-actor.test.ts",
-      "tests": [
-        "Studio receipt actors serve decision route passes its actor into the decision receipt append",
-        "Studio receipt actors dev decision route passes its actor into the decision receipt append"
-      ],
-      "reason": "Fails on main (2 of 17 tests fail). First failure: Studio receipt actors serve decision route passes its actor into the decision receipt append: TypeError: Cannot read properties of undefined (reading 'get')",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/revision-stop-gaps.test.ts",
-      "tests": [
-        "shared-row stop gaps (SQLite) a stop lifted by a peer while its writer was down is lifted on the writer when it restarts"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: shared-row stop gaps (SQLite) a stop lifted by a peer while its writer was down is lifted on the writer when it restarts: AssertionError: expected { stopped: null, control: { …(8) } } to deeply equal { stopped: null }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/revision-stop-r3-review-b.test.ts",
-      "tests": [
-        "(B3) skips a peer-lifted stop when a later stop is queued, with admission closed"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail). First failure: (B3) skips a peer-lifted stop when a later stop is queued, with admission closed: StudioProtocolError: The deployment control is at version 2, not 1; read the deployment state and resume again",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/revision-stop-r3.test.ts",
-      "tests": [
-        "deployment stop recovery (SQLite) (f) 'resume' settles an unbound resume after reopen (lost acknowledgement: false)"
-      ],
-      "reason": "Fails on main (1 of 22 tests fail). First failure: deployment stop recovery (SQLite) (f) 'resume' settles an unbound resume after reopen (lost acknowledgement: false): AssertionError: expected { stopped: null, …(1) } to deeply equal { stopped: null }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/revision-stop-r7-verify.test.ts",
-      "tests": [
-        "round-seven resume verification (SQLite) R7V-1: rejects a stale version after lifting only the peer row"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail). First failure: round-seven resume verification (SQLite) R7V-1: rejects a stale version after lifting only the peer row: AssertionError: expected StudioProtocolError: The deployment contr… { …(3) } to match object { status: 409, …(1) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/revision-stop-reach.test.ts",
-      "tests": [
-        "shared-row stop reaches every server (SQLite) a stop lifted from the peer allows runs on every server",
-        "shared-row stop reaches every server (SQLite) three servers: all refuse while stopped and a lift from a third server allows runs on every server",
-        "shared-row stop reaches every server (SQLite) (control) the writer's own resume allows runs on every server"
-      ],
-      "reason": "Fails on main (3 of 9 tests fail). First failure: shared-row stop reaches every server (SQLite) a stop lifted from the peer allows runs on every server: AssertionError: expected { stopped: null, control: { …(8) } } to deeply equal { stopped: null }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/revision-stop-restart.test.ts",
-      "tests": [
-        "a shared-row stop across restarts (SQLite) the stopper restarted after an emergency stop refuses, reports the stop, and resumes from the restarted incarnation",
-        "a shared-row stop across restarts (SQLite) a restarted stopper with no local stop file refuses on its first request, before any sweep tick",
-        "a shared-row stop across restarts (SQLite) a stop lifted by a peer while the stopper was down lets the restarted stopper admit work",
-        "a shared-row stop across restarts (SQLite) an emergency stop lifted by a peer while the stopper was down: the restarted stopper admits and cancels nothing",
-        "a shared-row stop across restarts (SQLite) a server first started after a peer lifted the stop admits work",
-        "a shared-row stop across restarts (SQLite) both servers restarted while stopped refuse and report the stop, and a resume from a restarted server admits"
-      ],
-      "reason": "Fails on main (6 of 11 tests fail). First failure: a shared-row stop across restarts (SQLite) the stopper restarted after an emergency stop refuses, reports the stop, and resumes from the restarted incarnation: AssertionError: expected { stopped: null, control: { …(8) } } to deeply equal...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
       "file": "src/routes/deployment-stop-no-display-name.test.ts",
       "reason": "Fails on main (1 of 1 tests fail). First failure: STOP-NO-DISPLAY-NAME: a signed-in user's stop keeps the principal id only; the verified display name is in no answer, read or file: AssertionError: expected '{\"stopped\":{\"at\":\"2026-12-16T13:09:00…' not to contain 'Dana Scully-7f3c'",
       "owner": "@nik13",
@@ -2390,14 +2305,6 @@
         "the record of a run stopped over the serve routes names who stopped it a bulk cancel as the deployment token gives the operator \"deployment token\" and stopped_by_operator"
       ],
       "reason": "Fails on main (2 of 7 tests fail). First failure: the record of a run stopped over the serve routes names who stopped it a cancel as user:dana with a verified display name gives the display \"dana\"; the display name is in no answer or stored file: AssertionError: expected '{\"id\":\"workflo...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/runs/run-candidates.test.ts",
-      "reason": "Fails on main (14 of 38 tests fail). First failure: single-pass entry candidates for ListTasks returns every candidate of a 1,001-run entry in order, reading each link once: AssertionError: expected [] to have a length of 1001 but got +0",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
