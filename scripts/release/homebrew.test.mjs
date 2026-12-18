@@ -110,7 +110,12 @@ test("packaging/homebrew/omega.rb and publish.yml carry bottle metadata without 
   assert.ok(publishYml.includes("scripts/release/homebrew.mjs --build-bottle"));
   assert.ok(!publishYml.includes("--push-tap"));
   assert.ok(!publishYml.includes("HOMEBREW_TAP_TOKEN"));
-  assert.ok(publishYml.includes('omega-"${VERSION}".all.bottle.tar.gz >> SHA256SUMS.txt'));
+  assert.equal(
+    (publishYml.match(/--extra-checksum "\$OUT\/omega-\$\{VERSION\}\.all\.bottle\.tar\.gz"/g) ?? []).length,
+    2,
+    "both unsigned and signed provenance steps include the Homebrew bottle in SHA256SUMS.txt",
+  );
+  assert.ok(publishYml.includes("sha256sum -c SHA256SUMS.txt"));
 });
 
 test("publish.yml lists archive contents to RUNNER_TEMP before grep -Fq to avoid pipefail SIGPIPE", () => {
