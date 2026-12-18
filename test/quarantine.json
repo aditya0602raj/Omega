@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 186,
+  "maxEntries": 182,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -322,18 +322,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/orchestration-script-relaunch-changed.test.ts",
-      "tests": [
-        "orchestration script relaunch approval shows both hashes, the approval consequence and how to run the edited script",
-        "orchestration script relaunch approval shows no warning on the original script and its relaunch approval is accepted"
-      ],
-      "reason": "Fails on main (2 of 8 tests fail). First failure: orchestration script relaunch approval shows both hashes, the approval consequence and how to run the edited script: AssertionError: expected [ …(12) ] to include 'Changed since run osr-aaaaaaaaaaaaaaa…'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/realtime-panel.test.ts",
       "tests": [
         "the /realtime panel (built CLI, keyless) with no server: says what is available and how to get remote realtime, nothing else"
@@ -400,17 +388,6 @@
         "shell lines from the model — one guard for every program and path in the line everyday variable lines and exclusion patterns auto-run on terminal_exec and shell"
       ],
       "reason": "Fails on main (3 of 14 tests fail). First failure: shell lines from the model — one guard for every program and path in the line asks about a git launcher (a -c value, a subcommand option, a config write, EDITOR=) on terminal_exec and shell: AssertionError: terminal_exec: git -c core.fsm...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tool-runtime.test.ts",
-      "tests": [
-        "chat tool runtime forwards an explicitly injected fetch adapter to the default web_fetch tool"
-      ],
-      "reason": "Fails on main (1 of 41 tests fail). First failure: chat tool runtime forwards an explicitly injected fetch adapter to the default web_fetch tool: AssertionError: expected { ok: true, …(8) } to match object { ok: true, …(3) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -648,17 +625,6 @@
         "TUI2 supported onboarding and reason paths successful key entry via choice 2 keeps a refused setup's reason"
       ],
       "reason": "Fails on main (2 of 15 tests fail). First failure: TUI2 supported onboarding and reason paths demo onboarding refuses menu choice 2 before an action starts: AssertionError: expected '╭────────────────────────────────────…' to contain 'the demo signs nothing in'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/turn-author.test.ts",
-      "tests": [
-        "creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author"
-      ],
-      "reason": "Fails on main (1 of 8 tests fail). First failure: creation-time chat turn author (b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author: AssertionError: expected { …(11) } to match object { status: 'compacted' }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -976,17 +942,6 @@
         "public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes"
       ],
       "reason": "Fails on main (1 of 14 tests fail). First failure: public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes: AssertionError: add each to help-option-sources-data.ts with who writes what it reads: expected [ …(31) ] to deepl...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/help-spacing.test.ts",
-      "tests": [
-        "every help page of the built CLI spaces each command and option from its description omega help, --help, help --all, help --internal and every family's --help"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail): built login help line triggers gluedDescription spacing assertion.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
