@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 197,
+  "maxEntries": 196,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -913,26 +913,6 @@
         "a revision's recorded secret names are acted on only when its secrets MAC proves this machine wrote them, through the real CLI (iv) KEY FILE: the per-user key from <OMEGA_HOME>/local-deploy.key (c) control: the same key at 0600 in a 0700 directory proves the names, and GENUINE_A is read"
       ],
       "reason": "Fails on main (4 of 18 tests fail). First failure: a revision's recorded secret names are acted on only when its secrets MAC proves this machine wrote them, through the real CLI (iii) GENUINE: a signed record's names are still read from the environment rollback 1 reads GENUINE_A, and its...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/deploy-p7-s2-experience.test.ts",
-      "tests": [
-        "omega deploy P7 slice2 catalogue and guidance P7S2-R01 lists only shipped adapters and a separate explicit callable without project or credentials",
-        "omega deploy P7 slice2 catalogue and guidance lists langgraph-js under the Node adapters",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R02' provides frameworks-specific help without I/O",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R03' provides frameworks-specific help without I/O",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R15' preserves real checker refusal and adds executable first-contact guidance",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R16' preserves real checker refusal and adds executable first-contact guidance",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R17' preserves real checker refusal and adds executable first-contact guidance",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R18' preserves real checker refusal and adds executable first-contact guidance",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R19' preserves real checker refusal and adds executable first-contact guidance",
-        "omega deploy P7 slice2 catalogue and guidance 'P7S2-R20' preserves real checker refusal and adds executable first-contact guidance"
-      ],
-      "reason": "Fails on main (10 of 32 tests fail). First failure: omega deploy P7 slice2 catalogue and guidance P7S2-R01 lists only shipped adapters and a separate explicit callable without project or credentials: AssertionError: expected [ 'autogen-agentchat', …(10) ] to deeply equal [ 'autogen-agentc...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
