@@ -236,7 +236,17 @@ async function evalRunRecord(
 ): Promise<WorkflowEvalRunRecord> {
   const results = experiment.results.filter((result) => rows.has(result.rowId));
   const stored = await Promise.all(results.map((result) => result.runId === null ? undefined : state.devStore.runs.get(result.runId)));
-  const workflow = stored.find((record) => record !== undefined)?.workflow ?? fallback;
+  const syntheticLocalWorkflow: AgentWorkflow | undefined = experiment.preset?.id === "local-cli"
+    ? {
+      id: experiment.entryId,
+      name: experiment.name,
+      entryNodeIds: ["input"],
+      outputNodeId: "output",
+      nodes: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }],
+      edges: [{ id: "input-output", source: "input", target: "output" }]
+    }
+    : undefined;
+  const workflow = stored.find((record) => record !== undefined)?.workflow ?? fallback ?? syntheticLocalWorkflow;
   if (workflow === undefined) {
     throw new StudioProtocolError("invalid_experiment", `Experiment ${experiment.name} has no run left to compare.`, 422, { experimentId: experiment.id });
   }
