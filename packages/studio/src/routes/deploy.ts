@@ -1,8 +1,8 @@
 // One server-local deployment slot; worker reloads do not replace it.
 import { randomUUID } from "node:crypto";
-import { StudioProtocolError, type StudioDeploy, type StudioDeployPhase, type StudioDeploySnapshot } from "@omega/studio-protocol";
+import { StudioProtocolError, type StudioDeploy, type StudioDeployEvent, type StudioDeployPhase, type StudioDeploySnapshot } from "@omega/studio-protocol";
 import { parseJsonBody, readBody } from "../http/body.js";
-import type { StudioRoute, StudioRouteContext } from "./route.js";
+import { looksLikeCredential } from "../project/parse-error.js"; import type { StudioRoute, StudioRouteContext } from "./route.js";
 
 const PHASES: Readonly<Record<StudioDeployPhase, string>> = {
   bundling: "Bundling project",
@@ -37,14 +37,15 @@ export function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted") {
       accessToken = undefined;
       const attempt = current.attempt + 1, attemptId = randomUUID();
       current = { attempt, attemptId, version: current.version + 1, state: "running", logs: [], url: null };
-      let url: string | null = null;
+      let url: string | null = null, failureReason: string | undefined;
       const active = () => !closed && current.attemptId === attemptId && current.state === "running";
       const finish = (code: number) => {
         if (!active()) return;
         if (code !== 0) accessToken = undefined;
         current = {
           ...current, version: current.version + 1,
-          state: code === 0 ? "succeeded" : "failed", url: code === 0 ? url : null
+          state: code === 0 ? "succeeded" : "failed", url: code === 0 ? url : null,
+          ...(code !== 0 && failureReason !== undefined ? { failureReason } : {})
         };
       };
       void Promise.resolve().then(() => run((event) => {
@@ -53,6 +54,8 @@ export function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted") {
           current = { ...current, version: current.version + 1, logs: [...current.logs, PHASES[event.phase]].slice(-200) };
         } else if ("accessToken" in event && event.accessToken.length > 0) {
           accessToken = event.accessToken;
+        } else if (Object.hasOwn(event, "refusal")) {
+          failureReason = formatDeployRefusal((event as { readonly refusal: unknown }).refusal) ?? failureReason;
         } else if (Object.hasOwn(event, "url")) {
           url = localAddress((event as { readonly url: string }).url);
         }
@@ -105,3 +108,53 @@ export const deployRoutes: readonly StudioRoute[] = [
   { method: "GET", path: "/studio/v1/deploy", group: "api", operationId: "getDeploy", handle: handleDeploy },
   { method: "POST", path: "/studio/v1/deploy", group: "api", operationId: "startDeploy", handle: handleDeploy }
 ];
+
+const NPM_PACKAGE_NAME = /^(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
+const INSTALL_COMMANDS: Readonly<Record<"npm" | "pnpm" | "yarn", string>> = {
+  npm: "npm install",
+  pnpm: "pnpm install",
+  yarn: "yarn install"
+};
+
+function safePackageName(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 && value.length <= 214 && NPM_PACKAGE_NAME.test(value) && !looksLikeCredential(value) ? value : undefined;
+}
+
+function safePackageManager(value: unknown): "npm" | "pnpm" | "yarn" | undefined {
+  return value === "npm" || value === "pnpm" || value === "yarn" ? value : undefined;
+}
+
+type DeployRefusalReason = Extract<StudioDeployEvent, { readonly refusal: unknown }>["refusal"]["reason"];
+const REFUSAL_MESSAGES: Readonly<Record<DeployRefusalReason, (dep?: string, pm?: "npm" | "pnpm" | "yarn") => string>> = {
+  local_path_dependency: (dep) => dep !== undefined
+    ? `Cannot deploy: ${dep} is a local-path dependency. Publish ${dep} to a reachable registry, update package.json and your lockfile, then deploy again.`
+    : "Cannot deploy: a dependency uses a local path. Publish it to a reachable registry, update package.json and your lockfile, then deploy again.",
+  workspace_dependency: (dep) => dep !== undefined
+    ? `Cannot deploy: ${dep} is a workspace dependency. Publish ${dep} to a reachable registry, update package.json and your lockfile, then deploy again.`
+    : "Cannot deploy: a dependency uses a workspace link. Publish it to a reachable registry, update package.json and your lockfile, then deploy again.",
+  runtime_alias_dependency: (dep) => dep !== undefined
+    ? `Cannot deploy: ${dep} aliases a runtime-provided @omega/* package. Depend on the @omega/* package directly (or remove ${dep}), reinstall, then deploy again.`
+    : "Cannot deploy: a dependency aliases a runtime-provided @omega/* package. Depend on the @omega/* package directly, reinstall, then deploy again.",
+  missing_lockfile: (dep, pm) => {
+    const cmd = INSTALL_COMMANDS[pm ?? "npm"];
+    return dep !== undefined
+      ? `Cannot deploy: ${dep} requires a lockfile. Run ${cmd} to write one, then deploy again.`
+      : `Cannot deploy: third-party dependencies require a lockfile. Run ${cmd} to write one, then deploy again.`;
+  },
+  lockfile_mismatch: (_dep, pm) => `Cannot deploy: the lockfile does not match package.json. Run ${INSTALL_COMMANDS[pm ?? "npm"]} to update it, then deploy again.`,
+  multiple_lockfiles: () => "Cannot deploy: lockfiles for more than one package manager are present. Set packageManager in package.json or remove the unused lockfile, then deploy again.",
+  unsupported_package_manager: () => "Cannot deploy: bun lockfiles are not supported for deploys. Run npm install to write package-lock.json and set packageManager to npm, then deploy again.",
+  docker_missing: () => "Cannot deploy: Docker is not installed or not on PATH. Install Docker, then deploy again.",
+  docker_permission_denied: () => "Cannot deploy: Docker refused access to the Docker daemon socket. Grant your user access to Docker (for example, add your user to the docker group), then deploy again.",
+  docker_unreachable: () => "Cannot deploy: cannot connect to the Docker daemon. Start Docker, then deploy again."
+};
+
+function formatDeployRefusal(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const reason = Object.hasOwn(record, "reason") ? record.reason : undefined;
+  if (typeof reason !== "string" || !Object.hasOwn(REFUSAL_MESSAGES, reason)) return undefined;
+  const dep = Object.hasOwn(record, "dependency") ? safePackageName(record.dependency) : undefined;
+  const pm = Object.hasOwn(record, "packageManager") ? safePackageManager(record.packageManager) : undefined;
+  return REFUSAL_MESSAGES[reason as DeployRefusalReason](dep, pm);
+}
