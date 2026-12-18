@@ -373,4 +373,62 @@ describe("tool approvals and tool call events (function model, deterministic)", 
     expect(late.status).toBe(409);
     expect(writes(outbox)).toEqual([]);
   });
+
+  it("reports waiting on GET /studio/v1/runs/{id} while a tool interrupt is resolving, matching totals, trace, and thread views", async () => {
+    const { server, outbox, store } = await start();
+    const createdThread = await call(server, "POST", "/studio/v1/threads", { entryId: "support-tools" });
+    expect(createdThread.status).toBe(201);
+    const threadId = createdThread.body.id as string;
+    const started = await call(server, "POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/runs`, { entry: "support-tools", input: NOTE }, { prefer: "respond-async" });
+    expect(started.status).toBe(202);
+    const runId = started.body.id as string;
+    const waiting = await poll(() => call(server, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`),
+      (answer) => answer.body.interrupts.length > 0, "the write_file approval");
+    const interrupt = waiting.body.interrupts[0] as StudioInterrupt;
+    // Simulate the decision claim race: the interrupt row transitions to `resolving` while the run is still `running`.
+    const db = new DatabaseSync(store);
+    try {
+      const claimed = db.prepare(
+        "UPDATE studio_interrupts SET status = 'resolving', claim_id = 'receipt_decision_race' WHERE id = ? AND status = 'pending'"
+      ).run(interrupt.id);
+      expect(claimed.changes).toBe(1);
+      const raw = db.prepare("SELECT status FROM studio_interrupts WHERE id = ?").get(interrupt.id) as { status: string };
+      expect(raw.status).toBe("resolving");
+    } finally { db.close(); }
+
+    const runView = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}`);
+    expect(runView.status).toBe(200);
+    expect(runView.body.status).toBe("waiting");
+    expect(runView.body.runRecord?.status).toBe("waiting_approval");
+
+    const totals = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}/totals`);
+    expect(totals.status).toBe(200);
+    expect(totals.body.status).toBe("waiting");
+
+    const trace = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}/trace`);
+    expect(trace.status).toBe(200);
+    const runSpan = (trace.body.spans as Array<{ kind: string; status: string }>).find((span) => span.kind === "run");
+    expect(runSpan?.status).toBe("waiting");
+
+    expect(runView.body.threadId).toBe(threadId);
+    const thread = await call(server, "GET", `/studio/v1/threads/${encodeURIComponent(threadId)}`);
+    expect(thread.status).toBe(200);
+    expect(thread.body.status).toBe("waiting");
+
+    const listedInterrupts = await call(server, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`);
+    expect(listedInterrupts.body.interrupts.map((row: StudioInterrupt) => row.status)).toEqual(["pending"]);
+
+    // Release the simulated claim and finish cleanly so the live attempt settles.
+    const releaseDb = new DatabaseSync(store);
+    try {
+      releaseDb.prepare(
+        "UPDATE studio_interrupts SET status = 'pending', claim_id = NULL WHERE id = ? AND status = 'resolving'"
+      ).run(interrupt.id);
+    } finally { releaseDb.close(); }
+
+    const decided = await resolve(server, interrupt.id, { decision: "approve" });
+    expect(decided.status).toBe(200);
+    expect(decided.body.run.status).toBe("succeeded");
+    expect(writes(outbox)).toEqual([NOTE.file]);
+  });
 });

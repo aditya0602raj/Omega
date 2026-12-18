@@ -297,3 +297,25 @@ it.each(["local", "off"] as const)("run GET projects a handle-only finish for in
   expect(view).toHaveProperty("askCalls", [contentLane === "local" ? { ...row, askId: "ask_exact" } : row]);
   expect(validateStudioJsonSchema({ $ref: "#/components/schemas/StudioRunView" }, view, { components: { schemas: STUDIO_COMPONENT_SCHEMAS } })).toEqual([]);
 });
+
+it.each(["local", "external"] as const)("run GET projects status waiting while a %s tool interrupt row is resolving", async (backend) => {
+  const { state, registry } = await fixture();
+  const snapshot = { ...record().run, status: "running", endedAt: null, createdAt: AT, updatedAt: AT, executionId: "live-execution", eventOffset: 0, approvals: [], checkpoints: [] };
+  registry.active.set(snapshot.id, { snapshot, events: [] } as unknown as Parameters<typeof registry.active.set>[1]);
+  const resolvingToolRow = { kind: "tool", status: "resolving" };
+  const resolvedToolRow = { kind: "tool", status: "resolved" };
+  const resolvingApprovalRow = { kind: "approval", status: "resolving" };
+  const makeState = (rows: readonly { kind: string; status: string }[]) => ({
+    ...state,
+    calls: { contentLane: "off" },
+    controls: {
+      interrupts: backend === "local"
+        ? { store: { forRun: () => [...rows] }, toolReviewNotes: async () => [] }
+        : { store: { forRun: () => [] }, external: { forRun: async () => [...rows] }, toolReviewNotes: async () => [] }
+    }
+  }) as unknown as StudioServerState;
+
+  expect(await runGet(makeState([resolvingToolRow]))).toMatchObject({ status: "waiting" });
+  expect(await runGet(makeState([resolvedToolRow]))).toMatchObject({ status: "running" });
+  expect(await runGet(makeState([resolvingApprovalRow]))).toMatchObject({ status: "running" });
+});
