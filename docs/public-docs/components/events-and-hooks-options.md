@@ -981,7 +981,7 @@ maxConcurrentNestedRuns 1          lookups at once: 3, members at once: 1
 
 <details><summary>Source</summary>
 
-The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:189`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:542-562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:821-826`, `packages/core/src/fan-out-limits.ts:46-48`). The task-wide limit (`packages/core/src/harness-os/managed/agent-loop/executor.ts:787-819`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1702-1726`); each runtime's `maxTurns` and `toolConcurrency` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2000-2001`). An agent's own `toolConcurrency` wins, and which calls may run at once (`packages/core/src/runtime.ts:7562-7587`). The member scheduler (`packages/core/src/harness-os/managed/agent-loop/nested-runtime.ts:216-236`, `packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72`).
+The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:189`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:542-562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:821-826`, `packages/core/src/fan-out-limits.ts:46-48`). The task-wide limit (`packages/core/src/harness-os/managed/agent-loop/executor.ts:787-819`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1702-1726`); each runtime's `maxTurns` and `toolConcurrency` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2000-2001`). An agent's own `toolConcurrency` wins, and which calls may run at once (`packages/core/src/runtime.ts:7552-7577`). The member scheduler (`packages/core/src/harness-os/managed/agent-loop/nested-runtime.ts:216-236`, `packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72`).
 
 </details>
 
@@ -1049,7 +1049,7 @@ OpenAI answered 503 to each of the three calls, and Anthropic served each one. T
 
 <details><summary>Source</summary>
 
-The providers and the failover wrapper (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1593-1605`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1290-1308`); the breaker and device health (`packages/core/src/harness-os/device/failover.ts:128-137`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/registry.ts:103-107`). Which errors are hard, and when a call is retried (`packages/core/src/model-retry.ts:228-246`, `packages/core/src/model-retry.ts:346-363`, `packages/core/src/model-retry.ts:503-505`, `packages/core/src/model-retry.ts:374-380`).
+The providers and the failover wrapper (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1593-1605`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1290-1308`); the breaker and device health (`packages/core/src/harness-os/device/failover.ts:128-137`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/registry.ts:103-107`). Which errors are hard, and when a call is retried (`packages/core/src/model-retry.ts:241-259`, `packages/core/src/model-retry.ts:359-376`, `packages/core/src/model-retry.ts:521-523`, `packages/core/src/model-retry.ts:387-398`).
 
 </details>
 
@@ -1275,7 +1275,7 @@ The refund was refused before it ran, and the model was told why. The test also 
 
 <details><summary>Source</summary>
 
-The trace sinks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1570-1577`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1314-1325`). The syscall table (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1931-1940`, `packages/core/src/harness-os/syscall/table.ts:82-173`, `packages/core/src/harness-os/syscall/capabilities.ts:34-50`) and the check before a tool runs (`packages/core/src/runtime.ts:6975-7023`). Findings (`packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100`, `packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1766-1769`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2160-2174`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2412-2415`).
+The trace sinks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1570-1577`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1314-1325`). The syscall table (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1931-1940`, `packages/core/src/harness-os/syscall/table.ts:82-173`, `packages/core/src/harness-os/syscall/capabilities.ts:34-50`) and the check before a tool runs (`packages/core/src/runtime.ts:6965-7013`). Findings (`packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100`, `packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1766-1769`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2160-2174`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2412-2415`).
 
 </details>
 

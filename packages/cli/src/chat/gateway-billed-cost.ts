@@ -42,6 +42,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  AnthropicMessagesProvider,
   OpenAIResponsesAdaptiveProvider,
   createRetryingModelProvider,
   gatewayModel,
@@ -464,6 +465,22 @@ export function resolveGatewayDefaultMaxOutputTokens(env: NodeJS.ProcessEnv): nu
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : GATEWAY_DEFAULT_MAX_OUTPUT_TOKENS;
 }
 
+export function resolveGatewayAnthropicNative(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.OMEGA_ANTHROPIC_NATIVE?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
+}
+
+export function resolveGatewayAnthropicBaseUrl(env: NodeJS.ProcessEnv): string {
+  const raw = env.OMEGA_MODEL_BASE_URL?.trim() || "https://api.anthropic.com";
+  return raw.replace(/\/+$/, "").replace(/\/v1(?:\/messages)?$/, "");
+}
+
+function parseOptionalPositiveTimeoutMs(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : undefined;
+}
+
 export function createGatewayChatProvider(
   env: NodeJS.ProcessEnv,
   requestedModel?: string,
@@ -476,29 +493,54 @@ export function createGatewayChatProvider(
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
   const defaultMaxOutputTokens = resolveGatewayDefaultMaxOutputTokens(env);
-  const apiMode = resolveOpenAIApiMode(env);
-  const configuredContextWindow = !env.OMEGA_MODEL_CONTEXT_WINDOW?.trim()
-    && options?.contextWindow !== undefined
-    && Number.isSafeInteger(options.contextWindow)
-    && options.contextWindow > 0
-    ? options.contextWindow
-    : undefined;
-  const gatewayEnv = configuredContextWindow !== undefined
-    ? { ...env, OMEGA_MODEL_CONTEXT_WINDOW: String(configuredContextWindow) }
-    : env;
-  const inner = gatewayModel({
-    env: gatewayEnv,
-    model: modelId,
-    apiMode,
-    keepsTurnHints: true,
-    fetch: gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()),
-    ...(replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns } : {}),
-    ...(defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens } : {})
-  });
-  const endpointId =
-    inner instanceof OpenAIResponsesAdaptiveProvider && inner.activeTransport === "responses"
-      ? "responses"
-      : "chat-completions";
+  const anthropicNative = resolveGatewayAnthropicNative(env);
+  const recordingFetch = gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch());
+  let inner: ModelProvider;
+  let endpointId: string;
+  if (anthropicNative) {
+    const providerId = env.OMEGA_MODEL_PROVIDER_ID?.trim() || "gateway";
+    const timeoutMs =
+      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
+      parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS);
+    const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
+    inner = new AnthropicMessagesProvider({
+      id: providerId,
+      model: modelId,
+      baseUrl: resolveGatewayAnthropicBaseUrl(env),
+      authMode: "apiKey",
+      token: () => env.OMEGA_MODEL_API_KEY ?? "",
+      maxTokens: defaultMaxOutputTokens ?? GATEWAY_DEFAULT_MAX_OUTPUT_TOKENS,
+      promptCaching: true,
+      fetch: recordingFetch,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {})
+    });
+    endpointId = "messages";
+  } else {
+    const apiMode = resolveOpenAIApiMode(env);
+    const configuredContextWindow = !env.OMEGA_MODEL_CONTEXT_WINDOW?.trim()
+      && options?.contextWindow !== undefined
+      && Number.isSafeInteger(options.contextWindow)
+      && options.contextWindow > 0
+      ? options.contextWindow
+      : undefined;
+    const gatewayEnv = configuredContextWindow !== undefined
+      ? { ...env, OMEGA_MODEL_CONTEXT_WINDOW: String(configuredContextWindow) }
+      : env;
+    inner = gatewayModel({
+      env: gatewayEnv,
+      model: modelId,
+      apiMode,
+      keepsTurnHints: true,
+      fetch: recordingFetch,
+      ...(replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns } : {}),
+      ...(defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens } : {})
+    });
+    endpointId =
+      inner instanceof OpenAIResponsesAdaptiveProvider && inner.activeTransport === "responses"
+        ? "responses"
+        : "chat-completions";
+  }
   const route = { providerId: "gateway", endpointId, modelId };
   declareRouteBilling(route, "gateway");
   const provider: ModelProvider = {

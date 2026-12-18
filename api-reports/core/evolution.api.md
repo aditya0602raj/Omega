@@ -4559,6 +4559,7 @@ interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 

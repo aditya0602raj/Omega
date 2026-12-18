@@ -99,7 +99,7 @@ The prefix selects endpoint, wire format and key header; the suffix is the vendo
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2963-2967`, `packages/core/src/framework.ts:2889-2891`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6845-6860`, `packages/core/src/models.ts:7070-7082`).
+`runAgent` builds the provider with `createProviderFromModel` when no `providers` are given and the model contains a colon, unless a `providerFromModel` option builds it instead (`packages/core/src/framework.ts:2963-2967`, `packages/core/src/framework.ts:2889-2891`). The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch (`packages/core/src/models.ts:6854-6869`, `packages/core/src/models.ts:7079-7091`).
 
 </details>
 
@@ -153,7 +153,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:6905-6906`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7121-7138`; gateway refusal: `packages/core/src/models.ts:10040-10045`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1127-4608`.
+The declaration: `packages/core/src/models.ts:6914-6915`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7130-7147`; gateway refusal: `packages/core/src/models.ts:10082-10087`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1127-4608`.
 
 </details>
 
@@ -161,7 +161,7 @@ The declaration: `packages/core/src/models.ts:6905-6906`, `packages/core/src/mod
 
 <details><summary>Source</summary>
 
-Option declaration: `packages/core/src/models.ts:10016-10030`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
+Option declaration: `packages/core/src/models.ts:10058-10072`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
 
 </details>
 
@@ -209,7 +209,7 @@ The test checks the `Authorization` header of each request, that the proxied pro
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6880-6976`, `packages/core/src/models.ts:7056-7139`.
+The options and where the key is read: `packages/core/src/models.ts:6889-6985`, `packages/core/src/models.ts:7065-7148`.
 
 </details>
 
@@ -258,6 +258,7 @@ The test checks that the MCP server reaches the request as the `mcp` tool and th
 | `isTransient` | `(err: unknown) => boolean` | No | — | Override the transport-error classifier. |
 | `isAdditionalReplaySafe` | `(err: unknown) => boolean` | No | — | Permits a caller to identify an additional replay-safe response class. Explicit `replaySafe: false` remains terminal. Text and tool calls are never replayed. |
 | `resendStreamCutBeforeOutput` | `boolean` | No | `false` | Grant: send a stream again when its only request was answered (status line and headers) and its socket was then closed or reset by the other side before any model output arrived. The stream parser decides what is output: a content, tool-call, reasoning or usage delta is, and so is any raw frame other than an empty Chat Completions frame; SSE comments, heartbeats, keep-alives and a role-only frame are not. Up to 3 such resends per call chain, inside `maxRetries` and `totalRetryBudgetMs` (the lower limit wins): retry layers, model routers, provider failovers and fallback chains share the count, and the next cut ends the call with its error. Once an attempt of the call produced model output, the call gets no more of them. Each one waits the wrapper's backoff for its attempt with jitter, whatever `jitter` is: between half and all of `baseDelayMs * 2 ** attempt`, capped at `maxDelayMs`, or longer when the error asks for a longer wait. A run also has a budget across its calls (`ModelRetryOptions.resendStreamCutRunBudget`). Every other veto applies first (dispatch evidence, a one-key replay ban, `replaySafe: false`, an abort, committed output, `maxRetries`, `totalRetryBudgetMs`). It is not used for a request whose body carries a provider-executed tool (web search, code execution, computer use, MCP through the provider, any tool that is not a client function), that turns on a provider search, that goes to a model or host that searches on every call, or whose `metadata.idempotent` is `false`. |
+| `resendStreamCutAfterOutput` | `boolean` | No | `false` | Opt-in: retry mid-flight transport cuts (`ModelStreamInterruptedError` with `transportCut: true`) after output, emitting `model.stream.retracted` while honoring all replay vetoes and budgets. |
 | `resendStreamCutRunBudget` | `number` | No | `10` | The most stream-cut resends (`ModelRetryOptions.resendStreamCutBeforeOutput`) one Omega run may send across all of its model calls, a non-negative integer. Past it the grant stops for that run: a cut fails the call as it does without the grant, and the run's stream carries one `model.stream.retracted` event whose metadata has `reason: "stream_cut_resend_budget_exhausted"` and the budget. A call made outside a run has only the per-call limit. Re-wrapping a retrying provider keeps the budget it was built with unless the new options set this field. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Injected sleep (tests pass a controlled promise). Default real setTimeout. |
 | `onRetry` | `(info: ModelRetryInfo) => void` | No | — | Called for each retry, before the backoff wait, for example to trace it or show the wait in a UI. `request` is the caller's own request, so a host can tell its calls from other users of the same shared wrapper. |
@@ -284,6 +285,7 @@ The test checks that the MCP server reaches the request as the `mcp` tool and th
 - **`onRetry`** runs before each wait with the retry number, the wait in milliseconds, the error and the request. **`onRetryResume`** runs after the wait, right before the call is sent again, so a UI can clear a "waiting" message. It does not run when the request is aborted during the wait.
 - **`resendStreamCutBeforeOutput`** is a grant, `false` by default. Turn it on when a relay or load balancer can answer a stream with headers and then close or reset the connection before the model sends anything: such a stream is sent again, up to 3 times per call chain and within `maxRetries`, shared by nested retry wrappers, routers, failovers and fallbacks. Each resend waits between half and all of the backoff for its attempt. Any model output (a content, tool-call, reasoning or usage delta) ends the call's resends, and a provider-executed tool or provider search, a model or host that searches on every call, or `metadata.idempotent: false` rules them out; every other veto applies first. A fourth cut, or a cut the budget cannot cover, fails with the cut's own error.
 - **`resendStreamCutRunBudget`** caps the stream-cut resends of one Omega run across all of its model calls, 10 by default. Past it the call fails as it does without the grant, and the run's stream carries one `model.stream.retracted` event with `reason: "stream_cut_resend_budget_exhausted"` and the budget. A call made outside a run has only the per-call limit. Each resend calls `onRetry` with `resentAfterCut: true` and `cutCause`, and the stream yields a `model.stream.retracted` event with `resent_after_cut: true`; both attempts may be billed.
+- **`resendStreamCutAfterOutput`** (`false` by default) opts into retrying post-output transport cuts (`transportCut: true`), emitting `model.stream.retracted` while keeping all replay vetoes and retry budgets.
 - **`sleep`** does the waiting, `setTimeout` by default. It is called between `onRetry` and `onRetryResume` with the wait in milliseconds. Tests pass one that returns at once; a scheduler can pass its own timer.
 
 When a transport failure interrupts a stream after reasoning alone, the wrapper may send one replacement within the remaining count and wait budget. You keep the first attempt’s reasoning; the replacement’s leading reasoning is not forwarded as `model.stream.reasoning`. Raw diagnostic frames still describe each attempt. A provider that exposes thinking only in raw diagnostics has not emitted a `model.stream.reasoning` event; the ordinary pre-output retry policy still applies. A malformed payload is not itself proof of a transport interruption. If the replacement fails, its error is final. Both attempts may be billed. Text or a tool-call start prevents replay, and an aborted `signal` ends the wait and the call.
@@ -350,7 +352,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:94-202`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:362-366`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:320-329`. What counts as transient: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:650-652`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:362-499`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:501-556`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:121-136`, `packages/core/src/models.ts:4889`, `packages/core/src/model-provider-http-error.ts:30-70`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:101-215`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:375-379`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:361-367`, `packages/core/src/model-retry.ts:333-342`. What counts as transient: `packages/core/src/model-retry.ts:323-341`, `packages/core/src/model-retry.ts:692-694`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:375-517`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:519-574`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:121-136`, `packages/core/src/models.ts:4889`, `packages/core/src/model-provider-http-error.ts:30-70`.
 
 </details>
 
@@ -529,7 +531,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1526-1650`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4679-4834`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4443-4620`, `packages/core/src/framework.ts:4917-4942`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5977-5995`, `packages/core/src/runtime.ts:11140-11184`.
+The options: `packages/core/src/framework.ts:1526-1650`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4679-4834`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4443-4620`, `packages/core/src/framework.ts:4917-4942`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5967-5985`, `packages/core/src/runtime.ts:11131-11175`.
 
 </details>
 
@@ -687,7 +689,7 @@ Its test sends one request through every prefix and checks the endpoint, key var
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6845-6860`, `packages/core/src/models.ts:7008-7139`, `packages/core/src/framework.ts:2959-2967`.
+`packages/core/src/models.ts:6854-6869`, `packages/core/src/models.ts:7017-7148`, `packages/core/src/framework.ts:2959-2967`.
 
 </details>
 
@@ -838,7 +840,7 @@ A provider may drop a parameter its endpoint rejects. Anthropic sends no tempera
 
 <details><summary>Source</summary>
 
-The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5225-5284`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5125-5368`.
+The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5225-5284`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5130-5373`.
 
 </details>
 
@@ -1138,7 +1140,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9762-9765`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5256`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9752-9755`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5256`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
 
 </details>
 
@@ -1246,7 +1248,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9895-9903`, `packages/core/src/runtime.ts:9762-9765`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4889`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-327`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4511`, `packages/core/src/framework.ts:4931-4933`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9937-9945`, `packages/core/src/runtime.ts:9752-9755`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4889`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:76-327`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4511`, `packages/core/src/framework.ts:4931-4933`.
 
 </details>
 
@@ -1263,12 +1265,12 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 > - With Anthropic's `promptCaching` on, cached prompt tokens are priced at the input rate unless the price sets cache rates. See [Prompt caching](models-and-providers-options.md#prompt-caching).
 > - A router gives no token-by-token output unless you set `streamLive: true`. Then a route that fails part-way has already shown its partial answer, and your UI must drop it on the `model.stream.retracted` event.
 > - `createVertexGeminiStreamingProvider` does not map a renamed tool back to its real name. On that route, name tools with at most 64 letters, digits, `_`, `.` and `-`, starting with a letter or `_` ([Tool schemas](models-and-providers-options.md#tool-schemas)).
-> - `omega providers add` writes the v2 account store, `~/.omega/providers.json` (under `OMEGA_HOME` when set, mode 0600). Custom provider lists default to the same file; set `OMEGA_PROVIDERS_FILE` to keep them apart.
+> - `omega provider add` stores the key in clear text in `~/.omega/providers.json` (under `OMEGA_HOME` when it is set), with file mode 0600.
 > - Swapping the model string swaps the model, not its behaviour. See [Provider portability](../concepts/portability.md).
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6845-6860`, `packages/core/src/models.ts:7056-7139`. The request bodies the providers build: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5125-5368`. The text the providers read from a reply: `packages/core/src/models.ts:1247-1251`, `packages/core/src/models.ts:8432-8458`, `packages/core/src/models.ts:6155-6167`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8639-8707`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1478-1531`, `packages/core/src/framework.ts:603-619`, `packages/core/src/framework.ts:643-678`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5234-5237`. The router collects each route's stream: `packages/core/src/framework.ts:4513-4619`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
+The providers and their routes: `packages/core/src/models.ts:6854-6869`, `packages/core/src/models.ts:7065-7148`. The request bodies the providers build: `packages/core/src/models.ts:1520-1623`, `packages/core/src/models.ts:3038-3215`, `packages/core/src/models.ts:5130-5373`. The text the providers read from a reply: `packages/core/src/models.ts:1247-1251`, `packages/core/src/models.ts:8441-8467`, `packages/core/src/models.ts:6164-6176`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8648-8716`. What retry covers: `packages/core/src/model-retry.ts:375-407`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1478-1531`, `packages/core/src/framework.ts:603-619`, `packages/core/src/framework.ts:643-678`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5234-5237`. The router collects each route's stream: `packages/core/src/framework.ts:4513-4619`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
 
 </details>
 

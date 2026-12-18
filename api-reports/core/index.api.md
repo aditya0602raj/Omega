@@ -17716,7 +17716,7 @@ export interface CollectModelStreamOptions {
 }
 
 // @public
-export const COMMAND_OUTPUT_DEFAULT_CHARS = 25000;
+export const COMMAND_OUTPUT_DEFAULT_CHARS = 10000;
 
 // @public
 export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES: number;
@@ -17734,7 +17734,7 @@ export const COMMAND_OUTPUT_SPILL_MAX_BYTES: number;
 export const COMMAND_OUTPUT_SPILL_MAX_FILES = 100;
 
 // @public
-export const COMMAND_STDERR_DEFAULT_CHARS = 15000;
+export const COMMAND_STDERR_DEFAULT_CHARS = 4000;
 
 // @public
 export type CommandExec = (spec: CommandSpec, opts: {
@@ -42791,6 +42791,9 @@ export function isSocietySchedulerError(value: unknown): value is SocietySchedul
 export function isStreamingModelProvider(provider: ModelProvider): provider is StreamingModelProvider;
 
 // @public
+export function isStreamTransportCutError(error: unknown): boolean;
+
+// @public
 export function isStructurallyEmpty(content: JsonValue): boolean;
 
 // @public
@@ -45823,6 +45826,7 @@ export type LocalSandboxPolicy = SandboxPolicy & {
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
     readonly extraWritablePaths?: readonly string[];
+    readonly extraReadOnlyPaths?: readonly string[];
     readonly kernelReadableProtectedPaths?: readonly string[];
     readonly confinedDeletePrograms?: readonly string[];
     readonly tempDirectory?: SandboxTempDirectoryMode;
@@ -51936,6 +51940,7 @@ export interface ModelRetryOptions {
         request: ModelRequest;
     }) => void;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly resendStreamCutBeforeOutput?: boolean;
     readonly resendStreamCutRunBudget?: number;
     readonly sleep?: (ms: number) => Promise<void>;
@@ -53018,12 +53023,23 @@ export interface ModelStreamForwardSource {
 }
 
 // @public
+export interface ModelStreamInterruptedDetails {
+    readonly bytesReceived?: number;
+    readonly cause?: unknown;
+    readonly eventsReceived?: number;
+    readonly transportCut?: boolean;
+}
+
+// @public
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string);
+    constructor(providerId: string, api: string, expected: string, message?: string, details?: ModelStreamInterruptedDetails);
     readonly api: string;
+    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
+    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
+    readonly transportCut?: boolean;
 }
 
 // @public
@@ -76695,7 +76711,7 @@ export type ReadOnlySqlCheck = {
 export function readPromotionRollbackMarker(decision: PromotionDecision): PromotionRollbackMarker | undefined;
 
 // @public
-export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncIterable<string>;
+export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
 export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
@@ -80163,6 +80179,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
     readonly extraWritablePaths: "refuse";
+    readonly extraReadOnlyPaths: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
     readonly confinedDeletePrograms: "refuse";
     readonly tempDirectory: "ignore";
@@ -84337,6 +84354,7 @@ export interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -94106,6 +94124,16 @@ export interface SqlToolsOptions {
     readonly namePrefix?: string;
     readonly readOnlyTransaction?: boolean;
     readonly timeoutMs?: number;
+}
+
+// @public
+export interface SseStreamContext {
+    // (undocumented)
+    readonly api: string;
+    // (undocumented)
+    readonly expected?: string;
+    // (undocumented)
+    readonly providerId: string;
 }
 
 // @public

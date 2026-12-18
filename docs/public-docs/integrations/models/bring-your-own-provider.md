@@ -170,7 +170,7 @@ Every gate passes except the live one, so the verdict is `warning` and `ready` i
 
 <details><summary>Source</summary>
 
-The request the kit's smoke call sends: `packages/core/src/models.ts:6469-6513`. The gates and the verdict: `packages/core/src/models.ts:6766-6789`, `packages/core/src/models.ts:7453-7455`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
+The request the kit's smoke call sends: `packages/core/src/models.ts:6478-6522`. The gates and the verdict: `packages/core/src/models.ts:6775-6798`, `packages/core/src/models.ts:7462-7464`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
 
 </details>
 
@@ -281,7 +281,7 @@ The test checks both requests, one tool run, and the mapping of `toolChoice`: `o
 
 <details><summary>Source</summary>
 
-The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6121`, `packages/core/src/runtime.ts:8369-8377`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:4518-4527`.
+The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6111`, `packages/core/src/runtime.ts:8359-8367`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:4518-4527`.
 
 </details>
 
@@ -849,7 +849,7 @@ The test runs it twice and checks the same challenge, the agent on the request, 
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:184-249`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9654-9684`. The smoke call and its deadline: `packages/core/src/models.ts:6469-6513`, `packages/core/src/models.ts:9619-9636`. The gates, the verdict and redaction: `packages/core/src/models.ts:6735-6843`, `packages/core/src/models.ts:7298-7401`, `packages/core/src/models.ts:7447-7457`, `packages/core/src/models.ts:7469-7486`. Release evidence and the proof receipt: `packages/core/src/models.ts:7200-7264`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
+The options: `packages/core/src/models.ts:184-249`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9696-9726`. The smoke call and its deadline: `packages/core/src/models.ts:6478-6522`, `packages/core/src/models.ts:9661-9678`. The gates, the verdict and redaction: `packages/core/src/models.ts:6744-6852`, `packages/core/src/models.ts:7307-7410`, `packages/core/src/models.ts:7456-7466`, `packages/core/src/models.ts:7478-7495`. Release evidence and the proof receipt: `packages/core/src/models.ts:7209-7273`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
 
 </details>
 
@@ -868,7 +868,7 @@ The options: `packages/core/src/models.ts:184-249`, `packages/model-provider-ada
 
 <details><summary>Source</summary>
 
-The smoke request: `packages/core/src/models.ts:6485-6513`. The deadline races the call without a signal: `packages/core/src/models.ts:9619-9636`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
+The smoke request: `packages/core/src/models.ts:6494-6522`. The deadline races the call without a signal: `packages/core/src/models.ts:9661-9678`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
 
 </details>
 

@@ -10,9 +10,9 @@
       "packages/core/src/permissions.ts:1136-1141": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "80c764f71d6e" }],
       "packages/core/src/permissions.ts:210": [{ "text": "listRequests(filter?: PermissionRequestFilter): Promise<PermissionRequestRecord[]>;", "sha": "6f08a0137b96" }],
       "packages/core/src/permissions.ts:615-622": [{ "text": "approve(id: string, input: Omit<PermissionDecisionInput, \"approved\"> = {}): Promise<PermissionDecisionResult> {", "sha": "7b53272a9d94" }],
-      "packages/core/src/runtime.ts:10156-10251": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "440a04262c7d" }],
-      "packages/core/src/runtime.ts:10247-10250": [{ "text": "if (raw === undefined || raw === null) return undefined;", "sha": "ceaaad896bc0" }],
-      "packages/core/src/runtime.ts:11101-11133": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }]
+      "packages/core/src/runtime.ts:10146-10241": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "440a04262c7d" }],
+      "packages/core/src/runtime.ts:10237-10240": [{ "text": "if (raw === undefined || raw === null) return undefined;", "sha": "ceaaad896bc0" }],
+      "packages/core/src/runtime.ts:11092-11124": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }]
     }
   }
 }

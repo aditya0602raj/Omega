@@ -958,4 +958,91 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(pid.snapshot().verifiedCheckpoints).toBe(1);
     expect(pid.snapshot().mutatedSinceLastVerification).toBe(false);
   });
+
+  it("does not stack preFinishCheck ahead of contractVerifier when contractVerifier is explicitly enabled", async () => {
+    const ws = makeTempDir("omega-cv-prefinish-handoff-");
+    const sandbox = new LocalSandbox(ws);
+    let solverCalls = 0;
+    let verifierCalls = 0;
+    const provider: ModelProvider = {
+      id: "handoff-stub",
+      supports: ["text"],
+      async generate(req) {
+        if (req.agent.id === "omega-contract-verifier") {
+          verifierCalls += 1;
+          if (verifierCalls === 1) {
+            return { content: "", toolCalls: [{ id: "vs1", name: "verify_shell", arguments: { command: "echo ok" } }] };
+          }
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: all requirements verified" };
+        }
+        solverCalls += 1;
+        if (solverCalls === 1) {
+          return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.txt", content: "v1" } }] };
+        }
+        if (solverCalls === 2) {
+          return {
+            content: "",
+            toolCalls: Array.from({ length: 4 }, (_, i) => ({ id: `sa-${i}`, name: "shell", arguments: { command: `step_${i}` } }))
+          };
+        }
+        if (solverCalls === 3) {
+          return {
+            content: "",
+            toolCalls: Array.from({ length: 3 }, (_, i) => ({ id: `sb-${i}`, name: "shell", arguments: { command: `step_b_${i}` } }))
+          };
+        }
+        return { content: "Completed and verified." };
+      }
+    };
+    const writeFileTool = defineTool({
+      name: "file_write",
+      mutating: true,
+      description: "Write file",
+      inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+      async execute(args) {
+        writeFileSync(path.join(ws, String((args as { path: string }).path)), String((args as { content: string }).content));
+        return { ok: true };
+      }
+    });
+    const shellTool = defineTool({
+      name: "shell",
+      mutating: true,
+      description: "Run command",
+      inputSchema: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+      async execute() { return { exitCode: 0, stdout: "ok" }; }
+    });
+    const trace = new InMemoryTraceSink();
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(writeFileTool).register(shellTool),
+      trace,
+      maxTurns: 12
+    });
+    const out = await runtime.run(
+      { id: "solver", name: "Solver", instructions: "Solve.", model: "handoff-stub", tools: ["file_write", "shell"], sandbox: { mode: "none" as const } },
+      { input: "Write app.txt and verify it." },
+      {
+        sandbox,
+        verifyGate: {
+          entryPointsFound: () => false,
+          invokesEntryPoint: () => false,
+          graderPathsAbsent: () => true,
+          testsRan: () => false
+        },
+        contractVerifier: {
+          provider,
+          workspaceRoot: ws,
+          allowShellProbes: true,
+          maxRepairCycles: 1,
+          maxTurns: 4,
+          timeoutMs: 10_000
+        }
+      }
+    );
+    expect(out.content).toBe("Completed and verified.");
+    expect(solverCalls).toBe(4);
+    expect(verifierCalls).toBe(2);
+    expect(trace.events.some((e) => e.kind === "model.pre_finish_verify.continued")).toBe(false);
+    expect(trace.events.some((e) => e.kind === "model.contract_verify.completed")).toBe(true);
+  });
 });

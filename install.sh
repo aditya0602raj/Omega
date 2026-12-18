@@ -331,7 +331,7 @@ artifact_layout_matches() {
     const allowGithub = process.argv[2] === "1";
     const valid = publishedDir
       ? pkg.name === "@future-agi/omega"
-      : pkg.name === "@omega/cli" || (allowGithub && pkg.name === "@future-agi/omega");
+      : pkg.name === "@omega/cli" || pkg.name === "@future-agi/omega";
     if (!valid) process.exit(1);
   ' "${pkg_json}" "${allow_github}" >/dev/null 2>&1
 }
@@ -659,7 +659,9 @@ else
   TARBALL="${STAGE_DIR}/${TARBALL_NAME}"
   [ -f "${TARBALL}" ] || die "npm pack did not produce ${TARBALL}"
 fi
-npm install --offline --prefix "${STAGE_DIR}/install" --ignore-scripts --no-audit --no-fund "${TARBALL}"
+# Install under @omega/cli whatever the tarball's name: a GitHub release asset is published as
+# @future-agi/omega, and install.sh, install-remote.sh and `omega update --yes` expect this layout.
+npm install --offline --prefix "${STAGE_DIR}/install" --ignore-scripts --no-audit --no-fund "@omega/cli@file:${TARBALL}"
 
 BIN="${STAGE_DIR}/install/node_modules/.bin/omega"
 [ -x "${BIN}" ] || die "Packed install did not produce an omega executable"
@@ -672,6 +674,10 @@ else
   die "Packed install did not contain @future-agi/omega or @omega/cli under ${STAGE_DIR}/install/node_modules"
 fi
 [ -d "${INSTALLED_PACKAGE}" ] && [ ! -L "${INSTALLED_PACKAGE}" ] || die "Packed install unexpectedly links to the checkout"
+node -e '
+  const pkg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  if (pkg.name !== "@omega/cli" && pkg.name !== "@future-agi/omega") process.exit(1);
+' "${INSTALLED_PACKAGE}/package.json" >/dev/null 2>&1   || die "Tarball is not the Omega CLI: its package.json is not named @omega/cli or @future-agi/omega"
 if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ] && [ -z "${VERIFIED_TARBALL}" ]; then
   [ -f "${INSTALLED_PACKAGE}/python-bridge/runtimes.js" ] || die "Packed install did not include python-bridge/runtimes.js"
   [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/bootstrap.py" ] || die "Packed install did not include python-bridge/omega_bridge/bootstrap.py"

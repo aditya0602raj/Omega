@@ -13,7 +13,7 @@ import type { ArtifactService } from "./artifact-service.js";
 import { runtimeSessionId } from "./workflow-session-admission.js";
 import { agentMemorySelectionEnabled, createAgentMemoryRecall, pinRecallNow, supportsAgentMemoryRecall, type AgentMemoryRecall, type AgentMemorySelectionSkip } from "./agent-memory-recall.js";
 import { finiteRuntimeLimit } from "./runtime-finite-limit.js";
-import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js";
+import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js"; import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { createModelNoSendAttempt, isModelResendVetoed, type ModelResendVetoAttempt } from "./model-no-send.js";
 import {
   resolveRuntimeModelRetryOptions,
   retryTransientModelCall,
@@ -5288,23 +5288,12 @@ export class OmegaRuntime {
         if (modelCallBudgetContent.length > 0 && modelCallBudget !== undefined) {
           if (modelCallBudget.markMidpointSent) modelCallBudgetMidpointSent = true;
           if (modelCallBudget.markLowBudgetSent) modelCallBudgetLowSent = true;
-          if (
-            modelCallBudget.phase === "opening" &&
-            turnMessages.length > 0 &&
-            turnMessages[0]!.role === "system" &&
-            typeof turnMessages[0]!.content === "string"
-          ) {
-            const [firstSystem, ...restMessages] = turnMessages;
-            turnMessages = [
-              { ...firstSystem!, content: `${firstSystem!.content}\n\n${modelCallBudgetContent}` },
-              ...restMessages
-            ];
-          } else {
-            turnMessages = [...turnMessages, {
-              role: "system" as const,
-              content: modelCallBudgetContent
-            }];
-          }
+          // Append as a suffix system turn hint rather than mutating turnMessages[0] so the
+          // leading system prompt prefix stays byte-immutable for provider KV prompt caching.
+          turnMessages = [...turnMessages, {
+            role: "system" as const,
+            content: modelCallBudgetContent
+          }];
           await inputTrace.record(traceEvent(traceId, runId, "runtime.budget_warning", {
             turn,
             phase: modelCallBudget.phase ?? "budget",
@@ -5473,7 +5462,7 @@ export class OmegaRuntime {
         // later capable rebind while ensuring evidence never claims bytes the transport did not see.
         // Each physical call of the turn records what it sends, a context-overflow refit included.
         // One monotonic origin across provider attempts/backoff, before the logical request starts.
-        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, userVisibleTextEmitted: false };
+        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, outputSeen: false, userVisibleTextEmitted: false };
         // The provider defaults the last recorded request applied, read from what the provider builds for it; the response hook receives them.
         let turnAppliedDefaults: JsonObject | undefined;
         const hardBudgetHint = { hardBudget: this.spendBudget !== undefined && (this.spendBudget.mode ?? "block") === "block" };
@@ -5486,7 +5475,7 @@ export class OmegaRuntime {
           // A refit records a new call; transport retries/backoff still share their request's origin.
           if (refit !== undefined) {
             streamTiming.startedAt = performance.now();
-            streamTiming.firstChunkMs = undefined;
+            streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false;
           }
           const wireAgent = modelRequestRecallAgent(sent.agent);
           if (wireAgent !== sent.agent) sent = carryProviderRequestMask(sent, { ...sent, agent: wireAgent });
@@ -5674,10 +5663,11 @@ export class OmegaRuntime {
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
+          !verifyGateMaySendBack &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          (verifyGate === undefined || (verifyGateFallbackUsed && verifyGateNudges === 0)) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -5888,42 +5878,42 @@ export class OmegaRuntime {
                   layer: "transport"
                 }));
               },
-              () => retryTransientModelCall(
-                async () => {
-                  streamTiming.startedAt = performance.now();
-                  streamTiming.firstChunkMs = undefined;
-                  streamTiming.userVisibleTextEmitted = false;
-                  const gatewayReplay = createOneKeyGatewayReplayScope();
-                  try {
-                    return await gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
-                      sourceTimestamps ? () => { finalResponseProducedAtMs = Date.now(); } : undefined, inputTrace, ownField(options, "onModelFailure"), admitModelDispatch)));
-                  } catch (error) {
-                    const reason = onModelRefusal === "error" ? modelRefusalFailureReason(error) : undefined;
-                    const failure = gatewayReplay.failure(error);
-                    if (reason !== undefined) {
-                      throw withOneKeyGatewayEvidence(markCoreRefusal(new OmegaModelRefusalError(callProvider.id, request.agent.model, reason), "policy"), // core's refusal
-                        oneKeyGatewayEvidenceOf(failure));
+              () => { const retryPolicy = ownField(options, "modelRetry") !== undefined ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions) : this.modelRetry;
+                let attemptNoSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
+                return retryTransientModelCall(
+                  async () => {
+                    streamTiming.startedAt = performance.now(); streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false; streamTiming.userVisibleTextEmitted = false;
+                    const gatewayReplay = createOneKeyGatewayReplayScope(); const noSend = createModelNoSendAttempt(callProvider, request, callProvider.stream ?? callProvider.generate); attemptNoSend = noSend;
+                    try {
+                      return await noSend.run(() => gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
+                        sourceTimestamps ? () => { finalResponseProducedAtMs = Date.now(); } : undefined, inputTrace, ownField(options, "onModelFailure"), admitModelDispatch))));
+                    } catch (error) {
+                      noSend.finish();
+                      const reason = onModelRefusal === "error" ? modelRefusalFailureReason(error) : undefined;
+                      const failure = gatewayReplay.failure(error);
+                      if (reason !== undefined) {
+                        throw withOneKeyGatewayEvidence(markCoreRefusal(new OmegaModelRefusalError(callProvider.id, request.agent.model, reason), "policy"), // core's refusal
+                          oneKeyGatewayEvidenceOf(failure));
+                      }
+                      throw failure;
+                    } finally { noSend.finish(); }
+                  },
+                  {
+                    policy: retryPolicy,
+                    signal: runSignal,
+                    canRetryError: (error) => canRetryRuntimeStreamError(streamTiming.outputSeen || streamTiming.firstChunkMs !== undefined, retryPolicy, error, attemptNoSend, request),
+                    onRetry: async ({ attempt, errorClass, delayMs }) => {
+                      if (streamTiming.outputSeen || streamTiming.firstChunkMs !== undefined) await emitRuntimeStreamCutRetracted(inputTrace, traceId, runId, turn, callProvider.id, request.agent.model, attempt, retryPolicy.maxRetries, onModelStreamEvent, context);
+                      await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
+                        turn,
+                        attempt,
+                        class: errorClass,
+                        delayMs,
+                        layer: "runtime"
+                      }));
                     }
-                    throw failure;
                   }
-                },
-                {
-                  policy: ownField(options, "modelRetry") !== undefined
-                    ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions)
-                    : this.modelRetry,
-                  signal: runSignal,
-                  canRetryError: () => streamTiming.firstChunkMs === undefined,
-                  onRetry: async ({ attempt, errorClass, delayMs }) => {
-                    await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
-                      turn,
-                      attempt,
-                      class: errorClass,
-                      delayMs,
-                      layer: "runtime"
-                    }));
-                  }
-                }
-              )
+                ); }
             );
           };
           // wrapModelCall hooks wrap the provider call. The first send is the recorded request; a repeat or
@@ -7742,7 +7732,7 @@ export class OmegaRuntime {
                 );
                 let modelBoundPayload = heldMetadataField(existing, "reviewerResponded") === true
                   ? await this.screenModelBoundToolResult(replayedContent as JsonValue, call, traceId, runId)
-                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context);
+                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true);
                 if (heldMetadataField(existing, "reviewerResponded") !== true) { // a reviewer's response is human-authored, not tool output
                   const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
                   throwIfRuntimeAborted(runSignal);
@@ -8659,7 +8649,7 @@ export class OmegaRuntime {
           let modelBoundPayload: JsonValue = result.ok
             ? heldMetadataField(result, "repeatSuppressed") === true
               ? result.content
-              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context)
+              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true)
             : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
           // Guardrail `tool_result` stage: reads exactly what the model would read (after the projection and the secret screen).
           const resultGuard = await guardTool("tool_result", modelBoundPayload, call);
@@ -10092,7 +10082,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined; userVisibleTextEmitted?: boolean },
+    streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10121,7 +10111,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined; userVisibleTextEmitted?: boolean },
+    streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10295,9 +10285,9 @@ export class OmegaRuntime {
           }
           if (kind === "model.stream.failed") streamFailed = true;
           else if (kind === "model.stream.retracted") streamFailed = false;
-          const output = streamTiming.firstChunkMs === undefined ? modelStreamEventHasOutput(event) : false;
+          const output = streamTiming.firstChunkMs === undefined || streamTiming.outputSeen !== true ? modelStreamEventHasOutput(event) : false;
           // Once a raw payload could hide earlier output, omit this call rather than guess its receipt.
-          if (kind === "model.stream.raw" && output === undefined) unrecognizedRaw = true;
+          if (kind === "model.stream.raw" && output === undefined) unrecognizedRaw = true; if (output === true || (kind === "model.stream.raw" && output === undefined)) streamTiming.outputSeen = true;
           if (!unrecognizedRaw && streamTiming.firstChunkMs === undefined && output === true) {
             // Buffered routers carry a non-enumerable receipt; replay time is not first-chunk time.
             const receipt = Object.getOwnPropertyDescriptor(event, Symbol.for("omega.modelStream.receivedAt"));
@@ -10443,9 +10433,10 @@ export class OmegaRuntime {
     traceId: string,
     runId: string,
     /** The run's context object: a flagged result taints it (run-injection-taint.ts). */
-    context: RuntimeContext
+    context: RuntimeContext,
+    rawStringToolResults = false
   ): Promise<JsonValue> {
-    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults });
+    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults, rawStringToolResults });
     if (projection.projectionError !== undefined) {
       await this.trace.record(traceEvent(traceId, runId, "tool.projection_failed", {
         name: call.name,
@@ -13264,6 +13255,53 @@ function compactOlderToolResults(results: ToolResult[]): void {
       }
     };
   }
+}
+
+function canRetryRuntimeStreamError(
+  outputSeen: boolean,
+  policy: ResolvedRuntimeModelRetryPolicy,
+  error: unknown,
+  attempt: ModelResendVetoAttempt | undefined,
+  request: ModelRequest
+): boolean {
+  const isTransportCut = error instanceof ModelStreamInterruptedError
+    && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
+  if (!outputSeen) {
+    return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
+  }
+  return policy.resendStreamCutAfterOutput
+    && isTransportCut
+    && !isModelResendVetoed(attempt, request);
+}
+
+async function emitRuntimeStreamCutRetracted(
+  inputTrace: TraceSink,
+  traceId: string,
+  runId: string,
+  turn: number,
+  providerId: string,
+  model: string,
+  retry: number,
+  maxRetries: number,
+  onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
+  context: RuntimeContext
+): Promise<void> {
+  const retracted: ModelStreamEvent = {
+    kind: "model.stream.retracted",
+    metadata: {
+      reason: "stream_cut_after_output",
+      resent_after_output_cut: true,
+      providerId,
+      retry,
+      maxRetries
+    }
+  };
+  await inputTrace.record(traceEvent(traceId, runId, retracted.kind, {
+    turn,
+    model,
+    ...modelStreamEventToJson(retracted)
+  }));
+  await onModelStreamEvent?.(retracted, { ...context, turn, model, streaming: true });
 }
 
 const RUNTIME_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
