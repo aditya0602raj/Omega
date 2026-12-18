@@ -1,15 +1,7 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 162,
+  "maxEntries": 161,
   "entries": [
-    {
-      "package": "packages/agent-server",
-      "file": "src/deploy/a6-case2-candidate-no-store-write.test.ts",
-      "reason": "Fails on main (1 of 1 tests fail). First failure: a prepared candidate leaves the live bootstrap's store bytes untouched until it is activated: AssertionError: expected { Object (files, db, ...) } to deeply equal { Object (files, db, ...) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
     {
       "package": "packages/agent-server",
       "file": "src/serve/langgraph-wire-messages.test.ts",
