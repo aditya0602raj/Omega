@@ -5,14 +5,17 @@
  * Without `--entry`, an entries list longer than 1000 ids is refused before any presets read. A failure on any read
  * fails the whole command; nothing is retried.
  */
-import { InvalidResponseError, segment, studioReadCommand, UsageError, wholeOption, type StudioReadCommand, type StudioReadContext, type StudioReadIo } from "./studio-read-remote.js";
+import { InvalidResponseError, RemoteError, RemoteStatusError, segment, studioReadCommand, UsageError, wholeOption, type StudioReadCommand, type StudioReadContext, type StudioReadIo } from "./studio-read-remote.js";
 
 const CONNECTION = "[--server <url> --token-file <path>]";
 const FILTERS = "[--entry <id>] [--name <text>] [--metadata <json>]";
 export const ASSISTANTS_COMMAND_USAGE = [
   `omega assistants list [--entry <id>] [--json] ${CONNECTION}`,
   `omega assistants search ${FILTERS} [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] ${CONNECTION}`,
-  `omega assistants count ${FILTERS} [--json] ${CONNECTION}`
+  `omega assistants count ${FILTERS} [--json] ${CONNECTION}`,
+  `omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] ${CONNECTION}`,
+  `omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] ${CONNECTION}`,
+  `omega assistants delete <id> [--delete-threads] [--json] ${CONNECTION}`
 ];
 const SORTS: Readonly<Record<string, string>> = { id: "id", entry: "entryId", name: "name", created: "createdAt", updated: "updatedAt" };
 /** Without --entry, the most entries whose catalogs one command reads, one request each. */
@@ -83,6 +86,14 @@ async function catalogs(context: StudioReadContext): Promise<unknown[]> {
   return found;
 }
 
+function parseJsonObjectOption(raw: string | undefined, flag: string): Record<string, unknown> | undefined {
+  if (raw === undefined) return undefined;
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw new UsageError(`${flag} must be a JSON object.`); }
+  if (!object(parsed)) throw new UsageError(`${flag} must be a JSON object.`);
+  return parsed;
+}
+
 const command: StudioReadCommand = {
   family: "assistants",
   noun: "Assistant",
@@ -91,9 +102,42 @@ const command: StudioReadCommand = {
   actions: {
     list: { values: ["--entry"], switches: [] },
     search: { values: ["--entry", "--name", "--metadata", "--sort-by", "--sort-order", "--limit", "--offset"], switches: [] },
-    count: { values: ["--entry", "--name", "--metadata"], switches: [] }
+    count: { values: ["--entry", "--name", "--metadata"], switches: [] },
+    create: { values: ["--entry", "--id", "--name", "--description", "--config", "--metadata", "--note", "--if-exists"], switches: ["--default"] },
+    update: { values: ["--name", "--description", "--config", "--metadata", "--note"], switches: [], arguments: 1 },
+    delete: { values: [], switches: ["--delete-threads"], arguments: 1 }
   },
-  check(_action, options) {
+  check(action, options, args) {
+    if (action === "create") {
+      const entry = options.get("--entry");
+      if (entry === undefined || segment(entry) === undefined) throw new UsageError("omega assistants create needs --entry <id> (one URL path segment).");
+      const id = options.get("--id");
+      if (id !== undefined && (id.trim() === "" || id.length > 200 || segment(id) === undefined)) throw new UsageError("--id must be a non-empty identifier of at most 200 characters.");
+      const name = options.get("--name");
+      if (name !== undefined && (name.trim() === "" || name.length > 200)) throw new UsageError("--name must be a non-empty string of at most 200 characters.");
+      parseJsonObjectOption(options.get("--config"), "--config");
+      parseJsonObjectOption(options.get("--metadata"), "--metadata");
+      const ifExists = options.get("--if-exists");
+      if (ifExists !== undefined && ifExists !== "raise" && ifExists !== "do_nothing") throw new UsageError("--if-exists is raise or do_nothing.");
+      return;
+    }
+    if (action === "update") {
+      const id = args[0];
+      if (id === undefined || segment(id) === undefined) throw new UsageError("omega assistants update needs an assistant id that can be sent as one URL path segment.");
+      const name = options.get("--name");
+      if (name !== undefined && (name.trim() === "" || name.length > 200)) throw new UsageError("--name must be a non-empty string of at most 200 characters.");
+      parseJsonObjectOption(options.get("--config"), "--config");
+      parseJsonObjectOption(options.get("--metadata"), "--metadata");
+      if (!["--name", "--description", "--config", "--metadata"].some((flag) => options.has(flag))) {
+        throw new UsageError("omega assistants update needs at least one of --name, --description, --config or --metadata.");
+      }
+      return;
+    }
+    if (action === "delete") {
+      const id = args[0];
+      if (id === undefined || segment(id) === undefined) throw new UsageError("omega assistants delete needs an assistant id that can be sent as one URL path segment.");
+      return;
+    }
     const entry = options.get("--entry");
     if (entry !== undefined && segment(entry) === undefined) throw new UsageError("--entry is an entry id that can be sent as one URL path segment.");
     parseMetadata(options.get("--metadata"));
@@ -104,6 +148,69 @@ const command: StudioReadCommand = {
     wholeOption(options, "--offset", 0, 0, Number.MAX_SAFE_INTEGER, "--offset is a whole number, 0 or more (default 0).");
   },
   async run(action, context) {
+    if (action === "create") {
+      const { options } = context;
+      const entry = options.get("--entry")!;
+      const path = `/entries/${segment(entry)}/presets`;
+      const config = parseJsonObjectOption(options.get("--config"), "--config") ?? {};
+      const metadata = parseJsonObjectOption(options.get("--metadata"), "--metadata");
+      const body: Record<string, unknown> = {
+        config,
+        ...(options.has("--id") ? { id: options.get("--id") } : {}),
+        ...(options.has("--name") ? { name: options.get("--name") } : {}),
+        ...(options.has("--description") ? { description: options.get("--description") } : {}),
+        ...(metadata !== undefined ? { metadata } : {}),
+        ...(options.has("--note") ? { note: options.get("--note") } : {}),
+        ...(options.has("--if-exists") ? { ifExists: options.get("--if-exists") } : {}),
+        ...(options.has("--default") ? { default: true } : {})
+      };
+      const answer = await context.post(path, body, { acceptStatus: 201, errorCode: true });
+      if (!validAssistant(answer)) throw new InvalidResponseError(`POST /studio/v1${path} returned an invalid assistant response.`);
+      if (options.has("--json")) return context.json(answer);
+      return context.line(`Created assistant ${field(answer, "id") as string} on entry ${field(answer, "entryId") as string} (version ${field(answer, "activeVersion") as number}).`);
+    }
+    if (action === "update") {
+      const { options } = context;
+      const id = context.arguments[0]!;
+      const path = `/presets/${segment(id)}`;
+      const config = parseJsonObjectOption(options.get("--config"), "--config");
+      const metadata = parseJsonObjectOption(options.get("--metadata"), "--metadata");
+      const body: Record<string, unknown> = {
+        ...(options.has("--name") ? { name: options.get("--name") } : {}),
+        ...(options.has("--description") ? { description: options.get("--description") } : {}),
+        ...(config !== undefined ? { config } : {}),
+        ...(metadata !== undefined ? { metadata } : {}),
+        ...(options.has("--note") ? { note: options.get("--note") } : {})
+      };
+      let answer: unknown;
+      try { answer = await context.patch(path, body, { errorCode: true }); }
+      catch (error) {
+        if (error instanceof RemoteStatusError && error.status === 404) throw new RemoteError("assistant not found");
+        throw error;
+      }
+      if (!validAssistant(answer)) throw new InvalidResponseError(`PATCH /studio/v1${path} returned an invalid assistant response.`);
+      if (options.has("--json")) return context.json(answer);
+      return context.line(`Updated assistant ${field(answer, "id") as string} (version ${field(answer, "activeVersion") as number}).`);
+    }
+    if (action === "delete") {
+      const { options } = context;
+      const id = context.arguments[0]!;
+      const path = `/presets/${segment(id)}`;
+      const query = options.has("--delete-threads") ? { deleteThreads: "true" } : undefined;
+      let answer: unknown;
+      try { answer = await context.delete(path, query, { errorCode: true }); }
+      catch (error) {
+        if (error instanceof RemoteStatusError && error.status === 404) throw new RemoteError("assistant not found");
+        throw error;
+      }
+      const deletedVersions = field(answer, "deletedVersions");
+      if (!object(answer) || field(answer, "presetId") !== id || typeof field(answer, "entryId") !== "string"
+        || typeof deletedVersions !== "number" || !Number.isSafeInteger(deletedVersions) || deletedVersions < 0) {
+        throw new InvalidResponseError(`DELETE /studio/v1${path} returned an invalid assistant delete response.`);
+      }
+      if (options.has("--json")) return context.json(answer);
+      return context.line(`Deleted assistant ${id} (${deletedVersions} version(s)).`);
+    }
     const { options } = context;
     const name = options.get("--name"), metadata = parseMetadata(options.get("--metadata"));
     const found = (await catalogs(context)).filter((assistant) => matches(assistant, name, metadata));
