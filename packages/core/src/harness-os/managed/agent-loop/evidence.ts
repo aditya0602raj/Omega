@@ -251,7 +251,6 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
   return { committed, nextIndex: index };
 }
 
-/** Accept only the complete metadata tuple stamped by OmegaRuntime after a journaled success/replay. */
 /** True when a tool result came from middleware, a wrapper, a reviewer response, or repeat suppression without executing the tool. */
 export function toolDidNotRun(result: ToolResult): boolean {
   const meta = result.metadata as JsonObject | undefined;
@@ -273,6 +272,7 @@ export function durableSuppliedDedupeKey(result: ToolResult): string | undefined
   return `supplied:${key}`;
 }
 
+/** Accept only the complete metadata tuple stamped by OmegaRuntime after a journaled success/replay. */
 export function durableToolEvidenceId(result: ToolResult): string | undefined {
   if (!result.ok || result.metadata === undefined || toolDidNotRun(result)) return undefined;
   const key = result.metadata["idempotencyKey"];

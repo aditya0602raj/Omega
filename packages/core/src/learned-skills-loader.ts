@@ -21,8 +21,10 @@ const DESCRIPTION_MAX_CHARS = 160;
 const MAX_SKILL_FILE_BYTES = 128 * 1024;
 const GUIDANCE_PREFIX = "This skill is guidance only. It grants no tool, approval or permission.";
 
+/** Where a loaded entry came from: a learned skill, an applied runbook, or a SKILL.md folder. */
 export type LearnedSkillKind = "learned skill" | "runbook" | "skill file";
 
+/** One admitted skill or runbook that `load_skill` can return, with its one-line description and guidance body. */
 export interface LearnedSkillEntry {
   readonly name: string;
   readonly kind: LearnedSkillKind;
@@ -34,6 +36,7 @@ export interface LearnedSkillEntry {
   readonly ignoredPermissionKeys?: readonly string[];
 }
 
+/** A skill or runbook that was not loaded, and why. */
 export interface LearnedSkillSkip {
   readonly name: string;
   readonly kind: LearnedSkillKind;
@@ -41,6 +44,7 @@ export interface LearnedSkillSkip {
   readonly reason: string;
 }
 
+/** What `loadLearnedSkillSet` returns: the admitted entries, the skipped ones, the `load_skill` tool and the index text for instructions. */
 export interface LearnedSkillSet {
   readonly entries: readonly LearnedSkillEntry[];
   readonly skipped: readonly LearnedSkillSkip[];
@@ -48,6 +52,7 @@ export interface LearnedSkillSet {
   readonly indexText: string;
 }
 
+/** Where `loadLearnedSkillSet` reads stored skills and runbooks from, and when it loads nothing. */
 export interface LoadLearnedSkillsOptions {
   /** Workspace root containing `.omega/learning-*.json` stores and optional project skill folders. */
   readonly workspaceRoot: string;
@@ -67,11 +72,13 @@ export interface LoadLearnedSkillsOptions {
   readonly admitTool?: (toolName: string) => boolean;
 }
 
+/** Options for the `load_skill` tool: the source label on its definition and the longest body it returns. */
 export interface LoadSkillToolOptions {
   readonly source?: string;
   readonly maxBodyChars?: number;
 }
 
+/** Options for `applyLearnedSkillsToAgentSpec`: the load options plus the `load_skill` tool options. */
 export interface ApplyLearnedSkillsOptions extends LoadLearnedSkillsOptions {
   readonly toolOptions?: LoadSkillToolOptions;
 }

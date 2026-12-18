@@ -198,6 +198,12 @@ export interface RuntimeMiddleware {
     context: RuntimeMiddlewareContext
   ) => Promise<ModelResponse>;
   /**
+   * Host-level explicit opt-in permitting this middleware's `wrapToolCall` to call
+   * `context.declareToolExecuted()` when it physically runs the tool outside the local registry.
+   * Never settable via `result.metadata.toolExecuted`.
+   */
+  readonly externalToolExecution?: boolean;
+  /**
    * Wraps the body of each tool call that runs. `next` runs the tool, with the edit's `arguments` when
    * given, and resolves with its result; call it again to retry, or return a result without calling it.
    * The wrap sits inside argument checks, `toolCallLimits`, the agent's tool list, authorization and
@@ -207,12 +213,6 @@ export interface RuntimeMiddleware {
    * result and the tool does not run. The first middleware in the list is
    * the outermost wrap, and `afterTool` hooks see what the wraps return. An `afterTool` retry goes through the wraps again.
    */
-  /**
-   * Host-level explicit opt-in permitting this middleware's `wrapToolCall` to call
-   * `context.declareToolExecuted()` when it physically runs the tool outside the local registry.
-   * Never settable via `result.metadata.toolExecuted`.
-   */
-  readonly externalToolExecution?: boolean;
   readonly wrapToolCall?: (
     call: ToolCall,
     next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>,
