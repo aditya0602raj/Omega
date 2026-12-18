@@ -289,14 +289,43 @@ export function checkDockerComposeVersions({
     }
   }
 
-  const envSandboxLine = envExampleText
-    .split(/\r?\n/u)
-    .find((line) => /^\s*OMEGA_SANDBOX_IMAGE=/u.test(line));
-  const expectedEnvSandbox = `OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:${version}`;
+  const envLines = envExampleText.split(/\r?\n/u);
+  const envVersionLine = envLines.find((line) => /^\s*(?:#\s*)?OMEGA_VERSION=/u.test(line));
+  const expectedEnvVersion = `# OMEGA_VERSION=${version}`;
+  if (!envVersionLine) {
+    errors.push(`.env.example is missing ${expectedEnvVersion}`);
+  } else if (envVersionLine.trim() !== expectedEnvVersion) {
+    errors.push(`.env.example has "${envVersionLine.trim()}", expected "${expectedEnvVersion}"`);
+  }
+
+  const envSandboxLine = envLines.find((line) => /^\s*OMEGA_SANDBOX_IMAGE=/u.test(line));
   if (!envSandboxLine) {
-    errors.push(`.env.example is missing ${expectedEnvSandbox}`);
-  } else if (envSandboxLine.trim() !== expectedEnvSandbox) {
-    errors.push(`.env.example has "${envSandboxLine.trim()}", expected "${expectedEnvSandbox}"`);
+    errors.push(
+      `.env.example is missing OMEGA_SANDBOX_IMAGE= (leave empty so omega-sandbox follows \${OMEGA_VERSION:-${version}})`,
+    );
+  } else if (envSandboxLine.trim() !== "OMEGA_SANDBOX_IMAGE=") {
+    errors.push(
+      `.env.example has "${envSandboxLine.trim()}", expected "OMEGA_SANDBOX_IMAGE=" (leave empty so overriding OMEGA_VERSION aligns omega-sandbox with every other profile)`,
+    );
+  }
+
+  for (let i = 0; i < envLines.length; i += 1) {
+    for (const match of envLines[i].matchAll(/\$\{OMEGA_VERSION:-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\}/gu)) {
+      if (match[1] !== version) {
+        errors.push(
+          `.env.example:${i + 1} references ${match[0]}, expected \${OMEGA_VERSION:-${version}} (matching ${expectedSourceLabel})`,
+        );
+      }
+    }
+    for (const match of envLines[i].matchAll(
+      /ghcr\.io\/future-agi\/(omega-[a-z0-9-]+):(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu,
+    )) {
+      if (match[2] !== version) {
+        errors.push(
+          `.env.example:${i + 1} pins ${match[1]}:${match[2]}, expected ${match[1]}:${version} (matching ${expectedSourceLabel})`,
+        );
+      }
+    }
   }
 
   for (const [relPath, content] of Object.entries(dockerfiles)) {

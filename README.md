@@ -196,7 +196,7 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt release images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `docker-compose.yml` and `.env.example` default every service and profile to the checkout’s release tag, and setting `OMEGA_VERSION` while updating or unsetting `OMEGA_SANDBOX_IMAGE` in `.env` overrides all five) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt release images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `docker-compose.yml` and `.env.example` default every service and profile to the checkout’s release tag, and setting `OMEGA_VERSION` in `.env` or your shell overrides all five) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash

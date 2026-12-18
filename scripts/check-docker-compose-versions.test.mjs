@@ -120,7 +120,7 @@ test("tag build strictly requires Compose, .env.example, Dockerfiles, and README
     version: "1.4.2",
     source: "tag",
     composeText: composeAt("1.4.2"),
-    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.4.2\n",
+    envExampleText: "# OMEGA_VERSION=1.4.2\nOMEGA_SANDBOX_IMAGE=\n",
     dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.4.2\n" },
     readmeText: "docker pull ghcr.io/future-agi/omega-server:1.4.2\nGA `v1.4.2`\n",
   });
@@ -131,7 +131,7 @@ test("tag build strictly requires Compose, .env.example, Dockerfiles, and README
     version: "1.4.2",
     source: "tag",
     composeText: composeAt("1.0.1"),
-    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1\n",
+    envExampleText: "# OMEGA_VERSION=1.0.1\nOMEGA_SANDBOX_IMAGE=\n",
     dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.0.1\n" },
     readmeText: "docker pull ghcr.io/future-agi/omega-server:1.0.1\nGA `v1.0.1`\n",
   });
@@ -151,7 +151,7 @@ test("tag build strictly requires Compose, .env.example, Dockerfiles, and README
     version: "1.4.2",
     source: "tag",
     composeText: unparameterized,
-    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.4.2\n",
+    envExampleText: "# OMEGA_VERSION=1.4.2\nOMEGA_SANDBOX_IMAGE=\n",
     dockerfiles: { Dockerfile: "ARG OMEGA_VERSION=1.4.2\n" },
   });
   assert.equal(unparamErrors.length, 1, unparamErrors.join("\n"));
@@ -235,6 +235,14 @@ test("docker-publish.yml resolves VERSION via check-docker-compose-versions.mjs 
     workflow,
     /env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --profile cli --profile sandbox --profile computer-use config --images "\$service"/,
   );
+  assert.match(
+    workflow,
+    /env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --env-file \.env\.example --profile cli --profile sandbox --profile computer-use config --images "\$service"/,
+  );
+  assert.match(
+    workflow,
+    /docker compose -f docker-compose\.yml -f docker-compose\.build\.yml --env-file \.env\.example --profile cli --profile sandbox --profile computer-use config --images "\$service"/,
+  );
 });
 
 test("rejects stale image tags, inline build blocks in base compose, and non-:dev build overrides", () => {
@@ -277,20 +285,22 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
     version: "1.0.1",
     composeText: baseCompose,
     buildComposeText: buildCompose,
-    envExampleText: "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0\n",
+    envExampleText: "OMEGA_VERSION=latest\nOMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0\n",
     dockerfiles: {
       Dockerfile: "ARG OMEGA_VERSION=1.0.1\n",
       "docker/agent-server.Dockerfile": "ARG OMEGA_VERSION=1.0.0\n",
     },
   });
 
-  assert.equal(errors.length, 6, errors.join("\n"));
+  assert.equal(errors.length, 8, errors.join("\n"));
   assert.match(errors[0], /omega-cli/);
   assert.match(errors[1], /omega-sandbox/);
   assert.match(errors[2], /must not declare build:/);
   assert.match(errors[3], /:dev/);
-  assert.match(errors[4], /\.env\.example/);
-  assert.match(errors[5], /agent-server\.Dockerfile/);
+  assert.match(errors[4], /\.env\.example has "OMEGA_VERSION=latest"/);
+  assert.match(errors[5], /\.env\.example has "OMEGA_SANDBOX_IMAGE=ghcr\.io\/future-agi\/omega-sandbox:1\.0\.0"/);
+  assert.match(errors[6], /\.env\.example:2 pins omega-sandbox:1\.0\.0/);
+  assert.match(errors[7], /agent-server\.Dockerfile/);
 });
 
 test("rejects a :dev build override tagged for the GHCR registry", () => {
@@ -374,3 +384,117 @@ test("rejects a README that overrides OMEGA_VERSION on a single docker compose c
     []
   );
 });
+
+const HAS_DOCKER_COMPOSE =
+  spawnSync("docker", ["compose", "version"], { stdio: "ignore" }).status === 0;
+
+function readComposeConfigJson({ files = ["docker-compose.yml"], envFile, env = {} } = {}) {
+  const args = ["compose"];
+  for (const file of files) args.push("-f", file);
+  if (envFile) args.push("--env-file", envFile);
+  args.push("--profile", "cli", "--profile", "sandbox", "--profile", "computer-use", "config", "--format", "json");
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.OMEGA_VERSION;
+  delete cleanEnv.OMEGA_SANDBOX_IMAGE;
+  Object.assign(cleanEnv, env);
+  const out = execFileSync("docker", args, {
+    cwd: REPO_ROOT,
+    env: cleanEnv,
+    encoding: "utf8",
+  });
+  return JSON.parse(out);
+}
+
+test(
+  "docker compose config with default .env.example resolves all published profiles cleanly without stale 1.0.0 CLI image or inline build blocks",
+  { skip: !HAS_DOCKER_COMPOSE },
+  () => {
+    for (const envOverrides of [{}, { OMEGA_VERSION: "" }]) {
+      const cfg = readComposeConfigJson({ envFile: ".env.example", env: envOverrides });
+      const expectedPublished = {
+        "omega-server": `ghcr.io/future-agi/omega-server:${REPO_VERSION}`,
+        "omega-studio": `ghcr.io/future-agi/omega-studio:${REPO_VERSION}`,
+        "omega-cli": `ghcr.io/future-agi/omega-cli:${REPO_VERSION}`,
+        "omega-sandbox": `ghcr.io/future-agi/omega-sandbox:${REPO_VERSION}`,
+        "omega-computer-use": `ghcr.io/future-agi/omega-computer:${REPO_VERSION}`,
+      };
+      for (const [service, expectedImage] of Object.entries(expectedPublished)) {
+        const svc = cfg.services[service];
+        assert.ok(svc, `missing service ${service}`);
+        assert.equal(svc.image, expectedImage, `${service} image mismatch`);
+        assert.notEqual(svc.image, `ghcr.io/future-agi/${service}:1.0.0`);
+        assert.equal(
+          svc.build,
+          undefined,
+          `base docker-compose.yml service ${service} must not declare build: so docker compose up --build cannot clobber published tags`,
+        );
+      }
+      assert.equal(cfg.services["omega-browser-takeover"].image, "omega-browser-takeover:dev");
+    }
+  },
+);
+
+test(
+  "docker compose config with .env.example aligns all five published profiles (including cli and sandbox) when OMEGA_VERSION is overridden in shell or appended to .env",
+  { skip: !HAS_DOCKER_COMPOSE },
+  (t) => {
+    const shellCfg = readComposeConfigJson({
+      envFile: ".env.example",
+      env: { OMEGA_VERSION: "latest" },
+    });
+    assert.equal(shellCfg.services["omega-server"].image, "ghcr.io/future-agi/omega-server:latest");
+    assert.equal(shellCfg.services["omega-studio"].image, "ghcr.io/future-agi/omega-studio:latest");
+    assert.equal(shellCfg.services["omega-cli"].image, "ghcr.io/future-agi/omega-cli:latest");
+    assert.equal(shellCfg.services["omega-sandbox"].image, "ghcr.io/future-agi/omega-sandbox:latest");
+    assert.equal(shellCfg.services["omega-computer-use"].image, "ghcr.io/future-agi/omega-computer:latest");
+
+    const dir = mkdtempSync(join(tmpdir(), "omega-compose-env-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const customEnv = join(dir, ".env");
+    writeFileSync(
+      customEnv,
+      `${readFileSync(join(REPO_ROOT, ".env.example"), "utf8")}\nOMEGA_VERSION=9.9.9\n`,
+    );
+    const appendedCfg = readComposeConfigJson({ envFile: customEnv });
+    assert.equal(appendedCfg.services["omega-server"].image, "ghcr.io/future-agi/omega-server:9.9.9");
+    assert.equal(appendedCfg.services["omega-studio"].image, "ghcr.io/future-agi/omega-studio:9.9.9");
+    assert.equal(appendedCfg.services["omega-cli"].image, "ghcr.io/future-agi/omega-cli:9.9.9");
+    assert.equal(appendedCfg.services["omega-sandbox"].image, "ghcr.io/future-agi/omega-sandbox:9.9.9");
+    assert.equal(appendedCfg.services["omega-computer-use"].image, "ghcr.io/future-agi/omega-computer:9.9.9");
+
+    const sandboxOverrideCfg = readComposeConfigJson({
+      envFile: ".env.example",
+      env: { OMEGA_VERSION: "latest", OMEGA_SANDBOX_IMAGE: "omega-agent-sandbox:latest" },
+    });
+    assert.equal(sandboxOverrideCfg.services["omega-sandbox"].image, "omega-agent-sandbox:latest");
+    assert.equal(sandboxOverrideCfg.services["omega-cli"].image, "ghcr.io/future-agi/omega-cli:latest");
+  },
+);
+
+test(
+  "docker compose config with docker-compose.build.yml isolates all local builds on :dev tags regardless of OMEGA_VERSION",
+  { skip: !HAS_DOCKER_COMPOSE },
+  () => {
+    const expectedLocalImages = {
+      "omega-server": "omega-server:dev",
+      "omega-studio": "omega-studio:dev",
+      "omega-cli": "omega-cli:dev",
+      "omega-sandbox": "omega-sandbox:dev",
+      "omega-computer-use": "omega-computer:dev",
+      "omega-browser-takeover": "omega-browser-takeover:dev",
+    };
+    for (const envOverrides of [{}, { OMEGA_VERSION: "" }, { OMEGA_VERSION: "latest" }]) {
+      const cfg = readComposeConfigJson({
+        files: ["docker-compose.yml", "docker-compose.build.yml"],
+        envFile: ".env.example",
+        env: envOverrides,
+      });
+      for (const [service, expectedImage] of Object.entries(expectedLocalImages)) {
+        const svc = cfg.services[service];
+        assert.ok(svc?.build, `docker-compose.build.yml service ${service} must declare build`);
+        assert.equal(svc.image, expectedImage, `${service} local build tag mismatch`);
+        assert.ok(!svc.image.startsWith("ghcr.io/"), `${service} local build must never use ghcr.io`);
+      }
+    }
+  },
+);

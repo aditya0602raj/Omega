@@ -83,7 +83,8 @@ services:
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,
   # every capability dropped. It stays up for `docker compose --profile sandbox exec omega-sandbox bash`.
-  # Default pulls the prebuilt GHCR release image (`OMEGA_SANDBOX_IMAGE` in `.env`). Building from
+  # Default pulls the prebuilt GHCR release image (`ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.5.0}`;
+  # set `OMEGA_SANDBOX_IMAGE` in `.env` to override). Building from
   # source via docker-compose.build.yml tags `omega-sandbox:dev` and `omega-agent-sandbox:latest`.
   omega-sandbox:
     profiles: [sandbox]
