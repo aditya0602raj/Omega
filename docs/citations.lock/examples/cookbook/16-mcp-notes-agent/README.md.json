@@ -22,8 +22,8 @@
       "packages/core/src/mcp.ts:3184": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
       "packages/core/src/mcp.ts:4087": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
       "packages/core/src/mcp.ts:4749-4787": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:10224-10240": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
-      "packages/core/src/runtime.ts:10987-11020": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:10460-10476": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:11225-11258": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
       "packages/core/src/runtime.ts:6096-6155": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }]
     }
   }

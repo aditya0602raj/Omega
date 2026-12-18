@@ -379,7 +379,7 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
         : matchedLocal !== undefined && deploymentContainerGone(matchedLocal) ? "Deployment container is not running. Deploy again to start it."
         : matchedLocal?.status === "unknown" ? "Last deploy succeeded, but live container status is unavailable."
         : "Deployed.")
-    : snapshot?.state === "failed" ? "The deployment did not finish. The omega dev terminal says why."
+    : snapshot?.state === "failed" ? (snapshot.failureReason ?? "The deployment did not finish. The omega dev terminal says why.")
     : snapshot === null ? "Reading deployment status…" : "Ready to deploy.");
   return <><div className="sheet-backdrop" onClick={close}>
     <div ref={root} className="sheet preset-sheet deploy-sheet" role="dialog" aria-modal="true" aria-labelledby="deploy-title" onClick={(event) => event.stopPropagation()}>

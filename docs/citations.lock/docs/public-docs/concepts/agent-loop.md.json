@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/concepts/agent-loop.md": {
       "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
-      "packages/core/src/runtime.ts:10305-10326": [{ "text": "}));", "sha": "aecb33c85245" }],
-      "packages/core/src/runtime.ts:10417-10423": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
+      "packages/core/src/runtime.ts:10541-10562": [{ "text": "}));", "sha": "aecb33c85245" }],
+      "packages/core/src/runtime.ts:10653-10659": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
       "packages/core/src/runtime.ts:1464-1469": [{ "text": "/**", "sha": "fd7e7654bead" }],
       "packages/core/src/runtime.ts:2380": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:3070": [{ "text": "} }, traceId, runId, outcomes);", "sha": "266edf9eba4a" }],
@@ -18,12 +18,12 @@
       "packages/core/src/runtime.ts:5967": [{ "text": "};", "sha": "df3982fd6101" }],
       "packages/core/src/runtime.ts:6096-6155": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
       "packages/core/src/runtime.ts:6275-6350": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "16ac996a66d9" }],
-      "packages/core/src/runtime.ts:7868": [{ "text": "context", "sha": "ea7792a26f40" }],
-      "packages/core/src/runtime.ts:8425-8472": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
-      "packages/core/src/runtime.ts:8435-8472": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/runtime.ts:8004": [{ "text": "context", "sha": "ea7792a26f40" }],
+      "packages/core/src/runtime.ts:8609-8656": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
+      "packages/core/src/runtime.ts:8619-8656": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/runtime.ts:897-898": [{ "text": "}", "sha": "412ca345ccf7" }],
-      "packages/core/src/runtime.ts:9147-9149": [{ "text": ");", "sha": "3ce2b15c4667" }],
-      "packages/core/src/runtime.ts:9596": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
+      "packages/core/src/runtime.ts:9382-9384": [{ "text": ");", "sha": "3ce2b15c4667" }],
+      "packages/core/src/runtime.ts:9832": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
       "packages/core/src/types.ts:1575-1681": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
     }
   }

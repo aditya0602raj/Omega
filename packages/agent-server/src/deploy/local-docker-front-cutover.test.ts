@@ -606,6 +606,7 @@ describe("same-port managed redeploy behind a front", () => {
       // The plain-deploy check that the record-named live container is this deployment's (refuseForeignLiveContainer), before anything is built or stopped.
       ["container", "inspect", "--format", ID_FORMAT, R1],
       ["container", "inspect", "--format", "{{.State.Running}}", R1],
+      ["exec", "-i", "-u", "0", ID(1), "node", "-e", expect.any(String), "state", "8791"],
       // the runtime's own stop (a token or Studio stop) is read through the status/start gate, so a redeploy carries it.
       ["container", "inspect", "--format", ID_FORMAT, ID(1)],
       // once that gate passes (its own reads are answered by loopbackGateFake and not logged), the stop is read first on the

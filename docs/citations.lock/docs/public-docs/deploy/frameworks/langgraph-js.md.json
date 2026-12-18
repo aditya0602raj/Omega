@@ -10,7 +10,7 @@
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:60-70": [{ "text": "async function call(deployed: Deployed, method: string, route: string, body?: unknown): Promise<{ status: number; value: any }> {", "sha": "3b0eefb224ae" }],
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:88-103": [{ "text": "it(\"deploys it and answers LangGraph runs with the graph's channel values\", async () => {", "sha": "2d4cf71131b8" }],
       "packages/agent-server/src/deploy/project-check.ts:109-119": [{ "text": "if (source.declarations.length === 0 && bridges.length === 0 && (source.skippedConfigs?.length ?? 0) > 0) {", "sha": "f2572f26dcd2" }],
-      "packages/agent-server/src/deploy/project-check.ts:146": [{ "text": "if (problems.length > 0) throw new DeployProjectError(problems);", "sha": "12e11bd53832" }],
+      "packages/agent-server/src/deploy/project-check.ts:146": [{ "text": "if (problems.length > 0) throw withProjectCause(new DeployProjectError(problems), refusalCause);", "sha": "b10981047d1b" }],
       "packages/agent-server/src/deploy/project-check.ts:165-179": [{ "text": "function checkLocalLangGraphEnv(root: string): void {", "sha": "43cbd28fa40e" }],
       "packages/agent-server/src/deploy/project-check.ts:78-89": [{ "text": "export function checkDeployProject(projectPath: string, buildOverrides?: BuildOverrides, options: DeployProjectCheckOptions = {}): DeployProject {", "sha": "7a6da9e97dcb" }],
       "packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41": [{ "text": "/** The command the builder runs: a frozen, production-only install with the plan's manager and version (or `npm install --omit=dev` when unlocked). */", "sha": "d163b676b78b" }],

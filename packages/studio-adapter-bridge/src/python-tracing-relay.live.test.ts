@@ -21,7 +21,8 @@ const PARENT_SPAN = "00f067aa0ba902b7";
 const PROMPT = "SYNTHETIC_COMBINED_PROMPT";
 const ARG = "SYNTHETIC_COMBINED_TOOL_ARG";
 const RESULT = "SYNTHETIC_COMBINED_TOOL_RESULT";
-const MISSING_LINE = "tracing endpoint set but traceai-pydantic-ai is not installed; add it to your requirements";
+const MISSING_LINE =
+  "tracing endpoint set but traceai-pydantic-ai is not installed; add it to your requirements";
 const AGENT = `import json, os
 from pydantic_ai import Agent, models
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
@@ -75,8 +76,14 @@ async function until(predicate: () => boolean, ms: number, what: string): Promis
 
 function venv(variable: "TRACE_PYDANTIC_VENV" | "TRACE_PYDANTIC_NOTRACE_VENV"): string {
   const value = process.env[variable];
-  expect(Boolean(value), `cloud prerequisite ${variable} must name a provisioned venv; absence is NOT_RUN, never a skipped pass`).toBe(true);
-  expect(existsSync(path.join(value!, "bin/python")), `${variable} holds a Python interpreter`).toBe(true);
+  expect(
+    Boolean(value),
+    `cloud prerequisite ${variable} must name a provisioned venv; absence is NOT_RUN, never a skipped pass`,
+  ).toBe(true);
+  expect(
+    existsSync(path.join(value!, "bin/python")),
+    `${variable} holds a Python interpreter`,
+  ).toBe(true);
   return value!;
 }
 
@@ -91,8 +98,17 @@ async function collector() {
       res.end();
     });
   });
-  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
-  cleanups.push(() => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  );
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("loopback collector did not bind");
   return { received, base: `http://127.0.0.1:${address.port}` };
@@ -108,27 +124,62 @@ async function start(environment: string, base: string, output: string[]): Promi
   symlinkSync(environment, path.join(root, ".venv"), "dir");
   // No bridge.env names: the relay alone must hand the child its loopback OTLP settings.
   const started = await startBridge({
-    source: { id: "bridge", module: "./omega.studio.json#bridge", argv: [process.execPath, LAUNCHER], cwd: root, env: [] },
-    root, dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 30_000,
-    environment: { PATH: process.env.PATH ?? "/usr/bin", HOME: root, FI_API_KEY: API, FI_SECRET_KEY: SECRET, FI_BASE_URL: base },
-    output: (text) => { output.push(text); }
+    source: {
+      id: "bridge",
+      module: "./omega.studio.json#bridge",
+      argv: [process.execPath, LAUNCHER],
+      cwd: root,
+      env: [],
+    },
+    root,
+    dataRoot: path.join(root, ".omega/bridge"),
+    timeoutMs: 30_000,
+    environment: {
+      PATH: process.env.PATH ?? "/usr/bin",
+      HOME: root,
+      FI_API_KEY: API,
+      FI_SECRET_KEY: SECRET,
+      FI_BASE_URL: base,
+    },
+    output: (text) => {
+      output.push(text);
+    },
   });
   expect(started.ok, "the installed launcher describes the native Pydantic AI agent").toBe(true);
   if (!started.ok) throw new Error("bridge start failed");
-  cleanups.push(async () => { started.process.stop(); await started.process.exited; });
+  cleanups.push(async () => {
+    started.process.stop();
+    await started.process.exited;
+  });
   return started;
 }
 
 async function run(started: Started) {
   const frames = [];
-  for await (const frame of new BridgeClient(started.process.connection).run({
-    runId: "run-1", entryId: "tracing_agent.agent", threadId: "thread-1", input: PROMPT, previous: null, history: [],
-    resume: null, traceparent: `00-${PARENT_TRACE}-${PARENT_SPAN}-01`, contentLane: true
-  }, undefined)) frames.push(frame);
+  for await (const frame of new BridgeClient(started.process.connection).run(
+    {
+      runId: "run-1",
+      entryId: "tracing_agent.agent",
+      threadId: "thread-1",
+      input: PROMPT,
+      previous: null,
+      history: [],
+      resume: null,
+      traceparent: `00-${PARENT_TRACE}-${PARENT_SPAN}-01`,
+      contentLane: true,
+    },
+    undefined,
+  ))
+    frames.push(frame);
   const last = frames.at(-1) as { kind: string; output?: unknown } | undefined;
   expect(last?.kind, "the native run succeeds").toBe("final");
   expect(typeof last?.output).toBe("string");
-  return JSON.parse(last!.output as string) as { fi: string[]; omega: string[]; loopbackEndpoint: boolean; platformValuesPresent: boolean };
+  return JSON.parse(last!.output as string) as {
+    fi: string[];
+    omega: string[];
+    loopbackEndpoint: boolean;
+    platformValuesPresent: boolean;
+  };
 }
 
 function stats(started: Started): Stats {
@@ -139,7 +190,9 @@ function stats(started: Started): Stats {
 
 function decode(python: string, received: readonly Received[]): Span[] {
   const result = spawnSync(python, ["-I", "-B", "-c", DECODE], {
-    input: JSON.stringify(received.map((item) => item.bytes.toString("hex"))), encoding: "utf8", timeout: 20_000
+    input: JSON.stringify(received.map((item) => item.bytes.toString("hex"))),
+    encoding: "utf8",
+    timeout: 20_000,
   });
   expect(result.status, `protobuf decode failed: ${result.stderr}`).toBe(0);
   return JSON.parse(result.stdout) as Span[];
@@ -152,10 +205,21 @@ describe("Future AGI keys activate Pydantic AI auto-instrumentation through the 
     const output: string[] = [];
     const started = await start(environment, peer.base, output);
     const child = await run(started);
-    expect(child).toEqual({ fi: [], omega: ["OMEGA_BRIDGE_DATA"], loopbackEndpoint: true, platformValuesPresent: false });
+    expect(child).toEqual({
+      fi: [],
+      omega: ["OMEGA_BRIDGE_DATA"],
+      loopbackEndpoint: true,
+      platformValuesPresent: false,
+    });
 
-    await until(() => { const s = stats(started); return s.accepted > 0 && s.forwarded + s.dropped === s.accepted; }, 10_000,
-      "relay forwarded every accepted batch");
+    await until(
+      () => {
+        const s = stats(started);
+        return s.accepted > 0 && s.forwarded + s.dropped === s.accepted;
+      },
+      10_000,
+      "relay forwarded every accepted batch",
+    );
     expect(stats(started).dropped).toBe(0);
     expect(peer.received.length).toBe(stats(started).forwarded);
     for (const item of peer.received) {
@@ -164,18 +228,30 @@ describe("Future AGI keys activate Pydantic AI auto-instrumentation through the 
       expect(item.headers["x-secret-key"]).toBe(SECRET);
       expect(item.headers["content-type"]).toBe("application/x-protobuf");
       expect(item.headers["x-bridge-trace-token"]).toBeUndefined();
-      for (const value of [PROMPT, ARG, RESULT, API, SECRET]) expect(item.bytes.includes(value), `${value} absent from exported bytes`).toBe(false);
+      for (const value of [PROMPT, ARG, RESULT, API, SECRET])
+        expect(item.bytes.includes(value), `${value} absent from exported bytes`).toBe(false);
     }
 
     const spans = decode(path.join(environment, "bin/python"), peer.received);
     const agents = spans.filter((span) => span.name === "pydantic_ai.agent.run");
     expect(agents, "one native agent span").toHaveLength(1);
     const agent = agents[0]!;
-    expect({ trace: agent.trace, parent: agent.parent, service: agent.service })
-      .toEqual({ trace: PARENT_TRACE, parent: PARENT_SPAN, service: "omega-bridge-pydantic-ai" });
-    const children = spans.filter((span) => span.trace === PARENT_TRACE && span.parent === agent.span);
-    expect(children.some((span) => span.name === "pydantic_ai.model.request"), "native model span is a child of the agent").toBe(true);
-    expect(children.some((span) => span.name.includes("tool")), "native tool span is a child of the agent").toBe(true);
+    expect({ trace: agent.trace, parent: agent.parent, service: agent.service }).toEqual({
+      trace: PARENT_TRACE,
+      parent: PARENT_SPAN,
+      service: "omega-bridge-pydantic-ai",
+    });
+    const children = spans.filter(
+      (span) => span.trace === PARENT_TRACE && span.parent === agent.span,
+    );
+    expect(
+      children.some((span) => span.name === "pydantic_ai.model.request"),
+      "native model span is a child of the agent",
+    ).toBe(true);
+    expect(
+      children.some((span) => span.name.includes("tool")),
+      "native tool span is a child of the agent",
+    ).toBe(true);
 
     const text = output.join("");
     expect(text).not.toContain(MISSING_LINE);
@@ -187,12 +263,21 @@ describe("Future AGI keys activate Pydantic AI auto-instrumentation through the 
     const peer = await collector();
     const output: string[] = [];
     const started = await start(environment, peer.base, output);
-    const count = () => output.join("").split("\n").filter((line) => line.trim() === MISSING_LINE).length;
+    const count = () =>
+      output
+        .join("")
+        .split("\n")
+        .filter((line) => line.trim() === MISSING_LINE).length;
     await until(() => count() > 0, 10_000, "startup line before any run");
     expect(count()).toBe(1);
 
     const child = await run(started);
-    expect(child).toEqual({ fi: [], omega: ["OMEGA_BRIDGE_DATA"], loopbackEndpoint: true, platformValuesPresent: false });
+    expect(child).toEqual({
+      fi: [],
+      omega: ["OMEGA_BRIDGE_DATA"],
+      loopbackEndpoint: true,
+      platformValuesPresent: false,
+    });
     await delay(1_000);
     expect(count(), "the startup line is not repeated per run").toBe(1);
     expect(stats(started).accepted).toBe(0);

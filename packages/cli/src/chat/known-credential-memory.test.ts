@@ -54,7 +54,8 @@ async function composedStore(surface: "line" | "tui"): Promise<FileMemoryStore> 
   const bindings: Record<string, unknown> = {
     FileMemoryStore, io, args: [], workspaceRoot: directory,
     options: { io, args: [], workspaceRoot: directory },
-    resolveMemoryStorePath: () => path.join(directory, "chat-memory.json")
+    resolveMemoryStorePath: () => path.join(directory, "chat-memory.json"),
+    resolvedChatMemoryPath: path.join(directory, "chat-memory.json")
   };
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||

@@ -425,7 +425,7 @@ export interface DeployCommandIo {
   readonly printError: (line: string) => void;
   readonly env: NodeJS.ProcessEnv;
   readonly onDeploy?: (event: { readonly phase: Parameters<NonNullable<LocalDockerDeployOptions["onPhase"]>>[0] }
-    | { readonly url: string } | { readonly accessToken: string }) => void;
+    | { readonly url: string } | { readonly accessToken: string } | { readonly refusal: DeployRefusalEvent }) => void;
   /** --local-docker: true when no docker binary can be found, checked before entries are listed or anything is bundled. Absent: no check. */
   readonly dockerMissing?: () => boolean;
   /** Asks one question and returns the typed answer line. Absent: no terminal to answer at (non-interactive), so a local teardown needs --yes or --keep-data. */
@@ -707,7 +707,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
     }
     if (parsed.target === "local-docker" && parsed.action === "deploy" && dockerMissing !== undefined && dockerMissing()) {
       // No docker binary: say so before entries are listed or anything is bundled or built (walk 3 R10).
-      if (!parsed.json) io.print(`Deploying ${name} to local Docker`);
+      io.onDeploy?.({ refusal: { reason: "docker_missing" } }); if (!parsed.json) io.print(`Deploying ${name} to local Docker`);
       for (const line of noDockerLines(base, project!.root, { watch: parsed.watch === true, dockerSetting: process.env.OMEGA_DOCKER_BIN, environment: envName })) io.printError(output.text(line));
       return 1;
     }
@@ -831,7 +831,7 @@ async function runDeployCommand(args: readonly string[], io: DeployCommandIo): P
     await deployControlPlaneCommand(parsed, project!.root, name, parsed.timeoutSeconds ?? CONTROL_PLANE_TIMEOUT_S, io, output);
     return 0;
   } catch (error) {
-    if (error instanceof ResetSettingsConfirmationRequired) { io.printError(output.text(error.message)); return 2; }
+    emitDeployRefusal(io, error); if (error instanceof ResetSettingsConfirmationRequired) { io.printError(output.text(error.message)); return 2; }
     let confirmArgs = args;
     if (error instanceof DeployConfirmationRequired && confirmingLocalChange !== undefined) {
       try { secretValues(confirmingLocalChange, io.env, output, true); } catch { /* The change validates its inputs after confirmation. */ }
@@ -1994,4 +1994,34 @@ async function maybeRunFrontierCanaryRollout(
     ? "Next: deploy the revision to serve it to all traffic, or serve an earlier one with omega deploy rollback <revision> (--control-plane <url> --name <name> --yes)."
     : "Next: serve an earlier revision with omega deploy rollback <revision> (--control-plane <url> --name <name> --yes); omega deploy revisions lists them.");
   return 1;
+}
+
+type DeployRefusalReason =
+  | "local_path_dependency"
+  | "workspace_dependency"
+  | "runtime_alias_dependency"
+  | "missing_lockfile"
+  | "lockfile_mismatch"
+  | "multiple_lockfiles"
+  | "unsupported_package_manager"
+  | "docker_missing"
+  | "docker_permission_denied"
+  | "docker_unreachable";
+
+type DeployRefusalEvent = {
+  readonly reason: DeployRefusalReason;
+  readonly dependency?: string;
+  readonly packageManager?: "npm" | "pnpm" | "yarn";
+};
+
+function emitDeployRefusal(io: DeployCommandIo, error: unknown): void {
+  if (io.onDeploy === undefined) return;
+  if (error instanceof DeployProjectError && error.cause !== null && typeof error.cause === "object") {
+    const refusal = ownField(error.cause as Record<string, unknown>, "deployRefusal");
+    if (refusal !== null && typeof refusal === "object") { io.onDeploy({ refusal: refusal as DeployRefusalEvent }); return; }
+  }
+  if (error instanceof DockerError) {
+    if (/permission denied/i.test(error.message)) io.onDeploy({ refusal: { reason: "docker_permission_denied" } });
+    else if (/cannot connect to the docker daemon|is the docker daemon running|no such file or directory/i.test(error.message)) io.onDeploy({ refusal: { reason: "docker_unreachable" } });
+  }
 }

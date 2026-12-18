@@ -112,3 +112,33 @@ test("packaging/homebrew/omega.rb and publish.yml carry bottle metadata without 
   assert.ok(!publishYml.includes("HOMEBREW_TAP_TOKEN"));
   assert.ok(publishYml.includes('omega-"${VERSION}".all.bottle.tar.gz >> SHA256SUMS.txt'));
 });
+
+test("publish.yml lists archive contents to RUNNER_TEMP before grep -Fq to avoid pipefail SIGPIPE", () => {
+  const publishYml = readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8");
+  assert.doesNotMatch(
+    publishYml,
+    /\b(?:tar|unzip)\b[^\n]*\|\s*grep\s+-[^\n]*q/,
+    "piping tar or unzip into grep -q under set -o pipefail triggers SIGPIPE when grep exits early",
+  );
+  assert.ok(
+    publishYml.includes(
+      'unzip -l "$OUT/omega-vscode-${VERSION}.vsix" > "$RUNNER_TEMP/vsix-list.txt"',
+    ),
+  );
+  assert.ok(
+    publishYml.includes("grep -Fq 'extension/dist/omega-acp.mjs' \"$RUNNER_TEMP/vsix-list.txt\""),
+  );
+  assert.ok(
+    publishYml.includes(
+      'tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" > "$RUNNER_TEMP/bottle-list.txt"',
+    ),
+  );
+  assert.ok(
+    publishYml.includes('grep -Fq "omega/${VERSION}/bin/omega" "$RUNNER_TEMP/bottle-list.txt"'),
+  );
+  assert.ok(
+    publishYml.includes(
+      'grep -Fq "omega/${VERSION}/INSTALL_RECEIPT.json" "$RUNNER_TEMP/bottle-list.txt"',
+    ),
+  );
+});

@@ -219,7 +219,7 @@ import {
   notifySettingsFilePath,
   type NotifySettingsStore,
 } from "../notify-sinks.js";
-import { createTuiTurnQueue, formatQueuePreviewFooter, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, formatQueuePreviewFooter, formatTuiTurnQueueAddRefusal, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
 import { tuiMcpToggleOf } from "./mcp-toggle.js";
 import {
   parseSteerCommand,
@@ -319,7 +319,7 @@ export interface ChatAppProps {
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
-  readonly dispatchBackend?: (command: string) => Promise<string>;
+  readonly dispatchBackend?: (command: string, signal?: AbortSignal) => Promise<string>;
   /**
    * I3 — Ctrl-G "edit the draft in $EDITOR" round-trip. Injectable for tests; defaults to the real
    * {@link editLineInEditor} (temp file + $VISUAL/$EDITOR on the TTY, fail-soft to the unchanged line).
@@ -352,6 +352,12 @@ export interface ChatAppProps {
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
   readonly motionOverride?: MotionLevel;
+}
+
+interface AppBridgeTicket {
+  readonly generation: number;
+  readonly controller: AbortController;
+  readonly claimsBusy: boolean;
 }
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
@@ -1091,6 +1097,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const queuedCount = queuedItems.length;
   // Live mirror of busy, so the (once-registered) scheduled-fire handler can decide enqueue-vs-run without stale state.
   const busyRef = useRef(false);
+  const bridgeGenerationRef = useRef(0);
+  const bridgeTicketsRef = useRef(new Set<AppBridgeTicket>());
+  const bridgeBusyOwnerRef = useRef<AppBridgeTicket | undefined>(undefined);
   busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? "echo" : (state.status.vendor ?? "echo"); // `/model edit <id>` edits this provider's model (on echo, gateway or vertex, --provider names one)
   // `/rewind` · `/checkpoint` · `/delete confirm` rewrite the live model history in place and settle
   // like any command. Armed when one is dispatched; the settle frame reloads the visible transcript
@@ -1284,6 +1293,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // visible transcript described two different conversations.
   const resumeSessionInTui = (id: string, options: { readonly json?: boolean } = {}): void => {
     if (refuseSessionMutationWhileBusy("/resume")) { return; }
+    cancelBridgedCommands();
     // A pending /rewind re-sync belongs to the session being left.
     pendingTranscriptReloadRef.current = undefined;
     const previousMessages = state.messages;
@@ -1477,6 +1487,41 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
+  const releaseBridgeBusy = (ticket: AppBridgeTicket, render = true): void => {
+    if (bridgeBusyOwnerRef.current !== ticket) {
+      return;
+    }
+    bridgeBusyOwnerRef.current = undefined;
+    controllerBusyRef.current = false;
+    if (!render) {
+      return;
+    }
+    lastBusyCtrlCRef.current = 0;
+    clearTimeout(busyCtrlCHintTimerRef.current);
+    busyCtrlCHintTimerRef.current = undefined;
+    clearTimeout(ctrlCExitHintTimerRef.current);
+    ctrlCExitHintTimerRef.current = undefined;
+    setCtrlCExitHint(false);
+    disarmCtrlCExitRef.current();
+    liveStreamStore.setStatusLabel(controller.idleStatusLabel ?? "ready");
+    dispatch({ type: "status", status: { busy: false, statusLabel: controller.idleStatusLabel ?? "ready", settledTurn: true } });
+  };
+
+  // The bridge can wait on a command that chatCommand itself cannot abort. Disown every ticket before
+  // releasing App-owned busy state; generation + membership checks below then make late settlements inert.
+  const cancelBridgedCommands = (renderBusy = true): void => {
+    bridgeGenerationRef.current += 1;
+    const tickets = [...bridgeTicketsRef.current];
+    bridgeTicketsRef.current.clear();
+    for (const ticket of tickets) {
+      ticket.controller.abort();
+    }
+    const owner = bridgeBusyOwnerRef.current;
+    if (owner !== undefined) {
+      releaseBridgeBusy(owner, renderBusy);
+    }
+  };
+
   const runBackendSlash = (command: string): void => {
     // Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,
     // output rendered by the controller's own handlers). Fallback: the fresh-session bridge (read-only).
@@ -1491,35 +1536,44 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Command-busy is not turn-busy (same rule the live controller enforces): a slash fired while a
     // turn streams runs quietly beside it — settling busy:false here would flip the HUD mid-turn and
     // the settle frame would drain the queue into a concurrent turn.
-    const claimedBusy = !busyRef.current;
-    if (claimedBusy) {
+    const ticket: AppBridgeTicket = {
+      generation: bridgeGenerationRef.current,
+      controller: new AbortController(),
+      claimsBusy: !busyRef.current,
+    };
+    bridgeTicketsRef.current.add(ticket);
+    if (ticket.claimsBusy) {
+      bridgeBusyOwnerRef.current = ticket;
       // The busy Ctrl-C exit keys on controllerBusyRef: a hung bridge command is busy work the
-      // controller's interrupt() cannot stop, so a second Ctrl-C must still be able to exit.
+      // controller's interrupt() cannot stop, so App owns an abortable busy claim for it.
       controllerBusyRef.current = true;
       liveStreamStore.setStatusLabel(`running ${command.split(/\s+/)[0]}`);
       dispatch({ type: "status", status: { busy: true, statusLabel: `running ${command.split(/\s+/)[0]}` } });
     }
-    const bridge = dispatchBackend
-      ? dispatchBackend(command)
+    const isCurrentTicket = (): boolean =>
+      bridgeGenerationRef.current === ticket.generation &&
+      bridgeTicketsRef.current.has(ticket) &&
+      !ticket.controller.signal.aborted;
+    // The real chatCommand still takes no signal, so this aborts App's wait and drops its result;
+    // the underlying command may continue until its own work finishes.
+    const bridge = Promise.resolve().then(() => dispatchBackend
+      ? dispatchBackend(command, ticket.controller.signal)
       : import("./backend-bridge.js").then((m) =>
-          m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}) })
-        );
+          m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}), signal: ticket.controller.signal })
+        ));
     void bridge
-      .then((output) => dispatch({ type: "system", text: safeTuiText(output) }))
-      .catch(() => dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") }))
+      .then((output) => {
+        if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiText(output) });
+      })
+      .catch(() => {
+        if (isCurrentTicket()) dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") });
+      })
       .finally(() => {
-        if (claimedBusy) {
-          controllerBusyRef.current = false;
-          lastBusyCtrlCRef.current = 0;
-          clearTimeout(busyCtrlCHintTimerRef.current);
-          busyCtrlCHintTimerRef.current = undefined;
-          clearTimeout(ctrlCExitHintTimerRef.current);
-          ctrlCExitHintTimerRef.current = undefined;
-          setCtrlCExitHint(false);
-          disarmCtrlCExitRef.current();
-          liveStreamStore.setStatusLabel(controller.idleStatusLabel ?? "ready");
-          dispatch({ type: "status", status: { busy: false, statusLabel: controller.idleStatusLabel ?? "ready", settledTurn: true } });
+        if (!isCurrentTicket()) {
+          return;
         }
+        bridgeTicketsRef.current.delete(ticket);
+        releaseBridgeBusy(ticket);
       });
   };
 
@@ -1681,6 +1735,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       elic?.onElicitation(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
+      cancelBridgedCommands(false);
       preserveDraftOnExit();
       controller.stop();
     };
@@ -1912,12 +1967,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
-        // queued copy per fire (the queue has no cap), then drain them back-to-back. One pending
+        // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
         // coalesced into it — silently, since the first fire already announced it.
         if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
-        turnQueue.add(prompt);
-        dispatch({ type: "system", text: `⏰ scheduled task queued — runs after the current turn: ${prompt}` });
+        const queued = turnQueue.add(prompt);
+        dispatch({ type: "system", text: queued.accepted
+          ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
@@ -1966,6 +2023,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     if (stopping) {
       dispatch({ type: "system", text: "⏹ approval denied (ctrl-c) — nothing ran. Stopping the turn." });
+      cancelBridgedCommands();
       if (!requestManagedControl("cancel")) {
         controller.interrupt();
         returnHeldWorkToComposer();
@@ -2014,6 +2072,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
   const exitSession = (): void => {
+    cancelBridgedCommands();
     preserveDraftOnExit();
     controller.stop();
     dispatch({ type: "exit" });
@@ -2433,6 +2492,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (): void => {
+    cancelBridgedCommands();
     if (!requestManagedControl("cancel")) { controller.interrupt(); }
     lastEscRef.current = 0;
     lastBusyEscAtRef.current = Date.now();
@@ -2540,6 +2600,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         lastBusyCtrlCRef.current = now;
+        cancelBridgedCommands();
         if (!requestManagedControl("cancel")) { controller.interrupt(); }
         // Settle lane — Ctrl-C holds the queue exactly like Esc (see returnHeldWorkToComposer).
         returnHeldWorkToComposer();
@@ -2700,8 +2761,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // Not steerable: keep the text as the next turn instead of dropping it, and say so.
       dispatch({ type: "localEcho", text: display });
-      turnQueue.add(payload, display, { echoOnDrain: false });
-      dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
+      const added = turnQueue.add(payload, display, { echoOnDrain: false });
+      dispatch({ type: "system", text: added.accepted
+        ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+        : formatTuiTurnQueueAddRefusal(added) });
       composerDraft.setPastes([]);
       queueMicrotask(composerDraft.clear);
       return;
@@ -2896,7 +2959,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // replace the active objective.
     const sendAsMessage = (echo: string, payload: string): void => {
       if (state.status.busy) {
-        turnQueue.add(payload, echo);
+        const queued = turnQueue.add(payload, echo);
+        if (!queued.accepted) {
+          dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
+        }
         return;
       }
       dispatch({ type: "localEcho", text: echo });
@@ -3040,8 +3106,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // steer: queue it (submitting here would start a SECOND turn beside that work). Not registered
       // + idle is an ordinary message, which is what the idle notice has always said.
       if (resolveSteerDisposition({ busy: state.status.busy, modelTurnSteerable: false }) === "queue") {
-        turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
-        dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
+        const queued = turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
+        dispatch({ type: "system", text: queued.accepted
+          ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: formatSteerIdleNotice() });
@@ -3178,6 +3246,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // streaming yet) it clears as it always did; beside live work it would drop the live stream.
         // `/cls` is this same clear (f0004/f0021), so its refusal quotes `/cls`.
         if (state.status.statusLabel !== STARTUP_STATUS_LABEL && refuseSessionMutationWhileBusy(command ?? "/clear")) { return; }
+        cancelBridgedCommands();
         pendingTranscriptReloadRef.current = undefined;
         clearScreen();
         liveStreamStore.clearAll();
@@ -3199,6 +3268,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Never beside live work: the running turn's stream would keep painting into the fresh screen
         // and its settle would push into the reset history (and /continue would lose its input).
         if (refuseSessionMutationWhileBusy(command ?? "/new")) { return; } // `/clear context` refuses in its own words
+        cancelBridgedCommands();
         pendingTranscriptReloadRef.current = undefined;
         // Continue-after-cancel belongs to the cancelled session, not this new one.
         controller.clearInterruptedTurn?.();
@@ -3217,6 +3287,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       interrupt: () => {
         dispatch({ type: "localEcho", text: line });
         const action = line === "/cancel" ? "cancel" : "stop";
+        cancelBridgedCommands();
         if (requestManagedControl(action)) { return; }
         if (!state.status.busy) {
           // GATE-RW-205 — /stop only stops the FOREGROUND turn; the next step names what is still
@@ -3701,8 +3772,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (state.status.busy) {
-          turnQueue.add(prompt);
-          dispatch({ type: "system", text: `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes` });
+          const queued = turnQueue.add(prompt);
+          dispatch({ type: "system", text: queued.accepted
+            ? `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes`
+            : formatTuiTurnQueueAddRefusal(queued) });
           return;
         }
         controller.submit(prompt);
@@ -4880,8 +4953,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(authProvidersOverlay.statusMessage !== undefined ? { statusMessage: authProvidersOverlay.statusMessage } : {})}
           onSwitch={(pid) => {
             const res = switchActiveProvider(pid, env);
-            setAuthProvidersOverlay({
-              statusMessage: res.ok ? `✓ Active provider switched to ${pid}` : (res.error ?? `Unable to switch to ${pid}`)
+            if (!res.ok) {
+              setAuthProvidersOverlay({ statusMessage: res.error ?? `Unable to switch to ${pid}` });
+              return;
+            }
+            // `future-agi` is the persisted keyring name for the live `gateway` backend. The
+            // controller owns the actual session rebind; changing auth.json alone only affects
+            // sessions created later.
+            const liveVendor = pid === "future-agi" ? "gateway" : pid;
+            if (controller.switchModel === undefined) {
+              setAuthProvidersOverlay({
+                statusMessage: `✓ Active provider set to ${pid}; applies to new sessions (current session unchanged)`
+              });
+              return;
+            }
+            void controller.switchModel(liveVendor).then((result) => {
+              setAuthProvidersOverlay({
+                statusMessage: result.ok
+                  ? `✓ Active provider switched to ${pid} for this session`
+                  : `${pid} saved for new sessions; current session unchanged: ${safeTuiText(result.reason)}`
+              });
+            }).catch((error: unknown) => {
+              const reason = error instanceof Error ? error.message : String(error);
+              setAuthProvidersOverlay({
+                statusMessage: `${pid} saved for new sessions; current session unchanged: ${safeTuiText(reason)}`
+              });
             });
           }}
           onRefresh={(pid) => {

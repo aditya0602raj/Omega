@@ -125,7 +125,7 @@ Retry only steps whose effect is safe to repeat: an attempt that failed after it
 
 <details><summary>Source</summary>
 
-The common options become node config: `packages/core/src/framework.ts:5648-5656`. Templates and paths: `packages/core/src/workflow.ts:4891-4912`, `packages/core/src/workflow-scheduling.ts:197-215`. Retry: `packages/core/src/workflow.ts:4225-4242`, `packages/core/src/workflow.ts:2207-2392`. A tool step's sandbox from config: `packages/core/src/workflow.ts:4986-5018`. The task objective: `packages/core/src/workflow.ts:3572-3574`.
+The common options become node config: `packages/core/src/framework.ts:5648-5656`. Templates and paths: `packages/core/src/workflow.ts:4901-4922`, `packages/core/src/workflow-scheduling.ts:197-215`. Retry: `packages/core/src/workflow.ts:4235-4252`, `packages/core/src/workflow.ts:2207-2392`. A tool step's sandbox from config: `packages/core/src/workflow.ts:4996-5028`. The task objective: `packages/core/src/workflow.ts:3582-3584`.
 
 </details>
 
@@ -310,7 +310,7 @@ A tool call fails when the tool throws, its arguments break its schema, or no to
 
 <details><summary>Source</summary>
 
-`toolStep`: `packages/core/src/framework.ts:4247-4262`. The tool step at run time, its arguments and `failOnError`: `packages/core/src/workflow.ts:2733-2884`. `agentStep` and `inline`: `packages/core/src/framework.ts:4231-4245`, `packages/core/src/workflow.ts:3155-3177`.
+`toolStep`: `packages/core/src/framework.ts:4247-4262`. The tool step at run time, its arguments and `failOnError`: `packages/core/src/workflow.ts:2743-2894`. `agentStep` and `inline`: `packages/core/src/framework.ts:4231-4245`, `packages/core/src/workflow.ts:3165-3187`.
 
 </details>
 
@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:360-373`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5095-5122`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5097-5124`.
 
 </details>
 
@@ -578,7 +578,7 @@ An answer that arrives after the deadline still wins: a step expires only when a
 
 <details><summary>Source</summary>
 
-`waitStep` and `approvalStep`: `packages/core/src/framework.ts:4268-4289`. The wait and approval steps at run time, the key lookup and the decision forms: `packages/core/src/workflow.ts:3926-4191`. The deadline and the default answer: `packages/core/src/workflow-expiry.ts:16-69`, used by the steps at `packages/core/src/workflow.ts:3926-4040`. The expiry options: `packages/core/src/framework.ts:7946-7971`. The sweep helpers: `packages/core/src/workflow-runs.ts:989-1017`.
+`waitStep` and `approvalStep`: `packages/core/src/framework.ts:4268-4289`. The wait and approval steps at run time, the key lookup and the decision forms: `packages/core/src/workflow.ts:3936-4201`. The deadline and the default answer: `packages/core/src/workflow-expiry.ts:16-69`, used by the steps at `packages/core/src/workflow.ts:3936-4050`. The expiry options: `packages/core/src/framework.ts:7946-7971`. The sweep helpers: `packages/core/src/workflow-runs.ts:989-1017`.
 
 </details>
 
@@ -760,7 +760,7 @@ Once an item fails, no new item starts, and the step fails with `Map step <id> f
 
 <details><summary>Source</summary>
 
-The options and the builders: `packages/core/src/framework.ts:7973-8063`. What the steps do at run time: `packages/core/src/workflow-nested.ts:108-191`, `packages/core/src/workflow-nested.ts:236-323`. The runner runs and resumes children: `packages/core/src/workflow.ts:1035-1038`, `packages/core/src/workflow.ts:3082-3144`, `packages/core/src/workflow.ts:2577-2642`. Validation: `packages/core/src/workflow-validation.ts:528-556`.
+The options and the builders: `packages/core/src/framework.ts:7973-8063`. What the steps do at run time: `packages/core/src/workflow-nested.ts:108-191`, `packages/core/src/workflow-nested.ts:236-323`. The runner runs and resumes children: `packages/core/src/workflow.ts:1035-1038`, `packages/core/src/workflow.ts:3092-3154`, `packages/core/src/workflow.ts:2577-2642`. Validation: `packages/core/src/workflow-validation.ts:528-556`.
 
 </details>
 
@@ -898,11 +898,11 @@ Pass a store as `childCheckpoints` to look up a nested run's checkpoints by chil
 
 The app passes the child checkpoint store and run id to the runner (`packages/core/src/framework.ts:2421-2422`).
 
-The inherited declaration is `packages/core/src/framework.ts:745`, `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`. The app forwards it at `packages/core/src/framework.ts:5456` and `packages/core/src/framework.ts:8083`; the runner consumes and forwards it at `packages/core/src/workflow.ts:1228-1229` and `packages/core/src/workflow.ts:3798-3806`. Agent trace ids, export parenting and tool headers are `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109` and `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The inherited declaration is `packages/core/src/framework.ts:745`, `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`. The app forwards it at `packages/core/src/framework.ts:5456` and `packages/core/src/framework.ts:8083`; the runner consumes and forwards it at `packages/core/src/workflow.ts:1228-1229` and `packages/core/src/workflow.ts:3808-3816`. Agent trace ids, export parenting and tool headers are `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109` and `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
-`subgraphs` forwards nested workflow and map events to the `onEvent` you pass to `app.runWorkflow`; it is on by default. Root events have `path: []`, and nested events carry the enclosing step ids, with map items sharing their map step id. A child's own checkpoints arrive as `workflow.subgraph.checkpointed`, so a saver of `workflow.checkpointed` events keeps only the parent's checkpoints. Set `subgraphs: false` to leave child events out of that callback; events then carry no `path`. Studio runs set it to `false` and stream child runs from their traces. It has no listener to notify without `onEvent`; forwarded callbacks are awaited, so a slow handler slows the child and a thrown error propagates into the child's event handling rather than being ignored. `packages/core/src/framework.ts:745`, `packages/core/src/framework.ts:2412-2426`, `packages/core/src/workflow.ts:513-514`, `packages/core/src/workflow.ts:520-524`, `packages/core/src/workflow.ts:625-633`, `packages/core/src/workflow.ts:3097-3114`, `packages/core/src/workflow.ts:3335-3341`.
+`subgraphs` forwards nested workflow and map events to the `onEvent` you pass to `app.runWorkflow`; it is on by default. Root events have `path: []`, and nested events carry the enclosing step ids, with map items sharing their map step id. A child's own checkpoints arrive as `workflow.subgraph.checkpointed`, so a saver of `workflow.checkpointed` events keeps only the parent's checkpoints. Set `subgraphs: false` to leave child events out of that callback; events then carry no `path`. Studio runs set it to `false` and stream child runs from their traces. It has no listener to notify without `onEvent`; forwarded callbacks are awaited, so a slow handler slows the child and a thrown error propagates into the child's event handling rather than being ignored. `packages/core/src/framework.ts:745`, `packages/core/src/framework.ts:2412-2426`, `packages/core/src/workflow.ts:513-514`, `packages/core/src/workflow.ts:520-524`, `packages/core/src/workflow.ts:625-633`, `packages/core/src/workflow.ts:3107-3124`, `packages/core/src/workflow.ts:3345-3351`.
 
 #### Persistent node cache: `sqliteWorkflowNodeCache`
 
@@ -1073,7 +1073,7 @@ An asked run can finish after the workflow returns. If the observer throws, the 
 
 <details><summary>Source</summary>
 
-`app.runWorkflow`: `packages/core/src/framework.ts:2322-2331`, `packages/core/src/framework.ts:2384-2410`. Tool registration: `packages/core/src/framework-tool-registration.ts:58-95`. Identity for agent and tool steps: `packages/core/src/workflow.ts:3179-3208`, `packages/core/src/workflow.ts:3797-3807`. The event handler outside the attempt loop: `packages/core/src/workflow.ts:2439-2452`.
+`app.runWorkflow`: `packages/core/src/framework.ts:2322-2331`, `packages/core/src/framework.ts:2384-2410`. Tool registration: `packages/core/src/framework-tool-registration.ts:58-95`. Identity for agent and tool steps: `packages/core/src/workflow.ts:3189-3218`, `packages/core/src/workflow.ts:3807-3817`. The event handler outside the attempt loop: `packages/core/src/workflow.ts:2439-2452`.
 
 </details>
 
@@ -1153,15 +1153,15 @@ Pass `checkpoint` from the workflow being resumed. To carry the full recorded hi
 
 <details><summary>Source</summary>
 
-Store writes, warnings and id validation: `packages/core/src/workflow.ts:855-869`, `packages/core/src/workflow.ts:917-920`. Child history and parent links: `packages/core/src/workflow.ts:1320-1351`, `packages/core/src/workflow.ts:3117-3142`.
+Store writes, warnings and id validation: `packages/core/src/workflow.ts:855-869`, `packages/core/src/workflow.ts:917-920`. Child history and parent links: `packages/core/src/workflow.ts:1320-1351`, `packages/core/src/workflow.ts:3127-3152`.
 
 </details>
 
-`subgraphs` is on by default, so your `onEvent` handler receives its child workflows' events as well as this runner's own: root events carry `path: []`, and forwarded events prepend each enclosing step id (map items share the map step id). A child's checkpoint arrives as `workflow.subgraph.checkpointed`, never `workflow.checkpointed`. Set `subgraphs: false` to receive only this runner's events, without `path`. Without `onEvent`, enabling it has no listener to notify; with a handler, forwarded calls are awaited and handler errors propagate into the child's event handling rather than being ignored. `packages/core/src/workflow.ts:513-514`, `packages/core/src/workflow.ts:520-524`, `packages/core/src/workflow.ts:625-633`, `packages/core/src/workflow.ts:3097-3114`, `packages/core/src/workflow.ts:3335-3341`.
+`subgraphs` is on by default, so your `onEvent` handler receives its child workflows' events as well as this runner's own: root events carry `path: []`, and forwarded events prepend each enclosing step id (map items share the map step id). A child's checkpoint arrives as `workflow.subgraph.checkpointed`, never `workflow.checkpointed`. Set `subgraphs: false` to receive only this runner's events, without `path`. Without `onEvent`, enabling it has no listener to notify; with a handler, forwarded calls are awaited and handler errors propagate into the child's event handling rather than being ignored. `packages/core/src/workflow.ts:513-514`, `packages/core/src/workflow.ts:520-524`, `packages/core/src/workflow.ts:625-633`, `packages/core/src/workflow.ts:3107-3124`, `packages/core/src/workflow.ts:3345-3351`.
 
 `AgentWorkflowRunnerOptions.runStoreJournal` is the journal a durable run store implies, for a host that builds the runner itself. It is unset by default. The runner uses it only when `journal`, the runtime's own journal and the process default (`setDefaultToolJournal`, or a file journal in `OMEGA_TOOL_JOURNAL_DIR`) give none, so a process default outranks it. Pass the journal that sits beside your run store; the graph workflow provider does this for a file or file-backed SQLite run store. With no journal from any source, a workflow with `tool` nodes warns once that a resume runs those tools again. `toolJournalSource(runner)` reports which source applies.
 
-`nodeCache` supplies the store for steps that opt in with `cache`, and child workflow runners inherit the same store. It is unset by default: without a store, even a step with `cache` runs normally. Supply one when you want to reuse outputs determined by step input; a hit skips execution and records `cached: true`. A cache lookup error enters the step's retry policy and fails the step if attempts are exhausted, while a cache write error is ignored unless the run was aborted. `packages/core/src/workflow.ts:396-397`, `packages/core/src/workflow.ts:569-570`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2453-2463`, `packages/core/src/workflow.ts:3097-3114`.
+`nodeCache` supplies the store for steps that opt in with `cache`, and child workflow runners inherit the same store. It is unset by default: without a store, even a step with `cache` runs normally. Supply one when you want to reuse outputs determined by step input; a hit skips execution and records `cached: true`. A cache lookup error enters the step's retry policy and fails the step if attempts are exhausted, while a cache write error is ignored unless the run was aborted. `packages/core/src/workflow.ts:396-397`, `packages/core/src/workflow.ts:569-570`, `packages/core/src/workflow.ts:2172-2248`, `packages/core/src/workflow.ts:2453-2463`, `packages/core/src/workflow.ts:3107-3124`.
 
 `AgentWorkflowRunnerOptions.durability` defaults to `"sync"`, awaiting each checkpoint write before execution advances; `"async"` queues writes in order alongside execution, while `"exit"` writes only the latest checkpoint when execution exits. Choose asynchronous writes to overlap persistence with work, or exit-only writes when losing intermediate progress on a crash is acceptable. Without `onCheckpoint` it changes nothing, and trace and `onEvent` remain awaited in every mode. Unknown modes throw at construction; every mode drains writes before terminal delivery, and a persistence failure rejects `run` or `resume`.
 
@@ -1175,7 +1175,7 @@ Declaration (`packages/core/src/workflow.ts:599-605`); default and validation (`
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/workflow.ts:619-624`); per-execution identity, queue and first-error propagation (`packages/core/src/workflow.ts:1287-1315`); child inheritance (`packages/core/src/workflow.ts:3082-3114`); failure drain (`packages/core/src/workflow.ts:2029-2030`).
+Declaration (`packages/core/src/workflow.ts:619-624`); per-execution identity, queue and first-error propagation (`packages/core/src/workflow.ts:1287-1315`); child inheritance (`packages/core/src/workflow.ts:3092-3124`); failure drain (`packages/core/src/workflow.ts:2029-2030`).
 
 </details>
 
@@ -1250,7 +1250,7 @@ Choose `"per-invocation"` for a loop that pauses for a person on each pass, whic
 
 <details><summary>Source</summary>
 
-The declarations are `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`; workflow trace creation and recording are `packages/core/src/workflow.ts:1228-1229`, agent forwarding is `packages/core/src/workflow.ts:2644-2647` and `packages/core/src/workflow.ts:3798-3806`, and tool-header propagation is `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declarations are `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`; workflow trace creation and recording are `packages/core/src/workflow.ts:1228-1229`, agent forwarding is `packages/core/src/workflow.ts:2644-2647` and `packages/core/src/workflow.ts:3808-3816`, and tool-header propagation is `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -1351,7 +1351,7 @@ A checkpoint written before fingerprints existed has none to compare. A resume t
 
 <details><summary>Source</summary>
 
-The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2356-2358`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4452-4465`. Budgets for tool steps: `packages/core/src/workflow.ts:4924-4984`.
+The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2356-2358`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4934-4994`.
 
 </details>
 
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:1992-2006`, `packages/cli/src/cli-main.ts:2489-2516`, `packages/cli/src/cli-main.ts:9207`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:1994-2008`, `packages/cli/src/cli-main.ts:2491-2518`, `packages/cli/src/cli-main.ts:9209`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
 
 </details>
 

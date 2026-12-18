@@ -623,5 +623,14 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   },
   // release report --out writes the scorecard JSON whose shipCockpitRouteDispatchPlan this reads (cli-main.ts loadShipCockpitRouteDispatchOptimizationPlan).
   { options: ["--ship-cockpit-route-dispatch-plan"], families: ["workflow"], writtenBy: ["release report"] },
-  { options: ["--ship-cockpit-target-closure-latency-ms"], families: ["release"], authored: "a closure-latency target in milliseconds for release report's route-dispatch plan" }
+  { options: ["--ship-cockpit-target-closure-latency-ms"], families: ["release"], authored: "a closure-latency target in milliseconds for release report's route-dispatch plan" },
+  { options: ["--template-file"], families: ["prompt"], authored: "a prompt template file" },
+  { options: ["--token-file"], families: ["fleet"], authored: "a file containing an authentication token" },
+  { options: ["--markdown"], families: ["fleet"], authored: "a Markdown agent specification file" },
+  { options: ["--payload-file"], families: ["fleet"], authored: "a JSON payload file for fleet trigger" },
+  { options: ["--output-schema"], families: ["chat"], authored: "a JSON Schema file for structured chat output" },
+  { options: ["--dockerfile"], families: ["sandbox"], authored: "a Dockerfile for the sandbox image" },
+  { options: ["--allow-secret-file"], families: ["deploy"], authored: "an allowlist file for deploy secret scanning" },
+  { options: ["--file"], families: ["ide"], authored: "a source file path for IDE inspection" },
+  { options: ["--proposed"], families: ["ide"], authored: "a proposed replacement file for IDE diffing" }
 ];

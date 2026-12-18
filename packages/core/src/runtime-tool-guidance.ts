@@ -329,6 +329,16 @@ export class RuntimeToolGuidanceTracker {
   }
 
   /** Clears duplicate-call memory for tool results evicted from the active context window. */
+  /** Clears attempt-scoped history and pending guidance on a context-manager fresh-start reseed. */
+  resetForFreshStart(): void {
+    this.history.clear();
+    this.consecutiveErrorTurnsByTool.clear();
+    this.consecutiveAllErrorTurns = 0;
+    this.consecutiveSingleToolTurns = 0;
+    this._lastTurnHadErrors = false;
+    this.pendingSignal = undefined;
+  }
+
   forgetCallIds(ids: readonly string[] | undefined): void {
     if (ids === undefined || ids.length === 0) return;
     const evicted = new Set(ids);
