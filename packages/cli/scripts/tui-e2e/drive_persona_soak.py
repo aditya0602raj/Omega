@@ -29,7 +29,6 @@ from drive import (
     resolve_node_executable,
     resolve_repo_root,
     run_under_script,
-    terminal_snapshot,
 )
 
 SCHEMA = "omega.tui-e2e.persona-soak.v1"
@@ -353,7 +352,6 @@ def classify_transcript(
     backend: str = "echo",
 ) -> list[dict[str, str]]:
     clean = clean_stream(raw)
-    latest = "\n".join(terminal_snapshot(raw, persona.rows, persona.columns)).lower()
     searchable = clean.lower()
     results: list[dict[str, str]] = []
     for milestone in persona.milestones:
@@ -361,7 +359,8 @@ def classify_transcript(
             suffix in milestone.id for suffix in (".response", ".answer", ".first-response", ".follow-up")
         )
         if backend != "echo" and response_milestone:
-            present = "done in" in latest and not any(marker.lower() in latest for marker in TUI_ERROR_MARKERS)
+            # The session's later commands and /exit replace the final frame, so read the whole stream.
+            present = "done in" in searchable and not any(marker.lower() in searchable for marker in TUI_ERROR_MARKERS)
             detail = "settled turn observed without an error or refusal card"
         else:
             present = all(marker.lower() in clean.lower() for marker in milestone.markers)

@@ -70,6 +70,15 @@ class DrivePersonaSoakTests(unittest.TestCase):
         self.assertIn("done in", markers)
         self.assertFalse(any(marker.startswith("Echo:") for marker in markers))
 
+    def test_non_echo_answer_counts_a_turn_settled_before_later_commands(self) -> None:
+        persona = next(item for item in PERSONAS if item.name == "non-coder")
+        raw = "type a task, or /help\nWhy is the sky blue?\nRayleigh scattering.\n✓ done in 18s\n/help\ncommands\nsession saved\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, raw, 0, backend="cliproxy")}
+        self.assertEqual(results["non-coder.answer"], "pass")
+        failed = raw.replace("Rayleigh scattering.", "Message failed: the AI provider rejected the current credential.")
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, failed, 0, backend="cliproxy")}
+        self.assertEqual(results["non-coder.answer"], "fail")
+
     def test_command_is_echo_only_and_pid_wrapper_execs_direct_cli(self) -> None:
         command = tui_command("/opt/node/bin/node", Path("/repo"), "/tmp/ws")
         self.assertEqual(command[0], "/opt/node/bin/node")
