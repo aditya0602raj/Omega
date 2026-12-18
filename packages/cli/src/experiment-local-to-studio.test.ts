@@ -314,4 +314,124 @@ describe("local CLI experiment results imported into Studio comparison", () => {
     expect(missingDs.code).toBe(2);
     expect(missingDs.stderr).toContain("--dataset");
   });
+
+  it("rejects invalid --workflow entry provenance and negative scores before upload or persistence", async () => {
+    const f = await studioFixture();
+    const conn = ["--server", f.url, "--token-file", f.tokenFile];
+
+    const validFile = join(f.dir, "valid-outcome.json");
+    await writeFile(
+      validFile,
+      JSON.stringify({
+        outcome: {
+          id: "exp-valid-1",
+          goal: "Valid run",
+          variantResults: [
+            { variant: { id: "v1", descriptor: { score: 0.7 } }, score: 0.7, passed: true },
+          ],
+        },
+      }),
+    );
+
+    const invalidWorkflows = [
+      "../../other",
+      ".",
+      "..",
+      ".hidden",
+      "team/workflow",
+      "bad workflow",
+      "a".repeat(65),
+    ];
+    for (const wf of invalidWorkflows) {
+      const imp = await f.run(
+        "import",
+        validFile,
+        "--dataset",
+        "prompt_evals",
+        "--workflow",
+        wf,
+        ...conn,
+      );
+      expect(imp.code, `workflow=${wf}`).toBe(2);
+      expect(imp.stderr).toContain("--workflow");
+    }
+
+    // Negative scores rejected by `omega experiment import`
+    for (const negScore of [-1, -0.01]) {
+      const negFile = join(f.dir, `neg-${String(negScore).replace(".", "_")}.json`);
+      await writeFile(
+        negFile,
+        JSON.stringify({
+          outcome: {
+            id: "exp-neg-1",
+            goal: "Negative score run",
+            variantResults: [
+              {
+                variant: { id: "v1", descriptor: { score: negScore } },
+                score: negScore,
+                passed: false,
+              },
+            ],
+          },
+        }),
+      );
+      const imp = await f.run(
+        "import",
+        negFile,
+        "--dataset",
+        "prompt_evals",
+        "--workflow",
+        "local-prompt-suite",
+        ...conn,
+      );
+      expect(imp.code, `negScore=${negScore}`).toBe(2);
+      expect(imp.stderr).toContain("non-negative");
+    }
+
+    // Negative descriptor.score rejected by `omega experiment run --upload` before persistence
+    const negVariants = join(f.dir, "neg-variants.json");
+    await writeFile(
+      negVariants,
+      JSON.stringify([{ id: "neg-case", name: "Neg", descriptor: { score: -1 } }]),
+    );
+    const runUploadNeg = await f.run(
+      "run",
+      "--goal",
+      "Negative descriptor score",
+      "--variants",
+      negVariants,
+      "--upload",
+      "--dataset",
+      "prompt_evals",
+      "--workflow",
+      "local-prompt-suite",
+      "--id",
+      "exp-neg-upload",
+      ...conn,
+    );
+    expect(runUploadNeg.code).toBe(1);
+    expect(runUploadNeg.stderr).toContain("non-negative");
+
+    // Invalid --workflow rejected by `omega experiment run --upload`
+    const runUploadBadWf = await f.run(
+      "run",
+      "--goal",
+      "Traversal workflow",
+      "--variants",
+      negVariants,
+      "--upload",
+      "--dataset",
+      "prompt_evals",
+      "--workflow",
+      "../../other",
+      ...conn,
+    );
+    expect(runUploadBadWf.code).toBe(2);
+    expect(runUploadBadWf.stderr).toContain("--workflow");
+
+    // Verify nothing was persisted to Studio
+    const listed = await f.run("list", "--json", ...conn);
+    expect(listed.code, listed.stderr).toBe(0);
+    expect((JSON.parse(listed.stdout) as { experiments: unknown[] }).experiments).toEqual([]);
+  });
 });

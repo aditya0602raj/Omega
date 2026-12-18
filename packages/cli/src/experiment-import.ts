@@ -9,6 +9,7 @@ import {
   openExperimentConnection,
   readExperimentJson,
   ResponseError,
+  studioEntryId,
 } from "./experiment-remote.js";
 import { ownField, regExpTest } from "./own-fields.js";
 import { StudioUsageError as UsageError } from "./studio-connection.js";
@@ -98,8 +99,8 @@ export function normalizeLocalExperimentOutcome(parsed: unknown): {
     );
     const score = field(item, "score");
     requireUsage(
-      typeof score === "number" && Number.isFinite(score),
-      `variantResults[${i}].score must be a finite number.`,
+      typeof score === "number" && Number.isFinite(score) && score >= 0,
+      `variantResults[${i}].score must be a finite non-negative number.`,
     );
     requireUsage(
       typeof field(item, "passed") === "boolean",
@@ -128,8 +129,8 @@ export function validateLocalImportTarget(
   );
   const workflow = options.get("--workflow");
   requireUsage(
-    workflow !== undefined && workflow.trim() !== "" && workflow.trim().length <= 256,
-    "--workflow <id> is required for Studio import.",
+    studioEntryId(workflow),
+    "--workflow <id> is required for Studio import: 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit.",
   );
   const id = options.get("--id");
   if (id !== undefined) {
@@ -145,7 +146,7 @@ export function validateLocalImportTarget(
   const timeoutSeconds = parseTimeout(options.get("--timeout"));
   return {
     dataset,
-    workflow: workflow.trim(),
+    workflow,
     ...(id !== undefined ? { id } : {}),
     ...(name !== undefined ? { name: name.trim() } : {}),
     connectionOptions: options,
@@ -171,6 +172,10 @@ export async function uploadLocalExperimentToStudio(
     (typeof field(payload.outcome, "id") === "string"
       ? (field(payload.outcome, "id") as string)
       : undefined);
+  requireUsage(
+    studioEntryId(target.workflow),
+    "--workflow <id> must be an entry id: 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit.",
+  );
   requireUsage(
     effectiveId !== undefined && experimentId(effectiveId),
     "Local experiment outcome needs a valid id (1 to 128 letters, digits, _ or -); pass --id <id> to set one.",

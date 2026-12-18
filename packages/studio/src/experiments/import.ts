@@ -1,6 +1,7 @@
 import { canonicalJson, type JsonValue } from "@omega/core";
 import {
   parseStudioDatasetName,
+  STUDIO_ENTRY_ID_PATTERN,
   STUDIO_EXPERIMENTS_PROTOCOL,
   StudioProtocolError,
   type StudioExperiment,
@@ -16,7 +17,6 @@ import type { StudioServerState } from "../routes/route.js";
 import { publicExperiment, studioExperiments, type StoredStudioExperiment } from "./store.js";
 
 const EXPERIMENT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const MAX_ENTRY_LEN = 256;
 const MAX_NAME_LEN = 200;
 const MAX_GOAL_LEN = 500;
 const MAX_VARIANT_ID_LEN = 128;
@@ -77,14 +77,14 @@ export function importLocalStudioExperiment(
   const dataset = parseStudioDatasetName(datasetRaw, "dataset");
 
   const entryRaw = own(raw, "entry");
-  if (
-    typeof entryRaw !== "string" ||
-    entryRaw.trim() === "" ||
-    entryRaw.trim().length > MAX_ENTRY_LEN
-  ) {
-    invalid("$.entry", `entry is required and must be 1 to ${MAX_ENTRY_LEN} characters.`, 400);
+  if (typeof entryRaw !== "string" || !STUDIO_ENTRY_ID_PATTERN.test(entryRaw)) {
+    invalid(
+      "$.entry",
+      "entry must be an entry id: 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit.",
+      400,
+    );
   }
-  const entryId = entryRaw.trim();
+  const entryId = entryRaw;
 
   const outcomeRaw = own(raw, "outcome");
   if (!isObject(outcomeRaw)) {
@@ -195,10 +195,10 @@ export function importLocalStudioExperiment(
       );
     }
     const scoreRaw = own(item, "score");
-    if (typeof scoreRaw !== "number" || !Number.isFinite(scoreRaw)) {
+    if (typeof scoreRaw !== "number" || !Number.isFinite(scoreRaw) || scoreRaw < 0) {
       invalid(
         `$.outcome.variantResults[${i}].score`,
-        "Variant score must be a finite number.",
+        "Variant score must be a finite non-negative number.",
         422,
       );
     }
@@ -216,7 +216,7 @@ export function importLocalStudioExperiment(
     }
     parsedVariants.push({
       rowId: rowIdRaw,
-      score: scoreRaw,
+      score: scoreRaw === 0 ? 0 : scoreRaw,
       passed: passedRaw,
       notes: notesRaw,
       descriptor: descriptorRaw,
