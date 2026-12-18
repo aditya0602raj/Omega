@@ -907,6 +907,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             }))]} replaced={stepWithContinue} shown={showStory}
             onRunSettings={cannotRun !== undefined ? undefined : () => workspace.open("run-settings")}
             onRunMany={cannotRun !== undefined ? undefined : () => workspace.open("run-many")}
+            onEditStateAndFork={cannotRun !== undefined || !runsHere ? undefined : (id) => {
+              if (id === model?.runId) drawers.openDrawer("edit-state");
+              else openDrawer(id, "edit-state");
+            }}
             onSubagents={(id, focus) => openDrawer(id, SUBAGENTS_DRAWER, focus)} />
         </div>
         <div className="map-pane" data-testid="map-pane" ref={mapPane} hidden={!showMap}>

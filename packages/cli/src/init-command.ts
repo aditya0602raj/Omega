@@ -385,12 +385,33 @@ function scaffoldAgentFromBriefPlan(agent: AgentSpec, input: {
   }, "agent_spec");
 }
 
+const STARTER_WORKFLOW_INPUT_SCHEMA: JsonObject = {
+  type: "object",
+  properties: {
+    request: {
+      type: "string",
+      title: "Request",
+      description: "The request or question for the starter workflow."
+    }
+  },
+  required: ["request"]
+};
+
 function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec, name: string, id: string): AgentWorkflow {
   return stampGeneratedArtifact({
     ...workflow,
     id: `${id}-workflow`,
     name: `${name} Workflow`,
     nodes: workflow.nodes.map((node) => {
+      if (node.kind === "input") {
+        return {
+          ...node,
+          config: {
+            ...(node.config ?? {}),
+            inputSchema: STARTER_WORKFLOW_INPUT_SCHEMA
+          }
+        };
+      }
       if (node.kind !== "agent") {
         return node;
       }
@@ -408,7 +429,8 @@ function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec
     metadata: {
       ...(workflow.metadata ?? {}),
       source: "omega-init",
-      agentId: agent.id
+      agentId: agent.id,
+      inputSchema: STARTER_WORKFLOW_INPUT_SCHEMA
     }
   }, "workflow");
 }
