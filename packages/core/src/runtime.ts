@@ -9308,6 +9308,7 @@ export class OmegaRuntime {
             // The brief is the fresh attempt's starting point, never the context-overflow guard's to cut.
             contextOverflowRunStart = messages.length;
             // Reset run-level turn trackers so the fresh attempt starts clean.
+            toolGuidance.resetForFreshStart();
             toolForgeFailureCounts.clear();
             toolForgeProposedGaps.clear();
             cmPrevToolKey = undefined;

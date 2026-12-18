@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 131,
+  "maxEntries": 127,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1329,17 +1329,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/pollution-red/ppoll-annot-clean-fuzz.test.ts",
-      "tests": [
-        "PPOLL-ANNOT clean-prototype digests (recorded at 706c56c75) repeatAndConcurrency: the repeat guard, the offer filter, the mutation epoch, the projection and tool concurrency"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: PPOLL-ANNOT clean-prototype digests (recorded at 706c56c75) repeatAndConcurrency: the repeat guard, the offer filter, the mutation epoch, the projection and tool concurrency: AssertionError: repeatAndConcurrency (160 lines): expected 'ef...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/pollution-red/ppoll-grants-c.test.ts",
       "tests": [
         "(3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agentId, and an owner lane and fix round on every approval-gate entry and every permissions.ts entry left"
@@ -1359,45 +1348,6 @@
         "github-actions"
       ],
       "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (1 of 8 tests fails): DockerSandbox digest differs from recorded d4841db3 on the hosted runner where docker is on PATH.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/runs-retry-default-deny.test.ts",
-      "tests": [
-        "durable run retry is default-deny (memory) retries a 5xx marked replaySafe true and succeeds on attempt 2",
-        "durable run retry is default-deny (memory) retries a model request proven not sent and succeeds on attempt 2",
-        "durable run retry is default-deny (file) retries a 5xx marked replaySafe true and succeeds on attempt 2",
-        "durable run retry is default-deny (file) retries a model request proven not sent and succeeds on attempt 2"
-      ],
-      "reason": "Fails on main (4 of 12 tests fail). First failure: durable run retry is default-deny (memory) retries a 5xx marked replaySafe true and succeeds on attempt 2: AssertionError: a positive retryable class must re-queue the run: expected { …(16) } to match object { Object (status, metadata) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/runtime-conversation-goal-anchor.test.ts",
-      "tests": [
-        "multi-turn anchor and fresh-start edge cases thread-mode delegations anchor each call on its own task and reseed without prior delegations",
-        "multi-turn anchor and fresh-start edge cases reseeds a multi-turn fresh start as system, kept user turns in order, then brief last",
-        "multi-turn anchor and fresh-start edge cases reseeds a recovered single-shot durable run with system and brief only",
-        "multi-turn anchor and fresh-start edge cases guard: a single-shot fresh start sends a golden reseed request"
-      ],
-      "reason": "Fails on main (4 of 19 tests fail). First failure: multi-turn anchor and fresh-start edge cases thread-mode delegations anchor each call on its own task and reseed without prior delegations: AssertionError: expected [ 'system', 'user', 'system' ] to deeply equal [ 'system', 'user' ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/security-redteam.test.ts",
-      "tests": [
-        "Wave 9 Security Red-Team — Surface A: Prompt Masking, Shell Allowlist & Path/Symlink Containment blocks shell injection, wrapper bypasses, and LD_PRELOAD/BASH_ENV in LocalSandbox commandAllowlist"
-      ],
-      "reason": "Fails on main (1 of 12 tests fail): Wave 9 Security Red-Team Surface A LocalSandbox commandAllowlist shell injection/wrapper check.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
