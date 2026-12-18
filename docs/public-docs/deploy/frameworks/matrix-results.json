@@ -1,70 +1,160 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15T00:00:00.000Z",
+  "updatedAt": "2026-12-18T00:00:00.000Z",
   "liveRunCriteria": {
     "deployTarget": "--local-docker",
     "endpoint": "/studio/v1/runs",
     "minModelCalls": 1
   },
+  "starters": [
+    {
+      "id": "omega-ts",
+      "frameworkId": "omega-ts",
+      "name": "Omega TypeScript",
+      "starterDir": "examples/deploy-matrix/omega-ts",
+      "runtime": "node",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
+      "liveVerified": false,
+      "liveStatus": "Not yet"
+    },
+    {
+      "id": "langgraph-python",
+      "frameworkId": "langgraph",
+      "name": "LangGraph Python",
+      "starterDir": "examples/deploy-matrix/langgraph-python",
+      "runtime": "python",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
+      "liveVerified": false,
+      "liveStatus": "Not yet"
+    },
+    {
+      "id": "mastra-ts",
+      "frameworkId": "mastra",
+      "name": "Mastra",
+      "starterDir": "examples/deploy-matrix/mastra-ts",
+      "runtime": "node",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
+      "liveVerified": false,
+      "liveStatus": "Not yet"
+    },
+    {
+      "id": "crewai-python",
+      "frameworkId": "crewai",
+      "name": "CrewAI",
+      "starterDir": "examples/deploy-matrix/crewai-python",
+      "runtime": "python",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
+      "liveVerified": false,
+      "liveStatus": "Not yet"
+    },
+    {
+      "id": "openai-agents-python",
+      "frameworkId": "openai-agents",
+      "name": "OpenAI Agents",
+      "starterDir": "examples/deploy-matrix/openai-agents-python",
+      "runtime": "python",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
+      "liveVerified": false,
+      "liveStatus": "Not yet"
+    }
+  ],
   "frameworks": [
     {
       "id": "google-adk",
       "name": "Google ADK",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+      "reason": "Bounded runtime-child checks use a model stand-in; no runnable deploy starter or live --local-docker run recorded."
     },
     {
       "id": "claude-agent-sdk",
       "name": "Claude Agent SDK",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+      "reason": "Bounded runtime-child checks use a model stand-in; no runnable deploy starter or live --local-docker run recorded."
     },
     {
       "id": "openai-agents",
       "name": "OpenAI Agents",
       "initTemplate": null,
+      "starterDir": "examples/deploy-matrix/openai-agents-python",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+      "reason": "Runnable starter verified over /studio/v1 with --secret OPENAI_API_KEY and mock HTTP provider; live --local-docker run not yet recorded."
     },
     {
       "id": "crewai",
       "name": "CrewAI",
       "initTemplate": null,
+      "starterDir": "examples/deploy-matrix/crewai-python",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Verified in local Docker and runtime-child checks; hosted/matrix deployment-level live run not yet recorded."
+      "reason": "Runnable starter verified over /studio/v1 with --secret OPENAI_API_KEY and mock HTTP provider; live --local-docker matrix run not yet recorded."
     },
     {
       "id": "pydantic-ai",
       "name": "Pydantic AI",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks use FunctionModel stand-in; no live --local-docker deployment run recorded."
+      "reason": "Bounded runtime-child checks use FunctionModel stand-in; no runnable deploy starter or live --local-docker run recorded."
     },
     {
       "id": "autogen-agentchat",
       "name": "AutoGen",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+      "reason": "Bounded runtime-child checks use a model stand-in; no runnable deploy starter or live --local-docker run recorded."
     },
     {
       "id": "langgraph-js",
       "name": "[LangGraph.js](langgraph-js.md)",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
@@ -74,46 +164,66 @@
       "id": "langgraph",
       "name": "LangGraph Python",
       "initTemplate": "langgraph-python",
+      "starterDir": "examples/deploy-matrix/langgraph-python",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks cover AsyncSqliteSaver; live provider --local-docker check pending."
+      "reason": "Runnable starter verified over /studio/v1 with --secret OPENAI_API_KEY and mock HTTP provider; live --local-docker provider run pending."
     },
     {
       "id": "strands-agents",
       "name": "Strands",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+      "reason": "Bounded runtime-child checks use a model stand-in; no runnable deploy starter or live --local-docker run recorded."
     },
     {
       "id": "vercel-ai-sdk",
       "name": "Vercel AI SDK",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Verified in local Docker; automated matrix deployment-level live run not yet recorded."
+      "reason": "Verified in local Docker; no automated deploy-matrix starter or live provider run recorded."
     },
     {
       "id": "mastra",
       "name": "Mastra",
       "initTemplate": null,
+      "starterDir": "examples/deploy-matrix/mastra-ts",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Verified in local Docker; automated matrix deployment-level live run not yet recorded."
+      "reason": "Runnable starter verified over /studio/v1 with --secret OPENAI_API_KEY and mock HTTP provider; live --local-docker matrix run not yet recorded."
     },
     {
       "id": "llamaindex",
       "name": "LlamaIndex",
       "initTemplate": null,
+      "starterDir": null,
+      "requiredSecrets": [],
+      "starterVerified": false,
+      "starterStatus": "Not yet",
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Custom bridge only (no built-in adapter); no automated live deployment run recorded."
+      "reason": "Custom bridge only (no built-in adapter); no automated starter or live deployment run recorded."
     }
   ]
 }
