@@ -115,7 +115,7 @@ export function projectToolResultForModel(
   if (
     options?.rawStringToolResults === true &&
     tool !== undefined &&
-    builtInToolCallName({ toolName: tool.name, annotations: tool.annotations }) === "shell"
+    builtInToolCallName({ toolName: tool.name, annotations: ownField(tool, "annotations") }) === "shell"
   ) {
     value = formatShellResultForModel(value);
   }
