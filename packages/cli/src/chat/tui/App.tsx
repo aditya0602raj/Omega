@@ -2459,6 +2459,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // this handler still aborted the turn. Waiting one window lets the CR cancel it and lets the
   // Composer's claim (`composerEscAtRef`) land before the decision is made.
   const busyEscTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const busyEscAtRef = useRef(0);
   const cancelBusyEsc = (): void => {
     if (busyEscTimerRef.current === undefined) {
       return;
@@ -2525,7 +2526,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // and do not stop the turn.
     if (key.return) {
       cancelIdleEscClear();
-      cancelBusyEsc();
+      // A Return inside the window is Alt+Enter and cancels the deferred stop. Once the window has
+      // elapsed, keep the timer armed: the stop may already be due but queued behind this input.
+      if (Date.now() - busyEscAtRef.current < COMPOSER_ALT_ENTER_MS) {
+        cancelBusyEsc();
+      }
     }
     // W1-03 — alt+↑ pops the MOST RECENT queued item back into the composer for editing (its queue
     // slot is released; submitting queues it again while busy). Deferred a microtask so the composer's
@@ -2648,6 +2653,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (state.status.busy) {
         lastEscRef.current = 0;
         const escAt = Date.now();
+        busyEscAtRef.current = escAt;
         cancelBusyEsc();
         busyEscTimerRef.current = setTimeout(() => {
           busyEscTimerRef.current = undefined;
