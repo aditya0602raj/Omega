@@ -3904,9 +3904,10 @@ export type StudioDeployEvent = {
     readonly accessToken: string;
 } | {
     readonly refusal: {
-        readonly reason: "local_path_dependency" | "workspace_dependency" | "runtime_alias_dependency" | "missing_lockfile" | "lockfile_mismatch" | "multiple_lockfiles" | "unsupported_package_manager" | "docker_missing" | "docker_permission_denied" | "docker_unreachable";
+        readonly reason: "local_path_dependency" | "workspace_dependency" | "runtime_alias_dependency" | "missing_lockfile" | "lockfile_mismatch" | "multiple_lockfiles" | "unsupported_package_manager" | "docker_missing" | "docker_permission_denied" | "docker_unreachable" | "gpu_unsupported";
         readonly dependency?: string;
         readonly packageManager?: "npm" | "pnpm" | "yarn";
+        readonly size?: string;
     };
 };
 

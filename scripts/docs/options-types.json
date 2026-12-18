@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1722,
-    "fields": 13793
+    "types": 1723,
+    "fields": 13795
   },
   "types": [
     {
@@ -9285,6 +9285,11 @@
           "in": "packages/agent-server/src/deploy/control-plane.ts"
         },
         {
+          "name": "size",
+          "from": "ControlPlaneDeployOptions",
+          "in": "packages/agent-server/src/deploy/control-plane.ts"
+        },
+        {
           "name": "refusalMessage",
           "from": "ControlPlaneDeployOptions",
           "in": "packages/agent-server/src/deploy/control-plane.ts"
@@ -9487,6 +9492,16 @@
           "from": "DeploymentChangeOptions",
           "in": "packages/agent-server/src/deploy/client.ts"
         }
+      ]
+    },
+    {
+      "id": "DeploymentSizesOptions",
+      "name": "DeploymentSizesOptions",
+      "module": "@omega/agent-server",
+      "declaredIn": "packages/agent-server/src/deploy/client.ts",
+      "reachedFrom": "new DeploymentClient().sizes(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "includeGpu"
       ]
     },
     {
