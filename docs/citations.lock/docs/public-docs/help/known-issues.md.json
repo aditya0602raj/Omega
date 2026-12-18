@@ -276,7 +276,7 @@
       "packages/memory/src/stores/memory.ts:16269-16270": [{ "text": "steps: readonly MemoryConsolidationBatchStep[],", "sha": "9c0b0085d187" }],
       "packages/memory/src/stores/memory.ts:276-285": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
       "packages/memory/src/stores/memory.ts:3249": [{ "text": "readonly restoreChecksExpectedState = true as const;", "sha": "cd1385e1c242" }],
-      "packages/memory/src/stores/memory.ts:3332-3368": [{ "text": "async put(", "sha": "1691760af15f" }],
+      "packages/memory/src/stores/memory.ts:3332-3368": [{ "text": "async put(", "sha": "3f82cba669fa" }],
       "packages/memory/src/stores/memory.ts:3462-3466": [{ "text": "this.lexicalRecall?.index.remove(saved.id);", "sha": "943c85f55b14" }],
       "packages/memory/src/stores/memory.ts:3588-3594": [{ "text": "return this.embeddingIndex.size;", "sha": "562708174eff" }],
       "packages/memory/src/stores/memory.ts:3743": [{ "text": "async listOperations(filter: MemoryOperationFilter = {}): Promise<MemoryOperation[]> {", "sha": "acf175f9a839" }],

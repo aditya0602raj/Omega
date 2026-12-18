@@ -313,7 +313,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
     const target = (await store.list(undefined, { identity })).find((record) => record.id === id);
     return target !== undefined ? deletable(target) : tombstoneOwned(store, identity, deletable, id);
   });
-  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
+  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantFindLive(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store, identity, tenancy, visible), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
 }
 
 /**
@@ -405,4 +405,78 @@ import { memoryOrgLessRecordWithheld } from "./stores/memory-org-less-records.js
 function viewedStoreTenancy(store: MemoryStore): MemoryTenancy {
   const kept: unknown = ownField(store as { readonly tenancy?: unknown }, "tenancy");
   return kept === undefined ? "single-org" : resolveMemoryTenancy(kept);
+}
+
+const TENANT_VIEW_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+interface TenantViewBoundedQueryInternal {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly identity?: MemoryScopeIdentity;
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
+/**
+ * Forward the wrapped store's internal bounded candidate lookup (`omega.memory.findLive`) through a tenant view
+ * strictly when the wrapped store exposes it, binding the view's own tenant identity on both the forwarded
+ * query and the post-read visibility filter.
+ */
+function exposeTenantFindLive(
+  view: MemoryStore,
+  store: MemoryStore,
+  identity: MemoryScopeIdentity,
+  tenancy: MemoryTenancy,
+  visible: (record: MemoryRecord) => boolean
+): MemoryStore {
+  const innerFindLive = (store as unknown as Record<symbol, unknown>)[TENANT_VIEW_FIND_LIVE_SYMBOL];
+  if (typeof innerFindLive !== "function") return view;
+  Object.defineProperty(view, TENANT_VIEW_FIND_LIVE_SYMBOL, {
+    configurable: true,
+    value: async (query: TenantViewBoundedQueryInternal | undefined): Promise<MemoryRecord[]> => {
+      const raw = (
+        query !== null && typeof query === "object" ? (types.isProxy(query) ? ownCopy(query) : query) : {}
+      ) as Record<string, unknown>;
+      const allTenants = ownField(raw, "allTenants");
+      if (allTenants !== undefined && allTenants !== false) {
+        throw new MemoryScopeError("A tenant view acts for one tenant, so it does not take allTenants.");
+      }
+      const scope = ownField(raw, "scope") as MemoryScope | undefined;
+      const sessionId = ownField(raw, "sessionId");
+      const content = ownField(raw, "content");
+      const trimmedContent = ownField(raw, "trimmedContent");
+      const limit = ownField(raw, "limit");
+      if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+      if (content !== undefined && typeof content !== "string") {
+        throw new TypeError("A memory findLive compares content as a string.");
+      }
+      if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
+        throw new TypeError("A memory findLive compares trimmedContent as a string.");
+      }
+      const load = async (): Promise<MemoryRecord[]> => {
+        const scopedQuery: TenantViewBoundedQueryInternal = {
+          ...(scope !== undefined ? { scope } : {}),
+          ...(sessionId !== undefined ? { sessionId: sessionId as string } : {}),
+          ...(content !== undefined ? { content } : {}),
+          ...(trimmedContent !== undefined ? { trimmedContent } : {}),
+          identity: { ...identity }
+        };
+        const found = await (
+          innerFindLive as (this: MemoryStore, q: TenantViewBoundedQueryInternal) => Promise<readonly MemoryRecord[]>
+        ).call(store, scopedQuery);
+        return found.filter((record) => {
+          if (!refuseProxyRecord(record)) return false;
+          if (scope !== undefined && ownField(record, "scope") !== scope) return false;
+          return true;
+        });
+      };
+      const listed = (await memoryCallerList({ identity }, load, tenancy, scope))
+        .filter(visible)
+        .map((record) => copyAnswer(record, "record", () => record, false));
+      return typeof limit === "number" && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
+    }
+  });
+  return view;
 }

@@ -12570,13 +12570,20 @@ function automaticWriteNamesUser(userId: unknown): userId is string {
 async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, sessionId: string, sameRunSinceMs: number | undefined): Promise<boolean> {
   const content: unknown = record.content;
   if (typeof content !== "string") return false;
+  const trimmed = content.trim();
   let live: readonly MemoryRecord[];
   try {
-    live = await memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record });
+    const bounded = await findLiveMemoryRecordsIfSupported(
+      memory,
+      sameRunSinceMs !== undefined && trimmed.length > 0
+        ? { sessionId, trimmedContent: trimmed, identity: record }
+        : { scope: record.scope, sessionId, content, identity: record }
+    );
+    live = bounded ?? await memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record });
   } catch {
     return false;
   }
-  const readAtMs = new Date().getTime(), trimmed = content.trim();
+  const readAtMs = Date.now();
   const sessionOf = (held: MemoryRecord): unknown => ownField(held, "sessionId") ?? ownField(ownField(held, "metadata") ?? {}, "sessionId");
   const expired = (held: MemoryRecord): boolean => { const at: unknown = ownField(ownField(held, "metadata") ?? {}, "expiresAt"); return typeof at === "string" && Date.parse(at) <= readAtMs; };
   return live.some((held) => {
@@ -13295,4 +13302,23 @@ async function emitRuntimeStreamCutRetracted(
     ...modelStreamEventToJson(retracted)
   }));
   await onModelStreamEvent?.(retracted, { ...context, turn, model, streaming: true });
+}
+
+const RUNTIME_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+async function findLiveMemoryRecordsIfSupported(
+  memory: MemoryStore,
+  query: {
+    readonly scope?: MemoryScope;
+    readonly sessionId?: string;
+    readonly content?: string;
+    readonly trimmedContent?: string;
+    readonly identity?: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1];
+    readonly allTenants?: boolean;
+    readonly limit?: number;
+  }
+): Promise<readonly MemoryRecord[] | undefined> {
+  const fn = (memory as unknown as Record<symbol, unknown>)[RUNTIME_MEMORY_FIND_LIVE_SYMBOL];
+  if (typeof fn !== "function") return undefined;
+  return await (fn as (q: typeof query) => Promise<readonly MemoryRecord[]>).call(memory, query);
 }

@@ -3295,7 +3295,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
 
   constructor(private readonly options: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options);
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => new Map(memoryHeldErasureCounts.get(this) ?? []) }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteMemoryHeldErasedIds(this, [targetId]); noteMemoryHeldErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId) }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; v3 F2: the place book of the erased records
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => new Map(memoryHeldErasureCounts.get(this) ?? []) }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteMemoryHeldErasedIds(this, [targetId]); noteMemoryHeldErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId) }); Object.defineProperty(this, MEMORY_FIND_LIVE_SYMBOL, { value: (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, undefined, () => this.records, () => this.mutationEpoch, () => 0, this.tenancy, query), configurable: true }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; v3 F2: the place book of the erased records
     const readLog = resolveMemoryReadLog(options); // own data only; ON unless `readLog: false`
     if (readLog !== undefined) this.readLog = new MemoryReadLogRing(readLog.maxEntries);
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
@@ -3342,8 +3342,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       if (existing !== undefined) {
         const merged = mergeDuplicateMemoryRecord(existing, saved);
         if (merged !== existing) {
-          this.records.set(merged.id, merged);
-          this.mutationEpoch = {};
+          const prevEpoch = this.mutationEpoch; this.records.set(merged.id, merged);
+          this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, existing, merged, prevEpoch, this.mutationEpoch, this.records);
           this.embeddingIndex.delete(merged.id);
           this.recordOperation("record.update", {
             ...ownActorOption(opts),
@@ -3356,8 +3356,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       }
     }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
-    this.records.set(saved.id, saved);
-    this.mutationEpoch = {};
+    const prevEpoch = this.mutationEpoch, replaced = this.records.get(saved.id); this.records.set(saved.id, saved);
+    this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, replaced, saved, prevEpoch, this.mutationEpoch, this.records);
     this.embeddingIndex.delete(saved.id);
     this.recordOperation("record.put", {
       ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
@@ -3392,8 +3392,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const existing = this.records.get(id);
     if (existing === undefined || !memoryDeleteCallMayDelete(call, existing)) return undefined;
     const updated = memoryRecordWithUpdate(existing, changes, this.tenancy, this.options);
-    this.records.set(id, updated);
-    this.mutationEpoch = {};
+    const prevEpoch = this.mutationEpoch; this.records.set(id, updated);
+    this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, existing, updated, prevEpoch, this.mutationEpoch, this.records);
     this.embeddingIndex.delete(id);
     this.gistEmbeddingIndex.delete(id);
     this.lexicalRecall?.index.remove(id);
@@ -3603,7 +3603,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const call = memoryAuditedDeleteCall(opts, this.tenancy, id), existing = this.records.get(id); // the options, read once, and the id (S4c round 2), before the read
     const deleted = memoryDeleteCallMayDelete(call, existing) && this.records.delete(id); const erasedHere = opts?.redactContent === true && (deleted || (existing === undefined && memoryDeleteCallMayDelete(call, undefined))); if (deleted && opts?.redactContent === true) noteErasedRecordPlace(this, existing, true); else if (existing === undefined && opts?.redactContent === true && memoryDeleteCallMayDelete(call, undefined)) noteErasureOwnDeletePlace(this, id, this.operations, () => [...this.records.values(), ...memoryParkedRecords(this)], opts); if (erasedHere) { noteMemoryHeldErasedIds(this, [id]); noteMemoryHeldErasureCount(this, id); } /* v3.8 H4 (fi-security 57657cd9 R3(a)): an erase lists the id, as the file store's delete with redactContent does, so a restore or import refuses it */ /* v3.8 H3 (fi-security 3a107e45 Q2, 28d5a8be): an erase of an id with no live record notes the place its own newest store-written delete gives (single-organization gate), so a later restore scrubs the record's own proven-place copies */ // P1-1: the erased record's place, for the redaction that follows
     if (deleted && existing) {
-      this.mutationEpoch = {};
+      const prevEpoch = this.mutationEpoch; this.mutationEpoch = {}; removeRecordFromStoreBoundedIndex(this, existing, prevEpoch, this.mutationEpoch, this.records);
       this.embeddingIndex.delete(id);
       this.gistEmbeddingIndex.delete(id);
       this.lexicalRecall?.index.remove(id);
@@ -3812,7 +3812,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const entry = assertMemorySnapshotRestoreAllowed(current, unscrubbed, options, { operationLog: true }); refuseBlockedMemoryWrites(this.options, unscrubbed.records, this.records.values()); refuseParkedMemoryIds(this, unscrubbed.records.map((record) => record.id), "restore"); const allowErased = ownField(options, "allowErased") === true; refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), unscrubbed.records.map((record) => record.id), allowErased, "restore"); // and orgs kept; the gate screens what the restore changes, not a record held as given; an id parked here refuses the whole restore, before any change; v3.8 H4 (fi-security 57657cd9 R3(a)): so does an id this store's erases named (the File and SQLite erased-id refusal), unless the caller re-adds it (allowErased)
     const scrubIds = memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this), ...memoryHeldErasedIds(this)], ownField(unscrubbed, "erasedIds"), unscrubbed.records), bundle = scrubErasedIdsFromIncoming(unscrubbed, scrubIds, undefined, erasureIncomingGuard(this, new Map(unscrubbed.records.map((record): [string, MemoryRecord] => [record.id, record])))); const heldBefore = this.records; // C4: an id erased here leaves the stored and the logged links and log entries
     const relanded = erasureRestoreRelandedIds(this.records, bundle.records), placed = erasureRestorePlaces(this.records, bundle.records, bundle.operations); this.records = new Map(bundle.records.map((record) => [record.id, cloneMemoryRecord(record)])); // v3.8 H2 (R-5): the ids whose holder this restore replaces in place
-    this.mutationEpoch = {}; this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq(this.records.values()));
+    this.mutationEpoch = {}; boundedIndexByStore.delete(this); this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq(this.records.values()));
     reconcileMemoryVectorIndexes(this.embeddingIndex, this.gistEmbeddingIndex, this.records, heldBefore);
     this.blocks = new Map(bundle.blocks.map((block) => [block.id, cloneMemoryBlock(block)]));
     this.links = new Map(bundle.links.map((link) => [link.id, cloneMemoryLink(link)]));
@@ -4020,7 +4020,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); Object.defineProperty(this, MEMORY_FIND_LIVE_SYMBOL, { value: (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query), configurable: true }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
     const embedder = resolveStoreEmbedder(options.embedder);
     if (embedder !== undefined) {
@@ -4984,7 +4984,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   private adoptFileState(state: FileMemoryState): void {
     const heldBefore = this.records;
     this.swapFileState(state); this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq(state.records.values()));
-    this.adoptions += 1;
+    this.adoptions += 1; boundedIndexByStore.delete(this);
     reconcileMemoryVectorIndexes(this.embeddingIndex, this.gistEmbeddingIndex, this.records, heldBefore);
     if (this.lexicalRecall !== undefined) reconcileMemoryLexicalIndex(this.lexicalRecall, this.records, heldBefore);
   }
@@ -16393,7 +16393,7 @@ export async function applyFileMemoryConsolidationBatch(
 
   // Success means committed, even if signal.aborted becomes true now. No post-success abort/restore.
   // adoptFileState already reconciled caches before the post-publication stamp await.
-  if (!unrecorded) recordConsolidationBatch(store, batchId, touchedRecords, finalStates); // committed: the store's own record of the batch
+  boundedIndexByStore.delete(store); if (!unrecorded) recordConsolidationBatch(store, batchId, touchedRecords, finalStates); // committed: the store's own record of the batch
   return { priorBundle: priorBundle!, appliedActionIds, promotedRecordIds, archivedRecordIds,
     prunedRecordIds, replayedRecordIds, addedRecordIds, beforeImageVersion: 1, batchId, touchedRecords };
 }
@@ -18421,4 +18421,238 @@ async function notifyMemoryErasureListeners(
   const enqueue = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.enqueueDeferredErasureScrub")];
   if (typeof enqueue === "function" && (enqueue as (task: () => Promise<void>) => boolean)(run)) return;
   await run();
+}
+
+const MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+interface MemoryBoundedQueryInternal {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly identity?: MemoryScopeIdentity;
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
+interface BoundedIndexState {
+  epoch: object | undefined;
+  recordsRef: Map<string, MemoryRecord>;
+  adoptions: number;
+  size: number;
+  bySession: Map<string, Set<MemoryRecord>>;
+  bySessionTrimmed: Map<string, Map<string, MemoryRecord | Set<MemoryRecord>>>;
+}
+
+const boundedIndexByStore = new WeakMap<object, BoundedIndexState>();
+
+function checkBoundedQueryIds(query: MemoryBoundedQueryInternal): void {
+  const sessionId = ownField(query, "sessionId");
+  if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+  const content = ownField(query, "content");
+  if (content !== undefined && typeof content !== "string") {
+    throw new TypeError("A memory findLive compares content as a string.");
+  }
+  const trimmedContent = ownField(query, "trimmedContent");
+  if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
+    throw new TypeError("A memory findLive compares trimmedContent as a string.");
+  }
+}
+
+function recordSessionKeyForBoundedIndex(record: MemoryRecord): string | undefined {
+  const own = ownField(record, "sessionId");
+  if (own !== undefined && own !== null) return typeof own === "string" ? own : undefined;
+  const meta = ownField(record, "metadata");
+  const nested = meta !== null && typeof meta === "object" ? ownField(meta, "sessionId") : undefined;
+  return typeof nested === "string" ? nested : undefined;
+}
+
+function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
+  const sid = recordSessionKeyForBoundedIndex(record);
+  if (sid === undefined) return;
+  let sessionBucket = state.bySession.get(sid);
+  if (sessionBucket === undefined) {
+    sessionBucket = new Set();
+    state.bySession.set(sid, sessionBucket);
+  }
+  sessionBucket.add(record);
+  const content: unknown = ownField(record, "content");
+  if (typeof content !== "string") return;
+  const trimmed = content.trim();
+  let trimmedMap = state.bySessionTrimmed.get(sid);
+  if (trimmedMap === undefined) {
+    trimmedMap = new Map();
+    state.bySessionTrimmed.set(sid, trimmedMap);
+  }
+  const existing = trimmedMap.get(trimmed);
+  if (existing === undefined) {
+    trimmedMap.set(trimmed, record);
+  } else if (existing instanceof Set) {
+    existing.add(record);
+  } else if (existing !== record) {
+    trimmedMap.set(trimmed, new Set([existing, record]));
+  }
+}
+
+function unindexRecordFromBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
+  const sid = recordSessionKeyForBoundedIndex(record);
+  if (sid === undefined) return;
+  const sessionBucket = state.bySession.get(sid);
+  if (sessionBucket !== undefined) {
+    sessionBucket.delete(record);
+    if (sessionBucket.size === 0) state.bySession.delete(sid);
+  }
+  const content: unknown = ownField(record, "content");
+  if (typeof content !== "string") return;
+  const trimmed = content.trim();
+  const trimmedMap = state.bySessionTrimmed.get(sid);
+  if (trimmedMap === undefined) return;
+  const existing = trimmedMap.get(trimmed);
+  if (existing === undefined) return;
+  if (existing instanceof Set) {
+    existing.delete(record);
+    if (existing.size === 0) {
+      trimmedMap.delete(trimmed);
+    } else if (existing.size === 1) {
+      const [only] = existing;
+      if (only !== undefined) trimmedMap.set(trimmed, only);
+    }
+  } else if (existing === record) {
+    trimmedMap.delete(trimmed);
+  }
+  if (trimmedMap.size === 0) state.bySessionTrimmed.delete(sid);
+}
+
+function ensureStoreBoundedIndex(
+  store: object,
+  records: Map<string, MemoryRecord>,
+  epoch: object | undefined,
+  adoptions: number
+): BoundedIndexState {
+  let state = boundedIndexByStore.get(store);
+  if (
+    state !== undefined &&
+    state.epoch === epoch &&
+    state.recordsRef === records &&
+    state.adoptions === adoptions &&
+    state.size === records.size
+  ) {
+    return state;
+  }
+  state = {
+    epoch,
+    recordsRef: records,
+    adoptions,
+    size: records.size,
+    bySession: new Map(),
+    bySessionTrimmed: new Map()
+  };
+  for (const record of records.values()) indexRecordForBoundedQueries(state, record);
+  boundedIndexByStore.set(store, state);
+  return state;
+}
+
+function syncPutRecordInStoreBoundedIndex(
+  store: object,
+  previous: MemoryRecord | undefined,
+  next: MemoryRecord,
+  prevEpoch: object,
+  nextEpoch: object,
+  records: Map<string, MemoryRecord>
+): void {
+  const state = boundedIndexByStore.get(store);
+  if (state === undefined || state.epoch !== prevEpoch || state.recordsRef !== records) return;
+  if (previous !== undefined) unindexRecordFromBoundedQueries(state, previous);
+  indexRecordForBoundedQueries(state, next);
+  state.epoch = nextEpoch;
+  state.size = records.size;
+}
+
+function removeRecordFromStoreBoundedIndex(
+  store: object,
+  removed: MemoryRecord,
+  prevEpoch: object,
+  nextEpoch: object,
+  records: Map<string, MemoryRecord>
+): void {
+  const state = boundedIndexByStore.get(store);
+  if (state === undefined || state.epoch !== prevEpoch || state.recordsRef !== records) return;
+  unindexRecordFromBoundedQueries(state, removed);
+  state.epoch = nextEpoch;
+  state.size = records.size;
+}
+
+function selectBoundedCandidates(
+  state: BoundedIndexState,
+  records: Map<string, MemoryRecord>,
+  scope: MemoryScope | undefined,
+  sessionId: string | undefined,
+  content: string | undefined,
+  trimmedContent: string | undefined
+): MemoryRecord[] {
+  if (sessionId !== undefined) {
+    const lookupTrimmed = trimmedContent ?? (content !== undefined ? content.trim() : undefined);
+    if (lookupTrimmed !== undefined) {
+      const bucket = state.bySessionTrimmed.get(sessionId)?.get(lookupTrimmed);
+      if (bucket === undefined) return [];
+      const out: MemoryRecord[] = [];
+      const visit = (record: MemoryRecord): void => {
+        if (scope !== undefined && record.scope !== scope) return;
+        if (content !== undefined && record.content !== content) return;
+        out.push(record);
+      };
+      if (bucket instanceof Set) {
+        for (const record of bucket) visit(record);
+      } else {
+        visit(bucket);
+      }
+      return out;
+    }
+    const sessionBucket = state.bySession.get(sessionId);
+    if (sessionBucket === undefined) return [];
+    const out: MemoryRecord[] = [];
+    for (const record of sessionBucket) {
+      if (scope === undefined || record.scope === scope) out.push(record);
+    }
+    return out;
+  }
+  const out: MemoryRecord[] = [];
+  for (const record of records.values()) {
+    if (scope !== undefined && record.scope !== scope) continue;
+    if (content !== undefined && record.content !== content) continue;
+    if (trimmedContent !== undefined && (typeof record.content !== "string" || record.content.trim() !== trimmedContent)) continue;
+    out.push(record);
+  }
+  return out;
+}
+
+async function findLiveBoundedFromStore(
+  store: object,
+  beforeRead: (() => Promise<void>) | undefined,
+  getRecords: () => Map<string, MemoryRecord>,
+  getEpoch: () => object | undefined,
+  getAdoptions: () => number,
+  tenancy: MemoryTenancy,
+  query: MemoryBoundedQueryInternal
+): Promise<MemoryRecord[]> {
+  checkBoundedQueryIds(query);
+  const scope = ownField(query, "scope");
+  const sessionId = ownField(query, "sessionId");
+  const content = ownField(query, "content");
+  const trimmedContent = ownField(query, "trimmedContent");
+  const allTenants = ownField(query, "allTenants");
+  const identity = ownField(query, "identity");
+  const limit = ownField(query, "limit");
+  const load = async (): Promise<MemoryRecord[]> => {
+    if (beforeRead !== undefined) await beforeRead();
+    const records = getRecords();
+    const state = ensureStoreBoundedIndex(store, records, getEpoch(), getAdoptions());
+    return selectBoundedCandidates(state, records, scope, sessionId, content, trimmedContent);
+  };
+  const opts: MemoryListOptions = {
+    ...(identity !== undefined ? { identity } : {}),
+    ...(allTenants !== undefined ? { allTenants } : {})
+  };
+  const listed = await memoryCallerList(opts, load, tenancy, scope);
+  return limit !== undefined && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
 }
