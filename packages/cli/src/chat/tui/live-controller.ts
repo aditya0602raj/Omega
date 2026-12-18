@@ -536,7 +536,7 @@ import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-sto
 import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
-import { createTuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal } from "./turn-queue.js";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
@@ -5751,16 +5751,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     for (const steer of steerRegistry.flushOwner(ownerId)) {
       // The App already echoed the input when it registered the steer. Run it as a follow-up
       // without printing the same user line a second time when the queue drains.
-      turnQueue.add(steer.text, steer.display, { echoOnDrain: false });
+      const queued = turnQueue.add(steer.text, steer.display, { echoOnDrain: false });
       const boundary = steer.target.kind === "society"
         ? `${steer.target.role}'s next tool boundary`
         : "the next tool boundary";
       handlers?.onMessage({
         id: `steer-deferred-${steer.id}-${createIdentifierSuffix()}`,
         role: "system",
-        text: reason === "superseded"
-          ? `↪ the active turn was superseded before this steer reached ${boundary} — queued for a follow-up turn`
-          : `↪ the turn ended before this steer reached ${boundary} — queued for a follow-up turn`,
+        text: queued.accepted
+          ? reason === "superseded"
+            ? `↪ the active turn was superseded before this steer reached ${boundary} — queued for a follow-up turn`
+            : `↪ the turn ended before this steer reached ${boundary} — queued for a follow-up turn`
+          : formatTuiTurnQueueAddRefusal(queued),
       });
     }
   };
@@ -8898,8 +8900,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (postTurnFold.inFlight()) {
         // Held input routes as itself when it drains; a slash's route text must not outlive it.
         pendingSubmittedTurnRouteText = undefined;
-        turnQueue.add(text, text, { echoOnDrain: false });
-        h.onMessage({ id: `autocompact-hold-${createIdentifierSuffix()}`, role: "system", text: formatAutoCompactHeldInputNote() });
+        const queued = turnQueue.add(text, text, { echoOnDrain: false });
+        h.onMessage({ id: `autocompact-hold-${createIdentifierSuffix()}`, role: "system", text: queued.accepted
+          ? formatAutoCompactHeldInputNote()
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       // GATE-CT-018 · ask again — a decline binds the rest of the turn it was given in. A NEW message
@@ -12576,7 +12580,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // period (a streaming turn, another command, the fold — landing or not): queue the
               // follow-up like any other busy-time input (the App drains it on the real settle)
               // instead of firing a CONCURRENT turn into the shared turn state.
-              turnQueue.add(pendingTurnInput);
+              const queued = turnQueue.add(pendingTurnInput);
+              if (!queued.accepted) {
+                h.onMessage({ id: `queue-limit-${createIdentifierSuffix()}`, role: "system", text: formatTuiTurnQueueAddRefusal(queued) });
+              }
             } else {
               pendingSubmittedTurnRouteText = line;
               controller.submit(pendingTurnInput);

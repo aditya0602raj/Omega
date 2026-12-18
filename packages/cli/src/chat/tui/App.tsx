@@ -219,7 +219,7 @@ import {
   notifySettingsFilePath,
   type NotifySettingsStore,
 } from "../notify-sinks.js";
-import { createTuiTurnQueue, formatQueuePreviewFooter, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, formatQueuePreviewFooter, formatTuiTurnQueueAddRefusal, tuiTurnQueueOf, type TuiTurnQueue } from "./turn-queue.js";
 import { tuiMcpToggleOf } from "./mcp-toggle.js";
 import {
   parseSteerCommand,
@@ -1967,12 +1967,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       if (busyRef.current) {
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
-        // queued copy per fire (the queue has no cap), then drain them back-to-back. One pending
+        // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
         // coalesced into it — silently, since the first fire already announced it.
         if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
-        turnQueue.add(prompt);
-        dispatch({ type: "system", text: `⏰ scheduled task queued — runs after the current turn: ${prompt}` });
+        const queued = turnQueue.add(prompt);
+        dispatch({ type: "system", text: queued.accepted
+          ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
@@ -2759,8 +2761,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // Not steerable: keep the text as the next turn instead of dropping it, and say so.
       dispatch({ type: "localEcho", text: display });
-      turnQueue.add(payload, display, { echoOnDrain: false });
-      dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
+      const queued = turnQueue.add(payload, display, { echoOnDrain: false });
+      dispatch({ type: "system", text: queued.accepted
+        ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+        : formatTuiTurnQueueAddRefusal(queued) });
       composerDraft.setPastes([]);
       queueMicrotask(composerDraft.clear);
       return;
@@ -2955,7 +2959,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // replace the active objective.
     const sendAsMessage = (echo: string, payload: string): void => {
       if (state.status.busy) {
-        turnQueue.add(payload, echo);
+        const queued = turnQueue.add(payload, echo);
+        if (!queued.accepted) {
+          dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
+        }
         return;
       }
       dispatch({ type: "localEcho", text: echo });
@@ -3099,8 +3106,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // steer: queue it (submitting here would start a SECOND turn beside that work). Not registered
       // + idle is an ordinary message, which is what the idle notice has always said.
       if (resolveSteerDisposition({ busy: state.status.busy, modelTurnSteerable: false }) === "queue") {
-        turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
-        dispatch({ type: "system", text: formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) });
+        const queued = turnQueue.add(steerCmd.text, steerCmd.text, { echoOnDrain: false });
+        dispatch({ type: "system", text: queued.accepted
+          ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
+          : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       dispatch({ type: "system", text: formatSteerIdleNotice() });
@@ -3763,8 +3772,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (state.status.busy) {
-          turnQueue.add(prompt);
-          dispatch({ type: "system", text: `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes` });
+          const queued = turnQueue.add(prompt);
+          dispatch({ type: "system", text: queued.accepted
+            ? `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes`
+            : formatTuiTurnQueueAddRefusal(queued) });
           return;
         }
         controller.submit(prompt);
