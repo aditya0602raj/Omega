@@ -273,6 +273,8 @@ export interface ChatSlashCompositionInput {
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
+  /** Invalidate provider usage after a command replaces or folds the live history. */
+  readonly invalidateContextLedger?: () => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
   /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
@@ -615,6 +617,7 @@ export function createChatSlashComposition(
   const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   const resetChatContext = async (): Promise<NewChatResetTarget> => {
     input.history.length = 0;
+    input.invalidateContextLedger?.();
     input.editUndoStack.length = 0;
     input.editRedoStack.length = 0;
     input.onClearEditUndoStack?.();
@@ -1023,6 +1026,7 @@ export function createChatSlashComposition(
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(nextTurn);
       if (result.removedTurns > 0 || filesRestored) {
+        input.invalidateContextLedger?.();
         input.onRewind?.({ remainingTurns: nextTurn, removedTurns: result.removedTurns, filesRestored });
       }
       await pruneRewoundSessionMemory(result.removedTurns, input.history.length === 0);
@@ -1055,6 +1059,7 @@ export function createChatSlashComposition(
       input.operatorState.archivedAt = archivedAt;
     },
     afterDelete: async () => {
+      input.invalidateContextLedger?.();
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;
       rewindCheckpoints?.clear();
@@ -1066,6 +1071,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
+      input.invalidateContextLedger?.();
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
@@ -1776,6 +1782,7 @@ export function createChatSlashComposition(
           return foldedNothing("refused", "the conversation changed while the summary was being written — run /compact again");
         }
         const messagesAfter = input.history.length;
+        input.invalidateContextLedger?.();
         const { estTokensBefore, estTokensAfter } = adoption;
         await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
         // Telemetry is best effort: an exporter failure cannot turn an adopted fold into a refusal.
