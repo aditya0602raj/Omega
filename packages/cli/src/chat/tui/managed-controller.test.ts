@@ -474,6 +474,7 @@ describe("managed TUI controller", () => {
     expect(sink.deltas).toEqual([]);
     expect(sink.messages.some((message) => message.text.includes("late answer"))).toBe(false);
     expect(sink.statuses.some((status) => status.busy === false && status.managed?.runStatus === "canceled")).toBe(true);
+    expect(sink.statuses.at(-1)?.statusLabel).toBe("managed cancel confirmed from authoritative status");
     controller.stop();
   });
 
