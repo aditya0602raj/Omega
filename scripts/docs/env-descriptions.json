@@ -93,7 +93,7 @@
     },
     "OMEGA_GOOGLE_MODEL": {
       "group": "Model endpoints",
-      "description": "Model for `omega chat --backend google` when `--model` is not passed (default `gemini-2.5-flash`)."
+      "description": "Model for `omega chat --backend google` when `--model` is not passed (default `gemini-3.5-flash-lite`)."
     },
     "GROQ_API_KEY": {
       "group": "Model endpoints",

@@ -208,7 +208,7 @@ In `/model --json` under `current`, and in `/status --json`, `model` is `claude-
 | `anthropic` | `fable` | `claude-fable-5-1`: Claude Fable 5.1, the newest Claude Fable. For Claude Fable 5, give its id, `claude-fable-5` |
 | `openai` | `gpt`, `gpt-5`, `gpt5` | `gpt-5.5` |
 | `openai` | `4o`, `gpt-4o` | `gpt-4o` |
-| `google` | `gemini`, `gemini-flash` | `gemini-2.5-flash` |
+| `google` | `gemini`, `gemini-flash` | `gemini-3.5-flash-lite` |
 | `google` | `gemini-pro` | `gemini-2.5-pro` |
 | `qwen` | `qwen`, `qwen-max` | `qwen-max` |
 | `qwen` | `qwen-plus` | `qwen-plus` |
