@@ -6,7 +6,7 @@
 // any of those records does; the change hub reads the project again only when it moves.
 
 import { studioProjectState, type StudioChangeRun, type StudioInterrupt, type StudioProjectState } from "@omega/studio-protocol";
-import { readOpenInterruptRows, readToolWaitingRunIds } from "../calls/tool-waits.js";
+import { readInterruptRow, readOpenInterruptRows, readToolWaitingRunIds } from "../calls/tool-waits.js";
 import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
 import type { StudioServerState } from "../routes/route.js";
 import { runSummaries } from "../threads/run-views.js";
@@ -55,7 +55,9 @@ export async function studioChangeSignature(state: StudioServerState): Promise<s
 }
 
 /** An interrupt that stopped waiting, as its record says now (resolved or withdrawn), or undefined when it is gone. */
-export function settledInterrupt(state: StudioServerState, id: string): StudioInterrupt | undefined {
-  const row = state.controls.interrupts.store.get(id);
-  return row === undefined || publicInterruptStatus(row) === "pending" ? undefined : state.controls.interrupts.view(row);
+export async function settledInterrupt(state: StudioServerState, id: string): Promise<StudioInterrupt | undefined> {
+  const { interrupts } = state.controls;
+  const row = await readInterruptRow(interrupts, id);
+  if (row === undefined || publicInterruptStatus(row) === "pending") return undefined;
+  return interrupts.external === undefined ? interrupts.view(row) : await interrupts.viewRow(row);
 }

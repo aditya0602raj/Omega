@@ -10,10 +10,12 @@ import { publicInterruptStatus, type StudioInterruptRow, type StudioInterruptSto
 /** Local and optional shared/external interrupt stores exposed on `state.controls.interrupts`. */
 export interface StudioInterruptRowSource {
   readonly store?: {
+    get?(id: string): StudioInterruptRow | undefined;
     forRun?(runId: string): readonly StudioInterruptRow[];
     list?(statuses?: readonly StudioInterruptRow["status"][]): readonly StudioInterruptRow[];
   } | undefined;
   readonly external?: {
+    get?(id: string): Promise<StudioInterruptRow | undefined>;
     forRun?(runId: string): Promise<readonly StudioInterruptRow[]>;
     list?(statuses?: readonly StudioInterruptRow["status"][]): Promise<readonly StudioInterruptRow[]>;
   } | undefined;
@@ -50,6 +52,16 @@ function mergeInterruptRows(external: readonly StudioInterruptRow[], local: read
     merged.push(row);
   }
   return merged.sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || (a.id ?? "").localeCompare(b.id ?? ""));
+}
+
+/** One interrupt row by id across the shared/external store (when configured, taking precedence) and the local SQLite store. */
+export async function readInterruptRow(
+  interrupts: StudioInterruptRowSource | undefined, id: string
+): Promise<StudioInterruptRow | undefined> {
+  if (interrupts === undefined) return undefined;
+  const external = interrupts.external?.get === undefined ? undefined : await interrupts.external.get(id);
+  if (external !== undefined) return external;
+  return interrupts.store?.get === undefined ? undefined : interrupts.store.get(id);
 }
 
 /** All interrupt rows for one run across both the shared/external store (when configured) and the local SQLite store. */

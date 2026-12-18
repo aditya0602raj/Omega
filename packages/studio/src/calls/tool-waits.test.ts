@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StudioInterruptRow } from "../interrupts/interrupt-store.js";
 import {
+  readInterruptRow,
   readOpenInterruptRows,
   readRunInterruptRows,
   readRunToolWaits,
@@ -95,5 +96,47 @@ describe("external-aware tool wait projections", () => {
     expect(await readOpenInterruptRows(source)).toEqual([localOther, nonTool]);
     expect(await readToolWaitingRunIds(source)).toEqual(new Set(["run_2"]));
     expect(await readShownRunStatus(undefined, "run_1", "running")).toBe("running");
+  });
+
+  it("reads single interrupt rows by id with external precedence and local fallback", async () => {
+    const extResolved = row({
+      id: "int_shared",
+      runId: "run_1",
+      kind: "tool",
+      status: "resolved",
+      resolution: {
+        decision: "approve",
+        reason: "Approved externally",
+        answer: null,
+        actor: "reviewer",
+        resolvedAt: "2026-12-18T00:01:00.000Z",
+        receiptId: "receipt_ext",
+      },
+    });
+    const localStale = row({
+      id: "int_shared",
+      runId: "run_1",
+      kind: "tool",
+      status: "pending",
+    });
+    const localOnly = row({
+      id: "int_local_only",
+      runId: "run_2",
+      kind: "tool",
+      status: "resolved",
+    });
+    const source = {
+      store: {
+        get: (id: string) => [localStale, localOnly].find((item) => item.id === id),
+      },
+      external: {
+        get: async (id: string) => (id === extResolved.id ? extResolved : undefined),
+      },
+    };
+
+    expect(await readInterruptRow(source, "int_shared")).toEqual(extResolved);
+    expect(await readInterruptRow(source, "int_local_only")).toEqual(localOnly);
+    expect(await readInterruptRow(source, "int_missing")).toBeUndefined();
+    expect(await readInterruptRow(undefined, "int_shared")).toBeUndefined();
   });
 });
