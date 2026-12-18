@@ -9920,8 +9920,12 @@ export class OmegaRuntime {
           : runStartedAtMs;
         if ((this.conversationFactWriter !== undefined || this.conversationProvenance) && producedAtMs !== undefined) {
           try {
-            const boundedPrior = await findLiveMemoryRecordsIfSupported(this.memory, { scope: candidate.scope, sessionId, identity: candidate });
-            const prior = (boundedPrior ?? await this.memory.list(candidate.scope, { identity: candidate })).filter((r) => sameTenancy(r, candidate));
+            const boundedPrior = await readLiveMemoryRecordsOrList(
+              this.memory,
+              { scope: candidate.scope, sessionId, identity: candidate },
+              () => this.memory.list(candidate.scope, { identity: candidate })
+            );
+            const prior = boundedPrior.filter((r) => sameTenancy(r, candidate));
             let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // without a fact writer the index is per session
             for (const raw of prior) {
               const source = conversationSource(raw);
@@ -9943,7 +9947,7 @@ export class OmegaRuntime {
         // An automatic write the screen refuses is skipped (traced), never failing a completed run.
         let record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
         try {
-          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => ((await findLiveMemoryRecordsIfSupported(this.memory, { scope: screened.scope, identity: screened })) ?? await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
+          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await readLiveMemoryRecordsOrList(this.memory, { scope: screened.scope, identity: screened }, () => this.memory.list(screened.scope, { identity: screened }))).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
         } catch {
           return;
         }
@@ -10051,11 +10055,15 @@ export class OmegaRuntime {
           writeGate: false,
           store: {
             list: async (scope, options) => {
-              const bounded = await findLiveMemoryRecordsIfSupported(this.memory, {
-                ...(scope !== undefined ? { scope } : {}),
-                ...(options?.identity !== undefined ? { identity: options.identity } : {})
-              });
-              return bounded !== undefined ? [...bounded] : this.memory.list(scope, options);
+              const bounded = await readLiveMemoryRecordsOrList(
+                this.memory,
+                {
+                  ...(scope !== undefined ? { scope } : {}),
+                  ...(options?.identity !== undefined ? { identity: options.identity } : {})
+                },
+                () => this.memory.list(scope, options)
+              );
+              return [...bounded];
             },
             delete: (id, identity) => this.memory.delete(id, identity),
             ...(factStore.applyConsolidationWrite === undefined ? {} : {
@@ -11842,10 +11850,22 @@ async function applyMemoryWriteGate(
     (field) => ownField(candidateIdentity, field) === undefined
   );
   const scopedRows = multiTenant && (typeof orgId !== "string" || orgId === "")
-    ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", allTenants: true })) ?? await store.list("global", { allTenants: true })
+    ? await readLiveMemoryRecordsOrList(
+        store,
+        { scope: "global", allTenants: true },
+        () => store.list("global", { allTenants: true })
+      )
     : namesNoBinding
-      ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", identity: candidateIdentity })) ?? await store.list("global", { identity: candidateIdentity })
-      : (await findLiveMemoryRecordsIfSupported(store, { identity: candidateIdentity })) ?? await store.list(undefined, { identity: candidateIdentity });
+      ? await readLiveMemoryRecordsOrList(
+          store,
+          { scope: "global", identity: candidateIdentity },
+          () => store.list("global", { identity: candidateIdentity })
+        )
+      : await readLiveMemoryRecordsOrList(
+          store,
+          { identity: candidateIdentity },
+          () => store.list(undefined, { identity: candidateIdentity })
+        );
   const existing = filterMemoryRecordsForScopeIdentity(scopedRows, candidateIdentity).filter(
     (record) => !multiTenant || record.scope === "global" || (typeof orgId === "string" && orgId !== "" && ownField(record, "orgId") === orgId)
   );
@@ -11872,6 +11892,14 @@ async function applyMemoryWriteGate(
     const foundUnknown = await findLiveMemoryRecordsIfSupported(store, { ids: unknownEndpointIds, allTenants: true });
     if (foundUnknown !== undefined) {
       for (const rec of foundUnknown) hiddenIds.add(rec.id);
+    } else if (typeof (store as unknown as { readonly get?: unknown }).get === "function") {
+      const getter = (store as unknown as { get(id: string): Promise<MemoryRecord | undefined> }).get;
+      for (const endpointId of unknownEndpointIds) {
+        try {
+          const rec = await getter.call(store, endpointId);
+          if (rec !== undefined && !visibleIds.has(rec.id)) hiddenIds.add(rec.id);
+        } catch { /* unreadable or tenant-gated endpoint stays excluded */ }
+      }
     } else {
       for (const rec of await store.list(undefined, { allTenants: true })) {
         if (!visibleIds.has(rec.id)) hiddenIds.add(rec.id);
@@ -12854,13 +12882,13 @@ async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<
   const trimmed = content.trim();
   let live: readonly MemoryRecord[];
   try {
-    const bounded = await findLiveMemoryRecordsIfSupported(
+    live = await readLiveMemoryRecordsOrList(
       memory,
       sameRunSinceMs !== undefined && trimmed.length > 0
         ? { sessionId, trimmedContent: trimmed, identity: record }
-        : { scope: record.scope, sessionId, content, identity: record }
+        : { scope: record.scope, sessionId, content, identity: record },
+      () => memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record })
     );
-    live = bounded ?? await memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record });
   } catch {
     return false;
   }
@@ -13731,21 +13759,33 @@ async function emitRuntimeStreamCutRetracted(
 
 const RUNTIME_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
 
+interface RuntimeFindLiveQuery {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
+  readonly identity?: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1];
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
 async function findLiveMemoryRecordsIfSupported(
   memory: MemoryStore,
-  query: {
-    readonly scope?: MemoryScope;
-    readonly sessionId?: string;
-    readonly content?: string;
-    readonly trimmedContent?: string;
-    readonly hasSessionDigest?: boolean;
-    readonly ids?: readonly string[];
-    readonly identity?: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1];
-    readonly allTenants?: boolean;
-    readonly limit?: number;
-  }
+  query: RuntimeFindLiveQuery
 ): Promise<readonly MemoryRecord[] | undefined> {
   const fn = (memory as unknown as Record<symbol, unknown>)[RUNTIME_MEMORY_FIND_LIVE_SYMBOL];
   if (typeof fn !== "function") return undefined;
-  return await (fn as (q: typeof query) => Promise<readonly MemoryRecord[]>).call(memory, query);
+  return await (fn as (q: RuntimeFindLiveQuery) => Promise<readonly MemoryRecord[]>).call(memory, query);
+}
+
+async function readLiveMemoryRecordsOrList(
+  memory: MemoryStore,
+  query: Omit<RuntimeFindLiveQuery, "limit">,
+  listFallback: () => Promise<readonly MemoryRecord[]>
+): Promise<readonly MemoryRecord[]> {
+  const snapshot = await findLiveMemoryRecordsIfSupported(memory, query);
+  if (snapshot !== undefined) return snapshot;
+  return await listFallback();
 }
