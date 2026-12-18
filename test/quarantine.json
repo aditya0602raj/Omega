@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 227,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1708,98 +1708,6 @@
       "reason": "Fails on main (3 of 14 tests fail). First failure: WDB WDB-003: AssertionError: WDB-PREDECESSOR-LEAK-COUNT: expected false to be true // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r10.test.ts",
-      "tests": [
-        "desktop UX round 10 item 2: the esbuild notice says what to do names the box, says nothing needs doing, and names approve-builds"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail). First failure: desktop UX round 10 item 2: the esbuild notice says what to do names the box, says nothing needs doing, and names approve-builds: AssertionError: expected '\\n' to contain 'Ignored build scripts: esbuild'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r11.test.ts",
-      "tests": [
-        "desktop UX round 11 item 3: a Next line after install names pnpm build:computer-use right after the install block and keeps the esbuild sentence",
-        "desktop UX round 11 item 3: a Next line after install describes the heartbeat and the temporary log file"
-      ],
-      "reason": "Fails on main (2 of 9 tests fail). First failure: desktop UX round 11 item 3: a Next line after install names pnpm build:computer-use right after the install block and keeps the esbuild sentence: AssertionError: the given combination of arguments (undefined and string) is invalid for th...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r12.test.ts",
-      "tests": [
-        "desktop UX round 12 item 1: the documented build command is silent the docs show the silent command in the build block"
-      ],
-      "reason": "Fails on main (1 of 10 tests fail). First failure: desktop UX round 12 item 1: the documented build command is silent the docs show the silent command in the build block: AssertionError: expected '# Computer use\\n<!-- page: type=integ…' to contain 'pnpm -s build:computer-use\\nsh docker…'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r13h-take-over-unknown.test.ts",
-      "tests": [
-        "the take-over docs say in one sentence that a desktop whose last input was not confirmed can't be taken over and needs a restart"
-      ],
-      "reason": "Fails on main (1 of 12 tests fail). First failure: the take-over docs say in one sentence that a desktop whose last input was not confirmed can't be taken over and needs a restart: AssertionError: expected '' not to be '' // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r3.test.ts",
-      "tests": [
-        "desktop UX round 3: docs builds with the one-word package script and the image script in the machine-exec section"
-      ],
-      "reason": "Fails on main (1 of 10 tests fail). First failure: desktop UX round 3: docs builds with the one-word package script and the image script in the machine-exec section: AssertionError: expected -1 to be greater than 0",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r5.test.ts",
-      "tests": [
-        "desktop UX round 5 item 5: docs shows catching the typed errors and reading the reason alone",
-        "desktop UX round 5 item 5: docs says what close() leaves behind and how to check",
-        "desktop UX round 5 item 5: docs describes the first frame and the terminal as they look, and the refusal as it reads"
-      ],
-      "reason": "Fails on main (3 of 9 tests fail). First failure: desktop UX round 5 item 5: docs shows catching the typed errors and reading the reason alone: AssertionError: expected '' to contain 'ComputerDesktopError'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r7.test.ts",
-      "tests": [
-        "desktop UX round 7 item 5: small words the transfer docs say where the desktop workspace is"
-      ],
-      "reason": "Fails on main (1 of 16 tests fail). First failure: desktop UX round 7 item 5: small words the transfer docs say where the desktop workspace is: AssertionError: expected '# Computer use\\n<!-- page: type=integ…' to match /The desktop workspace is the folder/u",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/computer-use-provider",
-      "file": "src/desktop-ux-r9.test.ts",
-      "tests": [
-        "desktop UX round 9 items 5 and 6: docs explains the esbuild notice right after the install command",
-        "desktop UX round 9 items 5 and 6: docs shows try/finally close() and says what nonce is for, and the example matches the docs block"
-      ],
-      "reason": "Fails on main (2 of 7 tests fail). First failure: desktop UX round 9 items 5 and 6: docs explains the esbuild notice right after the install command: AssertionError: expected '\\n' to contain 'Ignored build scripts: esbuild'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/252",
       "reviewBy": "2027-03-16"
     },
     {
