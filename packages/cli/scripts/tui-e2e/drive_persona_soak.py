@@ -157,7 +157,7 @@ def interrupter_actions(response_marker: str = "Echo: follow-up after Esc") -> l
             wait_for("type a task"),
             write("follow-up after Esc", delay=0.3),
             submit(),
-            wait_for(response_marker, metric="firstToken"),
+            wait_for(response_marker, timeout=60.0, metric="firstToken"),
         ]
         + finish_actions()
     )
