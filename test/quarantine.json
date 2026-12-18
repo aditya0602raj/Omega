@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 140,
+  "maxEntries": 137,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -556,30 +556,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/code-worker-alpha-parity-model-retry.test.ts",
-      "tests": [
-        "code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable",
-        "code worker alpha parity model retry fails closed when transient retry field code is unreadable"
-      ],
-      "reason": "Fails on main (1 of 24 tests fail). First failure: code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable: AssertionError: expected 'unreadable retry field: UNREADABLE_RE…' to be '503 Service Unavailable' // Object.is equality Also lists one more test that fails on main at 9526fd88 as well; the workspace-tests job that runs it is new in this batch.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/code-worker-chat-runtime.test.ts",
-      "tests": [
-        "code-worker chat runtime setup never retries a transient 503 with an absolute retryable:false veto",
-        "code-worker chat runtime setup never retries a transient 503 with an absolute post-request phase veto"
-      ],
-      "reason": "Fails on main (2 of 44 tests fail): never retries a transient 503 with an absolute retryable:false or post-request phase veto calls provider 4 times instead of 1.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/code-worker-output-truncation.test.ts",
       "tests": [
         "hard-budget code-worker answer qualification chat qualifies plain output and the persisted run receipt",
@@ -590,17 +566,6 @@
         "hard-budget code-worker answer qualification REPL jsonl retains task and fresh-turn outcomes"
       ],
       "reason": "Fails on main (6 of 8 tests fail). First failure: hard-budget code-worker answer qualification chat qualifies plain output and the persisted run receipt: CodeWorkerChatRuntimeError: No output token fits the remaining token budget 1084 before physical attempt on capped-fixture.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/code-worker-provider-setup.test.ts",
-      "tests": [
-        "code-worker provider setup model-call idle limit (long-horizon default 900 s; explicit values win) openai chat completions: with no flag or env, a call silent for 900,000 ms fails then, not before"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the openai chat completions idle-limit case at code-worker-provider-setup.test.ts:1184.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

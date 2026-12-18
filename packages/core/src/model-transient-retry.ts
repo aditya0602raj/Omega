@@ -97,6 +97,44 @@ function errorChain(root: unknown): unknown[] {
   return chain;
 }
 
+const UNREADABLE_PROP = Symbol("unreadable-retry-prop");
+
+/** Reads a data property without invoking getters; returns UNREADABLE_PROP if an accessor is encountered. */
+function readRetryDataProp(value: unknown, key: string): unknown {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
+  let holder: object | null = value;
+  for (let depth = 0; holder !== null && depth < 32; depth += 1) {
+    const desc = Object.getOwnPropertyDescriptor(holder, key);
+    if (desc !== undefined) return Object.hasOwn(desc, "value") ? desc.value : UNREADABLE_PROP;
+    holder = Object.getPrototypeOf(holder);
+  }
+  return undefined;
+}
+
+/** Fail closed when any error in the chain carries an explicit retry veto or an unreadable retry-control field. */
+function hasRetryVetoOrUnreadableField(error: unknown): boolean {
+  for (const entry of errorChain(error)) {
+    const replaySafe = readRetryDataProp(entry, "replaySafe");
+    const retryable = readRetryDataProp(entry, "retryable");
+    const phase = readRetryDataProp(entry, "phase");
+    const name = readRetryDataProp(entry, "name");
+    const code = readRetryDataProp(entry, "code");
+    if (
+      replaySafe === UNREADABLE_PROP
+      || retryable === UNREADABLE_PROP
+      || phase === UNREADABLE_PROP
+      || name === UNREADABLE_PROP
+      || code === UNREADABLE_PROP
+      || replaySafe === false
+      || retryable === false
+      || (typeof phase === "string" && phase !== "request")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Reads a data property without invoking getters on potentially hostile error objects. */
 function readProp(value: unknown, key: string): unknown {
   if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
@@ -336,7 +374,7 @@ export async function retryTransientModelCall<T>(
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
       if (isOneKeyReplayForbidden(error)) throw error;
-      if (errorForbidsModelResend(error) || (typeof error === "object" && error !== null && ownField(error, "replaySafe") === false)) throw error;
+      if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
       const dispatched = modelRequestDispatchState(error);
       if (dispatched === true || dispatched === "unknown") throw error;
       if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
