@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 216,
+  "maxEntries": 211,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -102,68 +102,11 @@
     },
     {
       "package": "packages/agent-server",
-      "file": "src/deploy/managed-pending-retry.test.ts",
-      "tests": [
-        "the previousState closure reads the previous boot with its own credential, anchored at its captured receipt"
-      ],
-      "reason": "Fails on main (1 of 35 tests fail). First failure: the previousState closure reads the previous boot with its own credential, anchored at its captured receipt: AssertionError: expected [ { …(3) }, { …(3) } ] to have a length of 1 but got 2",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/deploy/managed-revision-digest.test.ts",
-      "tests": [
-        "the revision digest of a managed local deploy a managed local deploy sets OMEGA_DEPLOY_REVISION_DIGEST on the revision container to a sha256 digest of its code"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: the revision digest of a managed local deploy a managed local deploy sets OMEGA_DEPLOY_REVISION_DIGEST on the revision container to a sha256 digest of its code: AssertionError: expected [ 'GREETING', …(4) ] to deeply equal [ 'GREETING', ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
       "file": "src/serve/langgraph-wire-messages.test.ts",
       "tests": [
         "the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture"
       ],
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/mcp-servers-refusal.test.ts",
-      "tests": [
-        "serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing: AssertionError: expected 200 to be 400 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/receipt-change-scope-auth.test.ts",
-      "tests": [
-        "receipt scope checks writer-defined run references but leaves user detail and hashes intact",
-        "pending scoped change batches do no store reads after writer end",
-        "pending scoped change batches do no store reads after response destroyed"
-      ],
-      "reason": "Fails on main (3 of 10 tests fail). First failure: receipt scope checks writer-defined run references but leaves user detail and hashes intact: TypeError: Cannot read properties of undefined (reading 'contentLane')",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/run-list-projects-handler-throws.test.ts",
-      "tests": [
-        "a projects read handler that throws names no project and fails no run read a bulk cancel by thread or by run ids answers 200 with its cancelled and skipped runs"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail). First failure: a projects read handler that throws names no project and fails no run read a bulk cancel by thread or by run ids answers 200 with its cancelled and skipped runs: AssertionError: {\"threadId\":\"thread_acaa6e4d-ccb2-4793-bd16-7af5b4bb81b0\",\"...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
       "reviewBy": "2027-03-16"
