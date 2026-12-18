@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 158,
+  "maxEntries": 155,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1750,31 +1750,11 @@
     },
     {
       "package": "packages/studio",
-      "file": "src/approvals/approvals.test.ts",
-      "tests": [
-        "approvals: a view over the interrupt rows (scripted, deterministic: no model) filters by status, runId, threadId and kind, and pages oldest first with a cursor",
-        "approvals: a view over the interrupt rows (scripted, deterministic: no model) honours Idempotency-Key (a replay answers the same receipt) and Prefer: respond-async (202)"
-      ],
-      "reason": "Fails on main (2 of 7 tests fail). First failure: approvals: a view over the interrupt rows (scripted, deterministic: no model) filters by status, runId, threadId and kind, and pages oldest first with a cursor: AssertionError: expected [ { …(16) }, { …(15) }, …(3) ] to have a length of ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
       "file": "src/calls/store-sidecars.test.ts",
       "tests": [
         "Studio store sidecar ownership existing default-layout traces and datasets stay visible without adopting legacy traces for deletion"
       ],
       "reason": "Fails on main (1 of 7 tests fail). First failure: Studio store sidecar ownership existing default-layout traces and datasets stay visible without adopting legacy traces for deletion: Error: ENOENT: no such file or directory, open '/tmp/studio-sidecars-3eaQJ1/.omega/studio/datasets/legac...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/deployment-erase-worker.test.ts",
-      "reason": "Fails on main when run as a file (1 of 3 tests fails after earlier suite tests: WORKER-IPC-STOP-FAILURE-KEEPS-RECORDS expected 500 to be 200).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
@@ -1811,17 +1791,6 @@
         "covers explicit fake-token success without retaining token bytes in conformance diagnostics"
       ],
       "reason": "Fails on main (4 of 17 tests fail). First failure: Studio /studio/v1 routes pass the shape suite: every response checked against the OpenAPI document: AssertionError: expected [ 'resumeRun 422', …(10) ] to deeply equal []",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/runs/run-delete-outbox.test.ts",
-      "tests": [
-        "finishes and replays an admitted PATCH when an inconsistent deletion commits while the body is incomplete"
-      ],
-      "reason": "Fails on main (1 of 37 tests fail). First failure: finishes and replays an admitted PATCH when an inconsistent deletion commits while the body is incomplete: AssertionError: expected false to be true // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
