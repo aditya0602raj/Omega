@@ -14,11 +14,22 @@ test("frameworks/index.md matches committed matrix-results.json under --check", 
   assert.equal(res.ok, true, res.message);
   const indexText = readFileSync(FRAMEWORKS_INDEX_PATH, "utf8");
   assert.ok(indexText.includes("## Runnable deploy starters"));
-  assert.ok(indexText.includes("`omega-ts`"));
-  assert.ok(indexText.includes("`langgraph-python`"));
-  assert.ok(indexText.includes("`mastra-ts`"));
-  assert.ok(indexText.includes("`crewai-python`"));
-  assert.ok(indexText.includes("`openai-agents-python`"));
+  for (const starterId of [
+    "omega-ts",
+    "langgraph-python",
+    "mastra-ts",
+    "crewai-python",
+    "openai-agents-python",
+    "adk-python",
+    "claude-agent-sdk",
+    "pydantic-ai",
+    "autogen",
+    "langgraph-js",
+    "strands",
+    "vercel-ai",
+  ]) {
+    assert.ok(indexText.includes(`\`${starterId}\``), `index.md missing starter ${starterId}`);
+  }
 });
 
 test("--check fails if the Deployment-verified (live) column or starters table drifts from matrix-results.json", () => {

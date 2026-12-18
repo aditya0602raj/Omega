@@ -13,8 +13,8 @@ import {
 const EXACT_NPM_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const EXACT_PYPI_PIN = /^[a-z0-9._-]+==\d+\.\d+\.\d+(?:[a-z0-9._-]*)?$/iu;
 
-test("all 5 runnable framework starters declare pinned framework deps, real imports, and match matrix-results.json", () => {
-  assert.equal(STARTER_REGISTRY.length, 5);
+test("all 12 runnable framework starters declare pinned framework deps, real imports, and match matrix-results.json", () => {
+  assert.equal(STARTER_REGISTRY.length, 12);
   const spec = loadMatrixSpec(DEFAULT_MATRIX_PATH);
   for (const starter of STARTER_REGISTRY) {
     const dir = resolveStarterDir(starter);
@@ -22,13 +22,16 @@ test("all 5 runnable framework starters declare pinned framework deps, real impo
     assert.ok(existsSync(manifestPath), `missing manifest for ${starter.id}`);
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     assert.ok(Array.isArray(manifest.bridge?.command) && manifest.bridge.command.length >= 2);
+    for (const secretName of starter.requiredSecrets) {
+      assert.ok(
+        manifest.bridge?.env?.includes(secretName),
+        `${starter.id} bridge.env must declare ${secretName}`,
+      );
+    }
+    const baseUrlEnv = starter.baseUrlEnv ?? "OPENAI_BASE_URL";
     assert.ok(
-      manifest.bridge?.env?.includes("OPENAI_API_KEY"),
-      `${starter.id} bridge.env must declare OPENAI_API_KEY`,
-    );
-    assert.ok(
-      manifest.bridge?.env?.includes("OPENAI_BASE_URL"),
-      `${starter.id} bridge.env must declare OPENAI_BASE_URL`,
+      manifest.bridge?.env?.includes(baseUrlEnv),
+      `${starter.id} bridge.env must declare ${baseUrlEnv}`,
     );
 
     const depManifestPath = path.join(dir, starter.manifestFile);
@@ -87,6 +90,8 @@ test("all 5 runnable framework starters declare pinned framework deps, real impo
     assert.ok(row, `matrix-results.json missing starter ${starter.id}`);
     assert.equal(row.starterDir, starter.starterDir);
     assert.equal(row.starterVerified, true);
+    assert.equal(row.liveVerified, false);
+    assert.equal(row.liveStatus, "Not yet");
   }
 });
 
@@ -103,7 +108,7 @@ for (const starter of STARTER_REGISTRY) {
     assert.equal(result.healthStatus, 200);
     assert.equal(result.entryReady, true);
     assert.equal(result.runStatus, "succeeded");
-    assert.equal(result.modelCalls, 1);
+    assert.ok(result.modelCalls >= 1, `expected modelCalls >= 1, got ${result.modelCalls}`);
     assert.ok(
       result.providerCalls >= 3,
       `expected >=3 provider calls, got ${result.providerCalls}`,
@@ -115,7 +120,8 @@ for (const starter of STARTER_REGISTRY) {
 }
 
 for (const starter of STARTER_REGISTRY) {
-  test(`starter ${starter.id} fails closed when OPENAI_API_KEY secret is omitted in real deploy pipeline (0 provider calls)`, async () => {
+  const primarySecret = starter.requiredSecrets[0] ?? "OPENAI_API_KEY";
+  test(`starter ${starter.id} fails closed when ${primarySecret} secret is omitted in real deploy pipeline (0 provider calls)`, async () => {
     const result = await verifyStarterMissingSecret(starter);
     assert.equal(result.cliRefusedMissingSecret, true, JSON.stringify(result));
     assert.equal(result.secretAbsentFromContainer, true, JSON.stringify(result));

@@ -42,16 +42,29 @@ export function loadMatrixSpec(matrixPath = DEFAULT_MATRIX_PATH) {
 export function buildDeploySecretArgs(fw, env = process.env) {
   const args = [];
   const requiredSecrets = Array.isArray(fw.requiredSecrets) ? fw.requiredSecrets : [];
+  const secretSet = new Set();
   for (const name of requiredSecrets) {
     if (typeof name === "string" && name.trim().length > 0) {
-      args.push("--secret", name.trim());
+      const trimmed = name.trim();
+      args.push("--secret", trimmed);
+      secretSet.add(trimmed);
     }
   }
-  if (typeof env.OPENAI_BASE_URL === "string" && env.OPENAI_BASE_URL.trim().length > 0) {
-    args.push("--env", `OPENAI_BASE_URL=${env.OPENAI_BASE_URL.trim()}`);
+  if (secretSet.size === 0 || secretSet.has("OPENAI_API_KEY")) {
+    if (typeof env.OPENAI_BASE_URL === "string" && env.OPENAI_BASE_URL.trim().length > 0) {
+      args.push("--env", `OPENAI_BASE_URL=${env.OPENAI_BASE_URL.trim()}`);
+    }
+    if (typeof env.OPENAI_MODEL === "string" && env.OPENAI_MODEL.trim().length > 0) {
+      args.push("--env", `OPENAI_MODEL=${env.OPENAI_MODEL.trim()}`);
+    }
   }
-  if (typeof env.OPENAI_MODEL === "string" && env.OPENAI_MODEL.trim().length > 0) {
-    args.push("--env", `OPENAI_MODEL=${env.OPENAI_MODEL.trim()}`);
+  if (secretSet.has("ANTHROPIC_API_KEY")) {
+    if (typeof env.ANTHROPIC_BASE_URL === "string" && env.ANTHROPIC_BASE_URL.trim().length > 0) {
+      args.push("--env", `ANTHROPIC_BASE_URL=${env.ANTHROPIC_BASE_URL.trim()}`);
+    }
+    if (typeof env.ANTHROPIC_MODEL === "string" && env.ANTHROPIC_MODEL.trim().length > 0) {
+      args.push("--env", `ANTHROPIC_MODEL=${env.ANTHROPIC_MODEL.trim()}`);
+    }
   }
   return args;
 }
@@ -260,9 +273,9 @@ export async function runMatrixCli(
   argv = process.argv.slice(2),
   io = { stdout: (s) => process.stdout.write(s), stderr: (s) => process.stderr.write(s) },
 ) {
-  if (argv.includes("--starter-harness")) {
+  if (argv.includes("--starter-harness") || argv.includes("--mock")) {
     return runStarterHarnessCli(
-      argv.filter((arg) => arg !== "--starter-harness"),
+      argv.filter((arg) => arg !== "--starter-harness" && arg !== "--mock"),
       io,
     );
   }
