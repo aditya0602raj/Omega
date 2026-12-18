@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 168,
+  "maxEntries": 164,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1582,29 +1582,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/runs-retry-mcp-rounds.test.ts",
-      "tests": [
-        "durable run retry across remote-MCP approval rounds a 429 on a later approval round after an approved mcp_call ran fails the run instead of re-running the call",
-        "durable run retry across remote-MCP approval rounds the provider marks a later-round error after a remote mcp_call ran as replaySafe: false, and leaves a first-POST 429 unmarked"
-      ],
-      "reason": "Fails on main (2 of 4 tests fail). First failure: durable run retry across remote-MCP approval rounds a 429 on a later approval round after an approved mcp_call ran fails the run instead of re-running the call: Error: Expect test to fail",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/runtime-approval-durable-decisions.test.ts",
-      "tests": [
-        "A1 durable agent tool approval: approve and deny (regression) (g) approve keeps its BASE tool result and resolved event"
-      ],
-      "reason": "Fails on main (1 of 8 tests fail). First failure: A1 durable agent tool approval: approve and deny (regression) (g) approve keeps its BASE tool result and resolved event: AssertionError: expected { id: 'deploy-call', …(4) } to strictly equal { id: 'deploy-call', …(4) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/runtime-conversation-goal-anchor.test.ts",
       "tests": [
         "multi-turn anchor and fresh-start edge cases thread-mode delegations anchor each call on its own task and reseed without prior delegations",
@@ -1613,17 +1590,6 @@
         "multi-turn anchor and fresh-start edge cases guard: a single-shot fresh start sends a golden reseed request"
       ],
       "reason": "Fails on main (4 of 19 tests fail). First failure: multi-turn anchor and fresh-start edge cases thread-mode delegations anchor each call on its own task and reseed without prior delegations: AssertionError: expected [ 'system', 'user', 'system' ] to deeply equal [ 'system', 'user' ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/sandbox-linux-confinement-r4.test.ts",
-      "tests": [
-        "P3: the wrapper starts with a fixed minimal environment (an allowlist, not a denylist) under the egress bridge the command still gets its own environment, and the setpriv the bridge starts sees only the fixed names"
-      ],
-      "reason": "Fails on main (1 of 38 tests fail). First failure: P3: the wrapper starts with a fixed minimal environment (an allowlist, not a denylist) under the egress bridge the command still gets its own environment, and the setpriv the bridge starts sees only the fixed names: AssertionError: _OMEG...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -1666,24 +1632,6 @@
       "package": "packages/core",
       "file": "src/summary-buffer-audit.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (1/1 fail). Keep quarantined until decoupled: documents the conditions for a rewind to cause repeat summarization: Error: ENOENT: no such file or directory, open '<repo>/docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/t0-postheader-evidence.regression.test.ts",
-      "tests": [
-        "T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=true, additional replay=false",
-        "T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=true, additional replay=true",
-        "T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=unknown, additional replay=false",
-        "T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=unknown, additional replay=true",
-        "T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=false, additional replay=false",
-        "T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=false, additional replay=true",
-        "T0-F2 cancellation before permitted resend generate frozen-error: aborted in-flight wait releases only the original reservation",
-        "T0-F2 cancellation before permitted resend stream frozen-error: aborted in-flight wait releases only the original reservation"
-      ],
-      "reason": "Fails on main (8 of 64 tests fail). First failure: T0-F1 post-header evidence paired controls gateway 200 body-read failure dispatched=true, additional replay=false: AssertionError: expected Error: Gateway response processing failed. { …(2) } to match object { …(1) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
