@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/benchmarks.md": {
       "packages/bench/src/memory-eval-run.ts:670-692": [{ "text": "// The LoCoMo token-F1 port is labelled a substitute.", "sha": "45553ceef658" }],
-      "packages/core/src/contexts.ts:5323-5328": [{ "text": "*/", "sha": "87f757f3b0f8" }, { "text": "*/", "sha": "87f757f3b0f8" }],
-      "packages/core/src/contexts.ts:6547-6552": [{ "text": "/** Enable standing directives capture and section rendering (default `true`). */", "sha": "fcfd70239331" }, { "text": "/** Enable standing directives capture and section rendering (default `true`). */", "sha": "fcfd70239331" }],
+      "packages/core/src/contexts.ts:5333-5339": [{ "text": "/**", "sha": "de49bb03216d" }, { "text": "/**", "sha": "de49bb03216d" }],
+      "packages/core/src/contexts.ts:6558-6563": [{ "text": "/**", "sha": "d3367432c5f1" }, { "text": "/**", "sha": "d3367432c5f1" }],
       "packages/memory/src/barmem/posting-index.ts:1-7": [{ "text": "/**", "sha": "49279c761079" }],
       "packages/memory/src/barmem/reconstructive-loop.ts:1-27": [{ "text": "/**", "sha": "f960056b4b2b" }],
       "packages/memory/src/barmem/types.ts:251-253": [{ "text": "/** Options controlling BAR-Mem active reconstructive assembly. */", "sha": "5d19dd136bc1" }]
