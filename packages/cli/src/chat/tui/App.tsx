@@ -2761,10 +2761,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // Not steerable: keep the text as the next turn instead of dropping it, and say so.
       dispatch({ type: "localEcho", text: display });
-      const queued = turnQueue.add(payload, display, { echoOnDrain: false });
-      dispatch({ type: "system", text: queued.accepted
+      const added = turnQueue.add(payload, display, { echoOnDrain: false });
+      dispatch({ type: "system", text: added.accepted
         ? formatSteerQueuedInsteadReceipt(liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel)
-        : formatTuiTurnQueueAddRefusal(queued) });
+        : formatTuiTurnQueueAddRefusal(added) });
       composerDraft.setPastes([]);
       queueMicrotask(composerDraft.clear);
       return;
