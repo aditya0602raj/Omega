@@ -61,12 +61,6 @@
       "reason": "The embodiment profile documents deterministic ids from the injected clock and its own write counter (unique within one profile); the profile is one JSON document persisted whole, so ids never meet another process's ids."
     },
     {
-      "file": "packages/cli/src/features/feature-catalog.ts",
-      "site": "`${file}.tmp-${process.pid}-${Date.now()}`",
-      "category": "temp-file",
-      "reason": "Atomic-rename temp sibling for feature-catalog persistence, never exported as an identifier."
-    },
-    {
       "file": "packages/cli/src/runs-watch.ts",
       "site": "`+ ${time} ${run.id} ${run.entry} ${run.status}${suffix(shown)}`",
       "category": "log-line",

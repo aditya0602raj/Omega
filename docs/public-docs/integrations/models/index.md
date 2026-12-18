@@ -240,7 +240,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
-| `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-2.5-flash` | yes |
+| `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | yes |
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
 | `xai/api` | xAI (Grok) | chat-completions | `https://api.x.ai/v1` | api-key, oauth | `XAI_API_KEY` | `grok-4.3` | yes |

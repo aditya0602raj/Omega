@@ -16,12 +16,14 @@ from drive import (  # noqa: E402
     PtyProcessExited,
     PtyProcessTimeout,
     PtyRun,
+    marker_in,
 )
 from drive_persona_soak import (  # noqa: E402
     BRACKETED_PASTE_END,
     BRACKETED_PASTE_START,
     DEFAULT_CONCURRENCY,
     DEFAULT_WAVES,
+    CODE_PASTE,
     LONG_INPUT,
     PERSONAS,
     ProcessRow,
@@ -30,6 +32,7 @@ from drive_persona_soak import (  # noqa: E402
     classify_transcript,
     long_input_actions,
     session_failed,
+    slash_heavy_actions,
     tracked_command,
     tui_command,
     wave_summary,
@@ -62,13 +65,64 @@ class DrivePersonaSoakTests(unittest.TestCase):
         self.assertEqual(command[-6:], ["--backend", "openai", "--model", "model-x", "--workspace", "/tmp/ws"])
         self.assertNotIn("API_KEY", " ".join(command))
 
-    def test_non_echo_persona_actions_use_settle_milestones(self) -> None:
+    def test_non_echo_persona_actions_time_the_turn_until_the_composer_is_idle(self) -> None:
         persona = next(item for item in PERSONAS if item.name == "coder")
-        actions = persona_actions(persona, "openai")
-        markers = [action.data.decode() for action in actions if action.kind == "wait_for"]
-        self.assertNotIn("omega", markers)
-        self.assertIn("done in", markers)
+        waits = [action for action in persona_actions(persona, "openai") if action.kind == "wait_for"]
+        markers = [action.data.decode() for action in waits]
+        self.assertNotIn("done in", markers)
         self.assertFalse(any(marker.startswith("Echo:") for marker in markers))
+        timed = [index for index, action in enumerate(waits) if action.metric == "turnTime"]
+        self.assertEqual([waits[index].data for index in timed], [b"type a task"])
+        self.assertTrue(all(waits[index].latest for index in timed))
+        busy = waits[timed[0] - 1]
+        self.assertEqual((busy.data, busy.compact), (b"to interrupt", True))
+        self.assertIn("do not run it", CODE_PASTE)
+
+    def test_non_echo_narrow_answer_passes_without_done_in(self) -> None:
+        persona = next(item for item in PERSONAS if item.name == "narrow")
+        raw = "▌ omega  welcome\n▌ you  narrow question\n▌ omega  What's your narrow question?\n   worked 21s\n › type a task"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, raw, 0, backend="cliproxy")}
+        self.assertEqual(results["narrow.response"], "pass")
+        unanswered = "▌ omega  welcome\n▌ you  narrow question\n › type a task"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, unanswered, 0, backend="cliproxy")}
+        self.assertEqual(results["narrow.response"], "fail")
+
+    def test_status_marker_survives_a_hard_wrap(self) -> None:
+        status_wait = next(action for action in slash_heavy_actions() if action.data == b"credentialStoreInspected")
+        self.assertTrue(status_wait.compact)
+        self.assertTrue(marker_in('"credentialStoreInsp\n  ected":false', "credentialStoreInspected", compact=True))
+        self.assertFalse(marker_in('"credentialStoreInsp\n  ected":false', "credentialStoreInspected"))
+        persona = next(item for item in PERSONAS if item.name == "slash-heavy")
+        raw = 'select\nsession: 0 turns\n"modelTurn":false,"credentialStoreInsp  ected":false}'
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, raw, 0, backend="cliproxy")}
+        self.assertEqual(results["slash-heavy.status"], "pass")
+
+    def test_non_echo_wide_turn_needs_done_in_after_its_user_row(self) -> None:
+        coder = next(item for item in PERSONAS if item.name == "coder")
+        stalled = "▌ you  def greet(name):\n▌ omega  ▓░░ thinking…\n⚠ Omega wants to run this command\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(coder, stalled, 0, backend="cliproxy")}
+        self.assertEqual(results["coder.response"], "fail")
+        failed = "▌ you  def greet(name):\n▌ omega  thinking\n✗ failed after 4s — rate limited\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(coder, failed, 0, backend="cliproxy")}
+        self.assertEqual(results["coder.response"], "fail")
+
+    def test_non_echo_follow_up_must_settle_after_its_own_user_row(self) -> None:
+        persona = next(item for item in PERSONAS if item.name == "interrupter")
+        dropped = "▌ you  interrupt me\n▌ omega  Sure.\n✓ done in 2s\n› follow-up after Esc\n› type a task\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, dropped, 0, backend="cliproxy")}
+        self.assertEqual(results["interrupter.follow-up"], "fail")
+        answered = dropped + "▌ you  follow-up after Esc\n▌ omega  Done.\n✓ done in 3s\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, answered, 0, backend="cliproxy")}
+        self.assertEqual(results["interrupter.follow-up"], "pass")
+
+    def test_non_echo_answer_counts_a_turn_settled_before_later_commands(self) -> None:
+        persona = next(item for item in PERSONAS if item.name == "non-coder")
+        raw = "type a task, or /help\n▌ you  Why is the sky blue?\n▌ omega  Rayleigh scattering.\n✓ done in 18s\n/help\ncommands\nsession saved\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, raw, 0, backend="cliproxy")}
+        self.assertEqual(results["non-coder.answer"], "pass")
+        failed = raw.replace("Rayleigh scattering.", "Message failed: the AI provider rejected the current credential.")
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, failed, 0, backend="cliproxy")}
+        self.assertEqual(results["non-coder.answer"], "fail")
 
     def test_command_is_echo_only_and_pid_wrapper_execs_direct_cli(self) -> None:
         command = tui_command("/opt/node/bin/node", Path("/repo"), "/tmp/ws")

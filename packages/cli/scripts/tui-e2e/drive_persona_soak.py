@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -26,10 +27,10 @@ from drive import (
     ensure_built,
     host_platform,
     isolated_journey_environment,
+    marker_in,
     resolve_node_executable,
     resolve_repo_root,
     run_under_script,
-    terminal_snapshot,
 )
 
 SCHEMA = "omega.tui-e2e.persona-soak.v1"
@@ -48,9 +49,15 @@ TUI_ERROR_MARKERS = (
     "Message stopped:",
     "was refused and did not run",
     "was declined",
+    "✗ failed after",
 )
 
-CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))"
+USER_ROW = "▌ you"
+ASSISTANT_ROW = "▌ omega"
+FOLLOW_UP_PROMPT = "follow-up after Esc"
+
+# The closing comment keeps a real model explaining rather than asking to run the code.
+CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))\n\n# What does this print? Explain it; do not run it."
 UNICODE_PROMPT = "你好 🚀 مرحبا שלום"
 LONG_INPUT = "long-input " + ("x" * (LONG_INPUT_BYTES - len("long-input ")))
 
@@ -78,9 +85,9 @@ class ProcessRow:
     rss_kb: int
 
 
-def wait_for(marker: str, timeout: float = 30.0, metric: str | None = None) -> InputAction:
+def wait_for(marker: str, timeout: float = 30.0, metric: str | None = None, compact: bool = False) -> InputAction:
     """Wait on the newest committed frame so stale redraws cannot satisfy a journey step."""
-    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True, metric=metric)
+    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True, metric=metric, compact=compact)
 
 
 def write(value: str | bytes, delay: float = 0.0) -> InputAction:
@@ -132,7 +139,8 @@ def slash_heavy_actions() -> list[InputAction]:
             wait_for("type a task"),
             write("/status --json"),
             submit(),
-            wait_for("credentialStoreInspected"),
+            # The JSON hard-wraps at the terminal edge, splitting this key on some layouts.
+            wait_for("credentialStoreInspected", compact=True),
         ]
         + finish_actions()
     )
@@ -155,7 +163,7 @@ def interrupter_actions(response_marker: str = "Echo: follow-up after Esc") -> l
             submit(),
             write(b"\x1b"),
             wait_for("type a task"),
-            write("follow-up after Esc", delay=0.3),
+            write(FOLLOW_UP_PROMPT, delay=0.3),
             submit(),
             wait_for(response_marker, timeout=60.0, metric="firstToken"),
         ]
@@ -327,8 +335,11 @@ def persona_actions(persona: Persona, backend: str) -> list[InputAction]:
     for action in actions:
         marker = action.data.decode("utf-8", "replace") if action.kind == "wait_for" else ""
         if action.kind == "wait_for" and (marker.startswith("Echo:") or marker == "done in"):
-            # No text marks a real model's first token reliably, so only the settled turn is timed.
-            model_actions.append(wait_for("done in", timeout=60.0, metric="turnTime"))
+            # A real answer's text is unknown and a narrow status line truncates "done in", so the turn is
+            # timed until the composer is idle again. Waiting for the busy hint first keeps a frame drawn
+            # before the prompt or the submit from passing as the settled turn.
+            model_actions.append(wait_for("to interrupt", compact=True))
+            model_actions.append(wait_for("type a task", timeout=120.0, metric="turnTime"))
         else:
             model_actions.append(action)
     return model_actions
@@ -346,6 +357,16 @@ def tracked_command(command: list[str], pid_file: Path) -> list[str]:
     ]
 
 
+def settled_after_user_row(clean: str, prompt: str | None, wide: bool) -> bool:
+    """Whether a turn settled after its user row: "done in" on a wide status line, else the model's row."""
+    pattern = re.escape(USER_ROW) + (r"\s+" + re.escape(prompt) if prompt else "")
+    match = re.search(pattern, clean)
+    if match is None:
+        return False
+    tail = clean[match.end():]
+    return "done in" in tail if wide else ASSISTANT_ROW in tail
+
+
 def classify_transcript(
     persona: Persona,
     raw: str,
@@ -353,7 +374,6 @@ def classify_transcript(
     backend: str = "echo",
 ) -> list[dict[str, str]]:
     clean = clean_stream(raw)
-    latest = "\n".join(terminal_snapshot(raw, persona.rows, persona.columns)).lower()
     searchable = clean.lower()
     results: list[dict[str, str]] = []
     for milestone in persona.milestones:
@@ -361,10 +381,14 @@ def classify_transcript(
             suffix in milestone.id for suffix in (".response", ".answer", ".first-response", ".follow-up")
         )
         if backend != "echo" and response_milestone:
-            present = "done in" in latest and not any(marker.lower() in latest for marker in TUI_ERROR_MARKERS)
-            detail = "settled turn observed without an error or refusal card"
+            # Later commands and /exit replace the final frame, so read the stream after the turn's user row;
+            # a narrow status line truncates "done in", so there the model's row stands in for it.
+            prompt = FOLLOW_UP_PROMPT if milestone.id.endswith(".follow-up") else None
+            answered = settled_after_user_row(clean, prompt, wide=persona.columns >= DEFAULT_COLUMNS)
+            present = answered and not any(marker.lower() in searchable for marker in TUI_ERROR_MARKERS)
+            detail = "turn settled without an error or refusal card"
         else:
-            present = all(marker.lower() in clean.lower() for marker in milestone.markers)
+            present = all(marker_in(searchable, marker.lower(), compact=True) for marker in milestone.markers)
             detail = "response marker observed"
         if present:
             status = "pass"
@@ -374,7 +398,7 @@ def classify_transcript(
         else:
             status = "fail"
             if backend != "echo" and response_milestone:
-                detail = "settled turn missing or an error/refusal card was observed"
+                detail = "turn did not settle, or an error/refusal card was observed"
             else:
                 detail = "response marker missing"
         results.append({"id": milestone.id, "status": status, "detail": detail})

@@ -38,7 +38,7 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     id: "google",
     label: "Google (Gemini)",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     apiKeyEnv: "GEMINI_API_KEY",
     modelEnv: "OMEGA_GOOGLE_MODEL",
     aliases: ["gemini"],

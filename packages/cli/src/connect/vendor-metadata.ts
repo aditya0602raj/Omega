@@ -42,7 +42,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
   },
   google: {
     label: "Google (Gemini)",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     apiKeyEnv: "GEMINI_API_KEY",
     modelEnv: "OMEGA_GOOGLE_MODEL",
     kind: "openai-compatible",
