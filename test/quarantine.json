@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 155,
+  "maxEntries": 154,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -1777,20 +1777,6 @@
         "resumes each child by its current bound ID without deciding its sibling"
       ],
       "reason": "Fails on main (1 of 2 tests fail). First failure: resumes each child by its current bound ID without deciding its sibling: AssertionError: {\"error\":{\"code\":\"invalid_decision\",\"message\":\"Approval key review/release matches more than one pending approval; use one of: approval:v1:10...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/routes/routes.test.ts",
-      "tests": [
-        "Studio /studio/v1 routes pass the shape suite: every response checked against the OpenAPI document",
-        "Studio /studio/v1 routes covers deployment acceptance and duplicate admission only with an injected pending fake",
-        "Studio /studio/v1 routes does not start an available real adapter without the explicit fake-fixture option or exempt its success",
-        "covers explicit fake-token success without retaining token bytes in conformance diagnostics"
-      ],
-      "reason": "Fails on main (4 of 17 tests fail). First failure: Studio /studio/v1 routes pass the shape suite: every response checked against the OpenAPI document: AssertionError: expected [ 'resumeRun 422', …(10) ] to deeply equal []",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"
