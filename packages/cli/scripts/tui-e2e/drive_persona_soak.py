@@ -353,7 +353,7 @@ def classify_transcript(
     backend: str = "echo",
 ) -> list[dict[str, str]]:
     clean = clean_stream(raw)
-    latest = terminal_snapshot(raw, persona.rows, persona.columns).lower()
+    latest = "\n".join(terminal_snapshot(raw, persona.rows, persona.columns)).lower()
     searchable = clean.lower()
     results: list[dict[str, str]] = []
     for milestone in persona.milestones:
