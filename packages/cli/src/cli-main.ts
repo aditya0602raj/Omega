@@ -2014,7 +2014,7 @@ async function contractSpec(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? args[0] ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await (await import("./run-spec-file.js")).readRunSpecJson(specPath, "omega contract"));
   // `--backend` resolves the provider the way `omega run` does and stands in for the spec's model; `--provider` keeps its own.
   let provider: ProviderSetup;
   let contractAgent = agent;
