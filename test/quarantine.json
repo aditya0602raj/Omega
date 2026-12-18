@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 189,
+  "maxEntries": 186,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1129,20 +1129,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/memory-storage-contract.test.ts",
-      "tests": [
-        "memory storage documentation matches the retained conversation contract defines stored start in the docs and public TSDoc, not as an input span",
-        "memory storage documentation matches the retained conversation contract says TUI input history keeps the lines you submit, trimmed but otherwise as typed, secrets included",
-        "memory storage documentation matches the retained conversation contract says each open chat trims the TUI input history on its own line and byte count",
-        "memory storage documentation matches the retained conversation contract distinguishes session credential masking from the memory write gate and warns about retained secrets and personal data"
-      ],
-      "reason": "Fails on main (4 of 8 tests fail). First failure: memory storage documentation matches the retained conversation contract defines stored start in the docs and public TSDoc, not as an input span: AssertionError: expected '# Write guards\\n<!-- page: type=core-…' to contain 'where its `[RE...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/model-catalog-list.test.ts",
       "tests": [
         "omega models with no models.dev snapshot (a fresh install) still lists Anthropic and every vendor's default model"
@@ -1423,36 +1409,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/web-undecided-trust.test.ts",
-      "tests": [
-        "omega web directory trust control: a trusted directory runs a low-risk shell command unattended"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: omega web directory trust control: a trusted directory runs a low-risk shell command unattended: AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/worker-provider-alias.test.ts",
       "tests": [
         "omega worker --provider chat-completions --model <id> a bare (echo) worker's hint names --provider and --model only"
       ],
       "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/workflow-approve-race-and-policy.test.ts",
-      "tests": [
-        "rechecks the exact pending binding even when the claimed checkpoint id is the same",
-        "refuses a decision outside the 'reject'-only policy (scoped: false) without writing either receipt",
-        "refuses a decision outside the 'approve'-only policy (scoped: false) without writing either receipt",
-        "refuses a decision outside the 'reject'-only policy (scoped: true) without writing either receipt"
-      ],
-      "reason": "Fails on main (4 of 5 tests fail). First failure: rechecks the exact pending binding even when the claimed checkpoint id is the same: AssertionError: expected '' to match /no pending approval/i",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
