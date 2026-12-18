@@ -4,7 +4,8 @@
 //
 // Zero third-party dependencies: uses Node's built-in Ed25519 (`node:crypto`) in OpenSSL-compatible
 // SPKI/PKCS#8 PEM and raw base64 signature format so clean machines can verify with either this script
-// or standalone `sha256sum` + `openssl pkeyutl -verify -pubin -rawin`.
+// or standalone `sha256sum` + `openssl pkeyutl -verify -pubin -rawin` against an out-of-band pinned
+// public key SHA-256 fingerprint.
 
 import {
   createHash,
@@ -16,6 +17,7 @@ import {
 } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 export const IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
@@ -24,6 +26,11 @@ export const CLI_PROVENANCE_BUILD_TYPE =
   "https://github.com/future-agi/omega/blob/main/.github/workflows/publish.yml@v1";
 export const CYCLONEDX_SERIAL_RE =
   /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+export const SHA256_HEX_RE = /^[0-9a-f]{64}$/u;
+export const DEFAULT_PINNED_KEY_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "release-signing-key.json",
+);
 
 export function sha256Buffer(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -38,6 +45,77 @@ export function contentUuid(seed) {
   const hex = createHash("sha256").update(seed).digest("hex");
   const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
   return `urn:uuid:${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function normalizeSha256Hex(value, label) {
+  const normalized = String(value ?? "")
+    .trim()
+    .toLowerCase();
+  if (!SHA256_HEX_RE.test(normalized)) {
+    throw new Error(`Invalid ${label}: expected 64 hex characters, got ${JSON.stringify(value)}`);
+  }
+  return normalized;
+}
+
+export function loadPinnedPublicKeySha256(pinnedKeyPath = DEFAULT_PINNED_KEY_PATH) {
+  if (!existsSync(pinnedKeyPath)) {
+    return null;
+  }
+  const parsed = JSON.parse(readFileSync(pinnedKeyPath, "utf8"));
+  if (parsed.pinnedPublicKeySha256 === null || parsed.pinnedPublicKeySha256 === undefined) {
+    return null;
+  }
+  if (typeof parsed.pinnedPublicKeySha256 !== "string") {
+    throw new Error(`Invalid pinnedPublicKeySha256 in ${pinnedKeyPath}: expected string or null`);
+  }
+  return normalizeSha256Hex(
+    parsed.pinnedPublicKeySha256,
+    `pinnedPublicKeySha256 in ${pinnedKeyPath}`,
+  );
+}
+
+export function resolveExpectedPublicKeySha256({
+  expectedKeySha256,
+  pinnedKeyPath = DEFAULT_PINNED_KEY_PATH,
+  env = process.env,
+} = {}) {
+  if (expectedKeySha256 !== undefined && String(expectedKeySha256).trim() !== "") {
+    return normalizeSha256Hex(expectedKeySha256, "--expected-key-sha256");
+  }
+  const envExpected =
+    typeof env.OMEGA_RELEASE_SIGNING_KEY_SHA256 === "string"
+      ? env.OMEGA_RELEASE_SIGNING_KEY_SHA256.trim()
+      : "";
+  if (envExpected !== "") {
+    return normalizeSha256Hex(envExpected, "OMEGA_RELEASE_SIGNING_KEY_SHA256");
+  }
+  const pinned = loadPinnedPublicKeySha256(pinnedKeyPath);
+  if (pinned !== null) {
+    return pinned;
+  }
+  throw new Error(
+    "Missing out-of-band trust anchor: provide --expected-key-sha256 (or OMEGA_RELEASE_SIGNING_KEY_SHA256), or pin pinnedPublicKeySha256 in scripts/release/release-signing-key.json. Refusing to trust an unpinned public key from the release directory.",
+  );
+}
+
+export function shouldSkipReleaseSigning({
+  signingKeyPath,
+  allowUnsigned = false,
+  env = process.env,
+} = {}) {
+  const requireSigning =
+    String(env.REQUIRE_RELEASE_SIGNING ?? "")
+      .trim()
+      .toLowerCase() === "true";
+  const envKey =
+    typeof env.RELEASE_SIGNING_PRIVATE_KEY === "string"
+      ? env.RELEASE_SIGNING_PRIVATE_KEY.trim()
+      : "";
+  const hasExplicitKey = signingKeyPath !== undefined || envKey !== "";
+  if (hasExplicitKey) {
+    return false;
+  }
+  return Boolean(allowUnsigned) && !requireSigning;
 }
 
 function loadSigningKeys({ signingKeyPath, allowEphemeralKey, env = process.env }) {
@@ -202,6 +280,19 @@ export function buildSlsaProvenance({
   };
 }
 
+function appendExtraChecksums(checksumEntries, extraChecksums) {
+  const seenNames = new Set(checksumEntries.map(([, name]) => name));
+  for (const extraPath of extraChecksums) {
+    if (!existsSync(extraPath)) {
+      throw new Error(`Extra checksum target not found: ${extraPath}`);
+    }
+    const extraName = path.basename(extraPath);
+    if (seenNames.has(extraName)) continue;
+    seenNames.add(extraName);
+    checksumEntries.push([sha256File(extraPath), extraName]);
+  }
+}
+
 export function generateCliArchiveProvenance({
   archivePath,
   outDir,
@@ -214,17 +305,13 @@ export function generateCliArchiveProvenance({
   extraChecksums = [],
   signingKeyPath,
   allowEphemeralKey = false,
+  allowUnsigned = false,
   env = process.env,
 }) {
   if (!existsSync(archivePath)) {
     throw new Error(`Release archive not found: ${archivePath}`);
   }
   mkdirSync(outDir, { recursive: true });
-
-  const { privateKey, publicKeyPem } = loadSigningKeys({ signingKeyPath, allowEphemeralKey, env });
-  const pubKeyFilename = "release-signing-public.pem";
-  const pubKeyPath = path.join(outDir, pubKeyFilename);
-  writeFileSync(pubKeyPath, publicKeyPem, "utf8");
 
   const filename = path.basename(archivePath);
   const archiveSha256 = sha256File(archivePath);
@@ -261,29 +348,108 @@ export function generateCliArchiveProvenance({
   });
   writeFileSync(provPath, `${JSON.stringify(provObj)}\n`, "utf8");
 
+  const metaFilename = "release-metadata.json";
+  const metaPath = path.join(outDir, metaFilename);
+  const sumsFilename = "SHA256SUMS.txt";
+  const sumsPath = path.join(outDir, sumsFilename);
+
+  if (shouldSkipReleaseSigning({ signingKeyPath, allowUnsigned, env })) {
+    const metadata = {
+      schema_version: "1.1",
+      signed: false,
+      tag,
+      version,
+      package: packageName,
+      repository,
+      commit,
+      public_key: null,
+      public_key_sha256: null,
+      checksums_file: sumsFilename,
+      checksums_signature: null,
+      metadata_signature: null,
+      artifacts: [
+        {
+          filename,
+          sha256: archiveSha256,
+          size_bytes: archiveSize,
+          signature: null,
+          provenance: provFilename,
+          provenance_signature: null,
+          sbom: sbomFilename,
+          sbom_signature: null,
+        },
+      ],
+      verification: {
+        command: `node scripts/release/cli-archive-provenance.mjs verify --archive ./${filename} --out-dir . --expected-key-sha256 <pinned-public-key-sha256>`,
+        checksum_command: "sha256sum -c SHA256SUMS.txt",
+        docs: "docs/maintainers/release-verification.md",
+      },
+    };
+    writeFileSync(metaPath, `${JSON.stringify(metadata, null, 2)}\n`, "utf8");
+
+    const checksumEntries = [
+      [archiveSha256, filename],
+      [sha256File(provPath), provFilename],
+      [sha256File(sbomPath), sbomFilename],
+      [sha256File(metaPath), metaFilename],
+    ];
+    appendExtraChecksums(checksumEntries, extraChecksums);
+    writeFileSync(
+      sumsPath,
+      `${checksumEntries.map(([digest, name]) => `${digest}  ${name}`).join("\n")}\n`,
+      "utf8",
+    );
+
+    return {
+      signed: false,
+      metaPath,
+      metaSigPath: null,
+      sumsPath,
+      sumsSigPath: null,
+      pubKeyPath: null,
+      pubKeySha256: null,
+      sigPath: null,
+      provPath,
+      provSigPath: null,
+      sbomPath,
+      sbomSigPath: null,
+    };
+  }
+
+  const { privateKey, publicKeyPem } = loadSigningKeys({ signingKeyPath, allowEphemeralKey, env });
+  const pubKeyFilename = "release-signing-public.pem";
+  const pubKeyPath = path.join(outDir, pubKeyFilename);
+  writeFileSync(pubKeyPath, publicKeyPem, "utf8");
+  const pubKeySha256 = sha256File(pubKeyPath);
+
   const sigFilename = `${filename}.sig`;
   const sigPath = path.join(outDir, sigFilename);
   const provSigFilename = `${provFilename}.sig`;
   const provSigPath = path.join(outDir, provSigFilename);
   const sbomSigFilename = `${sbomFilename}.sig`;
   const sbomSigPath = path.join(outDir, sbomSigFilename);
+  const metaSigFilename = `${metaFilename}.sig`;
+  const metaSigPath = path.join(outDir, metaSigFilename);
+  const sumsSigFilename = `${sumsFilename}.sig`;
+  const sumsSigPath = path.join(outDir, sumsSigFilename);
 
   signFile(archivePath, privateKey, sigPath);
   signFile(provPath, privateKey, provSigPath);
   signFile(sbomPath, privateKey, sbomSigPath);
 
-  const metaFilename = "release-metadata.json";
-  const metaPath = path.join(outDir, metaFilename);
   const metadata = {
-    schema_version: "1.0",
+    schema_version: "1.1",
+    signed: true,
     tag,
     version,
     package: packageName,
     repository,
     commit,
     public_key: pubKeyFilename,
-    public_key_sha256: sha256File(pubKeyPath),
-    checksums_file: "SHA256SUMS.txt",
+    public_key_sha256: pubKeySha256,
+    checksums_file: sumsFilename,
+    checksums_signature: sumsSigFilename,
+    metadata_signature: metaSigFilename,
     artifacts: [
       {
         filename,
@@ -297,13 +463,14 @@ export function generateCliArchiveProvenance({
       },
     ],
     verification: {
-      command: `node scripts/release/cli-archive-provenance.mjs verify --archive ./${filename} --out-dir . --public-key ./${pubKeyFilename}`,
+      command: `node scripts/release/cli-archive-provenance.mjs verify --archive ./${filename} --out-dir . --public-key ./${pubKeyFilename} --expected-key-sha256 <pinned-public-key-sha256>`,
       checksum_command: "sha256sum -c SHA256SUMS.txt",
-      openssl_command: `base64 -d ${sigFilename} > /tmp/${filename}.sig.bin && openssl pkeyutl -verify -pubin -inkey ${pubKeyFilename} -rawin -in ${filename} -sigfile /tmp/${filename}.sig.bin`,
+      openssl_command: `printf '%s  ${pubKeyFilename}\\n' "<pinned-public-key-sha256>" | sha256sum -c - && base64 -d ${sigFilename} > /tmp/${filename}.sig.bin && openssl pkeyutl -verify -pubin -inkey ${pubKeyFilename} -rawin -in ${filename} -sigfile /tmp/${filename}.sig.bin`,
       docs: "docs/maintainers/release-verification.md",
     },
   };
   writeFileSync(metaPath, `${JSON.stringify(metadata, null, 2)}\n`, "utf8");
+  signFile(metaPath, privateKey, metaSigPath);
 
   const checksumEntries = [
     [archiveSha256, filename],
@@ -312,28 +479,33 @@ export function generateCliArchiveProvenance({
     [sha256File(provSigPath), provSigFilename],
     [sha256File(sbomPath), sbomFilename],
     [sha256File(sbomSigPath), sbomSigFilename],
-    [sha256File(pubKeyPath), pubKeyFilename],
+    [pubKeySha256, pubKeyFilename],
     [sha256File(metaPath), metaFilename],
+    [sha256File(metaSigPath), metaSigFilename],
   ];
+  appendExtraChecksums(checksumEntries, extraChecksums);
 
-  const seenNames = new Set(checksumEntries.map(([, name]) => name));
-  for (const extraPath of extraChecksums) {
-    if (!existsSync(extraPath)) {
-      throw new Error(`Extra checksum target not found: ${extraPath}`);
-    }
-    const extraName = path.basename(extraPath);
-    if (seenNames.has(extraName)) continue;
-    seenNames.add(extraName);
-    checksumEntries.push([sha256File(extraPath), extraName]);
-  }
-
-  const sumsPath = path.join(outDir, "SHA256SUMS.txt");
   writeFileSync(
     sumsPath,
     `${checksumEntries.map(([digest, name]) => `${digest}  ${name}`).join("\n")}\n`,
     "utf8",
   );
-  return { metaPath, sumsPath, pubKeyPath, sigPath, provPath, provSigPath, sbomPath, sbomSigPath };
+  signFile(sumsPath, privateKey, sumsSigPath);
+
+  return {
+    signed: true,
+    metaPath,
+    metaSigPath,
+    sumsPath,
+    sumsSigPath,
+    pubKeyPath,
+    pubKeySha256,
+    sigPath,
+    provPath,
+    provSigPath,
+    sbomPath,
+    sbomSigPath,
+  };
 }
 
 function parseSha256Sums(sumsPath) {
@@ -351,28 +523,73 @@ function parseSha256Sums(sumsPath) {
   return sumsMap;
 }
 
-export function verifyCliArchiveProvenance({ archivePath, outDir, publicKeyPath }) {
+export function verifyCliArchiveProvenance({
+  archivePath,
+  outDir,
+  publicKeyPath,
+  expectedKeySha256,
+  pinnedKeyPath = DEFAULT_PINNED_KEY_PATH,
+  env = process.env,
+}) {
+  // Fail closed unless an out-of-band trust anchor is provided or pinned in the repository.
+  const pinnedSha256 = resolveExpectedPublicKeySha256({
+    expectedKeySha256,
+    pinnedKeyPath,
+    env,
+  });
+
   const metaPath = path.join(outDir, "release-metadata.json");
+  const metaSigPath = path.join(outDir, "release-metadata.json.sig");
   const sumsPath = path.join(outDir, "SHA256SUMS.txt");
+  const sumsSigPath = path.join(outDir, "SHA256SUMS.txt.sig");
   if (!existsSync(metaPath)) throw new Error(`Missing release metadata file: ${metaPath}`);
+  if (!existsSync(metaSigPath))
+    throw new Error(`Missing release metadata signature: ${metaSigPath}`);
   if (!existsSync(sumsPath)) throw new Error(`Missing checksums manifest: ${sumsPath}`);
+  if (!existsSync(sumsSigPath)) throw new Error(`Missing checksums signature: ${sumsSigPath}`);
   if (!existsSync(archivePath)) throw new Error(`Archive not found: ${archivePath}`);
 
-  const meta = JSON.parse(readFileSync(metaPath, "utf8"));
-  const resolvedPubPath =
-    publicKeyPath ?? path.join(outDir, String(meta.public_key ?? "release-signing-public.pem"));
-  if (!existsSync(resolvedPubPath))
+  const resolvedPubPath = publicKeyPath ?? path.join(outDir, "release-signing-public.pem");
+  if (!existsSync(resolvedPubPath)) {
     throw new Error(`Missing public signing key: ${resolvedPubPath}`);
+  }
 
-  const pubKeyPem = readFileSync(resolvedPubPath, "utf8");
   const actualPubSha = sha256File(resolvedPubPath);
+  if (actualPubSha !== pinnedSha256) {
+    throw new Error(
+      `Public signing key SHA-256 mismatch against out-of-band trust anchor: expected ${pinnedSha256}, got ${actualPubSha}`,
+    );
+  }
+  const pubKeyPem = readFileSync(resolvedPubPath, "utf8");
+
+  // Verify the detached signatures on SHA256SUMS.txt and release-metadata.json BEFORE trusting their contents.
+  verifyFileSignature(sumsPath, pubKeyPem, sumsSigPath);
+  verifyFileSignature(metaPath, pubKeyPem, metaSigPath);
+
+  const meta = JSON.parse(readFileSync(metaPath, "utf8"));
+  if (meta.signed === false) {
+    throw new Error("release-metadata.json indicates an unsigned release bundle");
+  }
   if (typeof meta.public_key_sha256 !== "string" || actualPubSha !== meta.public_key_sha256) {
     throw new Error("Public key SHA-256 does not match release-metadata.json");
+  }
+  if (meta.checksums_signature !== path.basename(sumsSigPath)) {
+    throw new Error(
+      `Unexpected checksums_signature in release-metadata.json: ${String(meta.checksums_signature)}`,
+    );
+  }
+  if (meta.metadata_signature !== path.basename(metaSigPath)) {
+    throw new Error(
+      `Unexpected metadata_signature in release-metadata.json: ${String(meta.metadata_signature)}`,
+    );
   }
 
   const sumsMap = parseSha256Sums(sumsPath);
   if (sumsMap.get(path.basename(metaPath)) !== sha256File(metaPath)) {
     throw new Error("SHA256SUMS mismatch for release-metadata.json");
+  }
+  if (sumsMap.get(path.basename(metaSigPath)) !== sha256File(metaSigPath)) {
+    throw new Error("SHA256SUMS mismatch for release-metadata.json.sig");
   }
   if (sumsMap.get(path.basename(resolvedPubPath)) !== actualPubSha) {
     throw new Error(`SHA256SUMS mismatch for ${path.basename(resolvedPubPath)}`);
@@ -459,6 +676,7 @@ export function verifyCliArchiveProvenance({ archivePath, outDir, publicKeyPath 
     verified: true,
     filename,
     sha256: actualDigest,
+    publicKeySha256: actualPubSha,
     tag: meta.tag,
     version: meta.version,
   };
@@ -489,6 +707,7 @@ function main(argv) {
         "extra-checksum": { type: "string", multiple: true, default: [] },
         "signing-key": { type: "string" },
         "allow-ephemeral-key": { type: "boolean", default: false },
+        "allow-unsigned": { type: "boolean", default: false },
       },
       strict: true,
     });
@@ -507,8 +726,11 @@ function main(argv) {
       extraChecksums: values["extra-checksum"],
       signingKeyPath: values["signing-key"],
       allowEphemeralKey: values["allow-ephemeral-key"],
+      allowUnsigned: values["allow-unsigned"],
     });
-    process.stdout.write(`generated Omega CLI release provenance bundle: ${result.metaPath}\n`);
+    process.stdout.write(
+      `generated Omega CLI release provenance bundle (${result.signed ? "signed" : "unsigned"}): ${result.metaPath}\n`,
+    );
     return 0;
   }
 
@@ -518,6 +740,8 @@ function main(argv) {
       archive: { type: "string" },
       "out-dir": { type: "string" },
       "public-key": { type: "string" },
+      "expected-key-sha256": { type: "string" },
+      "pinned-key-file": { type: "string" },
     },
     strict: true,
   });
@@ -528,9 +752,11 @@ function main(argv) {
     archivePath: values.archive,
     outDir: values["out-dir"],
     publicKeyPath: values["public-key"],
+    expectedKeySha256: values["expected-key-sha256"],
+    pinnedKeyPath: values["pinned-key-file"],
   });
   process.stdout.write(
-    `verified ${verified.filename} (${verified.sha256.slice(0, 12)}...) for ${verified.tag} (${verified.version})\n`,
+    `verified ${verified.filename} (${verified.sha256.slice(0, 12)}...) with pinned key ${verified.publicKeySha256.slice(0, 12)}... for ${verified.tag} (${verified.version})\n`,
   );
   return 0;
 }

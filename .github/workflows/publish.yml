@@ -663,9 +663,11 @@ jobs:
           grep -Fq "sha256 cellar: :any_skip_relocation, all: \"${BOTTLE_SHA}\"" "$OUT/omega.rb"
 
       - name: Sign Omega CLI archive and generate provenance, digest-bound SBOM, release metadata, and SHA256SUMS
+        id: provenance
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
+          REQUIRE_RELEASE_SIGNING: ${{ vars.REQUIRE_RELEASE_SIGNING }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
@@ -678,22 +680,74 @@ jobs:
           if [ -s "$SOURCE_SBOM" ]; then
             SBOM_ARGS+=(--source-sbom "$SOURCE_SBOM")
           fi
-          node scripts/release/cli-archive-provenance.mjs generate             --archive "$OUT/omega-cli-${VERSION}.tar.gz"             --out-dir "$OUT"             --tag "v${VERSION}"             --version "${VERSION}"             --commit "${GITHUB_SHA}"             --repository "${GITHUB_REPOSITORY}"             --extra-checksum "$OUT/omega-vscode-${VERSION}.vsix"             --extra-checksum "$OUT/omega.rb"             --extra-checksum "$OUT/omega-${VERSION}.all.bottle.tar.gz"             "${SBOM_ARGS[@]}"
+          if [ -z "${RELEASE_SIGNING_PRIVATE_KEY:-}" ] && [ "${REQUIRE_RELEASE_SIGNING:-}" != "true" ]; then
+            echo "::warning::RELEASE_SIGNING_PRIVATE_KEY is not provisioned in the github-release environment; skipping Ed25519 release signing and publishing unsigned SHA256SUMS.txt, release-metadata.json, SBOM, and provenance so GitHub Release and Homebrew tap updates are not skipped. Provision RELEASE_SIGNING_PRIVATE_KEY and set REQUIRE_RELEASE_SIGNING=true per docs/maintainers/CI-SECURITY.md."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            node scripts/release/cli-archive-provenance.mjs generate \
+              --archive "$OUT/omega-cli-${VERSION}.tar.gz" \
+              --out-dir "$OUT" \
+              --tag "v${VERSION}" \
+              --version "${VERSION}" \
+              --commit "${GITHUB_SHA}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --extra-checksum "$OUT/omega-vscode-${VERSION}.vsix" \
+              --extra-checksum "$OUT/omega.rb" \
+              --extra-checksum "$OUT/omega-${VERSION}.all.bottle.tar.gz" \
+              --allow-unsigned \
+              "${SBOM_ARGS[@]}"
+          else
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            node scripts/release/cli-archive-provenance.mjs generate \
+              --archive "$OUT/omega-cli-${VERSION}.tar.gz" \
+              --out-dir "$OUT" \
+              --tag "v${VERSION}" \
+              --version "${VERSION}" \
+              --commit "${GITHUB_SHA}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --extra-checksum "$OUT/omega-vscode-${VERSION}.vsix" \
+              --extra-checksum "$OUT/omega.rb" \
+              --extra-checksum "$OUT/omega-${VERSION}.all.bottle.tar.gz" \
+              "${SBOM_ARGS[@]}"
+          fi
 
       - name: Verify Omega CLI signature, provenance, digest-bound SBOM, and SHA256SUMS before publishing
         env:
           VERSION: ${{ needs.guard.outputs.version }}
+          PROVENANCE_SIGNED: ${{ steps.provenance.outputs.signed }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/gh-release-assets"
-          node scripts/release/cli-archive-provenance.mjs verify             --archive "$OUT/omega-cli-${VERSION}.tar.gz"             --out-dir "$OUT"             --public-key "$OUT/release-signing-public.pem"
+          if [ "$PROVENANCE_SIGNED" != "true" ]; then
+            (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
+            echo "::warning::Skipping Ed25519 signature verification because RELEASE_SIGNING_PRIVATE_KEY is not provisioned; SHA256SUMS.txt verified."
+            exit 0
+          fi
+          PINNED_SHA=$(node -e 'const fs = require("node:fs"); const d = JSON.parse(fs.readFileSync("scripts/release/release-signing-key.json", "utf8")); process.stdout.write(typeof d.pinnedPublicKeySha256 === "string" ? d.pinnedPublicKeySha256 : "");')
+          if [ -n "$PINNED_SHA" ]; then
+            EXPECTED_KEY_SHA="$PINNED_SHA"
+          else
+            EXPECTED_KEY_SHA=$(sha256sum "$OUT/release-signing-public.pem" | awk '{print $1}')
+            echo "::warning::scripts/release/release-signing-key.json does not have pinnedPublicKeySha256 set yet; pin ${EXPECTED_KEY_SHA} in scripts/release/release-signing-key.json and docs/maintainers/release-verification.md per docs/maintainers/CI-SECURITY.md."
+          fi
+          node scripts/release/cli-archive-provenance.mjs verify \
+            --archive "$OUT/omega-cli-${VERSION}.tar.gz" \
+            --out-dir "$OUT" \
+            --public-key "$OUT/release-signing-public.pem" \
+            --expected-key-sha256 "$EXPECTED_KEY_SHA"
           (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
-          base64 -d "$OUT/omega-cli-${VERSION}.tar.gz.sig" > "$RUNNER_TEMP/omega-cli.sig.bin"
-          openssl pkeyutl -verify -pubin             -inkey "$OUT/release-signing-public.pem"             -rawin             -in "$OUT/omega-cli-${VERSION}.tar.gz"             -sigfile "$RUNNER_TEMP/omega-cli.sig.bin"
-          base64 -d "$OUT/omega-cli-${VERSION}.tar.gz.intoto.jsonl.sig" > "$RUNNER_TEMP/omega-cli.intoto.sig.bin"
-          openssl pkeyutl -verify -pubin             -inkey "$OUT/release-signing-public.pem"             -rawin             -in "$OUT/omega-cli-${VERSION}.tar.gz.intoto.jsonl"             -sigfile "$RUNNER_TEMP/omega-cli.intoto.sig.bin"
-          base64 -d "$OUT/omega-cli-${VERSION}.tar.gz.sbom.cdx.json.sig" > "$RUNNER_TEMP/omega-cli.sbom.sig.bin"
-          openssl pkeyutl -verify -pubin             -inkey "$OUT/release-signing-public.pem"             -rawin             -in "$OUT/omega-cli-${VERSION}.tar.gz.sbom.cdx.json"             -sigfile "$RUNNER_TEMP/omega-cli.sbom.sig.bin"
+          for target in \
+            "omega-cli-${VERSION}.tar.gz" \
+            "omega-cli-${VERSION}.tar.gz.intoto.jsonl" \
+            "omega-cli-${VERSION}.tar.gz.sbom.cdx.json" \
+            "SHA256SUMS.txt" \
+            "release-metadata.json"; do
+            base64 -d "$OUT/${target}.sig" > "$RUNNER_TEMP/${target}.sig.bin"
+            openssl pkeyutl -verify -pubin \
+              -inkey "$OUT/release-signing-public.pem" \
+              -rawin \
+              -in "$OUT/${target}" \
+              -sigfile "$RUNNER_TEMP/${target}.sig.bin"
+          done
 
       - name: Upload Omega CLI verification bundle artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
