@@ -229,6 +229,8 @@ export interface ChatSessionSpend {
   };
   /** Take the usage added since the last settle without adding a lead's (a surface that adds the lead's usage itself). */
   takePending(onPrice?: (price: { readonly usd?: number; readonly unpricedReason?: string }) => void): { readonly inputTokens: number; readonly outputTokens: number } | undefined;
+  /** Mark pending side usage as already added to the billed sentinel; the next take does not replay it. */
+  markPendingBilled(): void;
   /** Take the budget each society stopped at since the last settle or take (`settleTurn` takes them too). */
   takeSocietyStops(): readonly string[];
   /**
@@ -253,7 +255,7 @@ export function createChatSessionSpend(input: {
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: () => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined) => void;
   /**
    * The sentinel's running totals (S2-spend-b, lead ruling 312 (3b)): the billed tokens, the lead's reported
    * `totalTokens` with its thinking tokens included (`mergeTurnUsage`), and the USD the sentinel priced. With it the
@@ -266,6 +268,7 @@ export function createChatSessionSpend(input: {
   let pending: { inputTokens: number; outputTokens: number; usd: number; priced: boolean; any: boolean; unpricedReason?: string } =
     { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
   let societyStops: string[] = [];
+  let pendingBilled = false;
   const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage)
     : priceChatTurn({ providerId: input.getModel(), usage });
@@ -283,7 +286,10 @@ export function createChatSessionSpend(input: {
     const billed = input.billed?.();
     const spent = billed === undefined
       ? { totalTokens: cost.inputTokens + cost.outputTokens, totalCostUsd: cost.usd }
-      : { totalTokens: billed.totalTokens + pending.inputTokens + pending.outputTokens, totalCostUsd: billed.totalCostUsd + pending.usd };
+      : {
+          totalTokens: billed.totalTokens + (pendingBilled ? 0 : pending.inputTokens + pending.outputTokens),
+          totalCostUsd: billed.totalCostUsd + (pendingBilled ? 0 : pending.usd)
+        };
     const totals = { totalTokens: spent.totalTokens + extraTokens, totalCostUsd: spent.totalCostUsd + extraUsd };
     if (sentinelBudgetExceeded(totals, { tokenBudget: input.tokenBudget })) return SESSION_TOKEN_BUDGET_REASON;
     if (sentinelBudgetExceeded(totals, { costBudgetUsd: input.costBudgetUsd })) return SESSION_COST_BUDGET_REASON;
@@ -302,7 +308,7 @@ export function createChatSessionSpend(input: {
         pending.priced = true;
       }
       if (billed?.unpricedReason !== undefined) pending.unpricedReason ??= billed.unpricedReason;
-      input.onAdd?.();
+      input.onAdd?.(usage, billed);
     },
     settleTurn(lead) {
       const leadCost = lead === undefined ? undefined : addToCost(lead);
@@ -324,9 +330,15 @@ export function createChatSessionSpend(input: {
     },
     takePending(onPrice) {
       const side = pending;
+      const wasAlreadyBilled = pendingBilled;
       pending = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
+      pendingBilled = false;
+      if (wasAlreadyBilled) return undefined;
       onPrice?.({ ...(side.priced ? { usd: side.usd } : {}), ...(side.unpricedReason !== undefined ? { unpricedReason: side.unpricedReason } : {}) });
       return side.any ? { inputTokens: side.inputTokens, outputTokens: side.outputTokens } : undefined;
+    },
+    markPendingBilled() {
+      pendingBilled = true;
     },
     blockReason,
     society(options) {

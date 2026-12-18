@@ -616,6 +616,24 @@ describe("chat session project isolation", () => {
     expect(longSecond.sessionId).not.toBe(longFirst.sessionId);
   });
 
+  it("rejects fractional token totals as malformed accounting", () => {
+    const record = recordWithMetadata({
+      chatUsageAccounting: {
+        protocol: "omega-chat-session-usage/v1",
+        version: 1,
+        inputTokens: 1.5,
+        outputTokens: 2,
+        usd: 0.01,
+        priced: true,
+        unpricedTurns: 0,
+        unpricedReasons: [],
+        billedTotalTokens: 3,
+        billedTotalCostUsd: 0.01
+      } as unknown as JsonValue
+    });
+    expect(restoreChatUsageAccounting(record)).toBeUndefined();
+  });
+
   it("copies cumulative usage into a fork", async () => {
     const store = new InMemoryDurableRunStore();
     const usage = {

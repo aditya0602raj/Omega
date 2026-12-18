@@ -311,13 +311,13 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
   if (
     raw.protocol !== CHAT_USAGE_ACCOUNTING_PROTOCOL ||
     raw.version !== CHAT_USAGE_ACCOUNTING_VERSION ||
-    typeof raw.inputTokens !== "number" || !Number.isFinite(raw.inputTokens) || raw.inputTokens < 0 ||
-    typeof raw.outputTokens !== "number" || !Number.isFinite(raw.outputTokens) || raw.outputTokens < 0 ||
+    typeof raw.inputTokens !== "number" || !Number.isSafeInteger(raw.inputTokens) || raw.inputTokens < 0 ||
+    typeof raw.outputTokens !== "number" || !Number.isSafeInteger(raw.outputTokens) || raw.outputTokens < 0 ||
     typeof raw.usd !== "number" || !Number.isFinite(raw.usd) || raw.usd < 0 ||
     typeof raw.priced !== "boolean" ||
     typeof raw.unpricedTurns !== "number" || !Number.isSafeInteger(raw.unpricedTurns) || raw.unpricedTurns < 0 ||
     !Array.isArray(raw.unpricedReasons) || raw.unpricedReasons.some((reason) => typeof reason !== "string") ||
-    typeof raw.billedTotalTokens !== "number" || !Number.isFinite(raw.billedTotalTokens) || raw.billedTotalTokens < 0 ||
+    typeof raw.billedTotalTokens !== "number" || !Number.isSafeInteger(raw.billedTotalTokens) || raw.billedTotalTokens < 0 ||
     typeof raw.billedTotalCostUsd !== "number" || !Number.isFinite(raw.billedTotalCostUsd) || raw.billedTotalCostUsd < 0
   ) return undefined;
   return {

@@ -4268,6 +4268,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
+  let observeSideSpendFn: (input: { readonly tokens?: number; readonly costUsd?: number; readonly costUnpricedReason?: string }) => void = () => {};
+  let markPendingBilledFn: () => void = () => {};
+  let checkpointUsageFn: () => void = () => {};
   let currentUsageAccountingFn: () => ChatUsageAccounting = () => zeroChatUsageAccounting();
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
@@ -7434,6 +7437,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sentinel.reset();
         };
         currentUsageAccountingFn = readCurrentUsageAccounting;
+        observeSideSpendFn = (input) => { sentinel.observeSpend(input); };
+        checkpointUsageFn = () => {
+          if (sessionStore === undefined || sessionRecordId === undefined) return;
+          const checkpointStore = sessionStore;
+          const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
+          const checkpointHistory = [...history];
+          const checkpointUsage = currentUsageAccountingFn();
+          void postTurnWork.run(() => persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage));
+        };
         // SOC-S2 — lanes' calls reach the session's tokens as they finish, and the next turn's sentinel reading.
         const sessionSpend = createChatSessionSpend({
           cost: {
@@ -7450,12 +7462,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
-          onAdd: () => {
+          onAdd: (usage, billed) => {
             refreshSessionCost();
+            const tokens = usageTokenCount(usage);
+            observeSideSpendFn({
+              ...(tokens !== undefined ? { tokens } : {}),
+              ...(billed?.usd !== undefined ? { costUsd: billed.usd } : {}),
+              ...(billed?.unpricedReason !== undefined ? { costUnpricedReason: billed.unpricedReason } : {})
+            });
+            markPendingBilledFn();
             handlers?.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            checkpointUsageFn();
           },
         });
         sessionSpendFn = () => sessionSpend;
+        markPendingBilledFn = () => sessionSpend.markPendingBilled();
         // GATE-CMP-008 — and FEED it. A budget that is never observed can never trip: this surface
         // constructed a sentinel but called `observe` nowhere, so its status stayed the boot snapshot
         // ("on track · 0 tok · $0.00") for the whole session. Prices the turn with the SAME rate table
@@ -12024,6 +12045,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sessionOutputTokens += out.usage.outputTokens ?? 0;
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             refreshSessionCostFn(out.usage);
+            // A provider can fail after returning a usage-bearing RunOutput. It is still billed,
+            // so route this settlement through the same sentinel exactly once as the success path.
+            observeSentinelTurnFn({
+              turn,
+              usage: out.usage,
+              actionSignature: turnActionSignature([], out.toolResults),
+              progressed: turnMadeProgress(out, turnAcc),
+            });
           }
           if (liveTrajectDb !== undefined && !signal.aborted) {
             const failedModel = model || activeProviderId;
