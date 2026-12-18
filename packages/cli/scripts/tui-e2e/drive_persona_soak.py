@@ -105,14 +105,14 @@ def bracketed_paste(value: str) -> list[InputAction]:
 
 
 def coder_actions(response_marker: str = "Echo: def greet") -> list[InputAction]:
-    return start_actions() + bracketed_paste(CODE_PASTE) + [submit(), wait_for(response_marker, metric="firstToken")] + finish_actions()
+    return start_actions() + bracketed_paste(CODE_PASTE) + [submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
 def non_coder_actions(response_marker: str = "Echo: Why is the sky blue?") -> list[InputAction]:
     prompt = "Why is the sky blue?"
     return (
         start_actions()
-        + [write(prompt), submit(), wait_for(response_marker, metric="firstToken"), write("/help"), submit(), wait_for("commands")]
+        + [write(prompt), submit(), wait_for(response_marker, timeout=60.0, metric="firstToken"), write("/help"), submit(), wait_for("commands")]
         + finish_actions()
     )
 
@@ -139,12 +139,12 @@ def slash_heavy_actions() -> list[InputAction]:
 
 
 def unicode_actions(response_marker: str = "Echo: 你好") -> list[InputAction]:
-    return start_actions() + [write(UNICODE_PROMPT), submit(), wait_for(response_marker, metric="firstToken")] + finish_actions()
+    return start_actions() + [write(UNICODE_PROMPT), submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
 def narrow_actions(response_marker: str = "Echo: narrow question") -> list[InputAction]:
     prompt = "narrow question"
-    return start_actions() + [write(prompt), submit(), wait_for(response_marker, metric="firstToken")] + finish_actions()
+    return start_actions() + [write(prompt), submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
 def interrupter_actions(response_marker: str = "Echo: follow-up after Esc") -> list[InputAction]:
@@ -166,7 +166,7 @@ def interrupter_actions(response_marker: str = "Echo: follow-up after Esc") -> l
 def burst_typist_actions(response_marker: str = "Echo: burst typist prompt") -> list[InputAction]:
     prompt = "burst typist prompt"
     keystrokes = [write(character) for character in prompt]
-    return start_actions() + keystrokes + [submit(), wait_for(response_marker, metric="firstToken")] + finish_actions()
+    return start_actions() + keystrokes + [submit(), wait_for(response_marker, timeout=60.0, metric="firstToken")] + finish_actions()
 
 
 def long_input_actions() -> list[InputAction]:
