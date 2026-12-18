@@ -96,6 +96,7 @@ export function validateClaimsSchema(claims) {
 
 export function checkBenchmarkClaims({
   readmeText,
+  reproduceText = null,
   claims,
   rawBytes = null,
   expectedSha256 = null,
@@ -190,6 +191,35 @@ export function checkBenchmarkClaims({
     }
   });
 
+  // bench/REPRODUCE.md must not attribute Terminal-Bench 4.1 to a pure/locked single model
+  // or use single-model '-led' / 'led by' labels.
+  if (typeof reproduceText === "string") {
+    const reproduceLines = reproduceText.split(/\r?\n/u);
+    reproduceLines.forEach((line, i) => {
+      const mentionsTb41 =
+        line.includes("Terminal-Bench 4.1") ||
+        (line.includes("TB 4.1") && (line.includes("v60-k1") || line.includes("43/66")));
+      if (!mentionsTb41) return;
+      const hasSingleModelDisclaimer =
+        /\bnot\s+(?:a\s+)?(?:single-run\s+or\s+)?single-model\b/i.test(line) ||
+        /\bexample\s+(?:single-model|config)/i.test(line) ||
+        /\bmay\s+score\s+differently\b/i.test(line);
+      if (
+        /(?:pure\s+(?:single-model|claude-opus-5-5)|locked\s+single\s+model)/i.test(line) ||
+        (/single-model/i.test(line) && !hasSingleModelDisclaimer)
+      ) {
+        problems.push(
+          `bench/REPRODUCE.md:${i + 1} labels Terminal-Bench 4.1 as single-model/pure; 43/66 is a dual-family multi-model run`
+        );
+      }
+      if (/(?:`?-led\b|\bled\s+by\b)/i.test(line)) {
+        problems.push(
+          `bench/REPRODUCE.md:${i + 1} uses single-model '-led' attribution on Terminal-Bench 4.1; credit dual-family gpt-6.2-astra + claude-opus-5-5`
+        );
+      }
+    });
+  }
+
   // TrajectDB must headline 1.94× per-query median, never 138.6× Cold P95 in a table headline or Why Omega section.
   if (/\|\s*\*\*138\.6×/.test(readmeText)) {
     problems.push("README.md still uses 138.6× as a bold table headline; headline must be 1.94× per-query median with 138.6× in the needle-query footnote");
@@ -232,6 +262,8 @@ function main() {
   const rawBytes = readFileSync(claimsPath);
   const claims = JSON.parse(rawBytes.toString("utf8"));
   const readmeText = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const reproducePath = path.join(REPO_ROOT, "bench/REPRODUCE.md");
+  const reproduceText = existsSync(reproducePath) ? readFileSync(reproducePath, "utf8") : null;
 
   const problems = [];
   let expectedSha256 = null;
@@ -261,6 +293,7 @@ function main() {
   problems.push(
     ...checkBenchmarkClaims({
       readmeText,
+      reproduceText,
       claims,
       rawBytes,
       expectedSha256,

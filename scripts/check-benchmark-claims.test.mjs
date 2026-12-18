@@ -22,8 +22,9 @@ test("README.md matches release/benchmark-claims.json schema and SHA-256 lock wi
   assert.deepEqual(validateClaimsSchema(claims), []);
 
   const readmeText = readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const reproduceText = readFileSync(path.join(REPO_ROOT, "bench/REPRODUCE.md"), "utf8");
   assert.deepEqual(
-    checkBenchmarkClaims({ readmeText, claims, rawBytes, expectedSha256: lock.sha256 }),
+    checkBenchmarkClaims({ readmeText, reproduceText, claims, rawBytes, expectedSha256: lock.sha256 }),
     []
   );
 });
@@ -115,4 +116,23 @@ test("rejects a superseded prior figure repeated without its prior label", () =>
   const problems = checkBenchmarkClaims({ readmeText: unlabelled, claims });
   assert.equal(problems.length, 1);
   assert.match(problems[0], /README\.md:2 shows superseded Bench X figure 34\/36/);
+});
+
+test("rejects single-model or -led Terminal-Bench 4.1 attribution in bench/REPRODUCE.md", () => {
+  const claims = { benchmarks: [] };
+  const badReproduce = [
+    "For **Terminal-Bench 2.1** (89 tasks) and **Terminal-Bench 4.1** (66 official Harbor tasks), switch only -d and the locked single model:",
+    "# Terminal-Bench 4.1 (66 tasks: 63 CPU + 3 GPU, e.g. pure single-model claude-opus-5-5)",
+    "Terminal-Bench 4.1 used a claude-opus-5-5-led setup.",
+  ].join("\n");
+  const problems = checkBenchmarkClaims({ readmeText: "", reproduceText: badReproduce, claims });
+  assert.ok(problems.some((p) => /bench\/REPRODUCE\.md:1.*single-model\/pure/.test(p)));
+  assert.ok(problems.some((p) => /bench\/REPRODUCE\.md:2.*single-model\/pure/.test(p)));
+  assert.ok(problems.some((p) => /bench\/REPRODUCE\.md:3.*'-led' attribution/.test(p)));
+
+  const goodReproduce = [
+    "For **Terminal-Bench 4.1** (66 official Harbor tasks), the sealed 65.15% (43/66) v60-k1 headline run used dual-family gpt-6.2-astra + claude-opus-5-5 with fallbacks (not a single-model run). Example single-model config below may score differently.",
+    "# Terminal-Bench 4.1 (66 tasks: 63 CPU + 3 GPU)",
+  ].join("\n");
+  assert.deepEqual(checkBenchmarkClaims({ readmeText: "", reproduceText: goodReproduce, claims }), []);
 });
