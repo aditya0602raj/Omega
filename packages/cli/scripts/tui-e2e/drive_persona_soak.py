@@ -322,7 +322,12 @@ def persona_actions(persona: Persona, backend: str) -> list[InputAction]:
     """Keep echo's exact journey, replacing only response-specific waits for real backends."""
     actions = persona.actions()
     if backend == "echo":
-        return actions
+        echo_actions: list[InputAction] = []
+        for action in actions:
+            echo_actions.append(action)
+            if action.kind == "wait_for" and action.metric == "firstToken":
+                echo_actions.append(wait_for("done in", timeout=60.0, metric="turnTime"))
+        return echo_actions
     model_actions: list[InputAction] = []
     for action in actions:
         marker = action.data.decode("utf-8", "replace") if action.kind == "wait_for" else ""
