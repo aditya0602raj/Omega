@@ -327,7 +327,7 @@ def persona_actions(persona: Persona, backend: str) -> list[InputAction]:
     for action in actions:
         marker = action.data.decode("utf-8", "replace") if action.kind == "wait_for" else ""
         if action.kind == "wait_for" and (marker.startswith("Echo:") or marker == "done in"):
-            model_actions.append(wait_for("omega", timeout=60.0, metric="firstToken"))
+            # No text marks a real model's first token reliably, so only the settled turn is timed.
             model_actions.append(wait_for("done in", timeout=60.0, metric="turnTime"))
         else:
             model_actions.append(action)
