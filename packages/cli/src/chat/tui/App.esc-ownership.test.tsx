@@ -183,7 +183,6 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
   });
 
   it("submits a follow-up typed after the busy-Esc window even when the deferred stop is overdue", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const turnQueue = createTuiTurnQueue();
       const controller = createController(turnQueue);
@@ -192,6 +191,7 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
 
       vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
       stdin.write(ESC);
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
       // Advance the clock without running the pending stop timer. This is the ordering observed when
       // the event loop is loaded: the timer is due, but the queued PTY input is handled first.
       vi.setSystemTime(Date.now() + COMPOSER_ALT_ENTER_MS + 1);
