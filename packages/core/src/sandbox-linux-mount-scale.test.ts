@@ -11,7 +11,8 @@ import {
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   planLinuxMountConfinement,
   setLinuxMountProbeForTests,
-  setLinuxProcNetUnixPathForTests
+  setLinuxProcNetUnixPathForTests,
+  setLinuxSocketCensusDirOwnerOverrideForTests
 } from "./sandbox-linux-mount-confinement.js";
 
 const LINUX = process.platform === "linux";
@@ -60,6 +61,7 @@ function staleSocket(socketPath: string): void {
 
 afterEach(async () => {
   setLinuxProcNetUnixPathForTests(undefined);
+  setLinuxSocketCensusDirOwnerOverrideForTests(undefined);
   setLinuxMountProbeForTests(undefined);
   while (servers.length > 0) {
     const srv = servers.pop()!;
@@ -257,6 +259,111 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
     }
   });
 
+  it("hides /proc/net/unix sockets under a non-owned 0711 child directory when /proc/net/unix is readable, and fails closed when unreadable or caller-owned", async () => {
+    if (process.getuid?.() === 0) return;
+    const census = await homeScratch(".omega-scale-nonowned-0711-");
+    const nonOwnedChild = path.join(census, "containerd");
+    const callerOwnedChild = path.join(census, "caller-owned");
+    await mkdir(nonOwnedChild);
+    await mkdir(callerOwnedChild);
+    const firstSock = path.join(nonOwnedChild, "containerd.sock");
+    const secondSock = path.join(nonOwnedChild, "shim.sock");
+    await listenSocket(firstSock);
+    await listenSocket(secondSock);
+    const workspace = await scratch("omega-scale-ws-");
+    const fakeProcDir = await scratch("omega-scale-nonowned-proc-");
+    const procFile = path.join(fakeProcDir, "unix");
+    const missingProcFile = path.join(fakeProcDir, "missing-unix");
+
+    // Simulate a root-owned 0711 directory (traversable X_OK, unlistable EACCES, uid 0 != callerUid).
+    await chmod(nonOwnedChild, 0o111);
+    setLinuxSocketCensusDirOwnerOverrideForTests({ [nonOwnedChild]: 0 });
+
+    try {
+      // 1. Healthy /proc/net/unix read: socket under the non-owned 0711 child is hidden and census stays complete.
+      await writeFile(
+        procFile,
+        `Num       RefCount Protocol Flags    Type St Inode Path\n0000000000000000: 00000002 00000000 00010000 0001 01 12345 ${firstSock}\n`
+      );
+      setLinuxProcNetUnixPathForTests(procFile);
+      const planOk = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+      expect(planOk.socketCensusComplete).toBe(true);
+      expect(planOk.sockets ?? []).toContain(firstSock);
+      expect(planOk.hidden).toContain(firstSock);
+      expect(planOk.skipped.some((entry) => entry.path === nonOwnedChild)).toBe(true);
+
+      // 1b. After warming the cache, a newly reported socket in /proc/net/unix under the non-owned 0711 child is immediately discovered and hidden.
+      await writeFile(
+        procFile,
+        [
+          "Num       RefCount Protocol Flags    Type St Inode Path",
+          `0000000000000000: 00000002 00000000 00010000 0001 01 12345 ${firstSock}`,
+          `0000000000000001: 00000002 00000000 00010000 0001 01 12346 ${secondSock}`
+        ].join("\n") + "\n"
+      );
+      const planUpdated = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+      expect(planUpdated.socketCensusComplete).toBe(true);
+      expect(planUpdated.sockets ?? []).toContain(firstSock);
+      expect(planUpdated.sockets ?? []).toContain(secondSock);
+      expect(planUpdated.hidden).toContain(secondSock);
+
+      // 2. Unreadable /proc/net/unix (truncated in-place while cache is warm, or missing): non-owned 0711 child fails closed.
+      await writeFile(procFile, "");
+      const planProcTruncatedWarm = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+      expect(planProcTruncatedWarm.socketCensusComplete).toBe(false);
+      expect(planProcTruncatedWarm.skipped.some((entry) => entry.path === nonOwnedChild)).toBe(true);
+
+      setLinuxProcNetUnixPathForTests(missingProcFile);
+      const planProcMissing = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+      expect(planProcMissing.socketCensusComplete).toBe(false);
+      expect(planProcMissing.skipped.some((entry) => entry.path === nonOwnedChild)).toBe(true);
+
+      // 2b. LocalSandbox refuses command execution when a non-owned 0711 child cannot be verified via /proc/net/unix.
+      setLinuxMountProbeForTests(OK_PROBE);
+      const keptTmpDir = await scratch("omega-scale-kept-nonowned-");
+      const keptNonOwned = path.join(keptTmpDir, "containerd");
+      await mkdir(keptNonOwned);
+      await chmod(keptNonOwned, 0o111);
+      setLinuxSocketCensusDirOwnerOverrideForTests({ [nonOwnedChild]: 0, [keptNonOwned]: 0 });
+      const sandbox = new LocalSandbox({
+        mode: "local",
+        root: workspace,
+        network: "none",
+        confineShell: "auto",
+        extraWritablePaths: [keptTmpDir]
+      });
+      try {
+        await expect(
+          sandbox.run({ command: process.execPath, args: ["-e", "process.exit(0)"] })
+        ).rejects.toThrow(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+      } finally {
+        await chmod(keptNonOwned, 0o700).catch(() => {});
+        await sandbox.dispose();
+      }
+
+      // 3. Caller-owned 0111 and 0000 children STILL fail closed even when /proc/net/unix read succeeds.
+      await writeFile(
+        procFile,
+        `Num       RefCount Protocol Flags    Type St Inode Path\n0000000000000000: 00000002 00000000 00010000 0001 01 12345 ${firstSock}\n`
+      );
+      setLinuxProcNetUnixPathForTests(procFile);
+      setLinuxSocketCensusDirOwnerOverrideForTests({ [nonOwnedChild]: 0 });
+      for (const mode of [0o111, 0o000]) {
+        await chmod(callerOwnedChild, mode);
+        try {
+          const planCallerOwned = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [census] });
+          expect(planCallerOwned.socketCensusComplete).toBe(false);
+          expect(planCallerOwned.skipped.some((entry) => entry.path === callerOwnedChild)).toBe(true);
+        } finally {
+          await chmod(callerOwnedChild, 0o700).catch(() => {});
+        }
+      }
+    } finally {
+      await chmod(nonOwnedChild, 0o700).catch(() => {});
+      await chmod(callerOwnedChild, 0o700).catch(() => {});
+    }
+  });
+
   it("hides a /tmp socket, its hard link, and a relative-path-bound socket even after warming the census cache", async () => {
     const workspace = await scratch("omega-scale-ws-");
     const preExistingDir = await scratch("omega-scale-existing-");
@@ -369,7 +476,7 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
     setLinuxProcNetUnixPathForTests(emptyProc);
     const planEmpty = planLinuxMountConfinement({
       root: workspace,
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+      socketCensusRoots: [tmpdir()]
     });
     expect(planEmpty.socketCensusComplete).toBe(true);
     expect(planEmpty.sockets ?? []).toContain(unseenSock);
