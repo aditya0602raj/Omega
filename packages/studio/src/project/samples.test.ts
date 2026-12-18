@@ -91,8 +91,8 @@ describe("the house model with no key", () => {
     const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
       [{ ANTHROPIC_API_KEY: "test-anthropic-key" }, "anthropic:claude-sonnet-4-5"],
       [{ OPENAI_API_KEY: "test-openai-key" }, "openai:gpt-4o-mini"],
-      [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-2.5-flash"],
-      [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-2.5-flash"],
+      [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-3.5-flash-lite"],
+      [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-3.5-flash-lite"],
       [{ OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:openai/gpt-4o-mini"],
       [{ FUTUREAGI_API_KEY: "test-futureagi-key" }, "openai:gpt-4o-mini"],
       [{ OMEGA_SAMPLE_MODEL: "openrouter:anthropic/claude-sonnet-4.5", OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:anthropic/claude-sonnet-4.5"]
