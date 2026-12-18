@@ -387,7 +387,7 @@ The test checks that the second run sends the tool turn back to OpenAI as a `fun
 
 <details><summary>Source</summary>
 
-The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:10653-10659`. It is returned as `messages`: `packages/core/src/runtime.ts:9712`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8163-8171`, `packages/core/src/models.ts:8248`. The token estimate: `packages/core/src/context-budget.ts:37-52`.
+The transcript starts with one system message built from the instructions, then `history`, then the input: `packages/core/src/runtime.ts:10654-10660`. It is returned as `messages`: `packages/core/src/runtime.ts:9712`. The Responses API route joins every system message into `instructions`: `packages/core/src/models.ts:8163-8171`, `packages/core/src/models.ts:8248`. The token estimate: `packages/core/src/context-budget.ts:37-52`.
 
 </details>
 
@@ -438,7 +438,7 @@ An agent's `modalities` list (`["text"]` by default) only declares what it handl
 
 <details><summary>Source</summary>
 
-What each provider supports: `packages/core/src/models.ts:1070-1073`, `packages/core/src/models.ts:2279-2280`, `packages/core/src/models.ts:4391-4392`. The refusal: `packages/core/src/runtime.ts:9988-9991`, `packages/core/src/models.ts:7525-7545`. Anthropic's file parts: `packages/core/src/models.ts:5782-5815`. OpenAI's: `packages/core/src/models.ts:8313-8326`. The agent's modalities: `packages/core/src/types.ts:1137-1143`, `packages/core/src/runtime.ts:5257`, `packages/core/src/agent-contract.ts:980-1005`.
+What each provider supports: `packages/core/src/models.ts:1070-1073`, `packages/core/src/models.ts:2279-2280`, `packages/core/src/models.ts:4391-4392`. The refusal: `packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:7525-7545`. Anthropic's file parts: `packages/core/src/models.ts:5782-5815`. OpenAI's: `packages/core/src/models.ts:8313-8326`. The agent's modalities: `packages/core/src/types.ts:1137-1143`, `packages/core/src/runtime.ts:5257`, `packages/core/src/agent-contract.ts:980-1005`.
 
 </details>
 
@@ -705,7 +705,7 @@ A run keeps at most 16 media parts from its tools in the model's view, and 16 Mi
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9988-9991`, `packages/core/src/models.ts:1070-1073`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5782-5815`.
+`packages/core/src/runtime.ts:9989-9992`, `packages/core/src/models.ts:1070-1073`, `packages/core/src/tools.ts:738-772`, `packages/core/src/tools.ts:879-889`, `packages/core/src/tools.ts:343-453`, `packages/core/src/models.ts:5782-5815`.
 
 </details>
 

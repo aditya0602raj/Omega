@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/tool-calls-and-approvals.md": {
-      "packages/core/src/runtime.ts:10341-10344": [{ "text": "return response;", "sha": "7683db8213e9" }],
-      "packages/core/src/runtime.ts:10354-10392": [{ "text": "): Promise<ModelResponse> {", "sha": "37046d060dc4" }],
-      "packages/core/src/runtime.ts:10460-10476": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
-      "packages/core/src/runtime.ts:11232-11237": [{ "text": "const capture = captures.get(previous);", "sha": "bd191fe951b5" }],
-      "packages/core/src/runtime.ts:11341-11362": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:10342-10345": [{ "text": "return response;", "sha": "7683db8213e9" }],
+      "packages/core/src/runtime.ts:10355-10393": [{ "text": "): Promise<ModelResponse> {", "sha": "37046d060dc4" }],
+      "packages/core/src/runtime.ts:10461-10477": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:11233-11238": [{ "text": "const capture = captures.get(previous);", "sha": "bd191fe951b5" }],
+      "packages/core/src/runtime.ts:11342-11363": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
       "packages/core/src/runtime.ts:6792-6840": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
       "packages/core/src/runtime.ts:6860-6893": [{ "text": "}", "sha": "0a7e97af909f" }],

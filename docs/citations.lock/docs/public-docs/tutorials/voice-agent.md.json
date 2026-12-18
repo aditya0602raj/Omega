@@ -18,7 +18,7 @@
       "packages/core/src/runtime.ts:5258-5262": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
       "packages/core/src/runtime.ts:6096-6108": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
       "packages/core/src/runtime.ts:9884-9922": [{ "text": "const message = messages[index]!;", "sha": "168161a9aa61" }],
-      "packages/core/src/runtime.ts:9988-9991": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
+      "packages/core/src/runtime.ts:9989-9992": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "0b72f6565a92" }],
       "packages/core/src/speech-segment-synthesis.ts:56-176": [{ "text": "export class OrderedSegmentSynthesis {", "sha": "81590f553aba" }],
       "packages/core/src/speech.ts:214-226": [{ "text": "export function createOmegaOpenAISpeechProvider(options: OmegaOpenAISpeechProviderOptions): OmegaSpeechProvider {", "sha": "0750c7ee5abf" }],
       "packages/core/src/speech.ts:232-248": [{ "text": "async transcribe(input: OmegaSpeechTranscribeInput): Promise<OmegaSpeechTranscribeResult> {", "sha": "a798bd436fa7" }],

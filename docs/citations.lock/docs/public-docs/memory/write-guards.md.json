@@ -7,8 +7,8 @@
       "packages/core/src/harness-os/runtime/guarded-memory.ts:25-54": [{ "text": "export function createGuardedMemoryEventLog(log: MemoryEventLog, options: GuardedMemoryEventLogOptions = {}): MemoryEventLog {", "sha": "9ba46d9f8358" }],
       "packages/core/src/harness-os/runtime/guarded-memory.ts:42-47": [{ "text": "if (screened.blocked) {", "sha": "a522993a72f9" }],
       "packages/core/src/harness-os/runtime/guarded-memory.ts:79-82": [{ "text": "function contentKeyFromMetadata(metadata: JsonObject | undefined): string | undefined {", "sha": "819f89679374" }],
-      "packages/core/src/runtime.ts:11376-11448": [{ "text": "if (assistant?.role !== \"assistant\" || !assistant.toolCalls?.length) {", "sha": "d9b0301a4fc6" }],
-      "packages/core/src/runtime.ts:11513-11530": [{ "text": "// provider/approval failure would surface as an unhandled rejection.", "sha": "7413bfebf50d" }],
+      "packages/core/src/runtime.ts:11377-11449": [{ "text": "if (assistant?.role !== \"assistant\" || !assistant.toolCalls?.length) {", "sha": "d9b0301a4fc6" }],
+      "packages/core/src/runtime.ts:11514-11531": [{ "text": "// provider/approval failure would surface as an unhandled rejection.", "sha": "7413bfebf50d" }],
       "packages/core/src/runtime.ts:3836-3857": [{ "text": "if (guard !== undefined) await recordGuardrailOutcomes(this.trace, traceId, runId, guard.outcomes);", "sha": "159102801657" }],
       "packages/core/src/runtime.ts:8029-8061": [{ "text": "// checkpointed call's own. A host that records its decisions answers an unchanged call without asking again.", "sha": "23dd4833a8b6" }],
       "packages/core/src/runtime.ts:8825": [{ "text": "", "sha": "e3b0c44298fc" }],
@@ -44,8 +44,8 @@
       "packages/memory/src/memory-quarantine.ts:1-46": [{ "text": "import type { MemoryRecord } from \"./types.js\";", "sha": "3a21d949a886" }],
       "packages/memory/src/memory-quarantine.ts:34-91": [{ "text": "/** Reserved `MemoryRecord.metadata` key holding the quarantine verdict. */", "sha": "e7dc55b2a82b" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:509-596": [{ "text": "/**", "sha": "9b1e01f36f0c" }],
-      "packages/memory/src/stores/memory.ts:12766-12777": [{ "text": "| \"kind_not_requested\"", "sha": "f5a6119b218e" }],
-      "packages/memory/src/stores/memory.ts:13683-13785": [{ "text": "largestCluster: clusters.reduce((largest, cluster) => Math.max(largest, cluster.stats.total), 0)", "sha": "e0c44c364e59" }],
+      "packages/memory/src/stores/memory.ts:12908-12919": [{ "text": "| \"kind_not_requested\"", "sha": "f5a6119b218e" }],
+      "packages/memory/src/stores/memory.ts:13825-13927": [{ "text": "largestCluster: clusters.reduce((largest, cluster) => Math.max(largest, cluster.stats.total), 0)", "sha": "e0c44c364e59" }],
       "packages/memory/src/types.ts:31-69": [{ "text": "/**", "sha": "c9a4916f1cf0" }],
       "packages/memory/src/types.ts:37-69": [{ "text": "export interface MemoryWriteConflictPolicy {", "sha": "83e4cff61849" }]
     }

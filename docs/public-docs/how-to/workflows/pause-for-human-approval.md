@@ -145,7 +145,7 @@ node packages/cli/dist/index.js workflow approve <runId> --reject --reason "Need
 
 <details><summary>Source</summary>
 
-The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:5024-5182`). Inferring the approval id: `packages/cli/src/cli-main.ts:9437-9440`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:5029-5187`). Inferring the approval id: `packages/cli/src/cli-main.ts:9442-9445`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -237,7 +237,7 @@ To keep the store, [try it on a store you keep](../../reference/cli/workflow.md#
 
 <details><summary>Source</summary>
 
-`omega workflow approve` builds a runtime with one provider (`packages/cli/src/cli-main.ts:5090-5100`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7703-7712`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5139-5154`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
+`omega workflow approve` builds a runtime with one provider (`packages/cli/src/cli-main.ts:5095-5105`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7708-7717`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5144-5159`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
 
 </details>
 

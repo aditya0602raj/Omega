@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/concepts/agent-loop.md": {
       "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
-      "packages/core/src/runtime.ts:10541-10562": [{ "text": "}));", "sha": "aecb33c85245" }],
-      "packages/core/src/runtime.ts:10653-10659": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
+      "packages/core/src/runtime.ts:10542-10563": [{ "text": "}));", "sha": "aecb33c85245" }],
+      "packages/core/src/runtime.ts:10654-10660": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
       "packages/core/src/runtime.ts:1464-1469": [{ "text": "/**", "sha": "fd7e7654bead" }],
       "packages/core/src/runtime.ts:2380": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:3070": [{ "text": "} }, traceId, runId, outcomes);", "sha": "266edf9eba4a" }],

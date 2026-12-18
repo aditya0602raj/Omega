@@ -229,7 +229,7 @@ A scripted model skips the vendor's provider code. To test the request body a ve
 
 <details><summary>Source</summary>
 
-An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:314-331`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7717-7722`.
+An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:314-331`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7722-7727`.
 
 </details>
 
@@ -242,7 +242,7 @@ An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:
 
 <details><summary>Source</summary>
 
-The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:9993-9995`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
+The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:9994-9996`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
 
 </details>
 

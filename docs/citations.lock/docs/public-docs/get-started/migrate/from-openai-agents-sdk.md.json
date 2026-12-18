@@ -8,7 +8,7 @@
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1686-1689": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1688-1691": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
       "packages/core/src/framework.ts:1893-2052": [{ "text": "return withSessionRun(sessionRunGate(this.threadMutations, this.threadStore, plan.input), ownField(plan.input, \"sessionId\"), async () => {", "sha": "3573b3d696d4" }],
@@ -19,7 +19,7 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:10687-10728": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "98a440400af5" }],
+      "packages/core/src/runtime.ts:10688-10729": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "98a440400af5" }],
       "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "cd2adc3f5363" }],
       "packages/core/src/runtime.ts:8823-8832": [{ "text": "});", "sha": "ed0951ab80fd" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
@@ -43,12 +43,12 @@
       "packages/core/src/verified-task-tree.ts:366": [{ "text": "const concurrency = Math.max(1, options.concurrency ?? 4);", "sha": "837582ad0559" }],
       "packages/core/src/verified-task-tree.ts:776-806": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "1b378338dc98" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11654-11699": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
-      "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12759-12762": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
+      "packages/memory/src/stores/memory.ts:11796-11841": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
+      "packages/memory/src/stores/memory.ts:12099-12102": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:12901-12904": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:12937-12943": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
     }
   }
 }

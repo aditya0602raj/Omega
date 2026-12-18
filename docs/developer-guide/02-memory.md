@@ -167,7 +167,7 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writes
 (`packages/core/src/runtime.ts:9607-9620`, `packages/core/src/runtime.ts:9641-9656`) and the
 `enabled` gate on them (`packages/core/src/runtime.ts:9582`); the session match on recall
-(`packages/memory/src/stores/memory.ts:13059-13069`); the fresh session id
+(`packages/memory/src/stores/memory.ts:13201-13211`); the fresh session id
 (`packages/core/src/runtime.ts:2751`).
 
 </details>
@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9579`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12792`);
+(`packages/core/src/runtime.ts:9579`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12934`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:714`) and the block binding rules
 (`packages/core/src/contexts.ts:716-723`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
@@ -246,8 +246,8 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13040-13041`
-- `packages/memory/src/stores/memory.ts:13013-13021`
+- `packages/memory/src/stores/memory.ts:13182-13183`
+- `packages/memory/src/stores/memory.ts:13155-13163`
 
 </details>
 
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13013-13021`
+- `packages/memory/src/stores/memory.ts:13155-13163`
 - `packages/core/src/contexts.ts:714`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13027-13079`
+- `packages/memory/src/stores/memory.ts:13169-13221`
 
 </details>
 
@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:212-248`, `packages/memory/src/stores/memory.ts:267-293`
+`packages/core/src/sqlite.ts:213-277`, `packages/memory/src/stores/memory.ts:267-293`
 
 </details>
 
@@ -600,7 +600,7 @@ but the shape of your latency curve will.
 
 <details><summary>Source</summary>
 
-- `packages/core/src/sqlite.ts:269-281`
+- `packages/core/src/sqlite.ts:298-310`
 - `packages/memory/src/backends/memory-sqlite-vector.ts:70`
 
 </details>

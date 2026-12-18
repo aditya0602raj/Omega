@@ -134,7 +134,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9087`, `packages/core/src/runtime.ts:12327-12341`, `packages/core/src/runtime.ts:12353-12367`, `packages/memory/src/memory-maintenance.ts:22-34`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:63-80`.
+`packages/core/src/runtime.ts:9087`, `packages/core/src/runtime.ts:12362-12376`, `packages/core/src/runtime.ts:12388-12402`, `packages/memory/src/memory-maintenance.ts:22-34`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:63-80`.
 
 </details>
 
@@ -340,7 +340,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:499-560`, `packages/core/src/runtime.ts:9334-9342`, `packages/core/src/runtime.ts:12327-12341`.
+`packages/core/src/framework.ts:499-560`, `packages/core/src/runtime.ts:9334-9342`, `packages/core/src/runtime.ts:12362-12376`.
 
 </details>
 
@@ -1594,7 +1594,7 @@ The last seven share one example, [Adaptive helpers](runtime-and-context-options
 
 <details><summary>Source</summary>
 
-The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1556-2044`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:252-295`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1729-1734`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5473-5499`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5598-5607`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1819-1829`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2961-2967`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4914-4928` and `packages/core/src/runtime.ts:5640-5648`, and both notices are added to one request only (`packages/core/src/runtime.ts:5116-5194`). The check order is at `packages/core/src/runtime.ts:7128-7147`, `packages/core/src/runtime.ts:7578-7582`, `packages/core/src/runtime.ts:7686-7695` and `packages/core/src/runtime.ts:7748-7750`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11225-11258`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7748-7796`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4155-4163`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4190-4198`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2544-2554`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:9993-9995`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5207-5228`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8586-8607`. The controller's defaults and checks are at `packages/core/src/framework.ts:1748-1765` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
+The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1556-2044`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:252-295`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1729-1734`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5473-5499`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5598-5607`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1819-1829`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2961-2967`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4914-4928` and `packages/core/src/runtime.ts:5640-5648`, and both notices are added to one request only (`packages/core/src/runtime.ts:5116-5194`). The check order is at `packages/core/src/runtime.ts:7128-7147`, `packages/core/src/runtime.ts:7578-7582`, `packages/core/src/runtime.ts:7686-7695` and `packages/core/src/runtime.ts:7748-7750`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11226-11259`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7748-7796`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4155-4163`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4190-4198`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2544-2554`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:9994-9996`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5207-5228`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8586-8607`. The controller's defaults and checks are at `packages/core/src/framework.ts:1748-1765` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
 
 </details>
 
@@ -1636,7 +1636,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1522-1529`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:10301-10305`, `packages/core/src/contexts.ts:381-392`, `packages/core/src/contexts.ts:598-607`, `packages/core/src/contexts.ts:4942-4970`.
+`packages/core/src/types.ts:1522-1529`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:10302-10306`, `packages/core/src/contexts.ts:381-392`, `packages/core/src/contexts.ts:598-607`, `packages/core/src/contexts.ts:4953-4981`.
 
 </details>
 
@@ -1899,7 +1899,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:8981-8989`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4942-4970`. `outputTruncation`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2248-2256`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:12149-12166`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7658-7660`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:12169-12176`.
+`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:8981-8989`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4953-4981`. `outputTruncation`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2248-2256`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:12184-12201`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7658-7660`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:12204-12211`.
 
 </details>
 
@@ -2065,7 +2065,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2706-2722`); per-call forwarding (`packages/core/src/framework.ts:2749-2756`, `packages/core/src/framework.ts:2770-2777`, `packages/core/src/framework.ts:2796-2813`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:5439-5442`); validation and runtime behavior (`packages/core/src/contexts.ts:4942-4970`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:12169-12176`.
+Session construction stores identity only (`packages/core/src/framework.ts:2706-2722`); per-call forwarding (`packages/core/src/framework.ts:2749-2756`, `packages/core/src/framework.ts:2770-2777`, `packages/core/src/framework.ts:2796-2813`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:5439-5442`); validation and runtime behavior (`packages/core/src/contexts.ts:4953-4981`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:12204-12211`.
 
 </details>
 
@@ -2135,7 +2135,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5141`, `packages/core/src/models.ts:5186-5192`, `packages/core/src/models.ts:5408-5417`; retained hints: `packages/core/src/runtime.ts:12154-12173`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5141`, `packages/core/src/models.ts:5186-5192`, `packages/core/src/models.ts:5408-5417`; retained hints: `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -2143,7 +2143,7 @@ Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaul
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1115-1120`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2618-2623`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:9463-9476`, `packages/core/src/runtime.ts:12149-12160`, `packages/core/src/output-byte-cap.ts:10-21`.
+`packages/core/src/types.ts:1115-1120`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2618-2623`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:9463-9476`, `packages/core/src/runtime.ts:12184-12195`, `packages/core/src/output-byte-cap.ts:10-21`.
 
 </details>
 
@@ -2314,7 +2314,7 @@ A check passed in `guardrailChecks`. It runs for every agent that declares a gua
 
 <details><summary>Source</summary>
 
-`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1095-1263`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:444-454`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1478-1531`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11393-11465`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11494-11504`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:8050-8096`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:13686-13718`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:643-686`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5425-5441`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:4713-4720`), and `app.session()` refuses one (`packages/core/src/framework.ts:8314-8318`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:8981-9011`.
+`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1095-1263`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:444-454`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1478-1531`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11394-11466`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11495-11505`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:8050-8096`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:13828-13860`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:643-686`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5425-5441`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:4713-4720`), and `app.session()` refuses one (`packages/core/src/framework.ts:8314-8318`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:8981-9011`.
 
 </details>
 

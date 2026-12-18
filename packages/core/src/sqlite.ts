@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { withoutDurableRunSignal } from "./runs-file-input.js";
 import path from "node:path";
@@ -238,6 +239,34 @@ interface SqliteModule {
   readonly DatabaseSync: new (databasePath: string, options?: { timeout?: number; defensive?: boolean }) => SqliteDatabase;
 }
 
+const SQLITE_SCOPE_BINDING_COLUMNS = [
+  ["user", "ownerId", "owner_id"],
+  ["workspace", "workspaceId", "workspace_id"],
+  ["org", "orgId", "org_id"],
+  ["agent", "agentId", "agent_id"],
+  ["session", "sessionId", "session_id"]
+] as const;
+
+/**
+ * The rows an identity's scope bindings can name: `global`, then each scope whose binding id the identity holds. A superset
+ * of what `memoryCallerList` admits (the visibility law needs the scope's binding id to match), so the exact law still runs
+ * on the result. `undefined` when the identity names no binding id, or one that is not a string: the caller reads as before.
+ */
+function sqliteIdentityBindingClause(identity: unknown): { readonly sql: string; readonly params: readonly string[] } | undefined {
+  if (identity === null || typeof identity !== "object") return undefined;
+  const selects = ["SELECT rowid FROM omega_memory WHERE scope = 'global'"];
+  const params: string[] = [];
+  for (const [scope, field, column] of SQLITE_SCOPE_BINDING_COLUMNS) {
+    const id: unknown = ownField(identity, field);
+    if (id === undefined) continue;
+    if (typeof id !== "string") return undefined;
+    selects.push(`SELECT rowid FROM omega_memory WHERE ${column} = ? AND scope = '${scope}'`);
+    params.push(id);
+  }
+  return params.length === 0 ? undefined : { sql: `rowid IN (${selects.join(" UNION ALL ")})`, params };
+}
+
+
 export class SqliteMemoryStore implements MemoryConnector {
   /** `restoreSnapshot` compares `expectedStateFingerprint` inside its `BEGIN IMMEDIATE` transaction; a consolidation apply may rely on it. */
   readonly restoreChecksExpectedState = true as const;
@@ -280,11 +309,86 @@ export class SqliteMemoryStore implements MemoryConnector {
     return searchSqliteMemory(load(), query, this.legs, selection, async () => load());
   }
 
+  async [Symbol.for("omega.memory.applyDreamRollback")](patch: {
+    readonly deleteIds: readonly string[];
+    readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
+    readonly restorePurged: readonly MemoryRecord[];
+  }): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+  for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id"); // the one boundary, before any statement
+  for (const item of patch.restoreUpdated) memoryCallId(item.id, "applyDreamRollback", "record id");
+  for (const rec of patch.restorePurged) memoryCallId(rec.id, "applyDreamRollback", "record id");
+  const stableStringify = (value: unknown): string => {
+    if (value === null) return "null";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : stableStringify(v))).join(",") + "]";
+    if (typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      const parts: string[] = [];
+      for (const k of Object.keys(obj).sort()) {
+        const desc = Object.getOwnPropertyDescriptor(obj, k);
+        if (desc === undefined || !Object.hasOwn(desc, "value") || desc.value === undefined) continue;
+        parts.push(JSON.stringify(k) + ":" + stableStringify(desc.value));
+      }
+      return "{" + parts.join(",") + "}";
+    }
+    return "null";
+  };
+    const skipped: string[] = [];
+    this.transaction(() => {
+      for (const id of patch.deleteIds) {
+        this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(id);
+      }
+      for (const item of patch.restoreUpdated) {
+        const curr = this.memoryRecord(item.id);
+        const erased = this.db.prepare("SELECT 1 FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(item.id) !== undefined;
+        if (curr === undefined || erased || (item.afterSha256 !== undefined && createHash("sha256").update(stableStringify(curr)).digest("hex") !== item.afterSha256)) {
+          skipped.push(item.id);
+          continue;
+        }
+        this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(item.id);
+        this.insertMemoryRecord(item.before);
+      }
+      for (const rec of patch.restorePurged) {
+        if (this.memoryRecord(rec.id) !== undefined) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(rec.id);
+        this.insertMemoryRecord(rec);
+      }
+    });
+    return { skippedRecordIds: skipped };
+  }
+
+
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
-    const rows = () => // read only after the options: a multi-tenant store refuses a call with no identity first
-      scope === undefined
+    const rows = () => {
+      // Push down narrow indexed predicates when identity is supplied and allTenants is not requested.
+      const given = options !== null && typeof options === "object";
+      const allTenants = given ? ownField(options, "allTenants") : undefined;
+      const identity = given ? ownField(options, "identity") : undefined;
+      if (allTenants !== true && identity !== null && typeof identity === "object") {
+        const clauses: string[] = [];
+        const params: unknown[] = [];
+        if (scope !== undefined) {
+          clauses.push("scope = ?");
+          params.push(scope);
+        }
+        const orgId = ownField(identity, "orgId");
+        if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+          // Include org-less records (org_id IS NULL) and global records so memoryCallerList
+          // applies the exact visibility law (e.g. org-less user notes for an org-tagged owner).
+          clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
+          params.push(orgId);
+        }
+        if (clauses.length > 0) {
+          return this.db.prepare(`SELECT * FROM omega_memory WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`).all(...params);
+        }
+      }
+      return scope === undefined
         ? this.db.prepare("SELECT * FROM omega_memory ORDER BY created_at ASC, rowid ASC").all()
         : this.db.prepare("SELECT * FROM omega_memory WHERE scope = ? ORDER BY created_at ASC, rowid ASC").all(scope);
+    };
     return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope); // S4c round 3: a row that is not a record is reported
   }
 
@@ -2500,6 +2604,7 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
     CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
     CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind); CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id); CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
+    CREATE INDEX IF NOT EXISTS omega_memory_session_digest_idx ON omega_memory(owner_id, scope) WHERE json_extract(metadata_json, '$.sessionDigest') IS NOT NULL;
     CREATE TABLE IF NOT EXISTS omega_memory_blocks (
       id TEXT PRIMARY KEY,
       label TEXT NOT NULL,
@@ -4298,6 +4403,8 @@ interface SqliteBoundedQueryInternal {
   readonly sessionId?: string;
   readonly content?: string;
   readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
   readonly identity?: MemoryListOptions["identity"];
   readonly allTenants?: boolean;
   readonly limit?: number;
@@ -4346,10 +4453,16 @@ async function findLiveSqliteMemoryStore(
   const sessionId = ownField(query, "sessionId");
   const content = ownField(query, "content");
   const trimmedContent = ownField(query, "trimmedContent");
+  const hasSessionDigest = ownField(query, "hasSessionDigest");
+  const ids = ownField(query, "ids");
   const allTenants = ownField(query, "allTenants");
   const identity = ownField(query, "identity");
   const limit = ownField(query, "limit");
   if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+  if (ids !== undefined) {
+    if (!Array.isArray(ids)) throw new TypeError("A memory findLive expects ids as an array of record ids.");
+    for (const id of ids) memoryCallId(id, "findLive", "record id");
+  }
   if (content !== undefined && typeof content !== "string") {
     throw new TypeError("A memory findLive compares content as a string.");
   }
@@ -4361,6 +4474,20 @@ async function findLiveSqliteMemoryStore(
       trimmedContent === undefined
         ? records
         : records.filter((record) => typeof record.content === "string" && record.content.trim() === trimmedContent);
+    if (ids !== undefined) {
+      if (ids.length === 0) return [];
+      const rows: Record<string, unknown>[] = [];
+      for (let i = 0; i < ids.length; i += 400) {
+        const chunk = ids.slice(i, i + 400);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const sql = scope === undefined
+          ? `SELECT * FROM omega_memory WHERE id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`
+          : `SELECT * FROM omega_memory WHERE scope = ? AND id IN (${placeholders}) ORDER BY created_at ASC, rowid ASC`;
+        const params = scope === undefined ? chunk : [scope, ...chunk];
+        rows.push(...(db.prepare(sql).all(...params) as Record<string, unknown>[]));
+      }
+      return filterTrimmed(rows.map(memoryFromRow).filter(memoryRowReadable));
+    }
     if (sessionId !== undefined) {
       const extraClauses: string[] = [];
       const extraParams: unknown[] = [];
@@ -4371,6 +4498,9 @@ async function findLiveSqliteMemoryStore(
       if (content !== undefined) {
         extraClauses.push("content = ?");
         extraParams.push(content);
+      }
+      if (hasSessionDigest === true) {
+        extraClauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
       }
       if (identity !== undefined && allTenants !== true) {
         const orgId = ownField(identity, "orgId");
@@ -4399,11 +4529,26 @@ async function findLiveSqliteMemoryStore(
       clauses.push("content = ?");
       params.push(content);
     }
+    if (hasSessionDigest === true) {
+      clauses.push("json_extract(metadata_json, '$.sessionDigest') IS NOT NULL");
+    }
     if (identity !== undefined && allTenants !== true) {
       const orgId = ownField(identity, "orgId");
       if (tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
         clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
         params.push(orgId);
+      }
+      const binding = sqliteIdentityBindingClause(identity);
+      if (binding !== undefined) {
+        clauses.push(binding.sql);
+        params.push(...binding.params);
+      }
+      if (hasSessionDigest === true) {
+        const ownerId = ownField(identity, "ownerId");
+        if (typeof ownerId === "string" && ownerId.length > 0) {
+          clauses.push("(owner_id = ? OR owner_id IS NULL)");
+          params.push(ownerId);
+        }
       }
     }
     const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";

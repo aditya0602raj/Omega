@@ -1459,4 +1459,134 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     expect(observedQuery?.identity).toEqual({ orgId: "org-a", ownerId: "user-a" });
     expect(results.map((r) => r.id)).toEqual(["own_1"]);
   });
+
+  it("an identity read with no scope or session (the conflict gate's) reads only the identity's scope bindings and global, and keeps org-less records", async () => {
+    type FindLive = (query: {
+      readonly identity?: Record<string, string>;
+      readonly allTenants?: boolean;
+    }) => Promise<{ readonly id: string }[]>;
+    const findLiveOf = (store: object): FindLive => {
+      const fn = (store as Record<symbol, unknown>)[
+        Symbol.for("omega.memory.findLive")
+      ] as FindLive;
+      return (query) => fn.call(store, query);
+    };
+    const ids = (rows: readonly { readonly id: string }[]) => rows.map((row) => row.id).sort();
+    const dir = mkdtempSync(join(tmpdir(), "omega-bounded-identity-"));
+    try {
+      for (const tenancy of ["single-org", "multi-tenant"] as const) {
+        // SQLite: seed rows directly so the multi-tenant store also holds org-less records (a v1 install's notes).
+        const dbPath = join(dir, `${tenancy}.sqlite`);
+        await (await SqliteMemoryStore.open(dbPath, { tenancy })).close();
+        const seedDb = new DatabaseSync(dbPath);
+        const insert = seedDb.prepare(
+          "INSERT INTO omega_memory (id, kind, scope, owner_id, org_id, workspace_id, agent_id, session_id, content, tags_json, importance, created_at, updated_at, metadata_json, record_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        );
+        const at = new Date().toISOString();
+        const row = (
+          id: string,
+          scope: string,
+          ownerId: string | null,
+          orgId: string | null,
+          workspaceId: string | null,
+        ) =>
+          insert.run(
+            id,
+            "semantic",
+            scope,
+            ownerId,
+            orgId,
+            workspaceId,
+            null,
+            null,
+            `note ${id}`,
+            "[]",
+            0.5,
+            at,
+            at,
+            null,
+            null,
+          );
+        seedDb.exec("BEGIN");
+        row("ada-acme", "user", "ada", "acme", null);
+        row("ada-orgless", "user", "ada", null, null);
+        row("ws-acme", "workspace", null, "acme", "w1");
+        row("shared", "global", null, null, null);
+        for (let i = 0; i < 400; i += 1) row(`bob-${i}`, "user", "bob", "acme", null);
+        for (let i = 0; i < 400; i += 1) row(`ws2-${i}`, "workspace", null, "acme", "w2");
+        seedDb.exec("COMMIT");
+        seedDb.close();
+        const store = await SqliteMemoryStore.open(dbPath, { tenancy });
+        try {
+          const identity = { ownerId: "ada", orgId: "acme", workspaceId: "w1" };
+          const db = (
+            store as unknown as {
+              db: { prepare: (sql: string) => { all: (...a: unknown[]) => unknown[] } };
+            }
+          ).db;
+          const prepare = db.prepare.bind(db);
+          let rowsRead = 0;
+          db.prepare = (sql: string) => {
+            const statement = prepare(sql);
+            const all = statement.all.bind(statement);
+            return Object.assign(statement, {
+              all: (...a: unknown[]) => {
+                const rows = all(...a);
+                rowsRead += rows.length;
+                return rows;
+              },
+            });
+          };
+          const found = await findLiveOf(store)({ identity });
+          db.prepare = prepare;
+          // The same records the list law gives the identity, org-less note included, from the 4 rows its bindings name.
+          expect(ids(found)).toEqual(ids(await store.list(undefined, { identity })));
+          expect(ids(found)).toContain("ada-orgless");
+          expect(rowsRead).toBeLessThanOrEqual(4);
+        } finally {
+          await store.close();
+        }
+      }
+
+      // InMemory: once its index is built, an identity read never walks the record map.
+      const memory = new InMemoryMemoryStore();
+      for (let i = 0; i < 400; i += 1)
+        await memory.put({
+          scope: "user",
+          ownerId: "bob",
+          content: `bob ${i}`,
+          tags: [],
+          importance: 0.5,
+        });
+      const ada = await memory.put({
+        scope: "user",
+        ownerId: "ada",
+        content: "ada note",
+        tags: [],
+        importance: 0.5,
+      });
+      const shared = await memory.put({
+        scope: "global",
+        content: "shared note",
+        tags: [],
+        importance: 0.5,
+      });
+      await findLiveOf(memory)({ identity: { ownerId: "ada" } });
+      const values = vi.spyOn(
+        (memory as unknown as { records: Map<string, unknown> }).records,
+        "values",
+      );
+      const found = await findLiveOf(memory)({ identity: { ownerId: "ada" } });
+      expect(values).not.toHaveBeenCalled();
+      values.mockRestore();
+      expect(ids(found)).toEqual([ada.id, shared.id].sort());
+      expect(ids(found)).toEqual(
+        ids(await memory.list(undefined, { identity: { ownerId: "ada" } })),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+
 });

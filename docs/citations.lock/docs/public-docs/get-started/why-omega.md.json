@@ -6,7 +6,7 @@
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:287-382": [{ "text": "/**", "sha": "a195f2607e4d" }],
       "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1684-1687": [{ "text": "return { societyModeOn: false, societyAutoMode: false, societyElasticMode: false };", "sha": "5c53c60727b1" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1686-1689": [{ "text": "return { societyModeOn: false, societyAutoMode: false, societyElasticMode: false };", "sha": "5c53c60727b1" }],
       "packages/core/src/a2a-client.ts:901": [{ "text": "const maxAge = directives.find((value) => value.split(\"=\", 1)[0]?.trim() === \"max-age\");", "sha": "3038a7e96364" }],
       "packages/core/src/delegate-society-tool.ts:598-599": [{ "text": "readOnly: false,", "sha": "d221fba84d3d" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
@@ -47,7 +47,7 @@
       "packages/core/src/society-tree.ts:2054-2059": [{ "text": "if (options.runtimeOptions?.workerExecutor !== undefined", "sha": "319e6fb3045f" }],
       "packages/core/src/society-tree.ts:2224-2235": [{ "text": "// Share one deadline across formation, children, parent, and repair. User cancellation", "sha": "e4d285edd11f" }],
       "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
-      "packages/memory/src/stores/memory.ts:11654-11664": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "c4c8f9582565" }],
+      "packages/memory/src/stores/memory.ts:11796-11806": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "c4c8f9582565" }],
       "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }]
     }
   }
