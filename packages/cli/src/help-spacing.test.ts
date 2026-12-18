@@ -28,7 +28,7 @@ export function gluedDescription(line: string): string | undefined {
     usage = usage.replace(/\[[^[\]]*\]|\([^()]*\)|<[^<>]*>|\{[^{}]*\}/gu, "§");
   }
   for (const alt of usage.split(/ \| (?=omega )/u)) {
-    const tokens = alt.split(" ");
+    const tokens = alt.replace(/^omega /u, "").split(" ");
     let index = 0;
     while (index < tokens.length && /^[a-z][a-z0-9-]*$/u.test(tokens[index]!)) {
       index += 1;
@@ -74,6 +74,7 @@ describe("the glued-description check", () => {
       '  omega run --spec omega.agent.json --input "do the thing" [options]',
       "  omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
       "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]",
+      "  omega login claude --oauth | omega login --reuse",
       "       omega simulate keep no result store, so save their --json output to a file.",
       "omega — terminal-first agent framework"
     ]) {

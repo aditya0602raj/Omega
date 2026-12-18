@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 125,
+  "maxEntries": 123,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -678,17 +678,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/dispatch-command-coverage.test.ts",
-      "tests": [
-        "help --internal documents every command main() dispatches (OMEGA-QA-021 / GATE-RW-206) `omega help --internal` documents every dispatched command"
-      ],
-      "reason": "Fails on main (1 of 14 tests fail). First failure: help --internal documents every command main() dispatches (OMEGA-QA-021 / GATE-RW-206) `omega help --internal` documents every dispatched command: AssertionError: help --internal is the complete command reference and omits 4 dispatched c...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/display-cut-census-rule.test.ts",
       "tests": [
         "the display-cut census rule (cli + core) every cut of an error or display string in cli and core is a row or a frozen OPEN site; none is unknown or gone",
@@ -748,14 +737,6 @@
         "omega eval when the model call fails errors that are not a refused key a 500 reads errored, with the Error line and no Fix line, and --json has no fix"
       ],
       "reason": "Fails on main (1 of 43 tests fail). First failure: omega eval when the model call fails errors that are not a refused key a 500 reads errored, with the Error line and no Fix line, and --json has no fix: Error: STACK_TRACE_ERROR",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/family-command-coverage.test.ts",
-      "reason": "Fails on main (omega memory --help deterministically omits 7 commands; omega model --help also hits the 5s default test timeout on cold import and disturbs subsequent stdout spies).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
