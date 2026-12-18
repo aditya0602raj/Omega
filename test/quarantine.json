@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 120,
+  "maxEntries": 117,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -559,39 +559,6 @@
         "the page's shell confinement, against the code (D4, audit L05-F18) confines only where the host can: elsewhere auto runs unconfined and required refuses the command (incapable-host controls)"
       ],
       "reason": "Depends on unshipped files absent from the public checkout (2/14 fail). Keep quarantined until decoupled: the omega code-worker reference page claims only what the Terminal-Bench receipt records, for a bridge that runs chat: Error: ENOENT: no such file or directory, open '<repo>/experiments/terminal-bench-2/evidence/2026-07...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/completions-command.test.ts",
-      "tests": [
-        "completion registry vs CLI dispatch (drift guard) covers exactly the commands main() dispatches"
-      ],
-      "reason": "Fails on main (1 of 14 tests fail). First failure: completion registry vs CLI dispatch (drift guard) covers exactly the commands main() dispatches: AssertionError: expected { Object (missingFromRegistry, extraInRegistry) } to deeply equal { missingFromRegistry: [], …(1) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/completions-templates.test.ts",
-      "tests": [
-        "registry integrity has no duplicate command name/alias across the whole registry"
-      ],
-      "reason": "Fails on main (1 of 21 tests fail). First failure: registry integrity has no duplicate command name/alias across the whole registry: AssertionError: duplicate token team: expected true to be false // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/connect/token-error-body-spellings.test.ts",
-      "tests": [
-        "screenTokenErrorBody: JSON escapes undone in one left-to-right pass (i) withholds the doubly escaped echo with upper-case hex digits inside a nested JSON error object"
-      ],
-      "reason": "Fails on main (1 of 23 tests fails): doubly escaped upper-case hex echo inside nested JSON returns unmasked instead of [body withheld].",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
