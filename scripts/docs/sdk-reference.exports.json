@@ -188,7 +188,7 @@
       "name": "createFleetClient",
       "kind": "function",
       "from": "./fleet.js",
-      "declaredAt": "packages/sdk/src/fleet.ts:2041",
+      "declaredAt": "packages/sdk/src/fleet.ts:2044",
       "summary": "Factory helper for creating a FleetClient.",
       "chain": [
         "packages/sdk/src/fleet.ts"
