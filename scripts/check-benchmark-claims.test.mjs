@@ -34,7 +34,7 @@ test("validates schema, provenance fields, unique ids, and multi-model disclosur
     date: "Dec 14 2026",
     status: "independently-audited",
     benchmarks: [
-      { id: "terminal-bench-4-1", name: "Terminal-Bench 4.1", headline: "65.15%", counts: "43/66", model: "claude-opus-5-5", cohort: "66/66", scope: "oss-runtime" },
+      { id: "terminal-bench-4-1", name: "Terminal-Bench 4.1", headline: "65.15%", counts: "43/66", model: "claude-opus-5-5-led (multi-model)", cohort: "66/66", scope: "oss-runtime" },
       { id: "terminal-bench-4-1", name: "Dup", headline: "1%", counts: "", model: "", cohort: "", scope: "" },
       { id: "beam-10m", name: "BEAM 10M", headline: "75.74%", counts: "200/200", model: "claude-opus-5-5", cohort: "200/200", scope: "oss-omega-memory-opt-in" },
     ],
@@ -44,7 +44,8 @@ test("validates schema, provenance fields, unique ids, and multi-model disclosur
   assert.ok(problems.some((p) => /YYYY-MM-DD/.test(p)));
   assert.ok(problems.some((p) => /independent audit/.test(p)));
   assert.ok(problems.some((p) => /duplicate benchmark id/.test(p)));
-  assert.ok(problems.some((p) => /terminal-bench-4-1.*multi-model/.test(p)));
+  assert.ok(problems.some((p) => /terminal-bench-4-1.*'-led'/.test(p)));
+  assert.ok(problems.some((p) => /terminal-bench-4-1.*dual-family/.test(p)));
   assert.ok(problems.some((p) => /beam-10m.*2-model/.test(p)));
 });
 
@@ -80,11 +81,12 @@ test("rejects drifted SHA-256 lock and cross-repo peer byte mismatch", () => {
   assert.ok(driftedPeer.some((p) => /Cross-repo SHA-256 mismatch.*landing-page fixture/.test(p)));
 });
 
-test("rejects drifted figures, single-model TB 4.1 label, and 138.6× table headlines", () => {
+test("rejects drifted figures, single-model or -led TB 4.1 labels, overstated Aider RSI, and 138.6× table headlines", () => {
   const claims = { benchmarks: [{ id: "t", name: "Test", headline: "98.60%", counts: "493/500" }] };
   const badReadme = [
     "| **Terminal** | Terminal-Bench 4.1 | Pure single-model `claude-opus-5-5` | **65.15%** (`43/66`) |",
-    "| **Polyglot** | Aider Polyglot-225 | `claude-opus-5-5` | **99.56%** (`224/225`; zero-hidden-test self-improvement) |",
+    "| **Terminal** | Terminal-Bench 4.1 | `claude-opus-5-5`-led (multi-model) | **65.15%** (`43/66`) |",
+    "| **Polyglot** | Aider Polyglot-225 | `claude-opus-5-5` | **99.56%** (`224/225`; zero-hidden-test RSI) |",
     "| **138.6× Cold P95** |",
     "## Why always Omega",
     "Why Omega is the ultimate framework with 138.6×.",
@@ -94,7 +96,8 @@ test("rejects drifted figures, single-model TB 4.1 label, and 138.6× table head
   assert.ok(problems.some((p) => /98\.60%/.test(p)));
   assert.ok(problems.some((p) => /493\/500/.test(p)));
   assert.ok(problems.some((p) => /Terminal-Bench 4\.1.*multi-model/.test(p)));
-  assert.ok(problems.some((p) => /zero-hidden-test RSI/.test(p)));
+  assert.ok(problems.some((p) => /'-led' attribution on Terminal-Bench 4\.1/.test(p)));
+  assert.ok(problems.some((p) => /overstated "zero-hidden-test RSI"/.test(p)));
   assert.ok(problems.some((p) => /bold table headline/.test(p)));
   assert.ok(problems.some((p) => /Why always Omega.*138\.6/.test(p)));
   assert.ok(problems.some((p) => /ultimate framework/.test(p)));

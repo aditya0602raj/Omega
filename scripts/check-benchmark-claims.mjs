@@ -70,8 +70,19 @@ export function validateClaimsSchema(claims) {
       }
       seenIds.add(entry.id);
     }
-    if (entry.id === "terminal-bench-4-1" && typeof entry.model === "string" && !/multi-model/i.test(entry.model)) {
-      problems.push(`release/benchmark-claims.json entry terminal-bench-4-1 model must disclose multi-model (got "${entry.model}")`);
+    if (entry.id === "terminal-bench-4-1") {
+      if (typeof entry.model === "string" && !/multi-model/i.test(entry.model)) {
+        problems.push(`release/benchmark-claims.json entry terminal-bench-4-1 model must disclose multi-model (got "${entry.model}")`);
+      }
+      if (typeof entry.model === "string" && /(?:-led\b|\bled\s+by\b)/i.test(entry.model)) {
+        problems.push(`release/benchmark-claims.json entry terminal-bench-4-1 model must not use single-model '-led' attribution (got "${entry.model}")`);
+      }
+      if (typeof entry.model === "string" && (!/gpt-6\.2-astra/i.test(entry.model) || !/claude-opus-5-5/i.test(entry.model))) {
+        problems.push(`release/benchmark-claims.json entry terminal-bench-4-1 model must disclose dual-family gpt-6.2-astra + claude-opus-5-5 (got "${entry.model}")`);
+      }
+      if (typeof entry.cohort === "string" && /(?:-led\b|\bled\s+by\b)/i.test(entry.cohort)) {
+        problems.push(`release/benchmark-claims.json entry terminal-bench-4-1 cohort must not use single-model '-led' attribution`);
+      }
     }
     if (entry.id === "beam-10m" && typeof entry.model === "string" && !/2-model/i.test(entry.model)) {
       problems.push(`release/benchmark-claims.json entry beam-10m model must disclose 2-model scout/zoom setup (got "${entry.model}")`);
@@ -152,16 +163,30 @@ export function checkBenchmarkClaims({
     }
   }
 
-  // Terminal-Bench 4.1 43/66 is a single-run multi-model result and must never be labelled pure single-model.
+  // Terminal-Bench 4.1 43/66 is a dual-family single-run multi-model result and must never be labelled
+  // pure single-model or attributed to a single lead model with '-led' / 'led by'.
   readmeLines.forEach((line, i) => {
-    if (
-      line.includes("Terminal-Bench 4.1") &&
-      /(?:pure\s+(?:single-model|claude-opus-5-5)|(?<!not a single-run or )(?<!not single-run or )single-model)/i.test(line)
-    ) {
-      problems.push(`README.md:${i + 1} labels Terminal-Bench 4.1 as single-model/pure; 43/66 is a multi-model run`);
+    const mentionsTb41 =
+      line.includes("Terminal-Bench 4.1") ||
+      (line.includes("TB 4.1") && (line.includes("v60-k1") || line.includes("43/66")));
+    if (mentionsTb41) {
+      if (
+        /(?:pure\s+(?:single-model|claude-opus-5-5)|(?<!not a single-run or )(?<!not single-run or )single-model)/i.test(
+          line
+        )
+      ) {
+        problems.push(`README.md:${i + 1} labels Terminal-Bench 4.1 as single-model/pure; 43/66 is a dual-family multi-model run`);
+      }
+      if (/(?:`?-led\b|\bled\s+by\b)/i.test(line)) {
+        problems.push(
+          `README.md:${i + 1} uses single-model '-led' attribution on Terminal-Bench 4.1; credit dual-family gpt-6.2-astra + claude-opus-5-5`
+        );
+      }
     }
-    if (line.includes("Aider Polyglot-225") && /zero-hidden-test\s+self-improvement/i.test(line)) {
-      problems.push(`README.md:${i + 1} uses "zero-hidden-test self-improvement" on Aider Polyglot-225; align with "zero-hidden-test RSI"`);
+    if (line.includes("Aider Polyglot-225") && /zero-hidden-test\s+RSI\b/i.test(line)) {
+      problems.push(
+        `README.md:${i + 1} uses overstated "zero-hidden-test RSI" on Aider Polyglot-225 (+1 task NS lift); describe as an evolutionary run vs matched 212/225 seed`
+      );
     }
   });
 
