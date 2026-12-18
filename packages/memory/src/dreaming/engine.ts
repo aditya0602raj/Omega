@@ -9,8 +9,10 @@
  *              optional compactLowValueMemories + snapshot-backed 1-click rollbackDreamCycle)
  */
 
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
+import { resolveStorePath } from "../memory-file-durability.js";
+import { writeFileAtomically, writeFileExclusively } from "../memory-file-lock.js";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -48,7 +50,8 @@ import {
   type MemoryStore,
   type MemoryVersionSnapshot
 } from "../stores/memory.js";
-import { createMemoryRecord } from "../stores/memory.js";
+import { createMemoryRecord, memorySnapshotStateFingerprint } from "../stores/memory.js";
+import { MemorySnapshotRestoreConflictError } from "../stores/memory-store-guards.js";
 import { memoryErasedDigestBacking, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
 import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
 import { supportsMemoryTombstones } from "../stores/memory-tombstones.js";
@@ -281,6 +284,7 @@ const MAX_RETAINED_UNDO_CYCLES = 2;
 const MAX_DREAM_UNDO_BYTES = 4 * 1024 * 1024;
 const MAX_FULL_BUNDLE_RECORDS = 500;
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
+const MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.wholeStoreDreamRollback");
 const SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.memory.dreamReceiptStore.scrub");
 const LEGACY_SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.dream.scrubErasedRecord");
 
@@ -645,7 +649,6 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
 
   private async writeAll(receipts: readonly DreamReceipt[]): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
     const plain = JSON.stringify(
       { protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts },
       null,
@@ -653,8 +656,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     );
     const key = await this.sealKey();
     const body = key === undefined ? plain : sealDreamReceipts(key, plain);
-    await writeFile(tmpPath, body, { encoding: "utf8", mode: 0o600 });
-    await rename(tmpPath, this.filePath);
+    await writeFileAtomically(this.filePath, body);
   }
 
   private async writeUndoPayload(dreamId: string, undo: DreamUndoSnapshot): Promise<boolean> {
@@ -665,10 +667,8 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     const key = await this.sealKey();
     await mkdir(this.undoDir, { recursive: true });
     const target = this.undoFilePath(dreamId);
-    const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
     const body = key === undefined ? plain : sealDreamReceipts(key, plain);
-    await writeFile(tmp, body, { encoding: "utf8", mode: 0o600 });
-    await rename(tmp, target);
+    await writeFileAtomically(target, body);
     return true;
   }
 
@@ -3090,42 +3090,219 @@ export class DreamingEngine {
       };
       await readErasedSinceDream();
 
-      // Detect whether any records were added or modified after the dream finished.
-      // If post-dream writes exist (or no full snapshot bundle was captured), use selective delta undo
-      // so post-dream writes are preserved untouched; otherwise use full snapshot + byte-exact restore.
-      let hasPostDreamWrites = undo.priorBundle === undefined;
-      if (!hasPostDreamWrites && undo.priorBundle !== undefined) {
+      // Detect whether any records were added, modified, deleted, or erased after the dream finished.
+      // Whole-store rollback only runs when no post-dream mutations exist AND the store supports fenced
+      // compare-and-swap / exclusive locked restore; otherwise (or on concurrent write conflict) we fall
+      // back to locked selective delta undo so concurrent/post-dream writes and erasures are never lost.
+      const canUseFencedWholeStore =
+        erasedSinceDream.size === 0 &&
+        undo.priorBundle !== undefined &&
+        supportsSnapshots(this.store) &&
+        ownField(this.store, "restoreChecksExpectedState") === true;
+      let useSelectiveUndo = !canUseFencedWholeStore;
+      if (!useSelectiveUndo && undo.priorBundle !== undefined) {
         const currentRecords = await this.listAllRecords(undefined);
-        const priorMap = new Map<string, MemoryRecord>(undo.priorBundle.records.map((r) => [r.id, r]));
-        const addedSet = new Set<string>(undo.addedRecordIds);
-        const updatedSet = new Set<string>(undo.updatedRecordIds);
-        for (const rec of currentRecords) {
-          if (addedSet.has(rec.id)) continue;
-          if (updatedSet.has(rec.id)) {
-            const expectedAfter = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, rec.id)
-              ? undo.updatedRecordAfterSha256[rec.id]
-              : undefined;
-            if (expectedAfter !== undefined && canonicalRecordSha256(rec) !== expectedAfter) {
-              hasPostDreamWrites = true;
+        if (
+          undo.postDreamStateSha256 !== undefined &&
+          computeRecordsStateSha256(currentRecords) !== undo.postDreamStateSha256
+        ) {
+          useSelectiveUndo = true;
+        } else {
+          const priorMap = new Map<string, MemoryRecord>(undo.priorBundle.records.map((r) => [r.id, r]));
+          const addedSet = new Set<string>(undo.addedRecordIds);
+          const updatedSet = new Set<string>(undo.updatedRecordIds);
+          for (const rec of currentRecords) {
+            if (addedSet.has(rec.id)) continue;
+            if (updatedSet.has(rec.id)) {
+              const expectedAfter = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, rec.id)
+                ? undo.updatedRecordAfterSha256[rec.id]
+                : undefined;
+              if (expectedAfter !== undefined && canonicalRecordSha256(rec) !== expectedAfter) {
+                useSelectiveUndo = true;
+                break;
+              }
+              continue;
+            }
+            const preRec = priorMap.get(rec.id);
+            if (preRec === undefined || canonicalRecordSha256(rec) !== canonicalRecordSha256(preRec)) {
+              useSelectiveUndo = true;
               break;
             }
-            continue;
-          }
-          const preRec = priorMap.get(rec.id);
-          if (preRec === undefined || canonicalRecordSha256(rec) !== canonicalRecordSha256(preRec)) {
-            hasPostDreamWrites = true;
-            break;
           }
         }
       }
 
       let actualFileSha256: string | undefined;
-      if (hasPostDreamWrites) {
-        const selective = await this.applySelectiveUndo(undo, rollbackActor, {
-          erasedSinceDream: await readErasedSinceDream(),
-          priorErased,
-          erasedByDream
-        });
+      const alreadyUnparked = new Map<string, string>();
+      if (!useSelectiveUndo && supportsSnapshots(this.store) && undo.priorBundle !== undefined) {
+        const snapshotStore = this.store;
+        const priorBundle = undo.priorBundle;
+        const prepareUnparkedFingerprint = async (): Promise<string | undefined> => {
+          if (supportsMemoryTombstones(snapshotStore) && undo.tombstonedRecordIds.length > 0) {
+            for (const id of undo.tombstonedRecordIds) {
+              if ((await readErasedSinceDream()).has(id)) {
+                return undefined;
+              }
+              const restoredRec = await snapshotStore.restore(id, { allTenants: true, actor: rollbackActor });
+              if (restoredRec !== undefined) {
+                alreadyUnparked.set(id, canonicalRecordSha256(restoredRec));
+              }
+            }
+          }
+          if ((await readErasedSinceDream()).size > 0) {
+            return undefined;
+          }
+          const currentSnapshot = await snapshotStore.exportSnapshot({ includeOperations: false });
+          const priorMap = new Map<string, MemoryRecord>(priorBundle.records.map((r) => [r.id, r]));
+          const addedSet = new Set<string>(undo.addedRecordIds);
+          const updatedSet = new Set<string>(undo.updatedRecordIds);
+          const tombstonedSet = new Set<string>(undo.tombstonedRecordIds);
+          for (const rec of currentSnapshot.records) {
+            if (addedSet.has(rec.id)) continue;
+            if (tombstonedSet.has(rec.id)) {
+              const unparkedSha = alreadyUnparked.get(rec.id);
+              if (unparkedSha !== undefined && canonicalRecordSha256(rec) !== unparkedSha) {
+                return undefined;
+              }
+              continue;
+            }
+            if (updatedSet.has(rec.id)) {
+              const expectedAfter = undo.updatedRecordAfterSha256 !== undefined && Object.hasOwn(undo.updatedRecordAfterSha256, rec.id)
+                ? undo.updatedRecordAfterSha256[rec.id]
+                : undefined;
+              if (expectedAfter !== undefined && canonicalRecordSha256(rec) !== expectedAfter) {
+                return undefined;
+              }
+              continue;
+            }
+            const preRec = priorMap.get(rec.id);
+            if (preRec === undefined || canonicalRecordSha256(rec) !== canonicalRecordSha256(preRec)) {
+              return undefined;
+            }
+          }
+          return memorySnapshotStateFingerprint(currentSnapshot);
+        };
+
+        const snapshotErased = new Set([...priorErased, ...bundleErased]);
+        const restoreBundle = withoutErasedRecords(priorBundle, erasedSinceDream, snapshotErased);
+        const wholeStoreLocked = (this.store as unknown as Record<symbol, unknown>)[MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL];
+
+        if (typeof wholeStoreLocked === "function") {
+          let usePriorFileBytes = false;
+          if (undo.priorFileBytesBase64 !== undefined) {
+            if (storeFilePath === undefined) {
+              usePriorFileBytes = true;
+            } else {
+              const backing = storeBackingPath(this.store);
+              if (backing === undefined) {
+                usePriorFileBytes = true;
+              } else {
+                const [resolvedTarget, resolvedBacking] = await Promise.all([
+                  resolveStorePath(storeFilePath),
+                  resolveStorePath(backing)
+                ]);
+                usePriorFileBytes = resolvedTarget === resolvedBacking;
+              }
+            }
+          }
+          const wholeResult = await (wholeStoreLocked as (req: {
+            readonly beforeLock: () => Promise<string | undefined>;
+            readonly bundle: MemorySnapshotBundle;
+            readonly priorFileBytesBase64?: string;
+            readonly actor: { readonly agentId: string };
+            readonly priorErased: ReadonlySet<string>;
+            readonly erasedByDream: ReadonlySet<string>;
+            readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+          }) => Promise<
+            | { readonly applied: true; readonly actualFileSha256: string }
+            | { readonly applied: false; readonly reason: "state_conflict" | "erased_since_dream" }
+          >).call(this.store, {
+            beforeLock: prepareUnparkedFingerprint,
+            bundle: restoreBundle,
+            ...(usePriorFileBytes && undo.priorFileBytesBase64 !== undefined ? { priorFileBytesBase64: undo.priorFileBytesBase64 } : {}),
+            actor: rollbackActor,
+            priorErased,
+            erasedByDream,
+            ...(undo.erasedByDreamCounts !== undefined ? { erasedByDreamCounts: undo.erasedByDreamCounts } : {})
+          });
+          if (wholeResult.applied) {
+            actualFileSha256 = wholeResult.actualFileSha256;
+          } else {
+            useSelectiveUndo = true;
+          }
+        } else {
+          const expectedStateFingerprint = await prepareUnparkedFingerprint();
+          if (expectedStateFingerprint === undefined) {
+            useSelectiveUndo = true;
+          } else {
+            try {
+              await this.store.restoreSnapshot(restoreBundle, {
+                replaceOperations: false,
+                allowErased: true, // re-adds only what the bundle holds: the dream's own purges, never an id erased since
+                actor: rollbackActor,
+                expectedStateFingerprint
+              });
+            } catch (error) {
+              if (error instanceof MemorySnapshotRestoreConflictError) {
+                useSelectiveUndo = true;
+              } else {
+                throw error;
+              }
+            }
+
+            if (!useSelectiveUndo && storeFilePath !== undefined) {
+              if (undo.priorFileBytesBase64 !== undefined && (await readErasedSinceDream()).size === 0) {
+                const expectedBytes = Buffer.from(undo.priorFileBytesBase64, "base64");
+                const expectedText = expectedBytes.toString("utf8");
+                if (Buffer.compare(Buffer.from(expectedText, "utf8"), expectedBytes) === 0) {
+                  let expectedPostRestoreBytes: Buffer | undefined;
+                  try {
+                    expectedPostRestoreBytes = await readFile(storeFilePath);
+                  } catch {
+                    expectedPostRestoreBytes = undefined;
+                  }
+                  const skippedConcurrentSentinel = Symbol("rollbackFileChanged");
+                  try {
+                    await writeFileExclusively(storeFilePath, async () => {
+                      if (expectedPostRestoreBytes !== undefined) {
+                        const currentOnDisk = await readFile(storeFilePath);
+                        if (Buffer.compare(currentOnDisk, expectedPostRestoreBytes) !== 0) {
+                          throw skippedConcurrentSentinel;
+                        }
+                      }
+                      return expectedText;
+                    });
+                  } catch (error) {
+                    if (error !== skippedConcurrentSentinel) throw error;
+                  }
+                  const diskBytes = await readFile(storeFilePath);
+                  actualFileSha256 = sha256Buffer(diskBytes);
+                }
+              }
+              if (actualFileSha256 === undefined) {
+                try {
+                  const diskBytes = await readFile(storeFilePath);
+                  actualFileSha256 = sha256Buffer(diskBytes);
+                } catch {
+                  // Store file may not exist yet.
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (useSelectiveUndo) {
+        const selective = await this.applySelectiveUndo(
+          undo,
+          rollbackActor,
+          {
+            erasedSinceDream: await readErasedSinceDream(),
+            priorErased,
+            erasedByDream
+          },
+          alreadyUnparked
+        );
         skippedRecordIds = selective.skippedRecordIds;
         if (storeFilePath !== undefined) {
           try {
@@ -3134,58 +3311,6 @@ export class DreamingEngine {
           } catch {
             // Store file may not exist yet.
           }
-        }
-      } else {
-        // Step 1: Un-park any records tombstoned during Phase 4 so snapshot restore is never blocked by parked ids.
-        if (supportsMemoryTombstones(this.store) && undo.tombstonedRecordIds.length > 0) {
-          for (const id of undo.tombstonedRecordIds) {
-            if (erasedSinceDream.has(id)) continue;
-            await this.store.restore(id, { allTenants: true, actor: rollbackActor });
-          }
-        }
-
-        // Step 2: Restore exact pre-dream snapshot without replacing the audit operation log
-        // (embedding operations inside repeated restore snapshots caused O(2^N) receipt blowup).
-        if (supportsSnapshots(this.store) && undo.priorBundle !== undefined) {
-          const snapshotErased = new Set([...priorErased, ...bundleErased]);
-          await this.store.restoreSnapshot(withoutErasedRecords(undo.priorBundle, await readErasedSinceDream(), snapshotErased), {
-            replaceOperations: false,
-            allowErased: true, // re-adds only what the bundle holds: the dream's own purges, never an id erased since
-            actor: rollbackActor
-          });
-        } else {
-          await readErasedSinceDream();
-          const current = await this.listAllRecords(undefined);
-          const priorById = new Map(undo.priorRecords.map((r) => [r.id, r]));
-          for (const rec of current) {
-            await this.store.delete(rec.id);
-          }
-          for (const rec of priorById.values()) {
-            if (erasedSinceDream.has(rec.id)) continue;
-            await this.store.put({
-              scope: rec.scope,
-              ...(rec.kind !== undefined ? { kind: rec.kind } : {}),
-              content: rec.content,
-              tags: [...rec.tags],
-              importance: rec.importance,
-              ...(ownField(rec, "ownerId") !== undefined ? { ownerId: ownField(rec, "ownerId")! } : {}),
-              ...(ownField(rec, "orgId") !== undefined ? { orgId: ownField(rec, "orgId")! } : {}),
-              ...(ownField(rec, "workspaceId") !== undefined ? { workspaceId: ownField(rec, "workspaceId")! } : {}),
-              ...(ownField(rec, "agentId") !== undefined ? { agentId: ownField(rec, "agentId")! } : {}),
-              ...(ownField(rec, "sessionId") !== undefined ? { sessionId: ownField(rec, "sessionId")! } : {}),
-              ...(rec.metadata !== undefined ? { metadata: structuredClone(rec.metadata) } : {})
-            });
-          }
-        }
-
-        // Step 3: For FileMemoryStore, restore exact pre-dream file bytes when captured for byte-exact restoration.
-        if (storeFilePath !== undefined && undo.priorFileBytesBase64 !== undefined && (await readErasedSinceDream()).size === 0) {
-          const expectedBytes = Buffer.from(undo.priorFileBytesBase64, "base64");
-          const tmpFile = `${storeFilePath}.rollback.${process.pid}.${randomUUID()}.tmp`;
-          await writeFile(tmpFile, expectedBytes, { mode: 0o600 });
-          await rename(tmpFile, storeFilePath);
-          const diskBytes = await readFile(storeFilePath);
-          actualFileSha256 = sha256Buffer(diskBytes);
         }
       }
 
@@ -3228,7 +3353,8 @@ export class DreamingEngine {
       readonly erasedSinceDream: ReadonlySet<string>;
       readonly priorErased: ReadonlySet<string>;
       readonly erasedByDream: ReadonlySet<string>;
-    }
+    },
+    alreadyUnparked?: ReadonlyMap<string, string>
   ): Promise<{ readonly skippedRecordIds: readonly string[] }> {
     const skipped: string[] = [];
     const priorById = new Map<string, MemoryRecord>(undo.priorRecords.map((r) => [r.id, r]));
@@ -3245,6 +3371,12 @@ export class DreamingEngine {
       for (const id of undo.tombstonedRecordIds) {
         if (erasedSinceDream.has(id)) {
           skipped.push(id);
+          continue;
+        }
+        const preUnparkedSha = alreadyUnparked?.get(id);
+        if (preUnparkedSha !== undefined) {
+          const before = priorById.get(id);
+          if (before !== undefined) restoreUpdated.push({ id, before, afterSha256: preUnparkedSha });
           continue;
         }
         try {
