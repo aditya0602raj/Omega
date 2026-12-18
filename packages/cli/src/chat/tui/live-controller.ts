@@ -4268,10 +4268,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
-  let observeSideSpendFn: (input: { readonly tokens?: number; readonly costUsd?: number; readonly costUnpricedReason?: string }) => void = () => {};
-  let markPendingBilledFn: () => void = () => {};
   let checkpointUsageFn: () => void = () => {};
-  let currentUsageAccountingFn: () => ChatUsageAccounting = () => zeroChatUsageAccounting();
+  let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
   let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined;
@@ -7352,6 +7350,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         taskTreeReceipts = restoreTaskTreeReceipts(session.sessionRecord);
         autonomyTools.attachTaskTreeReceipts(() => taskTreeReceipts);
         const restoredUsage = session.restoredUsage ?? zeroChatUsageAccounting();
+        let usageAccountingActive = session.restoredUsage !== undefined;
         sessionInputTokens = restoredUsage.inputTokens;
         sessionOutputTokens = restoredUsage.outputTokens;
         const sessionCost: ChatSessionCost = {
@@ -7408,19 +7407,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           totalCostUsd: restoredUsage.billedTotalCostUsd,
           priced: restoredUsage.priced
         });
-        const readCurrentUsageAccounting = (): ChatUsageAccounting => ({
-          protocol: "omega-chat-session-usage/v1",
-          version: 1,
-          inputTokens: sessionInputTokens,
-          outputTokens: sessionOutputTokens,
-          usd: sessionCost.usd,
-          priced: sessionCost.priced,
-          unpricedTurns: sessionCost.unpricedTurns ?? 0,
-          unpricedReasons: [...(sessionCost.unpricedReasons ?? [])],
-          billedTotalTokens: sentinel.status.totalTokens,
-          billedTotalCostUsd: sentinel.status.totalCostUsd
-        });
+        const readCurrentUsageAccounting = (): ChatUsageAccounting | undefined => {
+          if (
+            !usageAccountingActive &&
+            sessionInputTokens === 0 &&
+            sessionOutputTokens === 0 &&
+            sessionCost.usd === 0 &&
+            !sessionCost.priced &&
+            (sessionCost.unpricedTurns ?? 0) === 0 &&
+            sentinel.status.totalTokens === 0 &&
+            sentinel.status.totalCostUsd === 0
+          ) return undefined;
+          return {
+            protocol: "omega-chat-session-usage/v1",
+            version: 1,
+            inputTokens: sessionInputTokens,
+            outputTokens: sessionOutputTokens,
+            usd: sessionCost.usd,
+            priced: sessionCost.priced,
+            unpricedTurns: sessionCost.unpricedTurns ?? 0,
+            unpricedReasons: [...(sessionCost.unpricedReasons ?? [])],
+            billedTotalTokens: sentinel.status.totalTokens,
+            billedTotalCostUsd: sentinel.status.totalCostUsd
+          };
+        };
         const applyUsageAccounting = (usage: ChatUsageAccounting | undefined): void => {
+          usageAccountingActive = true;
           const next = usage ?? zeroChatUsageAccounting();
           sessionInputTokens = next.inputTokens;
           sessionOutputTokens = next.outputTokens;
@@ -7437,7 +7449,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sentinel.reset();
         };
         currentUsageAccountingFn = readCurrentUsageAccounting;
-        observeSideSpendFn = (input) => { sentinel.observeSpend(input); };
         checkpointUsageFn = () => {
           if (sessionStore === undefined || sessionRecordId === undefined) return;
           const checkpointStore = sessionStore;
@@ -7462,27 +7473,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
-          onAdd: (usage, billed, source) => {
+          onAdd: () => {
             refreshSessionCost();
-            // Society usage is settled as one aggregate in Phase Z below. Observing each member/planner/
-            // synthesis callback here as side spend would bill those same calls once more when the aggregate
-            // reaches the sentinel. Other side lanes are observed immediately because they have no aggregate
-            // settlement at the lead turn boundary.
-            if (source !== "society") {
-              const tokens = usageTokenCount(usage);
-              observeSideSpendFn({
-                ...(tokens !== undefined ? { tokens } : {}),
-                ...(billed?.usd !== undefined ? { costUsd: billed.usd } : {}),
-                ...(billed?.unpricedReason !== undefined ? { costUnpricedReason: billed.unpricedReason } : {})
-              });
-            }
-            markPendingBilledFn();
             handlers?.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             checkpointUsageFn();
           },
         });
         sessionSpendFn = () => sessionSpend;
-        markPendingBilledFn = () => sessionSpend.markPendingBilled();
         // GATE-CMP-008 — and FEED it. A budget that is never observed can never trip: this surface
         // constructed a sentinel but called `observe` nowhere, so its status stayed the boot snapshot
         // ("on track · 0 tok · $0.00") for the whole session. Prices the turn with the SAME rate table

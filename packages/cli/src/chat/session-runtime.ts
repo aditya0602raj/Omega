@@ -28,6 +28,8 @@ import {
   resolveChatUserId,
   resolveProjectId
 } from "./agent-runtime.js";
+
+export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
 import { countTranscriptTurns, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";

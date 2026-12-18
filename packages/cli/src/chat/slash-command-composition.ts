@@ -254,9 +254,9 @@ export interface ChatSlashCompositionInput {
   readonly historyCharCount?: HistoryCharCount;
   readonly restoredInputHistoryEntries: number;
   readonly sessionCost: import("./turn-cost.js").ChatSessionCost;
-  readonly getChatUsageAccounting?: () => import("./session-controls.js").ChatUsageAccounting;
-  readonly resetChatUsageAccounting?: () => void;
-  readonly restoreChatUsageAccounting?: (usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void;
+  readonly getChatUsageAccounting?: () => import("./session-controls.js").ChatUsageAccounting | undefined;
+  readonly resetChatUsageAccounting?: (() => void) | undefined;
+  readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly sentinel: ChatSentinel;
   readonly sentinelTokenBudget: number | undefined;
   readonly sentinelCostBudgetUsd: number | undefined;
