@@ -26,6 +26,7 @@ from drive import (
     ensure_built,
     host_platform,
     isolated_journey_environment,
+    marker_in,
     resolve_node_executable,
     resolve_repo_root,
     run_under_script,
@@ -49,7 +50,11 @@ TUI_ERROR_MARKERS = (
     "was declined",
 )
 
-CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))"
+USER_ROW = "▌ you"
+ASSISTANT_ROW = "▌ omega"
+
+# The closing comment keeps a real model explaining rather than asking to run the code.
+CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))\n\n# What does this print? Explain it; do not run it."
 UNICODE_PROMPT = "你好 🚀 مرحبا שלום"
 LONG_INPUT = "long-input " + ("x" * (LONG_INPUT_BYTES - len("long-input ")))
 
@@ -77,9 +82,9 @@ class ProcessRow:
     rss_kb: int
 
 
-def wait_for(marker: str, timeout: float = 30.0, metric: str | None = None) -> InputAction:
+def wait_for(marker: str, timeout: float = 30.0, metric: str | None = None, compact: bool = False) -> InputAction:
     """Wait on the newest committed frame so stale redraws cannot satisfy a journey step."""
-    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True, metric=metric)
+    return InputAction(0.0, "wait_for", marker.encode("utf-8"), timeout=timeout, latest=True, metric=metric, compact=compact)
 
 
 def write(value: str | bytes, delay: float = 0.0) -> InputAction:
@@ -131,7 +136,8 @@ def slash_heavy_actions() -> list[InputAction]:
             wait_for("type a task"),
             write("/status --json"),
             submit(),
-            wait_for("credentialStoreInspected"),
+            # The JSON hard-wraps at the terminal edge, splitting this key on some layouts.
+            wait_for("credentialStoreInspected", compact=True),
         ]
         + finish_actions()
     )
@@ -326,8 +332,9 @@ def persona_actions(persona: Persona, backend: str) -> list[InputAction]:
     for action in actions:
         marker = action.data.decode("utf-8", "replace") if action.kind == "wait_for" else ""
         if action.kind == "wait_for" and (marker.startswith("Echo:") or marker == "done in"):
-            # No text marks a real model's first token reliably, so only the settled turn is timed.
-            model_actions.append(wait_for("done in", timeout=60.0, metric="turnTime"))
+            # A real answer's text is unknown and a narrow status line truncates "done in",
+            # so the turn is timed until the composer is idle again.
+            model_actions.append(wait_for("type a task", timeout=120.0, metric="turnTime"))
         else:
             model_actions.append(action)
     return model_actions
@@ -359,11 +366,14 @@ def classify_transcript(
             suffix in milestone.id for suffix in (".response", ".answer", ".first-response", ".follow-up")
         )
         if backend != "echo" and response_milestone:
-            # The session's later commands and /exit replace the final frame, so read the whole stream.
-            present = "done in" in searchable and not any(marker.lower() in searchable for marker in TUI_ERROR_MARKERS)
-            detail = "settled turn observed without an error or refusal card"
+            # Later commands and /exit replace the final frame and a narrow status line truncates
+            # "done in", so look anywhere in the stream for the model's row after the user's.
+            user_row = clean.find(USER_ROW)
+            answered = user_row >= 0 and ASSISTANT_ROW in clean[user_row:]
+            present = answered and not any(marker.lower() in searchable for marker in TUI_ERROR_MARKERS)
+            detail = "model answered without an error or refusal card"
         else:
-            present = all(marker.lower() in clean.lower() for marker in milestone.markers)
+            present = all(marker_in(searchable, marker.lower(), compact=True) for marker in milestone.markers)
             detail = "response marker observed"
         if present:
             status = "pass"
@@ -373,7 +383,7 @@ def classify_transcript(
         else:
             status = "fail"
             if backend != "echo" and response_milestone:
-                detail = "settled turn missing or an error/refusal card was observed"
+                detail = "no model answer, or an error/refusal card was observed"
             else:
                 detail = "response marker missing"
         results.append({"id": milestone.id, "status": status, "detail": detail})
