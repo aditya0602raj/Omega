@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 190,
+  "maxEntries": 189,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -117,17 +117,6 @@
       "reason": "Fails on main (1 of 1 tests fail). First failure: the shape conformance suite on omega serve passes against the serve-mode document: every response matches, nothing left unexercised: AssertionError: expected [ 'resumeRun 422', …(16) ] to deeply equal []",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/bench",
-      "file": "src/memory-eval-arm-reachability.test.ts",
-      "tests": [
-        "memory-eval arm reachability can set every field MemoryRetrievalPolicy declares"
-      ],
-      "reason": "Fails on main (1 of 18 tests fail). First failure: memory-eval arm reachability can set every field MemoryRetrievalPolicy declares: AssertionError: These MemoryRetrievalPolicy fields cannot be set from either memory-eval CLI, so their defaults are unmeasurable by the harness every publis...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/250",
       "reviewBy": "2027-03-16"
     },
     {
