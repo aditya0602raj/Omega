@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,11 @@ describe("Omega Agents Phase 3 MCP", () => {
     // Minimal environment plus the explicit grant: no host secret, cwd is the workspace.
     expect(start.envKeys).toContain("RECORDS_MODE"); expect(start.envKeys).not.toContain("OMEGA_P3_HOST_SECRET");
     expect(start.cwd).toBe(root);
+    const harnessPkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+    const initLog = log.find((l) => l.kind === "initialize");
+    expect(initLog?.clientInfo).toEqual({ name: "omega-agents", version: harnessPkg.version });
+    expect((initLog?.clientInfo as { version?: string } | undefined)?.version).not.toBe("0.0.1");
+    expect((initLog?.clientInfo as { version?: string } | undefined)?.version).not.toBe("0.1.0");
     expect(log.filter((l) => l.kind === "call").map((l) => `${String(l.name)}:${JSON.stringify(l.args)}`)).toEqual(['lookup:{"id":"a1"}', 'delete_record:{"id":"b2"}']);
     // The server stopped when the run settled.
     expect(await gone(start.pid as number)).toBe(true);

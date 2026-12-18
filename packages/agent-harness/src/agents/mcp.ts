@@ -1,4 +1,19 @@
+import { readFileSync } from "node:fs";
 import { lstat } from "node:fs/promises";
+
+const AGENT_HARNESS_VERSION: string = (() => {
+  for (const rel of ["../../package.json", "../package.json", "./package.json"]) {
+    try {
+      const parsed = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { name?: unknown; version?: unknown };
+      if (typeof parsed.name === "string" && /^@(omega|future-agi)\//.test(parsed.name) && typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next manifest path
+    }
+  }
+  return "0.0.0-dev";
+})();
 import path from "node:path";
 import { importMcpTools, McpStdioClient, type JsonObject, type McpClient, type ToolDefinition } from "@omega/core";
 import type { OmegaAgentMcpOptions, OmegaAgentMcpServer } from "./extension-types.js";
@@ -120,7 +135,7 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
       const info = await lstat(cwd);
       if (!info.isDirectory()) throw new Error(`mcp server "${server.name}": cwd is not a directory`);
       const client = new McpStdioClient({ command: server.command, args: server.args ?? [], cwd, env: { ...(server.env ?? {}) },
-        clientInfo: { name: "omega-agents", version: "0.0.1" }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
+        clientInfo: { name: "omega-agents", version: AGENT_HARNESS_VERSION }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
       const entry: { client: McpClient; pid: number | undefined } = { client, pid: undefined };
       started.push(entry);
       // importMcpTools maps the listed tools in order, so index i of the import IS listed[i].
