@@ -14,7 +14,7 @@
       "packages/cli/src/memory-command.ts:2488-2573": [{ "text": "if (metadata !== undefined) options.metadata = metadata;", "sha": "a4ecfc6a0cd6" }],
       "packages/cli/src/memory-command.ts:2642-2664": [{ "text": "}", "sha": "23434185796d" }],
       "packages/cli/src/memory-command.ts:2722-2735": [{ "text": "const actor = actorFromArgs(args);", "sha": "7af56b810f63" }],
-      "packages/cli/src/memory-command.ts:3843-3846": [{ "text": "return { args: [...flags.map((token) => MEMORY_READ_SELECTOR_ALIASES.get(token) ?? token), ...rest] };", "sha": "4433bd8cf57a" }],
+      "packages/cli/src/memory-command.ts:3842-3845": [{ "text": "return { args: [...flags.map((token) => MEMORY_READ_SELECTOR_ALIASES.get(token) ?? token), ...rest] };", "sha": "4433bd8cf57a" }],
       "packages/cli/src/memory-command.ts:448-512": [{ "text": "omega memory consolidation receipt list [--receipt-store .omega/memory-consolidation-receipts.json] [--status ready] [--json]", "sha": "072a4d9f4215" }],
       "packages/cli/src/memory-command.ts:523": [{ "text": "if (kind !== undefined) input.kind = kind;", "sha": "992a64d6270e" }],
       "packages/cli/src/memory-command.ts:534-543": [{ "text": "input,", "sha": "8e4e95136f72" }],
