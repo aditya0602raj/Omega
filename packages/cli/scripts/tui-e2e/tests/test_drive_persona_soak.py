@@ -71,9 +71,11 @@ class DrivePersonaSoakTests(unittest.TestCase):
         markers = [action.data.decode() for action in waits]
         self.assertNotIn("done in", markers)
         self.assertFalse(any(marker.startswith("Echo:") for marker in markers))
-        timed = [action for action in waits if action.metric == "turnTime"]
-        self.assertEqual([action.data for action in timed], [b"type a task"])
-        self.assertTrue(all(action.latest for action in timed))
+        timed = [index for index, action in enumerate(waits) if action.metric == "turnTime"]
+        self.assertEqual([waits[index].data for index in timed], [b"type a task"])
+        self.assertTrue(all(waits[index].latest for index in timed))
+        busy = waits[timed[0] - 1]
+        self.assertEqual((busy.data, busy.compact), (b"to interrupt", True))
         self.assertIn("do not run it", CODE_PASTE)
 
     def test_non_echo_narrow_answer_passes_without_done_in(self) -> None:
@@ -94,6 +96,24 @@ class DrivePersonaSoakTests(unittest.TestCase):
         raw = 'select\nsession: 0 turns\n"modelTurn":false,"credentialStoreInsp  ected":false}'
         results = {item["id"]: item["status"] for item in classify_transcript(persona, raw, 0, backend="cliproxy")}
         self.assertEqual(results["slash-heavy.status"], "pass")
+
+    def test_non_echo_wide_turn_needs_done_in_after_its_user_row(self) -> None:
+        coder = next(item for item in PERSONAS if item.name == "coder")
+        stalled = "▌ you  def greet(name):\n▌ omega  ▓░░ thinking…\n⚠ Omega wants to run this command\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(coder, stalled, 0, backend="cliproxy")}
+        self.assertEqual(results["coder.response"], "fail")
+        failed = "▌ you  def greet(name):\n▌ omega  thinking\n✗ failed after 4s — rate limited\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(coder, failed, 0, backend="cliproxy")}
+        self.assertEqual(results["coder.response"], "fail")
+
+    def test_non_echo_follow_up_must_settle_after_its_own_user_row(self) -> None:
+        persona = next(item for item in PERSONAS if item.name == "interrupter")
+        dropped = "▌ you  interrupt me\n▌ omega  Sure.\n✓ done in 2s\n› follow-up after Esc\n› type a task\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, dropped, 0, backend="cliproxy")}
+        self.assertEqual(results["interrupter.follow-up"], "fail")
+        answered = dropped + "▌ you  follow-up after Esc\n▌ omega  Done.\n✓ done in 3s\n"
+        results = {item["id"]: item["status"] for item in classify_transcript(persona, answered, 0, backend="cliproxy")}
+        self.assertEqual(results["interrupter.follow-up"], "pass")
 
     def test_non_echo_answer_counts_a_turn_settled_before_later_commands(self) -> None:
         persona = next(item for item in PERSONAS if item.name == "non-coder")

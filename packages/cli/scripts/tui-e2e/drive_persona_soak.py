@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -48,10 +49,12 @@ TUI_ERROR_MARKERS = (
     "Message stopped:",
     "was refused and did not run",
     "was declined",
+    "✗ failed after",
 )
 
 USER_ROW = "▌ you"
 ASSISTANT_ROW = "▌ omega"
+FOLLOW_UP_PROMPT = "follow-up after Esc"
 
 # The closing comment keeps a real model explaining rather than asking to run the code.
 CODE_PASTE = "def greet(name):\n    return f'hello {name}'\n\nprint(greet('omega'))\n\n# What does this print? Explain it; do not run it."
@@ -160,7 +163,7 @@ def interrupter_actions(response_marker: str = "Echo: follow-up after Esc") -> l
             submit(),
             write(b"\x1b"),
             wait_for("type a task"),
-            write("follow-up after Esc", delay=0.3),
+            write(FOLLOW_UP_PROMPT, delay=0.3),
             submit(),
             wait_for(response_marker, timeout=60.0, metric="firstToken"),
         ]
@@ -332,8 +335,10 @@ def persona_actions(persona: Persona, backend: str) -> list[InputAction]:
     for action in actions:
         marker = action.data.decode("utf-8", "replace") if action.kind == "wait_for" else ""
         if action.kind == "wait_for" and (marker.startswith("Echo:") or marker == "done in"):
-            # A real answer's text is unknown and a narrow status line truncates "done in",
-            # so the turn is timed until the composer is idle again.
+            # A real answer's text is unknown and a narrow status line truncates "done in", so the turn is
+            # timed until the composer is idle again. Waiting for the busy hint first keeps a frame drawn
+            # before the prompt or the submit from passing as the settled turn.
+            model_actions.append(wait_for("to interrupt", compact=True))
             model_actions.append(wait_for("type a task", timeout=120.0, metric="turnTime"))
         else:
             model_actions.append(action)
@@ -352,6 +357,16 @@ def tracked_command(command: list[str], pid_file: Path) -> list[str]:
     ]
 
 
+def settled_after_user_row(clean: str, prompt: str | None, wide: bool) -> bool:
+    """Whether a turn settled after its user row: "done in" on a wide status line, else the model's row."""
+    pattern = re.escape(USER_ROW) + (r"\s+" + re.escape(prompt) if prompt else "")
+    match = re.search(pattern, clean)
+    if match is None:
+        return False
+    tail = clean[match.end():]
+    return "done in" in tail if wide else ASSISTANT_ROW in tail
+
+
 def classify_transcript(
     persona: Persona,
     raw: str,
@@ -366,12 +381,12 @@ def classify_transcript(
             suffix in milestone.id for suffix in (".response", ".answer", ".first-response", ".follow-up")
         )
         if backend != "echo" and response_milestone:
-            # Later commands and /exit replace the final frame and a narrow status line truncates
-            # "done in", so look anywhere in the stream for the model's row after the user's.
-            user_row = clean.find(USER_ROW)
-            answered = user_row >= 0 and ASSISTANT_ROW in clean[user_row:]
+            # Later commands and /exit replace the final frame, so read the stream after the turn's user row;
+            # a narrow status line truncates "done in", so there the model's row stands in for it.
+            prompt = FOLLOW_UP_PROMPT if milestone.id.endswith(".follow-up") else None
+            answered = settled_after_user_row(clean, prompt, wide=persona.columns >= DEFAULT_COLUMNS)
             present = answered and not any(marker.lower() in searchable for marker in TUI_ERROR_MARKERS)
-            detail = "model answered without an error or refusal card"
+            detail = "turn settled without an error or refusal card"
         else:
             present = all(marker_in(searchable, marker.lower(), compact=True) for marker in milestone.markers)
             detail = "response marker observed"
@@ -383,7 +398,7 @@ def classify_transcript(
         else:
             status = "fail"
             if backend != "echo" and response_milestone:
-                detail = "no model answer, or an error/refusal card was observed"
+                detail = "turn did not settle, or an error/refusal card was observed"
             else:
                 detail = "response marker missing"
         results.append({"id": milestone.id, "status": status, "detail": detail})
