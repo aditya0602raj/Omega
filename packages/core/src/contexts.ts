@@ -5463,11 +5463,26 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     agentId: request.agent.id,
     sessionId: request.context.sessionId
   };
+  const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
+  const needsAllVisibleRecords = barMemOpts !== undefined || (alwaysAttach && ownDataValue(request.options, "factResolveAuto") === true);
+  const findLive = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+  const hasFindLive = typeof findLive === "function";
+  const useBoundedDigestLookup = !needsAllVisibleRecords && hasFindLive;
   let listed: MemoryRecord[];
   let digests: MemoryRecord[];
   try {
     // The store's own tenant rule first, then the caller's own scopes and exactly the caller's owner (or none).
-    listed = await request.memory.list(undefined, { identity });
+    listed = useBoundedDigestLookup
+      ? await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+          request.memory,
+          { hasSessionDigest: true, identity }
+        )
+      : hasFindLive
+        ? await (findLive as (q: { readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+            request.memory,
+            { identity }
+          )
+        : await request.memory.list(undefined, { identity });
     digests = listed.filter((record) => sessionDigestOf(record) !== undefined
       && memoryPolicy.scopes.includes(record.scope) && (ownField(record, "ownerId") ?? null) === (ownerId ?? null));
   } catch {
@@ -5492,7 +5507,26 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     : boostedReserve;
   let erasedIds: ReadonlySet<string> | undefined;
   if (reflectorOn) {
-    const liveIds = new Set(listed.map((record) => record.id));
+    let liveIds: Set<string>;
+    if (useBoundedDigestLookup) {
+      const referencedIds = new Set<string>();
+      for (const digest of digests) {
+        const parsed = sessionDigestOf(digest);
+        if (parsed === undefined) continue;
+        for (const sentence of parsed.sentences) {
+          referencedIds.add(sentence.sourceId);
+        }
+      }
+      const liveSources = referencedIds.size > 0
+        ? await (findLive as (q: { readonly ids: readonly string[]; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+            request.memory,
+            { ids: [...referencedIds], identity }
+          )
+        : [];
+      liveIds = new Set(liveSources.map((record) => record.id));
+    } else {
+      liveIds = new Set(listed.map((record) => record.id));
+    }
     const missing = new Set(storeErasedIdsFor(request.memory) ?? []);
     for (const digest of digests) {
       const parsed = sessionDigestOf(digest);
@@ -5503,7 +5537,6 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
     }
     if (missing.size > 0) erasedIds = missing;
   }
-  const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
   let barMemBuffer: Awaited<ReturnType<typeof runBarMemReconstructiveRetrieval>> | undefined;
   if (barMemOpts !== undefined) {
     const visibleForBarMem = listed.filter(

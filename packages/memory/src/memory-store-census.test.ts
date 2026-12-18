@@ -611,6 +611,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   explicitSupersession: "a local detectedPairMeta map's boolean in dreaming/engine.ts: the newer record explicitly supersedes the older one; not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
+  sessionDigest: "a session digest container; memory code only tests its presence for the bounded session-digest index, and core looks up referenced source record ids through findLive ids validation",
   trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity"
 };
 
