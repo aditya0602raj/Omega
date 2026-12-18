@@ -2423,11 +2423,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // ran only after some LATER turn settled — out of order, behind whatever the user typed next.
   // Deferred a microtask so the Composer's own handling of the same key can't re-set the old draft
   // over the restored text. Controllers without steering (mock/demo) keep the queue as it was.
-  const returnHeldWorkToComposer = (): void => {
+  const returnHeldWorkToComposer = (onlyIds?: ReadonlySet<number>): void => {
     if (steerController === undefined) { return; }
     const steers = steerController.takePendingSteers();
-    const queued = turnQueue.snapshot().items.map((it) => it.input);
-    if (queued.length > 0) { turnQueue.clear(); }
+    const queuedItems = turnQueue.snapshot().items;
+    const heldItems = onlyIds === undefined ? queuedItems : queuedItems.filter((item) => onlyIds.has(item.id));
+    const queued = heldItems.map((it) => it.input);
+    if (onlyIds === undefined) {
+      if (queued.length > 0) { turnQueue.clear(); }
+    } else {
+      for (const item of heldItems) { turnQueue.remove(item.id); }
+    }
     // T7 — the draft this composes with is the LIVE one. The key lands straight off the last
     // keystroke, and the flush then WRITES the composer: composing with the painted copy meant the
     // uncommitted tail was not merely left out of the restored text, it was overwritten by it.
@@ -2492,13 +2498,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
-  const stopTurnAndFlushHeldWork = (): void => {
+  const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
     cancelBridgedCommands();
+    // Return only the work that was already held when Esc arrived. A follow-up submitted after Esc
+    // belongs to the next turn and must stay queued while the interrupted turn is flushed.
+    returnHeldWorkToComposer(queuedAtEsc);
     if (!requestManagedControl("cancel")) { controller.interrupt(); }
     lastEscRef.current = 0;
     lastBusyEscAtRef.current = Date.now();
-    // W2-02 — the held work comes back into the composer, exactly as Ctrl-C returns it.
-    returnHeldWorkToComposer();
   };
 
   // Global keys when no overlay owns input: Ctrl-C / Esc interrupt an active turn (Ctrl-C exits when idle);
@@ -2653,6 +2660,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (state.status.busy) {
         lastEscRef.current = 0;
         const escAt = Date.now();
+        const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
         busyEscAtRef.current = escAt;
         cancelBusyEsc();
         busyEscTimerRef.current = setTimeout(() => {
@@ -2663,7 +2671,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (composerClaimedEscSince(escAt) || !busyRef.current) {
             return;
           }
-          stopTurnAndFlushHeldWork();
+          stopTurnAndFlushHeldWork(queuedAtEsc);
         }, COMPOSER_ALT_ENTER_MS);
         return;
       }
