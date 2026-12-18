@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2345-2389`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2356-2400`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
 
 </details>
 
@@ -613,7 +613,7 @@ The test also checks the Dockerfile's build stage, user, port and `HOST`. The im
 
 <details><summary>Source</summary>
 
-The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-59`.
+The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-60`.
 
 </details>
 
@@ -853,7 +853,7 @@ Put your vendor's real price in `YOUR_PRICE` in `budget.ts` before you rely on t
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:204-212`. The built-in price under that id: `packages/core/src/model-list-prices.ts:119-121`.
+`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:264-272`. The built-in price under that id: `packages/core/src/model-list-prices.ts:119-121`.
 
 </details>
 

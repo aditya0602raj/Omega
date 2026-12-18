@@ -10,9 +10,10 @@ import { setManagedSettingsSystemPathForTests } from "../chat/managed-settings.j
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { chatCommand } from "../chat-command.js";
-import type { ModelProvider } from "@omega/core";
+import { ModelProviderHttpError, type ModelProvider } from "@omega/core";
 import {
   buildScrubbedCrashReport,
+  classifyTelemetryErrorClass,
   clearTelemetryQueue,
   createTelemetryClient,
   ensureTelemetryInstallId,
@@ -31,6 +32,7 @@ import {
   saveTelemetryQueue,
   scrubCrashText,
   telemetryCommand,
+  telemetryHttpStatus,
   type QueuedTelemetryEvent,
 } from "./index.js";
 
@@ -113,6 +115,40 @@ async function startCaptureServer(
 }
 
 describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
+  it("classifies named Google provider statuses instead of collapsing them into other", () => {
+    expect(classifyTelemetryErrorClass('{"status":"RESOURCE_EXHAUSTED"}')).toBe("rate_limit");
+    expect(classifyTelemetryErrorClass('{"status":"UNAVAILABLE"}')).toBe("5xx");
+    expect(classifyTelemetryErrorClass('{"status":"DEADLINE_EXCEEDED"}')).toBe("5xx");
+    expect(classifyTelemetryErrorClass('{"status":"PERMISSION_DENIED"}')).toBe("auth");
+    expect(classifyTelemetryErrorClass('{"status":"UNAUTHENTICATED"}')).toBe("auth");
+  });
+
+  it("reads the provider error's HTTP status for tui_provider_error.http_status, never from the message", () => {
+    const retired = new ModelProviderHttpError("Model provider gemini-2.5-flash failed: 404 model no longer available", 404);
+    expect(telemetryHttpStatus(retired)).toBe(404);
+    expect(telemetryHttpStatus(Object.assign(new Error("gone"), { statusCode: 410 }))).toBe(410);
+    expect(telemetryHttpStatus(Object.assign(new Error("bad"), { httpStatus: 400 }))).toBe(400);
+    expect(telemetryHttpStatus(new Error("turn failed", { cause: retired }))).toBe(404);
+    // No status field: the code in the message text is not trusted.
+    expect(telemetryHttpStatus(new Error("Model provider x failed: 404 not found"))).toBeUndefined();
+    expect(telemetryHttpStatus("failed: 503")).toBeUndefined();
+    expect(telemetryHttpStatus(undefined)).toBeUndefined();
+    // A DOMException-style legacy numeric code or an out-of-range value is not an HTTP status.
+    expect(telemetryHttpStatus(Object.assign(new Error("aborted"), { status: 20 }))).toBeUndefined();
+    expect(telemetryHttpStatus(Object.assign(new Error("odd"), { status: 404.5 }))).toBeUndefined();
+    // The error object (not its message string) is classified, so a status-only 429 is a rate limit.
+    expect(classifyTelemetryErrorClass(new ModelProviderHttpError("Model provider x failed", 429))).toBe("rate_limit");
+    expect(
+      sanitizeTelemetryProperties("tui_provider_error", {
+        provider: "google",
+        model: "gemini-2.5-flash",
+        error_class: classifyTelemetryErrorClass(retired),
+        http_status: telemetryHttpStatus(retired),
+        surface: "tui",
+      }),
+    ).toMatchObject({ provider: "google", error_class: "other", http_status: 404, surface: "tui" });
+  });
+
   it("enforces strict per-event property allow-list so prompts, paths, args, keys, and URLs are never emitted", () => {
     const fakeSecret = ["sk", "ant", "api03", "a".repeat(24)].join("-");
     const sanitized = sanitizeTelemetryProperties("tui_turn_completed", {

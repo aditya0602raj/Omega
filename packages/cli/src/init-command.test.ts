@@ -188,7 +188,7 @@ describe("init CLI command", () => {
       const agents = await readFile(path.join(target, "AGENTS.md"), "utf8");
       expect(agents).toContain("First Run Posture");
       expect(agents).toContain("Lifecycle Workplan");
-      // OME-2616: the scaffold explains the guardrail it declares without a check (runs report it `unenforced` and go on).
+      // the scaffold explains the guardrail it declares without a check (runs report it `unenforced` and go on).
       const approvalLine = agents.split("\n").find((line) => line.startsWith("- approval-for-external-actions:"));
       expect(approvalLine).toContain("no check attached: each run reports it `unenforced` and goes on");
       expect(approvalLine).toContain("tool approval policies and workflow approval steps gate these actions");

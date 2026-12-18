@@ -78,17 +78,17 @@ Live mode skips the agent and certifies with `live: true`: `examples/cookbook/11
 
 <!-- include: examples/cookbook/11-byo-provider-adapter/index.mjs#L17-L24 -->
 ```js
-import { estimateSerializedInputTokensUpperBound, runAgent, tool } from "@omega/core";
+import { estimateSerializedInputTokensUpperBound, runAgent, tool } from "@future-agi/omega-core";
 import {
   createOmegaModelProviderAdapter,
   runOmegaModelProviderConformanceKit
-} from "../../../packages/model-provider-adapter/dist/index.js";
+} from "@future-agi/omega-model-provider-adapter";
 import { isMain } from "../_shared/fixtures.mjs";
-import { isLive, lastToolOutputs, liveOrScripted } from "@omega/core/testing";
+import { isLive, lastToolOutputs, liveOrScripted } from "@future-agi/omega-core/testing";
 import { startInferenceService } from "./inference-service.mjs";
 ```
 
-The model provider adapter is published as `@future-agi/omega-model-provider-adapter`. This checkout-based recipe imports its built file by path.
+The model provider adapter is published as `@future-agi/omega-model-provider-adapter`, and this recipe imports it directly by package name.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6730-6832`. The single smoke call: `packages/core/src/models.ts:6476`. The challenge: `packages/core/src/models.ts:9605-9635`. The exact match: `packages/core/src/models.ts:9597-9603`. The status rule: `packages/core/src/models.ts:7436-7446`. The redaction: `packages/core/src/models.ts:7458-7475`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6762-6864`. The single smoke call: `packages/core/src/models.ts:6508`. The challenge: `packages/core/src/models.ts:9708-9738`. The exact match: `packages/core/src/models.ts:9700-9706`. The status rule: `packages/core/src/models.ts:7468-7478`. The redaction: `packages/core/src/models.ts:7490-7507`.
 
 </details>
 

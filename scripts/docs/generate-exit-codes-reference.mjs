@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1403`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1533`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -80,7 +80,7 @@ export const SECTIONS = [
         says: "omega deploy needs a target",
         note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:265`)."
       },
-      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:254`). In the scratch HOME the one warning is `credentials: none connected`." }
+      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:258`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
   },
   {
@@ -121,14 +121,14 @@ export const SECTIONS = [
       {
         args: ["eval", "--spec", "agent/omega.agent.json", "--suite", "missing.eval.json", "--fail-on-regression"],
         expect: 2,
-        says: "ENOENT: no such file or directory, open 'missing.eval.json'",
+        says: "suite file not found: missing.eval.json",
         note: "With `--fail-on-regression`, a suite file that cannot be read is a configuration error and exits 2. Without the flag, the same command exits 1."
       },
       {
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:1835`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2098`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -235,7 +235,7 @@ export const SECTIONS = [
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "0"],
         expect: 2,
         says: "society run: --token-budget needs a whole number of tokens of at least 1",
-        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:86`)."
+        note: "`omega society run` refuses, before any model call, a `--token-budget` that is not a whole number of at least 1 and a `--cost-budget-usd` that is not a plain decimal amount above 0 (such as `1.5` tokens or `1e3` dollars). A run that its `--token-budget` or `--cost-budget-usd` stops exits 3, and `terminatedBy` names the budget, the amount used and the limit (`packages/cli/src/society-run-command.ts:87`)."
       },
       {
         args: ["society", "run", "--goal", "x", "--model", "echo", "--token-budget", "1.5"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7565`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10411-10417`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7910`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10823-10829`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -351,25 +351,25 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor the same way; `auth login` and `auth logout` refuse the same way (`packages/cli/src/auth-command.ts:320-324`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor the same way; `auth login` and `auth logout` refuse the same way (`packages/cli/src/auth-command.ts:418-422`, `packages/cli/src/auth-command.ts:732-735`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:84-86`, `packages/cli/src/connect/setup-provider-flag.ts:54`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:107-111`, `packages/cli/src/connect/setup-provider-flag.ts:59`)."
       },
       {
         args: ["setup", "--provider", "openai"],
         expect: 2,
         says: "omega setup --provider openai asks for the openai key in a terminal, and there is none here, so nothing was stored. Store it with: omega login openai --api-key --key <key>",
-        note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:53-65`, `packages/cli/src/connect/setup-provider-flag.ts:79-97`)."
+        note: "A vendor that needs a key, with none stored or set and no terminal to ask for one. With no terminal, a vendor whose key is stored or set is reported ready and exits 0, and `ollama` and `lmstudio`, which need no key, exit 0 with nothing stored; with `--add` or `--force`, every vendor that needs a key exits 2 this way. In a terminal it asks for that vendor's key. `--json` and the headless flags refuse `--provider` with exit 2 first, naming the answers' `backend` (`packages/cli/src/connect/setup-provider-flag.ts:58-74`, `packages/cli/src/connect/setup-provider-flag.ts:88-106`)."
       },
       {
         args: ["setup", "--provider", "ollama", "--add"],
         expect: 2,
         says: "omega setup --provider ollama --add asks in a terminal for an optional key, and there is none here, so nothing was stored. ollama is a local model server and needs no key. Start the Ollama server (ollama serve)",
-        note: "`ollama` and `lmstudio` with `--add` or `--force` and no terminal: nothing is stored, and the message says where `omega chat --backend <vendor>` looks for the server and names that command, never `omega login`. With neither flag they exit 0 with the same pointer (`packages/cli/src/connect/setup-provider-flag.ts:79-91`, `packages/cli/src/connect/setup-provider-flag.ts:104-111`)."
+        note: "`ollama` and `lmstudio` with `--add` or `--force` and no terminal: nothing is stored, and the message says where `omega chat --backend <vendor>` looks for the server and names that command, never `omega login`. With neither flag they exit 0 with the same pointer (`packages/cli/src/connect/setup-provider-flag.ts:88-100`, `packages/cli/src/connect/setup-provider-flag.ts:113-120`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
@@ -381,7 +381,7 @@ export const SECTIONS = [
         args: ["web", "--prot", "0"],
         expect: 2,
         says: "omega web: an unrecognised option (argument 1).",
-        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1478-1479`, `packages/cli/src/unrecognised-option.ts:22-29`)."
+        note: "A flag `omega web` does not take, named only by its position, so a value glued to it is not shown; nothing is served. The `=` form of a flag it takes also names its two-argument form (`--backend=` exits 1 with its own message), and a stray word is named as typed (`packages/cli/src/web-command.ts:1495-1496`, `packages/cli/src/unrecognised-option.ts:22-29`)."
       },
       {
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
@@ -410,7 +410,7 @@ export const SECTIONS = [
         args: ["chat", "--print", "hello"],
         expect: 1,
         says: "omega chat did not start: unknown flag --print",
-        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:225-229`)."
+        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:224-233`)."
       },
       {
         args: ["chat", "--json", "hello"],
@@ -561,7 +561,7 @@ export const SECTIONS = [
     intro: "`agent-harness` is the `@omega/agent-harness` package's own bin, run here as `node packages/agent-harness/dist/cli.js`.",
     cases: [
       { bin: "agent-harness", args: ["--help"], expect: 0, says: "usage: agent-harness", note: "Help goes to stdout with exit 0." },
-      { bin: "agent-harness", args: ["no-such-command"], expect: 2, says: "usage: agent-harness", note: "An unknown command prints usage to stderr and exits 2; a thrown error exits 1 (`packages/agent-harness/src/cli.ts:355-356`)." },
+      { bin: "agent-harness", args: ["no-such-command"], expect: 2, says: "usage: agent-harness", note: "An unknown command prints usage to stderr and exits 2; a thrown error exits 1 (`packages/agent-harness/src/cli.ts:356-357`)." },
       {
         bin: "agent-harness",
         args: ["run", "x", "--model", "echo", "--max-turns", "0"],

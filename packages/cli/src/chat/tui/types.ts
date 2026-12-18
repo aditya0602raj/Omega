@@ -58,7 +58,7 @@ export interface TuiMessage {
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
   /**
-   * A restored `/compact` summary row (OME-1102): its label (`summary (turns 1–2)`) and the summary
+   * A restored `/compact` summary row: its label (`summary (turns 1–2)`) and the summary
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
    */
   readonly compactionSummary?: TuiCompactionSummary;
@@ -221,6 +221,8 @@ export interface TuiStatus {
   };
   /** Number of available tools (Gateway + MCP + local) shown in the TUI HUD. */
   readonly toolCount?: number;
+  /** True when opt-in automatic per-turn model selection is enabled. */
+  readonly autoModel?: boolean;
 }
 
 /** A server-authoritative resource associated with a managed conversation. */
@@ -319,6 +321,8 @@ export type TuiApprovalDenyCause = "interrupted" | "timed_out";
 export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
+  /** Display-only count of sensitive spans masked when sanitizing this card for terminal display. */
+  readonly maskedSpanCount?: number;
   readonly id: string;
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
@@ -478,6 +482,8 @@ export interface ChatTuiController {
   selectModel?(vendor: string): void;
   /** Switch to a concrete vendor/model pair in this live session. */
   switchModel?(vendor: string, modelId?: string, requestedName?: string): Promise<TuiModelSwitchResult>;
+  /** Opt-in per-turn automatic model selection toggle. */
+  setAutoModel?(enabled: boolean): void;
   /**
    * Ask each local model server (Ollama, LM Studio) whether it is running and which models it has, then push
    * the model options again (`onModelOptions`). The App calls it when the model picker or the first-run
@@ -573,7 +579,7 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
-  /** OME-2200: the id of the session this controller runs now (local controllers), for the live session view. */
+  /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;

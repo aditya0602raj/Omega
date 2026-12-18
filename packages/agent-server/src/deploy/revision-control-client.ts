@@ -21,7 +21,7 @@ export type ControlReply = ActivationReceipt | { readonly phase: "prepared"; rea
 export type StopReply = { readonly stopped: StopState };
 type ControlRequest = ActivationRequest | RevisionStopRequest;
 export class RevisionControlError extends Error {
-  /** OME-57: the admission CAS's own fixed refusal a failed activate answered with (its `cause`), so the deploy can say why; never other text. */
+  /** the admission CAS's own fixed refusal a failed activate answered with (its `cause`), so the deploy can say why; never other text. */
   readonly refusal?: string;
   constructor(readonly outcome: "rejected" | "unknown", readonly authorityMoved = false, refusal?: unknown) {
     super(`Revision control ${outcome}; reconcile pending activation before cleanup.`);
@@ -151,7 +151,7 @@ async function execControl(docker: DockerRunner, containerId: string, controlPor
 }
 
 /**
- * The deployment's stop state read on its revision control endpoint (GET /revision/stop-state, OME-1246), with the control-only
+ * The deployment's stop state read on its revision control endpoint (GET /revision/stop-state), with the control-only
  * credential on stdin to a root exec, as stop and resume are sent: never the serve token, so a project auth policy that refuses a
  * bearer-only serve request does not hide it. Only at, by, reason and cancelInFlight are kept, each of the type the stop has; any
  * other reply (an older boot answers 404, a transport failure, a malformed body) throws.

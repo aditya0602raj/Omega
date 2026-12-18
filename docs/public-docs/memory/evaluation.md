@@ -957,7 +957,7 @@ The input: `packages/memory/src/eval/jscore-arm.ts:255-284`. The report and its 
 
 <details><summary>Source</summary>
 
-The subpath is `"./eval"` in `packages/memory/package.json:25-28` and `"./harness-os-memory-eval"` in `packages/core/package.json:189-192`. The barrel is `packages/memory/src/eval/index.ts:38-140`, and the root barrel star-exports it at `packages/memory/src/index.ts:30`.
+The subpath is `"./eval"` in `packages/memory/package.json:30-33` and `"./harness-os-memory-eval"` in `packages/core/package.json:189-192`. The barrel is `packages/memory/src/eval/index.ts:38-140`, and the root barrel star-exports it at `packages/memory/src/index.ts:30`.
 
 </details>
 
@@ -992,7 +992,7 @@ LoCoMo has no retrieval task, so its recall numbers here are not comparable to a
 
 <details><summary>Source</summary>
 
-The lanes and graders are listed in `packages/memory/src/eval/index.ts:9-18`, and the runner labels the LongMemEval retrieval grader in `packages/bench/src/memory-eval-run.ts:670-692`. The LongMemEval metrics are ported in `packages/memory/src/eval/metrics.ts:1-25`, and the scored LoCoMo categories are `LOCOMO_SCORED_CATEGORIES`, `packages/memory/src/eval/locomo-scorer.ts:167`.
+The lanes and graders are listed in `packages/memory/src/eval/index.ts:9-18`, and the runner labels the LongMemEval retrieval grader in `packages/bench/src/memory-eval-run.ts:714-736`. The LongMemEval metrics are ported in `packages/memory/src/eval/metrics.ts:1-25`, and the scored LoCoMo categories are `LOCOMO_SCORED_CATEGORIES`, `packages/memory/src/eval/locomo-scorer.ts:167`.
 
 </details>
 
@@ -1382,7 +1382,7 @@ The datasets are not in the repository. LoCoMo is `data/locomo10.json` from `git
 
 <details><summary>Source</summary>
 
-The runner's flags and defaults are read in `packages/bench/src/memory-eval-cli.ts:256-341`, and its usage is `packages/bench/src/memory-eval-cli.ts:2-61`. `--provider` is resolved in `packages/bench/src/memory-eval-provider.ts:79-120`. Every arm's store comes from `createEvalStore`, `packages/bench/src/memory-eval-run.ts:266-272`. The Vertex AI embedder and the `vertex` provider read their key from those variables in `packages/bench/src/memory-eval-embedder.ts:123-180`. The arm flags are `packages/bench/src/memory-eval-flags.ts`.
+The runner's flags and defaults are read in `packages/bench/src/memory-eval-cli.ts:256-341`, and its usage is `packages/bench/src/memory-eval-cli.ts:2-61`. `--provider` is resolved in `packages/bench/src/memory-eval-provider.ts:79-120`. Every arm's store comes from `createEvalStore`, `packages/bench/src/memory-eval-run.ts:288-294`. The Vertex AI embedder and the `vertex` provider read their key from those variables in `packages/bench/src/memory-eval-embedder.ts:123-180`. The arm flags are `packages/bench/src/memory-eval-flags.ts`.
 
 </details>
 

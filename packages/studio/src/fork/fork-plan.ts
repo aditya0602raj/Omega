@@ -44,7 +44,7 @@ export interface StudioPlannedFork {
   readonly plan: StudioForkPlan;
   /** The request's allowUnfingerprintedCheckpoint, carried only when it is true: the run starts from a checkpoint written before graph fingerprints. */
   readonly allowUnfingerprintedCheckpoint?: true;
-  /** Validated breakpoints requested for the forked/replayed run (OME-1561). */
+  /** Validated breakpoints requested for the forked/replayed run. */
   readonly breakpoints?: StudioBreakpoints;
 }
 

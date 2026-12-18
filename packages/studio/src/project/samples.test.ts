@@ -134,11 +134,11 @@ describe("the house model with no key", () => {
     expect(need.ready).toBe(true);
   });
 
-  it("OME-1544 AC4: non-Vertex vendor smoke drives POST /studio/v1/runs {entry:'support'} to a succeeded non-empty answer over OpenAI API without Vertex credentials", async () => {
+  it("AC4: non-Vertex vendor smoke drives POST /studio/v1/runs {entry:'support'} to a succeeded non-empty answer over OpenAI API without Vertex credentials", async () => {
     const seenAuth: string[] = [];
     const seenUrls: string[] = [];
     const seenModels: string[] = [];
-    const vendorKey = ["sk", "ome1544", "vendor", "smoke", "12345678"].join("-");
+    const vendorKey = ["sk", "ref1544", "vendor", "smoke", "12345678"].join("-");
     const reply = "Your order A-1003 (Wool scarf) is currently in transit and expected soon.";
 
     const origFetch = globalThis.fetch;
@@ -188,7 +188,7 @@ describe("the house model with no key", () => {
     for (const k of Object.keys(savedEnv)) delete process.env[k];
     process.env.OPENAI_API_KEY = vendorKey;
 
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1544-smoke-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1544-smoke-"));
     const devStore = await StudioDevStore.open({ location: path.join(dir, "studio.sqlite") });
     const { project } = await loadSamples();
     const server = await startStudioServer({ project, devStore });

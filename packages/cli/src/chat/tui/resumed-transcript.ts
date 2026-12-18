@@ -63,9 +63,9 @@ export function compactionSummaryLabel(span: ResumedSummarySpan | undefined): st
 
 /**
  * The operator-facing repaint of a persisted conversation: the user/assistant exchange, without the
- * controller's steering rows. A compaction summary is a summary row (OME-1102): a system block
+ * controller's steering rows. A compaction summary is a summary row: a system block
  * labelled with the turns it folded (`rowTurns[index]`, from `transcriptRowTurns`). A fenced summary shows its decoded
- * text under one short label (OME-1135); `compactionSummary.text` keeps the stored text. It is not a user turn.
+ * text under one short label; `compactionSummary.text` keeps the stored text. It is not a user turn.
  */
 export function resumedConversationMessages(messages: readonly Message[], rowTurns?: readonly ResumedSummarySpan[]): TuiMessage[] {
   const out: TuiMessage[] = [];

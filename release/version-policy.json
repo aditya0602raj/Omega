@@ -33,7 +33,14 @@
       "@omega/workflow-runtime-adapter",
       "@omega/workflow-local-provider",
       "@omega/workflow-graph-provider",
-      "@omega/studio-adapter-omega-agents"
+      "@omega/studio-adapter-omega-agents",
+      "@omega/langchain-adapter",
+      "@omega/computer-use-provider",
+      "@omega/hub",
+      "@omega/bridge-runtime-node",
+      "@omega/studio-adapter-bridge",
+      "@omega/studio",
+      "@omega/agent-server"
     ]
   },
   "deprecation": {
@@ -97,6 +104,16 @@
       "version": "1.4.1",
       "date": "2026-12-16",
       "commit": "1e03d0ec409e112a27f7b6ef3172e38f98952709"
+    },
+    {
+      "version": "1.4.2",
+      "date": "2026-12-16",
+      "commit": "f8d3e2e1649150796aa1e9ef66e99518f3738a62"
+    },
+    {
+      "version": "1.5.0",
+      "date": "2026-12-17",
+      "commit": "9526fd88f8b9df7b26bcf543ae943cc16eb2ce7d"
     }
   ]
 }

@@ -1116,3 +1116,178 @@ describe("resolveConnectBackend", () => {
     expect(readFileSync(path.join(home, "connect.json"), "utf8")).toBe(before);
   });
 });
+
+describe("live API key verification on login and setup", () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-auth-verify-"));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("omega login openrouter rejects a 401 key, stores nothing, and never prints Backend ready", async () => {
+    const badKey = "bad-key-00000000";
+    const out = capture();
+    const err = capture();
+    const urls: string[] = [];
+    const mockFetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ error: { message: "User not found." } }), { status: 401 });
+    }) as typeof fetch;
+
+    const code = await loginCommand(["openrouter", "--api-key", "--key", badKey], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(1);
+    expect(urls).toEqual(["https://openrouter.ai/api/v1/key"]);
+    expect(err.text()).toContain("Rejected openrouter API key (HTTP 401");
+    expect(out.text()).not.toContain("Backend ready");
+    expect(`${out.text()}${err.text()}`).not.toContain(badKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openrouter).toBeUndefined();
+  });
+
+  it("omega login openrouter accepts a 200 key and prints verified + Backend ready", async () => {
+    const goodKey = "sk-or-v1-good-key-7777";
+    const out = capture();
+    const mockFetch = (async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://openrouter.ai/api/v1/key");
+      return new Response(JSON.stringify({ data: { label: "live" } }), { status: 200 });
+    }) as typeof fetch;
+
+    const code = await loginCommand(["openrouter", "--api-key", "--key", goodKey], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("Backend ready: openrouter");
+    expect(out.text()).toContain("API key verified with openrouter.");
+    expect(out.text()).not.toContain(goodKey);
+  });
+
+  it("omega login openrouter with OMEGA_OFFLINE=1 stores the key as unverified and does not claim Backend ready", async () => {
+    const out = capture();
+    const code = await loginCommand(["openrouter", "--api-key", "--key", "sk-or-v1-offline-9999"], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home, OMEGA_OFFLINE: "1" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("could not verify openrouter API key (offline");
+    expect(out.text()).not.toContain("Backend ready");
+  });
+
+  it("omega login anthropic/openai with ANTHROPIC_BASE_URL/OPENAI_BASE_URL set never sends the key to the vendor host and stores it", async () => {
+    for (const [vendor, envName] of [["anthropic", "ANTHROPIC_BASE_URL"], ["openai", "OPENAI_BASE_URL"]] as const) {
+      const proxyKey = `proxy-key-${vendor}-12345678`;
+      const out = capture();
+      const err = capture();
+      const urls: string[] = [];
+      const mockFetch = (async (url: string | URL | Request) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify({ error: { message: "invalid x-api-key" } }), { status: 401 });
+      }) as typeof fetch;
+      const code = await loginCommand([vendor, "--api-key", "--key", proxyKey], {
+        stdout: out.stdout,
+        stderr: err.stdout,
+        env: { OMEGA_HOME: home, [envName]: "http://127.0.0.1:8317" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        isTty: false,
+        fetch: mockFetch
+      });
+      expect(code, `${vendor}: ${err.text()}`).toBe(0);
+      expect(urls).toEqual([]);
+      expect(err.text()).not.toContain("Rejected");
+      expect(`${out.text()}${err.text()}`).not.toContain(proxyKey);
+      const loaded = await new OmegaConnectStore({ dir: home }).load();
+      expect(loaded.credentials[vendor]?.secret.reveal()).toBe(proxyKey);
+    }
+  });
+
+  it("omega login openai stores a key the vendor answers 403 for (restricted key), saved unverified", async () => {
+    const restrictedKey = "sk-proj-restricted-key-4031";
+    const out = capture();
+    const err = capture();
+    const mockFetch = (async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://api.openai.com/v1/models");
+      return new Response(JSON.stringify({ error: { message: "You have insufficient permissions for this operation." } }), { status: 403 });
+    }) as typeof fetch;
+    const code = await loginCommand(["openai", "--api-key", "--key", restrictedKey], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(err.text()).not.toContain("Rejected");
+    expect(out.text()).toContain("could not verify openai API key");
+    expect(out.text()).toContain("HTTP 403");
+    expect(`${out.text()}${err.text()}`).not.toContain(restrictedKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openai?.secret.reveal()).toBe(restrictedKey);
+  });
+
+  it("omega setup with OPENAI_BASE_URL set stores the key without calling the vendor host", async () => {
+    const proxyKey = "proxy-key-setup-87654321";
+    const out = capture();
+    const err = capture();
+    const answers = ["openai", proxyKey];
+    const urls: string[] = [];
+    const mockFetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response("{}", { status: 401 });
+    }) as typeof fetch;
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:8317/v1" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: home,
+      isTty: true,
+      prompt: async () => answers.shift() ?? "",
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(urls).toEqual([]);
+    expect(out.text()).toContain("Stored openai API key");
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openai?.secret.reveal()).toBe(proxyKey);
+  });
+
+  it("omega setup rejects a 401 API key without storing it", async () => {
+    const badKey = "sk-or-v1-setup-bad-5555";
+    const out = capture();
+    const err = capture();
+    const answers = ["openrouter", badKey];
+    const mockFetch = (async () => new Response(JSON.stringify({ error: { message: "Invalid key" } }), { status: 401 })) as typeof fetch;
+
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: home,
+      isTty: true,
+      prompt: async () => answers.shift() ?? "",
+      fetch: mockFetch
+    });
+    expect(code).toBe(1);
+    expect(err.text()).toContain("Rejected openrouter API key (HTTP 401");
+    expect(out.text()).not.toContain("Stored openrouter API key");
+    expect(`${out.text()}${err.text()}`).not.toContain(badKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openrouter).toBeUndefined();
+  });
+});

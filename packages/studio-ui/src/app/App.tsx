@@ -155,7 +155,7 @@ export function App(): ReactElement {
   const title = pageTitle({ run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
   // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
-  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus (OME-1547).
+  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus.
   useEffect(() => {
     if (!seen || !ready || modal || typeof window === "undefined") return;
     const onKey = (event: KeyboardEvent) => {

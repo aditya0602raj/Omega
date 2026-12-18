@@ -659,12 +659,12 @@ describe("AC3: setup then plain chat from a second directory with a clean HOME",
   let baseUrl: string;
   const seenAuthHeaders: string[] = [];
   const seenModels: string[] = [];
-  const STORED_KEY = ["sk", "proj", "ome1556", "seconddir", "fixture123456"].join("-");
+  const STORED_KEY = ["sk", "proj", "ref1556", "seconddir", "fixture123456"].join("-");
 
   beforeEach(async () => {
-    cleanHome = mkdtempSync(path.join(tmpdir(), "omega-ome1556-home-"));
-    firstDir = mkdtempSync(path.join(tmpdir(), "omega-ome1556-dir-a-"));
-    secondDir = mkdtempSync(path.join(tmpdir(), "omega-ome1556-dir-b-"));
+    cleanHome = mkdtempSync(path.join(tmpdir(), "omega-ref1556-home-"));
+    firstDir = mkdtempSync(path.join(tmpdir(), "omega-ref1556-dir-a-"));
+    secondDir = mkdtempSync(path.join(tmpdir(), "omega-ref1556-dir-b-"));
     seenAuthHeaders.length = 0;
     seenModels.length = 0;
 

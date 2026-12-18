@@ -743,7 +743,7 @@ describe("session lifecycle slash commands", () => {
     human.history.length = 0;
     await human.run("/resume recovery-human");
     expect(human.output()).toContain("Prior workflow: needs setup: next action Inspect /resume --json before claiming resumed session readiness.");
-    // Cell moved by OME-1135 S5 (brief: "Human /compact, /context and resume output: no internal route/mode names
+    // Cell moved by S5 (brief: "Human /compact, /context and resume output: no internal route/mode names
     // (elastic, auto, direct, organism, society, or similar)"); paired RED: compact-plain-screen.test.ts.
     expect(human.output()).toContain("details=/route last --json | change=/route");
     expect(human.output()).not.toContain("control=/route elastic|auto|direct|organism|society");
@@ -1508,8 +1508,8 @@ describe("/offload — session handoff to the personal service", () => {
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
   });
 
-  it("/offload review says no runner is armed and recommends real shipped runner commands (OME-1569, f0004)", async () => {
-    // OME-1569 / f0004: with no runner armed, /offload must never tell users to start the
+  it("/offload review says no runner is armed and recommends real shipped runner commands (f0004)", async () => {
+    // / f0004: with no runner armed, /offload must never tell users to start the
     // non-shipped `omega personal` daemon; it marks handoffs record-only and points to real commands.
     const store = await offloadStore();
     const h = await createHarness({ handoffStore: store, runnerArmed: () => false });

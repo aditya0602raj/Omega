@@ -15,7 +15,8 @@ const POLL_MS = 100;
 
 export async function exerciseDatasets(
   call: StudioShapeCall, entries: readonly ListedEntry[], run?: { readonly entryId: string; readonly input: unknown }, maxBodyBytes?: number
-): Promise<void> {
+): Promise<string[]> {
+  const notApplicable: string[] = [];
   const name = `shape-suite-${createId("dataset")}`;
   const base = `/studio/v1/datasets/${enc(name)}`;
   await call("GET", "/studio/v1/datasets");
@@ -53,11 +54,11 @@ export async function exerciseDatasets(
   await call("GET", "/studio/v1/experiments/no-such-experiment/compare?baseline=no-such-baseline");
   const first = entries.find((entry) => entry.runnable);
   const runnable = run ?? (first === undefined ? undefined : { entryId: first.id, input: {} });
-  if (runnable === undefined) return;
+  if (runnable === undefined) return notApplicable;
   const ran = (await call("POST", "/studio/v1/runs", { body: { entry: runnable.entryId, input: runnable.input } })).body as
     { id?: string; steps?: Array<{ nodeId: string; superstep: number }> } | undefined;
   const step = ran?.steps?.[0];
-  if (ran?.id === undefined || step === undefined) return;
+  if (ran?.id === undefined || step === undefined) return notApplicable;
   await call("POST", `${base}/rows`, { body: { step: { runId: ran.id, nodeId: "no-such-node" } } });
   const stepRef = { runId: ran.id, nodeId: step.nodeId, superstep: step.superstep };
   const testRow = `/studio/v1/runs/${enc(ran.id)}/test-row`;
@@ -103,7 +104,8 @@ export async function exerciseDatasets(
         body: { dataset: name, entry: runnable.entryId, preset: null, evaluators: [{ kind: "workflow.status", params: { status: "succeeded" } }] }
       })).body as { id?: string } | undefined;
       if (cancelled?.id !== undefined) {
-        await call("POST", `/studio/v1/experiments/${enc(cancelled.id)}/cancel`);
+        const cancelRes = await call("POST", `/studio/v1/experiments/${enc(cancelled.id)}/cancel`);
+        if (cancelRes.status !== 200) notApplicable.push("cancelExperiment 200");
         await waitForExperiment(call, cancelled.id);
         await call("DELETE", `/studio/v1/experiments/${enc(cancelled.id)}`);
       }
@@ -120,6 +122,7 @@ export async function exerciseDatasets(
     }
   }
   await call("DELETE", base);
+  return notApplicable;
 }
 
 async function waitForExperiment(call: StudioShapeCall, id: string): Promise<void> {

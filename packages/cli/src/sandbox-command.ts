@@ -618,10 +618,57 @@ function allowedFlagsFor(action: Action): readonly string[] {
 
 const BOOLEAN_FLAGS = new Set(["--json", "--yes", "--recursive", "--gpu"]);
 
+const SANDBOX_HELP_FOOTER =
+  "Only Omega-owned hosted sandboxes. Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL (or FI_API_KEY/FI_SECRET_KEY), MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY. Tunnel and stop need --provider when multiple providers are configured. Stop requires --yes. Requests time out after 30 seconds.";
+
+const SANDBOX_HELP_FLAG_VALUES = new Set([
+  "--provider", "--name", "--template", "--image", "--size", "--gpu", "--network", "--idle-ttl",
+  "--port", "--cwd", "--timeout", "--code", "--lang", "--context", "--cmd", "--signal", "--host",
+  "--secret-ref", "--scheme", "--header", "--cpu", "--memory", "--snapshot", "--count", "--content",
+  "--dockerfile", "--base", "--tag", "--warm", "--cursor"
+]);
+
+function sandboxUsageLineMatchesAction(line: string, action: Action): boolean {
+  const parts = line.split(" ");
+  const token = parts[2];
+  return token !== undefined && splitLiteral(token, "|").includes(action);
+}
+
+function sandboxHelpActionTarget(args: readonly string[]): Action | undefined {
+  if (args[0] === "help") {
+    const sub = args[1];
+    return sub !== undefined && ACTIONS.has(sub) ? (sub as Action) : undefined;
+  }
+  const stopAt = args.indexOf("--");
+  const head = stopAt === -1 ? args : args.slice(0, stopAt);
+  for (let i = 0; i < head.length; i++) {
+    const arg = head[i]!;
+    if (arg === "--help" || arg === "-h") continue;
+    if (arg.startsWith("-")) {
+      if (SANDBOX_HELP_FLAG_VALUES.has(arg) && !arg.includes("=")) i++;
+      continue;
+    }
+    return ACTIONS.has(arg) ? (arg as Action) : undefined;
+  }
+  return undefined;
+}
+
+function renderSandboxHelp(args: readonly string[]): string {
+  const action = sandboxHelpActionTarget(args);
+  if (action === undefined) {
+    return `${SANDBOX_COMMAND_USAGE.join("\n")}\n${SANDBOX_HELP_FOOTER}\n`;
+  }
+  const usageLines = SANDBOX_COMMAND_USAGE.filter((line) => sandboxUsageLineMatchesAction(line, action));
+  const flags = allowedFlagsFor(action).join(", ");
+  return `${usageLines.join("\n")}\nAllowed flags: ${flags}\n${SANDBOX_HELP_FOOTER}\n`;
+}
+
 export async function sandboxCommand(args: readonly string[], io: SandboxCommandIo = {}): Promise<number> {
   const out = ownField(io, "stdout") ?? ((text: string) => void process.stdout.write(text));
-  if (!args.length || args[0] === "help" || args.includes("--help") || args.includes("-h")) {
-    out(`${SANDBOX_COMMAND_USAGE.join("\n")}\nOnly Omega-owned hosted sandboxes. Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL (or FI_API_KEY/FI_SECRET_KEY), MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY. Tunnel and stop need --provider when multiple providers are configured. Stop requires --yes. Requests time out after 30 seconds.\n`);
+  const sep = args.indexOf("--");
+  const headForHelp = sep === -1 ? args : args.slice(0, sep);
+  if (!args.length || args[0] === "help" || headForHelp.includes("--help") || headForHelp.includes("-h")) {
+    out(renderSandboxHelp(args));
     return 0;
   }
   let jsonOut = false;

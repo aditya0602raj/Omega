@@ -22,17 +22,17 @@
       "packages/core/src/workflow.ts:2207": [{ "text": "for (let attempt = 1; attempt <= retry.maxAttempts; attempt += 1) {", "sha": "28075ef68c7c" }],
       "packages/core/src/workflow.ts:2393-2395": [{ "text": "if (completed === undefined) {", "sha": "f0554d8f095e" }],
       "packages/core/src/workflow.ts:2439-2452": [{ "text": "await this.emit({", "sha": "29aa3530f7fe" }],
-      "packages/core/src/workflow.ts:2539-2887": [{ "text": "private async executeNode(", "sha": "11412fc94481" }],
+      "packages/core/src/workflow.ts:2539-2897": [{ "text": "private async executeNode(", "sha": "3b9efab5e722" }],
       "packages/core/src/workflow.ts:2617-2626": [{ "text": "if (this.onCheckpoint !== undefined && state.persistence?.closing()) throw new Error(\"Workflow execution is closing.\");", "sha": "63ce7495f043" }],
-      "packages/core/src/workflow.ts:3115-3126": [{ "text": "runner.parentLink = link;", "sha": "0d749e3ac4aa" }],
-      "packages/core/src/workflow.ts:3165-3172": [{ "text": "const agentId = stringConfig(node, \"agentId\");", "sha": "c32e30f39335" }],
-      "packages/core/src/workflow.ts:3609-3640": [{ "text": "function inputFromMatchedIncoming(", "sha": "2396f293621f" }],
-      "packages/core/src/workflow.ts:3642-3689": [{ "text": "function resolveNodeInput(", "sha": "fbab80bfa80e" }],
-      "packages/core/src/workflow.ts:3761-3770": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
-      "packages/core/src/workflow.ts:3926-4040": [{ "text": "function executeWaitNode(", "sha": "f5a129dfc157" }],
-      "packages/core/src/workflow.ts:4640-4664": [{ "text": "function childRunsAtCheckpoint(checkpoint: AgentWorkflowCheckpoint, frontier: readonly string[]): Map<string, readonly AgentWorkflowChildRun[]> {", "sha": "92c864199333" }],
-      "packages/core/src/workflow.ts:4949-4958": [{ "text": "function workflowSubagentBudget(workflow: AgentWorkflow, input: AgentWorkflowRunInput, node: AgentWorkflowNode): JsonObject | undefined {", "sha": "f6d2c20f2680" }],
-      "packages/core/src/workflow.ts:4986-4990": [{ "text": "function workflowToolSandboxPolicy(workflow: AgentWorkflow, node: AgentWorkflowNode): SandboxPolicy {", "sha": "197b01cdec57" }]
+      "packages/core/src/workflow.ts:3125-3136": [{ "text": "runner.parentLink = link;", "sha": "0d749e3ac4aa" }],
+      "packages/core/src/workflow.ts:3175-3182": [{ "text": "const agentId = stringConfig(node, \"agentId\");", "sha": "c32e30f39335" }],
+      "packages/core/src/workflow.ts:3619-3650": [{ "text": "function inputFromMatchedIncoming(", "sha": "2396f293621f" }],
+      "packages/core/src/workflow.ts:3652-3699": [{ "text": "function resolveNodeInput(", "sha": "fbab80bfa80e" }],
+      "packages/core/src/workflow.ts:3771-3780": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
+      "packages/core/src/workflow.ts:3936-4050": [{ "text": "function executeWaitNode(", "sha": "f5a129dfc157" }],
+      "packages/core/src/workflow.ts:4650-4674": [{ "text": "function childRunsAtCheckpoint(checkpoint: AgentWorkflowCheckpoint, frontier: readonly string[]): Map<string, readonly AgentWorkflowChildRun[]> {", "sha": "92c864199333" }],
+      "packages/core/src/workflow.ts:4959-4968": [{ "text": "function workflowSubagentBudget(workflow: AgentWorkflow, input: AgentWorkflowRunInput, node: AgentWorkflowNode): JsonObject | undefined {", "sha": "f6d2c20f2680" }],
+      "packages/core/src/workflow.ts:4996-5000": [{ "text": "function workflowToolSandboxPolicy(workflow: AgentWorkflow, node: AgentWorkflowNode): SandboxPolicy {", "sha": "197b01cdec57" }]
     }
   }
 }

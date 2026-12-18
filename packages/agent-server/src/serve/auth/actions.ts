@@ -192,7 +192,7 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   // Item put and delete: local omega dev only (the route refuses under serve before any child call); classified so no operation goes unlisted.
   putRunStoreItem: { resource: "runs", action: "update" },
   deleteRunStoreItem: { resource: "runs", action: "update" },
-  // OME-1160: the project memory store the operator named at startup (--memory-store), across every owner and session: the operator's only.
+  // the project memory store the operator named at startup (--memory-store), across every owner and session: the operator's only.
   listProjectMemoryRecords: { resource: "deployment", action: "read", operatorOnly: true },
   listProjectMemoryBlocks: { resource: "deployment", action: "read", operatorOnly: true },
   eraseProjectMemory: { resource: "deployment", action: "delete", operatorOnly: true },

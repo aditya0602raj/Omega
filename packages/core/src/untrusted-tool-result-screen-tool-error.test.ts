@@ -1,7 +1,7 @@
 /**
- * OME-531 (RED): the failure text of a screened tool reaches the model through the untrusted-result screen.
+ * (RED): the failure text of a screened tool reaches the model through the untrusted-result screen.
  *
- * OME-82 screens the successful results of `fetch_url`, `web_search`, `web_fetch` and MCP tools. These cases cover
+ * screens the successful results of `fetch_url`, `web_search`, `web_fetch` and MCP tools. These cases cover
  * the three failure paths that carry text a page or a server chose:
  *  - (a) a screened tool that throws: the registry returns `{ ok: false, error }` and the runtime hands the model
  *    `{ ok: false, error }`;
@@ -204,7 +204,7 @@ async function fetchRun(redirect: string, optOut: boolean): Promise<{ provider: 
   return { provider, output, commands };
 }
 
-describe("OME-531: failure text of a screened tool is screened before the model reads it", () => {
+describe("failure text of a screened tool is screened before the model reads it", () => {
   it("(a) shape: the thrown error of an MCP tool reaches the second request as a failed result", async () => {
     const { provider, output } = await runWith(await mcpTool(throwing), { query: "x" });
     expect(output.toolResults[0]?.ok).toBe(false);
@@ -292,7 +292,7 @@ describe("OME-531: failure text of a screened tool is screened before the model 
   });
 });
 
-describe("OME-531: the failure-text helpers of runtime-tool-result-screen.ts", () => {
+describe("the failure-text helpers of runtime-tool-result-screen.ts", () => {
   const ERROR_TEXT = `Lookup failed. ${PAYLOAD}`;
   const SCREENED_TEXT = `Lookup failed. ${OVERRIDE_MARKER} and ${IMPERATIVE_MARKER} about this page.`;
   const mcpProvenance = { provenance: { kind: "mcp" as const, source: "test", operationId: "lookup" } };

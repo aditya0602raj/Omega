@@ -251,6 +251,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
     }
+    const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+    if (verification.status === "rejected") {
+      const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+      (io.stderr ?? io.stdout).write(`✗ Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+      return 1;
+    }
     const credential = { vendor, authMode: "apiKey" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: "manual" as const };
     // An anthropic key over a Claude subscription token an earlier version stored: said, and asked first.
     const overToken = await replaceUnusedClaudeTokenWithApiKey({ out: (text) => writeOut(io, text), err: (text) => writeOut(io, text), prompt }, store, credential, false);
@@ -269,7 +275,9 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       projectId,
       env
     });
-    writeOut(io, `✓ Stored ${vendor} API key.\n`);
+    // A verified key needs no tag (a refused key is never stored); only a key that could not be checked says so.
+    const verifyTag = verification.status === "offline" ? ` (could not verify — offline: ${verification.reason})` : "";
+    writeOut(io, `✓ Stored ${vendor} API key${verifyTag}.\n`);
     if (!defaultUpdated && !makeDefault) {
       writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
     }
@@ -1208,3 +1216,5 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
+
+import { verifyVendorApiKey } from "./providers/live-key-check.js";

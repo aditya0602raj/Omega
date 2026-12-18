@@ -1413,7 +1413,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     const webFetchPort = createHttpWebFetchPort(
       options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
     );
-    // OME-1957: gate web_fetch workspace artifact writes through chat's write-approval policy so
+    // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
       const confirmFn = options.browserConfirm?.() ?? options.io.confirm;

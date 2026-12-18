@@ -343,7 +343,7 @@ test("the PlatformAdapter bullets and every pinned cite's line avoid the banned 
   }
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   const changeset = ".changeset/files-out-reply-polish.md";
   test("Gmail and WhatsApp release note quotes the non-streamed failure reply", { skip: !existsSync(join(root, changeset)) }, () => {
     const paragraph = linesOf(changeset).find((line) => line.startsWith("Changed: the Gmail and WhatsApp reply"));

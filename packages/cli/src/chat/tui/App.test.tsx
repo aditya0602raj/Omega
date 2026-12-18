@@ -1315,32 +1315,49 @@ describe("ChatApp — Escape (Phase R)", () => {
     await vi.waitFor(() => expect(stop).toHaveBeenCalled());
   });
 
-  it("a hung fallback bridge slash is not a trap either: a second Ctrl-C while it runs exits", async () => {
-    // No controller.dispatchSlash: the App runs the command through the fresh-session bridge and owns
-    // busy itself. interrupt() cannot reach that command, so the busy exit must still arm.
-    const stop = vi.fn();
-    const interrupt = vi.fn();
-    const controller: ChatTuiController = {
-      start(h) { h.onStatus({ statusLabel: "ready", busy: false }); },
-      stop,
-      submit() {},
-      interrupt,
-      resolveApproval() {},
-    };
-    const dispatchBackend = vi.fn(() => new Promise<string>(() => {})); // never settles
+  it("Ctrl-C aborts a hung fallback bridge, settles busy, and drops its late result", async () => {
+    let resolveBridge!: (output: string) => void;
+    let signal: AbortSignal | undefined;
+    const controller = createBackendSlashProbeController();
+    const dispatchBackend = vi.fn((_command: string, nextSignal?: AbortSignal) => {
+      signal = nextSignal;
+      return new Promise<string>((resolve) => { resolveBridge = resolve; });
+    });
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} dispatchBackend={dispatchBackend} />
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/status");
-    await vi.waitFor(() => expect(dispatchBackend).toHaveBeenCalledWith("/status"));
+    await vi.waitFor(() => expect(dispatchBackend).toHaveBeenCalledWith("/status", expect.any(AbortSignal)));
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/running \/status/u));
     stdin.write("\x03");
-    await vi.waitFor(() => expect(interrupt).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("still stopping"));
-    expect(stop).not.toHaveBeenCalled();
-    stdin.write("\x03");
-    await vi.waitFor(() => expect(stop).toHaveBeenCalled());
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/running \/status/u));
+    resolveBridge("late bridge output");
+    await tick();
+    expect(lastFrame() ?? "").not.toContain("late bridge output");
+  });
+
+  it("deferred Esc aborts a hung fallback bridge and drops its late result", async () => {
+    let resolveBridge!: (output: string) => void;
+    let signal: AbortSignal | undefined;
+    const controller = createBackendSlashProbeController();
+    const dispatchBackend = vi.fn((_command: string, nextSignal?: AbortSignal) => {
+      signal = nextSignal;
+      return new Promise<string>((resolve) => { resolveBridge = resolve; });
+    });
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} dispatchBackend={dispatchBackend} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/status");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/running \/status/u));
+    stdin.write(ESC);
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/running \/status/u));
+    resolveBridge("late Esc bridge output");
+    await tick();
+    expect(lastFrame() ?? "").not.toContain("late Esc bridge output");
   });
 
   it("a quick double Ctrl-C on a turn that DID stop does not exit", async () => {
@@ -1676,7 +1693,7 @@ describe("ChatApp mounts with an injected backend bridge", () => {
       expect(frame).toContain("fallback slash output for /status");
       expect(frame).toContain("opus-4-8"); // calm status line: essential-only model label (no idle "ready")
     });
-    expect(dispatchBackend).toHaveBeenCalledWith("/status");
+    expect(dispatchBackend).toHaveBeenCalledWith("/status", expect.any(AbortSignal));
     expect(controller.submitted).not.toHaveBeenCalled();
   });
 

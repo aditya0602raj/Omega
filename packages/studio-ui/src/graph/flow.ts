@@ -33,7 +33,7 @@ export interface CardFacts {
   readonly runs?: NodeRuns | undefined;
   /** A step running now inside a loop: "pass 2 of 3". */
   readonly pass?: string | undefined;
-  /** A failed step a person's reject of its approval stopped: the card reads Rejected, not Failed (OME-842). */
+  /** A failed step a person's reject of its approval stopped: the card reads Rejected, not Failed. */
   readonly rejected?: true;
   /**
    * An approval step's decision in words, as its card's line 2 shows it without the mark ("Rejected: Not eligible.",

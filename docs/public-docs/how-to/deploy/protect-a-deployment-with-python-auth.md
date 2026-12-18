@@ -160,7 +160,7 @@ node scripts/docs/run-snippets.mjs --only python-auth
 
 <details><summary>Source</summary>
 
-Deadlines, the single slot and the fixed message: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:258-267`, `packages/agent-server/src/serve/auth/python-auth.ts:311-319`, `packages/agent-server/src/serve/auth/python-auth.ts:328-341`. The 500 answer: `packages/agent-server/src/serve/front-server.ts:250-257`. Trust and no store policy: `packages/agent-server/src/serve/auth/project-auth.ts:41-45`, `packages/agent-server/src/serve/auth/project-auth.ts:86`.
+Deadlines, the single slot and the fixed message: `packages/agent-server/src/serve/auth/python-auth.ts:13-17`, `packages/agent-server/src/serve/auth/python-auth.ts:258-267`, `packages/agent-server/src/serve/auth/python-auth.ts:311-319`, `packages/agent-server/src/serve/auth/python-auth.ts:328-341`. The 500 answer: `packages/agent-server/src/serve/front-server.ts:254-261`. Trust and no store policy: `packages/agent-server/src/serve/auth/project-auth.ts:41-45`, `packages/agent-server/src/serve/auth/project-auth.ts:86`.
 
 </details>
 

@@ -38,6 +38,7 @@ async function runMemory(
         stderr += chunk;
       },
     },
+    stdin: (async function* () {})(),
   });
   return { code, stdout, stderr };
 }

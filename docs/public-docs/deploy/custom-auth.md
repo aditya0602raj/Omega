@@ -5,7 +5,7 @@ Pass `authenticate` (identity) and `auth` (authorization) to `startAgentServer`.
 
 <details><summary>Source</summary>
 
-Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:121-140`; `packages/agent-server/src/serve/agent-server.ts:260-265`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:276-326`; `packages/agent-server/src/serve/auth/actions.ts:522-529`.
+Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:123-142`; `packages/agent-server/src/serve/agent-server.ts:262-267`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:276-326`; `packages/agent-server/src/serve/auth/actions.ts:522-529`.
 
 </details>
 
@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:76-94`; hook admission: `packages/agent-server/src/serve/front-server.ts:508-515`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:76-96`; hook admission: `packages/agent-server/src/serve/front-server.ts:508-515`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
 
 </details>
 
@@ -51,7 +51,7 @@ The policy rules, the operation each permission covers and the `filter` rules ar
 
 <details><summary>Source</summary>
 
-Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-8`; `packages/agent-server/src/serve/agent-server.ts:173-203`; `packages/agent-server/src/serve/agent-server.ts:225-253`; `packages/agent-server/src/serve/agent-server.ts:514-517`; `packages/agent-server/src/serve/agent-server.ts:635-641`.
+Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-8`; `packages/agent-server/src/serve/agent-server.ts:175-205`; `packages/agent-server/src/serve/agent-server.ts:227-255`; `packages/agent-server/src/serve/agent-server.ts:516-519`; `packages/agent-server/src/serve/agent-server.ts:638-644`.
 
 </details>
 

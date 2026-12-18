@@ -14,6 +14,7 @@ import {
   persistTaskTreeReceipts,
   persistWorkflowReceipt,
   restoreBackgroundArtifacts,
+  restoreChatUsageAccounting,
   restorePinnedContexts,
   restoreSessionTitle,
   restoreTaskTreeReceipts,
@@ -615,6 +616,43 @@ describe("chat session project isolation", () => {
     expect(longSecond.sessionId).not.toBe(longFirst.sessionId);
   });
 
+  it("rejects fractional token totals as malformed accounting", () => {
+    const record = recordWithMetadata({
+      chatUsageAccounting: {
+        protocol: "omega-chat-session-usage/v1",
+        version: 1,
+        inputTokens: 1.5,
+        outputTokens: 2,
+        usd: 0.01,
+        priced: true,
+        unpricedTurns: 0,
+        unpricedReasons: [],
+        billedTotalTokens: 3,
+        billedTotalCostUsd: 0.01
+      } as unknown as JsonValue
+    });
+    expect(restoreChatUsageAccounting(record)).toBeUndefined();
+  });
+
+  it("copies cumulative usage into a fork", async () => {
+    const store = new InMemoryDurableRunStore();
+    const usage = {
+      protocol: "omega-chat-session-usage/v1" as const,
+      version: 1 as const,
+      inputTokens: 10,
+      outputTokens: 5,
+      usd: 0.01,
+      priced: true,
+      unpricedTurns: 0,
+      unpricedReasons: [],
+      billedTotalTokens: 15,
+      billedTotalCostUsd: 0.01
+    };
+    const fork = await createForkedSession(store, agent, "base", "project", [], "forked", undefined, usage);
+    expect(fork.ok).toBe(true);
+    expect(restoreChatUsageAccounting((await store.get(fork.durableRunId!))!)).toEqual(usage);
+  });
+
   it("allows the same fork id in another project without reusing the foreign record", async () => {
     const store = new InMemoryDurableRunStore();
     const foreign = await resolveSessionRecord(store, agent, "release-fork", "project-a");
@@ -751,7 +789,7 @@ describe("session summaries carry last activity and the first user message (TUI-
     });
   });
 
-  it("labels a /compact-folded session by its first question, not by the summary row or a steering row (OME-1102)", () => {
+  it("labels a /compact-folded session by its first question, not by the summary row or a steering row", () => {
     const [row] = chatSessionSummaries([
       chatRecord("chat-fold", [
         { role: "user", content: `${COMPACT_SUMMARY_HEADER}\nsynthetic summary of q1 and q2`, compactedTurns: 2 },
