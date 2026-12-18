@@ -257,8 +257,8 @@ export function compactConversationalSystemPrompt(text: string): string {
       "\n# Tools\nWorkspace, web, memory, browser, and agent tools load on demand via `tool_search` if needed." +
       next.slice(envIdx);
   }
-  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, /\n{1,2}(?:# |Memory context:|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
-  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, /\n{1,2}(?:# |Memory context:|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
   return next;
 }
 

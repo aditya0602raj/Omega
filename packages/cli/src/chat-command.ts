@@ -78,7 +78,7 @@ import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
-import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient } from "./telemetry/index.js";
+import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
 import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
@@ -2552,8 +2552,9 @@ async function runChatCommand(
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
+          rawStringToolResults: true,
           ...chatHeadlessVerifyGateOption({ oneShot, setting: chatVerifyGateSetting(args, config), workspaceRoot }),
-          ...(oneShot ? { completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, io.env ?? process.env), provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
+          ...(oneShot ? { ...(chatVerifyGateSetting(args, config) === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, io.env ?? process.env), provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
           ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
@@ -2781,10 +2782,12 @@ async function runChatCommand(
         eventStream = undefined;
       } else {
         reportReducedRunRefusals({ io: legacyRecordIo, json, turn, line, latch: reducedRunStop });
+        const runErrorHttpStatus = telemetryHttpStatus(runError);
         chatTelemetry.capture("tui_provider_error", {
           ...(chatVendor ? { provider: chatVendor } : {}),
           ...(model ? { model } : {}),
-          error_class: classifyTelemetryErrorClass(message),
+          error_class: classifyTelemetryErrorClass(runError),
+          ...(runErrorHttpStatus !== undefined ? { http_status: runErrorHttpStatus } : {}),
           surface: chatTelemetrySurface
         });
         turnApprovalsAsked = 0;

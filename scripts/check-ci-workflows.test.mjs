@@ -100,7 +100,7 @@ test("the main verify job still runs on Linux", () => {
 const DOCS_GATES = {
   verify: [
     "pnpm verify", "pnpm docs:check", "pnpm docs:generated-check", "pnpm docs:typecheck",
-    "pnpm docs:mcp-test", "pnpm test:rsi-hardening", "pnpm test:sdk-examples", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench",
+    "pnpm docs:mcp-test", "pnpm test:rsi-hardening", "pnpm test:sdk-examples", "node --test scripts/python-sdk-removed.test.mjs", "pnpm test:bench", "pnpm test:tui-harness",
     "pnpm test:dockerignore", "pnpm check:final50", "pnpm check:guide-examples", "pnpm check:rsi-firewall"
   ],
   "docs-examples": [

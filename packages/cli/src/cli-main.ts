@@ -923,6 +923,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "completions" ||
     command === "doctor" ||
     command === "mcp" ||
+    command === "first-run" ||
+    command === "firstrun" ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
     const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
@@ -1619,8 +1621,12 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
   };
-  const mcpRefusals = (await import("./run-mcp.js")).runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
-    (line) => { process.stdout.write(line); }, { recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
+  const runMcpMod = await import("./run-mcp.js");
+  let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
+  try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
+  catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
+  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
+    (line) => { process.stdout.write(line); }, { approvals: mcpApproval !== undefined, recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
   ) : undefined;
   let eventRunId: string | undefined;
   const localTrace: Pick<InMemoryTraceSink, "record" | "list"> = events === undefined ? mcpRefusals.tee(trace) : {
@@ -1656,6 +1662,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     memory: runMemory,
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
+    ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json") }) } : {}),
     ...(contextStorePath !== undefined ? { contextVersions: new FileContextVersionRegistry(contextStorePath) } : {}), ...runContextRepairPolicyOptions(repairPolicies),
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
     ...(routePolicy !== undefined ? { routePolicyStore: routePolicy.store } : {})
@@ -10046,7 +10053,7 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega interrupts resolve <interruptId> (--approve [--edit <name>=<json>]... [--edits-file <path>] | --reject | --continue | --answer <json> | --answer-file <path>) [--reason <text>] [--json] [--server <url> --token-file <path>]\n  omega approvals list [--status pending|resolved|withdrawn|expired|all] [--run <id>] [--thread <id>] [--kind tool|interrupt|orchestration-script|studio-decision] [--limit <n>] [--cursor <c>] [--json] [--server <url> --token-file <path>]\n  omega approvals get <approvalId> [--json] [--server <url> --token-file <path>]\n  omega approvals decide <approvalId> (--approve | --deny --reason <text> | --edit <key=value> ... | --edits-file <path> | --respond <text> | --answer <json> | --continue) [--reason <text>] [--subject-sha256 <hex>] [--json] [--server <url> --token-file <path>]\n  omega team stop-reply <teamId> <messageId> [--reason <text>]
   omega profiles list [--json]
   omega profiles show [name] [--json]
-  omega profiles create <name> [--label <text>]
+  omega profiles create|new <name> [--label <text>]
   omega profiles use <name>
   omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]
   omega profiles connection show [name] [--json]
@@ -10235,7 +10242,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega completions install [shell]   per-shell instructions for loading that script
   omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-  omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
+  omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
@@ -10261,7 +10268,11 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
 ${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
-  omega evolve [--dry-run] [--apply] [status] [--json]
+  omega evolve [--dry-run] [--apply] [--json]
+  omega evolve status [--state <evolution-state.json>] [--json]
+  omega fleet approvals list
+  omega fleet approvals approve <id>
+  omega fleet approvals reject <id>
   omega telemetry [status|on|off] [--json]
   omega setup
   ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
@@ -12076,7 +12087,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     await fn();
   } catch (error) {
     threw = true;
-    if (telemetry.isEnabled()) {
+    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,

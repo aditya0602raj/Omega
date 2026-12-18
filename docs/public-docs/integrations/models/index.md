@@ -23,6 +23,7 @@ Every model route Omega has: where each one sends its requests, how its key trav
 
 | You have | Use | Page | Tested example |
 | --- | --- | --- | --- |
+| A Future AGI Gateway key (`AGENTCC_API_KEY`) | `futureagi:<catalogue-id>` | [Models and providers](../../components/models-and-providers.md#createproviderfrommodel) | [`one-key-gateway.test.ts`](../../../../packages/core/src/one-key-gateway.test.ts) |
 | An OpenAI key | `openai:<model>` | [OpenAI](openai.md) | [`openai.ts`](../../../../examples/docs/integrations/models/im1/openai.ts) |
 | An Anthropic key | `anthropic:<model>` | [Anthropic](anthropic.md) | [`anthropic.ts`](../../../../examples/docs/integrations/models/im1/anthropic.ts) |
 | A Gemini API key | `google:<model>` | [Google Gemini](google-gemini.md) | [`google-gemini.ts`](../../../../examples/docs/integrations/models/im1/google-gemini.ts) |
@@ -138,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6850-7024`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9865-9920`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6871-7045`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9919-9974`.
 
 </details>
 
@@ -549,7 +550,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6850-6860`, `packages/core/src/models.ts:7070-7098`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1056-1058`. What each provider accepts: `packages/core/src/models.ts:1072-1073`, `packages/core/src/models.ts:1111`, `packages/core/src/models.ts:2280`, `packages/core/src/models.ts:4392`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5183-5192`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6871-6881`, `packages/core/src/models.ts:7091-7119`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1056-1058`. What each provider accepts: `packages/core/src/models.ts:1072-1073`, `packages/core/src/models.ts:1111`, `packages/core/src/models.ts:2280`, `packages/core/src/models.ts:4392`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5188-5197`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

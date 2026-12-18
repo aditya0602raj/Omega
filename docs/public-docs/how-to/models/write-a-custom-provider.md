@@ -190,7 +190,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], true);
 
 <details><summary>Source</summary>
 
-The request's tools: `packages/core/src/types.ts:337-343`, `packages/core/src/types.ts:373-375`. The replayed assistant message and the tool result: `packages/core/src/runtime.ts:6680-6682`, `packages/core/src/runtime.ts:8369-8377`. The adapter, its descriptor and its default `supports`: `packages/model-provider-adapter/src/index.ts:91-136`. A request with a modality the provider lacks is refused: `packages/core/src/runtime.ts:9762-9765`.
+The request's tools: `packages/core/src/types.ts:337-343`, `packages/core/src/types.ts:373-375`. The replayed assistant message and the tool result: `packages/core/src/runtime.ts:6671-6673`, `packages/core/src/runtime.ts:8543-8551`. The adapter, its descriptor and its default `supports`: `packages/model-provider-adapter/src/index.ts:91-136`. A request with a modality the provider lacks is refused: `packages/core/src/runtime.ts:9989-9992`.
 
 </details>
 
@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6469-6518`, `packages/core/src/models.ts:9654-9684`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6766-6792`. The live gate: `packages/core/src/models.ts:7319-7340`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6490-6539`, `packages/core/src/models.ts:9708-9738`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6787-6813`. The live gate: `packages/core/src/models.ts:7340-7361`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 
@@ -255,7 +255,7 @@ Add a `stream` function that yields text deltas, tool calls and a completed even
 
 <details><summary>Source</summary>
 
-The budget's refusal of a provider without the declarations: `packages/core/src/spend-budget.ts:884-900`. The kit's single call, with no tools and text only: `packages/core/src/models.ts:6487-6510`.
+The budget's refusal of a provider without the declarations: `packages/core/src/spend-budget.ts:884-900`. The kit's single call, with no tools and text only: `packages/core/src/models.ts:6508-6531`.
 
 </details>
 
@@ -267,7 +267,7 @@ The budget's refusal of a provider without the declarations: `packages/core/src/
 
 <details><summary>Source</summary>
 
-A call that throws fails the smoke: `packages/core/src/models.ts:6622-6707`. Any failed gate fails the kit: `packages/core/src/models.ts:7447-7457`. The contract error and its two lines: `packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/agent-contract.ts:482`.
+A call that throws fails the smoke: `packages/core/src/models.ts:6643-6728`. Any failed gate fails the kit: `packages/core/src/models.ts:7468-7478`. The contract error and its two lines: `packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/agent-contract.ts:482`.
 
 </details>
 

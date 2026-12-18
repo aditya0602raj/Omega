@@ -14,17 +14,17 @@
       "packages/core/src/models.ts:3194-3198": [{ "text": "throw new Error(`Model provider ${this.id} cannot honor toolChoice \"required\" without a declared tool.`);", "sha": "6b0b72ed5843" }],
       "packages/core/src/models.ts:3196-3203": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "41b4071aa2c0" }],
       "packages/core/src/models.ts:3278-3285": [{ "text": "...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),", "sha": "b000a729c21a" }],
-      "packages/core/src/models.ts:5239-5269": [{ "text": "...serverTools.map((server) => String(server.name)),", "sha": "1b5c61d9f1e5" }],
-      "packages/core/src/models.ts:5270-5281": [{ "text": "const lastIdx = systemBlocks.length - 1;", "sha": "2635820800d0" }],
-      "packages/core/src/models.ts:5341-5367": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "dda1bd6b936b" }],
-      "packages/core/src/models.ts:6880-6976": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
+      "packages/core/src/models.ts:5244-5274": [{ "text": "...serverTools.map((server) => String(server.name)),", "sha": "bdab7dffa866" }],
+      "packages/core/src/models.ts:5358-5384": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "dda1bd6b936b" }],
+      "packages/core/src/models.ts:5372-5381": [{ "text": "// rather than sent as a request the API will 400 or silently raised past the caller's cap.", "sha": "bb0d51565526" }],
+      "packages/core/src/models.ts:6901-6997": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
       "packages/core/src/models.ts:793-800": [{ "text": "/**", "sha": "5c6145023145" }],
       "packages/core/src/models.ts:848-856": [{ "text": "/**", "sha": "33a9cb8ae2aa" }],
       "packages/core/src/models.ts:986-999": [{ "text": "result += codePoint;", "sha": "46444309d8e5" }],
       "packages/core/src/runtime.ts:5246-5248": [{ "text": "}", "sha": "65489bb80621" }],
       "packages/core/src/runtime.ts:5266-5268": [{ "text": "role: \"system\" as const,", "sha": "13643270384e" }, { "text": "role: \"system\" as const,", "sha": "13643270384e" }],
-      "packages/core/src/vertex-auth.ts:122-134": [{ "text": "/**", "sha": "c75b73f09a44" }],
-      "packages/core/src/vertex-auth.ts:204-212": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
+      "packages/core/src/vertex-auth.ts:182-194": [{ "text": "/**", "sha": "c75b73f09a44" }],
+      "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "schemas/agent-spec.schema.json:7": [{ "text": "\"additionalProperties\": false,", "sha": "caf6261bd512" }]
     }
   }

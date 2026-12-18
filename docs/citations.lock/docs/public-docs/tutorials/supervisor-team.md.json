@@ -24,7 +24,7 @@
       "packages/core/src/runtime.ts:3196": [{ "text": "// The strict verify gate's rejection hook: set once the gate's counters exist, and called with them if the run throws.", "sha": "8fb090878987" }, { "text": "// The strict verify gate's rejection hook: set once the gate's counters exist, and called with them if the run throws.", "sha": "8fb090878987" }],
       "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "cd2adc3f5363" }],
       "packages/core/src/runtime.ts:4807-4812": [{ "text": "const availabilityExempt = availabilityExemptForgeNames();", "sha": "2956e20751b2" }],
-      "packages/core/src/runtime.ts:9402-9405": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
+      "packages/core/src/runtime.ts:9628-9631": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
       "packages/core/src/society-answer-qualification.ts:273-277": [{ "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }, { "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }],
       "packages/core/src/society-answer-qualification.ts:389-391": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
       "packages/core/src/society-criterion-contract.ts:87-91": [{ "text": "export function societyCriterionIsMachineCheckable(successCriterion: string): boolean {", "sha": "869c4a0b8fb3" }],

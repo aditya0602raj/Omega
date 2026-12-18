@@ -293,6 +293,7 @@ async function gatedServerRefusals(connection: OmegaMcpTools, env: NodeJS.Proces
       const name = event.data.name;
       const server = typeof name === "string" ? gated.get(name) : undefined;
       if (event.kind !== "tool.finished" || server === undefined || said.has(server.name) || !refusedAtApprovalGate(event.data)) return undefined;
+      if (permissionApprovalMetadata(event.data)?.permissionRequestId !== undefined) return undefined;
       said.add(server.name);
       const command = mcpTrustCommand(server, home);
       const fill = command.includes("<value>") ? ", filling in each <value>," : "";
@@ -394,4 +395,193 @@ export function gatewayNameHints(names: readonly string[], bridged: readonly str
     }
   }
   return hints;
+}
+
+import {
+  FilePermissionStore,
+  PermissionController,
+  type RuntimeContext,
+  type ToolApprovalDecision,
+  type ToolApprovalRequest
+} from "@omega/core";
+
+/** The code of a call `omega run` queued in the permission store when review is enabled (`--review` or `--permission-store`). */
+export const MCP_APPROVAL_REQUESTED = "MCP_APPROVAL_REQUESTED";
+/** The code of a call `omega run` refused because its queued permission request was rejected. */
+export const MCP_APPROVAL_REJECTED = "MCP_APPROVAL_REJECTED";
+export const DEFAULT_RUN_PERMISSION_STORE = ".omega/tool-permissions.json";
+const MAX_APPROVAL_WAIT_MS = 300_000;
+
+export interface RunMcpApprovalOptions {
+  readonly storePath: string;
+  readonly waitMs: number;
+}
+
+function permissionApprovalMetadata(data: TraceEvent["data"]): { readonly permissionRequestId?: string; readonly permissionStatus?: string } | undefined {
+  const approval = Object.hasOwn(data, "approval") ? data.approval : undefined;
+  if (approval === null || typeof approval !== "object" || Array.isArray(approval)) return undefined;
+  const metadata = Object.hasOwn(approval, "metadata") ? (approval as Record<string, unknown>).metadata : undefined;
+  if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
+  const requestId = Object.hasOwn(metadata, "permissionRequestId") && typeof (metadata as Record<string, unknown>).permissionRequestId === "string"
+    ? (metadata as Record<string, unknown>).permissionRequestId as string : undefined;
+  const status = Object.hasOwn(metadata, "permissionStatus") && typeof (metadata as Record<string, unknown>).permissionStatus === "string"
+    ? (metadata as Record<string, unknown>).permissionStatus as string : undefined;
+  return requestId === undefined && status === undefined ? undefined : { ...(requestId !== undefined ? { permissionRequestId: requestId } : {}), ...(status !== undefined ? { permissionStatus: status } : {}) };
+}
+
+/**
+ * Parses `--review`, `--permission-store <path>`, and `--approval-wait <ms>` for `omega run`.
+ * Returns `undefined` when review is not enabled (so plain `omega run` keeps its immediate `MCP_SERVER_GATED` refusal path).
+ */
+export function runMcpApprovalOptions(args: readonly string[]): RunMcpApprovalOptions | undefined {
+  const storeIndex = args.indexOf("--permission-store");
+  const review = args.includes("--review");
+  const waitIndex = args.indexOf("--approval-wait");
+  if (storeIndex < 0 && !review && waitIndex < 0) return undefined;
+  let storePath = DEFAULT_RUN_PERMISSION_STORE;
+  if (storeIndex >= 0) {
+    const given = args[storeIndex + 1];
+    if (given === undefined || given.trim() === "" || given.startsWith("--")) {
+      throw new Error("--permission-store requires a file path (for example .omega/tool-permissions.json).");
+    }
+    storePath = given;
+  }
+  let waitMs = 0;
+  if (waitIndex >= 0) {
+    const raw = args[waitIndex + 1];
+    if (raw === undefined || !/^[0-9]+$/.test(raw)) {
+      throw new Error(`--approval-wait must be a whole number of milliseconds from 0 to ${MAX_APPROVAL_WAIT_MS}.`);
+    }
+    waitMs = Number(raw);
+    if (!Number.isSafeInteger(waitMs) || waitMs < 0 || waitMs > MAX_APPROVAL_WAIT_MS) {
+      throw new Error(`--approval-wait must be a whole number of milliseconds from 0 to ${MAX_APPROVAL_WAIT_MS}.`);
+    }
+  }
+  return { storePath, waitMs };
+}
+
+/**
+ * `approveTool` handler for `omega run` when review is enabled (`--review` / `--permission-store`):
+ * - Approves immediately when an active grant in `storePath` covers the call (including a one-shot CLI `per-call` grant created from a prior `omega run` request, which is consumed once).
+ * - Otherwise creates/reuses a pending permission request in `storePath`, prints its request id and `omega permissions approve|reject` commands to stderr, and optionally polls for up to `waitMs` milliseconds.
+ */
+export function createRunMcpApprovalHandler(options: {
+  readonly storePath: string;
+  readonly waitMs?: number;
+  readonly json?: boolean;
+  readonly stderr?: (text: string) => void;
+  readonly pollIntervalMs?: number;
+}) {
+  const store = new FilePermissionStore(options.storePath);
+  const controller = new PermissionController(store);
+  const waitMs = options.waitMs ?? 0;
+  const pollIntervalMs = Math.max(10, options.pollIntervalMs ?? 50);
+  const stderr = options.stderr ?? ((text: string) => { process.stderr.write(text); });
+  const json = options.json === true;
+  const storeArg = options.storePath === DEFAULT_RUN_PERMISSION_STORE ? "" : ` --permission-store ${shellWord(options.storePath, undefined)}`;
+
+  const consumeQueuedGrant = async (
+    approval: ToolApprovalRequest,
+    context: RuntimeContext,
+    requiredRequestId?: string
+  ): Promise<ToolApprovalDecision | undefined> => {
+    const consumed = await store.consumePerCallGrant({
+      toolName: approval.toolName,
+      agentId: context.agent.id,
+      arguments: approval.arguments,
+      ...(context.userId !== undefined ? { userId: context.userId } : {}),
+      ...(context.workspaceId !== undefined ? { workspaceId: context.workspaceId } : {}),
+      reason: "Consumed by omega run CLI approval.",
+      match: (grant, reqRecord) => {
+        if (requiredRequestId !== undefined) return grant.requestId === requiredRequestId;
+        const metadata = reqRecord !== undefined && Object.hasOwn(reqRecord, "metadata") ? reqRecord.metadata : undefined;
+        return metadata !== undefined && Object.hasOwn(metadata, "omegaRunMcpReview") && metadata.omegaRunMcpReview === true;
+      }
+    });
+    if (consumed === undefined) return undefined;
+    return {
+      approved: true,
+      reason: "Approved via queued CLI permission grant.",
+      ...(consumed.reviewerId !== undefined ? { reviewerId: consumed.reviewerId } : {}),
+      metadata: {
+        permissionGrantId: consumed.id,
+        permissionRequestId: consumed.requestId,
+        duration: consumed.duration
+      },
+      ...(consumed.approvedArguments !== undefined ? { arguments: consumed.approvedArguments } : {})
+    };
+  };
+
+  return async (approval: ToolApprovalRequest, context: RuntimeContext): Promise<ToolApprovalDecision> => {
+    const activeGrant = await controller.activeGrantForToolApproval(approval, context);
+    if (activeGrant !== undefined) {
+      if (activeGrant.duration !== "per-call") {
+        return controller.resolveToolApproval(approval, context);
+      }
+      const consumedActive = await consumeQueuedGrant(approval, context, activeGrant.requestId);
+      if (consumedActive !== undefined) return consumedActive;
+    }
+
+    const consumed = await consumeQueuedGrant(approval, context);
+    if (consumed !== undefined) return consumed;
+
+    const decision = await controller.resolveToolApproval(approval, context, { metadata: { omegaRunMcpReview: true } });
+    if (decision.approved) return decision;
+
+    const requestId = typeof decision.metadata?.permissionRequestId === "string" ? decision.metadata.permissionRequestId : undefined;
+    if (requestId === undefined) return decision;
+
+    const toolLabel = maskEchoedSpan(approval.toolName);
+    const nextCmd = `Approve with \`omega permissions approve ${requestId}${storeArg}\` or reject with \`omega permissions reject ${requestId}${storeArg}\`.`;
+    const cause = `Tool ${toolLabel} requires approval (request ${requestId}).`;
+    if (json) {
+      stderr(`${JSON.stringify({ code: MCP_APPROVAL_REQUESTED, requestId, toolName: toolLabel, cause, next: nextCmd })}\n`);
+    } else {
+      stderr(`omega run: [${MCP_APPROVAL_REQUESTED}] ${cause} Next: ${nextCmd}\n`);
+    }
+
+    if (waitMs <= 0) return decision;
+
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, Math.max(1, deadline - Date.now()))));
+      const current = await store.getRequest(requestId);
+      if (current === undefined || current.status === "pending") continue;
+      if (current.status === "approved") {
+        const consumedWaited = await consumeQueuedGrant(approval, context, requestId);
+        if (consumedWaited !== undefined) return consumedWaited;
+        const covered = await controller.activeGrantForToolApproval(approval, context);
+        if (covered !== undefined && covered.duration !== "per-call") {
+          return controller.resolveToolApproval(approval, context);
+        }
+        return {
+          approved: false,
+          reason: `Permission grant for request ${requestId} was already consumed or revoked.`,
+          ...(current.reviewerId !== undefined ? { reviewerId: current.reviewerId } : {}),
+          metadata: {
+            permissionRequestId: requestId,
+            permissionStatus: "consumed"
+          }
+        };
+      }
+      const rejectedCause = `Tool ${toolLabel} permission request ${requestId} was ${current.status}.`;
+      const rejectedReason = current.decisionReason ?? rejectedCause;
+      if (json) {
+        stderr(`${JSON.stringify({ code: MCP_APPROVAL_REJECTED, requestId, toolName: toolLabel, status: current.status, cause: rejectedCause })}\n`);
+      } else {
+        stderr(`omega run: [${MCP_APPROVAL_REJECTED}] ${rejectedCause}\n`);
+      }
+      return {
+        approved: false,
+        reason: rejectedReason,
+        ...(current.reviewerId !== undefined ? { reviewerId: current.reviewerId } : {}),
+        metadata: {
+          permissionRequestId: requestId,
+          permissionStatus: current.status
+        }
+      };
+    }
+
+    return decision;
+  };
 }

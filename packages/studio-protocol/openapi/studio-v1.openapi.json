@@ -26823,6 +26823,10 @@
             "enum": [
               "self-hosted"
             ]
+          },
+          "failureReason": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [

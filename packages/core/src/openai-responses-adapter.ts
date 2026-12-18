@@ -175,6 +175,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly stickyPromptCacheKey: string;
   readonly honorsMaxOutputTokens = true;
   readonly billing = "paid" as const;
+  readonly billingSource = "caller" as const;
   readonly limits?: ModelLimits;
 
   private readonly normalizedBaseUrl: string;

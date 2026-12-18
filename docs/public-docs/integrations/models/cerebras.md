@@ -176,7 +176,7 @@ OMEGA_LIVE_MATRIX=1 CEREBRAS_API_KEY=<value> node --import tsx --test examples/d
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6865-6882`, `packages/core/src/models.ts:7072-7074`, `packages/core/src/models.ts:7103-7115`.
+`packages/core/src/models.ts:6886-6903`, `packages/core/src/models.ts:7093-7095`, `packages/core/src/models.ts:7124-7136`.
 
 </details>
 
@@ -194,7 +194,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6807-6828`, `packages/core/src/models.ts:7010-7058`, `packages/core/src/models.ts:9791-9795`, `packages/core/src/models.ts:9915-9937`. Responses-only option refusal: `packages/core/src/models.ts:6918-6938`, `packages/core/src/models.ts:6952-6954`, `packages/core/src/models.ts:7007-7009`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6828-6849`, `packages/core/src/models.ts:7031-7079`, `packages/core/src/models.ts:9845-9849`, `packages/core/src/models.ts:9969-9991`. Responses-only option refusal: `packages/core/src/models.ts:6939-6959`, `packages/core/src/models.ts:6973-6975`, `packages/core/src/models.ts:7028-7030`.
 
 </details>
 

@@ -3,14 +3,25 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { MATRIX_RESULTS_PATH, runUpdateDeployMatrix } from "./update-deploy-matrix.mjs";
+import {
+  FRAMEWORKS_INDEX_PATH,
+  MATRIX_RESULTS_PATH,
+  runUpdateDeployMatrix,
+} from "./update-deploy-matrix.mjs";
 
 test("frameworks/index.md matches committed matrix-results.json under --check", () => {
   const res = runUpdateDeployMatrix(["--check"]);
   assert.equal(res.ok, true, res.message);
+  const indexText = readFileSync(FRAMEWORKS_INDEX_PATH, "utf8");
+  assert.ok(indexText.includes("## Runnable deploy starters"));
+  assert.ok(indexText.includes("`omega-ts`"));
+  assert.ok(indexText.includes("`langgraph-python`"));
+  assert.ok(indexText.includes("`mastra-ts`"));
+  assert.ok(indexText.includes("`crewai-python`"));
+  assert.ok(indexText.includes("`openai-agents-python`"));
 });
 
-test("--check fails if the Deployment-verified (live) column drifts from matrix-results.json", () => {
+test("--check fails if the Deployment-verified (live) column or starters table drifts from matrix-results.json", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "deploy-matrix-docs-"));
   try {
     const matrixCopy = path.join(dir, "matrix.json");
@@ -24,6 +35,11 @@ test("--check fails if the Deployment-verified (live) column drifts from matrix-
         "| Framework | Verification status | State tier | Deployment-verified (live) | Verified scope |",
         "| --- | --- | --- | --- | --- |",
         "| Google ADK | Runtime-child verified | `native` | Verified (live) | Scope |",
+        "",
+        "## Runnable deploy starters",
+        "| Starter | Framework | Directory | Secret forwarded | Starter harness | Deployment-verified (live) |",
+        "| --- | --- | --- | --- | --- | --- |",
+        "| `omega-ts` | Omega TypeScript | `examples/deploy-matrix/omega-ts` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Verified (live) |",
       ].join("\n"),
     );
     const drift = runUpdateDeployMatrix(["--check"], {
@@ -33,9 +49,13 @@ test("--check fails if the Deployment-verified (live) column drifts from matrix-
     assert.equal(drift.ok, false);
     const sync = runUpdateDeployMatrix([], { matrixPath: matrixCopy, indexPath: indexCopy });
     assert.equal(sync.ok, true);
+    const updated = readFileSync(indexCopy, "utf8");
     assert.ok(
-      readFileSync(indexCopy, "utf8").includes(
-        "| Google ADK | Runtime-child verified | `native` | Not yet | Scope |",
+      updated.includes("| Google ADK | Runtime-child verified | `native` | Not yet | Scope |"),
+    );
+    assert.ok(
+      updated.includes(
+        "| `omega-ts` | Omega TypeScript | `examples/deploy-matrix/omega-ts` | `--secret OPENAI_API_KEY` | Verified (mock HTTP provider) | Not yet |",
       ),
     );
   } finally {

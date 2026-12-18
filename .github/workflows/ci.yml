@@ -165,6 +165,11 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: pnpm test:bench
 
+      - name: Check the TUI PTY harness (packages/cli/scripts/tui-e2e/tests)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: pnpm test:tui-harness
+
       - name: Run the SDK examples
         run: pnpm test:sdk-examples
 

@@ -265,7 +265,7 @@ The store decides where memory lives, not what a search returns. Scopes, tenant 
 
 <details><summary>Source</summary>
 
-The four methods of `MemoryStore` (`packages/memory/src/stores/memory.ts:264-287`). The runtime's store is the one you pass, or a new in-process store (`packages/core/src/runtime.ts:2362`). The pgvector search loads the records of the query's scopes and tenant, then admits and ranks them in your process (`packages/memory/src/backends/memory-pgvector.ts:381-405`, `packages/memory/src/backends/memory-pgvector.ts:567-584`).
+The four methods of `MemoryStore` (`packages/memory/src/stores/memory.ts:264-287`). The runtime's store is the one you pass, or a new in-process store (`packages/core/src/runtime.ts:2362`). The pgvector search loads the records of the query's scopes and tenant, then admits and ranks them in your process (`packages/memory/src/backends/memory-pgvector.ts:450-474`, `packages/memory/src/backends/memory-pgvector.ts:636-653`).
 
 Run the test: `support-org.docker.test.ts` runs the two days on a real PostgreSQL with pgvector, through `psql` in the container, and checks that they print what the in-process store prints. It reads back the 7 records; with no embedder, no vector is written. A second test gives the store a small deterministic embedder and `ann` mode. `indexVectors()` writes one vector per handbook rule into a `vector(5)` column with an HNSW index. A question that shares no word with any rule then finds the duplicate-charge rule, and pgvector's own `<=>` operator ranks it first too. Both tests are skipped when no server answers.
 
@@ -472,7 +472,7 @@ The list shows each request's tool, customer, conversation and the `metadata` fr
 
 <details><summary>Source</summary>
 
-The controller covers a call with an active grant, or queues a request and refuses the call (`packages/core/src/permissions.ts:666-703`). A grant is matched by tool, agent, user, workspace, arguments and duration (`packages/core/src/permissions.ts:1070-1100`), and takes its permissions' shortest duration (`packages/core/src/permissions.ts:1136-1141`). A listed request keeps argument keys, not values (`packages/core/src/permissions.ts:847-883`).
+The controller covers a call with an active grant, or queues a request and refuses the call (`packages/core/src/permissions.ts:762-799`). A grant is matched by tool, agent, user, workspace, arguments and duration (`packages/core/src/permissions.ts:1166-1196`), and takes its permissions' shortest duration (`packages/core/src/permissions.ts:1232-1237`). A listed request keeps argument keys, not values (`packages/core/src/permissions.ts:943-979`).
 
 </details>
 
@@ -510,7 +510,7 @@ A fixed-order team fits a brief whose steps you know in advance. For an investig
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8074-8087`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3797-3807`).
+`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8074-8087`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3807-3817`).
 
 </details>
 
@@ -926,7 +926,7 @@ The manager in `scenario.ts` approves no matter what the brief recommends, becau
 
 <details><summary>Source</summary>
 
-`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:868-878`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8062-8072`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7122-7138`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:225`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:204-212`).
+`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:868-878`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8083-8093`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7143-7159`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:285`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:264-272`).
 
 </details>
 
