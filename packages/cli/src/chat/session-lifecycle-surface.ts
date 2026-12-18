@@ -54,7 +54,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly projectId: string; /** The chat's user: sessions listed, searched and resumed are that user's. */ readonly userId?: string;
   readonly workspaceRoot: string;
   readonly sessionRecordId: string;
-  readonly getChatUsageAccounting?: () => import("./session-controls.js").ChatUsageAccounting | undefined;
+  readonly getChatUsageAccounting?: (() => import("./session-controls.js").ChatUsageAccounting | undefined) | undefined;
   readonly resetChatUsageAccounting?: (() => void) | undefined;
   readonly restoreChatUsageAccounting?: ((usage: import("./session-controls.js").ChatUsageAccounting | undefined) => void) | undefined;
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;

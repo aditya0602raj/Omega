@@ -15,6 +15,7 @@ import { chatWelcome } from "./welcome-surface.js";
 import { resolveChatColor } from "./theme.js";
 import {
   openChatSessionStore,
+  persistTranscriptToRecord,
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
