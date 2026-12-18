@@ -300,7 +300,7 @@ export function generateCliArchiveProvenance({
       command: `node scripts/release/cli-archive-provenance.mjs verify --archive ./${filename} --out-dir . --public-key ./${pubKeyFilename}`,
       checksum_command: "sha256sum -c SHA256SUMS.txt",
       openssl_command: `base64 -d ${sigFilename} > /tmp/${filename}.sig.bin && openssl pkeyutl -verify -pubin -inkey ${pubKeyFilename} -rawin -in ${filename} -sigfile /tmp/${filename}.sig.bin`,
-      docs: "docs/release-verification.md",
+      docs: "docs/maintainers/release-verification.md",
     },
   };
   writeFileSync(metaPath, `${JSON.stringify(metadata, null, 2)}\n`, "utf8");

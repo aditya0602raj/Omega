@@ -89,7 +89,7 @@ test("generates and verifies signature, SLSA provenance, digest-bound CycloneDX 
   assert.equal(meta.public_key_sha256, sha256File(generated.pubKeyPath));
   assert.match(meta.verification.command, /cli-archive-provenance\.mjs verify/);
   assert.match(meta.verification.openssl_command, /openssl pkeyutl -verify/);
-  assert.equal(meta.verification.docs, "docs/release-verification.md");
+  assert.equal(meta.verification.docs, "docs/maintainers/release-verification.md");
 
   const verified = verifyCliArchiveProvenance({
     archivePath: f.archivePath,
