@@ -212,6 +212,26 @@ class PtyRun:
     process_group_empty: bool
 
 
+class PtyMilestoneTimeout(RuntimeError):
+    """Raised only when a PTY milestone deadline expires while the child is alive."""
+
+
+class PtyProcessExited(RuntimeError):
+    """Raised when the child exits before a requested milestone is observed."""
+
+    def __init__(self, message: str, exit_code: int | None) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+class PtyProcessTimeout(RuntimeError):
+    """Raised when the child remains alive past the overall PTY deadline."""
+
+    def __init__(self, message: str, exit_code: int | None) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
 @dataclass(frozen=True)
 class ReleaseRuntimeConfigEvidence:
     proof_observed: bool = False
@@ -357,12 +377,17 @@ def run_under_script(
                 ):
                     time.sleep(0.02)
                 if not contains(captured, action.data, active_rows, active_columns):
-                    raise RuntimeError("PTY TUI did not reach the requested output milestone")
+                    if process.poll() is not None:
+                        raise PtyProcessExited(
+                            "PTY TUI exited before reaching the requested output milestone",
+                            process.returncode,
+                        )
+                    raise PtyMilestoneTimeout("PTY TUI did not reach the requested output milestone before the deadline")
         try:
             process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             terminate_process_group(process)
-            raise RuntimeError(f"PTY TUI did not exit within {timeout:.0f}s")
+            raise PtyProcessTimeout(f"PTY TUI did not exit within {timeout:.0f}s", process.returncode)
     finally:
         terminate_process_group(process)
         stop_reader.set()
