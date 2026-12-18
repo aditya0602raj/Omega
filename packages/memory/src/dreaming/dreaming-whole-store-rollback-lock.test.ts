@@ -7,11 +7,7 @@ import { MEMORY_RETENTION_CLASS_METADATA_KEY, recordOperationalLesson } from "..
 import { writeFileExclusively } from "../memory-file-lock.js";
 import { StoreFileRefusedError } from "../store-file-write.js";
 import { FileMemoryStore, InMemoryMemoryStore } from "../stores/memory.js";
-import {
-  computeRecordsStateSha256,
-  DreamingEngine,
-  InMemoryDreamReceiptStore,
-} from "./engine.js";
+import { computeRecordsStateSha256, DreamingEngine, InMemoryDreamReceiptStore } from "./engine.js";
 import type { DreamReceipt } from "./types.js";
 
 const tempDirs: string[] = [];
@@ -397,9 +393,9 @@ describe("whole-store dream rollback locking and crash-safe atomic replacement",
     expect(rbExact.actualStateSha256).toBe(beforeStateSha);
     expect(rbExact.actualFileSha256).toBe(beforeSha);
     expect(Buffer.compare(await readFile(fileExact), beforeBytes)).toBe(0);
-    expect(
-      computeRecordsStateSha256(await storeExact.list(undefined, { allTenants: true })),
-    ).toBe(beforeStateSha);
+    expect(computeRecordsStateSha256(await storeExact.list(undefined, { allTenants: true }))).toBe(
+      beforeStateSha,
+    );
     expect(
       computeRecordsStateSha256(
         await new FileMemoryStore(fileExact).list(undefined, { allTenants: true }),
@@ -441,9 +437,9 @@ describe("whole-store dream rollback locking and crash-safe atomic replacement",
     expect(rbBundle.restored).toBe(true);
     expect(rbBundle.byteExact).toBe(true);
     expect(rbBundle.actualStateSha256).toBe(beforeBundleStateSha);
-    expect(
-      computeRecordsStateSha256(await storeBundle.list(undefined, { allTenants: true })),
-    ).toBe(beforeBundleStateSha);
+    expect(computeRecordsStateSha256(await storeBundle.list(undefined, { allTenants: true }))).toBe(
+      beforeBundleStateSha,
+    );
     expect(
       computeRecordsStateSha256(
         await new FileMemoryStore(fileBundle).list(undefined, { allTenants: true }),
