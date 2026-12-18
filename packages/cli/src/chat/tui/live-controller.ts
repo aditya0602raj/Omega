@@ -464,7 +464,7 @@ import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
-import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient } from "../../telemetry/index.js";
+import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
 import { checkManagedModePolicy } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
@@ -11959,10 +11959,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
+            const errHttpStatus = telemetryHttpStatus(err);
             tuiTel.capture("tui_provider_error", {
               ...(activeProvider ? { provider: activeProvider } : {}),
               ...(model ? { model } : {}),
               error_class: classifyTelemetryErrorClass(err),
+              ...(errHttpStatus !== undefined ? { http_status: errHttpStatus } : {}),
               surface: "tui"
             });
           }

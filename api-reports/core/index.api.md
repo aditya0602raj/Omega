@@ -35148,6 +35148,15 @@ export function filePart(input: string | BinaryContentPartOptions, metadata?: Js
 // @public
 export class FilePermissionStore implements PermissionStore {
     constructor(filePath: string);
+    consumePerCallGrant(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     createRequest(input: PermissionRequestRecord): Promise<PermissionRequestRecord>;
     getRequest(id: string): Promise<PermissionRequestRecord | undefined>;
@@ -41387,6 +41396,15 @@ export class InMemoryParentDocStore implements ParentDocStore {
 
 // @public
 export class InMemoryPermissionStore implements PermissionStore {
+    consumePerCallGrant(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     createRequest(input: PermissionRequestRecord): Promise<PermissionRequestRecord>;
     getRequest(id: string): Promise<PermissionRequestRecord | undefined>;
@@ -72982,6 +73000,15 @@ export type PermissionRequestStatus = "pending" | "approved" | "rejected" | "exp
 
 // @public
 export interface PermissionStore {
+    consumePerCallGrant?(input: {
+        readonly toolName: ToolName;
+        readonly agentId: string;
+        readonly arguments: JsonObject;
+        readonly userId?: string;
+        readonly workspaceId?: string;
+        readonly reason?: string;
+        readonly match?: (grant: PermissionGrantRecord, request: PermissionRequestRecord | undefined) => boolean;
+    }): Promise<PermissionGrantRecord | undefined>;
     // (undocumented)
     createGrant(input: PermissionGrantRecord): Promise<PermissionGrantRecord>;
     // (undocumented)

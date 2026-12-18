@@ -78,7 +78,7 @@ import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
-import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient } from "./telemetry/index.js";
+import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
 import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
@@ -2782,10 +2782,12 @@ async function runChatCommand(
         eventStream = undefined;
       } else {
         reportReducedRunRefusals({ io: legacyRecordIo, json, turn, line, latch: reducedRunStop });
+        const runErrorHttpStatus = telemetryHttpStatus(runError);
         chatTelemetry.capture("tui_provider_error", {
           ...(chatVendor ? { provider: chatVendor } : {}),
           ...(model ? { model } : {}),
-          error_class: classifyTelemetryErrorClass(message),
+          error_class: classifyTelemetryErrorClass(runError),
+          ...(runErrorHttpStatus !== undefined ? { http_status: runErrorHttpStatus } : {}),
           surface: chatTelemetrySurface
         });
         turnApprovalsAsked = 0;

@@ -1621,8 +1621,12 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
   };
-  const mcpRefusals = (await import("./run-mcp.js")).runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
-    (line) => { process.stdout.write(line); }, { recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
+  const runMcpMod = await import("./run-mcp.js");
+  let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
+  try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
+  catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
+  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
+    (line) => { process.stdout.write(line); }, { approvals: mcpApproval !== undefined, recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
   ) : undefined;
   let eventRunId: string | undefined;
   const localTrace: Pick<InMemoryTraceSink, "record" | "list"> = events === undefined ? mcpRefusals.tee(trace) : {
@@ -1658,6 +1662,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     memory: runMemory,
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
+    ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json") }) } : {}),
     ...(contextStorePath !== undefined ? { contextVersions: new FileContextVersionRegistry(contextStorePath) } : {}), ...runContextRepairPolicyOptions(repairPolicies),
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
     ...(routePolicy !== undefined ? { routePolicyStore: routePolicy.store } : {})

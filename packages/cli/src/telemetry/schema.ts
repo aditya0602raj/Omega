@@ -252,6 +252,26 @@ export function sanitizeCliSubcommand(raw: string | undefined): string {
   return "unknown";
 }
 
+function ownHttpStatus(value: unknown): number | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  for (const key of ["status", "statusCode", "httpStatus"]) {
+    const raw = ownField(value, key);
+    if (typeof raw === "number" && Number.isInteger(raw) && raw >= 100 && raw <= 599) return raw;
+  }
+  return undefined;
+}
+
+/**
+ * The HTTP status a provider error carries, for the `http_status` telemetry property: the error's own numeric
+ * `status`, `statusCode` or `httpStatus` (100-599), else its direct `cause`'s. Never parsed from the message.
+ */
+export function telemetryHttpStatus(error: unknown): number | undefined {
+  const own = ownHttpStatus(error);
+  if (own !== undefined) return own;
+  if (error === null || typeof error !== "object") return undefined;
+  return ownHttpStatus(ownField(error, "cause"));
+}
+
 export function classifyTelemetryErrorClass(error: unknown): string {
   const msg = (error instanceof Error ? error.message : String(error ?? "")).toLowerCase();
   const errObj =

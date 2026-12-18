@@ -175,9 +175,12 @@ async function clearTrust(app) {
 async function legColdstart() {
   const dir = newWorkspace();
   const app = launch(dir, {});
-  await app.waitFor(/omega|type a task|setup|getstarted/i, 60_000);
-  await sleep(3500);
-  await dump(app, "01-coldstart-first-screen", /how do you want to start\?/i);
+  // A new directory asks for trust first; setup, and the login menu over it when no model is
+  // connected, open only after that answer.
+  await clearTrust(app);
+  await app.waitFor(/no AI model is connected|log in \/ add a provider/i, 30_000);
+  await sleep(800);
+  await dump(app, "01-coldstart-first-screen", /no AI model is connected yet|log in \/ add a provider/i);
   app.kill();
   await sleep(400);
   console.log(`config written: ${existsSync(join(dir, "work", ".omega", "chat.config.json"))}`);
